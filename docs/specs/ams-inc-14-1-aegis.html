@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-14.1 hoàn tất đơn báo "Thanh toán không thành công" — RSA Long Châu qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .new { font-size: 11px; font-weight: 600; color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-14.1 hoàn tất đơn báo "Thanh toán không thành công" — RSA Long Châu qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-14-1-aegis</code> · Issue GitLab #2171 · Born 2026-11-17 · Tenant <code>long_chau</code>, project TADS · Epic AMS TADS-36578</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>Bản nháp đầu, từ sheet "Bước"/"Use case" của <code>AMS-Top20-usecase-v02</code>, tab "Team AMS" (Google Sheet), workflow <code>wf_ams_inc_14_1</code> 1.1.6 trên <code>ci</code>, và 9 ticket TADS đọc bằng MCP Jira (chỉ đọc). <span class="gate">CHỜ <code>approve spec ams-inc-14-1-aegis</code></span></td></tr>
+      <tr><td>2026-11-17</td><td>B duyệt spec (OQ-3 = A chỉ đọc, OQ-4 = không tạo SR). T-0 chạy trên đơn CI (đơn prod không có trên CI): ghi khoá gọi + trường vào §Context, viết lại R-4 (thứ tự gọi, thêm <code>payment_expired</code>, "còn thiếu" = <code>total − totalRealAmount</code>). Thêm OQ-8, OQ-9.</td></tr>
+      <tr><td>2026-11-17</td><td>B đồng ý rút R-4 còn 3 kết luận (<code>order_not_found</code>, <code>order_completed</code>, <code>route_payment</code> → PL1.1 · KhiemHT · PayNT), bỏ chẩn đoán nguyên nhân (nguyên nhân do dự án xử lý — ThanhNTQ2). Cập nhật R-5, R-6, R-8, sơ đồ, bảng tra; đóng OQ-1, thu gọn OQ-8.</td></tr>
+      <tr><td>2026-11-17</td><td>Áp quy trình <b>AMS v02</b> (tab "Bước" r68-71, "Use case"): R-3 thêm <code>missing_info</code>; R-4 đổi bộ kết luận thành <code>missing_info</code> → <code>order_not_found</code> → <code>paid</code> → <code>not_paid</code> (bỏ <code>order_completed</code>, bỏ <code>route_payment</code>); R-5, R-6, R-8, sơ đồ, bảng tra theo tên mới. Đóng OQ-2, OQ-7, OQ-8 theo v02; thêm AD-3..AD-5; giữ mở OQ-4, OQ-5, OQ-9.</td></tr>
+      <tr><td>2026-11-17</td><td>Theo <code>AMS-Top20-usecase-v02</code> bản (3): đóng OQ-5 (tab "Use case" INC-14.1 cột PL = PL1.1; "Masterdata Assignee" TADS · PL1.1 "Payment =&gt; KhiemHT") ⇒ <code>paid</code> = PL1.1 · KhiemHT · PayNT, kể cả ca voucher. Đóng OQ-4 (B chốt không tạo SR; bản (3) tab "Bước" r70 vẫn còn text cũ, theo quyết định B). R-9 thành Won't; AD-3, AD-5, T-1 cập nhật.</td></tr>
+      <tr><td>2026-11-17</td><td>T-2..T-4 (code): <code>wf_ams_inc_14_1</code> 2.0.0 (draft + overlay + pack thành phẩm), <code>ams_w2_conclusions</code> 1.19.0 + dòng TADS · INC-14.1 · <code>paid</code> = PL1.1 · team <code>payment</code> · PayNT, W1 <code>ams_use_case_fields</code> 1.13.0 + dòng TADS · INC-14.1 <code>monitor_only</code> (W1-01 1.43.1), 4 đơn + 3 mã thanh toán mock aegis (chỉ thêm), golden 12 ca + <code>_broken</code>, test <code>test_ams_2171_inc141_aegis.py</code>. Đổi thiết kế theo luật chung mới trên <code>ci</code>: RSA 403 = <code>order_not_found</code> (#2190 R-20). OQ-9: ticket test TADS-67134. Thêm AD-6..AD-10.</td></tr>
+      <tr><td>2026-11-17</td><td>Senior review lượt 1 (G8): sửa 5 điểm trong dữ kiện ticket / isPayment (nhãn shop có markup Jira, số điện thoại không bị cắt thành shop, chữ ở ô SO không che mã 23 số, isPayment chỉ nhận boolean thật, câu đơn không mượn shop của ticket), golden 12 → 13 ca, thêm 3 test. Thêm AD-11, AD-12. Chi tiết ở Reviewer Log.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Shop Long Châu bấm hoàn tất đơn trên RSA/mRSA Thuốc thì báo "Thanh toán không thành công! Vui lòng thử lại" (khoảng 4,8 ticket/tháng, xử lý trung bình 4.633 phút). Quy trình AMS v01: Bước 4.1 tra đơn (trạng thái, phương thức thanh toán); Bước 4.2 <b>AMS bấm Thanh toán trên đơn thật</b>: còn lỗi ⇒ Bước 5 gán PL; không lỗi ⇒ Bước 8 và tạo ticket SR đổi sang user shop cập nhật hoàn tất.</p>
+    <p><b>Quy trình AMS v02 (nguồn quy trình, PIC AinhN T2).</b> Bước 2.1 Jira: bắt buộc có shop, số đơn, ảnh lỗi thao tác; thiếu ⇒ Bước 8 xin requester bổ sung. Bước 4.1 RSA LC (chỉ đọc, "API chi tiết đơn hàng"): trạng thái đơn, phương thức thanh toán, số tiền; sai ⇒ Bước 8 báo requester kiểm tra lại. Bước 4.2 <code>isPayment</code> (F2): <code>True</code> ⇒ Bước 5 gán PL; <code>False</code> ⇒ Bước 8. Bước 4.3 Jira (ghi): đính kèm ảnh kiểm <code>isPayment</code>. v02 <b>không còn bấm Thanh toán</b> (trả lời OQ-2). Tab "Use case" ghi "Kết quả cuối" của nhánh <code>False</code> là "Bước 8: phản hồi Requester", còn text cũ ở Bước 4.2 vẫn nhắc "tạo SR" (mâu thuẫn, xem OQ-4).</p>
+    <p><b>Hiện trạng trên <code>ci</code> (đã đọc 2026-11-17).</b> <code>wf_ams_inc_14_1</code> 1.1.6 (pack <code>ams-w2-order-payment-investigation</code>, <code>published</code>) chỉ chạy trên mock:</p>
+    <ul>
+      <li><code>s01_get_order</code> đọc <code>rsa-by-project.get_order</code>; <code>s03_check_order_payment</code> gọi <code>check_order_payment</code> ("chạy thử, không thanh toán thật") — tool này chỉ có trong hợp đồng mock, không có hệ thống thật phía sau.</li>
+      <li>Mã đơn và PL là input do người chạy gõ; không tự đọc ticket; nhánh "không lỗi" chỉ chuyển W1-04, không có SR; không ảnh bằng chứng.</li>
+    </ul>
+    <p><b>Cách xử lý thật (đọc 9 ticket TADS bằng MCP Jira, 2026-11-17).</b> Không ticket nào cho thấy AMS bấm Thanh toán. Thực tế AMS: (1) xin ảnh thanh toán thành công nếu thiếu (TADS-66357); (2) tag team payment <b>KhiemHT</b> (đôi khi DungDV18), label <b>PayNT</b>; (3) dev hỗ trợ dữ liệu/hoàn tất (fix version <code>data_updated</code>), AMS nhờ requester báo shop thao tác lại. Nguyên nhân đã gặp:</p>
+    <table>
+      <tr><th>Ticket</th><th>Nguyên nhân / cách xử lý</th></tr>
+      <tr><td>TADS-67088 (đang mở), TADS-64593</td><td>QR bị huỷ nên không đồng bộ ⇒ nhờ shop làm chuyển khoản phê duyệt (CKPD) / dev hỗ trợ vận hành</td></tr>
+      <tr><td>TADS-65085</td><td>IT restart Kafka, hệ thống không hoàn tất được ⇒ dev hỗ trợ hoàn tất</td></tr>
+      <tr><td>TADS-64448, TADS-64460</td><td>Chuyển khoản kết hợp cà thẻ ⇒ lỗi code, fix ở release 30/09 (PH-2119)</td></tr>
+      <tr><td>TADS-65188</td><td>Voucher đổi điểm "đã được sử dụng" + CKPD ⇒ chuyển DungDV18 rồi KhiemHT</td></tr>
+      <tr><td>TADS-66217, TADS-66357</td><td>Mạng lỗi / đã thanh toán nhưng chưa ra bill ⇒ KhiemHT hỗ trợ, shop thử lại</td></tr>
+    </table>
+    <p><b>Có sẵn để dùng lại.</b> <code>packs/library-lc.json</code>: <code>lc-rsa-order-read.getOrderHistory</code> (đơn + phương thức thanh toán), <code>lc-payment-read.getPaymentRequest</code> (<code>paymentCode, totalPayment, status</code>), <code>lc-payment-read.getPaymentHistory</code> (<code>isPayment, total, totalRealAmount, remainingAmount</code>, giao dịch). Danh tính <code>item_actor_sso</code> (phiên SSO của Monitor, ADR 0103) và khuôn W1-01 → W2 → W1-02/W1-04 của INC-03.1.</p>
+    <h3>T-0 — kết quả thăm dò (2026-11-17)</h3>
+    <p><b>Đường đã thử và lý do đổi.</b> (1) Chạy <code>wf_ams_inc_03_2</code> trên AgentOS dev EKS cho TADS-67088: aegis đọc bằng <code>item_actor_sso</code> = <b>Monitor của ticket</b> (không phải người chạy); RSA LC trả <code>not_permitted</code>, workflow dừng đúng câu R-2, nhưng <b>đã ghi 1 comment lên ticket thật</b> (11:01, tên Monitor). Không thăm dò bằng workflow trên ticket thật nữa. (2) Hai mã đơn prod (<code>81745035101794137060854</code>, <code>81856445191793755162528</code>) <b>không có trên CI</b> (API lọc lịch sử trả 0 đơn). (3) Thay bằng 50/155 đơn CI trên <code>ci-rsa-ecom.frt.vn</code> (tài khoản test CI, chỉ GET, cùng endpoint upstream của 3 tool aegis qua <code>ci-gateway.frt.vn</code>).</p>
+    <p><b>TADS-67088 không phải mẫu INC-14.1:</b> tiêu đề ticket là lỗi "Hiện tại không gửi mã giao dịch để thanh toán" (họ lỗi OQ-6). Cần ticket mẫu khác cho R-8.</p>
+    <table>
+      <tr><th>Tool</th><th>Khoá gọi đúng (đã đo)</th><th>Trường dùng cho luật</th></tr>
+      <tr><td><code>getOrderHistory</code></td><td><code>orderCode</code> → 200</td><td><code>orderData.orderStatus</code> (CI thấy: 1 Confirmed · 3 FullReturn · 4 Completed · 6 FinishDeposit), <code>orderData.total</code>, <code>orderData.payment</code>, <code>orderData.paymentRequestCode</code> (mã cha), <code>reasonCancel</code></td></tr>
+      <tr><td><code>getPaymentHistory</code></td><td><code>paymentCode</code> = <b><code>paymentRequestCode</code> của đơn</b> → 200 đủ dữ liệu; truyền <code>orderCode</code> → 200 nhưng rỗng (mọi trường null)</td><td><code>isPayment</code>, <code>isPaymentRequest</code>, <code>total</code>, <code>totalRealAmount</code>, <code>remainingAmount</code>, <code>detail.{cash, eWalletAll, eWalletOnlineAll, codAll, transfersAll, vouchersAll, debtSaleAll, qrHistory, payoo}</code>; mỗi dòng có <code>paymentRequestCode</code> con</td></tr>
+      <tr><td><code>getPaymentRequest</code></td><td><code>paymentRequestCode</code> <b>con</b> (trong <code>detail.*</code>) → 200; mã cha của đơn → <b>204 rỗng</b></td><td><code>status</code>, <code>paymentRequestStatus</code>, <code>totalPayment</code>, <code>typePayment</code></td></tr>
+    </table>
+    <p><b>Trường QR</b> (<code>detail.qrHistory[]</code>, 2/50 đơn CI có): <code>isPayed</code>, <code>status</code>, <code>cancelledAt</code>, <code>cancelledBy</code>, <code>cancelledFromSystem</code>, <code>expiryAt</code>, <code>realAmount</code>, <code>isDeposit</code>. Đã thấy 1 QR <code>isPayed=true</code> và 1 QR <code>isPayed=false</code>, quá <code>expiryAt</code>, <code>cancelledAt=null</code> (hết hạn, không huỷ). <b>Chưa thấy QR huỷ thật</b> (<code>cancelledAt</code> khác null) trên CI.</p>
+    <p><b>Đo trên CI:</b> Confirmed ⇒ <code>isPayment=false</code>, <code>totalRealAmount=0</code>; Completed/FullReturn ⇒ <code>isPayment=true</code>, <code>remainingAmount=0</code>; FinishDeposit (đặt cọc) có đơn <code>total</code> 1.074.000 nhưng <code>totalRealAmount</code> 537.000 và <code>remainingAmount=0</code> ⇒ <b><code>remainingAmount</code> tính theo yêu cầu thanh toán, không theo đơn</b>; "còn thiếu" phải là <code>orderData.total − totalRealAmount</code>.</p>
+
+    <p><b>Harness (G0).</b> Tool (aegis LC, chỉ đọc) · Context (ticket + RSA là nguồn sự thật) · Validation (kết luận bằng bảng luật tất định trên trường RSA, không bấm thử) · Governance (đọc L0; mọi ghi Jira sau thẻ duyệt Monitor; PL/Assignee là bảng dữ liệu) · Orchestration (W1-01 → INC-14.1 → W1-02 / W1-04). Không dùng LLM để quyết định.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Không thao tác ghi trên đơn.</b> Bước 4.2 "bấm Thanh toán" của v01 được thay bằng kiểm tra chỉ đọc (R-4). Workflow không gọi tool ghi nào trên RSA/payment; bỏ <code>check_order_payment</code> và <code>rsa-by-project</code>.</td><td><code>pack_lint</code>: mọi tool RSA của INC-14.1 là L0 đọc; golden không có lời gọi ghi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Nguồn RSA thật qua aegis, phiên SSO của Monitor.</b> <code>getOrderHistory</code> → <code>getPaymentRequest</code> → <code>getPaymentHistory</code> bằng <code>item_actor_sso</code>. Chưa có phiên ⇒ <code>awaiting_login</code> đúng Monitor; gateway từ chối Monitor (thiếu quyền) hoặc lỗi tra ⇒ lượt dừng có lý do, không kết luận; RSA trả 403 ⇒ <code>order_not_found</code> (AD-6, #2190 R-20).</td><td>Golden: không Monitor ⇒ dừng, 0 lời gọi; 403 ⇒ <code>order_not_found</code>, 0 ghi; tra lịch sử thanh toán lỗi ⇒ dừng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Tự đọc ticket.</b> Mã đơn lấy từ mô tả (dòng "SO/Chứng từ") và comment của requester bằng luật 23 chữ số của INC-03.1 (dữ liệu pack). Theo v02 Bước 2.1, ticket bắt buộc có <b>shop, số đơn, ảnh lỗi thao tác</b>; thiếu bất kỳ mục nào ⇒ kết luận <code>missing_info</code> (R-4) → W1-04 xin requester bổ sung đúng các mục còn thiếu (liệt kê tên mục). Shop lấy từ mô tả/comment theo luật dữ liệu của pack; ảnh lỗi = tệp ảnh đính kèm ticket hoặc comment của requester.</td><td>Golden: mô tả dạng bảng cũ (<code>h3. SO</code>) và mới (<code>*SO/Chứng từ*</code>) đều trích đúng; thiếu từng mục (shop / số đơn / ảnh) ⇒ W1-04 nêu đúng mục thiếu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Kết luận tất định thay cho bấm thử (khớp AMS v02).</b> Thứ tự gọi (đo ở T-0): <code>getOrderHistory(orderCode)</code> → <code>getPaymentHistory(paymentCode = orderData.paymentRequestCode)</code> (<code>getPaymentRequest</code> chỉ gọi khi cần dữ liệu cho comment R-6). Bảng luật (<code>rule_table_decision</code>, dữ liệu) xét từ trên xuống, dòng đầu khớp thắng:
+        <ol>
+          <li><code>missing_info</code>: ticket thiếu shop, số đơn hoặc ảnh lỗi (R-3).</li>
+          <li><code>order_not_found</code>: <code>getOrderHistory</code> 404/rỗng, hoặc trạng thái đơn / phương thức thanh toán / số tiền trên RSA không khớp với ticket (v02 Bước 4.1).</li>
+          <li><code>paid</code>: <code>isPayment = true</code> ⇒ W1-02: PL1.1 · KhiemHT · PayNT (v02 bản (3): tab "Use case" PL = PL1.1, Masterdata Assignee "Payment =&gt; KhiemHT"; OQ-5 đóng).</li>
+          <li><code>not_paid</code>: <code>isPayment = false</code> ⇒ W1-04 phản hồi requester (v02 Bước 8).</li>
+        </ol>
+        <b>Bỏ <code>order_completed</code></b> của bản trước vì v02 không có kết luận này: đơn đã hoàn tất vẫn đi theo <code>isPayment</code>. <b>Không chẩn đoán nguyên nhân</b> (QR huỷ/hết hạn, Kafka…): nguyên nhân do dự án (dev payment) xử lý và ghi nhận (ThanhNTQ2, chat 2026-11-17 12:20). Dữ liệu thanh toán/QR vẫn đọc để đưa vào comment (R-6), không dùng để kết luận. Muốn tự phản hồi thêm một ca ⇒ thêm dòng bảng, không đổi code. "Còn thiếu" = <code>orderData.total − totalRealAmount</code>.</td><td>Golden mỗi kết luận (fixture theo khoá đo ở T-0); sửa bảng + phát hành lại ⇒ kết luận mới, không đổi code.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Định tuyến theo kết luận.</b> <code>paid</code> ⇒ W1-02: PL1.1, Assignee SM Payment KhiemHT (Masterdata Assignee; AMS_OQ F39), label PayNT (Bước 5). <code>missing_info</code> ⇒ W1-04: xin requester bổ sung mục thiếu. <code>order_not_found</code> ⇒ W1-04: nhờ requester kiểm tra lại. <code>not_paid</code> ⇒ W1-04: phản hồi requester (không tạo SR, OQ-4). PL/Assignee/label là dòng bảng tra (project · use case · kết luận), không hardcode.</td><td>Golden: đúng 1 handoff mỗi lượt; đúng PL/Assignee/label.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Bằng chứng + ghi Jira sau duyệt.</b> Một comment kết quả (mã đơn, trạng thái đơn, phương thức thanh toán, <code>isPayment</code>, đã thu <code>totalRealAmount</code> / tổng đơn, còn thiếu = <code>total − totalRealAmount</code> — không dùng <code>remainingAmount</code>, QR gần nhất: <code>isPayed</code>/<code>cancelledAt</code>/<code>expiryAt</code> nếu có, kết luận) và một ảnh PNG kiểm <code>isPayment</code> dựng từ dữ liệu lượt (<code>table_evidence_image</code>, v02 Bước 4.3 "đính kèm ảnh check isPayment"), ghi sau thẻ duyệt Monitor, theo khuôn INC-08.1/INC-03.1 (W1-02 hoặc W1-04 ghi).</td><td>Golden: thứ tự đọc → kết luận → duyệt → ghi; tác giả = Monitor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Nối chuỗi W1.</b> W1-01 nhận diện INC-14.1 (intent có sẵn), gắn Monitor, truyền <code>issue_key</code> + Monitor; INC-14.1 không phụ thuộc input tùy chọn khác.</td><td>E2E: ticket → W1-01 → INC-14.1 → W1-02/W1-04.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>E2E thật.</b> Qua ingress dev EKS, aegis CI, Jira thật, phiên SSO thật của Monitor.</td><td>≥ 2 lượt thật trên ticket <b><code>[AI TEST]</code></b> (tiêu đề có tiền tố, label <code>AI-TEST</code>) — <b>không chạy trên ticket thật</b> (B, 2026-11-17): một <code>paid</code> (<code>isPayment=true</code>), một <code>not_paid</code> hoặc <code>order_not_found</code>; AMS so với cách làm tay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Tạo ticket SR (text cũ của nhánh <code>not_paid</code>).</b> Không làm: OQ-4 đóng, B chốt không tạo SR; nhánh <code>not_paid</code> chỉ phản hồi requester (R-5).</td><td>Golden <code>not_paid</code>: không có bước tạo ticket.</td><td><span class="pill p3">Won't</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Tiếp nhận</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">ticket_poll</span><span class="d">quét TADS</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-01</span><span class="d">nhận diện INC-14.1, gắn Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">INC-14.1</span><span class="d">issue_key + Monitor; thiếu shop/đơn/ảnh ⇒ W1-04</span></div>
+      </div>
+      <div class="flabel">INC-14.1 — chỉ đọc, phiên SSO của Monitor</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Đọc ticket</span><span class="d">mã đơn (mô tả + comment requester)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">aegis LC</span><span class="d">getOrderHistory → getPaymentRequest → getPaymentHistory</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Bảng luật</span><span class="d">kết luận thay cho bấm thử</span></div>
+      </div>
+      <div class="flabel">Ghi — sau thẻ duyệt Monitor</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Thẻ duyệt Monitor</span><span class="d">kết quả + ảnh bằng chứng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-02</span><span class="d">paid: PL1.1, KhiemHT, PayNT + dữ liệu RSA</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode"><span class="t">W1-04</span><span class="d">thiếu thông tin / không thấy đơn / chưa thanh toán: phản hồi requester</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Thành phần và vị trí code</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Nơi</th><th>Thay đổi</th></tr>
+      <tr><td>Pack W2</td><td><code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code> → pack thành phẩm qua <code>pack_from_template.py --finish</code></td><td>Viết lại <code>wf_ams_inc_14_1</code> 2.0.0: đọc ticket, trích mã đơn, 3 tool aegis LC (<code>item_actor_sso</code>), <code>rule_table_decision</code>, <code>table_lookup</code> PL/Assignee/label, <code>table_evidence_image</code>, handoff W1-02/W1-04. Tăng version pack.</td></tr>
+      <tr><td>Thư viện LC</td><td><code>packs/library-lc.json</code></td><td>Dùng lại, không thêm tool. Nếu T-0 thấy thiếu trường (ví dụ trạng thái QR) ⇒ yêu cầu aegis mở rộng <code>select</code>, ghi vào spec trước.</td></tr>
+      <tr><td>Bảng PL/Assignee</td><td>bảng tra W1 "Use case gắn trường" (như INC-03.1)</td><td>Dòng <code>TADS · INC-14.1 · paid → PL1.1 · KhiemHT · PayNT</code> (OQ-5 đóng).</td></tr>
+      <tr><td>Golden</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_14_1(.jsonl|_broken.jsonl)</code></td><td>Viết lại theo 4 kết luận v02 (<code>missing_info</code>, <code>order_not_found</code>, <code>paid</code>, <code>not_paid</code>); fixture mock theo khoá <code>select</code> của aegis.</td></tr>
+    </table>
+
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Phương án A: thay "bấm Thanh toán" bằng kiểm tra chỉ đọc (chờ B chốt ở OQ-3)</td><td>Bấm Thanh toán bằng tài khoản AMS là ghi trên đơn thật (L3+); 9 ticket thật cho thấy AMS không bấm mà chuyển team payment.</td></tr>
+      <tr><td>AD-2</td><td>Dùng lại 3 tool aegis LC và <code>item_actor_sso</code> của INC-03.1</td><td>Canonical path (G4.1.3); không mở đường đọc thứ hai.</td></tr>
+      <tr><td>AD-3</td><td>AMS v02 là nguồn quy trình; chỗ sheet mâu thuẫn chọn phương án khớp tab "Use case"/"Kết quả cuối" (nhánh <code>not_paid</code> = phản hồi requester, không SR)</td><td>Không tạo ticket mới; khớp quyết định B về OQ-4 (đã đóng). Bản (3) tab "Bước" r70 vẫn ghi "tạo ticket Support Request" — bỏ theo quyết định B.</td></tr>
+      <tr><td>AD-4</td><td>Bỏ kết luận <code>order_completed</code>; trạng thái đơn chỉ vào bước đối chiếu <code>order_not_found</code> và comment</td><td>v02 không có kết luận này; đơn hoàn tất vẫn quyết định bằng <code>isPayment</code>.</td></tr>
+      <tr><td>AD-5</td><td>Đổi tên <code>route_payment</code> thành <code>paid</code>/<code>not_paid</code>; PL của <code>paid</code> = PL1.1 · KhiemHT · PayNT</td><td>v02 bản (3): tab "Use case" INC-14.1 PL = PL1.1; "Masterdata Assignee" TADS · PL1.1 "Payment =&gt; KhiemHT" (khớp AMS_OQ F39). OQ-5 đóng.</td></tr>
+      <tr><td>AD-6</td><td>RSA trả 403 (<code>upstream_forbidden</code>) ⇒ <code>order_not_found</code> (hỏi lại Requester); gateway từ chối hoặc lỗi tra khác ⇒ lượt dừng có lý do, không kết luận, không chuyển giao. Đơn khác shop trên ticket cũng là <code>order_not_found</code>.</td><td>Luật chung đã có trên <code>ci</code> (#2190 R-20, INC-03.1/03.2): 403 của RSA LC nghĩa là đơn không tồn tại / khách ẩn đơn. v02 Bước 4.1: thông tin đơn sai ⇒ Bước 8. Ticket thường không ghi trạng thái / số tiền nên chỉ đối chiếu được shop.</td></tr>
+      <tr><td>AD-7</td><td>Người nhận <code>paid</code> = team <code>payment</code> qua <code>ams_team_pic</code> (TADS · payment = KhiemHT), không ghi tên người trong bảng W2</td><td>PL1.1 có 3 người trong <code>ams_assignee_by_pl</code> (DungDV18, TrungTM7, KhiemHT); cách INC-03.x đang dùng (<code>assignee_team</code>), #2068 cấm ghi người cứng trong <code>ams_w2_conclusions</code>.</td></tr>
+      <tr><td>AD-8</td><td>Ảnh kiểm isPayment chỉ đi lên ticket ở nhánh <code>paid</code> (W1-02). Nhánh W1-04 có ảnh trong lượt nhưng W1-04 không nhận tệp đính kèm.</td><td>W1-04 1.9.0 chỉ có <code>result</code>/<code>cause</code>/<code>requester_action</code>/<code>keep_status</code>; thêm tệp vào W1-04 là thay đổi W1 ngoài phạm vi (cần issue riêng nếu AMS muốn).</td></tr>
+      <tr><td>AD-9</td><td>Comment ghi QR gần nhất bằng <code>txnCode</code> / <code>isPayed</code> / <code>status</code> / giờ giao dịch; không có <code>cancelledAt</code> / <code>expiryAt</code></td><td>aegis <code>lc-payment-read.getPaymentHistory</code> 1.1.0 không trả hai trường này (T-0 đo trên upstream trực tiếp). Chỉ là thông tin comment, không dùng kết luận (R-4) nên không mở rộng aegis.</td></tr>
+      <tr><td>AD-10</td><td>Số đơn: ô nhập tay thắng; không có thì dòng "SO/Chứng từ" (bảng mới) hoặc "h3. SO" (mẫu cũ) của mô tả, cuối cùng mới tìm mã 23 chữ số. <code>isPayment</code>: lấy từ lịch sử thanh toán, đọc lỗi thì dùng <code>payment.isPayment</code> của chi tiết đơn, cả hai trống ⇒ lượt dừng. "Còn thiếu" = <code>total</code> của đơn (aegis) − <code>totalRealAmount</code>. Câu phản hồi Requester (W1-04) là bản nháp nằm trong pack, chờ AMS duyệt (T-1).</td><td>Đơn CI (ví dụ 8662400 của TADS-67134) không có 23 chữ số. Fail-loud khi không có dữ liệu isPayment. Câu trả lời là dữ liệu pack, AMS sửa không đổi code.</td></tr>
+      <tr><td>AD-11</td><td><code>keep_status</code> của W1-04: <code>true</code> cho <code>missing_info</code> và <code>order_not_found</code> (câu hỏi lại requester, chưa có kết luận xử lý); bỏ trống cho <code>not_paid</code> (kết luận v02 Bước 8: phản hồi requester rồi ticket đi tiếp theo vòng mặc định của W1-04).</td><td>Khớp định nghĩa input #2158 của W1-04 1.9.0 (giữ trạng thái khi comment là câu hỏi lại / chưa kết luận). INC-03.1 luôn đặt true vì mọi nhánh của nó là hỏi lại Monitor / requester; ở INC-14.1 <code>not_paid</code> là một kết luận. Nếu AMS muốn giữ trạng thái cả ở <code>not_paid</code> thì đổi một dòng trong pack, không đổi logic.</td></tr>
+      <tr><td>AD-12</td><td>Nhãn shop đọc theo cùng luật nhãn của INC-21.1 (#2107): chấp nhận markup Jira giữa nhãn và giá trị (<code>|h3. _*Shop*_|30757|</code>, <code>*Mã shop*</code>), giá trị 3-8 chữ số và không được cắt ra từ số dài hơn; ô số đơn phải có ít nhất một chữ số.</td><td>Review lượt 1: mẫu trước chỉ đọc <code>*Shop*|</code> nên bỏ sót mẫu có markup (hỏi lại requester vì thiếu shop dù ticket có), và lấy 8 số đầu của số điện thoại làm shop (⇒ sai <code>order_not_found</code>). Ticket thật TADS-66217 không có dòng Shop: <code>missing_info</code> theo v02 Bước 2.1 là đúng ý quy trình, AMS xác nhận ở T-5.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới</td><td>—</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>aegis <code>lc-rsa-order-read</code>, <code>lc-payment-read</code></td><td>theo <code>library-lc.json</code> trên <code>ci</code></td><td><code>unverified</code> cho đơn lỗi này — xác minh ở T-0</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td><b>Cổng thăm dò.</b> Gọi thật 3 tool aegis LC bằng phiên SSO cho đơn của TADS-67088 (QR huỷ, đang mở) và TADS-66357 (đã thanh toán): trường nào phân biệt QR huỷ, chưa thanh toán, đã thanh toán chưa hoàn tất. Thiếu trường ⇒ dừng, viết lại R-4. <i>Kết quả: 2 đơn prod không có trên CI; đo trên 50 đơn CI (§Context "T-0"). Đã đủ khoá gọi + trường; chưa thấy QR huỷ thật.</i></td><td>M + B (phiên SSO LC)</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-1</td><td>Chốt bảng luật kết luận + câu phản hồi requester với AMS Nhà thuốc (OQ-4, OQ-5). <i>Bảng luật + PL đã chốt (OQ-4, OQ-5 đóng 2026-11-17); còn câu phản hồi requester.</i></td><td>M + AMS</td><td>T-0</td><td>🔄</td></tr>
+      <tr><td>T-2</td><td>Viết lại <code>wf_ams_inc_14_1</code> 2.0.0, finish pack, tăng version. <i>Xong: 12 bước (Jira → dữ kiện ticket → <code>getOrderHistory</code> → <code>getPaymentHistory</code> → bảng luật → bảng kết luận → ảnh kiểm → ghi chú → W1-02 / W1-04), bỏ <code>rsa-pharmacy</code>; <code>pack_lint</code> 0 finding.</i></td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Dòng bảng PL/Assignee/label. <i>Xong: <code>ams_w2_conclusions</code> 1.19.0 (TADS · INC-14.1 · paid → PL1.1 · payment · PayNT); W1 <code>ams_use_case_fields</code> 1.13.0 (monitor_only), W1-01 1.43.1.</i></td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Golden mọi kết luận + không phiên + 403 + không mã đơn, kèm <code>_broken</code>; <code>pack_lint</code> 0 finding; pytest trên EKS. <i>Golden 13 ca chạy engine giả offline: scorer exit 0, <code>_broken</code> exit 1. Test không fixture chạy máy: không có test đỏ mới so với nhánh gốc. Còn: pytest trên EKS (máy chưa có kubeconfig dev EKS). Ca "chưa có phiên SSO" (awaiting_login) do nền tảng, không dựng được offline.</i></td><td>M</td><td>T-2, T-3</td><td>🔄</td></tr>
+      <tr><td>T-5</td><td>E2E thật trên dev EKS + aegis CI (R-8) <b>chỉ trên ticket <code>[AI TEST]</code></b>, AMS so kết quả.</td><td>M + AMS</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Cập nhật <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> phần INC-14.1.</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: <code>pack_lint</code> + golden không có lời gọi ghi.</li>
+      <li>R-2…R-6: golden <code>wf_ams_inc_14_1</code>, mỗi ca đỏ khi gỡ đúng luật tương ứng.</li>
+      <li>R-7, R-8: E2E qua ingress dev EKS, chuỗi W1-01 → INC-14.1 → W1-02 / W1-04.</li>
+      <li>Pre-commit đủ bước; <code>bash scripts/test-eks.sh</code> các test chạm.</li>
+    </ul>
+    <h3>So với cách AMS làm tay</h3>
+    <p>Ticket thật đã đóng (TADS-66357, TADS-66217, TADS-65085, TADS-64593) chỉ được <b>đọc</b> để lấy kết luận AMS đã làm. Workflow chỉ chạy trên ticket <code>[AI TEST]</code> dựng lại cùng mã đơn/lỗi (B, 2026-11-17). Kết luận và người nhận của workflow phải khớp người AMS đã tag (KhiemHT) hoặc câu đã phản hồi requester. Mọi điểm lệch ghi vào bảng điểm lệch (hành vi · gốc · mới · căn cứ).</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Người trả lời</th><th>Đề xuất</th></tr>
+      <tr><td>OQ-1</td><td>Câu "Thanh toán không thành công! Vui lòng thử lại" do API nào trả, trong điều kiện nào? Các nguyên nhân đã gặp (QR huỷ, Kafka, CK + thẻ, voucher đã dùng) có đủ không?</td><td>AMS Nhà thuốc / dev payment (KhiemHT)</td><td><b>Đóng (2026-11-17):</b> AMS không trả lời được — nguyên nhân lỗi do dự án xử lý và ghi nhận (ThanhNTQ2, chat 12:20). R-4 không chẩn đoán nguyên nhân; kết luận theo <code>isPayment</code> (<code>paid</code> → W1-02).</td></tr>
+      <tr><td>OQ-2</td><td>Bước 4.2 v01 "bấm Thanh toán" còn dùng không? Ticket thật không thấy AMS bấm. Khi bấm mà không lỗi thì đơn có bị hoàn tất bằng user AMS không?</td><td>AMS Nhà thuốc</td><td><b>Đóng (2026-11-17):</b> AMS v02 bỏ bước bấm Thanh toán; thay bằng đọc <code>isPayment</code> (Bước 4.2) — AD-1.</td></tr>
+      <tr><td>OQ-3</td><td>Chốt phương án A (chỉ đọc) cho bước 4.2.</td><td>B</td><td>A — <b>đã chốt A (B, 2026-11-17)</b></td></tr>
+      <tr><td>OQ-4</td><td>Có cần tạo ticket SR "đổi sang user shop cập nhật hoàn tất" không? 9 ticket thật không có SR nào.</td><td>AMS + B</td><td><b>Đóng (2026-11-17):</b> B chốt không tạo SR. Text cũ "tạo ticket Support Request" còn ở v02 bản (3) tab "Bước" r70 bị bỏ; theo tab "Use case" (Bước 8 phản hồi Requester). R-9 Won't.</td></tr>
+      <tr><td>OQ-5</td><td>PL cho kết luận <code>paid</code> (<code>isPayment=true</code>): v02 ghi "PL chưa nêu". PL1.1 · KhiemHT · PayNT khớp Masterdata Assignee + AMS_OQ F39 nhưng chưa được v02 xác nhận. Ca voucher đã dùng (TADS-65188) gán DungDV18 hay KhiemHT?</td><td>AMS Nhà thuốc</td><td><b>Đóng (2026-11-17):</b> PL1.1 · KhiemHT · PayNT theo v02 bản (3) (tab "Use case" PL = PL1.1; Masterdata Assignee "Payment =&gt; KhiemHT"). Ca voucher đã dùng vẫn <code>paid</code> ⇒ KhiemHT (AD-5).</td></tr>
+      <tr><td>OQ-6</td><td>Lỗi cùng họ "Hiện tại không gửi mã giao dịch để thanh toán" (Epic TADS-55479) có gộp vào INC-14.1 không?</td><td>AMS + B</td><td>Ngoài phạm vi; ghi issue riêng</td></tr>
+      <tr><td>OQ-7</td><td>Ticket thiếu ảnh thanh toán thành công (TADS-66357) có cần W1-01 xin ảnh như INC-03.1 không?</td><td>AMS</td><td><b>Đóng (2026-11-17):</b> v02 Bước 2.1 bắt buộc ảnh lỗi thao tác; thiếu ⇒ <code>missing_info</code> → W1-04 xin bổ sung (R-3).</td></tr>
+      <tr><td>OQ-8</td><td>Mã <code>orderStatus</code> nào là "đã hoàn tất"?</td><td>—</td><td><b>Đóng (2026-11-17):</b> không còn cần, v02 không có kết luận <code>order_completed</code> (AD-4).</td></tr>
+      <tr><td>OQ-9</td><td>Cần ticket <code>[AI TEST]</code> đúng lỗi "Thanh toán không thành công! Vui lòng thử lại" cho R-8 (chưa có ticket <code>[AI TEST]</code> nào cho INC-14.1; TADS-67088 là lỗi "không gửi mã giao dịch"), với mã đơn có thật trên môi trường aegis dùng và Monitor có quyền RSA LC.</td><td>AMS Nhà thuốc</td><td><b>Có ticket (2026-11-17):</b> <code>TADS-67134</code> — <code>[AI TEST] ĐH 8662400 hoàn tất báo lỗi "Thanh toán không thành công! Vui lòng thử lại"</code>, Incident, label <code>AI-TEST</code>, shop 80006, đơn CI 8662400 (Web RSA Ecom, "Đang xử lý"), Monitor anndm (106403). Còn thiếu: ảnh lỗi đính kèm (chưa có thì lượt ra <code>missing_info</code>), xác nhận Monitor có quyền RSA LC shop 80006.</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-03-1-aegis.html</code> (khuôn aegis LC, <code>item_actor_sso</code>, bảng kết luận)</li>
+      <li><code>docs/specs/ams-inc-08-1-aegis.html</code> (khuôn ghi Jira sau duyệt qua W1-02)</li>
+      <li><code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> (<code>wf_ams_inc_14_1</code> 1.1.6)</li>
+      <li><code>services/runtime/workforce_seed/packs/library-lc.json</code></li>
+      <li>Ticket TADS: 67088, 66357, 66217, 65188, 65085, 64593, 64460, 64448; Epic TADS-36578</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-17</h3>
+    <p>Senior review (G8) trên toàn bộ diff nhánh so với <code>origin/ci</code> (20 file). Đọc spec trước, rồi pack, golden, mock, test. Tự sửa ở lớp sinh (<code>build141.py</code>, <code>mkgold141.py</code>) rồi dựng lại pack và golden, không sửa tay file thành phẩm.</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>RV1-1</td><td>P2</td><td><code>s00b</code> chỉ đọc nhãn <code>*Shop*|</code>. Mẫu có markup Jira (<code>|h3. _*Shop*_|30757|</code>, <code>*Mã shop*</code>, #2107) không đọc được ⇒ <code>missing_info</code> sai (xin requester bổ sung thứ ticket đã có).</td><td>Nhãn shop theo luật của INC-21.1 (AD-12). Test <code>test_ticket_facts_edge_shapes</code>; golden ca <code>m_inline_markup_shop_paid</code>.</td></tr>
+      <tr><td>RV1-2</td><td>P2</td><td>Giá trị shop <code>[0-9]{3,8}</code> không có chặn cuối: ô <code>Shop</code> chứa số điện thoại 10 chữ số cho shop gồm 8 chữ số đầu (cắt từ số điện thoại) ⇒ so với shop của đơn sai ⇒ <code>order_not_found</code> sai, không cảnh báo.</td><td>Thêm <code>(?![0-9])</code> cho cả mẫu bảng và <code>h3.</code>; số dài ⇒ shop trống ⇒ <code>missing_info</code> nêu "mã shop". Cùng test RV1-1.</td></tr>
+      <tr><td>RV1-3</td><td>P2</td><td>Ô số đơn là chữ không có số (<code>Khongco</code>) thắng mã 23 chữ số trong mô tả/comment ⇒ <code>code_valid = 0</code> ⇒ hỏi lại số đơn dù ticket có.</td><td>Ô SO (bảng và <code>h3.</code>) phải có ít nhất một chữ số, nếu không bỏ qua để rơi xuống mã 23 số. Cùng test.</td></tr>
+      <tr><td>RV1-4</td><td>P2</td><td><code>hist_found</code> chỉ kiểm <code>is not None</code>: <code>isPayment</code> dạng chuỗi (<code>"true"</code>) từ connector lệch ⇒ <code>is_payment = 0</code> ⇒ kết luận <code>not_paid</code> sai và phản hồi requester sai (silent-wrong).</td><td>Chỉ nhận <code>True</code>/<code>False</code> thật; còn lại rơi xuống <code>payment.isPayment</code> của đơn, rồi <code>-1</code> ⇒ s03a bị bỏ qua, lượt <code>degraded</code> kèm lý do. Test <code>test_ispayment_only_from_a_real_boolean_and_never_silent</code>.</td></tr>
+      <tr><td>RV1-5</td><td>P2</td><td>Đơn RSA không trả <code>shopCode</code> vẫn coi là khớp (đúng ý, không đối chiếu được) nhưng câu ghi chú in "trên RSA: shop &lt;shop của ticket&gt;" như thể RSA trả.</td><td>Câu nói rõ "không có mã shop (RSA không trả, chưa đối chiếu được với ticket)". Test <code>test_order_sentence_never_borrows_the_ticket_shop</code>.</td></tr>
+      <tr><td>RV1-6</td><td>P3</td><td>Thu dư (<code>totalRealAmount</code> &gt; tổng đơn) in "còn thiếu -50000đ".</td><td>Chặn dưới 0 bằng <code>max(0, …)</code>.</td></tr>
+      <tr><td>RV1-7</td><td>P3</td><td><code>keep_status</code> khác INC-03.1 (true ở <code>missing_info</code>/<code>order_not_found</code>, bỏ trống ở <code>not_paid</code>) nhưng spec chưa ghi lý do.</td><td>Ghi AD-11 (khớp định nghĩa #2158 của W1-04). Không đổi logic.</td></tr>
+      <tr><td>RV1-8</td><td>P3 (chưa sửa)</td><td>"QR gần nhất" lấy phần tử cuối của <code>qr[]</code>; thứ tự trả về của aegis chưa kiểm. Chỉ dùng cho câu comment / ảnh, không dùng kết luận.</td><td>Ghi nhận; kiểm ở T-5 với đơn thật có nhiều QR.</td></tr>
+      <tr><td>RV1-9</td><td>P3 (chưa kiểm)</td><td>Lọc comment requester so <code>author</code> với <code>reporter</code>: MCP Jira đọc tay trả <code>reporter</code> = email, <code>author</code> = tên hiển thị (TADS-66217). Cùng cách của INC-03.1 / INC-15.2 trên <code>ci</code> nên giữ; connector của workflow có thể trả khác.</td><td>Kiểm ở T-5 (mã đơn chỉ nằm trong comment).</td></tr>
+    </table>
+    <p><b>Không có P0/P1.</b> Các đường im lặng-sai đã tìm: <code>isPayment</code> không đọc được ⇒ <code>-1</code> ⇒ s03a bỏ qua có lý do (golden <code>i_payment_unreadable</code>); không Monitor ⇒ degraded, 0 lời gọi (golden <code>h_no_monitor</code>); tra đơn lỗi ⇒ dừng có lý do; 403 ⇒ <code>order_not_found</code>. Luật bảng loại trừ nhau theo thứ tự (<code>complete</code> → <code>order_ok</code> → <code>is_payment</code> ∈ {1, 0}; <code>-1</code> không tới s03a).</p>
+
+    <h4>Scope</h4>
+    <table>
+      <tr><th>Mục</th><th>Kết quả</th><th>Bằng chứng</th></tr>
+      <tr><td>R-1 chỉ đọc</td><td>✅</td><td>Chỉ 3 lời gọi <code>read</code> (jira_get_issue, getOrderHistory, getPaymentHistory); không approval; <code>rsa-pharmacy</code> bỏ; <code>writes = 0</code> ở mọi ca golden.</td></tr>
+      <tr><td>R-2 aegis bằng phiên Monitor</td><td>✅</td><td><code>item_actor_sso</code> + <code>actor_from</code> ở cả hai tool; ca <code>f_rsa_403_not_found</code>, <code>h_no_monitor</code>, <code>i_payment_unreadable</code>. Ca "chưa có phiên SSO" (<code>awaiting_login</code>) là của nền tảng, không dựng được offline (đã ghi ở T-4).</td></tr>
+      <tr><td>R-3 đọc ticket</td><td>✅</td><td>Hai mẫu mô tả, comment requester, shop, ảnh; thiếu từng mục ⇒ <code>missing_info</code> nêu đúng mục (golden c, d; test).</td></tr>
+      <tr><td>R-4 bảng luật 4 kết luận</td><td>✅</td><td><code>test_four_rules_in_v02_order</code>; golden đủ 4 kết luận.</td></tr>
+      <tr><td>R-5 định tuyến</td><td>✅</td><td>paid ⇒ W1-02 (PL1.1 · payment · PayNT, bảng dữ liệu); 3 kết luận còn lại ⇒ W1-04.</td></tr>
+      <tr><td>R-6 bằng chứng + ghi sau duyệt</td><td>✅ (phần pack)</td><td>Comment + ảnh PNG dựng từ dữ liệu lượt; ghi do W1-02 / W1-04 sau thẻ duyệt Monitor. Ảnh chỉ lên ticket ở nhánh paid (AD-8).</td></tr>
+      <tr><td>R-7 nối chuỗi W1</td><td>✅ (cấu hình)</td><td>Dòng <code>ams_use_case_fields</code> 1.13.0 + W1-01 1.43.1. Chạy chuỗi thật thuộc T-5.</td></tr>
+      <tr><td>R-8 E2E thật</td><td>❌ (T-5)</td><td>Chưa chạy: cần dev EKS + phiên SSO Monitor + ticket [AI TEST] (TADS-67134 còn thiếu ảnh lỗi).</td></tr>
+      <tr><td>R-9</td><td>Won't</td><td>Không có bước tạo ticket SR trong pack / golden.</td></tr>
+      <tr><td>T-2, T-3</td><td>✅</td><td>Pack 2.0.0 (12 bước), bảng 1.19.0, W1 1.13.0 / 1.43.1.</td></tr>
+      <tr><td>T-4</td><td>🔄</td><td>Golden 13 ca + <code>_broken</code> chạy offline; chưa có pytest trên EKS (máy không có kubeconfig).</td></tr>
+    </table>
+
+    <h4>Boundary (đọc hai phía, từng trường)</h4>
+    <table>
+      <tr><th>Biên</th><th>Phía gửi</th><th>Phía nhận</th><th>Kết quả</th></tr>
+      <tr><td>getOrderHistory → s01b</td><td><code>orderCode, orderStatus, orderStatusName, shopCode, total, payment{paymentCode, isPayment, methods[].details[]{name, transactionId, amount, createdDate}}</code> (output_schema của <code>lc-rsa-order-read.json</code>)</td><td>s01b <code>found_code, status, status_name, shop_code, total, payment</code></td><td>✅ tên và kiểu khớp; mọi trường nullable đều có nhánh <code>?</code>/<code>or</code>; <code>payment</code> null / <code>{}</code> / <code>methods</code> null thử ra "chưa có", không lỗi.</td></tr>
+      <tr><td>getPaymentHistory → s02b</td><td><code>isPayment (boolean|null), totalRealAmount, qr[]{txnCode, isPayed (boolean|integer), status, transactionTime, realAmount, orgAmount}, transfers[]{transferNum, referenceBanking, isConfirm, realAmount, amount, dateTranfer}</code></td><td>s02b <code>hist_is_payment, real_amount, qr, transfers</code></td><td>✅ sau RV1-4; <code>isPayed</code> kiểu số/boolean đã xử lý bằng <code>in [True, 1]</code>.</td></tr>
+      <tr><td>s03e → W1-02</td><td><code>issue_key, issue_type, project_key, pl?, assignee_team?, labels?, monitor (monitor_name = username), evidence_files [{ref, filename}], ticket_note</code>; <code>item_key</code> trên <code>workflow_handoff</code> 1.1.0</td><td>Input W1-02: <code>issue_key, project_key, issue_type (enum), pl, labels (array), monitor (username Jira), assignee_team, evidence_files (array), ticket_note</code></td><td>✅ tên và kiểu khớp; <code>test_ams_2212_handoff_monitor_username</code> xanh; <code>pl</code> vắng khi bảng không có dòng ⇒ W1-02 nêu lý do.</td></tr>
+      <tr><td>s03f → W1-04</td><td><code>issue_key, result, cause, requester_action, keep_status?</code></td><td>Input W1-04 1.9.0: <code>issue_key, result, cause, requester_action, keep_status (boolean, handoff_only)</code></td><td>✅ <code>keep_status</code> là <code>true</code> hoặc <code>null</code> (<code>${…?}</code> giải ra <code>None</code>, không bỏ khoá); W1-04 <code>s01b_reply_check.keep_status_run</code> = <code>cell_text(keep_status) in ['True', 'true', '1']</code> nên <code>null</code> = không giữ trạng thái, không lỗi. <code>cause</code> không chứa tên trạng thái Jira nội bộ (ràng buộc W1-04).</td></tr>
+    </table>
+
+    <h4>Lệnh và kết quả</h4>
+    <table>
+      <tr><th>Lệnh</th><th>Kết quả</th></tr>
+      <tr><td><code>python tmp/build141.py</code> + <code>finish_w2.py write</code></td><td>Pack thành phẩm dựng lại; chỉ 7 dòng của INC-14.1 đổi so với lần commit trước.</td></tr>
+      <tr><td><code>mkgold141.py probe / dump / build</code></td><td>Golden scorer exit <b>0</b>, <code>_broken</code> exit <b>1</b>; 13 ca (thêm <code>m_inline_markup_shop_paid</code>); 12 ca cũ không đổi giá trị ghim.</td></tr>
+      <tr><td><code>scripts/pack_lint.py</code> trên pack W2</td><td>0 finding.</td></tr>
+      <tr><td><code>ruff check</code> các file test chạm</td><td>All checks passed.</td></tr>
+      <tr><td><code>tmp/runtests.py services.tests.test_ams_2171_inc141_aegis</code></td><td>8 pass (5 cũ + 3 mới); khi trả pack về bản trước review, 3 test mới đỏ.</td></tr>
+      <tr><td><code>tmp/runmods.ps1</code> (13 module chạm) so với <code>fails_base.txt</code></td><td>Cùng tập FAIL với nhánh gốc (<code>test_s3_w2_pack</code> ×2, <code>test_ams_2065</code> ×1, <code>test_wl_orders_library_defs</code> ×2, <code>test_ams_2132</code> ×1, <code>test_s1_w1_pack</code> ×1, <code>test_ams_2126</code> ×1), không có FAIL mới.</td></tr>
+    </table>
+    <p><b>Chưa kiểm được:</b> pytest đầy đủ trên EKS (cần PG + kubeconfig); các test cần fixture bị runner offline bỏ qua; hành vi thật của connector Jira (<code>reporter</code>/<code>author</code>) và thứ tự <code>qr[]</code> trên aegis thật; E2E R-8.</p>
+  </section>
+</div>
+</body>
+</html>

@@ -20,7 +20,8 @@
     "#2158 (2026-11-16, spec ams-inc-03-1-aegis R-17, B approve 2026-11-16 — no new RAI signature for W1-04 1.9.0): W1-04 1.9.0 — input keep_status (boolean, advanced, handoff_only): the hand-off sets it when the comment asks the requester again or is a note for the Monitor (INC-03.1 / INC-03.2 needs_requester, no_order_code, order_unviewable); s01b_reply_check derives keep_status_run; s05a…s07c are guarded by «and not keep_status_run» and s07c's degrade unless adds «or keep_status_run», so the card + the comment (as the Monitor) run as before and the ticket keeps its status, never moved towards 3. Testing on a question. Absent ⇒ unchanged (three rounds). Edited in the finished pack like #2054/#2062/#2135.",
     "#2192 (2026-11-17, spec ams-w1-monitor-reassign-pl-placeholder OQ-1): ams_pl_placeholders 1.1.0, W1-01 1.42.1, W1-02 1.23.1 — thêm dòng «Yet to be assigned» (giá trị Jira thật trả, vd TADS-67127); chỉ dữ liệu, không đổi logic.",
     "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): new tables ams_open_statuses 1.0.0 (the Open group 0. OPEN / 8. Re-Open — every Open/Re-Open guard of W1-01 and W1-02 reads it through a derived status_open column, no hardcoded list) and ams_pl_placeholders 1.0.0 (Yet to assigned / Yet to assign / None, compared with fold_text ⇒ treated as no PL). W1-01 1.42.0: s07d_fields — a ticket of a configured use case (applies == 1) in the Open group whose Monitor is not in ams_monitors gets monitor = '' (monitor_reassign, monitor_prev) ⇒ handed to W1-02 so AMS picks the Monitor, no ask-back, no use-case hand-off, the old Assignee is not carried; other statuses keep the Monitor; a placeholder-only PL ⇒ the use case's default PL; s07c_action gains the reassign degrade case; s08k_confirm_gate reads the table. W1-02 1.23.0: s00_run_inputs drops placeholder PLs (pl_dropped, named by s02e_transform note_pl; the s06b comment prints the filtered PL), new s02h_ticket_state (status_open + monitor_outside / monitor_note on the s05_approval summary), the transition guards and cases read s02h. Edited in the finished pack only, like #2062/#2154.",
-    "#2190 (2026-11-17, spec ams-inc-03-1-aegis R-19, B approve 2026-11-17 — no new RAI signature, pack stays 0.1.0): W1-01 1.43.0 — s07c_action pins workflow_handoff@1.2.0 and passes item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (the ticket's Jira updated, the same value the ticket poll versions this run by). activities/handoff.live_handoff hands the ticket to its use case AGAIN when it was updated after the old hand's whole chain (the use-case run + the W1-04 / W1-02 runs it handed on) ended — a requester who fixed the ticket after an ask-back (TADS-67103) gets a new run; a re-scan of the same version, or the comment W1-04 itself wrote, still reuses. Other hand-offs (s07e/s07f → W1-02) keep 1.1.0. Edited in the finished pack only, like #2062/#2154/#2160."
+    "#2190 (2026-11-17, spec ams-inc-03-1-aegis R-19, B approve 2026-11-17 — no new RAI signature, pack stays 0.1.0): W1-01 1.43.0 — s07c_action pins workflow_handoff@1.2.0 and passes item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (the ticket's Jira updated, the same value the ticket poll versions this run by). activities/handoff.live_handoff hands the ticket to its use case AGAIN when it was updated after the old hand's whole chain (the use-case run + the W1-04 / W1-02 runs it handed on) ended — a requester who fixed the ticket after an ask-back (TADS-67103) gets a new run; a re-scan of the same version, or the comment W1-04 itself wrote, still reuses. Other hand-offs (s07e/s07f → W1-02) keep 1.1.0. Edited in the finished pack only, like #2062/#2154/#2160.",
+    "#2171 (2026-11-17): ams_use_case_fields 1.13.0 adds TADS · INC-14.1 monitor_only = true (INC-14.1 2.0.0 reads aegis as the Monitor, like INC-03.1 / INC-15.2; PL1.1 + team payment come from its own hand-off after the isPayment conclusion) ⇒ W1-01 patch bump so the installed workflow binds the new row (#2066). Edited in the finished pack like #2054/#2062/#2065/#2055."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2898,6 +2899,14 @@
           "monitor_only": true
         },
         {
+          "project": "TADS",
+          "use_case": "INC-14.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true
+        },
+        {
           "project": "FADS",
           "use_case": "INC-21.1",
           "pl": "",
@@ -2930,7 +2939,7 @@
           "monitor_only": true
         }
       ],
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     {
       "columns": [
@@ -4759,7 +4768,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.43.0"
+      "version": "1.43.1"
     },
     {
       "data_classes": [
