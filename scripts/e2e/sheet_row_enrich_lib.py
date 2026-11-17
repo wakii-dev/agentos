@@ -27,6 +27,7 @@ from typing import Any
 import httpx
 
 import device_e2e_lib as L
+import e2e_target as T
 from teach_recorded_host import LOGIN_PHASE_END, resolve_value
 
 FILLING_ACTIONS = {"input", "select"}
@@ -232,14 +233,14 @@ def sheet_cells(data: bytes) -> list[list[dict]]:
 
 
 def download_artifact(http: httpx.Client, session: L.Session, artifact_id: Any) -> bytes:
-    """``GET /artifacts/{id}/download-url`` → the presigned GET, at loopback with its Host."""
+    """``GET /artifacts/{id}/download-url`` → the presigned GET at the resolver's dial
+    (``e2e_target.dial_url``: the URL itself on public, loopback on nginx), with its Host."""
     answer = http.get(f"/artifacts/{artifact_id}/download-url", headers=session.headers)
     answer.raise_for_status()
     parsed = urllib.parse.urlsplit(answer.json()["url"])
     if "agentops" in (parsed.hostname or ""):
         raise RuntimeError(f"presigned GET names v2: {parsed.hostname}")
-    dialled = urllib.parse.urlunsplit(
-        (parsed.scheme, f"127.0.0.1:{L.S3_PORT}", parsed.path, parsed.query, ""))
+    dialled = T.dial_url(answer.json()["url"])
     with httpx.Client(verify=L._ssl_context(), timeout=60.0) as raw:
         got = raw.get(dialled, headers={"Host": parsed.netloc})
     got.raise_for_status()

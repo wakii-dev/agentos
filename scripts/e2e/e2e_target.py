@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""e2e_target — the ONE place the Python E2E lanes resolve WHERE they run and WHO logs in
-(spec dev-env-eks T-5).
+"""e2e_target — the ONE place the Python E2E lanes resolve WHERE they run, HOW they reach it
+and WHO logs in (spec dev-env-eks T-5, spec e2e-public-dial).
 
 Set by ``scripts/e2e-local.sh`` through ``scripts/lib/e2e-target.sh`` (its shell twin). The
 ONLY target is the dev EKS env (rule G13); the kind sandbox was removed (GitLab #1579 / #1588)
@@ -10,19 +10,23 @@ and ``E2E_TARGET=kind`` is refused:
 env                   dev EKS (the default and only target)
 ====================  ==========================================================
 E2E_TARGET            ``eks``
+E2E_DIAL              ``public`` (default) | ``nginx`` — see below
 E2E_HOST              DEV_EKS_HOST (``ci-agentos.frt.vn``) — REQUIRED
 E2E_PORT              ``443`` (public URLs carry no port)
-E2E_DIAL_PORT         ``9443`` (ingress port-forward on 127.0.0.1)
-E2E_S3_DIAL_PORT      ``9080`` (same port-forward, ingress :80)
+E2E_DIAL_PORT         ``9443`` (local ingress port-forward on 127.0.0.1, ``nginx`` only)
+E2E_S3_DIAL_PORT      ``9080`` (same port-forward, ingress :80, ``nginx`` only)
 E2E_KCTX              ``eks-agentos-dev``
 E2E_PASSWORD_FILE     accounts file (REQUIRED, see :func:`account`)
 E2E_OIDC_ISSUER       DEV_EKS_OIDC_ISSUER (the CI realm)
 E2E_OIDC_CLIENT_FILE  the env's BFF client file (token minting)
 ====================  ==========================================================
 
-The socket always goes to ``127.0.0.1:<dial port>`` while URLs and the ``Host`` header keep
-the public name — the ``curl --connect-to`` equivalent, so the real ingress routes exactly
-as it would for a browser.
+``E2E_DIAL=public``: the socket goes where real DNS sends the public name (the Cloudflare edge,
+as a user's browser does) and TLS is verified — :data:`DIAL` is :data:`ORIGIN`.
+``E2E_DIAL=nginx`` (rollback window until ingress-nginx is removed, spec prod-istio-routing
+T-9): the socket goes to ``127.0.0.1:<dial port>`` while URLs and the ``Host`` header keep the
+public name — the ``curl --connect-to`` equivalent — and TLS is not verified.
+Clients connect to ``(DIAL_HOST, dial_port(scheme))`` and use :func:`dial_tls`.
 
 ``E2E_PASSWORD_FILE`` (JSON, owner-only) accepts two shapes:
 
@@ -60,9 +64,17 @@ TARGET = _ENV.get("E2E_TARGET", "eks")
 if TARGET != "eks":
     raise SystemExit(f"E2E_TARGET must be eks (the kind target was removed, GitLab #1579), "
                      f"got {TARGET!r}")
+#: How the socket reaches the target (scripts/lib/e2e-target.sh exports it).
+DIAL_MODES = ("public", "nginx")
+DIAL_MODE = _ENV.get("E2E_DIAL") or "public"
+if DIAL_MODE not in DIAL_MODES:
+    raise SystemExit(f"E2E_DIAL must be public or nginx, got {DIAL_MODE!r}")
 
 HOST = _ENV.get("E2E_HOST", "")
 PORT = int(_ENV.get("E2E_PORT") or 443)
+#: The LOCAL forward ports (``nginx``). Kept in both modes, and still checked against the ports
+#: reserved on this machine: a client that hard-codes 127.0.0.1 then fails loud (connection
+#: refused) on ``public`` instead of reaching another local service.
 DIAL_PORT = int(_ENV.get("E2E_DIAL_PORT") or 9443)
 S3_DIAL_PORT = int(_ENV.get("E2E_S3_DIAL_PORT") or 9080)
 #: The ONE kube context of the target.
@@ -83,8 +95,40 @@ def pg_exec(*cmd: str) -> list[str]:
 
 #: The public origin (what a browser would type): no ``:443``.
 ORIGIN = f"https://{HOST}" + ("" if PORT == 443 else f":{PORT}")
-#: Where the socket goes.
-DIAL = f"https://127.0.0.1:{DIAL_PORT}"
+_LOOPBACK = "127.0.0.1"
+#: The host the socket connects to: the public name (``public``) or loopback (``nginx``).
+DIAL_HOST = HOST if DIAL_MODE == "public" else _LOOPBACK
+
+
+def dial_port(scheme: str) -> int:
+    """Port the socket connects to for a ``https``/``http`` URL of the target (or of
+    ``s3.<host>``): the URL's own port on ``public``, the local forward on ``nginx``."""
+    if scheme not in ("https", "http"):
+        raise ValueError(f"dial_port: scheme must be https or http, got {scheme!r}")
+    if DIAL_MODE == "public":
+        return PORT if scheme == "https" else 80
+    return DIAL_PORT if scheme == "https" else S3_DIAL_PORT
+
+
+#: Base URL the socket goes to; ``Host``/SNI stay :data:`HOST` (equal to it on ``public``).
+DIAL = ORIGIN if DIAL_MODE == "public" else f"https://{_LOOPBACK}:{DIAL_PORT}"
+
+
+def dial_url(url: str) -> str:
+    """Where to send a request for ``url`` (an API or presigned object URL of the target).
+
+    ``public``: ``url`` itself (real DNS, the edge). ``nginx``: the same path + query at
+    ``127.0.0.1:<dial_port(scheme)>`` — the caller keeps ``Host: <netloc of url>`` (SigV4 signs
+    it, the ingress routes on it). A host that is not the target's (``HOST`` / ``s3.HOST``)
+    fails loud on ``nginx`` instead of being silently sent to the local forward."""
+    parts = urllib.parse.urlsplit(url)
+    port = dial_port(parts.scheme)            # validates the scheme in both modes
+    if DIAL_MODE == "public":
+        return url
+    if parts.hostname not in (HOST, f"s3.{HOST}"):
+        raise ValueError(f"dial_url: {parts.hostname!r} is not the target host {HOST!r}")
+    return urllib.parse.urlunsplit((parts.scheme, f"{_LOOPBACK}:{port}", parts.path,
+                                    parts.query, ""))
 
 
 class Account(NamedTuple):
@@ -161,13 +205,20 @@ def username(name: str) -> str:
     return account(name).username
 
 
-def insecure_tls() -> ssl.SSLContext:
-    """The sandbox ingress serves a non-public certificate (a self-signed leaf until the
-    Cloudflare edge) — verification off for THIS dial only."""
+def dial_tls() -> ssl.SSLContext:
+    """TLS context for the target's dial: verified on ``public`` (the Cloudflare edge serves
+    a publicly trusted certificate); off on ``nginx`` (the forwarded ingress is not the edge)
+    — for THIS dial only."""
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    if DIAL_MODE == "nginx":
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     return ctx
+
+
+#: Former name, still imported by lanes outside spec e2e-public-dial (device_e2e_lib): it
+#: follows the dial mode too, so those lanes verify TLS on ``public``.
+insecure_tls = dial_tls
 
 
 def token_request(name: str) -> tuple[str, dict[str, str], dict[str, str], bool]:

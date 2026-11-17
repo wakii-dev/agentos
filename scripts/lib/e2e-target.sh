@@ -1,21 +1,36 @@
 # shellcheck shell=bash
 # scripts/lib/e2e-target.sh — the ONE place the shell E2E lanes resolve WHERE they run
-# (spec dev-env-eks T-5). Python twin: scripts/e2e/e2e_target.py (reads what this exports);
-# Playwright: services/ui-v2/e2e/helpers/target.ts. bash 3.2-safe.
+# (spec dev-env-eks T-5) and HOW they reach it (spec e2e-public-dial). Python twin:
+# scripts/e2e/e2e_target.py (reads what this exports); Playwright:
+# services/ui-v2/e2e/helpers/target.ts. bash 3.2-safe.
 #
 #   E2E_TARGET=eks (the only target; the kind sandbox was removed 2026-10-30, GitLab #1579)
 #     the dev EKS env: https://$DEV_EKS_HOST (scripts/lib/dev-eks.sh), context eks-agentos-dev
-#     from ~/.kube/agentos-eks-dev.yaml. No public entry point yet, so every client keeps the
-#     PUBLIC URL and only the socket goes to a local ingress port-forward: curl --connect-to,
-#     Chromium --host-resolver-rules, python dial. In-cluster (--in-cluster) the same dial
-#     ports are socat relays to the ingress ClusterIP. Accounts: E2E_PASSWORD_FILE (default
+#     from ~/.kube/agentos-eks-dev.yaml. Accounts: E2E_PASSWORD_FILE (default
 #     tmp/dev-eks/secrets/e2e-users.json); tokens from the CI realm (DEV_EKS_OIDC_ISSUER).
 #
-# After `e2e_target_init`: E2E_HOST E2E_PORT E2E_DIAL_PORT E2E_S3_DIAL_PORT E2E_ORIGIN
+#   E2E_DIAL — how the socket reaches that host (all three twins read this ONE variable):
+#     public (default)  the public URL through Cloudflare, as a user's browser goes: no
+#                       port-forward, E2E_CURL_MAP has no --connect-to, no host-resolver rules,
+#                       TLS verified (the edge serves a publicly trusted certificate).
+#     nginx             the old path, kept as the rollback window until ingress-nginx is
+#                       removed (spec prod-istio-routing T-9): URLs keep the public name, the
+#                       socket goes to a local port-forward of svc/ingress-nginx-controller
+#                       (curl --connect-to, Chromium --host-resolver-rules, python dial), TLS not
+#                       verified. In-cluster (--in-cluster) always dials nginx: the dial ports
+#                       are socat relays to the ingress ClusterIP (the public host has no
+#                       in-cluster DNS — spec e2e-public-dial R-3).
+#
+# After `e2e_target_init`: E2E_DIAL E2E_HOST E2E_PORT E2E_DIAL_PORT E2E_S3_DIAL_PORT E2E_ORIGIN
 # E2E_KCTX KUBECONFIG E2E_PASSWORD_FILE E2E_OIDC_ISSUER E2E_OIDC_CLIENT_FILE
-# E2E_HOST_RESOLVER_RULES are exported; E2E_CURL_MAP is an array for curl.
+# E2E_HOST_RESOLVER_RULES are exported; E2E_CURL_MAP is an array of curl args (EMPTY on public:
+# expand it as ${E2E_CURL_MAP[@]+"${E2E_CURL_MAP[@]}"} — bash 3.2 + set -u).
+# E2E_DIAL_PORT/E2E_S3_DIAL_PORT are the LOCAL forward ports in both modes, so a client that
+# still hard-codes 127.0.0.1 fails loud (connection refused) on public instead of reaching
+# whatever else listens on this machine.
 
 E2E_TARGET="${E2E_TARGET:-eks}"
+E2E_DIAL="${E2E_DIAL:-public}"
 E2E_CURL_MAP=()
 E2E_PF_PID=""
 
@@ -43,27 +58,36 @@ e2e_target_init() {
       [ -f "$E2E_PASSWORD_FILE" ] || _e2e_die "E2E accounts file missing: $E2E_PASSWORD_FILE (E2E_PASSWORD_FILE)"
       E2E_OIDC_ISSUER="$DEV_EKS_OIDC_ISSUER"
       E2E_OIDC_CLIENT_FILE="$DEV_EKS_OIDC_CLIENT_FILE"
-      # s3.<host> on BOTH schemes: :80 (http object URLs) and :443 (https, the Cloudflare
-      # edge URL) — the ingress serves s3.<host> on its TLS port too.
-      # shellcheck disable=SC2034  # read by the sourcing script (curl args)
-      E2E_CURL_MAP=(--connect-to "$E2E_HOST:443:127.0.0.1:$E2E_DIAL_PORT"
-                    --connect-to "s3.$E2E_HOST:443:127.0.0.1:$E2E_DIAL_PORT"
-                    --connect-to "s3.$E2E_HOST:80:127.0.0.1:$E2E_S3_DIAL_PORT")
-      E2E_HOST_RESOLVER_RULES="MAP $E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:80 127.0.0.1:$E2E_S3_DIAL_PORT"
+      case "$E2E_DIAL" in
+        public)
+          E2E_CURL_MAP=(); E2E_HOST_RESOLVER_RULES="" ;;
+        nginx)
+          # s3.<host> on BOTH schemes: :80 (http object URLs) and :443 (https, the Cloudflare
+          # edge URL) — the ingress serves s3.<host> on its TLS port too. -k: the forwarded
+          # ingress is not the edge, its certificate is not checked (as before this mode).
+          # shellcheck disable=SC2034  # read by the sourcing script (curl args)
+          E2E_CURL_MAP=(-k --connect-to "$E2E_HOST:443:127.0.0.1:$E2E_DIAL_PORT"
+                        --connect-to "s3.$E2E_HOST:443:127.0.0.1:$E2E_DIAL_PORT"
+                        --connect-to "s3.$E2E_HOST:80:127.0.0.1:$E2E_S3_DIAL_PORT")
+          E2E_HOST_RESOLVER_RULES="MAP $E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:443 127.0.0.1:$E2E_DIAL_PORT, MAP s3.$E2E_HOST:80 127.0.0.1:$E2E_S3_DIAL_PORT" ;;
+        *) _e2e_die "E2E_DIAL must be public or nginx, got '$E2E_DIAL'" ;;
+      esac
       export KUBECONFIG E2E_PASSWORD_FILE E2E_OIDC_ISSUER E2E_OIDC_CLIENT_FILE E2E_HOST_RESOLVER_RULES
       ;;
     *) _e2e_die "E2E_TARGET must be eks (the kind target was removed, GitLab #1579), got '$E2E_TARGET'" ;;
   esac
-  export E2E_TARGET E2E_HOST E2E_PORT E2E_DIAL_PORT E2E_S3_DIAL_PORT E2E_ORIGIN E2E_KCTX
+  export E2E_TARGET E2E_DIAL E2E_HOST E2E_PORT E2E_DIAL_PORT E2E_S3_DIAL_PORT E2E_ORIGIN E2E_KCTX
 }
 
 _e2e_tcp_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
-# e2e_pf_start <log-file> — the ingress port-forward (443→E2E_DIAL_PORT,
+# e2e_pf_start <log-file> — E2E_DIAL=nginx only: the ingress port-forward (443→E2E_DIAL_PORT,
 # 80→E2E_S3_DIAL_PORT) on 127.0.0.1. Reuses a forward that already answers. Kill with
 # e2e_pf_stop (kubectl itself is $!, not a subshell — see e2e-local.sh start_pg_forward).
+# E2E_DIAL=public: nothing to open (no-op, success).
 e2e_pf_start() {
   local i=1
+  [ "$E2E_DIAL" = nginx ] || return 0
   if _e2e_tcp_open "$E2E_DIAL_PORT"; then return 0; fi
   kubectl --context "$E2E_KCTX" port-forward --address 127.0.0.1 -n ingress-nginx \
     svc/ingress-nginx-controller "$E2E_DIAL_PORT:443" "$E2E_S3_DIAL_PORT:80" >"$1" 2>&1 &

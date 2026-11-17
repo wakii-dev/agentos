@@ -9,8 +9,10 @@
 #                 entry is named `in-cluster:cluster/<dev cluster>` so the sandbox guard
 #                 (scripts/lib/sandbox-targets.sh) accepts it by the same rule as on the Mac.
 #   ingress       socat on 127.0.0.1:$E2E_DIAL_PORT/$E2E_S3_DIAL_PORT → the ingress ClusterIP
-#                 (:443/:80) — the very ports the resolvers dial (scripts/lib/e2e-target.sh
-#                 reuses a forward that already answers), so no client changes its mapping.
+#                 (:443/:80) — the very ports the resolvers dial with E2E_DIAL=nginx
+#                 (scripts/lib/e2e-target.sh reuses a forward that already answers), so no
+#                 client changes its mapping. E2E_DIAL is pinned to nginx here: a pod cannot
+#                 resolve the public host (spec e2e-public-dial R-3).
 #   accounts      the Secret volume (/e2e-secrets) copied to owner-only files (the resolvers
 #                 refuse group-readable files; the Secret volume is root:fsGroup 0440).
 #
@@ -27,6 +29,9 @@ SA=/var/run/secrets/kubernetes.io/serviceaccount
 : "${E2E_KUBE_CLUSTER:?E2E_KUBE_CLUSTER (cluster entry name) is required}"
 E2E_DIAL_PORT="${E2E_DIAL_PORT:-9443}"
 E2E_S3_DIAL_PORT="${E2E_S3_DIAL_PORT:-9080}"
+[ "${E2E_DIAL:-nginx}" = nginx ] \
+  || { echo "incluster-entrypoint: E2E_DIAL=${E2E_DIAL} — in-cluster runs dial nginx only (no in-cluster DNS for the public host)" >&2; exit 1; }
+export E2E_DIAL=nginx
 COLLECT_WAIT="${E2E_COLLECT_WAIT:-900}"
 
 die() { echo "incluster-entrypoint: $*" >&2; exit 1; }   # setup failure => pod Failed

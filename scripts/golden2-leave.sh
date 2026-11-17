@@ -177,7 +177,7 @@ login() {
 
 chat() { # chat <token> <json-body> <out-file> [extra curl args…]
   local token="$1" body="$2" out="$3"; shift 3
-  curl -sk -m 240 "${E2E_CURL_MAP[@]}" -X POST "$BASE/chat" \
+  curl -s -m 240 ${E2E_CURL_MAP[@]+"${E2E_CURL_MAP[@]}"} -X POST "$BASE/chat" \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     -D "$out.headers" -o "$out" --data-binary "$body" "$@"
 }
@@ -190,7 +190,7 @@ confirm_body() { # confirm_body <conv> <turn> <plan_hash> [approve|cancel]
 confirm_code() { # confirm_code <token> <body> <idem-key> <out> → HTTP status (5xx retried once)
   local code="" attempt
   for attempt in 1 2; do
-    code="$(curl -sk -m 120 "${E2E_CURL_MAP[@]}" -o "$4" -w '%{http_code}' \
+    code="$(curl -s -m 120 ${E2E_CURL_MAP[@]+"${E2E_CURL_MAP[@]}"} -o "$4" -w '%{http_code}' \
       -X POST "$BASE/chat" -H "Authorization: Bearer $1" \
       -H 'Content-Type: application/json' -H "Idempotency-Key: $3" --data-binary "$2")"
     case "$code" in 5*|000) sleep 5;; *) break;; esac
@@ -342,7 +342,7 @@ printf '=== Golden 2 · Xin nghỉ phép · %s · mode=%s · pack %s (tenant %s)
 kubectl --context "$KCTX" get ns "$NS" >/dev/null 2>&1 || die "namespace $NS not found on $KCTX"
 health=""
 for attempt in 1 2 3; do
-  health="$(curl -sk -m 20 "${E2E_CURL_MAP[@]}" "$BASE/healthz" \
+  health="$(curl -s -m 20 ${E2E_CURL_MAP[@]+"${E2E_CURL_MAP[@]}"} "$BASE/healthz" \
     | "$PY" -c 'import sys,json
 try:
     print(json.load(sys.stdin).get("status",""))
@@ -459,7 +459,7 @@ PY
 # ─────────────────────────────────────────────────────────────────────────────
 # b1 — who is asking: tenant + sign-in kind, from the API's own /auth/me
 # ─────────────────────────────────────────────────────────────────────────────
-me_of() { curl -sk -m 30 "${E2E_CURL_MAP[@]}" "$BASE/auth/me" -H "Authorization: Bearer $(tok "$1")"; }
+me_of() { curl -s -m 30 ${E2E_CURL_MAP[@]+"${E2E_CURL_MAP[@]}"} "$BASE/auth/me" -H "Authorization: Bearer $(tok "$1")"; }
 b1_identity() {
   me_of REQ > "$TMP/me_req.json"; me_of SSO > "$TMP/me_sso.json"
   [ "$(json_field "$TMP/me_req.json" tenant_id)" = "$TENANT" ]
