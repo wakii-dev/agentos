@@ -163,9 +163,10 @@ def _strings(node):
 
 def test_the_pack_appends_the_two_reads_and_keeps_every_earlier_entry():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.6.0"
+    assert pack["pack_version"] == "1.7.0"  # 1.7.0 = SR-24.01 appends after these (ams-sr-24-01)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
-    assert keys[-3:] == [(BUYER_SID, "1.0.0"), (FIND_SID, "1.0.0"), (COND_SID, "1.0.0")]
+    at = keys.index((BUYER_SID, "1.0.0"))
+    assert keys[at:at + 3] == [(BUYER_SID, "1.0.0"), (FIND_SID, "1.0.0"), (COND_SID, "1.0.0")]
     assert len(set(keys)) == len(keys)
 
 

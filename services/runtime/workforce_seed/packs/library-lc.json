@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.6.0",
+  "pack_version": "1.7.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -15,7 +15,8 @@
     "1.3.0 (spec ams-sr-22-3-aegis R-4, T-1; aegis lc-rsa-ecom-api MR !216): one NEW definition mcp_lc_rsa_order_invoice_read_get_order_invoice (server lc-rsa-order-invoice-read, tool getOrderInvoice: the e-invoice of an order as RSA reads it — typeBill, form, symBill, numBill, invoiceDate, searchCode, invoiceType / nature / invoiceFormType / transType, status / statusCQT as codes, amounts, lines, tax; no buyer field). No official invoice ⇒ a REDUCED 200 answer without numBill (read as 'chưa đọc được HĐ chính thức', never 'chưa cấp', AD-3); an unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (match by the path code, AD-9). Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_library_defs.py.",
     "1.4.0 (spec ams-inc-15-2-aegis R-10, T-3; aegis lc-voucher-integration): one NEW definition mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code — the ACTIVE loyalty exchange records of ONE order (aegis upstream lc-voucher-integration POST /api/voucher/with-price/search-voucher, which queries voucher-core with IsDeleted false — ADR-020 forbids calling core): items = the exchange records (seriesCode, status 1 Used / 2 Unused / 3 Canceled / 5 Booked, statusName, voucherName, itemVoucherCode, orderCode, paymentCode, point, price, discountType, creationTime, fromDate, toDate, usedDate, isDeleted); no phone / customer name (cut at aegis). An empty list = no ACTIVE exchange record for that order: a record cancelled by loyalty/cancel (points returned) never comes back, so a returned exchange is indistinguishable from none; isDeleted is always false in real answers. Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_loyalty_exchange_library_defs.py.",
     "1.5.0 (spec ams-sr-22-3-aegis bản sửa 2 R-10 / AD-12, T-8; aegis lc-rsa-ecom-api MR !223): one NEW definition mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer (server lc-rsa-order-invoice-buyer-read, tool getOrderInvoiceBuyer: the buyer block of RSA's 'Thông tin xuất hóa đơn' popup on the same API as getOrderInvoice — custCode, taxCode, custBuy (tên người mua hàng), custName (tên đơn vị mua hàng; = custBuy for a person, OQ-8), phone, email, address, poCode, budgetUnitCode, idNumber, passportNumber; all strings, all optional). PII high (CCCD, hộ chiếu, SĐT, email, địa chỉ; a 12-digit taxCode is a personal tax code = CCCD number) ⇒ its own server, granted to the AMS use case only; buyer values never go into a ticket text (R-14). An unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (AD-9). Every 1.0.0 … 1.3.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_buyer_library_defs.py.",
-    "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py."
+    "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py.",
+    "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR pending, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of one or a few skus at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -908,6 +909,196 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-promotion-read.getPromotionConditionById"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inventory-read",
+      "tools": [
+        "getInventoryItemsShops"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop Long Châu, 5 chữ số",
+          "required": true
+        },
+        {
+          "name": "sku_codes",
+          "description": "Mã sản phẩm (MSP), tối đa 20",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
+        "name": "Xem tồn kho sản phẩm tại shop Long Châu theo kho (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc tồn kho của một hoặc vài sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop Long Châu, 5 chữ số"
+          },
+          {
+            "name": "sku_codes",
+            "type": "array",
+            "required": true,
+            "description": "Mã sản phẩm (MSP), tối đa 20"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_inventory_items_shops",
+            "kind": "fetch",
+            "description": "Đọc tồn kho của một hoặc vài sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inventory-read",
+              "tool": "getInventoryItemsShops",
+              "idempotency": "none",
+              "arguments": {
+                "shopCode": "${shop_code}",
+                "skuCodes": "${sku_codes}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inventory-read.getInventoryItemsShops"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-booking-read",
+      "tools": [
+        "getBookingTransactionBySkuWhsCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sku",
+          "description": "Mã sản phẩm (MSP)",
+          "required": true
+        },
+        {
+          "name": "shop_code",
+          "description": "Mã shop Long Châu, 5 chữ số",
+          "required": true
+        },
+        {
+          "name": "from_date",
+          "description": "Từ thời điểm, ISO 8601 (vd 2025-01-01T00:00:00.000Z)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến thời điểm, ISO 8601",
+          "required": true
+        },
+        {
+          "name": "page_number",
+          "description": "Số trang, từ 1",
+          "required": true
+        },
+        {
+          "name": "page_size",
+          "description": "Số dòng một trang (tối đa 200)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code",
+        "name": "Xem giao dịch đang book của sản phẩm tại shop Long Châu (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc các giao dịch đang book của MỘT sản phẩm (MSP) tại MỘT shop Long Châu trong khoảng ngày qua aegis (lc-booking-read, be-rsa-v2-service ims-booking → IMS: như tab Giao dịch đang book): items = các giao dịch, mới nhất trước, với mã giao dịch (transNum), loại (transType 1 = Bán hàng đơn hàng, 5 = LCNB; transName), giờ tạo (createdDate, UTC), kho, số lượng book theo đơn vị nhỏ nhất (quantity) và theo đơn vị của giao dịch (quantityTrans, unitName), quantityUnits, mã người tạo (createdBy, không có tên người) — chỉ đọc; không có trạng thái giao dịch (đọc trạng thái ở đơn); phân trang từ 1, không có tổng số: đọc tới khi một trang ngắn hơn page_size; items rỗng ⇒ không có giao dịch đang book trong khoảng ngày (tồn kho vẫn báo book thì là book mồ côi), không phải lỗi; mọi trường có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+        "inputs": [
+          {
+            "name": "sku",
+            "type": "string",
+            "required": true,
+            "description": "Mã sản phẩm (MSP)"
+          },
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop Long Châu, 5 chữ số"
+          },
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ thời điểm, ISO 8601 (vd 2025-01-01T00:00:00.000Z)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến thời điểm, ISO 8601"
+          },
+          {
+            "name": "page_number",
+            "type": "integer",
+            "required": true,
+            "description": "Số trang, từ 1"
+          },
+          {
+            "name": "page_size",
+            "type": "integer",
+            "required": true,
+            "description": "Số dòng một trang (tối đa 200)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_booking_transaction_by_sku_whs_code",
+            "kind": "fetch",
+            "description": "Đọc các giao dịch đang book của MỘT sản phẩm (MSP) tại MỘT shop Long Châu trong khoảng ngày qua aegis (lc-booking-read, be-rsa-v2-service ims-booking → IMS: như tab Giao dịch đang book): items = các giao dịch, mới nhất trước, với mã giao dịch (transNum), loại (transType 1 = Bán hàng đơn hàng, 5 = LCNB; transName), giờ tạo (createdDate, UTC), kho, số lượng book theo đơn vị nhỏ nhất (quantity) và theo đơn vị của giao dịch (quantityTrans, unitName), quantityUnits, mã người tạo (createdBy, không có tên người) — chỉ đọc; không có trạng thái giao dịch (đọc trạng thái ở đơn); phân trang từ 1, không có tổng số: đọc tới khi một trang ngắn hơn page_size; items rỗng ⇒ không có giao dịch đang book trong khoảng ngày (tồn kho vẫn báo book thì là book mồ côi), không phải lỗi; mọi trường có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-booking-read",
+              "tool": "getBookingTransactionBySkuWhsCode",
+              "idempotency": "none",
+              "arguments": {
+                "sku": "${sku}",
+                "shopCode": "${shop_code}",
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}",
+                "pageNumber": "${page_number}",
+                "pageSize": "${page_size}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-booking-read.getBookingTransactionBySkuWhsCode"
         }
       }
     }
