@@ -17,7 +17,7 @@ export const FEEDBACK_STATUSES = [
 ] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
-export const FEEDBACK_ACTOR_KINDS = ["reporter", "team", "system"] as const;
+export const FEEDBACK_ACTOR_KINDS = ["reporter", "team", "system", "lead"] as const;
 export type FeedbackActorKind = (typeof FEEDBACK_ACTOR_KINDS)[number];
 
 export const FEEDBACK_EVENT_KINDS = ["created", "status_changed", "reply"] as const;

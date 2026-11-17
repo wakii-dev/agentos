@@ -157,13 +157,46 @@ def test_a_lead_opening_someone_elses_report_is_audited_the_reporter_is_not():
     assert own.audits == []
 
 
-def test_a_lead_cannot_reply_to_a_report_of_their_domain():
-    """The write door drops ``lead_domains`` before ``_load`` ⇒ 404 (R-20, OQ-14)."""
+def _reply_store(**report) -> "RecordingStore":
+    event = {"event_id": "fbe_x", "feedback_id": "fb_0000000000000001", "actor_kind": "lead",
+             "kind": "reply", "from_status": None, "to_status": None, "body": "b",
+             "created_at": NOW}
+    return RecordingStore(one=[_report(**report), _report(**report), event])
+
+
+def _event_actor(store) -> str:
+    sql, params = next(c for c in store.calls if "INSERT INTO platform_feedback_events" in c[0])
+    return params[4]
+
+
+def test_a_lead_replies_through_the_read_rule_as_lead_without_moving_status(monkeypatch):
+    """R-27: whoever may OPEN the report may reply — the reply door is ``_load``."""
+    monkeypatch.setattr(fb_store.attachments, "put_all", lambda *a, **k: {})
+    lead = fb_store.Viewer(sub="hr.boss", tenant_id=TENANT, lead_domains=frozenset({"hr"}))
+    store = _reply_store(status="need_info")
+    fb_store.add_reply(store, "fb_0000000000000001", lead, body="để anh xem")
+    assert store.calls[0][1][-1] == ["hr"]  # the lead's domains reach the read rule
+    assert _event_actor(store) == "lead"
+    assert not any("status = %s" in sql and "SET status" in sql for sql, _ in store.calls)
+    assert store.audits[-1]["payload"]["actor_kind"] == "lead"
+
+
+def test_reply_actor_kind_is_reporter_team_or_lead(monkeypatch):
+    monkeypatch.setattr(fb_store.attachments, "put_all", lambda *a, **k: {})
+    cases = [(fb_store.Viewer(sub="hr.op", tenant_id=TENANT), "reporter"),
+             (fb_store.Viewer(sub="ai.team", tenant_id=None, is_triage=True), "team"),
+             (fb_store.Viewer(sub="ams.boss", tenant_id=TENANT, view_all=True), "lead")]
+    for viewer, kind in cases:
+        store = _reply_store()
+        fb_store.add_reply(store, "fb_0000000000000001", viewer, body="ok")
+        assert _event_actor(store) == kind, viewer
+
+
+def test_a_lead_outside_the_read_rule_still_gets_404():
     store = RecordingStore(one=[None])
     lead = fb_store.Viewer(sub="hr.boss", tenant_id=TENANT, lead_domains=frozenset({"hr"}))
     with pytest.raises(fb.FeedbackNotFound):
         fb_store.add_reply(store, "fb_0000000000000001", lead, body="để anh xem")
-    assert store.calls[-1][1][-1] == []  # no domain reaches the read rule
 
 
 def test_create_freezes_the_sorted_distinct_reporter_domains(monkeypatch):
@@ -415,7 +448,7 @@ def test_load_with_view_all_has_no_tenant_or_domain_filter():
     assert params == ("fb_0000000000000001",)
 
 
-def test_a_view_all_read_is_audited_and_never_opens_the_reply_door():
+def test_a_view_all_read_is_audited_and_the_reply_uses_the_same_rule():
     viewer = fb_store.Viewer(sub="ams.boss", tenant_id=TENANT, view_all=True)
     store = RecordingStore(one=[_report(), {"n": 0}])
     fb_store.detail(store, "fb_0000000000000001", viewer)
@@ -425,7 +458,7 @@ def test_a_view_all_read_is_audited_and_never_opens_the_reply_door():
     write = RecordingStore(one=[None])
     with pytest.raises(fb.FeedbackNotFound):
         fb_store.add_reply(write, "fb_0000000000000001", viewer, body="để anh xem")
-    assert "tenant_id = %s AND (reporter_sub = %s" in write.calls[-1][0]
+    assert "reporter_domains" not in write.calls[-1][0]  # view_all reads (and replies) any
 
 
 def test_viewer_gets_view_all_from_the_permission_only(export_api):

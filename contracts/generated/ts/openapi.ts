@@ -1373,9 +1373,9 @@ export interface paths {
         /**
          * One report with its timeline and attachments.
          * @description The reporter (`feedback.submit`, own reports only), a lead of the reporter's
-         *     domain in the same tenant (`feedback.view_domain`, read-only, audited
+         *     domain in the same tenant (`feedback.view_domain`, audited
          *     `feedback.viewed_by_domain_lead`), a `feedback.view_all` holder (any report,
-         *     read-only, same audit) or triage (`feedback.triage`); a service
+         *     same audit) or triage (`feedback.triage`); a service
          *     principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
          *     (no existence oracle).
          */
@@ -1435,8 +1435,10 @@ export interface paths {
         put?: never;
         /**
          * Reply on a report (with optional files).
-         * @description The reporter or triage (`feedback.triage`; a service principal is `403` in
-         *     phase 1). A domain lead reading someone else's report cannot reply (`404`).
+         * @description Anyone who may open the report with `get_feedback` (R-27): the reporter
+         *     (`actor_kind=reporter`), triage (`feedback.triage`, `team`) or a domain lead /
+         *     `feedback.view_all` holder (`lead`); a service principal is `403` in phase 1;
+         *     any other report is `404`.
          *     Multipart, same file rules as `create_feedback`.
          *     The reporter replying while `need_info` moves the report back to
          *     `triaging` (a `system` event). A `closed` report ⇒ `409`.
@@ -1464,9 +1466,10 @@ export interface paths {
          *     the caller holds at lead rank. No such domain ⇒ an empty page. Filtering
          *     happens in SQL before the page limit. A lead may open these reports with
          *     `get_feedback` and download their files (audited
-         *     `feedback.viewed_by_domain_lead`) but never reply or change their status.
+         *     `feedback.viewed_by_domain_lead`) and reply on them (`actor_kind=lead`, R-27),
+         *     but never change their status.
          *     A caller holding `feedback.view_all` (default `ams.lead`, R-24) gets every
-         *     tenant's reports instead (any domain, including none), still read-only.
+         *     tenant's reports instead (any domain, including none); same reply rule.
          */
         get: operations["list_feedback_domain"];
         put?: never;
@@ -7515,7 +7518,7 @@ export interface components {
         /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
         FeedbackEvent: {
             /** @enum {string} */
-            actor_kind: "reporter" | "team" | "system";
+            actor_kind: "reporter" | "team" | "system" | "lead";
             /** @description Reply text (redacted); null for non-reply events. */
             body: string | null;
             /** Format: date-time */

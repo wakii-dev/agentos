@@ -5647,6 +5647,10 @@
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
   },
+  "feedback.actor.lead": {
+    "defaultMessage": "Lead mảng",
+    "description": "Người thực hiện trên dòng thời gian: lead mảng / người xem mọi báo cáo (không phải người báo, không phải team AI)"
+  },
   "feedback.actor.reporter": {
     "defaultMessage": "Bạn",
     "description": "Người thực hiện trên dòng thời gian: chính người báo"
@@ -5815,10 +5819,6 @@
     "defaultMessage": "Đang tải báo cáo…",
     "description": "Spinner tải chi tiết"
   },
-  "feedback.detail.read-only": {
-    "defaultMessage": "Bạn đang xem báo cáo của người khác — chỉ xem, không trả lời được.",
-    "description": "Lead (tab Của mảng / Tất cả) mở báo cáo của người khác (chỉ xem)"
-  },
   "feedback.detail.severity": {
     "defaultMessage": "Mức độ",
     "description": "Nhãn mức độ"
@@ -5888,7 +5888,7 @@
     "description": "Tên trang /feedback + link từ panel báo lỗi"
   },
   "feedback.page.all-desc": {
-    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.",
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.",
     "description": "Giải thích tab Tất cả"
   },
   "feedback.page.all-empty": {
@@ -5924,7 +5924,7 @@
     "description": "Mô tả trang Báo cáo của tôi"
   },
   "feedback.page.domain-desc": {
-    "defaultMessage": "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.",
+    "defaultMessage": "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.",
     "description": "Giải thích tab Của mảng"
   },
   "feedback.page.domain-empty": {
@@ -6069,7 +6069,11 @@
   },
   "feedback.reply.label": {
     "defaultMessage": "Trả lời team AI",
-    "description": "Nhãn ô trả lời trong chi tiết báo cáo"
+    "description": "Nhãn ô trả lời trong chi tiết báo cáo (người báo)"
+  },
+  "feedback.reply.label-other": {
+    "defaultMessage": "Trả lời",
+    "description": "Nhãn ô trả lời khi người xem không phải người báo (team AI, lead mảng — R-27)"
   },
   "feedback.reply.need-info": {
     "defaultMessage": "Team AI cần thêm thông tin — hãy trả lời bên dưới.",
