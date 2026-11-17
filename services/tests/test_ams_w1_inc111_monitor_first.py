@@ -38,7 +38,8 @@ def test_the_tads_inc_11_1_row_is_monitor_only_with_nothing_to_write():
     table = _table("ams_use_case_fields")
     rows = [r for r in table["rows"] if r["use_case"] == "INC-11.1"]
     assert rows == [{"project": "TADS", "use_case": "INC-11.1", "pl": "", "epic": "",
-                     "assignee": "", "monitor_only": True}]
+                     "assignee": "", "monitor_only": True,
+                     "monitor_ams_required": False}]  # #2218: only INC-15.1 sets it
 
 
 def test_tads_inc_11_1_without_a_monitor_goes_to_w1_02_first_and_with_one_straight_on():

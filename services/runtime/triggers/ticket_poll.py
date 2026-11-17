@@ -234,7 +234,8 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
                         it.version, open_run["run_id"], open_run["status"])
             continue
         ticket_inputs = {TICKET_INPUT: it.item}
-        check_declared_inputs(target.definition, ticket_inputs)
+        check_declared_inputs(target.definition, ticket_inputs, store=store,
+                              tenant_id=target.tenant_id)
         spawned = mint_spawned_run(
             store, key=spawn_key(ORIGIN, tenant_id, key, it.key, it.version),
             tenant_id=tenant_id, origin=ORIGIN, source_ref=key, item_key=it.key,

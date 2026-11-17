@@ -449,7 +449,10 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     # #2000: INC-03.1 (TADS) has no default PL/Epic — a blank cell is "AMS picks on the card"
     # (W1-02 inputs are optional) — but it still takes the Monitor-first hand-off.
     # #2054: INC-03.1 is monitor_only (PL + Assignee come from its own conclusion).
-    assert _table(pack, "ams_use_case_fields") == [
+    # #2218 (spec ams-inc-15-1-aegis OQ-7/OQ-9): only INC-15.1 needs an ams_monitors Monitor
+    fields = _table(pack, "ams_use_case_fields")
+    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-15.1"}
+    assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields] == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
          "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
@@ -534,9 +537,11 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",
                                "monitor": "66096", "assignee": "66096"})
-    # R-15: SR-10.1 gets the Monitor's EMAIL when known (resolved to the AgentOS user)
+    # R-15: SR-10.1 gets the Monitor's EMAIL when known (resolved to the AgentOS user);
+    # #2218: a use case whose fields row says monitor_ams_required (INC-15.1) gets the username
     assert steps["s07c_action"]["params"]["handoff_inputs"]["monitor"] == (
-        "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor"
+        "${s07d_fields.rows_derived.0.handoff_monitor"
+        " || s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor"
         " || ''}")
     assert steps["s08g_jira_get_user_access"]["skill_ref"]["skill_id"] == \
         "mcp_jira_jira_get_user_access"
@@ -711,7 +716,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
         "ams_use_case_routes": "1.8.0", "ams_use_case_keywords": "1.9.0",
-        "ams_use_case_fields": "1.13.0"}  # #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_fields": "1.14.0"}  # #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"

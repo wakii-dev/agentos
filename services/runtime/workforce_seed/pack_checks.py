@@ -332,11 +332,17 @@ def check_derive_declarations(definition: dict, tools: dict[tuple[str, str], dic
 def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
     """Each choices source is a tool THIS pack declares, a read whose level needs no
     approval (the ONE rule ``mcp_options.source_tool_problem`` also applies at call
-    time) — a write as a source would run with no approval while a form is drawn."""
+    time) — a write as a source would run with no approval while a form is drawn. A
+    pack-table source (R-24) is checked for SHAPE only: the table may come from another
+    pack of the tenant (OQ-8), so it is read — and refused if absent — at use."""
     from ..tools.mcp_options import OptionsSourceError, parse_source
+    from ..tools.table_options import is_table_source, parse_table_source
 
     for where, raw, default_server in _option_sources(definition, tools):
         try:
+            if is_table_source(raw):
+                parse_table_source(raw)
+                continue
             source = parse_source(raw, default_server=default_server, definition=definition)
         except OptionsSourceError as exc:
             raise ValueError(f"{where}: {exc}") from exc

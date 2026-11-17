@@ -3153,6 +3153,22 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00m_monitor_email",
+            "params": {
+              "username": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00m_monitor_email"
+            ],
             "id": "s00b_ticket_facts",
             "params": {
               "column_formats": "TODO_AUTHOR",
