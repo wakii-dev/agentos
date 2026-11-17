@@ -118,7 +118,7 @@
     <li><a href="#s4">Mẫu quy trình &amp; Chạy quy trình</a>
       <ul><li><a href="#s4-workflows">Chạy quy trình</a></li><li><a href="#s4-templates">Mẫu quy trình</a></li></ul></li>
     <li><a href="#s5">Chạy &amp; theo dõi</a>
-      <ul><li><a href="#s5-runs">Ca làm</a></li><li><a href="#s5-detail">Chi tiết ca làm</a></li><li><a href="#s5-approvals">Phiếu duyệt</a></li><li><a href="#s5-inbox">Việc chờ tôi</a></li><li><a href="#s5-audit">Nhật ký</a></li><li><a href="#s5-sessions">Phiên đăng nhập</a></li></ul></li>
+      <ul><li><a href="#s5-runs">Ca làm</a></li><li><a href="#s5-detail">Chi tiết ca làm</a></li><li><a href="#s5-approvals">Phiếu duyệt</a></li><li><a href="#s5-inbox">Việc chờ tôi</a></li><li><a href="#s5-notifications">Notification bell</a></li><li><a href="#s5-audit">Nhật ký</a></li><li><a href="#s5-sessions">Phiên đăng nhập</a></li></ul></li>
     <li><a href="#s6">Kỹ năng &amp; loại kỹ năng</a></li>
     <li><a href="#s6b">Digital workers &amp; devices (v3)</a>
       <ul><li><a href="#s6b-workforce">Digital workers</a></li><li><a href="#s6b-devices">Devices</a></li><li><a href="#s6b-connections">My connections</a></li></ul></li>
@@ -604,6 +604,24 @@ The region and the region code are looked up by the employee's <strong>ward code
 <p>This is where a digital worker asks a real person for something it cannot do itself: <b>nhập mã OTP, nhập thông tin đăng nhập, giải captcha</b>. Each task is a card with the fields to fill in; press <b>Gửi</b> and the shift goes on at once (<b>Đã gửi — nhân viên số sẽ làm tiếp.</b>). There is no separate claim step. With nothing to do the page says <b>Không có việc nào đang chờ bạn</b>.</p>
 <p>In the Portal's <b>Việc chờ tôi</b> (my tasks, <code>/tasks</code>), a <em>"Cần đăng ký PAT …"</em> task (register a PAT) has no input field: it shows the platform's sentence and one button, <b>Đăng ký PAT &lt;system&gt;</b>, which opens <b>Kết nối của tôi</b> (my connections) with that system preselected. There is nothing to submit on the task itself — registering the PAT resumes the run and closes the task. A task past its expiry shows an <em>Đã hết hạn</em> (expired) badge and no longer offers <em>Gửi</em> (submit) or the register button — run the workflow again or recreate the request.</p>
 <p>Every input on a task is labelled with the workflow's own Vietnamese label, or the field's name when it has none. A <b>Xác nhận trong trò chuyện</b> task (a plan waiting for you to confirm in chat) has no input field — confirm it in the chat conversation that created it.</p>
+
+<h3 id="s5-notifications">Notification bell &amp; toasts — <b>Thông báo</b></h3>
+<div class="who"><b>Who can use it</b> · every signed-in user.</div>
+<p>The bell <b>Thông báo</b> sits at the top right of every screen (on phones, in the header row next to the logo). The red number is your unread count (<b>99+</b> above 99).</p>
+<p><b>What you are notified about</b></p>
+<ul>
+  <li><b>Phiếu duyệt mới</b> (new approval) assigned to you — only when you are allowed to decide it.</li>
+  <li>Automatic shifts (scheduled, from a new ticket, or handoff) of workflows you own: <b>Ca làm bắt đầu</b> (started), <b>Ca làm hoàn thành</b> (completed), <b>Ca làm lỗi</b> (failed or stopped) and <b>Ca làm chờ người xử lý</b> (waiting for someone: an approval or a login).</li>
+  <li>Shifts you start yourself are <b>not</b> notified.</li>
+</ul>
+<p><b>Toasts and the bell list</b></p>
+<ul>
+  <li>New approvals, failures and "waiting" shifts also pop up as a toast for about 6 seconds, at most 3 at once; any extra shows as <b>+N thông báo khác</b> (click it to open the list). <b>Ca làm bắt đầu</b> and <b>Ca làm hoàn thành</b> appear only in the bell list.</li>
+  <li>Opening the portal does not pop up old notifications — only ones that arrive afterwards.</li>
+  <li>Click a notification to open the approval (<b>Mở phiếu</b>) or the shift (<b>Xem ca làm</b> / <b>Xem kết quả</b>); it is marked read. Use <b>Đánh dấu đã đọc</b> for one item or <b>Đánh dấu tất cả đã đọc</b> for all; read state syncs across your devices.</li>
+  <li>The list keeps the last 7 days (<b>Hiển thị thông báo trong 7 ngày gần nhất</b>); when empty it says <b>Không có thông báo mới</b>.</li>
+</ul>
+<p><b>Turning popups off.</b> In <a href="#s10">Cài đặt</a> (<code>/settings</code>), card <b>Thông báo</b>, switch off <b>Thông báo trong ứng dụng</b>. Toasts stop; the bell and its list keep working.</p>
 
 <h3 id="s5-audit">Nhật ký — audit log (<code>/audit</code>)</h3>
 <div class="who"><b>Who can use it</b> · the menu item appears for users with <code>audit.read</code>; without it the page warns <b>Bạn chưa được cấp quyền đọc nhật ký (audit.read).</b></div>
