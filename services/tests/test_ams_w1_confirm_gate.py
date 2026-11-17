@@ -45,6 +45,10 @@ def _table(name: str) -> dict:
     return next(t for t in _pack()["tables"] if t["name"] == name)
 
 
+def _tables() -> dict[str, list]:
+    return {t["name"]: t["rows"] for t in _pack()["tables"]}
+
+
 def _route_row(use_case: str) -> dict:
     return next(r for r in _table("ams_use_case_routes")["rows"] if r["use_case"] == use_case)
 
@@ -87,8 +91,9 @@ MISSING = ("", "")
 
 def _gate_vars(use_case: str, facts: tuple[str, str] | None, status: str = "0. OPEN",
                monitor: str = "") -> dict:
-    """W1-01 blackboard after ``s08k_confirm_gate``; ``facts=None`` ⇒ the s08 steps skipped."""
-    vars_ = {"ticket": {"key": "TADS-1"},
+    """W1-01 blackboard after ``s08k_confirm_gate``; ``facts=None`` ⇒ the s08 steps skipped.
+    ``table`` = the pack's rows, as the install binds ``${table.X}`` (#2160: the Open group)."""
+    vars_ = {"ticket": {"key": "TADS-1"}, "table": _tables(),
              "s01a_jira_get_issue": {"status": status, "issuetype": "Incident"},
              "s07a_project_key": {"rows_derived": [{"project_key": "TADS"}]},
              "s07b_route": {"rows_mapped": [_route_row(use_case)]},
@@ -181,8 +186,17 @@ def _w1_02_inputs(**kw) -> dict:
     return _derive(_steps(W1_02)["s00_run_inputs"], row)
 
 
+def _ticket_state(status: str) -> dict:
+    """``s02h_ticket_state`` (#2160) on the ticket read: the Open group from its table."""
+    step = _steps(W1_02)["s02h_ticket_state"]
+    vars_ = {"table": _tables(),
+             "s02a_jira_get_issue": {"status": status, "monitor_name": "66096"}}
+    return {"rows_derived": [_derive(step, _resolve(step["inputs"]["rows"][0], vars_))]}
+
+
 def _w1_02_vars(status: str = "0. OPEN", **kw) -> dict:
     return {"s02a_jira_get_issue": {"status": status},
+            "s02h_ticket_state": _ticket_state(status),
             "s00_run_inputs": {"rows_derived": [_w1_02_inputs(**kw)]},
             "s07b_transition": {"matched": [{"id": "161"}]},
             "s02e_transform": {"rows_derived": [{"fields": {
@@ -288,5 +302,5 @@ def test_the_versions_moved():
     def ver(text: str) -> tuple[int, ...]:
         return tuple(int(x) for x in text.split("."))
 
-    assert ver(_wf(W1_01)["version"]) >= (1, 31, 0)
-    assert ver(_wf(W1_02)["version"]) >= (1, 15, 0)
+    assert ver(_wf(W1_01)["version"]) >= (1, 42, 0)   # #2160: Open group from ams_open_statuses
+    assert ver(_wf(W1_02)["version"]) >= (1, 20, 0)

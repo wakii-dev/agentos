@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS W1 — gắn lại Monitor ngoài đội AMS khi ticket Open/Re-Open, PL giữ chỗ coi như chưa có PL</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .new { color: var(--ok); font-weight: 600; font-size: 12px; }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; overflow-x: auto; }
+  .diagram svg { width: 100%; min-width: 760px; height: auto; display: block; }
+  .sv-box { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.2; }
+  .sv-act { fill: var(--code-bg); stroke: var(--accent); stroke-width: 1.6; }
+  .sv-new { fill: var(--code-bg); stroke: var(--ok); stroke-width: 1.6; }
+  .sv-bad { fill: var(--code-bg); stroke: var(--err); stroke-width: 1.6; }
+  .sv-t { fill: var(--ink); font-size: 12.5px; font-weight: 600; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .sv-d { fill: var(--muted); font-size: 11px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .sv-lane { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .sv-line { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .sv-head { fill: var(--muted); }
+  .sv-sep { stroke: var(--line); stroke-dasharray: 4 4; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS W1 — gắn lại Monitor ngoài đội AMS khi ticket Open/Re-Open, PL giữ chỗ coi như chưa có PL</h1>
+  <div class="sub">Spec slug <code>ams-w1-monitor-reassign-pl-placeholder</code> · Issue GitLab #2160 · Nhánh <code>fix/2160-fix-ams-w1-monitor-khi-ams-open-re-open</code> · Owner B (Builder, team AMS) · Born 2026-11-16</div>
+
+  <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-16</td><td>Bản nháp đầu, từ quyết định của B (R-1..R-6) và đọc pack <code>ams-w1-ticket-coordination.json</code> trên nhánh (W1-01 <code>1.41.0</code>, W1-02 <code>1.19.1</code>). Chỉ spec, chưa code. <span class="gate">CHỜ <code>approve spec ams-w1-monitor-reassign-pl-placeholder</code></span></td></tr>
+      <tr><td>2026-11-17</td><td>Rebase trên #2157/#2158: W1-02 1.23.0; lượt <code>monitor_only</code> giờ ghi Assignee = Monitor (#2157), nên khi gắn lại Monitor thì Assignee theo Monitor mới ở cả dòng <code>monitor_only</code>.</td></tr>
+      <tr><td>2026-11-17</td><td>Duyệt (B). OQ-2 chốt: R-1 chỉ khi <code>applies == 1</code>. T-1..T-4 xong; T-5 E2E chưa làm, mở MR trước.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ CONTEXT ═════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hiện tại</b> (đã đọc pack trên nhánh, 2026-11-16):</p>
+    <ul>
+      <li><b>W1-01 <code>s07d_fields</code></b>: <code>monitor = cell_text(col['ticket_monitor']) if col['applies'] == 1 else ''</code> với <code>ticket_monitor = ${s01a_jira_get_issue.monitor_name || ''}</code>. Ticket đã có Monitor thì giữ nguyên, bất kể người đó có trong đội AMS hay không, và bất kể trạng thái ticket.</li>
+      <li><b>W1-01 rẽ nhánh theo Monitor rỗng</b>: <code>s07e_fields_handoff</code> chỉ chuyển W1-02 khi <code>monitor == ''</code> (hoặc <code>assign_pending</code>, #2140); <code>s04_approval</code>, <code>s05_jira_add_comment</code>, <code>s07c_action</code> dùng cùng điều kiện <code>not (applies == 1 and monitor == '')</code>; <code>s07f_transition_handoff</code> đòi <code>monitor != ''</code>.</li>
+      <li><b>PL ở W1-01</b>: <code>pl = '' if monitor_only else (join_text([col['ticket_pl']], '\n') or PL mặc định của use case)</code> — PL mặc định lấy từ <code>ams_use_case_fields.pl</code>. Ticket có PL <code>"Yet to assigned"</code> là chuỗi không rỗng nên bị coi là "đã có PL" và được giữ.</li>
+      <li><b>PL ở W1-02</b>: <code>s00_run_inputs.pl_list = split_text(col['pl'], '\n')</code>, <code>pl_first</code> đi vào <code>s01_mapping</code> (<code>ams_assignee_by_pl</code>), <code>s03_mapping</code> (<code>ams_pl_tenant</code>), <code>s02e_transform</code> (<code>ams_pl_chain</code>, <code>customfield_10530</code>). Không lọc giá trị giữ chỗ.</li>
+      <li><b>Phiếu W1-02 <code>s05_approval</code></b> đã có <code>editable_inputs</code>: <code>monitor</code> (bắt buộc, chọn từ <code>ams_monitors</code>) và <code>pl</code> (nhiều giá trị, chọn từ <code>allowed_values</code> của <code>customfield_10530</code>). <code>ticket_view.monitor</code> hiện Monitor đang có trên ticket (#2144). <code>services/runtime/approval_amendments.py::dependent_steps</code> chạy lại mọi bước trước phiếu đọc input đã sửa (theo <code>step_reads</code>), nên <code>s00_run_inputs</code>, <code>s01_mapping</code>, <code>s02e_transform</code>, <code>s03_mapping</code>, <code>s04b_monitor_email</code>, <code>s04c_actor</code> được tính lại.</li>
+      <li><b>Trạng thái Open hardcode</b> <code>['0. OPEN', '8. Re-Open']</code> ở W1-01 <code>s08k_confirm_gate.status_open</code> và ở W1-02: guard của <code>s07a_jira_get_transitions</code>, <code>s07b_transition</code>, <code>s07c_jira_transition</code>, <code>s07t1_jira_get_transitions</code>, <code>s07t2_transition</code>, <code>s07t3_jira_transition</code> + các <code>degrade_when_skipped.cases</code> của <code>s07c_jira_transition</code> và <code>s07t3_jira_transition</code>.</li>
+      <li>Bảng <code>ams_monitors</code> (1.2.0) có 11 dòng <code>username · label</code> (<code>test_s1_w1_pack.py</code> chốt 11). B xác nhận đây là đủ người AMS.</li>
+    </ul>
+    <p><b>Lỗi (#2160):</b> ticket mới ở <code>0. OPEN</code> / <code>8. Re-Open</code> đôi khi đã có Monitor là người ngoài đội AMS (người tạo hoặc team dự án tự điền). W1-01 giữ Monitor đó, nên ticket không vào phiếu W1-02, comment hỏi lại và mọi ghi Jira đứng tên người ngoài AMS (<code>item_actor_pat</code> theo <code>monitor_email</code>). Ticket có PL <code>"Yet to assigned"</code> thì PL đó được giữ và ghi lại, thay vì PL mặc định của use case.</p>
+    <p><b>Nguồn của pack:</b> <code>packs/ams-w1-ticket-coordination.json</code> là pack đã phát hành (finished). Theo <code>_comment</code> của <code>packs/authoring/ams-w1-ticket-coordination.json</code>, finished = <code>drafts/</code> (sinh bởi <code>scripts/pack_from_template.py</code>) + <code>authoring/</code> (overlay), ghép bằng <code>--finish</code>. Thực tế overlay W1-01 đang ở <code>1.31.0</code> và W1-02 ở <code>1.17.0</code>, còn finished ở <code>1.41.0</code> / <code>1.19.1</code>; các thay đổi #2062, #2135, #2154 đều sửa thẳng finished pack và chỉ thêm một dòng <code>_comment</code> vào overlay. Spec này theo cùng cách (xem §Design "Autonomous Decisions").</p>
+  </section>
+
+  <!-- ═════════════════════════ REQUIREMENTS ═════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Monitor ngoài đội AMS ở ticket Open/Re-Open ⇒ AMS gắn lại.</b> Ticket ở trạng thái thuộc nhóm Open (R-6) có Monitor KHÔNG thuộc <code>ams_monitors.username</code> ⇒ W1-01 coi như chưa có Monitor: chuyển W1-02 (<code>s07e_fields_handoff</code>) với <code>monitor = ''</code>, không comment hỏi lại, không chuyển use case. Phiếu W1-02 hiện Monitor cũ (dòng Monitor của <code>ticket_view</code>) và lý do trong <code>summary</code>. Run W1-01 ghi lý do riêng (không lẫn với "chưa có Monitor").</td><td>Test offline: <code>0. OPEN</code> và <code>8. Re-Open</code> + Monitor ngoài AMS ⇒ <code>s07d_fields.monitor == ''</code>, <code>monitor_reassign</code> true, guard <code>s07e_fields_handoff</code> true, guard <code>s04_approval</code>/<code>s05_jira_add_comment</code>/<code>s07c_action</code>/<code>s07f_transition_handoff</code> false; lý do skip của <code>s07c_action</code> nêu Monitor cũ. W1-02: <code>summary</code> phiếu chứa Monitor cũ + lý do. Golden W1-01 + W1-02 thêm ca này.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Ngoài Open/Re-Open: giữ Monitor đang có; chưa có Monitor: như hiện nay.</b> Ticket ở trạng thái khác nhóm Open mà đã có Monitor (kể cả ngoài AMS) ⇒ giữ, đi tiếp như hiện tại. Ticket chưa có Monitor ⇒ chuyển W1-02 gắn Monitor ở mọi trạng thái (không đổi).</td><td>Test offline: <code>1. Confirm</code> + Monitor ngoài AMS ⇒ <code>monitor</code> = Monitor cũ, <code>monitor_reassign</code> false; <code>0. OPEN</code> + Monitor thuộc AMS ⇒ giữ. Golden cũ của W1-01 (status <code>Open</code>, Monitor <code>giamsatmau</code>) không đổi kết quả.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Assignee theo Monitor mới.</b> Use case có <code>ams_use_case_fields.assignee = 'monitor'</code> (vd SR-10.1): khi gắn lại Monitor, W1-01 không chuyển Assignee cũ (<code>assignee = ''</code>, <code>assignee_from_monitor = true</code>); W1-02 ghi Assignee = Monitor AMS chọn trên phiếu.</td><td>Test (GoldenEngine, sửa trên phiếu): <code>jira_update_issue.fields.assignee.name</code> = <code>customfield_11114.name</code> = Monitor mới. Dòng <code>monitor_only</code> vẫn không ghi Assignee.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>PL giữ chỗ là dữ liệu cấu hình, coi như chưa có PL.</b> Danh sách giá trị giữ chỗ (<code>Yet to assigned</code>, <code>Yet to assign</code>, <code>None</code>) nằm trong một bảng của pack; so khớp không phân biệt hoa/thường, dấu (<code>fold_text</code>). Không có <code>if</code> theo từng chuỗi trong biểu thức. W1-01: PL ticket chỉ gồm giá trị giữ chỗ ⇒ PL mặc định của use case. W1-02: bỏ giá trị giữ chỗ khỏi <code>pl_list</code> trước mọi tra bảng / ghi Jira, nêu lý do trong ghi chú.</td><td>Test offline: <code>"Yet to assigned"</code>, <code>"yet to ASSIGN"</code>, <code>"None"</code> ⇒ W1-01 <code>pl</code> = <code>PL8. Hệ thống khác</code>, <code>pl_source</code> = "PL mặc định của use case"; PL thật kèm giá trị giữ chỗ ⇒ chỉ giữ PL thật. W1-02 input <code>pl = "Yet to assigned"</code> ⇒ không có <code>customfield_10530</code> trong <code>fields</code>, <code>pl_first = ''</code>, ghi chú nêu giá trị đã bỏ. Thêm dòng vào bảng ⇒ đổi kết quả, không đổi biểu thức.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Phiếu vẫn sửa được PL + Monitor; giá trị đã sửa tới đúng bước ghi.</b> Không đổi cơ chế sửa; xác minh bằng test rằng Monitor và PL AMS sửa trên <code>s05_approval</code> tới <code>s06c_jira_update_issue</code> (Monitor, Assignee, PL, Chuỗi) và người đứng tên ghi là Monitor mới (<code>s04c_actor.monitor_email</code>).</td><td>Test GoldenEngine: duyệt với <code>amendments = {monitor, pl}</code> ⇒ một lần <code>jira_update_issue</code> có <code>customfield_11114.name</code> = Monitor mới, <code>customfield_10530</code> = PL đã chọn, Assignee theo R-3; <code>jira_get_user_access</code> được gọi với Monitor mới. E2E trên <code>ci-agentos.frt.vn</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Nhóm trạng thái Open ở một chỗ cấu hình.</b> Bảng pack liệt kê trạng thái Open; mọi guard/điều kiện "Open/Re-Open" của W1-01 và W1-02 đọc từ bảng đó qua một cột tính, không còn list hardcode.</td><td><code>grep -c "\['0. OPEN', '8. Re-Open'\]"</code> trên pack = 0. Test: thêm một trạng thái vào bảng ⇒ guard chuyển trạng thái W1-02 và <code>s08k_confirm_gate.status_open</code> đổi theo. Hành vi với <code>0. OPEN</code> / <code>8. Re-Open</code> / <code>1. Confirm</code> không đổi (test cũ xanh sau khi thêm bảng vào blackboard của test).</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ DESIGN ═════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi sửa</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 860 420" role="img" aria-label="Luồng W1-01 rẽ nhánh theo Monitor và W1-02 gắn lại Monitor, lọc PL giữ chỗ">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="sv-head" />
+          </marker>
+        </defs>
+        <text x="10" y="16" class="sv-lane">W1-01 (MỖI LƯỢT QUÉT)</text>
+        <!-- s01a -->
+        <rect x="10" y="80" width="150" height="62" rx="10" class="sv-box" />
+        <text x="22" y="104" class="sv-t">s01a_jira_get_issue</text>
+        <text x="22" y="122" class="sv-d">status · monitor_name · pl</text>
+        <!-- s07d -->
+        <rect x="190" y="70" width="200" height="82" rx="10" class="sv-act" />
+        <text x="202" y="94" class="sv-t">s07d_fields (sửa)</text>
+        <text x="202" y="112" class="sv-d">+ status_open, monitor_in_ams,</text>
+        <text x="202" y="127" class="sv-d">monitor_reassign, monitor_prev,</text>
+        <text x="202" y="142" class="sv-d">ticket_pl_real (bảng mới)</text>
+        <!-- outcomes -->
+        <rect x="425" y="24" width="210" height="52" rx="10" class="sv-box" />
+        <text x="437" y="46" class="sv-t">(a) Chưa có Monitor</text>
+        <text x="437" y="63" class="sv-d">mọi trạng thái — như hiện nay</text>
+        <rect x="425" y="88" width="210" height="62" rx="10" class="sv-new" />
+        <text x="437" y="110" class="sv-t">(b) Monitor ngoài AMS</text>
+        <text x="437" y="127" class="sv-d">+ trạng thái nhóm Open ⇒ monitor = ''</text>
+        <text x="437" y="142" class="sv-d">monitor_prev = Monitor cũ (mới)</text>
+        <rect x="425" y="162" width="210" height="52" rx="10" class="sv-box" />
+        <text x="437" y="184" class="sv-t">(c) Monitor AMS / trạng thái khác</text>
+        <text x="437" y="201" class="sv-d">giữ Monitor (R-2)</text>
+        <!-- targets -->
+        <rect x="665" y="56" width="185" height="62" rx="10" class="sv-act" />
+        <text x="677" y="80" class="sv-t">s07e_fields_handoff</text>
+        <text x="677" y="98" class="sv-d">→ W1-02, assignee = ''</text>
+        <text x="677" y="112" class="sv-d">s04/s05/s07c bị chặn</text>
+        <rect x="665" y="162" width="185" height="52" rx="10" class="sv-box" />
+        <text x="677" y="184" class="sv-t">s05 / s07c / s07f</text>
+        <text x="677" y="201" class="sv-d">như hiện nay</text>
+        <!-- arrows W1-01 -->
+        <path d="M160,111 L188,111" class="sv-line" marker-end="url(#ah)" />
+        <path d="M390,100 C405,100 405,50 423,50" class="sv-line" marker-end="url(#ah)" />
+        <path d="M390,115 L423,118" class="sv-line" marker-end="url(#ah)" />
+        <path d="M390,130 C405,130 405,188 423,188" class="sv-line" marker-end="url(#ah)" />
+        <path d="M635,50 C650,50 650,80 663,82" class="sv-line" marker-end="url(#ah)" />
+        <path d="M635,118 C650,118 650,96 663,94" class="sv-line" marker-end="url(#ah)" />
+        <path d="M635,188 L663,188" class="sv-line" marker-end="url(#ah)" />
+        <!-- separator -->
+        <line x1="10" y1="238" x2="850" y2="238" class="sv-sep" />
+        <text x="10" y="260" class="sv-lane">W1-02 (LƯỢT DO W1-01 CHUYỂN SANG)</text>
+        <!-- W1-02 row -->
+        <rect x="10" y="280" width="150" height="74" rx="10" class="sv-act" />
+        <text x="22" y="302" class="sv-t">s00_run_inputs (sửa)</text>
+        <text x="22" y="320" class="sv-d">pl_list bỏ giá trị</text>
+        <text x="22" y="335" class="sv-d">giữ chỗ (R-4)</text>
+        <rect x="180" y="280" width="155" height="74" rx="10" class="sv-new" />
+        <text x="192" y="302" class="sv-t">s02h_ticket_state (mới)</text>
+        <text x="192" y="320" class="sv-d">status_open (R-6)</text>
+        <text x="192" y="335" class="sv-d">monitor_note (R-1)</text>
+        <rect x="355" y="280" width="155" height="74" rx="10" class="sv-act" />
+        <text x="367" y="302" class="sv-t">s05_approval (sửa)</text>
+        <text x="367" y="320" class="sv-d">Monitor cũ + lý do;</text>
+        <text x="367" y="335" class="sv-d">AMS chọn monitor, pl</text>
+        <rect x="530" y="280" width="150" height="74" rx="10" class="sv-box" />
+        <text x="542" y="302" class="sv-t">dependent_steps</text>
+        <text x="542" y="320" class="sv-d">chạy lại s00, s01, s02e,</text>
+        <text x="542" y="335" class="sv-d">s03, s04b, s04c (có sẵn)</text>
+        <rect x="700" y="280" width="150" height="74" rx="10" class="sv-box" />
+        <text x="712" y="302" class="sv-t">s06c_jira_update_issue</text>
+        <text x="712" y="320" class="sv-d">Monitor, Assignee, PL</text>
+        <text x="712" y="335" class="sv-d">đứng tên Monitor mới</text>
+        <path d="M160,317 L178,317" class="sv-line" marker-end="url(#ah)" />
+        <path d="M335,317 L353,317" class="sv-line" marker-end="url(#ah)" />
+        <path d="M510,317 L528,317" class="sv-line" marker-end="url(#ah)" />
+        <path d="M680,317 L698,317" class="sv-line" marker-end="url(#ah)" />
+        <!-- handoff link -->
+        <path d="M757,118 L757,150 C757,230 85,230 85,278" class="sv-line" marker-end="url(#ah)" />
+        <text x="10" y="390" class="sv-d">Cả hai workflow đọc bảng mới ams_open_statuses (R-6) và ams_pl_placeholders (R-4) qua ${table.…} trong inputs của bước column_derive.</text>
+        <text x="10" y="408" class="sv-d">Các guard chuyển trạng thái W1-02 (s07a/s07b/s07c, s07t1/s07t2/s07t3) đọc s02h_ticket_state.rows_derived.0.status_open.</text>
+      </svg>
+      <div class="legend">
+        <span class="l-accent">Sửa</span>
+        <span class="l-ok">Mới</span>
+      </div>
+    </div>
+
+    <h3>Harness component (G0) và outcome đo được</h3>
+    <table>
+      <tr><th>R</th><th>Component</th><th>Tầng sửa (generic, dữ liệu pack)</th></tr>
+      <tr><td>R-1, R-2</td><td><b>Validation</b> (kiểm Monitor có thuộc đội AMS, theo bảng) + <b>Governance</b> (người AMS gắn lại trên phiếu, HITL)</td><td>cột tính ở <code>s07d_fields</code> đọc <code>${table.ams_monitors}</code>; lý do trên phiếu + trên run</td></tr>
+      <tr><td>R-3, R-5</td><td><b>Governance</b> (sửa trên phiếu) + <b>Orchestration</b> (chạy lại bước phụ thuộc)</td><td>cơ chế sẵn có <code>approval_amendments.dependent_steps</code>; chỉ khoá bằng test</td></tr>
+      <tr><td>R-4</td><td><b>Validation</b> (chuẩn hoá giá trị đầu vào trước khi tra bảng / ghi Jira) + <b>Context</b> (bảng cấu hình)</td><td>bảng mới <code>ams_pl_placeholders</code>, lọc ở <code>s07d_fields</code> và <code>s00_run_inputs</code></td></tr>
+      <tr><td>R-6</td><td><b>Context</b> (một nguồn cấu hình trạng thái)</td><td>bảng mới <code>ams_open_statuses</code>; cột <code>status_open</code> ở <code>s08k_confirm_gate</code>, <code>s07d_fields</code>, <code>s02h_ticket_state</code></td></tr>
+    </table>
+    <p><b>Outcome đo được:</b> (1) golden W1-01 và W1-02 giữ <code>decision_strict</code> = 1.0 với các ca mới (ngưỡng của file golden W1-02 là 0.9). (2) Sau deploy trên <code>ci-agentos.frt.vn</code>: số lượt W1-02 ghi Jira cho ticket Open/Re-Open mà Monitor còn ngoài <code>ams_monitors</code> = 0; số lần <code>s02e_transform.fields.customfield_10530</code> chứa giá trị giữ chỗ = 0. Đếm từ output các run (<code>s07d_fields.rows_derived.0.monitor_reassign</code>, <code>s02e_transform.rows_derived.0.fields</code>) trong 7 ngày sau deploy, so với 7 ngày trước (số trước chưa đo, đo lúc E2E).</p>
+
+    <h3>Bảng cấu hình mới trong <code>tables</code> của pack</h3>
+    <p>Đặt trong mảng <code>tables</code> của <code>packs/ams-w1-ticket-coordination.json</code>, sau <code>ams_use_case_fields</code>, cùng dạng các bảng đang có (<code>columns · description · name · rows · version</code>), version <code>1.0.0</code>. Kiểm bằng <code>pack_tables.table_problems</code>. Bảng chỉ bind được trong <code>inputs</code> của bước (<code>skill_library._bind_step_tables</code> đọc <code>table_refs(embedded.get("inputs"))</code>), nên guard không đọc bảng trực tiếp; mọi guard đọc một cột tính của bước <code>column_derive</code>.</p>
+    <table>
+      <tr><th>Bảng</th><th>Cột</th><th>Dòng</th><th>Ai đọc</th></tr>
+      <tr><td><code>ams_open_statuses</code> <span class="new">mới</span></td><td><code>status</code> (string)</td><td><code>0. OPEN</code> · <code>8. Re-Open</code></td><td>W1-01 <code>s07d_fields</code>, <code>s08k_confirm_gate</code>; W1-02 <code>s02h_ticket_state</code></td></tr>
+      <tr><td><code>ams_pl_placeholders</code> <span class="new">mới</span></td><td><code>value</code> (string)</td><td><code>Yet to assigned</code> · <code>Yet to assign</code> · <code>None</code></td><td>W1-01 <code>s07d_fields</code>; W1-02 <code>s00_run_inputs</code></td></tr>
+    </table>
+    <p>So khớp trạng thái giữ đúng như hiện tại: bằng chuỗi sau <code>cell_text</code> (không fold), để <code>0. OPEN</code> / <code>8. Re-Open</code> / <code>1. Confirm</code> cho cùng kết quả như trước. So khớp PL giữ chỗ dùng <code>fold_text(cell_text(…))</code> hai phía (hàm có sẵn trong <code>services/runtime/specs/expr_text.py</code>: bỏ dấu, chữ thường).</p>
+
+    <h3>W1-01 — <code>s07d_fields</code> (cột tính mới / sửa)</h3>
+    <p>Thêm 4 input (đọc bằng <code>map_value(…, col, default)</code> như <code>ticket_assignee</code> của #2140, để test cũ truyền dòng không có khoá mới vẫn chạy): <code>status: ${s01a_jira_get_issue.status || ''}</code>, <code>ams_team: ${table.ams_monitors}</code>, <code>open_cfg: ${table.ams_open_statuses}</code>, <code>pl_hold_cfg: ${table.ams_pl_placeholders}</code>. Thứ tự derivation (cột sau dùng cột trước):</p>
+    <table>
+      <tr><th>Cột</th><th>Biểu thức (dự kiến)</th><th></th></tr>
+      <tr><td><code>status_open</code></td><td><code>cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]</code></td><td><span class="new">mới</span></td></tr>
+      <tr><td><code>monitor_in_ams</code></td><td><code>cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]</code></td><td><span class="new">mới</span></td></tr>
+      <tr><td><code>monitor_reassign</code></td><td><code>col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and col['status_open']</code></td><td><span class="new">mới</span></td></tr>
+      <tr><td><code>monitor</code></td><td><code>(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''</code></td><td>sửa</td></tr>
+      <tr><td><code>monitor_prev</code></td><td><code>cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''</code></td><td><span class="new">mới</span></td></tr>
+      <tr><td><code>monitor_source</code></td><td>thêm nhánh: <code>'Monitor ' + monitor_prev + ' không thuộc đội AMS, ticket đang ' + status + ' — AMS gắn lại Monitor ở phiếu W1-02'</code></td><td>sửa</td></tr>
+      <tr><td><code>pl_hold</code></td><td><code>[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]</code></td><td><span class="new">mới</span></td></tr>
+      <tr><td><code>ticket_pl_real</code></td><td><code>[p for p in split_text(col['ticket_pl'], '\n') if fold_text(p) not in col['pl_hold']]</code></td><td><span class="new">mới</span></td></tr>
+      <tr><td><code>pl</code>, <code>pl_source</code></td><td>thay <code>join_text([col['ticket_pl']], '\n')</code> bằng <code>join_text(col['ticket_pl_real'], '\n')</code>; phần còn lại giữ nguyên</td><td>sửa</td></tr>
+    </table>
+    <p><code>assignee</code>, <code>assignee_from_monitor</code>, <code>assign_pending</code> giữ biểu thức cũ: <code>assignee</code> đọc <code>col['monitor']</code> (đã rỗng khi gắn lại) nên Assignee cũ không đi sang W1-02 (R-3); <code>assign_pending</code> false vì <code>assignee</code> rỗng.</p>
+
+    <h3>W1-01 — guard và lý do</h3>
+    <ul>
+      <li><b>Guard không đổi chữ:</b> <code>s07e_fields_handoff</code>, <code>s04_approval</code>, <code>s05_jira_add_comment</code>, <code>s07c_action</code>, <code>s07f_transition_handoff</code> đã rẽ theo <code>s07d_fields.rows_derived.0.monitor</code>. Vì <code>monitor</code> rỗng khi gắn lại, ca (b) tự đi đúng nhánh "chưa có Monitor": W1-02 nhận phiếu, không comment, không chuyển use case, không lượt "chỉ chuyển trạng thái".</li>
+      <li><b><code>s07e_fields_handoff.handoff_inputs</code>:</b> không thêm khoá. Monitor cũ không cần truyền vì W1-02 tự đọc lại ticket (<code>s02a_jira_get_issue.monitor_name</code>) và tự tính lý do (<code>s02h_ticket_state</code>), nên lượt W1-02 chạy tay hay từ quy trình khác cũng có cùng thông tin.</li>
+      <li><b><code>s07c_action.degrade_when_skipped.cases</code>:</b> case "Ticket chưa có Monitor…" thêm điều kiện <code>not s07d_fields.rows_derived.0.monitor_reassign</code>; thêm case mới khi <code>monitor_reassign</code>: "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02)." (<code>run_terminal._case_reasons</code> nối mọi case đúng, nên hai case phải loại trừ nhau.)</li>
+      <li><b><code>s08k_confirm_gate.status_open</code>:</b> thêm input <code>open_cfg: ${table.ams_open_statuses}</code>, biểu thức như <code>status_open</code> ở trên (R-6).</li>
+      <li>Version <code>wf_ams_w1_01</code> 1.41.0 → <b>1.42.0</b>.</li>
+    </ul>
+
+    <h3>W1-02 — lọc PL giữ chỗ, bước trạng thái mới, phiếu</h3>
+    <ul>
+      <li><b><code>s00_run_inputs</code>:</b> thêm input <code>pl_hold_cfg: ${table.ams_pl_placeholders}</code>; derivation mới <code>pl_hold</code> (như W1-01) và <code>pl_dropped = [p for p in split_text(col['pl'], '\n') if fold_text(p) in col['pl_hold']]</code>; <code>pl_list</code> sửa thành <code>[] if col['monitor_only_run'] else [p for p in split_text(col['pl'], '\n') if fold_text(p) not in col['pl_hold']]</code>. <code>pl_first</code> / <code>pl_all</code> giữ biểu thức, nên <code>s01_mapping</code>, <code>s03_mapping</code>, <code>s02e_transform</code>, <code>s04_narrative</code> tự nhận PL đã lọc. Vì <code>s00_run_inputs</code> đọc <code>${pl?}</code>, nó chạy lại khi AMS sửa <code>pl</code> trên phiếu (<code>dependent_steps</code>), nên PL giữ chỗ chọn trên phiếu cũng bị lọc.</li>
+      <li><b><code>s02e_transform</code>:</b> thêm input <code>pl_dropped: ${s00_run_inputs.rows_derived.0.pl_dropped?}</code>; <code>note_pl</code> thêm tiền tố khi có: <code>'PL giữ chỗ ' + join_text(pl_dropped, ', ') + ' coi như chưa có PL — không ghi'</code>.</li>
+      <li><b><code>s06b_jira_add_comment</code>:</b> dòng "PL:" đổi từ <code>${pl || 'chưa cấu hình'}</code> (input thô) sang <code>${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'}</code>, để comment không in lại giá trị giữ chỗ.</li>
+      <li><b><code>s02h_ticket_state</code> <span class="new">mới</span></b> (<code>column_derive@1.0.1</code>, <code>depends_on: ["s02a_jira_get_issue"]</code>), inputs: <code>status: ${s02a_jira_get_issue.status || ''}</code>, <code>ticket_monitor: ${s02a_jira_get_issue.monitor_name || ''}</code>, <code>open_cfg: ${table.ams_open_statuses}</code>, <code>ams_team: ${table.ams_monitors}</code>. Derivations: <code>status_open</code>, <code>monitor_in_ams</code> (như W1-01), <code>monitor_outside = status_open and ticket_monitor != '' and not monitor_in_ams</code>, <code>monitor_note = ('\n\nMonitor hiện tại trên ticket: ' + ticket_monitor + ' — không thuộc đội AMS, ticket đang ' + status + ': AMS chọn Monitor mới.') if monitor_outside else ''</code>.</li>
+      <li><b><code>s05_approval</code>:</b> <code>depends_on</code> thêm <code>s02h_ticket_state</code>; <code>payload.summary</code> nối thêm <code>${s02h_ticket_state.rows_derived.0.monitor_note || ''}</code>. Monitor cũ đã hiện ở <code>ticket_view.monitor</code> (<code>TicketViewPanel</code>, #2144), không đổi FE. Ô <code>monitor</code> điền sẵn từ input của lượt; W1-01 truyền <code>''</code> nên ô trống và bắt buộc chọn (<code>required_missing</code>).</li>
+      <li><b><code>s05t_confirm_approval</code>:</b> <code>depends_on</code> thêm <code>s02h_ticket_state</code> (để guard nhánh <code>s07t*</code> đọc được cột).</li>
+      <li><b>Guard đổi (R-6):</b> trong guard của <code>s07a_jira_get_transitions</code>, <code>s07b_transition</code>, <code>s07c_jira_transition</code>, <code>s07t1_jira_get_transitions</code>, <code>s07t2_transition</code>, <code>s07t3_jira_transition</code> và trong <code>when</code> của <code>degrade_when_skipped.cases</code> của <code>s07c_jira_transition</code>, <code>s07t3_jira_transition</code>: <code>s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']</code> → <code>s02h_ticket_state.rows_derived.0.status_open</code>; <code>… not in […]</code> → <code>not s02h_ticket_state.rows_derived.0.status_open</code>. Các câu lý do giữ nguyên.</li>
+      <li><b>Assignee theo Monitor mới (R-3):</b> không đổi biểu thức. <code>s00_run_inputs.assignee_in = assignee or (monitor if assignee_from_monitor)</code>; W1-01 truyền <code>assignee = ''</code>, <code>assignee_from_monitor = true</code>; AMS chọn Monitor ⇒ <code>dependent_steps</code> chạy lại <code>s00_run_inputs</code> (đọc <code>${monitor?}</code>), <code>s02e_transform</code> (đọc <code>${monitor || ''}</code>), <code>s04b_monitor_email</code> (đọc <code>${monitor}</code>), <code>s04c_actor</code> ⇒ <code>fields.assignee</code> và <code>customfield_11114</code> = Monitor mới, các bước ghi <code>for_each.actor_from</code> = email Monitor mới.</li>
+      <li>Version <code>wf_ams_w1_02</code> 1.19.1 → <b>1.23.0</b>.</li>
+    </ul>
+
+    <h3>Boundary contracts chạm tới</h3>
+    <table>
+      <tr><th>Contract</th><th>Hai phía</th><th>Thay đổi</th></tr>
+      <tr><td>W1-01 → W1-02 handoff</td><td><code>s07e_fields_handoff.handoff_inputs</code> ↔ <code>wf_ams_w1_02.definition.inputs</code></td><td>Không thêm khoá; giá trị <code>monitor</code>/<code>assignee</code> rỗng ở ca (b). Kiểm bằng <code>triggers.targets.check_declared_inputs</code> (đang dùng ở <code>test_s1_w1_pack.py</code>).</td></tr>
+      <tr><td>Pack table ↔ bước</td><td><code>tables[].rows</code> ↔ <code>${table.…}</code> trong <code>inputs</code></td><td>2 bảng mới, bind lúc cài; golden fake engine bind qua <code>pack_tables</code>.</td></tr>
+      <tr><td>Jira <code>jira_get_issue</code> ↔ W1-01/W1-02</td><td><code>monitor_name</code>, <code>status</code>, <code>pl</code> (aegis) ↔ biểu thức</td><td>Không đổi shape; giá trị <code>pl</code> thật cho "Yet to assigned"/"None" chưa xác minh (OQ-1).</td></tr>
+      <tr><td>Phiếu ↔ run</td><td><code>editable_inputs</code> ↔ <code>approval_amendments</code></td><td>Không đổi; R-5 khoá bằng test.</td></tr>
+    </table>
+
+    <h3>Technology verification (G3)</h3>
+    <p class="muted">Không thêm thư viện, không đổi dependency. Chỉ dữ liệu pack (bảng + biểu thức trong ngôn ngữ biểu thức có sẵn: <code>fold_text</code>, <code>split_text</code>, <code>join_text</code>, <code>cell_text</code>, <code>map_value</code> — đã kiểm có trong <code>services/runtime/specs/expr_engine.py</code>) và test pytest theo mẫu sẵn có. Không có phiên bản nào cần tra Context7.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>Sửa finished pack, overlay chỉ thêm <code>_comment</code></b> (như #2062, #2135, #2154): overlay W1-01/W1-02 cũ hơn finished nhiều version (1.31.0 / 1.17.0), chạy <code>--finish</code> sẽ mất các bước <code>s05a_ask_text</code> / <code>s07d_fields</code> / <code>s08*</code> / <code>s00_run_inputs</code>. Nợ đồng bộ overlay đã ghi ở <code>_comment</code> #2154, không mở rộng ở đây. Bảng mới chỉ thêm ở finished pack (cùng lý do).</li>
+      <li><b>Phạm vi R-1 = ticket mà W1-01 đang lo Monitor</b> (<code>applies == 1</code>: use case có dòng trong <code>ams_use_case_fields</code>), đúng tập đang đi nhánh "chưa có Monitor" hôm nay. Use case không có dòng thì W1-01 không gắn Monitor nên không có phiếu để gắn lại (OQ-2).</li>
+      <li><b>Trạng thái so bằng chuỗi chính xác</b> như hiện tại; chỉ PL giữ chỗ so bằng <code>fold_text</code>.</li>
+      <li><b>Không thêm input W1-02</b> cho Monitor cũ: W1-02 tự đọc ticket, tránh truyền trùng một sự thật qua hai đường.</li>
+      <li><b>Test cũ đổi có chủ đích:</b> <code>test_s1_w1_pack.py::test_w1_01_monitor_is_the_tickets_own_not_auto_picked</code> chốt <code>"ams_monitors" not in W1-01</code> và đúng chữ biểu thức <code>monitor</code>. Ý định của test (R-19 cũ: không tự chọn Monitor, không <code>pick_stable</code>) vẫn giữ; W1-01 nay đọc <code>ams_monitors</code> chỉ để kiểm thành viên. Test sửa thành: không <code>pick_stable</code>, <code>ams_monitors</code> chỉ xuất hiện ở input <code>ams_team</code> của <code>s07d_fields</code>, và <code>monitor</code> không bao giờ là một username lấy từ bảng.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ TASKS ═════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>Pack W1-01 và W1-02 nằm cùng một file nên phần pack là một slice duy nhất (G2: không hai agent sửa một file). Test và golden là file khác nhau nên chạy song song ở stage 2. Orchestrator ghi <code>docs/_handoff/ams-w1-monitor-reassign-pl-placeholder.md</code> sau khi spec được duyệt; mỗi stage ghi <code>docs/_handoff/ams-w1-monitor-reassign-pl-placeholder-stage-N-done.md</code>.</p>
+    <table>
+      <tr><th>ID</th><th>Task · FILES TO WRITE · Exit gate</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><b>Stage 1 — pack (R-1..R-4, R-6).</b> Bảng <code>ams_open_statuses</code>, <code>ams_pl_placeholders</code>; W1-01 <code>s07d_fields</code>, <code>s08k_confirm_gate</code>, <code>s07c_action</code> cases, version 1.42.0; W1-02 <code>s00_run_inputs</code>, <code>s02h_ticket_state</code>, <code>s02e_transform</code>, <code>s05_approval</code>, <code>s05t_confirm_approval</code>, <code>s06b_jira_add_comment</code>, 6 guard + cases chuyển trạng thái, version 1.23.0 (ci đã lên 1.22.0 do #2149, #2157); một dòng <code>_comment</code> ở pack và ở overlay.<br><b>FILES:</b> <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code>, <code>services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json</code> (chỉ <code>_comment</code>).<br><b>Gate:</b> <code>python scripts/check_pack_versions.py --base origin/ci services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> exit 0 · <code>grep -c "\['0. OPEN', '8. Re-Open'\]" services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> = 0 · <code>bash scripts/test-eks.sh services/tests/test_ams_w1_confirm_gate.py -k test_only_sr_10_1_needs_a_confirmation_in_the_route_table -n 1</code> (gọi <code>table_problems(_pack()) == []</code> trên cả pack, gồm 2 bảng mới).</td><td>M</td><td>—</td><td>✅ (check_pack_versions exit 0; 0 danh sách Open viết cứng)</td></tr>
+      <tr><td>T-2</td><td><b>Stage 2a — test (R-1..R-6).</b> File mới offline (theo mẫu <code>test_ams_w1_no_route_no_comment.py</code> + <code>test_ams_w1_assignee_pl.py</code>: <code>_derive</code>, <code>eval_guard_tristate</code>, <code>degrade_causes</code>) + test R-5 trên <code>GoldenEngine._decide</code> với <code>amendments</code> (mẫu <code>test_s3_w6_golden.py::_chat_run</code>). Cập nhật helper blackboard của test cũ để có <code>s02h_ticket_state</code> và <code>table</code>; sửa test chốt <code>ams_monitors</code> theo Autonomous Decisions; nâng pin version nếu có.<br><b>FILES:</b> <code>services/tests/test_ams_w1_monitor_reassign.py</code> (mới), <code>services/tests/test_s1_w1_pack.py</code>, <code>services/tests/test_ams_w1_confirm_gate.py</code>, <code>services/tests/test_ams_2054_inc031_followups.py</code>, <code>services/tests/test_ams_sr10_status_flow.py</code>.<br><b>Gate:</b> <code>bash scripts/test-eks.sh services/tests -k "ams_w1 or s1_w1 or ams_2054 or ams_sr10_status_flow or ams_2140" -n 4</code>: test mới xanh, danh sách đỏ ⊆ baseline <code>origin/ci</code>; mỗi test mới đỏ khi revert T-1 (chạy lại trên pack của <code>origin/ci</code>).</td><td>M</td><td>T-1</td><td>✅ (test_ams_w1_monitor_reassign.py 41/41 xanh trên EKS)</td></tr>
+      <tr><td>T-3</td><td><b>Stage 2b — golden.</b> W1-01: <code>0. OPEN</code> + Monitor ngoài AMS ⇒ <code>s07d_fields.monitor = ''</code>, <code>monitor_reassign = true</code>, <code>s07e_fields_handoff</code> succeeded, <code>s07c_action</code> skipped, 0 comment; <code>8. Re-Open</code> tương tự; <code>1. Confirm</code> + Monitor ngoài AMS ⇒ giữ; PL ticket <code>Yet to assigned</code> ⇒ <code>pl = PL8. Hệ thống khác</code>. W1-02: input <code>pl = "Yet to assigned"</code> ⇒ <code>fields</code> không có <code>customfield_10530</code>; ticket Open + Monitor ngoài AMS ⇒ <code>s02h_ticket_state.rows_derived.0.monitor_outside = true</code>.<br><b>FILES:</b> <code>services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl</code>, <code>services/tests/fixtures/workflow_golden/wf_ams_w1_02.jsonl</code>.<br><b>Gate:</b> <code>bash scripts/test-eks.sh services/tests -k "s1_w1 and golden" -n 2</code>: <code>decision_strict</code> = 1.0 cho cả hai file, ca mới đỏ trên pack <code>origin/ci</code>.</td><td>M</td><td>T-1</td><td>✅ (ca W1-01/W1-02 thêm; s1_w1 golden xanh)</td></tr>
+      <tr><td>T-4</td><td><b>Stage 3 — đo lại toàn bộ.</b> <code>bash scripts/test-eks.sh services/tests -k "ams or s1_w1 or golden" -n 8</code>; so <b>danh sách</b> test đỏ với baseline <code>origin/ci</code> (P2.2). <code>python scripts/check_pack_versions.py --base origin/ci services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code>.<br><b>FILES:</b> không (chỉ handoff).</td><td>M</td><td>T-2, T-3</td><td>✅ (EKS: không test cũ nào đỏ mới so với origin/ci, baseline 42 đỏ sẵn)</td></tr>
+      <tr><td>T-5</td><td><b>Stage 4 — deploy + E2E</b> trên dev EKS (<code>./scripts/deploy-fast.sh api worker</code>, context <code>eks-agentos-dev</code>), kịch bản ở §Verification qua <code>https://ci-agentos.frt.vn</code>. Ghi số đo outcome.</td><td>M + B</td><td>T-4</td><td>⬜ chưa E2E — B chọn mở MR trước (2026-11-17)</td></tr>
+      <tr><td>T-6</td><td><b>Senior review (G8) → scan (G9) → commit.</b> Cập nhật issue #2160 + §Tasks spec này trong cùng commit. Không push khi chưa được yêu cầu.</td><td>M</td><td>T-5</td><td>🔄 scan + commit + MR; senior review = review MR</td></tr>
+    </table>
+    <p class="muted">DAG: T-1 → (T-2 ∥ T-3) → T-4 → T-5 → T-6. Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═════════════════════════ VERIFICATION ═════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Ma trận test</h3>
+    <table>
+      <tr><th>R</th><th>Ca</th><th>Nơi kiểm</th><th>Kỳ vọng</th></tr>
+      <tr><td>R-1</td><td><code>0. OPEN</code> + Monitor ngoài <code>ams_monitors</code>, use case SR-10.1</td><td>test mới (<code>s07d_fields</code> + guard) · golden W1-01</td><td><code>monitor = ''</code>, <code>monitor_prev</code> = Monitor cũ, <code>s07e</code> chạy, <code>s04/s05/s07c/s07f</code> skip, lý do skip nêu Monitor cũ</td></tr>
+      <tr><td>R-1</td><td><code>8. Re-Open</code> + Monitor ngoài AMS, dòng <code>monitor_only</code> (vd INC-03.1)</td><td>test mới</td><td>như trên; W1-02 vẫn không ghi PL/Assignee (<code>monitor_only</code>)</td></tr>
+      <tr><td>R-1</td><td>W1-02 ticket Open + Monitor ngoài AMS</td><td>test mới (resolve <code>payload</code> như <code>test_ams_w1_02_ticket_view.py</code>) · golden W1-02</td><td><code>summary</code> chứa Monitor cũ + lý do; <code>ticket_view.monitor</code> = Monitor cũ</td></tr>
+      <tr><td>R-2</td><td><code>1. Confirm</code> + Monitor ngoài AMS</td><td>test mới · golden W1-01</td><td>giữ Monitor cũ, đi tiếp như hiện tại</td></tr>
+      <tr><td>R-2</td><td><code>0. OPEN</code> + Monitor thuộc AMS (vd <code>70480</code>)</td><td>test mới</td><td>giữ, <code>monitor_reassign</code> false</td></tr>
+      <tr><td>R-2</td><td>Chưa có Monitor ở <code>0. OPEN</code> và <code>1. Confirm</code></td><td>golden W1-01 cũ (không đổi) + test mới</td><td>chuyển W1-02, lý do "chưa có Monitor" (không phải lý do gắn lại)</td></tr>
+      <tr><td>R-3</td><td>SR-10.1, gắn lại, AMS chọn Monitor <code>39668</code> trên phiếu</td><td>test GoldenEngine (<code>_decide</code> + <code>amendments</code>)</td><td><code>jira_update_issue.fields.assignee.name</code> = <code>customfield_11114.name</code> = <code>39668</code></td></tr>
+      <tr><td>R-4</td><td>W1-01 <code>ticket_pl</code> = <code>Yet to assigned</code> / <code>yet to ASSIGN</code> / <code>None</code> / <code>["PL3. Bán hàng", "Yet to assigned"]</code></td><td>test mới · golden W1-01</td><td>3 ca đầu ⇒ <code>PL8. Hệ thống khác</code> + "PL mặc định của use case"; ca cuối ⇒ chỉ <code>PL3. Bán hàng</code></td></tr>
+      <tr><td>R-4</td><td>W1-02 input <code>pl</code> = <code>Yet to assigned</code>; và sửa trên phiếu thành <code>Yet to assigned\nPL8. Hệ thống khác</code></td><td>test mới · golden W1-02</td><td>ca 1: không <code>customfield_10530</code>, <code>pl_first = ''</code>, ghi chú nêu giá trị bỏ; ca 2: chỉ PL8 được ghi</td></tr>
+      <tr><td>R-4</td><td>Thêm dòng <code>N/A</code> vào bảng (bản sao trong test)</td><td>test mới</td><td><code>N/A</code> bị lọc mà biểu thức không đổi</td></tr>
+      <tr><td>R-5</td><td>Duyệt với <code>amendments = {monitor: "39668", pl: "PL3. Bán hàng\nPL8. Hệ thống khác"}</code></td><td>test GoldenEngine</td><td>1 lần <code>jira_update_issue</code>; <code>customfield_10530</code> 2 phần tử; <code>jira_get_user_access</code> gọi với <code>39668</code>; người ghi = email Monitor mới</td></tr>
+      <tr><td>R-6</td><td>Bảng trạng thái thêm <code>9. Pending</code> (bản sao trong test)</td><td>test mới</td><td>guard <code>s07a_jira_get_transitions</code> và <code>s08k_confirm_gate.status_open</code> đổi theo; grep list hardcode = 0</td></tr>
+    </table>
+
+    <h3>E2E qua phiếu trên <code>ci-agentos.frt.vn</code> (sau T-5)</h3>
+    <ol>
+      <li>Tạo ticket TADS thử (tiêu đề có tiền tố quét thử theo <code>AGENTOS_TICKET_POLL_SUMMARY_PREFIXES</code>, spec <code>ams-w1-01-hardening</code> R-5), use case phân quyền, trạng thái <code>0. OPEN</code>, Monitor = một tài khoản Jira không có trong <code>ams_monitors</code>, PL = <code>Yet to assigned</code> (nếu Jira cho chọn — OQ-1).</li>
+      <li>Chờ một lượt quét W1-01 (180s): run W1-01 có lý do "Monitor … không thuộc đội AMS…", không comment nào lên ticket, đúng một phiếu W1-02 trong hộp duyệt AMS.</li>
+      <li>Mở phiếu bằng trình duyệt tự động (Playwright, đăng nhập realm CI): dòng Monitor hiện Monitor cũ, phần tóm tắt có lý do, ô Monitor trống và nút duyệt bị khoá đến khi chọn; ô PL điền sẵn <code>PL8. Hệ thống khác</code>.</li>
+      <li>Chọn một Monitor AMS, thêm một PL, duyệt. Đọc lại ticket (Jira hoặc <code>jira_get_issue</code>): Monitor = người đã chọn, Assignee = người đó (SR-10.1), PL = các PL đã chọn, người cập nhật = Monitor mới.</li>
+      <li>Lượt quét sau: W1-01 giữ Monitor mới, đi tiếp nhánh (b)/(c) cũ; không có phiếu W1-02 thứ hai.</li>
+      <li>Lặp bước 1 với trạng thái <code>1. Confirm</code>: Monitor cũ được giữ, không có phiếu gắn lại.</li>
+    </ol>
+    <p>Đo outcome (§Design) bằng output run của 7 ngày sau deploy. Golden chạy qua runner của repo; E2E là bước duy nhất qua ingress thật.</p>
+  </section>
+
+  <!-- ═════════════════════════ OPEN QUESTIONS ═════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Jira thật (qua aegis <code>jira_get_issue.pl</code>) trả PL <code>Yet to assigned</code> / <code>None</code> thế nào: chuỗi, danh sách một phần tử, <code>null</code>, hay option object? <code>"None"</code> là giá trị option thật trên Jira hay do aegis in <code>None</code> của Python? Các giá trị này có trong <code>allowed_values</code> của <code>customfield_10530</code> không (ảnh hưởng ô PL trên phiếu)? <b>Chưa xác minh.</b></td><td>Tạm: thiết kế xử lý cả chuỗi lẫn danh sách (<code>split_text</code> tách một cấp), <code>null</code> vốn đã là <code>''</code>. Xác minh ở E2E bước 1; khác dạng ⇒ sửa bảng hoặc biểu thức trước khi đóng #2160.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>R-1 có áp cho ticket mà use case KHÔNG có dòng trong <code>ams_use_case_fields</code> (W1-01 hôm nay không gắn Monitor cho các ticket đó) không?</td><td>Không — chỉ ticket có dòng trong <code>ams_use_case_fields</code> (<code>applies == 1</code>).</td><td>B chốt 2026-11-17</td></tr>
+      <tr><td>OQ-3</td><td>AMS chọn trên phiếu một Monitor ngoài <code>ams_monitors</code> (danh sách chọn là gợi ý, <code>_approval_options</code> chấp nhận và gắn cờ <code>outside_choices</code>): lượt quét sau sẽ mở lại phiếu gắn lại một lần. Có chặn hẳn không (cần cơ chế từ chối theo danh sách, <code>exclude</code> hiện chỉ chặn giá trị khớp)?</td><td>Tạm: giữ luật nền tảng (gợi ý); phiếu mở lại có lý do là trạng thái giải quyết được.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Có nên ẩn giá trị giữ chỗ khỏi danh sách chọn PL trên phiếu không?</td><td>Tạm: không đổi picker; chọn phải thì <code>s00_run_inputs</code> lọc và comment nêu lý do.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REFERENCES ═════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (finished), <code>packs/authoring/ams-w1-ticket-coordination.json</code> (overlay, <code>_comment</code> #2062 / #2135 / #2154), <code>packs/drafts/ams-w1-ticket-coordination.json</code></li>
+      <li><code>services/runtime/approval_amendments.py</code> (<code>dependent_steps</code>, <code>step_reads</code>, <code>required_missing</code>, <code>settle_in_process</code>), <code>services/api/_approval_options.py</code> (<code>outside_choices</code>)</li>
+      <li><code>services/runtime/workforce_seed/pack_tables.py</code> (<code>table_problems</code>), <code>services/runtime/workforce_seed/skill_library.py</code> (<code>_bind_step_tables</code>), <code>services/runtime/specs/expr_text.py</code> (<code>_fold_text</code>, <code>_split_text</code>), <code>services/runtime/specs/run_terminal.py</code> (<code>degrade_when_skipped.cases</code>)</li>
+      <li><code>scripts/check_pack_versions.py</code>, <code>scripts/test-eks.sh</code>, <code>services/tests/_golden_fake_engine.py</code></li>
+      <li>Test: <code>services/tests/test_ams_w1_*.py</code>, <code>test_s1_w1_pack.py</code>, <code>test_ams_2054_inc031_followups.py</code>, <code>test_ams_sr10_status_flow.py</code>, <code>test_s3_w6_golden.py</code>; golden <code>services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl</code>, <code>wf_ams_w1_02.jsonl</code></li>
+      <li>Spec liên quan: <code>docs/specs/ams-w1-auto-access-monitor.html</code> (R-18..R-25), <code>docs/specs/ams-w1-01-hardening.html</code> (R-5, T-5)</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-16</h3>
+    <p class="muted">Chưa review.</p>
+  </section>
+
+</div>
+</body>
+</html>

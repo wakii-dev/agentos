@@ -180,8 +180,20 @@ def test_w1_02_monitor_only_fields_carry_the_monitor_only():
 TRANSITION_STEPS = ("s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
 
 
+def _ticket_state(status: str) -> dict:
+    """``s02h_ticket_state`` (#2160) on the ticket read: the Open group from its table."""
+    from services.runtime.executor import _resolve_value
+
+    step = _steps(W1, "wf_ams_w1_02")["s02h_ticket_state"]
+    vars_ = {"table": {t["name"]: t["rows"] for t in _load(W1)["tables"]},
+             "s02a_jira_get_issue": {"status": status, "monitor_name": "39668"}}
+    row = _resolve_value(step["inputs"]["rows"][0], vars_, fail_loud=True)
+    return {"rows_derived": [_derive(step, row)]}
+
+
 def _transition_vars(monitor_only: bool, status: str = "0. OPEN") -> dict:
     return {"s02a_jira_get_issue": {"status": status},
+            "s02h_ticket_state": _ticket_state(status),
             "s00_run_inputs": {"rows_derived": [_w1_02_inputs(monitor_only=monitor_only)]},
             "s07b_transition": {"matched": [{"id": "161"}]},
             "s02e_transform": {"rows_derived": [{"fields": {"duedate": "2026-11-20"}}]}}
@@ -293,8 +305,9 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
         "epic": "", "monitor": "", "assignee": "", "fields_only": True,
         "assignee_from_monitor": False, "monitor_only": True})
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
+    # #2160: W1-01 1.42.0 + W1-02 1.20.0 (Monitor re-assign, PL placeholders, open statuses)
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.41.0", "1.22.0", "1.9.0")  # #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
+        "1.42.0", "1.23.0", "1.9.0")  # #2160 W1-01 1.42.0 + W1-02 1.23.0; #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
     # #2055 INC-15.2 tables, #2085 SR-23.3 (+ review Pass 5 routing; 1.34.3 = fields 1.9.0, review F-1)
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert tuple(map(int, table["version"].split("."))) >= (1, 3, 0)  # #2063, #2065 1.4.0

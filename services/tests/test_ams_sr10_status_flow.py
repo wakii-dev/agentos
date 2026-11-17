@@ -245,6 +245,14 @@ W1_02_WRITES = ("s06a_jira_add_attachment", "s06b_jira_add_comment",
                 "s06c_jira_update_issue", "s07c_jira_transition", "s07t3_jira_transition")
 
 
+def _ticket_state(status: str) -> dict:
+    """``s02h_ticket_state`` (#2160) on the ticket read: the Open group from its table."""
+    step = _steps(W1, W1_02)["s02h_ticket_state"]
+    vars_ = {"table": {t["name"]: t["rows"] for t in json.loads(W1.read_text("utf-8"))["tables"]},
+             "s02a_jira_get_issue": {"status": status, "monitor_name": "giamsatmau"}}
+    return {"rows_derived": [_derive(step, _resolve(step["inputs"]["rows"][0], vars_))]}
+
+
 def _w1_02_vars(**inputs) -> dict:
     """W1-02 blackboard for a run with ``inputs`` (an Open ticket, transitions found)."""
     row = {"issue_key": KEY, "monitor": "giamsatmau", "assignee": "", "duedate": "",
@@ -257,6 +265,7 @@ def _w1_02_vars(**inputs) -> dict:
             "s00_run_inputs": {"rows_derived": [_derive(_steps(W1, W1_02)["s00_run_inputs"],
                                                         row)]},
             "s02a_jira_get_issue": {"status": "0. OPEN"},
+            "s02h_ticket_state": _ticket_state("0. OPEN"),
             "s02e_transform": {"rows_derived": [{"fields": {"duedate": "2026-11-20"}}]},
             "s04c_actor": {"rows_derived": [{"key": KEY, "monitor_email": MONITOR}]},
             "s07b_transition": matched, "s07t2_transition": matched}
@@ -271,7 +280,7 @@ def test_w1_02_transition_only_shows_only_the_confirm_card():
     from services.runtime import approval_auto_rules as rules
 
     wf = _wf(W1, W1_02)
-    assert wf["version"] == "1.22.0"  # #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135
+    assert wf["version"] == "1.23.0"  # #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135
     steps = _steps(W1, W1_02)
     card = steps["s05t_confirm_approval"]
     assert card["type"] == "approval" and "editable_inputs" not in card
