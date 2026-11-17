@@ -16,10 +16,11 @@ from typing import Any
 
 
 class SpawnRefused(Exception):
-    """The platform will not start this run. ``code`` is the ApplicationError type."""
+    """The platform will not start this run. ``code`` is the ApplicationError type;
+    ``retryable`` (default no) lets the activity retry a refusal that may heal by itself."""
 
-    def __init__(self, message: str, *, code: str) -> None:
-        self.code = code
+    def __init__(self, message: str, *, code: str, retryable: bool = False) -> None:
+        self.code, self.retryable = code, retryable
         super().__init__(message)
 
 
@@ -221,10 +222,11 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
 
 
 def application_error(exc: SpawnRefused):
-    """``exc`` as the non-retryable ``ApplicationError`` an activity raises."""
+    """``exc`` as the ``ApplicationError`` an activity raises (non-retryable unless
+    ``exc.retryable``)."""
     from temporalio.exceptions import ApplicationError
 
-    return ApplicationError(str(exc), type=exc.code, non_retryable=True)
+    return ApplicationError(str(exc), type=exc.code, non_retryable=not exc.retryable)
 
 
 __all__ = ["OWNER_SQL", "SpawnRefused", "TargetWorkflow", "application_error", "assert_ready",

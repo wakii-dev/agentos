@@ -398,6 +398,55 @@ def test_opted_in_handoff_uses_derived_value_before_required_check(store, tmp_pa
     assert row['inputs_json']['_on_behalf_of'] == ACTOR
 
 
+
+def test_a_read_outage_never_re_proposes_a_rejected_hand(store, tmp_path, monkeypatch):
+    """#2167 merge review P2: rejection → read outage (retryable refusal, no new spawn) →
+    recovery (the rejected run is reused). Red when reverted: the outage hand has no
+    space_key, differs from the rejected inputs and mints a second card."""
+    from services.runtime.intent import config, slot_derive
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    link = 'https://wiki.example.test/x/TBhZF'
+    definition = {'inputs': [
+        {'name': 'access_request', 'type': 'string'},
+        {'name': 'space_key', 'type': 'string', 'required': False,
+         'x-agentos-derive': {
+             'on_handoff': True,
+             'from_url': {'hosts_config': 'wiki', 'decoder': 'confluence_tiny',
+                          'path': ['/display/{value}', '/spaces/{value}/']},
+             'from_tool': [{'server': 'wiki', 'tool': 'confluence_get_page',
+                            'args': {'page_id': '{query.pageId}'}, 'take': '/space'}]}}],
+        'steps': [{'id': 's1', 'type': 'noop'}]}
+    _wf(store, 'wf_ho_read_parent')
+    _wf(store, 'wf_ho_read_target', definition=definition)
+    monkeypatch.setattr(config, 'derive_hosts', lambda *_: frozenset({'wiki.example.test'}))
+    up = {'on': True}
+
+    async def read(*a, **kw):
+        if not up['on']:
+            raise McpCallError('gateway 503', reason='unavailable')
+        return {'space': 'AIN'}
+    monkeypatch.setattr(slot_derive, 'call_read_tool', read)
+
+    def hand():
+        return _handoff(store, _run(store, 'wf_ho_read_parent', tmp_path), 'wf_ho_read_target',
+                        {'access_request': link}, item_key='AMS-7')
+
+    def spawns():
+        with store._conn() as conn:
+            return len(store._fetchall(conn, "SELECT 1 FROM run_spawns WHERE item_key=%s",
+                                       ('AMS-7',)))
+
+    first = hand()
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded', outcome='rejected' "
+                          "WHERE run_id=%s", (first['run_id'],))
+    up['on'] = False
+    _refused(hand, 'HandoffInputReadFailed')
+    assert spawns() == 1
+    up['on'] = True
+    assert hand()['run_id'] == first['run_id'] and spawns() == 1
+
 # ── #2190: the dedupe is per item VERSION (spec ams-inc-03-1-aegis R-19, TADS-67103) ─────────
 
 T_END = "2026-11-17T03:00:00+00:00"          # the old hand's run finished (10:00 VN)

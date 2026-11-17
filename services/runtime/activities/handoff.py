@@ -2,7 +2,9 @@
 
 Same mould as ``workflow.create_scheduled_run`` (DB I/O in an activity; the workflow
 body then starts ``RunWorkflow`` as a detached child, ``triggers.workflows``). In
-order, every refusal non-retryable (``targets.SpawnRefused`` → ``ApplicationError``):
+order, every refusal non-retryable (``targets.SpawnRefused`` → ``ApplicationError``) but
+``HandoffInputReadFailed`` (#2167: an item-keyed hand whose opted-in input read raised is
+retried, never compared incomplete; exhausted ⇒ the step fails with that reason):
 
 1. the parent run must exist; its tenant is the child's tenant (inherited, never
    widened) and its acting person is the child's (``_on_behalf_of`` / initiator —
@@ -254,7 +256,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                            code="HandoffDepthExceeded")
     subject = acting_subject(parent)
     target = load_target(store, target_id)
-    derived = prepare_handoff(store, target, inputs, tenant_id=tenant_id, subject=subject)
+    derived = prepare_handoff(store, target, inputs, tenant_id=tenant_id, subject=subject,
+                              retry_read_errors=bool(item_key))
     inputs = derived.inputs
     derive_refs = ({"input_derive_reasons": derived.reasons} if derived.reasons else {})
     assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=subject,

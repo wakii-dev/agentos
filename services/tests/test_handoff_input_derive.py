@@ -294,3 +294,98 @@ def test_unresolved_reads_never_claim_a_child(handoff_boundary, monkeypatch, fai
     with pytest.raises(SpawnRefused) as err:
         handoff.start_handoff(store, payload)
     assert err.value.code == 'HandoffInputInvalid' and events == []
+
+
+# ── #2167 merge review P2: a read ERROR never re-proposes a rejected item-keyed hand ──────
+
+LINK = 'https://wiki.example.test/x/TBhZF'
+
+
+def _outage(kind):
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    async def down(*a, **kw):
+        if kind == 'tool':
+            raise McpCallError('gateway 503', reason='unavailable')
+        raise RuntimeError('vault unreachable')
+    return down
+
+
+@pytest.mark.parametrize('kind', ['tool', 'infra'])
+def test_rejected_then_read_outage_then_recovery_reuses_the_rejected_hand(
+        handoff_boundary, reads, monkeypatch, kind):
+    """Rejection → outage (refused RETRYABLE, nothing minted) → recovery (the rejected run
+    is reused, no new card). Red when reverted: the outage hand derives no space_key, so
+    its inputs differ from the rejected run's and a new hand is minted."""
+    from services.runtime.triggers.targets import application_error
+
+    handoff, store, payload, target, events = handoff_boundary
+    target.definition['inputs'][-1]['required'] = False  # an OPTIONAL field
+    payload['item_key'] = 'AMS-7'
+    rejected = {'spawn_key': 'k1', 'run_id': 'run_rejected', 'dispatched_at': 'x',
+                'item_version': '', 'status': 'succeeded', 'outcome': 'rejected',
+                'inputs_json': {'access_request': LINK, 'space_key': 'AIN',
+                                'worker_id': 'wk', '_on_behalf_of': 'parent-actor'}}
+    monkeypatch.setattr(handoff, 'latest_hand', lambda *a, **kw: rejected)
+    monkeypatch.setattr(handoff.logger, 'info', lambda *a, **kw: None)
+    store.audit = lambda **kw: events.append(('audit', kw))
+
+    healthy = slot_derive.call_read_tool
+    monkeypatch.setattr(slot_derive, 'call_read_tool', _outage(kind))
+    with pytest.raises(SpawnRefused) as err:
+        handoff.start_handoff(store, dict(payload))
+    assert err.value.code == 'HandoffInputReadFailed' and err.value.retryable
+    assert 'space_key' in str(err.value)
+    assert application_error(err.value).non_retryable is False
+    assert events == []  # refused before runnable, reuse and the ledger claim
+
+    monkeypatch.setattr(slot_derive, 'call_read_tool', healthy)
+    out = handoff.start_handoff(store, dict(payload))
+    assert out['run_id'] == 'run_rejected'
+    assert [e[0] for e in events] == ['runnable', 'audit']  # reused: no mint
+    assert events[-1][1]['payload']['reuse_reason'] == 'rejected_same_inputs'
+
+
+def test_a_read_error_is_typed_apart_from_an_ordinary_no_match(reads, monkeypatch):
+    """The engine's typed status: a raised read is a read error; a read that answered
+    without a value is only a reason. Red when reverted: no ``read_errors``."""
+    optional = items(required=False)
+    monkeypatch.setattr(slot_derive, 'call_read_tool', _outage('tool'))
+    down = derive(optional, {'access_request': LINK})
+    assert down.read_errors == {'space_key': 'later'} and down.reasons['space_key']
+
+    async def empty(*a, **kw):
+        return {'space': ''}
+    monkeypatch.setattr(slot_derive, 'call_read_tool', empty)
+    miss = derive(optional, {'access_request': LINK})
+    assert miss.read_errors == {} and miss.reasons['space_key']
+    assert 'space_key' not in miss.inputs and miss.required_unresolved == ()
+
+
+@pytest.mark.parametrize('source', [LINK, 'https://wiki.example.test/x/!'])
+def test_an_item_keyed_optional_no_match_still_hands_with_the_field_blank(
+        handoff_boundary, monkeypatch, source):
+    """Ordinary no-match / manual entry is unchanged: the field stays blank and the hand
+    is minted, with its reason. Red when reverted: the typed status is absent."""
+    from services.runtime.intent import run_input_derive
+
+    handoff, store, payload, target, events = handoff_boundary
+    target.definition['inputs'][-1]['required'] = False
+    payload['item_key'] = 'AMS-8'
+    payload['inputs']['access_request'] = source
+    monkeypatch.setattr(handoff, 'latest_hand', lambda *a, **kw: None)
+
+    async def empty(*a, **kw):
+        return {'space': ''}
+    monkeypatch.setattr(slot_derive, 'call_read_tool', empty)
+    seen = []
+    real = run_input_derive.prepare_handoff
+
+    def spy(*a, **kw):
+        seen.append(real(*a, **kw))
+        return seen[-1]
+    monkeypatch.setattr(run_input_derive, 'prepare_handoff', spy)
+    result = handoff.start_handoff(store, payload)
+    assert seen[0].read_errors == {} and result['input_derive_reasons']['space_key']
+    assert [e[0] for e in events] == ['runnable', 'mint']
+    assert 'space_key' not in events[-1][1]['inputs']

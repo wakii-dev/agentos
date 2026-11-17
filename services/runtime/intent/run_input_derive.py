@@ -6,7 +6,7 @@ No form dependency, parser copy, privileged bearer, or workflow-specific inferen
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
 from . import slot_derive
@@ -23,6 +23,9 @@ class HandoffDerived:
     inputs: dict[str, Any]
     reasons: dict[str, str]
     required_unresolved: tuple[str, ...]
+    #: {field: READ_* kind} of opted-in fields whose read RAISED (tool refusal or
+    #: infrastructure fault) — never an ordinary no-match, which only has a reason.
+    read_errors: dict[str, str] = field(default_factory=dict)
 
 
 def opted_in(inputs: Sequence[Any]) -> dict[str, Mapping[str, Any]]:
@@ -64,6 +67,7 @@ def derive_blank_inputs(
     from_slots = slot_derive.prepare_from_slots(specs, filled, reads=derived.reads)
     filled = from_slots.settle(filled)
     reasons = {**derived.reasons, **from_slots.reasons}
+    read_errors = {n: k for n, k in derived.reads.read_errors.items() if n in items}
     required = []
     for name, item in items.items():
         if not _blank(filled.params.get(name)):
@@ -73,12 +77,17 @@ def derive_blank_inputs(
         reasons.setdefault(name, "Không suy ra được giá trị; anh chị nhập giúp em.")
         if item.get("required") and item.get("optional") is not True:
             required.append(name)
-    return HandoffDerived(values, reasons, tuple(required))
+    return HandoffDerived(values, reasons, tuple(required), read_errors)
 
 
 def prepare_handoff(store: Any, target: Any, given: Mapping[str, Any], *,
-                    tenant_id: str, subject: str) -> HandoffDerived:
-    """No connection for a no-flag workflow; all reads precede spawn/ledger claim."""
+                    tenant_id: str, subject: str,
+                    retry_read_errors: bool = False) -> HandoffDerived:
+    """No connection for a no-flag workflow; all reads precede spawn/ledger claim.
+
+    ``retry_read_errors`` (an item-keyed hand, #2167): a read error on ANY opted-in field,
+    optional included, refuses RETRYABLE before the reuse check and the claim — an
+    incomplete proposal never compares unequal to a rejected hand and re-asks it."""
     from ..triggers.targets import SpawnRefused
 
     try:
@@ -93,6 +102,10 @@ def prepare_handoff(store: Any, target: Any, given: Mapping[str, Any], *,
                                          worker_id=target.worker_id)
     except DeriveSpecError as exc:
         raise SpawnRefused(str(exc), code="HandoffInputInvalid") from exc
+    if retry_read_errors and result.read_errors:
+        raise SpawnRefused("chưa đọc được nguồn để suy ra đầu vào (" + ", ".join(
+            f"{n}: {k}" for n, k in sorted(result.read_errors.items())) + "); thử lại sau",
+            code="HandoffInputReadFailed", retryable=True)
     if result.required_unresolved:
         raise SpawnRefused("; ".join(f"{n}: {result.reasons[n]}"
                                      for n in result.required_unresolved),

@@ -172,6 +172,7 @@ class TurnReads:
         self._cache: dict[Any, Any] = {}
         #: Inputs whose malformed declaration the link pass already metered (no twice).
         self.refused: set[str] = set()
+        self.read_errors: dict[str, str] = {}  # {input: READ_* kind}: its read RAISED
 
     def declarations(self) -> Mapping[str, Any]:
         if self._declarations is None:
@@ -242,7 +243,7 @@ def declared(conn: Any, label: str, *, tenant_id: str) -> dict[str, Any]:
 def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
               call: Callable[[ToolStep, dict[str, str]], Any],
               hosts_of: Callable[[str | None, str], frozenset[str]],
-              refused: set[str] | None = None) -> tuple[Any, str | None]:
+              refused: set[str] | None = None, read_errors: dict) -> tuple[Any, str | None]:
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import OptionsSourceError
 
@@ -275,11 +276,12 @@ def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
         except (McpCallError, OptionsSourceError) as exc:  # raw text: the log only
             logger.warning("slot derive: %s not read from a link (%s: %s)", spec.name,
                            getattr(exc, "reason", type(exc).__name__), exc)
-            failures.append(ask_reason(failure_kind(exc), source=_LINK_SOURCE, title=title))
+            read_errors[spec.name] = kind = failure_kind(exc)
+            failures.append(ask_reason(kind, source=_LINK_SOURCE, title=title))
             continue
         except Exception:  # vault / worker / DB fault: never into the turn (metered)
             logger.exception("slot derive: %s — the link read failed", spec.name)
-            outcome = "error"
+            outcome, read_errors[spec.name] = "error", READ_LATER
             failures.append(ask_reason(READ_LATER, source=_LINK_SOURCE, title=title))
             continue
         if why:
@@ -341,14 +343,14 @@ def prepare(
         if raw is None or spec.name in values or spec.kind not in _KINDS:
             continue
         value, reason = _one_slot(spec, raw, links, tenant_id=tenant_id, call=call,
-                                  hosts_of=hosts_of, refused=reads.refused)
+                                  hosts_of=hosts_of, refused=reads.refused,
+                                  read_errors=reads.read_errors)
         if reason:
             reasons[spec.name] = reason
         if value is not None:
             values[spec.name] = value
             derived.append(spec.name)
     return Derived(values, tuple(derived), reasons, reads)
-
 
 
 @dataclass(frozen=True)
@@ -468,9 +470,11 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
             logger.warning("slot derive: %s not read from %s (%s: %s)", name, sources[0],
                            getattr(exc, "reason", type(exc).__name__), exc)
             value, why, kind = None, "read", failure_kind(exc)
+            reads.read_errors[name] = kind
         except Exception:  # vault / worker / DB fault: never into the turn (metered)
             logger.exception("slot derive: %s — the read from %s failed", name, sources[0])
             value, why, kind, outcome = None, "error", READ_LATER, "error"
+            reads.read_errors[name] = kind
         checked = _checked(spec, value) if value is not None else None
         if checked is not None:
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome="filled")
