@@ -20,9 +20,9 @@ import { hostResolverArgs } from "./e2e/helpers/target";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8088";
 const CI = !!process.env.CI;
-// Through the REAL ingress (rules §5.8): pin the ingress host for Chromium only — the dev EKS
-// public host → the local ingress port-forward (E2E_HOST_RESOLVER_RULES, set by
-// scripts/e2e-local.sh). One resolver: e2e/helpers/target.ts.
+// Through the REAL entry point (rules §5.8). E2E_DIAL=public (default): the public host by real
+// DNS, no args. E2E_DIAL=nginx: pin the public host → the local ingress port-forward for Chromium
+// only (E2E_HOST_RESOLVER_RULES, set by scripts/e2e-local.sh). One resolver: e2e/helpers/target.ts.
 const INGRESS_PIN = hostResolverArgs();
 
 export default defineConfig({

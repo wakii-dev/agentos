@@ -56,12 +56,13 @@ import e2e_target as T
 # Target, host mapping and accounts: ONE resolver (`e2e_target`, spec dev-env-eks T-5);
 # the target is the dev EKS env (the kind sandbox was removed, GitLab #1588).
 INGRESS_HOST = T.HOST
-#: Local port the socket goes to (the ingress port-forward on 127.0.0.1).
-INGRESS_PORT = T.DIAL_PORT
+#: Where the socket goes (`e2e_target`, spec e2e-public-dial): the public host on
+#: E2E_DIAL=public, the local ingress port-forward on 127.0.0.1 on E2E_DIAL=nginx.
+INGRESS_PORT = T.dial_port("https")
 BASE = T.ORIGIN
-#: Where the socket actually goes: the `curl --connect-to <host>:443:127.0.0.1:<dial>`
-#: equivalent — connect to the local ingress port-forward, keep `Host: <public host>` so the
-#: ingress routes on it exactly as it would for a browser.
+#: Where the socket actually goes: the public origin (E2E_DIAL=public), or the
+#: `curl --connect-to <host>:443:127.0.0.1:<dial>` equivalent (E2E_DIAL=nginx) — keep
+#: `Host: <public host>` so the ingress routes on it exactly as it would for a browser.
 DIAL = T.DIAL
 API = f"{DIAL}/api"
 REALM = "agentos"
@@ -331,7 +332,8 @@ class Machine:
 
         The URI keeps the real hostname so the `Host` header and the TLS SNI are
         what the ingress sees from a browser; only the TCP hop is redirected, by
-        handing `websockets` a socket already connected to loopback. (Overriding
+        handing `websockets` a socket already connected to the resolver's dial
+        (`T.DIAL_HOST`: the public host, or loopback on E2E_DIAL=nginx). (Overriding
         `Host` through `additional_headers` instead sends it **twice** and nginx
         answers `400` before the gateway ever sees the request — which is what
         happened on the first attempt here.)
@@ -341,7 +343,7 @@ class Machine:
         joiner = "&" if "?" in self.gateway_url else "?"
         url = (f"{self.gateway_url}{joiner}"
                f"device_id={urllib.parse.quote(self.device_id)}")
-        sock = _socket.create_connection(("127.0.0.1", INGRESS_PORT), timeout=30)
+        sock = _socket.create_connection((T.DIAL_HOST, INGRESS_PORT), timeout=30)
         sock.settimeout(None)
         self.socket = await websockets.connect(
             url,
@@ -423,13 +425,11 @@ class Machine:
 
 # ── The work a Cowork host would do ──────────────────────────────────────────
 
-#: The S3 ingress of **this** cluster, and the host it answers on. `s3.agentos.test`
-#: has no hosts entry either, so the upload is dialled at loopback with the
-#: hostname preserved — which is mandatory here and not merely tidy: SigV4 signs
-#: the `host` header (`X-Amz-SignedHeaders=content-type;host`), so rewriting it
-#: would invalidate the signature.
+#: The S3 host of **this** cluster. On E2E_DIAL=nginx the upload is dialled at loopback
+#: (`T.dial_url`) with the hostname preserved — mandatory, not merely tidy: SigV4 signs the
+#: `host` header (`X-Amz-SignedHeaders=content-type;host`), so rewriting it would invalidate
+#: the signature. On E2E_DIAL=public the presigned URL is used as is.
 S3_HOST = f"s3.{T.HOST}"
-S3_PORT = T.S3_DIAL_PORT
 
 
 def upload(job: dict, body: bytes) -> dict:
@@ -461,11 +461,9 @@ def upload(job: dict, body: bytes) -> dict:
     # (AD-2 puts the kind ingress hostPort in the external URL). Sending the
     # bare hostname here would be an invisible signature mismatch: the request
     # would arrive and MinIO would answer 403 SignatureDoesNotMatch.
-    # The dial port follows the URL's scheme: an https object URL (dev EKS behind the
-    # Cloudflare edge) is served by the ingress TLS port, an http one by its :80 forward.
-    port = T.DIAL_PORT if parsed.scheme == "https" else S3_PORT
-    dialled = urllib.parse.urlunsplit(
-        (parsed.scheme, f"127.0.0.1:{port}", parsed.path, parsed.query, ""))
+    # Where it goes = the resolver (`T.dial_url`): the URL itself on E2E_DIAL=public; on
+    # nginx loopback, the port following the scheme (https → ingress TLS forward, http → :80).
+    dialled = T.dial_url(grant["url"])
     headers = {**grant.get("headers", {}), "Host": parsed.netloc}
     with httpx.Client(verify=_ssl_context(), timeout=60.0) as http:
         answer = http.put(dialled, content=body, headers=headers)

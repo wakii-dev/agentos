@@ -8,8 +8,10 @@
  *   `{"users": {"<persona>": {"username": "...", "password": "..."}}}`. A persona the file
  *   does not list fails loud; a realm login name is accepted too (reverse lookup). A company-SSO
  *   persona adds `"idp": "<alias>", "tenant": "<tenant>"` (`ssoAccount`, lane `sso`).
- * - `E2E_HOST_RESOLVER_RULES` (set by `e2e-local.sh`): Chromium maps the
- *   PUBLIC host:443 to the local ingress port-forward, URLs unchanged.
+ * - `E2E_DIAL` (spec e2e-public-dial; exported by `scripts/lib/e2e-target.sh`): `public` (default)
+ *   = Chromium resolves the public host by real DNS, no resolver rules; `nginx` (rollback window)
+ *   = `E2E_HOST_RESOLVER_RULES` maps the PUBLIC host:443 to the local ingress port-forward, URLs
+ *   unchanged — required in that mode.
  */
 import { readFileSync, statSync } from "node:fs";
 
@@ -96,8 +98,21 @@ export function pgInPod(...cmd: string[]): string[] {
     "sh", "-c", body, "sh", ...cmd];
 }
 
-/** Chromium args that pin the public ingress host to the local port-forward (empty when unset). */
+export type DialMode = "public" | "nginx";
+
+/** How the browser reaches the target — the same `E2E_DIAL` the shell + Python twins read. */
+export function dialMode(): DialMode {
+  const mode = (process.env.E2E_DIAL ?? "").trim() || "public";
+  if (mode !== "public" && mode !== "nginx") throw new Error(`E2E_DIAL must be public or nginx, got "${mode}"`);
+  return mode;
+}
+
+/** Chromium args for the dial: none on `public`; on `nginx` the rules that pin the public
+ *  ingress host to the local port-forward (missing rules fail loud — the run would otherwise
+ *  silently take the public path while claiming nginx). */
 export function hostResolverArgs(): string[] {
+  if (dialMode() === "public") return [];
   const rules = (process.env.E2E_HOST_RESOLVER_RULES ?? "").trim();
-  return rules ? [`--host-resolver-rules=${rules}`] : [];
+  if (!rules) throw new Error("E2E_DIAL=nginx needs E2E_HOST_RESOLVER_RULES (run via scripts/e2e-local.sh)");
+  return [`--host-resolver-rules=${rules}`];
 }
