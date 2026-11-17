@@ -17,7 +17,8 @@
     "#2135 (2026-11-16, SR-10.1 TADS-67060 / TADS-66937): W1-04 1.8.0 — mọi ghi Jira (s04 comment, s05c/s06c/s07c chuyển trạng thái) đứng tên Monitor của ticket: s01c_actor đọc s01_jira_get_issue.monitor_email, mỗi bước ghi là for_each một dòng với actor_from, definition.mcp_server_strategies jira-write = item_actor_pat (Monitor chưa có / chưa có PAT ⇒ bước lỗi, không dùng PAT người khác). s03_approval thêm auto_approve_from_parent (#1831): lượt chuyển giao từ quy trình cha đã có người duyệt thật (SR-10.1 phiếu cấp quyền) được duyệt thay mặt người đó, không hiện phiếu thứ hai; chạy tay (không cha) vẫn có phiếu. Không đổi guard của phiếu: mcp_gate (_enforces) đòi mọi ghi L3 có một phiếu được thi hành phía trước. Lý do dừng của s04 chuyển vào degrade_when_skipped.cases (run_terminal chỉ render ${…} trong cases; reason trần in nguyên chuỗi). Sửa ở finished pack như #2054/#2062. W1-02 1.16.0 (B 2026-11-16, hướng (a)): lượt transition_only không còn hiện phiếu s05_approval (guard = not transition_only_run; phiếu này có editable_inputs Monitor/PL) mà hiện phiếu riêng s05t_confirm_approval (guard = transition_only_run, không editable_inputs, auto_approve_allowed — AMS bật «tự duyệt từ lần sau» là các lượt sau không còn phiếu). Chuyển trạng thái tách hai nhánh để mcp_gate thấy mỗi lệnh ghi L3 có phiếu được thi hành phía trước: nhánh cũ s07a/b/c (sau s05, guard thêm «and not transition_only_run»; s06a/s06b cũng thêm conjunct đó) và nhánh mới s07t1/s07t2/s07t3 (sau s05t, guard thêm transition_only_run; s07t3 for_each actor_from Monitor, degrade_when_skipped như s07c). Luật gate không đổi.",
     "#2154 (2026-11-16): W1-01 1.39.0 — a ticket with NO route (s07b_route.rows_mapped.0.workflow_id empty: the use case has no row in ams_use_case_routes, or none was recognised) is no longer asked back: s04_approval and s05_jira_add_comment gain «and (s07b_route.rows_mapped.0.workflow_id or '') != ''» (+ s07b_route in their depends_on), so no card and no comment reach the requester; use_case_unknown still blocks (s03_evaluator unchanged). s07c_action degrade cases: «Chưa nhận diện được quy trình…» now comes before «Ticket còn thiếu thông tin…», and the latter needs a route — a no-route run says it was left to AMS, not that the requester was asked. A ticket WITH a route and missing data is asked back as before. Edited in the finished pack like #2062/#2054 (authoring/ W1-01 is older than the finished pack: its s07b_route runs only when s03 is not blocked, so the same guard there would silence every ask-back).",
     "#2157 (2026-11-16, B approve): W1-02 1.22.0 — lượt monitor_only (lúc quét) ghi Assignee = Monitor, KHÔNG ghi PL, KHÔNG ghi Due date (đảo một phần quyết định B 2026-11-13 của #2054: lượt quét không ghi hạn nữa). s02e_transform: monitor_only_on (một chỗ, note_pl dùng lại), monitor_user (Monitor đúng dạng username), assignee_final = monitor_user khi monitor_only_on, due_write (rỗng khi monitor_only_on) thay due_date trong fields.duedate; s02f assignee_source nêu «Monitor của ticket lúc quét, chờ kết luận»; s06b nêu Hạn xử lý theo due_write (không nói hạn mà không ghi). Lượt có kết luận (không monitor_only) không đổi: ghi PL, Due date, đổi Assignee sang người phụ trách theo PL / đội. Cờ monitor_only là dữ liệu (ams_use_case_fields), biểu thức không chứa mã use case. Sửa ở finished pack như #2054/#2062/#2135 (overlay chưa có s00_run_inputs của W1-02; overlay chỉ nâng version).",
-    "#2158 (2026-11-16, spec ams-inc-03-1-aegis R-17, B approve 2026-11-16 — no new RAI signature for W1-04 1.9.0): W1-04 1.9.0 — input keep_status (boolean, advanced, handoff_only): the hand-off sets it when the comment asks the requester again or is a note for the Monitor (INC-03.1 / INC-03.2 needs_requester, no_order_code, order_unviewable); s01b_reply_check derives keep_status_run; s05a…s07c are guarded by «and not keep_status_run» and s07c's degrade unless adds «or keep_status_run», so the card + the comment (as the Monitor) run as before and the ticket keeps its status, never moved towards 3. Testing on a question. Absent ⇒ unchanged (three rounds). Edited in the finished pack like #2054/#2062/#2135."
+    "#2158 (2026-11-16, spec ams-inc-03-1-aegis R-17, B approve 2026-11-16 — no new RAI signature for W1-04 1.9.0): W1-04 1.9.0 — input keep_status (boolean, advanced, handoff_only): the hand-off sets it when the comment asks the requester again or is a note for the Monitor (INC-03.1 / INC-03.2 needs_requester, no_order_code, order_unviewable); s01b_reply_check derives keep_status_run; s05a…s07c are guarded by «and not keep_status_run» and s07c's degrade unless adds «or keep_status_run», so the card + the comment (as the Monitor) run as before and the ticket keeps its status, never moved towards 3. Testing on a question. Absent ⇒ unchanged (three rounds). Edited in the finished pack like #2054/#2062/#2135.",
+    "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): new tables ams_open_statuses 1.0.0 (the Open group 0. OPEN / 8. Re-Open — every Open/Re-Open guard of W1-01 and W1-02 reads it through a derived status_open column, no hardcoded list) and ams_pl_placeholders 1.0.0 (Yet to assigned / Yet to assign / None, compared with fold_text ⇒ treated as no PL). W1-01 1.42.0: s07d_fields — a ticket of a configured use case (applies == 1) in the Open group whose Monitor is not in ams_monitors gets monitor = '' (monitor_reassign, monitor_prev) ⇒ handed to W1-02 so AMS picks the Monitor, no ask-back, no use-case hand-off, the old Assignee is not carried; other statuses keep the Monitor; a placeholder-only PL ⇒ the use case's default PL; s07c_action gains the reassign degrade case; s08k_confirm_gate reads the table. W1-02 1.23.0: s00_run_inputs drops placeholder PLs (pl_dropped, named by s02e_transform note_pl; the s06b comment prints the filtered PL), new s02h_ticket_state (status_open + monitor_outside / monitor_note on the s05_approval summary), the transition guards and cases read s02h. Edited in the finished pack only, like #2062/#2154."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2928,6 +2929,47 @@
         }
       ],
       "version": "1.12.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ],
+      "description": "Nhóm trạng thái Open của ticket AMS (#2160 R-6): W1-01 (s07d_fields, s08k_confirm_gate) và W1-02 (s02h_ticket_state) so trạng thái Jira với cột status (chuỗi chính xác) — gắn lại Monitor ngoài đội AMS, chuyển «1. Confirm» chỉ khi ticket ở một trạng thái trong bảng. Thêm trạng thái = thêm dòng.",
+      "name": "ams_open_statuses",
+      "rows": [
+        {
+          "status": "0. OPEN"
+        },
+        {
+          "status": "8. Re-Open"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "value",
+          "type": "string"
+        }
+      ],
+      "description": "Giá trị PL giữ chỗ trên ticket (#2160 R-4), coi như chưa có PL: so khớp không phân biệt hoa/thường, dấu (fold_text). W1-01 s07d_fields: PL ticket chỉ gồm giá trị giữ chỗ ⇒ PL mặc định của use case; W1-02 s00_run_inputs bỏ các giá trị này trước mọi tra bảng / ghi Jira. Thêm giá trị = thêm dòng.",
+      "name": "ams_pl_placeholders",
+      "rows": [
+        {
+          "value": "Yet to assigned"
+        },
+        {
+          "value": "Yet to assign"
+        },
+        {
+          "value": "None"
+        }
+      ],
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -3370,7 +3412,11 @@
                   "ticket_monitor": "${s01a_jira_get_issue.monitor_name || ''}",
                   "fields_cfg": "${table.ams_use_case_fields}",
                   "ticket_pl": "${s01a_jira_get_issue.pl || ''}",
-                  "ticket_assignee": "${s01a_jira_get_issue.assignee_name || ''}"
+                  "ticket_assignee": "${s01a_jira_get_issue.assignee_name || ''}",
+                  "status": "${s01a_jira_get_issue.status || ''}",
+                  "ams_team": "${table.ams_monitors}",
+                  "open_cfg": "${table.ams_open_statuses}",
+                  "pl_hold_cfg": "${table.ams_pl_placeholders}"
                 }
               ]
             },
@@ -3394,12 +3440,28 @@
                   "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
                 },
                 {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_reassign",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and col['status_open']"
+                },
+                {
                   "as": "monitor",
-                  "expr": "cell_text(col['ticket_monitor']) if col['applies'] == 1 else ''"
+                  "expr": "(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_prev",
+                  "expr": "cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''"
                 },
                 {
                   "as": "monitor_source",
-                  "expr": "('giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                  "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
                 },
                 {
                   "as": "assignee",
@@ -3414,12 +3476,20 @@
                   "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
                 },
                 {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "ticket_pl_real",
+                  "expr": "[p for p in split_text(col['ticket_pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                },
+                {
                   "as": "pl",
-                  "expr": "'' if col['monitor_only'] else (join_text([col['ticket_pl']], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
+                  "expr": "'' if col['monitor_only'] else (join_text(col['ticket_pl_real'], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
                 },
                 {
                   "as": "pl_source",
-                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text([col['ticket_pl']], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text(col['ticket_pl_real'], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
                 },
                 {
                   "as": "epic",
@@ -3704,7 +3774,8 @@
                   "confirmer": "${s08c_confirm_facts.rows_derived.0.confirmer || ''}",
                   "confirmer_is_reporter": "${s08c_confirm_facts.rows_derived.0.confirmer_is_reporter || 0}",
                   "approval_word": "${s08c_confirm_facts.rows_derived.0.approval_word || 0}",
-                  "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || 0}"
+                  "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || 0}",
+                  "open_cfg": "${table.ams_open_statuses}"
                 }
               ]
             },
@@ -3725,7 +3796,7 @@
                 },
                 {
                   "as": "status_open",
-                  "expr": "cell_text(col['status']) in ['0. OPEN', '8. Re-Open']"
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
                 },
                 {
                   "as": "transition_due",
@@ -4505,7 +4576,11 @@
               "cases": [
                 {
                   "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
-                  "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == ''"
+                  "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign"
+                },
+                {
+                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
+                  "when": "s07d_fields.rows_derived.0.monitor_reassign"
                 },
                 {
                   "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
@@ -4678,7 +4753,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.41.0"
+      "version": "1.42.0"
     },
     {
       "data_classes": [
@@ -4871,7 +4946,8 @@
                   "pl": "${pl?}",
                   "monitor_only": "${monitor_only?}",
                   "confirmed": "${confirmed?}",
-                  "transition_only": "${transition_only?}"
+                  "transition_only": "${transition_only?}",
+                  "pl_hold_cfg": "${table.ams_pl_placeholders}"
                 }
               ]
             },
@@ -4919,8 +4995,16 @@
                   "expr": "cell_text(col['monitor']) or ''"
                 },
                 {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "pl_dropped",
+                  "expr": "[p for p in split_text(col['pl'], '\\n') if fold_text(p) in col['pl_hold']]"
+                },
+                {
                   "as": "pl_list",
-                  "expr": "[] if col['monitor_only_run'] else split_text(col['pl'], '\\n')"
+                  "expr": "[] if col['monitor_only_run'] else [p for p in split_text(col['pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
                 },
                 {
                   "as": "pl_first",
@@ -5125,7 +5209,8 @@
                   "epic": "${epic || ''}",
                   "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
                   "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}",
-                  "pl_rows": "${s01_mapping.rows_mapped?}"
+                  "pl_rows": "${s01_mapping.rows_mapped?}",
+                  "pl_dropped": "${s00_run_inputs.rows_derived.0.pl_dropped?}"
                 }
               ]
             },
@@ -5212,7 +5297,7 @@
                 },
                 {
                   "as": "note_pl",
-                  "expr": "'chỉ gắn Monitor lúc quét (monitor_only) — Assignee = Monitor; không ghi PL, Hạn xử lý; quy trình use case gắn sau kết luận' if col['monitor_only_on'] else ('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó')"
+                  "expr": "join_text([('PL giữ chỗ ' + join_text(map_value('pl_dropped', col, None) or [], ', ') + ' coi như chưa có PL — không ghi') if map_value('pl_dropped', col, None) else '', ('chỉ gắn Monitor lúc quét (monitor_only) — Assignee = Monitor; không ghi PL, Hạn xử lý; quy trình use case gắn sau kết luận' if col['monitor_only_on'] else ('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó'))], ' · ')"
                 },
                 {
                   "as": "note_chain",
@@ -5346,6 +5431,50 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.7",
             "title": "Tiêu đề phiếu duyệt: mã ticket + tóm tắt ticket (#2145)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_issue"
+            ],
+            "id": "s02h_ticket_state",
+            "inputs": {
+              "rows": [
+                {
+                  "status": "${s02a_jira_get_issue.status || ''}",
+                  "ticket_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "open_cfg": "${table.ams_open_statuses}",
+                  "ams_team": "${table.ams_monitors}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_outside",
+                  "expr": "col['status_open'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
+                },
+                {
+                  "as": "monitor_note",
+                  "expr": "('\\n\\nMonitor hiện tại trên ticket: ' + cell_text(col['ticket_monitor']) + ' — không thuộc đội AMS, ticket đang ' + cell_text(col['status']) + ': AMS chọn Monitor mới.') if col['monitor_outside'] else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.8",
+            "title": "Trạng thái ticket thuộc nhóm Open (ams_open_statuses) + Monitor hiện tại có thuộc đội AMS không (#2160)",
             "type": "ai_generated"
           },
           {
@@ -5497,14 +5626,15 @@
               "s04_narrative",
               "s04c_actor",
               "s04d_evidence_items",
-              "s02g_card_title"
+              "s02g_card_title",
+              "s02h_ticket_state"
             ],
             "guard": "not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s05_approval",
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -5683,7 +5813,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -5735,7 +5865,7 @@
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5752,7 +5882,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -5772,15 +5902,15 @@
               "cases": [
                 {
                   "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
-                  "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']"
+                  "when": "not s02h_ticket_state.rows_derived.0.status_open"
                 },
                 {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
-                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.confirmed_run"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
                 },
                 {
                   "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
-                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s00_run_inputs.rows_derived.0.confirmed_run and not s07b_transition.matched.0.id"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and not s07b_transition.matched.0.id"
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
@@ -5789,7 +5919,7 @@
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and s07b_transition.matched.0.id",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -5815,7 +5945,8 @@
             "auto_approve_allowed": true,
             "depends_on": [
               "s02a_jira_get_issue",
-              "s04c_actor"
+              "s04c_actor",
+              "s02h_ticket_state"
             ],
             "guard": "s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s05t_confirm_approval",
@@ -5845,7 +5976,7 @@
             "depends_on": [
               "s05t_confirm_approval"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s07t1_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5862,7 +5993,7 @@
             "depends_on": [
               "s07t1_jira_get_transitions"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s07t2_transition",
             "inputs": {
               "entries": "${s07t1_jira_get_transitions.items}",
@@ -5882,15 +6013,15 @@
               "cases": [
                 {
                   "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
-                  "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']"
+                  "when": "not s02h_ticket_state.rows_derived.0.status_open"
                 },
                 {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
-                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.confirmed_run"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
                 },
                 {
                   "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
-                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s00_run_inputs.rows_derived.0.confirmed_run and not s07t2_transition.matched.0.id"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and not s07t2_transition.matched.0.id"
                 }
               ],
               "reason": "Chưa chuyển ticket sang 1. Confirm — AMS chuyển trên Jira.",
@@ -5906,7 +6037,7 @@
               "on_item_error": "fail",
               "over": "${s04c_actor.rows_derived}"
             },
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run and s07t2_transition.matched.0.id",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run and s07t2_transition.matched.0.id",
             "id": "s07t3_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -5958,7 +6089,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.22.0"
+      "version": "1.23.0"
     },
     {
       "data_classes": [

@@ -489,14 +489,24 @@ def test_monitor_and_field_tables_are_data_usernames_only():
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
     """R-19: W1-01 does not choose a Monitor any more — ``s07d_fields.monitor`` is the
-    ticket's existing Monitor (blank when none), ``pick_stable`` is gone and the
-    ``ams_monitors`` table is no longer read by W1-01 (chosen on the W1-02 card)."""
+    ticket's existing Monitor (blank when none, or when AMS must re-assign it), ``pick_stable``
+    is gone and the Monitor is chosen on the W1-02 card. #2160 (spec
+    ams-w1-monitor-reassign-pl-placeholder, Autonomous Decisions): W1-01 reads
+    ``ams_monitors`` again, ONLY as the ``ams_team`` input of ``s07d_fields`` and only to check
+    membership (``monitor_in_ams``) — no derivation takes a username from the table."""
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     assert "pick_stable" not in json.dumps(wf, ensure_ascii=False)
-    assert "ams_monitors" not in json.dumps(wf, ensure_ascii=False)
-    s07d = {d["as"]: d["expr"] for d in next(
-        s for s in wf["steps"] if s["id"] == "s07d_fields")["params"]["derivations"]}
-    assert s07d["monitor"] == "cell_text(col['ticket_monitor']) if col['applies'] == 1 else ''"
+    readers = [s["id"] for s in wf["steps"] if "ams_monitors" in json.dumps(s, ensure_ascii=False)]
+    assert readers == ["s07d_fields"]
+    step = next(s for s in wf["steps"] if s["id"] == "s07d_fields")
+    row = step["inputs"]["rows"][0]
+    assert row["ams_team"] == "${table.ams_monitors}"
+    rest = {**step, "inputs": {"rows": [{k: v for k, v in row.items() if k != "ams_team"}]}}
+    assert "ams_monitors" not in json.dumps(rest, ensure_ascii=False)
+    s07d = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
+    assert [name for name, expr in s07d.items() if "ams_team" in expr] == ["monitor_in_ams"]
+    assert s07d["monitor"] == ("(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] "
+                               "else '') if col['applies'] == 1 else ''")
 
 
 def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
