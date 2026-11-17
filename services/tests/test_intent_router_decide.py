@@ -136,12 +136,31 @@ def test_the_decision_is_deterministic():
 
 
 def test_a_work_turn_whose_top_label_is_a_kb_scope_offers_the_workflows_not_end_turn_chips():
+    # (text names a record: link + order code — see #2174)
     """#2169 — CI 2026-11-17: ticket + order + 'chưa hoàn điểm' scored kb:default 0.8817 over
     INC-14.1 / INC-15.1 / INC-19.1 (margin 0.0036, tier off). The chips were taken from the
     KB family (smalltalk / out_of_scope / kb) — RED when the work family is not offered."""
     res = _resolve(("kb:default", 0.8817, 0.8813), ("workflow:wf_a", 0.8781, 0.8684),
                    ("workflow:wf_b", 0.8774, 0.8756), ("workflow:wf_c", 0.8733, 0.8663),
                    ("smalltalk", 0.80), ("out_of_scope", 0.79),
-                   text="đơn đã hủy nhưng hệ thống chưa hoàn điểm cho khách")
+                   text="https://x.example/browse/AB-1\nSO: 80046354291794451416479\nđơn đã hủy nhưng hệ thống chưa hoàn điểm cho khách")
     assert res.decision == "clarify" and res.reason == "ambiguous"
     assert res.chips == ("workflow:wf_a", "workflow:wf_b", "workflow:wf_c", "kb:default")
+
+
+def test_a_mid_turn_chua_is_a_negation_not_a_progress_question():
+    """#2174 — CI 2026-11-17: "đơn đã hủy nhưng hệ thống chưa hoàn điểm cho khách" matched the
+    "đã … chưa" frame and routed to the run history. RED when the frame is unanchored."""
+    from services.runtime.intent.mood import asks_status
+
+    assert not asks_status("đơn đã hủy nhưng hệ thống chưa hoàn điểm cho khách")
+    assert asks_status("bảng tổng hợp đã gửi nhân sự chưa em")
+    assert asks_status("phiếu đã duyệt chưa")
+
+
+def test_a_plain_statement_without_a_record_stays_with_the_kb_cascade():
+    """#2174 — only a turn naming a record is read as a case to handle; a bare statement
+    near a workflow still goes to the KB (R-8)."""
+    res = _resolve(("kb:default", 0.8817, 0.8813), ("workflow:wf_a", 0.8781, 0.8684),
+                   text="đối tượng được tham gia chương trình")
+    assert (res.decision, res.reason) == ("route", "ambiguous_question")
