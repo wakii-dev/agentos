@@ -10,8 +10,9 @@ Desired state:
 
 1. groups ``/kb/<department>/<level>`` for every ``--group`` and every ``--assign``
    (department = ``kb_category.owner_department_slug``, English kebab-case);
-2. a FULL-PATH ``groups`` token mapper on every human client (``agentos-web``,
-   ``rai-cowork`` — ``_chain_groups.CHAIN_GROUPS_MAPPER``; a v2-style equivalent counts);
+2. a FULL-PATH ``groups`` token mapper on every human client (``agentos-bff``,
+   ``rai-cowork`` — ``_chain_groups.HUMAN_CLIENTS`` / ``CHAIN_GROUPS_MAPPER``; a v2-style
+   equivalent counts);
 3. each ``--assign <username>=kb/<department>/<level>`` user joined to that group.
 
 NEVER removes (no DELETE: a stale membership is reported, the identity admin removes it).
