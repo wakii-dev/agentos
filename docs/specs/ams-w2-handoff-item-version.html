@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>W2 bàn giao kết luận: bàn giao lại khi ticket đổi</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W2 bàn giao kết luận: bàn giao lại khi ticket đổi</h1>
+  <div class="sub">Spec slug <code>ams-w2-handoff-item-version</code> · Issue #2239 · Born 2026-11-17</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>Draft 1, từ E2E CI 17/11 (TADS-67139, TADS-67161).</td></tr>
+      <tr><td>2026-11-17</td><td>B approve. T-1, T-2 xong (offline); review Pass 2: 0 P0/P1, 1 P3 vá; 2 giới hạn P2 của luật #2190 → #2240.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Một quy trình W2 (vd INC-15.1) kết luận xong thì bàn giao sang W1-02 (bước <code>handoff</code>) để AMS duyệt rồi ghi PL, comment, ảnh lên Jira. Bước bàn giao khoá theo ticket (<code>item_key = ${issue_key}:conclusion</code>) để không bàn giao trùng.</p>
+    <p><b>Failure</b> (E2E 17/11): TADS-67161 lần 1 thiếu ảnh ⇒ kết luận <code>missing_requester_info</code>, W1-02 comment "thiếu ảnh". Requester gắn ảnh, W1-01 quét lại, INC-15.1 chạy lại ra <code>not_refunded</code> → PL2.2 nhưng <b>không lên Jira</b>. Log worker: <code>handoff run_6be4…→wf_ams_w1_02.long_chau item TADS-67161:conclusion reuses run run_aa6c… (succeeded, no_version)</code>. TADS-67139 bị y hệt ở 3 lượt chạy lại.</p>
+    <p><b>Root</b>: <code>activities/handoff.py::live_handoff</code> tái dùng lượt bàn giao đã thành công của cùng <code>item_key</code> trừ khi bước truyền <code>item_version</code> mới hơn thời điểm chuỗi lượt đó kết thúc (<code>handoff_version.reuse_reason</code>, #2190). #2190 chỉ thêm <code>item_version</code> cho W1-01 (<code>s07c_action</code>); 5 bước bàn giao khoá theo ticket của W2 không truyền ⇒ <code>no_version</code> ⇒ gộp mãi mãi. Thêm nữa, kết quả bước bàn giao không nói là đã gộp, lượt cha vẫn <code>succeeded</code> ⇒ không ai biết (silent).</p>
+    <p><b>Why not caught</b>: golden W2 chạy từng lượt riêng, không có ca "chạy lại cùng ticket sau khi ticket đổi"; test #2190 chỉ phủ W1-01.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Mọi bước bàn giao khoá theo ticket của pack W2 truyền <code>item_version</code> = thời điểm cập nhật ticket (Jira <code>updated</code>) đọc ở đầu lượt.</td><td>5 bước: INC-07.1 <code>s03d</code>, INC-14.1 <code>s03e</code> + <code>s03f</code>, INC-15.1 <code>s04e</code>, INC-15.2 <code>s04e</code> có <code>item_version: "${s00a_jira_get_issue.updated?}"</code>. Một test quét pack: bước <code>handoff</code> nào có <code>item_key</code> mà thiếu <code>item_version</code> ⇒ đỏ (chặn tái phát cho use case mới).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Bàn giao bị gộp vào lượt cũ phải đọc được trên kết quả bước.</td><td>Khi tái dùng, kết quả bước <code>handoff</code> (cả Temporal <code>triggers.workflows.run_handoff_step</code> lẫn <code>executor_handoff.run_handoff_step</code>) có <code>reused: true</code>, <code>reuse_reason</code> (vd <code>no_version</code>, <code>not_newer</code>, <code>live</code>) và <code>child_status</code>; lượt mới tạo thì <code>reused: false</code>. Không đổi trạng thái lượt cha (gộp đúng luật không phải lỗi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Nâng phiên bản 4 workflow, vượt số đã publish tay trên CI.</td><td>INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI đang 1.7.0 publish tay) · INC-15.2 2.2.3 (CI 2.1.0 publish tay); <code>_comment</code> #2239; bản authoring/drafts đi cùng.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="flabel">Trước</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">INC-15.1 lần 2</span><span class="d">kết luận PL2.2</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">handoff</span><span class="d">item_key giống, không version ⇒ reuse</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">W1-02 cũ</span><span class="d">đã xong; PL2.2 mất, không báo</span></div>
+    </div>
+    <div class="flabel">Sau</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">INC-15.1 lần 2</span><span class="d">s00a đọc ticket.updated</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">handoff + item_version</span><span class="d">updated &gt; lúc chuỗi W1-02 cũ kết thúc?</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">W1-02 mới</span><span class="d">phiếu kết luận, PL2.2 lên Jira</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Kết quả mới</span><span class="l-err">Lỗi hiện tại</span></div>
+
+    <h3>Chi tiết</h3>
+    <ul>
+      <li><b>R-1 (dữ liệu pack, component Orchestration):</b> dùng lại nguyên luật #2190 (<code>handoff_version.reuse_reason</code>), không thêm luật mới. Chuỗi = lượt W1-02 + các lượt nó bàn giao tiếp, nên comment do chính W1-02 ghi (làm tăng <code>updated</code>) không mở lại ticket. Chạy lại khi ticket không đổi ⇒ <code>same_version</code>/<code>not_newer</code> ⇒ vẫn gộp (đúng). <code>?</code> để ticket đọc lỗi thì version rỗng ⇒ hành vi cũ.</li>
+      <li><b>R-2 (component Observability):</b> <code>start_handoff</code> nhánh tái dùng trả thêm <code>reused</code>/<code>reuse_reason</code>/<code>child_status</code> (đã có trong audit <code>run.handoff.reused</code>); nhánh tạo mới trả <code>reused: false</code>. Hai <code>run_handoff_step</code> chép 3 trường vào kết quả bước (<code>.get</code>, nên lịch sử Temporal cũ replay không vỡ: kết quả activity được ghi lại, không cần <code>workflow.patched</code>).</li>
+      <li><b>Test mẫu:</b> <code>services/tests/test_ams_2190_handoff_version_rsa_403.py</code> (pack) và test activity handoff hiện có.</li>
+      <li><b>File:</b> <code>packs/ams-w2-order-payment-investigation.json</code> (+ <code>authoring/</code>, <code>drafts/</code> nếu có các workflow này), <code>activities/handoff.py</code>, <code>triggers/workflows.py</code>, <code>executor_handoff.py</code>, test mới <code>test_ams_2239_w2_handoff_item_version.py</code>, các test khoá số phiên bản.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>5 bước nâng skill <code>workflow_handoff@1.1.0</code> → <code>1.2.0</code>: 1.1.0 không có tham số <code>item_version</code> nên giá trị không tới bước bàn giao (giống W1-01 ở #2190).</li>
+      <li>Activity thử lại tìm thấy chính lượt của bước (cùng spawn key) ⇒ <code>reused: false</code>, không phải gộp.</li>
+      <li>Bản <code>drafts/</code> không có <code>item_key</code> ở các bước này nên không sửa.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>—</td><td>Không thêm thư viện</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>R-1 + R-3: 5 bước bàn giao có <code>item_version</code>, nâng phiên bản, test quét pack. Skill <code>workflow_handoff</code> 1.1.0 → 1.2.0 (bản #2190 mới có tham số <code>item_version</code>).</td><td>M</td><td>—</td><td>✅ <code>test_ams_2239_w2_handoff_item_version.py</code> 16/16; golden 07.1 9/0 · 14.1 13/0 · 15.1 23/0 · 15.2 12/0</td></tr>
+      <tr><td>T-2</td><td>R-2: kết quả bước bàn giao có <code>reused</code>/<code>reuse_reason</code>/<code>child_status</code>, 2 engine, test.</td><td>M</td><td>—</td><td>✅ <code>test_handoff_reused_result.py</code> (offline); phần PG của <code>test_dwf_handoff.py</code> chờ EKS</td></tr>
+      <tr><td>T-3</td><td>Sau merge (B): E2E trên CI — TADS-67161 (đã đổi sau lượt W1-02 cũ) chạy lại INC-15.1 ⇒ W1-02 mới, phiếu kết luận, PL2.2 + ảnh lên Jira.</td><td>B/M</td><td>T-1, T-2</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: test mới đỏ khi gỡ <code>item_version</code> khỏi bất kỳ bước nào; test <code>reuse_reason</code> với version mới hơn chuỗi ⇒ <code>None</code> (đã có từ #2190).</li>
+      <li>R-2: test <code>start_handoff</code> nhánh tái dùng trả <code>reused=true, reuse_reason="no_version"</code>; executor in-process chép vào kết quả bước.</li>
+      <li>Golden W2 (INC-07.1, 14.1, 15.1, 15.2) giữ nguyên số ca đạt; danh sách test đỏ so với <code>origin/ci</code> không thêm.</li>
+      <li>E2E (T-3): log worker không còn <code>reuses run … (succeeded, no_version)</code> cho TADS-67161; Jira có PL2.2.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nhánh dừng Bước 2.1 (thiếu thông tin): có tag requester / chuyển trạng thái "chờ requester bổ sung" thay vì chỉ comment tóm tắt cho AMS?</td><td>Ngoài phạm vi spec này (đổi luồng W1-02); mở issue riêng nếu B muốn.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Câu "Nguồn: Đọc từ lịch sử điểm … qua aegis" vẫn hiện ở nhánh dừng Bước 2.1 dù không tra.</td><td>Ngoài phạm vi; issue riêng (P3).</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Chat (<code>chat_run_chain</code>) có nên báo "đã có lượt W1-02 trước cho ticket này" khi <code>reused</code>?</td><td>Để sau R-2 (đã có dữ liệu); issue riêng nếu cần.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/runtime/activities/handoff.py</code> (<code>live_handoff</code>, <code>start_handoff</code>), <code>handoff_version.py</code> (#2190, spec <code>ams-inc-03-1-aegis</code> R-19).</li>
+      <li>W1-01 <code>s07c_action.item_version</code> — mẫu đã chạy.</li>
+      <li>Spec <code>ams-inc-15-1-aegis</code> (R-8, R-23).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-17</h3>
+    <p>Chưa review (chờ approve).</p>
+    <h3>Pass 2 — 2026-11-17 (senior review, G8)</h3>
+    <ul>
+      <li>R-1 trace: tham số bước → <code>workflow_handoff@1.2.0</code> (khác 1.1.0 đúng một tham số <code>item_version</code> + câu mission) → <code>handoff_compile._handoff_inputs</code> → <code>handoff_payload</code> → <code>start_handoff</code>. Thư viện <code>library-workflow</code> deploy <code>fptshop</code>, <code>long_chau</code>; thiếu bản phát hành ⇒ <code>pack_sync</code> báo WAITING_LIBRARY (không âm thầm).</li>
+      <li>Đã sửa [P3]: lần thử lại activity sau khi đã mint gặp chính lượt bàn giao của bước (<code>live</code>) trả <code>reused: true</code> ⇒ nay so <code>spawn_key</code> của chính bước, trả <code>reused: false</code>; test <code>test_an_activity_retry_finding_its_own_hand_is_not_reused</code>.</li>
+      <li>Giới hạn còn lại (của luật #2190, ngoài phạm vi): ticket đổi lúc W1-02 cũ còn chạy ⇒ <code>live</code> ⇒ gộp, lượt sau đọc <code>not_newer</code>; lệch đồng hồ Jira ↔ DB có thể bàn giao trùng khi lần ghi cuối của W1-02 sát lúc kết thúc.</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

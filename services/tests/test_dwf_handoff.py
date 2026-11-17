@@ -310,7 +310,8 @@ def test_handoff_step_mints_then_dispatches(monkeypatch):
     out = asyncio.run(tw.run_handoff_step(
         {"id": "to_next"}, {"target_workflow": "wf_b", "inputs": {"a": 1}, "item_key": "K"},
         run_id="run_p"))
-    assert out == {"run_id": "run_c", "target_workflow": "wf_b", "handoff": True}
+    assert out == {"run_id": "run_c", "target_workflow": "wf_b", "handoff": True,
+                   "reused": False}
     assert calls[0][1] == {"parent_run_id": "run_p", "step_id": "to_next",
                            "target_workflow": "wf_b", "inputs": {"a": 1}, "item_key": "K"}
     assert [c[0] for c in calls] == [tw.HANDOFF_ACTIVITY, "start", tw.MARK_ACTIVITY]
@@ -339,6 +340,8 @@ def test_the_same_item_is_not_handed_twice_from_another_parent_run(store, tmp_pa
     first = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
     again = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
     assert again["run_id"] == first["run_id"]
+    assert first["reused"] is False and again["reused"] is True  # #2239 R-2
+    assert again["reuse_reason"] == "no_version" and again["child_status"] == "running"
     with store._conn() as conn:
         store._exec(conn, "UPDATE runs SET status='succeeded' WHERE run_id=%s",
                     (first["run_id"],))

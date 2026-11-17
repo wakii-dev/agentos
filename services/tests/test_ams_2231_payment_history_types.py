@@ -176,7 +176,7 @@ def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
     want = {"wf_ams_inc_03_1": "2.3.1", "wf_ams_inc_03_2": "2.2.1",
-            "wf_ams_inc_11_1": "2.0.2", "wf_ams_inc_14_1": "2.0.1"}
+            "wf_ams_inc_11_1": "2.0.2", "wf_ams_inc_14_1": "2.0.2"}  # 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
