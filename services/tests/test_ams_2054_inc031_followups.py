@@ -612,7 +612,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.3.0"  # 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.3.1"  # 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
 

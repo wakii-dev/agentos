@@ -60,6 +60,14 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
     "momo-lech-tien-0305.png": {"wallet": "MoMo", "amount": "190.000 đ",   # 6000 > 5000
                                 "paid_at": "10:06 06/11/2026",
                                 "transaction_ref": "MOMO-MOCK-0305-D"},
+    # #2231 (TADS-67150): a bank transfer whose code lives only on getPaymentHistory
+    # transfers[] — PC-MOCK-0306 answers isConfirm 0 (a number) and must still be read;
+    # PC-MOCK-0307's history read fails (aegis 504) ⇒ the order is not looked up, never a
+    # mismatch
+    "ck-isconfirm-0-0306.png": {"amount": "337.000 đ", "paid_at": "09:03 07/11/2026",
+                                "transaction_ref": "FT-MOCK-0306-1"},
+    "ck-lich-su-loi-0307.png": {"amount": "410.000 đ", "paid_at": "11:03 07/11/2026",
+                                "transaction_ref": "FT-MOCK-0307-1"},
 }
 
 

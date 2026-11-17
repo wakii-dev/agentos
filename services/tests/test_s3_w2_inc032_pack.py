@@ -57,7 +57,13 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
             "paid_voucher_used", "PL1.2", "succeeded"),
         "ewallet_wrong_wallet_name_needs_requester": ("needs_requester", None, "succeeded"),
         "ewallet_time_over_window_needs_requester": ("needs_requester", None, "succeeded"),
-        "ewallet_amount_over_tolerance_needs_requester": ("needs_requester", None, "succeeded")}
+        "ewallet_amount_over_tolerance_needs_requester": ("needs_requester", None, "succeeded"),
+        # #2231 (R-18): isConfirm 0 (a number) is read ⇒ matched by the transfer code; a failed
+        # payment-history read is lookup_error for the Monitor, never a requester ask
+        "paid_transfer_is_confirm_number_0_voucher_used": (
+            "paid_voucher_used", "PL1.2", "succeeded"),
+        "payment_history_read_failed_is_not_looked_up_no_voucher_read": (
+            "lookup_error", None, "degraded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -75,7 +81,8 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "image_other_order_code_mismatch_no_voucher_read",
         "ewallet_name_on_the_image_is_not_a_transaction_code",
         "ewallet_wrong_wallet_name_needs_requester", "ewallet_time_over_window_needs_requester",
-        "ewallet_amount_over_tolerance_needs_requester"}
+        "ewallet_amount_over_tolerance_needs_requester",
+        "payment_history_read_failed_is_not_looked_up_no_voucher_read"}
 
 
 def _workflow() -> dict:
@@ -84,7 +91,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.2.0"  # 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule)
+    assert wf["version"] == "2.2.1"  # 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"

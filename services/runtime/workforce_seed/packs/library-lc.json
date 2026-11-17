@@ -15,7 +15,8 @@
     "1.3.0 (spec ams-sr-22-3-aegis R-4, T-1; aegis lc-rsa-ecom-api MR !216): one NEW definition mcp_lc_rsa_order_invoice_read_get_order_invoice (server lc-rsa-order-invoice-read, tool getOrderInvoice: the e-invoice of an order as RSA reads it — typeBill, form, symBill, numBill, invoiceDate, searchCode, invoiceType / nature / invoiceFormType / transType, status / statusCQT as codes, amounts, lines, tax; no buyer field). No official invoice ⇒ a REDUCED 200 answer without numBill (read as 'chưa đọc được HĐ chính thức', never 'chưa cấp', AD-3); an unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (match by the path code, AD-9). Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_library_defs.py.",
     "1.4.0 (spec ams-inc-15-2-aegis R-10, T-3; aegis lc-voucher-integration): one NEW definition mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code — the ACTIVE loyalty exchange records of ONE order (aegis upstream lc-voucher-integration POST /api/voucher/with-price/search-voucher, which queries voucher-core with IsDeleted false — ADR-020 forbids calling core): items = the exchange records (seriesCode, status 1 Used / 2 Unused / 3 Canceled / 5 Booked, statusName, voucherName, itemVoucherCode, orderCode, paymentCode, point, price, discountType, creationTime, fromDate, toDate, usedDate, isDeleted); no phone / customer name (cut at aegis). An empty list = no ACTIVE exchange record for that order: a record cancelled by loyalty/cancel (points returned) never comes back, so a returned exchange is indistinguishable from none; isDeleted is always false in real answers. Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_loyalty_exchange_library_defs.py.",
     "1.5.0 (spec ams-sr-22-3-aegis bản sửa 2 R-10 / AD-12, T-8; aegis lc-rsa-ecom-api MR !223): one NEW definition mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer (server lc-rsa-order-invoice-buyer-read, tool getOrderInvoiceBuyer: the buyer block of RSA's 'Thông tin xuất hóa đơn' popup on the same API as getOrderInvoice — custCode, taxCode, custBuy (tên người mua hàng), custName (tên đơn vị mua hàng; = custBuy for a person, OQ-8), phone, email, address, poCode, budgetUnitCode, idNumber, passportNumber; all strings, all optional). PII high (CCCD, hộ chiếu, SĐT, email, địa chỉ; a 12-digit taxCode is a personal tax code = CCCD number) ⇒ its own server, granted to the AMS use case only; buyer values never go into a ticket text (R-14). An unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (AD-9). Every 1.0.0 … 1.3.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_buyer_library_defs.py.",
-    "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py."
+    "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py.",
+    "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): mcp_lc_payment_read_get_payment_history@1.1.1 APPENDED beside 1.1.0 (kept byte-identical, as 1.0.0): the same outputs and op, the mission says the confirmed / collected flags (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) are boolean or the number 0/1 — the real upstream answered transfers[].isConfirm 0 and the contract's boolean refused the whole read (run_8f4c7097716f4da6). The contract types live in tools/mcp_mock/fixtures/lc-payment-read.json (boolean | integer | null for every such flag); I/O unchanged ⇒ a patch (versioning.infer_bump). pack_version stays 1.6.0. Contract tests: services/tests/test_lc_library_defs.py, services/tests/test_ams_2231_payment_history_types.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -287,6 +288,79 @@
             "id": "call_get_payment_history",
             "kind": "fetch",
             "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-payment-read",
+              "tool": "getPaymentHistory",
+              "idempotency": "none",
+              "arguments": {
+                "paymentCode": "${payment_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-payment-read.getPaymentHistory"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_payment_read_get_payment_history",
+      "version": "1.1.1",
+      "status": "published",
+      "mcp_server": "lc-payment-read",
+      "tools": [
+        "getPaymentHistory"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "payment_code",
+          "description": "Mã thanh toán",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_payment_read_get_payment_history",
+        "name": "Đọc lịch sử thanh toán Long Châu theo mã thanh toán (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null; cờ đã xác nhận / đã thu (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) là boolean hoặc số 0/1 (hệ thống thật trả 0/1).",
+        "inputs": [
+          {
+            "name": "payment_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã thanh toán"
+          }
+        ],
+        "outputs": [
+          {"name": "paymentCode", "type": "string"},
+          {"name": "paymentRequestCode", "type": "string"},
+          {"name": "isPayment", "type": "boolean"},
+          {"name": "isPaymentRequest", "type": "boolean"},
+          {"name": "status", "type": "boolean"},
+          {"name": "type", "type": "integer"},
+          {"name": "total", "type": "number"},
+          {"name": "totalRealAmount", "type": "number"},
+          {"name": "remainingAmount", "type": "number"},
+          {"name": "paymentDate", "type": "string"},
+          {"name": "createdDate", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "methods", "type": "object"},
+          {"name": "transfers", "type": "array"},
+          {"name": "qr", "type": "array"},
+          {"name": "eWallets", "type": "array"},
+          {"name": "eWalletsOnline", "type": "array"},
+          {"name": "payoo", "type": "object"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_payment_history",
+            "kind": "fetch",
+            "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null; cờ đã xác nhận / đã thu (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) là boolean hoặc số 0/1 (hệ thống thật trả 0/1).",
             "params": {
               "source": "mcp",
               "server": "lc-payment-read",

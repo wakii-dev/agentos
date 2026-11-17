@@ -90,7 +90,7 @@ HISTORY_ID = "mcp_lc_payment_read_get_payment_history"
 VERSIONS = {
     "mcp_lc_order_read_get_order_by_order_code": ["1.0.0"],
     "mcp_lc_payment_read_get_payment_request": ["1.0.0"],
-    HISTORY_ID: ["1.0.0", "1.1.0"],
+    HISTORY_ID: ["1.0.0", "1.1.0", "1.1.1"],  # 1.1.1: #2231 (flags boolean | 0/1)
 }
 ENTRY_KEYS = [(s, v) for s, vs in VERSIONS.items() for v in vs]
 #: the outputs each published entry declares (the latest = the aegis select)
@@ -225,7 +225,8 @@ def test_transfers_carry_exactly_the_six_fields_of_r2():
     assert set(item["properties"]) == TRANSFER_FIELDS and len(item["properties"]) == 6
     assert item["additionalProperties"] is False
     assert all("null" in p["type"] for p in item["properties"].values())
-    assert item["properties"]["isConfirm"]["type"] == ["boolean", "null"]
+    # #2231 (TADS-67150): the real upstream answers 0/1 — boolean | integer | null
+    assert item["properties"]["isConfirm"]["type"] == ["boolean", "integer", "null"]
     assert item["properties"]["amount"]["type"] == ["number", "null"]
     methods = schema["properties"]["methods"]
     assert methods["type"] == ["object", "null"] and methods["additionalProperties"] is False
@@ -282,7 +283,7 @@ def test_the_new_history_keys_carry_exactly_the_aegis_fields():
     ew = props["eWallets"]["items"]["properties"]
     assert ew["typeWalletId"]["type"] == ["integer", "null"]
     assert ew["amount"]["type"] == ew["realAmount"]["type"] == ["number", "null"]
-    assert payoo["properties"]["isPayed"]["type"] == ["integer", "null"]
+    assert payoo["properties"]["isPayed"]["type"] == ["boolean", "integer", "null"]  # #2231
     assert payoo["properties"]["orderAmount"]["type"] == ["number", "null"]
     assert payoo["properties"]["paymentMethodPayoo"]["type"] == ["string", "integer", "null"]
 
