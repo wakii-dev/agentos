@@ -18,6 +18,7 @@
     "#2154 (2026-11-16): W1-01 1.39.0 — a ticket with NO route (s07b_route.rows_mapped.0.workflow_id empty: the use case has no row in ams_use_case_routes, or none was recognised) is no longer asked back: s04_approval and s05_jira_add_comment gain «and (s07b_route.rows_mapped.0.workflow_id or '') != ''» (+ s07b_route in their depends_on), so no card and no comment reach the requester; use_case_unknown still blocks (s03_evaluator unchanged). s07c_action degrade cases: «Chưa nhận diện được quy trình…» now comes before «Ticket còn thiếu thông tin…», and the latter needs a route — a no-route run says it was left to AMS, not that the requester was asked. A ticket WITH a route and missing data is asked back as before. Edited in the finished pack like #2062/#2054 (authoring/ W1-01 is older than the finished pack: its s07b_route runs only when s03 is not blocked, so the same guard there would silence every ask-back).",
     "#2157 (2026-11-16, B approve): W1-02 1.22.0 — lượt monitor_only (lúc quét) ghi Assignee = Monitor, KHÔNG ghi PL, KHÔNG ghi Due date (đảo một phần quyết định B 2026-11-13 của #2054: lượt quét không ghi hạn nữa). s02e_transform: monitor_only_on (một chỗ, note_pl dùng lại), monitor_user (Monitor đúng dạng username), assignee_final = monitor_user khi monitor_only_on, due_write (rỗng khi monitor_only_on) thay due_date trong fields.duedate; s02f assignee_source nêu «Monitor của ticket lúc quét, chờ kết luận»; s06b nêu Hạn xử lý theo due_write (không nói hạn mà không ghi). Lượt có kết luận (không monitor_only) không đổi: ghi PL, Due date, đổi Assignee sang người phụ trách theo PL / đội. Cờ monitor_only là dữ liệu (ams_use_case_fields), biểu thức không chứa mã use case. Sửa ở finished pack như #2054/#2062/#2135 (overlay chưa có s00_run_inputs của W1-02; overlay chỉ nâng version).",
     "#2158 (2026-11-16, spec ams-inc-03-1-aegis R-17, B approve 2026-11-16 — no new RAI signature for W1-04 1.9.0): W1-04 1.9.0 — input keep_status (boolean, advanced, handoff_only): the hand-off sets it when the comment asks the requester again or is a note for the Monitor (INC-03.1 / INC-03.2 needs_requester, no_order_code, order_unviewable); s01b_reply_check derives keep_status_run; s05a…s07c are guarded by «and not keep_status_run» and s07c's degrade unless adds «or keep_status_run», so the card + the comment (as the Monitor) run as before and the ticket keeps its status, never moved towards 3. Testing on a question. Absent ⇒ unchanged (three rounds). Edited in the finished pack like #2054/#2062/#2135.",
+    "#2192 (2026-11-17, spec ams-w1-monitor-reassign-pl-placeholder OQ-1): ams_pl_placeholders 1.1.0, W1-01 1.42.1, W1-02 1.23.1 — thêm dòng «Yet to be assigned» (giá trị Jira thật trả, vd TADS-67127); chỉ dữ liệu, không đổi logic.",
     "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): new tables ams_open_statuses 1.0.0 (the Open group 0. OPEN / 8. Re-Open — every Open/Re-Open guard of W1-01 and W1-02 reads it through a derived status_open column, no hardcoded list) and ams_pl_placeholders 1.0.0 (Yet to assigned / Yet to assign / None, compared with fold_text ⇒ treated as no PL). W1-01 1.42.0: s07d_fields — a ticket of a configured use case (applies == 1) in the Open group whose Monitor is not in ams_monitors gets monitor = '' (monitor_reassign, monitor_prev) ⇒ handed to W1-02 so AMS picks the Monitor, no ask-back, no use-case hand-off, the old Assignee is not carried; other statuses keep the Monitor; a placeholder-only PL ⇒ the use case's default PL; s07c_action gains the reassign degrade case; s08k_confirm_gate reads the table. W1-02 1.23.0: s00_run_inputs drops placeholder PLs (pl_dropped, named by s02e_transform note_pl; the s06b comment prints the filtered PL), new s02h_ticket_state (status_open + monitor_outside / monitor_note on the s05_approval summary), the transition guards and cases read s02h. Edited in the finished pack only, like #2062/#2154."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -2967,9 +2968,12 @@
         },
         {
           "value": "None"
+        },
+        {
+          "value": "Yet to be assigned"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ],
   "worker": {
@@ -4753,7 +4757,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.42.0"
+      "version": "1.42.1"
     },
     {
       "data_classes": [
@@ -6089,7 +6093,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.23.0"
+      "version": "1.23.1"
     },
     {
       "data_classes": [

@@ -196,7 +196,7 @@ def test_the_open_group_and_the_pl_placeholders_are_pack_tables():
                                                                          "8. Re-Open"]
     assert tables["ams_pl_placeholders"]["columns"] == [{"name": "value", "type": "string"}]
     assert [r["value"] for r in tables["ams_pl_placeholders"]["rows"]] == [
-        "Yet to assigned", "Yet to assign", "None"]
+        "Yet to assigned", "Yet to assign", "None", "Yet to be assigned"]
     team = {r["username"] for r in tables["ams_monitors"]["rows"]}
     assert OUTSIDER not in team and {AMS, NEW_MONITOR} <= team
     # R-6: no hardcoded Open list left; R-4: no `if` per placeholder string in an expression
@@ -347,6 +347,7 @@ def test_the_old_assignee_does_not_travel_when_the_monitor_is_reassigned(ticket_
 
 @pytest.mark.parametrize("ticket_pl", [
     "Yet to assigned", "yet to ASSIGN", "None", ["Yet to assigned"], ["None", "Yet to assign"],
+    "Yet to be assigned", ["Yet to be assigned"],  # #2192: the value Jira really returns
 ])
 def test_w1_01_a_placeholder_pl_takes_the_use_case_default(ticket_pl):
     got = _fields(_w1_01("1. Confirm", AMS, assignee=AMS, ticket_pl=ticket_pl))
@@ -363,6 +364,7 @@ def test_w1_01_a_real_pl_next_to_a_placeholder_is_kept_alone():
 
 @pytest.mark.parametrize("pl,kept,dropped", [
     ("Yet to assigned", [], ["Yet to assigned"]),
+    ("Yet to be assigned", [], ["Yet to be assigned"]),  # #2192
     ("Yet to assigned\nPL8. Hệ thống khác", ["PL8. Hệ thống khác"], ["Yet to assigned"]),
     ("none\nPL3. Bán hàng", ["PL3. Bán hàng"], ["none"]),
     ("PL3. Bán hàng", ["PL3. Bán hàng"], []),
