@@ -9,6 +9,10 @@ A source that cannot be loaded (no token, policy refusal, tool error, output not
 matching the declaration) leaves the slot UNLOADED: :class:`.slots.SlotSpec` then reads
 it as ``KIND_NONE`` (never taken from the text) and any caller value for it is dropped,
 so the turn asks again with the reason — a code is never guessed nor forwarded unchecked.
+
+A source may also be a pack table (``{"table","value","label"}``, ``tools.table_options``,
+spec ams-inc-15-1-aegis R-24): its rows are the choices, read for the turn's tenant; an
+unreadable table is a load failure like any other (``TableSourceError``).
 """
 from __future__ import annotations
 
@@ -78,7 +82,14 @@ def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
           principal_token: str | None, principal_sub: str | None,
           cache: dict[Any, Any]) -> list[Choice]:
     from services.runtime.tools.mcp_options import load_options, parse_source
+    from services.runtime.tools.table_options import (
+        is_table_source, load_table_choices, parse_table_source)
 
+    if is_table_source(raw):  # R-24: rows of a pack table of THIS tenant (no hub call)
+        key = parse_table_source(raw)
+        if key not in cache:  # one read per table source per turn
+            cache[key] = load_table_choices(conn, raw, tenant_id=tenant_id)
+        return cache[key]
     definition = None
     if "exclude_policy" in raw:
         from .labels import ref_of, split

@@ -141,7 +141,7 @@ def test_route_fields_and_dispatch_carry_sr_23_3():
     pack = _pack()
     assert {"use_case": "SR-23.3", "workflow_id": SR233, "needs_confirmation": 0} in _table("ams_use_case_routes", pack)["rows"]
     assert {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "", "assignee": "",
-            "monitor_only": True} in _table("ams_use_case_fields", pack)["rows"]
+            "monitor_only": True, "monitor_ams_required": False} in _table("ams_use_case_fields", pack)["rows"]
     allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]
     assert SR233 in allowed and len(allowed) == len(set(allowed))
 

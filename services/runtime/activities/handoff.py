@@ -263,7 +263,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     derive_refs = ({"input_derive_reasons": derived.reasons} if derived.reasons else {})
     assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=subject,
                            inputs=inputs)
-    check_declared_inputs(target.definition, inputs)
+    check_declared_inputs(target.definition, inputs, store=store, tenant_id=target.tenant_id)
     # Platform keys (``_*``, ``chain``) are stamped HERE, never carried from the step: a
     # child trusts ``_run_chain`` / ``_session_worker_map`` as its tenant and sessions
     # (senior review 2026-10-25).

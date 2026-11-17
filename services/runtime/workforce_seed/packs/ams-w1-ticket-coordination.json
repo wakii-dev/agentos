@@ -22,7 +22,8 @@
     "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): new tables ams_open_statuses 1.0.0 (the Open group 0. OPEN / 8. Re-Open — every Open/Re-Open guard of W1-01 and W1-02 reads it through a derived status_open column, no hardcoded list) and ams_pl_placeholders 1.0.0 (Yet to assigned / Yet to assign / None, compared with fold_text ⇒ treated as no PL). W1-01 1.42.0: s07d_fields — a ticket of a configured use case (applies == 1) in the Open group whose Monitor is not in ams_monitors gets monitor = '' (monitor_reassign, monitor_prev) ⇒ handed to W1-02 so AMS picks the Monitor, no ask-back, no use-case hand-off, the old Assignee is not carried; other statuses keep the Monitor; a placeholder-only PL ⇒ the use case's default PL; s07c_action gains the reassign degrade case; s08k_confirm_gate reads the table. W1-02 1.23.0: s00_run_inputs drops placeholder PLs (pl_dropped, named by s02e_transform note_pl; the s06b comment prints the filtered PL), new s02h_ticket_state (status_open + monitor_outside / monitor_note on the s05_approval summary), the transition guards and cases read s02h. Edited in the finished pack only, like #2062/#2154.",
     "#2190 (2026-11-17, spec ams-inc-03-1-aegis R-19, B approve 2026-11-17 — no new RAI signature, pack stays 0.1.0): W1-01 1.43.0 — s07c_action pins workflow_handoff@1.2.0 and passes item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (the ticket's Jira updated, the same value the ticket poll versions this run by). activities/handoff.live_handoff hands the ticket to its use case AGAIN when it was updated after the old hand's whole chain (the use-case run + the W1-04 / W1-02 runs it handed on) ended — a requester who fixed the ticket after an ask-back (TADS-67103) gets a new run; a re-scan of the same version, or the comment W1-04 itself wrote, still reuses. Other hand-offs (s07e/s07f → W1-02) keep 1.1.0. Edited in the finished pack only, like #2062/#2154/#2160.",
     "#2171 (2026-11-17): ams_use_case_fields 1.13.0 adds TADS · INC-14.1 monitor_only = true (INC-14.1 2.0.0 reads aegis as the Monitor, like INC-03.1 / INC-15.2; PL1.1 + team payment come from its own hand-off after the isPayment conclusion) ⇒ W1-01 patch bump so the installed workflow binds the new row (#2066). Edited in the finished pack like #2054/#2062/#2065/#2055.",
-    "#2226 (2026-11-17, spec ams-w1-02-aegis R-16…R-21, B approve 2026-11-17): W1-02 1.24.0 — a run with a conclusion (handed off, a real PL or assignee_team, not monitor_only / fields_only / transition_only: s00_run_inputs.conclusion_run; plus a well-formed run Monitor and no Monitor outside AMS: s02h_ticket_state.conclusion_lane) gets its own card s05c_conclusion_approval (no editable_inputs, auto_approve_allowed ⇒ AMS may turn on «Tự duyệt bước này từ lần sau»; title «… Gắn PL theo kết luận …» via s00 card_title_run) and its own write branch s06ka/s06kb/s06kc + s07ka/s07kb/s07kc (same params and for_each as Monitor as s06*/s07*) and reject branch s05kr_* (same as s05r_*). s05_approval, s05r_*, s06*, s07* gain «not conclusion_lane» (mcp_gate: each write implies its own card's guard). Default stays a human decision; no use-case code. Edited in the finished pack only, like #2135."
+    "#2226 (2026-11-17, spec ams-w1-02-aegis R-16…R-21, B approve 2026-11-17): W1-02 1.24.0 — a run with a conclusion (handed off, a real PL or assignee_team, not monitor_only / fields_only / transition_only: s00_run_inputs.conclusion_run; plus a well-formed run Monitor and no Monitor outside AMS: s02h_ticket_state.conclusion_lane) gets its own card s05c_conclusion_approval (no editable_inputs, auto_approve_allowed ⇒ AMS may turn on «Tự duyệt bước này từ lần sau»; title «… Gắn PL theo kết luận …» via s00 card_title_run) and its own write branch s06ka/s06kb/s06kc + s07ka/s07kb/s07kc (same params and for_each as Monitor as s06*/s07*) and reject branch s05kr_* (same as s05r_*). s05_approval, s05r_*, s06*, s07* gain «not conclusion_lane» (mcp_gate: each write implies its own card's guard). Default stays a human decision; no use-case code. Edited in the finished pack only, like #2135.",
+    "#2218 (2026-11-17, spec ams-inc-15-1-aegis Draft 5 R-24(d) + OQ-7, B approve 2026-11-17): W1-01 1.44.0 + ams_use_case_fields 1.14.0 (on top of #2171 1.13.0) — new column monitor_ams_required (true only on INC-15.1 rows, OQ-9). s07d_fields derives monitor_ams_required from ANY row of the routed use case (a property of the target workflow's input contract, so a ticket of a project with no fields row is still checked — senior review); monitor_reassign also holds when monitor_ams_required and the ticket's Monitor is outside ams_monitors in ANY status (was: Open group only) ⇒ monitor '' ⇒ s07e hands the ticket to W1-02 (AMS picks), s07c does not hand it to the use case, its skip reason names the outside Monitor. New handoff_monitor = the ticket Monitor's Jira username when the row requires it, None otherwise (a template `||` falls through on None only, not ''); s07c_action.monitor = handoff_monitor || (as before) email || username — INC-15.1 gets the username its required input is checked against; every other route (SR-10.1's approver_from needs the email, spec ams-w1-auto-access-monitor R-14) is unchanged. Edited in the finished pack only, like #2190."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2830,9 +2831,13 @@
         {
           "name": "monitor_only",
           "type": "boolean"
+        },
+        {
+          "name": "monitor_ams_required",
+          "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận.",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — hiện chỉ INC-15.1) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email).",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -2841,7 +2846,8 @@
           "pl": "PL8. Hệ thống khác",
           "epic": "TADS-6634",
           "assignee": "monitor",
-          "monitor_only": false
+          "monitor_only": false,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2849,7 +2855,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2857,7 +2864,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": true
         },
         {
           "project": "TADS",
@@ -2865,7 +2873,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2873,7 +2882,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2881,7 +2891,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2889,7 +2900,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2897,7 +2909,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "TADS",
@@ -2905,7 +2918,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "FADS",
@@ -2913,7 +2927,8 @@
           "pl": "",
           "epic": "FADS-2740",
           "assignee": "",
-          "monitor_only": false
+          "monitor_only": false,
+          "monitor_ams_required": false
         },
         {
           "project": "FADS",
@@ -2921,7 +2936,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "FADS",
@@ -2929,7 +2945,8 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         },
         {
           "project": "FADS",
@@ -2937,10 +2954,11 @@
           "pl": "",
           "epic": "",
           "assignee": "",
-          "monitor_only": true
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.13.0"
+      "version": "1.14.0"
     },
     {
       "columns": [
@@ -3463,8 +3481,12 @@
                   "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
                 },
                 {
+                  "as": "monitor_ams_required",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if map_value('monitor_ams_required', r, False) in [True, 'true', 'True']]) > 0"
+                },
+                {
                   "as": "monitor_reassign",
-                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and col['status_open']"
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and (col['status_open'] or col['monitor_ams_required'])"
                 },
                 {
                   "as": "monitor",
@@ -3477,6 +3499,10 @@
                 {
                   "as": "monitor_source",
                   "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_monitor",
+                  "expr": "col['monitor'] if col['monitor_ams_required'] else None"
                 },
                 {
                   "as": "assignee",
@@ -4712,7 +4738,7 @@
                 "voucher_code": "${s02_detect.extraction.data.voucher_code?}",
                 "jira_project": "${s07a_project_key.rows_derived.0.ticket_project}",
                 "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}",
-                "monitor": "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor || ''}"
+                "monitor": "${s07d_fields.rows_derived.0.handoff_monitor || s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor || ''}"
               },
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
               "item_key": "${ticket.key}",
@@ -4769,7 +4795,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.43.1"
+      "version": "1.44.0"
     },
     {
       "data_classes": [

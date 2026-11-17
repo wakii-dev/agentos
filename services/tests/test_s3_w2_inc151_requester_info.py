@@ -88,6 +88,13 @@ def test_the_step_reads_the_ticket_and_feeds_the_decision():
     # a 23-digit order code on the ticket is not a phone number
     ({"description": "Đơn 99001000000000000001502 hoàn 5 điểm", "attachments": [IMG]},
      (1, 0, 1, 1), "SĐT khách hàng"),
+    # #2213: the Jira form writes a wiki table — '*' / '|' between the label and the amount
+    ({"description": "||*SO/Chứng từ*|99001000000000000001502|\r\n||*SĐT*|0901234567|\r\n"
+                     "||*Điểm*|35|", "attachments": [IMG]}, (1, 1, 1, 1), ""),
+    ({"description": "||*Điểm cần hoàn*| 1.250 |\r\n||*SĐT*|0901234567|", "attachments": [IMG]},
+     (1, 1, 1, 1), ""),
+    ({"description": "||*Điểm*| |\r\n||*SĐT*|0901234567|", "attachments": [IMG]},
+     (1, 1, 0, 1), "điểm cần hoàn"),                            # an empty cell is no amount
 ])
 def test_s00c_flags_one_item_each(row, flags, missing):
     col = _derive(row)
@@ -166,3 +173,67 @@ def test_missing_info_hands_over_monitor_only_and_never_names_the_reporter_as_as
     hand = steps["s04e_handoff"]["params"]["handoff_inputs"]
     assert hand["monitor_only"] == "${s04d_ticket_text.rows_derived.0.monitor_only}"
     assert "confirmed" not in hand
+
+
+# ── #2213: template step 2.1 is a STOP — no lookup, no evidence image ─────────────────────────
+
+OK = "s00c_requester_info.rows_derived.0.requester_ok == 1"
+LOOKUP_AND_IMAGE_STEPS = (
+    "s01a_get_order_history", "s01b_order_facts", "s02a_get_voucher_by_series_code",
+    "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
+    "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
+    "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04c_points_evidence")
+MISSING_CASES = {"e_no_phone_anywhere", "m1_missing_phone", "m2_missing_points",
+                 "m3_missing_image_pdf_only", "m4_all_missing_but_order"}
+
+
+def test_every_lookup_and_image_step_waits_for_the_four_items():
+    steps = _steps()
+    for sid in LOOKUP_AND_IMAGE_STEPS:
+        assert steps[sid]["guard"].startswith(OK), sid
+    # the conclusion + the hand-off still run, so the requester is answered (Bước 8)
+    for sid in ("s04a_detect", "s04b_conclusion", "s04d_ticket_text", "s04e_handoff"):
+        assert OK not in steps[sid]["guard"], sid
+    fact = steps["s04a_detect"]["inputs"]["facts"][0]
+    for key in ("cancelled", "order_found", "voucher_line"):
+        assert fact[key].endswith("?}"), key       # read optionally: s01b may be skipped
+    assert steps["s04d_ticket_text"]["inputs"]["rows"][0]["order_sentence"].endswith("?}")
+
+
+def test_the_step_8_stop_is_expected_but_a_missing_monitor_still_degrades():
+    from services.runtime.specs.guard import eval_guard_tristate
+
+    unless = _steps()["s01b_order_facts"]["degrade_when_skipped"]["unless"]
+    for monitor, ok, expected in ((1, 0, True), (0, 0, False), (0, 1, False)):
+        vars_ = {"s00b_ticket_facts": {"rows_derived": [{"has_monitor": monitor}]},
+                 "s00c_requester_info": {"rows_derived": [{"requester_ok": ok}]}}
+        assert (eval_guard_tristate(unless, vars_) is True) is expected, (monitor, ok)
+
+
+def _gating_reverted(steps: dict) -> None:
+    for sid in LOOKUP_AND_IMAGE_STEPS:
+        g = steps[sid]["guard"].removeprefix(OK).removeprefix(" and ")
+        steps[sid]["guard"] = g or None
+
+
+def _has_points_reverted(steps: dict) -> None:
+    d = next(x for x in steps["s00c_requester_info"]["params"]["derivations"]
+             if x["as"] == "has_points")
+    assert "[ \\\\t*|]*" in d["expr"]
+    d["expr"] = d["expr"].replace("[ \\\\t*|]*", "[ \\\\t]*")
+
+
+@pytest.mark.parametrize(("revert", "must_be_red"), [
+    (_gating_reverted, MISSING_CASES),
+    (_has_points_reverted, {"p1_points_in_jira_wiki_table"}),
+])
+def test_the_golden_is_red_when_the_2213_fix_is_reverted(tmp_path, revert, must_be_red):
+    pack = load_pack_file(PACK_FILE)
+    wf = next(w for w in pack["workflows"] if w["id"] == WF)
+    revert({s["id"]: s for s in wf["definition"]["steps"]})
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
+                                 compile_workflows(pack, "long_chau"), tenant="long_chau")
+    assert code == 1
+    red = {c["id"] for c in scores["cases"] if not c["strict"]}
+    assert must_be_red <= red
+    assert "d_cancelled_not_refunded_no_serial" not in red  # a complete ticket is untouched

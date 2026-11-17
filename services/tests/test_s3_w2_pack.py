@@ -668,7 +668,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.3"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.6.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -678,23 +678,23 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
         assert s["base_url"] == f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000/mcp/{key}"
     calls = {(s["inputs"]["server"], s["inputs"]["tool"])
              for s in compiled_definition(pack, INC15)["steps"] if s.get("activity") == "mcp_call"}
-    assert calls == {*INC15_SERVERS.items(), ("jira", "jira_get_issue")}  # R-22 (#2057)
+    assert calls == {*INC15_SERVERS.items(), ("jira", "jira_get_issue"), ("jira", "jira_get_user_access")}  # R-22, #2218 Monitor email
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00a_jira_get_issue", "s00b_ticket_facts", "s00c_requester_info", "s01a_get_order_history",
-        "s01b_order_facts", "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
-        "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
-        "s03d_points_marks", "s03e_points_rows", "s03f_points_sorted", "s03g_points_window",
-        "s04a_detect", "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text",
-        "s04e_handoff"]  # s04f (→ W1-04) omitted, OQ-3; Draft 4.1 (#2035): window + 2 images
+        "s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts", "s00c_requester_info",
+        "s01a_get_order_history", "s01b_order_facts", "s02a_get_voucher_by_series_code",
+        "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
+        "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
+        "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04a_detect",
+        "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text", "s04e_handoff"]  # s04f (→ W1-04) omitted, OQ-3; Draft 4.1 (#2035): window + 2 images
     assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.1.0"  # decision: FULL ledger
     assert steps["s03e_points_rows"]["inputs"]["rows"][0]["items"].startswith("${s03b_get_point")
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
     assert steps["s03a_get_order_customer"]["guard"].endswith("and not customer_phone")
     assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
-    assert {"issue_key", "order_code"} <= required and "customer_phone" not in required
+    assert {"issue_key", "order_code", "monitor"} <= required and "customer_phone" not in required
     assert "omit" not in json.dumps(wf) and "wf_ams_w1_04" not in json.dumps(wf)
 
 

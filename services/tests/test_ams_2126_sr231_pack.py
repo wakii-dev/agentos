@@ -509,13 +509,14 @@ def _w1_table(name: str) -> dict:
 def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     w1 = _load(W1)
     assert {"use_case": "SR-23.1", "workflow_id": SR231, "needs_confirmation": 0} in _w1_table("ams_use_case_routes")["rows"]
-    assert {"project": "FADS", "use_case": "SR-23.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True} in \
+    assert {"project": "FADS", "use_case": "SR-23.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True,
+            "monitor_ams_required": False} in \
         _w1_table("ams_use_case_fields")["rows"]
     send = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01" for s in w["definition"]["steps"] if s["id"] == "s07c_action")
     assert SR231 in send["params"]["allowed_targets"]
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.8.0", "ams_use_case_fields": "1.13.0", "ams_use_case_keywords": "1.9.0"}  # fields 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.8.0", "ams_use_case_fields": "1.14.0", "ams_use_case_keywords": "1.9.0"}  # fields 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]
