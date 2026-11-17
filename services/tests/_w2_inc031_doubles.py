@@ -44,6 +44,22 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
                                    "transaction_ref": "EW-MOCK-0305-1"},
     "momo-ten-vi-0305.png": {"amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
                              "transaction_ref": "MoMo"},
+    # #2217 (TADS-67115, B phương án A): the picture's code is the wallet's own (the payment
+    # gateway keeps none of it) and the picture names its wallet — matched by wallet name +
+    # amount + time against getPaymentHistory eWalletsOnline[] of PC-MOCK-0305 (MoMo 184000,
+    # createdDate 2026-11-06T10:05:30); X = wallet_minutes 15 of s04b
+    "momo-vi-khop-0305.png": {"wallet": "MoMo", "amount": "184.000 đ",
+                              "paid_at": "10:06 06/11/2026",
+                              "transaction_ref": "MOMO-MOCK-0305-A"},
+    "zalopay-sai-vi-0305.png": {"wallet": "ZaloPay", "amount": "184.000 đ",
+                                "paid_at": "10:06 06/11/2026",
+                                "transaction_ref": "ZALO-MOCK-0305-B"},
+    "momo-lech-gio-0305.png": {"wallet": "MoMo", "amount": "184.000 đ",
+                               "paid_at": "10:25 06/11/2026",   # 19.5 min > 15
+                               "transaction_ref": "MOMO-MOCK-0305-C"},
+    "momo-lech-tien-0305.png": {"wallet": "MoMo", "amount": "190.000 đ",   # 6000 > 5000
+                                "paid_at": "10:06 06/11/2026",
+                                "transaction_ref": "MOMO-MOCK-0305-D"},
 }
 
 
@@ -52,7 +68,8 @@ def _inc031_ocr_text(name: str) -> str | None:
     if f is None:
         return None
     return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}\n"
-            f"Mã giao dịch: {f['transaction_ref']}")
+            f"Mã giao dịch: {f['transaction_ref']}"
+            + (f"\nVí: {f['wallet']}" if f.get("wallet") else ""))
 
 
 #: #2054 (4b): an image whose OCR SERVICE fails (vision tier model_failed) — synthetic name.
@@ -83,8 +100,8 @@ def _inc031_read_document(data, params, ctx) -> dict:
 
 
 def _inc031_model(vars_: dict, step: dict, spec: dict) -> dict:
-    """The grounded extractor of ``s02d_image_fields`` (one image per item): the four
-    allowlisted fields of that image, nothing else."""
+    """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
+    fields of that image (#2217: five — + ``wallet``), nothing else."""
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))

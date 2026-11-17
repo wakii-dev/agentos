@@ -164,8 +164,12 @@ def test_the_wallet_lists_read_the_code_fields_in_the_overlay_and_the_finished_p
         expr = _orders_tx(path, wf)
         assert NEW in expr and OLD not in expr, (path.name, wf)
         assert "transactionVendor" not in expr, (path.name, wf)
-    # no other step of the workflow reads the wallet's name as a code
-    assert "transactionVendor" not in json.dumps(_steps(W2, wf), ensure_ascii=False)
+    # no other step reads the wallet's name as a code; #2217: s04b reads it as the wallet NAME
+    # only (orders_full wallets[].vendor / .key, the wallet rule of
+    # test_ams_2217_wallet_match.py), never inside the code list
+    readers = {sid for sid, s in _steps(W2, wf).items()
+               if "transactionVendor" in json.dumps(s, ensure_ascii=False)}
+    assert readers == {"s04b_match_sides"}, readers
 
 
 def test_the_versions_and_the_changelog_follow_the_change():

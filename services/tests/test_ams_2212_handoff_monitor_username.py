@@ -108,9 +108,9 @@ def test_the_authoring_overlay_matches_the_finished_pack(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.2.3", "2.1.3")
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.3.0", "2.2.0")  # #2217
     overlay = _load(W2_OVERLAY)["workflows"]
     assert (overlay["wf_ams_inc_03_1"]["version"], overlay["wf_ams_inc_03_2"]["version"]) \
-        == ("2.2.3", "2.1.3")
+        == ("2.3.0", "2.2.0")  # #2217
     for path in (W2, W2_OVERLAY):
         assert "#2212" in path.read_text(encoding="utf-8"), path.name
