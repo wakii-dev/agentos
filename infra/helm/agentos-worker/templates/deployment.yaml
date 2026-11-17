@@ -163,21 +163,19 @@ spec:
           # one-time bootstrap (Store() migrations + seed_and_load_registry + agent/
           # tool/persona registration — observed ~60s, worse under a cold cache) can
           # NEVER trip liveness. Until this succeeds, liveness is held off; once it
-          # succeeds, liveness takes over (k8s-idiomatic for slow-start containers —
-          # verified against kubernetes.io probes guidance, Context7). 30×5s = 150s
-          # of startup grace. This is the architecturally-correct fix for the exit-137
-          # startup SIGKILL (the prior thundering-herd of orphan activations that
-          # starved the /health loop is also removed by the Stage-1 purge + arity shim).
+          # succeeds, liveness takes over (k8s-idiomatic for slow-start containers).
+          # Values-driven since issue #2230 (startupProbe in values.yaml).
+          {{- with .Values.startupProbe }}
+          {{- if .enabled }}
           startupProbe:
             httpGet:
-              path: /health
+              path: {{ .path }}
               port: 9101
-            periodSeconds: 5
-            timeoutSeconds: 5
-            # 40×5s = 200s startup grace — covers the bootstrap (migrations + registry
-            # seed) PLUS the ~60s _prewarm_heavy_imports cache-warm that now runs at
-            # startup (services/runtime/worker.py) instead of on the first activity.
-            failureThreshold: 40
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /health

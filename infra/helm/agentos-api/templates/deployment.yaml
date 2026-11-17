@@ -235,6 +235,20 @@ spec:
                   name: agentos-bff-secret
                   key: AGENTOS_BFF_INTERNAL_TOKEN
                   optional: true
+          {{- /* Issue #2230: the startupProbe fronts readiness + liveness, so a slow boot
+               (migration advisory-lock wait, seeds, heavy imports) is never SIGKILLed by
+               liveness; once it succeeds, liveness/readiness below run unchanged. */}}
+          {{- with .Values.startupProbe }}
+          {{- if .enabled }}
+          startupProbe:
+            httpGet:
+              path: {{ .path }}
+              port: 8000
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /health
