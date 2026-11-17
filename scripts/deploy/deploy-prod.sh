@@ -1,140 +1,207 @@
 #!/usr/bin/env bash
+# deploy-prod.sh — AgentOS v3 prod deploy (spec docs/specs/prod-readiness.html R-7 / T-8b).
+#
+# Steps (in this order; the first failure stops the run):
+#   1 preflight   scripts/deploy/preflight.sh (context = prod cluster, ns, CRD, store, storage,
+#                 istio, images; --skip-images when PROMOTE=1 — step 2 verifies digests)
+#   2 promote     PROMOTE=1 only: scripts/deploy/promote-images.sh --apply (dev ECR → prod ECR
+#                 by digest; its own SOURCE_/TARGET_ env)
+#   3 eso-apply   for every chart with templates/externalsecret.yaml: render it with the SAME
+#                 argv as the helm upgrade (lib/helm-args.sh helm_command template + --show-only),
+#                 stamp the Helm ownership label/annotations (app.kubernetes.io/managed-by=Helm,
+#                 meta.helm.sh/release-name=<release>, meta.helm.sh/release-namespace=<ns>) with
+#                 `kubectl label/annotate --local` (no API call), then server-side apply. Helm
+#                 adopts them on the first install, so the migrate pre-install hook already sees
+#                 {release}-secret. All charts first: api reads the bff/edge Secrets (optional).
+#                 --force-conflicts: this render is exactly what helm applies next, so it must
+#                 win over helm's own field ownership from the previous release.
+#                 Same for the ConfigMap a pre-install hook envFroms (lib/prod-common.sh
+#                 prod_hook_config_charts: agentos-api {release}-config for the migrate Job) —
+#                 on a FIRST install Helm creates it only AFTER pre-install hooks, so without
+#                 this the hook pod waits in CreateContainerConfigError until --timeout. On an
+#                 upgrade the hook also runs with the NEW config instead of the previous one.
+#   4 eso-wait    every applied ExternalSecret Ready=True (SecretSynced) within ESO_WAIT_TIMEOUT;
+#                 on timeout the not-Ready ones are listed with their reason.
+#   5 helm        `helm upgrade --install` per chart in HELM_ARGS_CHARTS order (api first: its
+#                 migrate hook), argv = helm_command upgrade + --kube-context --wait --timeout.
+#   6 smoke       scripts/deploy/smoke-prod.sh
+#
+# No --atomic / --rollback-on-failure, deliberately: (a) the api migrate Job is a pre-upgrade
+# hook and migrations are forward-only — an automatic rollback would put the previous image on
+# the migrated schema without a human decision; (b) a failed FIRST install with atomic is an
+# uninstall, which deletes the adopted ExternalSecrets and (ownerReference) their Secrets, which
+# other releases read; (c) the failed migrate Job is kept for debugging (hook-delete-policy) and
+# must not be swept away by a rollback. On failure the run stops, names the release and prints
+# the rollback-prod.sh command for the operator to decide.
+#
+# Usage: scripts/deploy/deploy-prod.sh --plan | --apply
+#   --plan   print every step and the exact helm/kubectl argv; NO cluster, registry or helm call.
+#   --apply  run it. kubectl/helm output is logged under RUN_DIR (never a secret value: Secrets
+#            are created by ESO in-cluster, nothing here reads them).
+# Env: PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME, the helm-args.sh contract, PROMOTE=1,
+#      HELM_TIMEOUT (default 10m), ESO_WAIT_TIMEOUT seconds (default 300),
+#      RUN_DIR (default $TMPDIR/agentos-deploy-prod-<UTC timestamp>).
 set -Eeuo pipefail
 
-usage() {
-  cat <<'USAGE'
-Usage: scripts/deploy/deploy-prod.sh [--dry-run] [--skip-preflight] [--manifest-dir DIR]
-
-Deploys HO AgentOS in production order: API, UI, worker/browser worker.
-Runs rollout gates after each release. Requires render-helm.sh inputs.
-USAGE
-}
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
-MANIFEST_DIR="${MANIFEST_DIR:-}"
-DRY_RUN="${DRY_RUN:-0}"
-SKIP_PREFLIGHT="${SKIP_PREFLIGHT:-0}"
+# shellcheck source=scripts/deploy/lib/helm-args.sh
+. "$ROOT/scripts/deploy/lib/helm-args.sh"
+# shellcheck source=scripts/deploy/lib/prod-common.sh
+. "$ROOT/scripts/deploy/lib/prod-common.sh"
+prod_err_trap deploy-prod.sh
 
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --dry-run) DRY_RUN=1; shift ;;
-    --skip-preflight) SKIP_PREFLIGHT=1; shift ;;
-    --manifest-dir) MANIFEST_DIR="$2"; shift 2 ;;
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+MODE=""
+for arg in "$@"; do
+  case "$arg" in
+    --plan) MODE="${MODE:+conflict}${MODE:-plan}" ;;
+    --apply) MODE="${MODE:+conflict}${MODE:-apply}" ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+    *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
+case "$MODE" in plan|apply) ;; *) echo "pass exactly one of --plan | --apply" >&2; exit 2 ;; esac
 
-say() { printf '\n==> %s\n' "$*"; }
-need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing $1" >&2; exit 1; }; }
-rollout() {
-  local name="$1"
-  kubectl -n "$APP_NAMESPACE" rollout status "deployment/$name" --timeout="${ROLLOUT_TIMEOUT:-5m}"
-}
-yaml_quote() {
-  printf "%s" "$1" | sed "s/'/''/g; 1s/^/'/; \$s/$/'/"
-}
-make_secret_values() {
-  local file="$1"
-  : "${AGENTOS_DB_URL:?set by secret manager or env}"
-  : "${AGENTOS_S3_ACCESS_KEY:?set by secret manager or env}"
-  : "${AGENTOS_S3_SECRET_KEY:?set by secret manager or env}"
-  umask 077
-  {
-    echo "secrets:"
-    printf "  AGENTOS_DB_URL: %s\n" "$(yaml_quote "$AGENTOS_DB_URL")"
-    printf "  AGENTOS_S3_ACCESS_KEY: %s\n" "$(yaml_quote "$AGENTOS_S3_ACCESS_KEY")"
-    printf "  AGENTOS_S3_SECRET_KEY: %s\n" "$(yaml_quote "$AGENTOS_S3_SECRET_KEY")"
-    if [ -n "${AGENTOPS_VAULT_KEY:-}" ]; then
-      printf "  AGENTOPS_VAULT_KEY: %s\n" "$(yaml_quote "$AGENTOPS_VAULT_KEY")"
-    fi
-  } > "$file"
-}
+HELM_TIMEOUT="${HELM_TIMEOUT:-10m}"
+ESO_WAIT_TIMEOUT="${ESO_WAIT_TIMEOUT:-300}"
+[[ "$ESO_WAIT_TIMEOUT" =~ ^[0-9]+$ ]] || die "ESO_WAIT_TIMEOUT must be seconds"
+RUN_DIR="${RUN_DIR:-${TMPDIR:-/tmp}/agentos-deploy-prod-$(date -u +%Y%m%dT%H%M%SZ)}"
+PREFLIGHT_ARGS=""
+[ "${PROMOTE:-0}" = 1 ] && PREFLIGHT_ARGS="--skip-images"
 
-need kubectl
-need helm
-SECRET_TMP_DIR="$(mktemp -d)"
-if [ -z "$MANIFEST_DIR" ]; then
-  MANIFEST_DIR="$(mktemp -d)"
-  CLEAN_MANIFEST_DIR=1
-else
-  CLEAN_MANIFEST_DIR=0
+prod_require_context
+# shellcheck disable=SC2086  # the chart list is a word list by design
+helm_args_check $HELM_ARGS_CHARTS || die "env contract invalid (see above) — nothing was run"
+if [ "${PROMOTE:-0}" = 1 ]; then
+  # promote-images.sh writes TARGET_REGISTRY/TARGET_PREFIX/<name>; helm pulls PROD_ECR_PREFIX/<name>,
+  # and preflight skips its image check when PROMOTE=1 — the two must be one prefix.
+  promote_prefix="${TARGET_REGISTRY:-}/${TARGET_PREFIX:-frt/agentos}"
+  [ "$promote_prefix" = "$PROD_ECR_PREFIX" ] \
+    || die "PROMOTE=1: TARGET_REGISTRY/TARGET_PREFIX ($promote_prefix) != PROD_ECR_PREFIX ($PROD_ECR_PREFIX)"
 fi
-trap 'rm -rf "$SECRET_TMP_DIR"; if [ "${CLEAN_MANIFEST_DIR:-0}" = "1" ]; then rm -rf "$MANIFEST_DIR"; fi' EXIT
-API_SECRET_VALUES="$SECRET_TMP_DIR/api-secrets.yaml"
-WORKER_SECRET_VALUES="$SECRET_TMP_DIR/worker-secrets.yaml"
-make_secret_values "$API_SECRET_VALUES"
-make_secret_values "$WORKER_SECRET_VALUES"
+ESO_CHARTS="$(prod_eso_charts)"
+HOOK_CONFIG_CHARTS="$(prod_hook_config_charts)"
 
-if [ "$SKIP_PREFLIGHT" != "1" ]; then
-  say "G0-G3 preflight"
-  "$ROOT/scripts/deploy/preflight.sh"
-fi
+q() { printf ' %q' "$@"; }                 # shell-quoted argv for the plan
+ns_of() { prod_release_namespace "$1"; }
+upgrade_argv() {                           # fills HELM_CMD with the full upgrade argv
+  helm_command upgrade "$1" || return 1
+  HELM_CMD+=(--kube-context "$PROD_KUBE_CONTEXT" --wait --timeout "$HELM_TIMEOUT")
+}
+prereq_render_argv() {                     # <chart> <template>
+  helm_command template "$1" || return 1
+  HELM_CMD+=(--show-only "$2")
+}
+owner_label_argv() { echo "label --local -f - app.kubernetes.io/managed-by=Helm -o json"; }
+owner_annotate_argv() {
+  echo "annotate --local -f - meta.helm.sh/release-name=$1 meta.helm.sh/release-namespace=$(ns_of "$1") -o json"
+}
 
-say "G4 render manifests"
-"$ROOT/scripts/deploy/render-helm.sh" --output "$MANIFEST_DIR"
-
-if [ "$DRY_RUN" = "1" ]; then
-  say "Server-side dry run"
-  kubectl apply -n "$APP_NAMESPACE" --dry-run=server -f "$MANIFEST_DIR"
-  echo "G5 dry-run gate PASS"
+# ---- --plan: text only ---------------------------------------------------------------------
+if [ "$MODE" = plan ]; then
+  echo "# deploy-prod plan — context $PROD_KUBE_CONTEXT, tag $IMAGE_TAG (no cluster/registry/helm call made)"
+  echo "STEP 1 preflight"
+  echo "  run: scripts/deploy/preflight.sh${PREFLIGHT_ARGS:+ $PREFLIGHT_ARGS}"
+  if [ "${PROMOTE:-0}" = 1 ]; then
+    echo "STEP 2 promote"
+    echo "  run: scripts/deploy/promote-images.sh --apply"
+  else
+    echo "STEP 2 promote (skipped: PROMOTE != 1)"
+  fi
+  echo "STEP 3 eso-apply"
+  plan_prereq() {                          # <label> <chart> <template> <file stem>
+    prereq_render_argv "$2" "$3"
+    echo "  $1 $2"
+    echo "    render:$(q helm "${HELM_CMD[@]}") > $RUN_DIR/eso/$4.yaml"
+    echo "    owner: kubectl --context $PROD_KUBE_CONTEXT $(owner_label_argv) | kubectl --context $PROD_KUBE_CONTEXT $(owner_annotate_argv "$2") > $RUN_DIR/eso/$4.json"
+    echo "    apply: kubectl --context $PROD_KUBE_CONTEXT apply --server-side --force-conflicts --field-manager=$PROD_ESO_FIELD_MANAGER -f $RUN_DIR/eso/$4.json"
+  }
+  for c in $ESO_CHARTS; do plan_prereq ESO "$c" "$PROD_ESO_TEMPLATE" "$c"; done
+  for c in $HOOK_CONFIG_CHARTS; do plan_prereq HOOK-CONFIG "$c" "$PROD_HOOK_CONFIG_TEMPLATE" "$c.config"; done
+  echo "STEP 4 eso-wait"
+  echo "  every ExternalSecret of: $ESO_CHARTS → Ready=True within ${ESO_WAIT_TIMEOUT}s"
+  echo "STEP 5 helm-upgrade"
+  for c in $HELM_ARGS_CHARTS; do
+    upgrade_argv "$c"
+    echo "  HELM $c:$(q "${HELM_CMD[@]}")"
+  done
+  echo "STEP 6 smoke"
+  echo "  run: scripts/deploy/smoke-prod.sh"
   exit 0
 fi
 
-say "G5 deploy API"
-helm upgrade --install agentos-api "$ROOT/infra/helm/agentos-api" -n "$APP_NAMESPACE" \
-  -f "$API_SECRET_VALUES" \
-  --atomic --wait --timeout "${HELM_TIMEOUT:-10m}" \
-  --set image.repository="${API_IMAGE%:*}" --set image.tag="${API_IMAGE##*:}" --set image.pullPolicy=IfNotPresent \
-  --set replicaCount="${API_REPLICAS:-2}" \
-  --set ingress.host="$PROD_HOST" --set ingress.className="${INGRESS_CLASS:-nginx}" \
-  --set env.AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}" \
-  --set-string env.AGENTOS_ENVIRONMENT="${AGENTOS_ENVIRONMENT:?set to production — preflight G0 requires it}" \
-  --set-string env.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set env.AGENTOS_TEMPORAL_HOST="$AGENTOS_TEMPORAL_HOST" \
-  --set env.AGENTOS_KEYCLOAK_ISSUER="$AGENTOS_KEYCLOAK_ISSUER" \
-  --set env.AGENTOS_KEYCLOAK_JWKS_URL="$AGENTOS_KEYCLOAK_JWKS_URL" \
-  --set env.AGENTOS_S3_ENDPOINT="$AGENTOS_S3_ENDPOINT" \
-  --set env.AGENTOS_S3_BUCKET="$AGENTOS_S3_BUCKET"
-rollout agentos-api
+# ---- --apply -------------------------------------------------------------------------------
+command -v kubectl >/dev/null 2>&1 || die "kubectl not on PATH"
+command -v helm >/dev/null 2>&1 || die "helm not on PATH"
+mkdir -p "$RUN_DIR/eso"
+say "run dir: $RUN_DIR"
 
-# The UI ships IMMEDIATELY after the API, before the workers — 2026-07-27 audit finding.
-# API and UI are separate images/Deployments, and the session probe contract changed
-# (``data.alive`` removed). An old bundle reads the missing field as falsy and reports a
-# HEALTHY session as dead at the portal, so any gap between the two rollouts is a window of
-# silent-wrong UI. The workers serve no browser contract, so moving them after the UI costs
-# nothing. Open tabs still hold the old bundle (``index.html`` is no-store but a loaded page
-# is not reloaded): announce a refresh, or use /_reset, for sessions open across the deploy.
-say "G5 deploy UI"
-helm upgrade --install agentos-ui "$ROOT/infra/helm/agentos-ui" -n "$APP_NAMESPACE" \
-  --atomic --wait --timeout "${HELM_TIMEOUT:-10m}" \
-  --set image.repository="${UI_IMAGE%:*}" --set image.tag="${UI_IMAGE##*:}" --set image.pullPolicy=IfNotPresent \
-  --set replicaCount="${UI_REPLICAS:-2}" \
-  --set ingress.host="$PROD_HOST" --set ingress.className="${INGRESS_CLASS:-nginx}"
-rollout agentos-ui
+say "STEP 1 preflight"
+# shellcheck disable=SC2086  # empty or one flag
+"$ROOT/scripts/deploy/preflight.sh" $PREFLIGHT_ARGS 2>&1 | tee "$RUN_DIR/preflight.log"
 
-say "G5 deploy worker and browser worker"
-helm upgrade --install agentos-worker "$ROOT/infra/helm/agentos-worker" -n "$APP_NAMESPACE" \
-  -f "$WORKER_SECRET_VALUES" \
-  --atomic --wait --timeout "${HELM_TIMEOUT:-10m}" \
-  --set image.repository="${WORKER_IMAGE%:*}" --set image.tag="${WORKER_IMAGE##*:}" --set image.pullPolicy=IfNotPresent \
-  --set replicaCount="${WORKER_REPLICAS:-2}" \
-  --set browserWorker.replicaCount="${BROWSER_WORKER_REPLICAS:-1}" \
-  --set browserWorker.mode="${BROWSER_WORKER_MODE:-real}" \
-  --set browserWorker.image.repository="${BROWSER_WORKER_IMAGE%:*}" \
-  --set browserWorker.image.tag="${BROWSER_WORKER_IMAGE##*:}" \
-  --set browserWorker.image.pullPolicy=IfNotPresent \
-  --set env.AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}" \
-  --set-string env.AGENTOS_ENVIRONMENT="${AGENTOS_ENVIRONMENT:?set to production — preflight G0 requires it}" \
-  --set-string env.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set env.AGENTOS_TEMPORAL_HOST="$AGENTOS_TEMPORAL_HOST" \
-  --set env.AGENTOS_KEYCLOAK_ISSUER="$AGENTOS_KEYCLOAK_ISSUER" \
-  --set env.AGENTOS_KEYCLOAK_JWKS_URL="$AGENTOS_KEYCLOAK_JWKS_URL" \
-  --set env.AGENTOS_S3_ENDPOINT="$AGENTOS_S3_ENDPOINT" \
-  --set env.AGENTOS_S3_BUCKET="$AGENTOS_S3_BUCKET"
-rollout agentos-worker
-rollout agentos-worker-browser
+if [ "${PROMOTE:-0}" = 1 ]; then
+  say "STEP 2 promote"
+  "$ROOT/scripts/deploy/promote-images.sh" --apply 2>&1 | tee "$RUN_DIR/promote.log"
+else
+  say "STEP 2 promote (skipped: PROMOTE != 1)"
+fi
 
-say "G6 smoke"
-"$ROOT/scripts/deploy/smoke-prod.sh"
+say "STEP 3 eso-apply"
+stamp_prereq() {                           # <chart> <template> <file stem>
+  prereq_render_argv "$1" "$2"
+  helm "${HELM_CMD[@]}" > "$RUN_DIR/eso/$3.yaml"
+  # shellcheck disable=SC2046  # argv words from the helpers above, no user input
+  kube $(owner_label_argv) < "$RUN_DIR/eso/$3.yaml" \
+    | kube $(owner_annotate_argv "$1") > "$RUN_DIR/eso/$3.json"
+  [ -s "$RUN_DIR/eso/$3.json" ] || die "$1: nothing rendered from $2"
+}
+# render + stamp ALL before applying any (a render error applies nothing)
+for c in $ESO_CHARTS; do stamp_prereq "$c" "$PROD_ESO_TEMPLATE" "$c"; done
+for c in $HOOK_CONFIG_CHARTS; do stamp_prereq "$c" "$PROD_HOOK_CONFIG_TEMPLATE" "$c.config"; done
+ESO_EXPECTED="$(for c in $ESO_CHARTS; do cat "$RUN_DIR/eso/$c.json"; done \
+  | grep -c '"kind": "ExternalSecret"' || true)"
+[ "$ESO_EXPECTED" -gt 0 ] || die "no ExternalSecret rendered at all"
+for f in $ESO_CHARTS $(for c in $HOOK_CONFIG_CHARTS; do echo "$c.config"; done); do
+  kube apply --server-side --force-conflicts --field-manager="$PROD_ESO_FIELD_MANAGER" -f "$RUN_DIR/eso/$f.json" \
+    2>&1 | tee -a "$RUN_DIR/eso-apply.log"
+done
+
+say "STEP 4 eso-wait (${ESO_WAIT_TIMEOUT}s)"
+deadline=$(( $(date +%s) + ESO_WAIT_TIMEOUT ))
+while :; do
+  : > "$RUN_DIR/eso-status"
+  for c in $ESO_CHARTS; do
+    kube get -f "$RUN_DIR/eso/$c.json" --no-headers \
+      -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,REASON:.status.conditions[?(@.type=="Ready")].reason' \
+      >> "$RUN_DIR/eso-status" 2>>"$RUN_DIR/eso-wait.log" || true
+  done
+  not_ready="$(awk '$3 != "True"' "$RUN_DIR/eso-status")"
+  seen="$(grep -c . "$RUN_DIR/eso-status" || true)"
+  if [ "$seen" -eq "$ESO_EXPECTED" ] && [ -z "$not_ready" ]; then
+    say "all $ESO_EXPECTED ExternalSecrets Ready"
+    break
+  fi
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "ExternalSecrets not Ready after ${ESO_WAIT_TIMEOUT}s ($seen of $ESO_EXPECTED readable; NAMESPACE NAME READY REASON):" >&2
+    printf '%s\n' "${not_ready:-<none listed — see $RUN_DIR/eso-wait.log>}" >&2
+    die "eso-wait failed — nothing was helm-upgraded"
+  fi
+  sleep 5
+done
+
+say "STEP 5 helm-upgrade"
+for c in $HELM_ARGS_CHARTS; do
+  upgrade_argv "$c"
+  say "helm upgrade $c"
+  if ! helm "${HELM_CMD[@]}" 2>&1 | tee "$RUN_DIR/helm-$c.log"; then
+    echo "helm upgrade $c FAILED (log $RUN_DIR/helm-$c.log). Releases before it are upgraded;" >&2
+    echo "later ones untouched. No automatic rollback (migrations are forward-only). Decide, then:" >&2
+    echo "  scripts/deploy/rollback-prod.sh --plan --release $c" >&2
+    exit 1
+  fi
+done
+
+say "STEP 6 smoke"
+"$ROOT/scripts/deploy/smoke-prod.sh" 2>&1 | tee "$RUN_DIR/smoke.log"
+say "deploy-prod done (logs: $RUN_DIR)"

@@ -236,8 +236,8 @@ open(sys.argv[1],"w").write(Fernet.generate_key().decode())' "$raw/vault_key" )
     printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
       "$db" "$(pw minio_root)" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" \
       > "$SECRETS_DIR/agentos-api.secret.yaml"
-    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  ANTHROPIC_API_KEY: ""\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
-      "$db" "$(pw minio_root)" "$(pw vault_key)" "$(pw kc_runtime)" "$(pw kc_runtime_fptshop)" "$(pw kc_runtime_longchau)" \
+    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  ANTHROPIC_API_KEY: ""\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
+      "$db" "$(pw minio_root)" "$(pw vault_key)" "$(pw kc_runtime_fptshop)" "$(pw kc_runtime_longchau)" \
       "$(pw kc_admin_client)" "$(pw browser_internal_token)" "$(pw edge_signing_seed)" > "$SECRETS_DIR/agentos-worker.secret.yaml"
     printf 'secrets:\n  AGENTOS_EDGE_INTERNAL_TOKEN: "%s"\n  AGENTOS_EDGE_SIGNING_PUBKEY: "%s"\n' \
       "$(pw edge_internal_token)" "$(pw edge_signing_pub)" > "$SECRETS_DIR/agentos-edge-gateway.secret.yaml"

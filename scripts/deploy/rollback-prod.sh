@@ -1,58 +1,102 @@
 #!/usr/bin/env bash
+# rollback-prod.sh — AgentOS v3 prod rollback (spec docs/specs/prod-readiness.html R-7 / T-8b).
+#
+# `helm rollback <release> [revision]` for the chosen releases — default ALL, in REVERSE deploy
+# order (HELM_ARGS_CHARTS of lib/helm-args.sh, the one release list; release = chart name).
+#
+#   !!! DATABASE MIGRATIONS ARE FORWARD-ONLY. A helm rollback reverts images/manifests, NOT the
+#   !!! schema (the api migrate Job is a pre-upgrade hook; rollback does not undo it). The previous
+#   !!! image must run on the migrated schema; if it cannot, restore the DB with the PITR runbook
+#   !!! (docs/devops-deployment/prod-cutover-runbook.html) — never by hand-written down-migrations.
+#
+# --force-conflicts (Helm 4): deploy-prod.sh server-side-applies the ExternalSecrets with its own
+# field manager before helm; rolling them back to the previous spec must win over that owner.
+#
+# Usage: scripts/deploy/rollback-prod.sh --plan|--apply [--release <name>]… [--revision <N>]
+#   --plan       print the commands; NO cluster or helm call.
+#   --apply      check the context is the prod cluster, show `helm history`, roll back.
+#   --release    repeatable; default every release. --revision needs exactly one --release
+#                (default: the previous revision).
+# Env: PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME, HELM_TIMEOUT (default 10m).
+# Then: scripts/deploy/smoke-prod.sh.
 set -Eeuo pipefail
 
-usage() {
-  cat <<'USAGE'
-Usage: scripts/deploy/rollback-prod.sh [--dry-run] [--revision-api N] [--revision-worker N] [--revision-ui N]
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/deploy/lib/helm-args.sh
+. "$ROOT/scripts/deploy/lib/helm-args.sh"
+# shellcheck source=scripts/deploy/lib/prod-common.sh
+. "$ROOT/scripts/deploy/lib/prod-common.sh"
+prod_err_trap rollback-prod.sh
 
-Rolls back HO AgentOS Helm releases. Without explicit revisions, Helm rolls
-back each release to the previous revision. Run smoke-prod.sh after rollback.
-USAGE
-}
-
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
-DRY_RUN="${DRY_RUN:-0}"
-REVISION_API=""
-REVISION_WORKER=""
-REVISION_UI=""
-
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+MODE=""; RELEASES=""; REVISION=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --dry-run) DRY_RUN=1; shift ;;
-    --revision-api) REVISION_API="$2"; shift 2 ;;
-    --revision-worker) REVISION_WORKER="$2"; shift 2 ;;
-    --revision-ui) REVISION_UI="$2"; shift 2 ;;
+    --plan) MODE="${MODE:+conflict}${MODE:-plan}"; shift ;;
+    --apply) MODE="${MODE:+conflict}${MODE:-apply}"; shift ;;
+    --release) [ "$#" -ge 2 ] || die "--release needs a value"; RELEASES="$RELEASES $2"; shift 2 ;;
+    --revision) [ "$#" -ge 2 ] || die "--revision needs a value"; REVISION="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+    *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+case "$MODE" in plan|apply) ;; *) echo "pass exactly one of --plan | --apply" >&2; exit 2 ;; esac
+HELM_TIMEOUT="${HELM_TIMEOUT:-10m}"
+prod_require_context
 
-command -v helm >/dev/null || { echo "Missing helm" >&2; exit 1; }
-command -v kubectl >/dev/null || { echo "Missing kubectl" >&2; exit 1; }
+for r in $RELEASES; do
+  case " $HELM_ARGS_CHARTS " in *" $r "*) ;; *) die "unknown release '$r' (one of: $HELM_ARGS_CHARTS)" ;; esac
+done
+if [ -n "$REVISION" ]; then
+  [[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || die "--revision must be a positive integer"
+  # shellcheck disable=SC2086
+  set -- $RELEASES
+  [ "$#" -eq 1 ] || die "--revision needs exactly one --release"
+fi
 
-rollback_one() {
-  local release="$1" revision="$2"
-  echo "==> Rollback $release ${revision:+to revision $revision}"
-  helm history "$release" -n "$APP_NAMESPACE" --max 5
-  if [ "$DRY_RUN" = "1" ]; then
-    echo "DRY_RUN=1: would run helm rollback $release ${revision:-<previous>}"
-    return
-  fi
-  if [ -n "$revision" ]; then
-    helm rollback "$release" "$revision" -n "$APP_NAMESPACE" --wait --timeout "${HELM_TIMEOUT:-10m}"
-  else
-    helm rollback "$release" -n "$APP_NAMESPACE" --wait --timeout "${HELM_TIMEOUT:-10m}"
-  fi
+# Reverse deploy order, filtered to the chosen releases.
+ORDER=""
+for c in $HELM_ARGS_CHARTS; do
+  case " ${RELEASES:-$HELM_ARGS_CHARTS} " in *" $c "*) ORDER="$c${ORDER:+ $ORDER}" ;; esac
+done
+
+ROLLBACK_CMD=()
+rollback_argv() {
+  ROLLBACK_CMD=(rollback "$1")
+  [ -z "$REVISION" ] || ROLLBACK_CMD+=("$REVISION")
+  ROLLBACK_CMD+=(-n "$(prod_release_namespace "$1")" --kube-context "$PROD_KUBE_CONTEXT"
+    --wait --timeout "$HELM_TIMEOUT" --force-conflicts)
+}
+loud_note() {
+  cat >&2 <<'NOTE'
+!!! DB migrations are forward-only: this rollback reverts images/manifests, NOT the schema.
+!!! If the previous image cannot run on the migrated schema, restore with the PITR runbook
+!!! (docs/devops-deployment/prod-cutover-runbook.html).
+NOTE
 }
 
-echo "G9 rollback gate: confirm database/object-store rollback plan before running this script."
-rollback_one agentos-ui "$REVISION_UI"
-rollback_one agentos-worker "$REVISION_WORKER"
-rollback_one agentos-api "$REVISION_API"
-
-if [ "$DRY_RUN" != "1" ]; then
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-api --timeout=5m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker --timeout=5m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-ui --timeout=5m
-  echo "Rollback complete. Run scripts/deploy/smoke-prod.sh before handoff."
+if [ "$MODE" = plan ]; then
+  echo "# rollback-prod plan — context $PROD_KUBE_CONTEXT (no cluster/helm call made)"
+  loud_note
+  for c in $ORDER; do
+    rollback_argv "$c"
+    printf 'ROLLBACK %s: helm' "$c"; printf ' %q' "${ROLLBACK_CMD[@]}"; printf '\n'
+  done
+  echo "THEN: scripts/deploy/smoke-prod.sh"
+  exit 0
 fi
+
+command -v helm >/dev/null 2>&1 || die "helm not on PATH"
+ctx="$(prod_context_guard)" || exit 1
+say "$ctx"
+loud_note
+for c in $ORDER; do
+  ns="$(prod_release_namespace "$c")"
+  say "history $c"
+  helm history "$c" -n "$ns" --kube-context "$PROD_KUBE_CONTEXT" --max 5
+  rollback_argv "$c"
+  say "rollback $c${REVISION:+ to revision $REVISION}"
+  helm "${ROLLBACK_CMD[@]}"
+done
+loud_note
+say "rollback done — run scripts/deploy/smoke-prod.sh"
