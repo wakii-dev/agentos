@@ -6171,6 +6171,54 @@
     "defaultMessage": "Trạng thái: {to}",
     "description": "Sự kiện đổi trạng thái khi không có trạng thái cũ"
   },
+  "feedback.triage.closed-hint": {
+    "defaultMessage": "Báo cáo đã đóng — chọn \"Đang xem xét\" để mở lại thì mới gửi lời nhắn được.",
+    "description": "Gợi ý khi báo cáo đóng: lời nhắn chỉ đi kèm việc mở lại"
+  },
+  "feedback.triage.error": {
+    "defaultMessage": "Không cập nhật được — vui lòng thử lại.",
+    "description": "Lỗi chung khi cập nhật"
+  },
+  "feedback.triage.heading": {
+    "defaultMessage": "Xử lý (team AI)",
+    "description": "Tiêu đề khối đổi trạng thái trong chi tiết báo cáo (chỉ team AI thấy)"
+  },
+  "feedback.triage.keep": {
+    "defaultMessage": "Giữ nguyên ({current})",
+    "description": "Lựa chọn không đổi trạng thái; {current} = trạng thái hiện tại"
+  },
+  "feedback.triage.message": {
+    "defaultMessage": "Lời nhắn cho người báo (tuỳ chọn)",
+    "description": "Nhãn ô lời nhắn công khai gửi kèm khi cập nhật"
+  },
+  "feedback.triage.message-hint": {
+    "defaultMessage": "Người báo thấy lời nhắn này trên dòng thời gian. Tối đa {max} ký tự.",
+    "description": "Gợi ý ô lời nhắn"
+  },
+  "feedback.triage.no-move": {
+    "defaultMessage": "Trạng thái này không chuyển tiếp được.",
+    "description": "Khi trạng thái hiện tại không có bước kế tiếp"
+  },
+  "feedback.triage.saved": {
+    "defaultMessage": "Đã cập nhật báo cáo.",
+    "description": "Thông báo cập nhật thành công"
+  },
+  "feedback.triage.status": {
+    "defaultMessage": "Chuyển trạng thái",
+    "description": "Nhãn ô chọn trạng thái kế tiếp"
+  },
+  "feedback.triage.submit": {
+    "defaultMessage": "Cập nhật",
+    "description": "Nút lưu thay đổi xử lý"
+  },
+  "feedback.triage.submitting": {
+    "defaultMessage": "Đang cập nhật…",
+    "description": "Nút Cập nhật khi đang gửi"
+  },
+  "feedback.triage.work-key": {
+    "defaultMessage": "Mã việc (Jira / GitLab)",
+    "description": "Nhãn ô mã việc liên kết, vd TADS-123 hoặc #2196"
+  },
   "kb.admin-page.badge": {
     "defaultMessage": "{n} việc cần xử lý",
     "description": "aria-label số việc cần xử lý"

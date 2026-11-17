@@ -10777,9 +10777,15 @@ components:
       additionalProperties: false
     FeedbackSettings:
       type: object
-      required: [enabled, limits]
+      required: [enabled, limits, transitions]
       properties:
         enabled: { type: boolean, const: true }
+        transitions:
+          type: object
+          description: 'Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`.'
+          additionalProperties:
+            type: array
+            items: { $ref: '#/components/schemas/FeedbackStatus' }
         limits:
           type: object
           required: [max_files, max_total_bytes, max_description, max_reply, max_recording_seconds, allowed_types, attachment_retention_days, closed_retention_days]

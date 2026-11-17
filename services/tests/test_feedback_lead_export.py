@@ -485,6 +485,16 @@ def test_domain_route_lists_every_tenant_for_view_all(export_api, monkeypatch):
     assert client.get("/feedback/triage").status_code == 403
 
 
+# ── T-32 (R-28): the status control reads the ONE transition table ───────────
+
+def test_settings_publish_the_server_transition_table(export_api):
+    client = export_api[0]
+    resp = client.get("/feedback/settings")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["transitions"] == {k: list(v) for k, v in fb.TRANSITIONS.items()}
+    assert set(resp.json()["transitions"]) == set(fb.STATUSES)
+
+
 def test_export_router_is_registered_before_the_feedback_router():
     """``/feedback/{feedback_id}`` would capture ``/feedback/export`` otherwise."""
     src = (Path(__file__).resolve().parents[1] / "api" / "_v2_bootstrap.py").read_text()

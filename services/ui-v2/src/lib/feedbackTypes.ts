@@ -107,6 +107,15 @@ export interface FeedbackLimits {
 export interface FeedbackSettings {
   enabled: true;
   limits: FeedbackLimits;
+  /** Bảng chuyển trạng thái của server (R-28): trạng thái → các trạng thái được chuyển tới. */
+  transitions: Partial<Record<FeedbackStatus, FeedbackStatus[]>>;
+}
+
+/** Body `PATCH /feedback/{id}` (team AI, R-28) — chỉ khoá gửi lên được áp; `null` xoá `jira_key`. */
+export interface FeedbackTriagePatch {
+  status?: FeedbackStatus;
+  reply?: string;
+  jira_key?: string | null;
 }
 
 /** Trường của form `POST /feedback` (multipart). */

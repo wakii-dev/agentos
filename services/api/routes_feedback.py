@@ -164,8 +164,12 @@ class FeedbackTriagePatchBody(BaseModel):
 def get_feedback_settings(
     p: Principal = Depends(require_permission("feedback.submit")),
 ) -> dict:
-    """Contract ``FeedbackSettings`` — the widget shows only when this is a 200."""
-    return {"enabled": True, "limits": {
+    """Contract ``FeedbackSettings`` — the widget shows only when this is a 200. Carries
+    the status transition table (R-28) so the AI team's status control never keeps a
+    second copy of ``feedback.TRANSITIONS``."""
+    return {"enabled": True,
+            "transitions": {k: list(v) for k, v in fb.TRANSITIONS.items()},
+            "limits": {
         "max_files": fb.MAX_FILES, "max_total_bytes": fb.MAX_TOTAL_BYTES,
         "max_description": fb.MAX_DESCRIPTION, "max_reply": fb.MAX_REPLY,
         "max_recording_seconds": fb.MAX_RECORDING_SECONDS,

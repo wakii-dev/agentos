@@ -18,6 +18,7 @@ import { CATEGORY_LABELS, SEVERITY_LABELS } from "@/components/feedback/feedback
 import { FeedbackStatusBadge } from "@/components/feedback/FeedbackStatusBadge";
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline";
 import { FeedbackReplyForm } from "@/components/feedback/FeedbackReplyForm";
+import { FeedbackTriagePanel } from "@/components/feedback/FeedbackTriagePanel";
 import { FEEDBACK_KEYS, isFeedbackEnabled, useFeedbackSettings } from "@/components/feedback/useFeedbackSettings";
 
 const MSG = defineMessages({
@@ -53,12 +54,14 @@ function isOwnReport(reporterSub: string, viewerSub: string | null | undefined, 
 }
 
 export function FeedbackDetailModal({
-  feedbackId, onClose, viewerSub = null, othersReport = false,
+  feedbackId, onClose, viewerSub = null, othersReport = false, canTriage = false,
 }: {
   feedbackId: string;
   onClose: () => void;
   viewerSub?: string | null;
   othersReport?: boolean;
+  /** Người xem có `feedback.triage` (fail-closed ở trang gọi) ⇒ hiện khối "Xử lý (team AI)" (R-28). */
+  canTriage?: boolean;
 }) {
   const detail = useQuery({
     queryKey: FEEDBACK_KEYS.detail(feedbackId),
@@ -93,6 +96,12 @@ export function FeedbackDetailModal({
           />
           {detail.data.expired_attachments > 0 && (
             <p className="text-sm text-muted">{t(MSG.expired, { n: detail.data.expired_attachments })}</p>
+          )}
+          {canTriage && settings.data && isFeedbackEnabled(settings) && (
+            <FeedbackTriagePanel
+              key={fb.feedback_id} feedback={fb}
+              transitions={settings.data.transitions ?? {}} maxReply={settings.data.limits.max_reply}
+            />
           )}
           {fb.status === "closed" ? (
             <p className="text-sm text-muted">{t(MSG.closed)}</p>

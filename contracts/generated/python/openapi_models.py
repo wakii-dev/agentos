@@ -1533,6 +1533,10 @@ class FeedbackSettings(BaseModel):
         extra='forbid',
     )
     enabled: Literal[True]
+    transitions: dict[str, list[FeedbackStatus]]
+    """
+    Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`.
+    """
     limits: Limits
 
 

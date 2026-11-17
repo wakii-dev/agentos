@@ -126,7 +126,7 @@ export function MyFeedbackPage() {
       {feedbackId && (
         <FeedbackDetailModal
           key={feedbackId} feedbackId={feedbackId} onClose={() => navigate(listPath)}
-          viewerSub={caps.username} othersReport={tab === "domain"}
+          viewerSub={caps.username} othersReport={tab === "domain"} canTriage={canExport}
         />
       )}
     </div>
