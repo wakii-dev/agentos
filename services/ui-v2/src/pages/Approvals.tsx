@@ -13,6 +13,9 @@
  *
  * Phía trên danh sách phiếu: khu "Xác nhận gửi biểu mẫu trên máy" (spec
  * mcp-enablement R-13) — `components/devices/WriteConfirmationsSection.tsx`.
+ *
+ * Tab + bộ lọc sống trên URL (`useApprovalFilters`, spec approvals-filter R-9); lọc thật chạy ở server
+ * (`approvalsApi.list(status, filters)`). Badge "Chờ duyệt" luôn là số CHƯA lọc (R-10).
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -20,7 +23,11 @@ import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
-import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { useApprovalFilters } from "@/lib/useApprovalFilters";
+import { dateRangeInvalid, isFilterActive } from "@/lib/approvalFilters";
+import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { ApprovalFilterBar } from "@/components/approvals/ApprovalFilterBar";
+import { FILTER_MSG } from "@/components/approvals/ApprovalFilterBar.messages";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
 import { decisionNotice, useApprovalDecision } from "@/components/approvals/useApprovalDecision";
@@ -55,6 +62,9 @@ const MSG = defineMessages({
   tablist: { id: "work.approvals.page.tablist", defaultMessage: "Lọc phiếu duyệt theo trạng thái", description: "aria-label nhóm tab lọc theo trạng thái" },
   loading: { id: "work.approvals.page.loading", defaultMessage: "Đang tải phiếu duyệt…", description: "Spinner khi tải danh sách phiếu" },
   emptyHint: { id: "work.approvals.page.empty-hint", defaultMessage: "Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy.", description: "Gợi ý khi danh sách trống" },
+  emptyFiltered: { id: "work.approvals.page.empty-filtered", defaultMessage: "Không có phiếu nào khớp bộ lọc.", description: "Trống vì bộ lọc/ô tìm đang bật loại hết phiếu (khác với chưa có phiếu nào)" },
+  emptyFilteredHint: { id: "work.approvals.page.empty-filtered-hint", defaultMessage: "Thử bỏ bớt bộ lọc hoặc đổi từ khoá tìm kiếm.", description: "Gợi ý dưới thông báo không có phiếu khớp bộ lọc" },
+  clearFilters: { id: "work.approvals.page.clear-filters", defaultMessage: "Xoá bộ lọc", description: "Nút xoá mọi bộ lọc và ô tìm khi không có phiếu nào khớp" },
 });
 
 const TABS = [
@@ -64,31 +74,46 @@ const TABS = [
   { id: "all", label: MSG.tabAll, empty: MSG.emptyAll },
 ] as const;
 
-type TabId = (typeof TABS)[number]["id"];
+/** Option của bộ lọc: đọc lại sau 30s là đủ (không đổi theo từng phím gõ). */
+const FACETS_STALE_MS = 30_000;
 
 export function ApprovalsPage() {
   const tabStripRef = useTabStrip();
-  const [tab, setTab] = useState<TabId>("pending");
+  const { tab, setTab, filters, applied, patch, clear } = useApprovalFilters();
   const [selected, setSelected] = useState<Approval | null>(null);
   const [notice, setNotice] = useState<string>("");
   const capability = useCapability("approvals.decide");
   const { can } = useCapabilitySet();
 
+  const tabStatus = tab === "all" ? undefined : tab;
+  const rangeInvalid = dateRangeInvalid(applied);
+  const filterActive = isFilterActive(applied);
+
   const list = useQuery({
-    queryKey: ["approvals", tab],
-    queryFn: () => approvalsApi.list(tab === "all" ? undefined : tab),
+    queryKey: ["approvals", tab, applied],
+    queryFn: () => approvalsApi.list(tabStatus, applied),
+    // Đổi bộ lọc: giữ danh sách cũ tới khi có dữ liệu mới (không nhấp nháy). ĐỔI TAB thì KHÔNG giữ
+    // (tránh hiện phiếu của tab khác). Khoảng ngày sai (Từ > Đến) ⇒ KHÔNG gọi server (sẽ 422) — thanh lọc báo lỗi tại ô.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === tab ? prev : undefined),
+    enabled: !rangeInvalid,
     // #2156: phiếu chờ người phụ trách đăng ký PAT ⇒ đọc lại định kỳ để khung vàng tự tắt khi
     // họ đăng ký xong (server tính lại mỗi lần đọc); không có phiếu như vậy ⇒ không poll.
     refetchInterval: (query) => (query.state.data ?? []).some(isWaitingForActor)
       ? ACTOR_WAIT_POLL_MS : false,
   });
 
-  // Cùng queryKey với `list` khi đang ở tab "Chờ duyệt" ⇒ TanStack Query dedupe,
-  // không gọi API hai lần.
+  // KHÔNG kèm bộ lọc: badge luôn là số phiếu chờ duyệt chưa lọc (R-10). Cùng khoá với ChatApprovalCard.
   const pendingCount = useQuery({
     queryKey: ["approvals", "pending"],
     queryFn: () => approvalsApi.list("pending"),
     select: (rows) => rows.length,
+  });
+
+  // Option bộ lọc (priority / project / người duyệt) — tính ở server trên đúng tập phiếu người đọc được thấy.
+  const facets = useQuery({
+    queryKey: ["approvals", "facets", tab],
+    queryFn: () => approvalsApi.facets(tabStatus),
+    staleTime: FACETS_STALE_MS,
   });
 
   const decision = useApprovalDecision({
@@ -99,6 +124,9 @@ export function ApprovalsPage() {
   });
 
   const items = list.data ?? [];
+  // Đang chờ dữ liệu của khoá mới mà chỉ có danh sách cũ (placeholderData) và danh sách cũ trống ⇒ chưa được
+  // kết luận "không có phiếu" (sẽ nói sai trong lúc tải).
+  const loading = list.isLoading || (!rangeInvalid && list.isPlaceholderData && items.length === 0);
   // Hộp quyết định đọc bản mới nhất của phiếu đang mở (khung vàng #2156 tắt khi đọc lại).
   const current = items.find((a) => a.approval_id === selected?.approval_id) ?? selected;
   const activeTab = TABS.find((item) => item.id === tab) ?? TABS[0];
@@ -147,6 +175,16 @@ export function ApprovalsPage() {
         ))}
       </div>
 
+      <div className="mb-5">
+        <ApprovalFilterBar
+          tab={tab}
+          filters={filters}
+          facets={facets.data}
+          onChange={patch}
+          onClear={clear}
+        />
+      </div>
+
       {notice && (
         <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">
           {notice}
@@ -154,13 +192,21 @@ export function ApprovalsPage() {
       )}
 
       <div role="tabpanel" id="approvals-panel" aria-labelledby={`approvals-tab-${tab}`}>
-        {list.isLoading && <Spinner label={t(MSG.loading)} />}
+        {loading && <Spinner label={t(MSG.loading)} />}
         {list.isError && <ErrorNote message={listLoadErrorMessage(list.error)} />}
-        {!list.isLoading && !list.isError && items.length === 0 && (
-          <EmptyState
-            title={t(activeTab.empty)}
-            hint={t(MSG.emptyHint)}
-          />
+        {rangeInvalid && <ErrorNote message={t(FILTER_MSG.dateOrder)} />}
+        {!loading && !list.isError && !rangeInvalid && items.length === 0 && (
+          filterActive ? (
+            <div className="flex flex-col items-center gap-3">
+              <EmptyState title={t(MSG.emptyFiltered)} hint={t(MSG.emptyFilteredHint)} />
+              <Button type="button" variant="ghost" onClick={clear}>{t(MSG.clearFilters)}</Button>
+            </div>
+          ) : (
+            <EmptyState
+              title={t(activeTab.empty)}
+              hint={t(MSG.emptyHint)}
+            />
+          )
         )}
         {items.length > 0 && (
           <ApprovalList

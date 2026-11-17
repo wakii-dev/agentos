@@ -801,6 +801,17 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <p>Một số phiếu có <b>ô sửa bắt buộc</b> (ô mang dấu <b>(bắt buộc)</b>): anh chị phải chọn hoặc điền giá trị cho ô đó <b>trước khi</b> bấm <b>Đồng ý duyệt</b> — để trống thì hộp báo <b>Ô này bắt buộc — chọn giá trị trước khi duyệt.</b> ngay dưới ô và đưa con trỏ về đó, phiếu không được gửi đi. Nút <b>Từ chối</b> không bị ràng buộc này.</p>
 <p>Phiếu gắn huy hiệu <b>Chỉ xem</b> là phiếu anh chị <b>thấy nhưng không phải người duyệt</b> (anh chị giữ vai trò được xem phiếu của phòng, nhưng người duyệt là người khác). Hộp của phiếu này không có nút <b>Đồng ý</b> / <b>Từ chối</b> và nêu rõ vì sao chỉ xem được.</p>
 
+<h3 id="approvals-filter">Tìm và lọc phiếu</h3>
+<p>Giữa hàng tab và danh sách có một hàng gồm ô tìm (<b>Mã ticket, ví dụ TADS-123</b>) và nút <b>Bộ lọc</b>. Khi có <b>n</b> nhóm lọc đang bật, nút ghi <b>Bộ lọc (n)</b>. Việc lọc chạy ở máy chủ nên áp lên toàn bộ phiếu của tab, không chỉ phần đang hiện trên màn hình.</p>
+<ul>
+  <li><b>Tìm theo mã ticket:</b> gõ một phần mã (ví dụ <code>tads-12</code>), không phân biệt hoa/thường; tiêu đề ticket cũng được tìm. Danh sách cập nhật sau một nhịp ngắn khi bạn ngừng gõ.</li>
+  <li><b>Bộ lọc</b> (bấm <b>Bộ lọc</b> để mở): <b>Priority</b> và <b>Project</b> (chọn được nhiều giá trị — phiếu khớp khi có một trong các giá trị đã chọn; project là phần đầu của mã ticket, ví dụ <code>TADS</code> trong <code>TADS-123</code>), <b>Ngày tạo</b> (chọn nhanh <b>Hôm nay</b> / <b>7 ngày</b> / <b>30 ngày</b> hoặc tự chọn <b>Từ ngày</b> – <b>Đến ngày</b>; ngày cuối được tính trọn ngày, theo giờ địa phương của bạn) và <b>Người duyệt</b>. <b>Người duyệt</b> chỉ có ở tab <b>Đã duyệt</b>, <b>Đã từ chối</b> và <b>Tất cả</b>, vì phiếu còn ở <b>Chờ duyệt</b> chưa có người duyệt. Các nhóm lọc khác nhau kết hợp theo kiểu “và”. Các lựa chọn là những giá trị có trên phiếu bạn được phép xem; <b>Không xác định</b> giữ lại các phiếu không có priority hoặc không có ticket để chúng không biến mất âm thầm. Nếu <b>Từ ngày</b> sau <b>Đến ngày</b>, hộp lọc báo lỗi và bộ lọc ngày chưa được áp dụng.</li>
+  <li><b>Chip bộ lọc:</b> mỗi bộ lọc đang bật hiện thêm thành một chip dưới hàng này; bấm chip để gỡ riêng bộ lọc đó, hoặc bấm <b>Xoá tất cả</b> để gỡ hết. Bấm <kbd>Esc</kbd> hoặc <b>Xong</b> để đóng hộp lọc.</li>
+  <li><b>Không có phiếu khớp:</b> khi lọc xong không còn phiếu nào, trang ghi <b>Không có phiếu nào khớp bộ lọc.</b> kèm nút <b>Xoá bộ lọc</b> — khác với thông báo “chưa có phiếu” thông thường của tab.</li>
+  <li>Số trên tab <b>Chờ duyệt</b> luôn là tổng số phiếu đang chờ, không đổi theo bộ lọc.</li>
+  <li><b>Gửi link cho người khác:</b> tab đang chọn và các bộ lọc được lưu ngay trên địa chỉ trang (ví dụ <code>/approvals?tab=approved&amp;priority=High&amp;project=TADS&amp;from=2026-11-01</code>), nên tải lại trang hoặc gửi link là mở đúng chế độ xem đó. Phần nào của địa chỉ không hợp lệ thì bị bỏ qua.</li>
+</ul>
+
 <h3 id="approvals-actor-pat">Phiếu vàng — người phụ trách ticket chưa đăng ký PAT</h3>
 <p>Có bước ghi chạy bằng tài khoản <b>người phụ trách của từng ticket</b> (ví dụ W1-02 comment, ghi trường và chuyển trạng thái bằng PAT của <b>Monitor</b> của ticket). Nếu người đó chưa đăng ký PAT của hệ thống đó kèm ô <b>đồng ý tự động ghi</b> (hoặc PAT đã hết hạn, hoặc chỉ đăng ký PAT “dùng cho chính mình”), phiếu <b>vẫn nằm ở tab Chờ duyệt</b> và được tô vàng:</p>
 <ul>
