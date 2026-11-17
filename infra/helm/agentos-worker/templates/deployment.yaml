@@ -130,6 +130,27 @@ spec:
                 name: {{ .Release.Name }}-config
             - secretRef:
                 name: {{ .Release.Name }}-secret
+          env:
+            # #2207 (spec item-actor-sso-token-refresh, option A): an item_actor_sso step
+            # refreshes the named person's SSO token with the client that issued it — the
+            # BFF's (a refresh token only works with its own client). The client ID is
+            # config: set it per environment in the `env` map (AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID
+            # → ConfigMap; dev EKS: scripts/lib/dev-eks.sh), else the code default
+            # "agentos-bff" applies. A literal `env:` entry here would OVERRIDE the ConfigMap,
+            # so it renders ONLY when `itemActorOidcClientId` is set explicitly. The secret
+            # comes from the Secret the agentos-bff chart renders, so the two sides cannot
+            # drift. optional: without the BFF the worker still starts and refresh is "not
+            # configured" (the sign-in wait applies).
+            {{- with .Values.itemActorOidcClientId }}
+            - name: AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            - name: AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: agentos-bff-secret
+                  key: AGENTOS_BFF_OIDC_CLIENT_SECRET
+                  optional: true
           readinessProbe:
             httpGet:
               path: /health

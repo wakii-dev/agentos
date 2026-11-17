@@ -195,7 +195,14 @@ env:
 $hops_api
 EOF
     ;;
-    worker) cat >"$out" <<EOF
+    worker)
+      # #2207: the worker refreshes an item_actor_sso person's token with the BFF's client
+      # (a refresh token only works with the client that issued it). Only the client ID goes
+      # here, read the same way the bff block does: dev_eks_oidc_client WITHOUT an out path
+      # validates the file and sets DEV_EKS_OIDC_CLIENT_ID, writing nothing. The client SECRET
+      # reaches the worker through secretKeyRef agentos-bff-secret (deployment.yaml).
+      dev_eks_oidc_client
+      cat >"$out" <<EOF
 env:
   AGENTOS_PORTAL_PUBLIC_URL: "https://$h"
   AGENTOS_S3_EXTERNAL_URL: "https://s3.$h"
@@ -204,6 +211,7 @@ env:
   AGENTOS_KEYCLOAK_ISSUER: "$iss"
   AGENTOS_KEYCLOAK_JWKS_URL: "$jwks"
   AGENTOS_KEYCLOAK_INTERNAL_URL: "$iss"
+  AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID: "$DEV_EKS_OIDC_CLIENT_ID"
 EOF
     ;;
     bff)

@@ -126,11 +126,15 @@ def gateway_cannot_use_sign_in(exc: Any) -> bool:
 
 def item_actor_relogin_message(account: str, system_name: str) -> str:
     """#2082: the gateway could not use ``account``'s company sign-in for an ``item_actor_sso``
-    read (:func:`gateway_cannot_use_sign_in`). A Portal reload does not refresh the stored
-    company token, so the sentence asks for a sign-OUT first; the run resumes by itself."""
+    read (:func:`gateway_cannot_use_sign_in`). #2207: no sign-out is asked for — a fresh
+    company sign-in through the platform's login page (``mcp_person_session.LOGIN_PATH``;
+    the BFF always asks Keycloak for a new sign-in on SSO, ``prompt=login``) hands the new
+    token to the run, which then resumes by itself."""
+    from .mcp_person_session import LOGIN_PATH
+
     return (f"{system_name} chưa nhận được phiên đăng nhập công ty hiện tại của {account}, "
-            f"thường do phiên đã cũ. {account} đăng xuất rồi đăng nhập lại AgentOS bằng tài "
-            "khoản công ty để quy trình chạy tiếp từ bước này.")
+            f"thường do phiên đã cũ. {account} đăng nhập lại AgentOS bằng tài khoản công ty "
+            f"tại trang đăng nhập ({LOGIN_PATH}) để quy trình chạy tiếp từ bước này.")
 
 
 def item_actor_upstream_forbidden_message(system_name: str) -> str:

@@ -56,6 +56,9 @@ LIVE, DEAD = _jwt(time.time() + 3600), _jwt(time.time() - 60)
 def db(pg_conn, monkeypatch):
     seed(pg_conn, strategy=ITEM_ACTOR_SSO)
     monkeypatch.setattr(directory_subject, "subject_of", lambda ref: ref)
+    # refresh off unless a test turns it on (#2207): the run-slot path stays the baseline
+    monkeypatch.delenv("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID", raising=False)
+    monkeypatch.delenv("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET", raising=False)
     return pg_conn
 
 
@@ -190,3 +193,100 @@ async def test_park_waits_on_the_actor_slot_and_only_that_person_refills(
                         token=LIVE) == [f"mcp-session:actor:{MONITOR}"]
     identity = _identity(db, vault)
     assert (identity.kind, identity.sub, identity.token) == ("user", MONITOR, LIVE)
+
+
+# ── #2207: the bearer minted from the person's SSO refresh token ──────────────────────────
+
+def _refresh_on(monkeypatch, answer) -> list[dict]:
+    """Configure the refresh client and stub Keycloak behind the ONE outbound door."""
+    from services.runtime.tools import http_gateway
+    from services.runtime.tools import mcp_actor_token_refresh as refresh
+    from services.runtime.tools.http_gateway import HttpFetchResult
+
+    monkeypatch.setenv("AGENTOS_KEYCLOAK_INTERNAL_URL", "http://kc.test/realms/ain-dev")
+    monkeypatch.setenv("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID", "agentos-bff")
+    monkeypatch.setenv("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET", "test-secret-not-real")
+    monkeypatch.setattr(refresh, "RETRY_BASE_DELAY_S", 0.0)
+    calls: list[dict] = []
+
+    async def fake_fetch(client, method, url, *, data=None, **_kw):
+        calls.append(dict(data or {}))
+        status, body = answer
+        return HttpFetchResult(status_code=status, body=json.dumps(body).encode())
+
+    monkeypatch.setattr(http_gateway, "fetch", fake_fetch)
+    return calls
+
+
+def _store_refresh(vault, person: str = MONITOR) -> None:  # noqa: F811
+    from services.runtime.tools.mcp_actor_token_refresh import store_refresh_token
+
+    store_refresh_token(vault, tenant_id=TENANT, person=person,
+                        refresh_token=_jwt(time.time() + 1800))
+
+
+def test_refreshed_bearer_is_used_without_any_run_slot(db, vault, monkeypatch):  # noqa: F811
+    """Red when ``item_actor_sso_identity`` reads only the per-run slot: the Monitor whose
+    5-minute token died would wait for a sign-in although the SSO session is alive."""
+    calls = _refresh_on(monkeypatch, (200, {"access_token": LIVE, "expires_in": 300}))
+    _store_refresh(vault)
+
+    identity = _identity(db, vault)
+    assert (identity.kind, identity.sub, identity.token) == ("user", MONITOR, LIVE)
+    assert len(calls) == 1 and calls[0]["grant_type"] == "refresh_token"
+
+
+def test_refreshed_bearer_wins_over_a_dead_run_slot(db, vault, monkeypatch):  # noqa: F811
+    _refresh_on(monkeypatch, (200, {"access_token": LIVE, "expires_in": 300}))
+    store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR, token=DEAD,
+                      worker_id=WORKER)
+    _store_refresh(vault)
+
+    assert _identity(db, vault).token == LIVE
+
+
+def test_another_persons_refresh_token_is_never_used(db, vault, monkeypatch):  # noqa: F811
+    calls = _refresh_on(monkeypatch, (200, {"access_token": LIVE, "expires_in": 300}))
+    _store_refresh(vault, person=OTHER)
+
+    with pytest.raises(PersonSessionExpired) as caught:
+        _identity(db, vault)
+    assert caught.value.person == MONITOR and calls == []
+
+
+def test_ended_sso_session_falls_back_to_the_sign_in_wait(db, vault, monkeypatch):  # noqa: F811
+    _refresh_on(monkeypatch, (400, {"error": "invalid_grant"}))
+    _store_refresh(vault)
+
+    with pytest.raises(PersonSessionExpired) as caught:
+        _identity(db, vault)
+    assert caught.value.person == MONITOR and caught.value.item_actor
+
+
+def test_keycloak_down_uses_a_live_run_slot_else_is_retryable(db, vault, monkeypatch):  # noqa: F811
+    """An outage is never a sign-in wait: a live run slot still serves; without one the
+    step fails retryable (``timeout``), not ``PersonSessionExpired``."""
+    _refresh_on(monkeypatch, (503, {}))
+    _store_refresh(vault)
+
+    with pytest.raises(McpCallError) as caught:
+        _identity(db, vault)
+    assert not isinstance(caught.value, PersonSessionExpired)
+    assert caught.value.reason == "timeout" and caught.value.retryable
+
+    store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR, token=LIVE,
+                      worker_id=WORKER)
+    assert _identity(db, vault).token == LIVE
+
+
+def test_relogin_sentence_asks_for_a_sign_in_not_a_sign_out(db):
+    from services.runtime.tools.mcp_person_session import LOGIN_PATH
+
+    policy, who = _policy(db), CallIdentity(kind="user", sub=MONITOR, token=LIVE)
+    refused = McpCallError("x", reason="auth", code=GATEWAY_FORBIDDEN,
+                           gateway_reason="token exchange failed")
+    expired = refused_for_item_actor(refused, db, policy, who)
+    assert isinstance(expired, PersonSessionExpired) and expired.person == MONITOR
+    text = str(expired)
+    assert "đăng xuất" not in text.lower()
+    assert "đăng nhập lại" in text and "tài khoản công ty" in text and LOGIN_PATH in text
