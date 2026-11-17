@@ -2,7 +2,7 @@
 
 > Việc: MSP hiển thị bị book ở màn hình tồn kho nhưng không tìm được phiếu book (hệ RSA LC, nhóm TADS).
 > Đầu vào: mã sản phẩm (MSP), mã shop. Có ghi dữ liệu. Không cần phê duyệt (theo bảng gốc, xem mục 4).
-> Trạng thái: tài liệu yêu cầu, chưa phải spec. Mọi API dưới đây mới đọc trong mã nguồn, chưa gọi thử.
+> Trạng thái: ghi chú nghiên cứu. Cập nhật 2026-11-17 (spec `ams-sr-24-01` bản 4): dev RSA xác nhận chưa có API clear book, nên clear book và kiểm lại tồn kho sau clear làm tay, không có tool ghi vào hệ RSA. Mục 2.3 và 3 giữ lại làm lịch sử.
 
 ## 1. Tóm tắt
 
@@ -13,12 +13,12 @@
 | 3 | Xem tồn kho MSP tại shop | Chưa có | Có (mục 2.1) | Đăng ký tool aegis |
 | 4 | Tra phiếu book trong 90 ngày | Chưa có | Có (mục 2.2) | Đăng ký tool aegis |
 | 5 | Kết luận book mồ côi | `rule_table_decision` | Không cần | Không thiếu |
-| 6 | Clear book | Chưa có | **Chưa có API phù hợp** (mục 2.3) | Cần API mới hoặc xác nhận cách xử lý |
-| 7 | Xác nhận clear OK | Lấy từ kết quả bước 6 | Phụ thuộc bước 6 | Phụ thuộc bước 6 |
-| 8 | Check lại tồn kho | Dùng lại tool bước 3 | Có (mục 2.1) | Không thêm tool mới |
+| 6 | Clear book | Không làm trong workflow | Chưa có API (dev RSA xác nhận) | Dev RSA làm tay; workflow gán ticket (`jira_update_issue`) |
+| 7 | Xác nhận clear OK | Không làm trong workflow | — | Người xử lý làm tay |
+| 8 | Check lại tồn kho | Người xử lý làm tay | Có (mục 2.1) | Không thuộc workflow |
 | 8 | Comment Jira báo user | `jira-write.jira_add_comment` (L3, ghi) | Không cần | Không thiếu tool. Cần xác nhận mức L3 (mục 4) |
 
-Cần đăng ký mới: 2 tool đọc (bước 3 và 4) và 1 tool ghi (bước 6, chưa chốt API).
+Cần đăng ký mới: 2 tool đọc (bước 3 và 4). Không còn tool ghi vào hệ RSA.
 
 ## 2. Chi tiết từng API
 

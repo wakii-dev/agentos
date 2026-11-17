@@ -30,7 +30,7 @@ SYSTEM_MAP: dict[str, list[tuple[str, str]]] = {
     "Jira/conflu/Tailieu": [("jira", MCP), ("confluence", MCP), ("jira-write", MCP),
                             ("jira-admin", MCP), ("confluence-admin", MCP), ("doc-library", MCP)],
     "Confluence": [("jira-confluence", MCP)],
-    "RSA Thuốc": [("rsa-pharmacy", MCP)], "RSA/mRSA Thuốc": [("rsa-pharmacy", MCP)],
+    "RSA Thuốc": [("rsa-pharmacy", MCP)], "RSA/mRSA Thuốc": [("rsa-pharmacy", MCP)], "RSA LC": [("rsa-pharmacy", MCP)],
     "RSA Vaccine": [("rsa-vaccine", MCP)], "RSA VAC": [("rsa-vaccine", MCP)],
     "RSA ICT": [("rsa-ict", MCP)], "mRSA ICT": [("rsa-ict", MCP)],
     "RSA Ecom": [("rsa-ecom", MCP)], "RSAECOM": [("rsa-ecom", MCP)],

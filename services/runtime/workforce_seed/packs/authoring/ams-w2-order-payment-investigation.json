@@ -13,7 +13,8 @@
     "wf_ams_sr_23_2",
     "wf_ams_sr_23_3",
     "wf_ams_sr_22_2",
-    "wf_ams_sr_22_1"
+    "wf_ams_sr_22_1",
+    "wf_ams_sr_24_1"
   ],
   "pack": {
     "_comment": [
@@ -55,7 +56,8 @@
       "#2158 (spec ams-inc-03-1-aegis R-15…R-18 + ams-inc-03-2-aegis R-10…R-13, B approve 2026-11-16, TADS-67046): INC-03.1 2.2.0 + INC-03.2 2.1.0 — (1) an order read refused with for_each report[].reason = not_permitted (any code: the gateway's forbidden or RSA's own upstream_forbidden) is its own order state unviewable ⇒ order_unviewable ('chưa xem được đơn — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng', B: neither a sure permission gap nor not found); never classified from error TEXT (the denied_text regex and the '403' regex are gone); order_not_found only on an answer with no order; no reason ⇒ lookup_error. (2) ticket order_unviewable ⇒ WF-W1-04 (comment as the Monitor, Monitor PAT, no requester tag), never a bare degraded run; the other stops stay degraded for AMS. (3) every WF-W1-04 hand-off (needs_requester, no_order_code, order_unviewable) passes keep_status = true ⇒ W1-04 1.9.0 keeps the ticket's status. (4) s02e reads the image's order code by the R-8 rule (23 digits standalone, after removing spaces / dots / dashes): valid / invalid (digits but not 23) / none; s04i order_imgs: an image coded for another ticket order is not this order's, a valid code on no ticket order ⇒ code_mismatch (order_code_mismatch, 'mã đơn'), an invalid code ⇒ code_invalid (order_code_invalid, 'mã đơn trên ảnh không hợp lệ'), both needs_requester; an image without a code is never an error; a matching image still wins (state order ok → fetch_failed → code_mismatch → code_invalid → unreadable / no_image).",
     "#2158 issue item 2 (2026-11-16): EVERY stop of INC-03.1 / INC-03.2 (text_too_long, too_many_codes, no_image, too_many_images, order_unviewable, lookup_error, fetch_failed, no_voucher, no_result — one list, s06f stop_ids) with a Monitor on the ticket (s06f stop_to_monitor) hands WF-W1-04 a note FOR THE MONITOR through the same s06j_handoff (comment as the Monitor with the Monitor's PAT, no requester tag, keep_status = true): result 'Quy trình kiểm tra thanh toán chưa kết luận được …', cause = the ticket rule's reason + the order details, action 'Monitor kiểm tra và xử lý theo lý do trên …' (order_unviewable keeps its own sentences). The run still ends degraded with the same reason for AMS (s06i_handoff degrade case on stop_to_monitor). no_monitor (nobody to write as) and a stop without a Monitor keep the old degraded run, no hand-off.",
     "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12, B 2026-11-17, TADS-67115; the fields arrive with aegis#305): INC-03.1 2.2.1 + INC-03.2 2.1.1 — s04i_order_facts orders_tx reads a wallet's transaction codes (getPaymentHistory eWallets[] / eWalletsOnline[]) from the element's transactionId and referenceId, as the QR / transfer lists read theirs; transactionVendor is the wallet's NAME (MoMo, Zalopay), no longer a code. Before: an order paid by a wallet always read 'mã giao dịch' mismatch (the picture's wallet code ≠ 'MoMo') and a picture that printed 'MoMo' as its code matched. An element without either field has no code (the picture then finds none ⇒ txn_missing, never a silent match). One expression, no per-wallet branch; the other sources (qr txnCode / referenceId, transfers, payoo, order transactionId) are unchanged.",
-    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI)."
+    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI).",
+      "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.20.0 (skips ci 1.19.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.0",
@@ -156,7 +158,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.18.0",
+        "version": "1.20.0",
         "columns": [
           {
             "name": "team",
@@ -438,6 +440,61 @@
             "team": "",
             "priority": null,
             "assignee": ""
+          },
+          {
+            "use_case": "SR-24.01",
+            "project": "TADS",
+            "conclusion": "missing_info",
+            "pl": "",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-24.01",
+            "project": "TADS",
+            "conclusion": "read_failed",
+            "pl": "PL1.1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "105671"
+          },
+          {
+            "use_case": "SR-24.01",
+            "project": "TADS",
+            "conclusion": "no_book",
+            "pl": "",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-24.01",
+            "project": "TADS",
+            "conclusion": "orphan_book",
+            "pl": "PL1.1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "105671"
+          },
+          {
+            "use_case": "SR-24.01",
+            "project": "TADS",
+            "conclusion": "book_has_transactions",
+            "pl": "PL1.1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "105671"
           },
           {
             "use_case": "SR-23.2",
