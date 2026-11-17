@@ -305,6 +305,17 @@ granian:
 # /runs + /audit specs. Idle is ~130Mi; the 3Gi headroom absorbs concurrent
 # large-export / xlsx-parse peaks. NOTE: granian.workers > 1 multiplies the
 # resident-memory floor per pod — re-check these limits when raising it.
+# Issue #2230: startupProbe on /health — liveness (15s + 6×10s) starts only after the app
+# answered once, so a slow boot (the migration advisory lock is polled up to 120s, then
+# seeds + router imports) fails loud with its own log instead of being SIGKILLed at ~75s.
+# 60 × 5s = 300s of startup grace, the deploy's rollout timeout.
+startupProbe:
+  enabled: true
+  path: /health
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 60
+
 resources:
   requests:
     cpu: 500m

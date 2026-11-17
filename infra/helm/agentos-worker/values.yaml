@@ -220,6 +220,17 @@ resources:
     # above. Node has ample RAM headroom on the target clusters.
     memory: 8Gi
 
+# startupProbe on /health (:9101). The health thread starts after the Temporal connect
+# (bounded retry) and the boot Store (connect + migrations, whose advisory lock is polled
+# up to 120s), so both sit inside this window. Issue #2230: 60 × 5s = 300s, same as the
+# api (was a hardcoded 40 × 5s = 200s). Liveness/readiness are unchanged.
+startupProbe:
+  enabled: true
+  path: /health
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+
 # TBD: SRE confirm via load test — tune thresholds after baseline benchmarks.
 hpa:
   enabled: true
