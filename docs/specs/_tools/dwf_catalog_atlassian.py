@@ -26,6 +26,11 @@ ATLASSIAN_SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
         ("confluence_find_user", R, "L0", "cql (type=user and user=\"<username>\")", "size, users[] (0 = chưa đăng nhập Confluence lần nào — R-25)"),
         ("confluence_list_spaces", R, "L0", "space_key?, type?, limit?, start?", "start, size, spaces[{key, name, type, url}] (rỗng = không có space đó)"),
+        # spec ams-sr10-access-split R-2/R-7/R-8 (aegis #307): quyền space theo userKey + hạn chế trang
+        ("confluence_get_space_permissions", R, "L0", "space_key", "permissions[{operation{targetType, operationKey}, subject{type, userKey|name}}]"),
+        ("confluence_get_user_by_username", R, "L0", "username", "username, userKey (found=false = không có tài khoản)"),
+        ("confluence_get_page_read_restrictions", R, "L0", "page_id, start?, limit?", "operation, restrictions{user{results[{username, userKey}], start, size, limit}, group{results[{name}], start, size, limit}} (aegis #307 fix3 select)"),
+        ("confluence_get_page_relevant_view_restrictions", R, "L0", "page_id, start?, limit?", "viewContentRestrictions{results[{operation, restrictions{user{results[{username, userKey}], …}, group{results[{name}], …}}}], start, size, limit} (kể cả kế thừa; aegis #307 fix3 select)"),
     ]),
     ("jira-write", "Jira (ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [
         ("jira_add_comment", W, "L3", "issue_key, comment_body", "id, created"),
@@ -38,5 +43,6 @@ ATLASSIAN_SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ]),
     ("confluence-admin", "Confluence (quản trị quyền)", "cả hai", "approver_pat (PAT Confluence của người duyệt — BYOT)", [
         ("confluence_add_user_to_group", W, "L3", "username, group", "(không nội dung — 204)"),
+        ("confluence_grant_user_space_permissions", W, "L3", "space_key, user_key, operations[{targetType, operationKey}] (D-8: chỉ space.read, page/blogpost/comment/attachment.create)", "(không nội dung — 204; kiểm lại bằng confluence_get_space_permissions)"),
     ]),
 ]

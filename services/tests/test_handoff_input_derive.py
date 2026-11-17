@@ -1,0 +1,296 @@
+"""R-3 shared derive parity, opt-in isolation, codec fixtures and spawn ordering."""
+from __future__ import annotations
+
+import contextlib
+import copy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from services.api import _run_form_derive as form
+from services.runtime.intent import run_input_derive as adapter
+from services.runtime.intent import slot_derive, slots
+from services.runtime.intent.slot_derive_spec import DERIVE_KEY, DeriveSpecError, parse
+from services.runtime.triggers.targets import SpawnRefused, TargetWorkflow
+
+HOSTS = frozenset({'jira.example.test', 'wiki.example.test'})
+PROJECT = {'from_url': {'hosts_config': 'jira',
+                       'path': ['/browse/{value}-{_}', '/projects/{value}/']}}
+SPACE = {'from_url': {'hosts_config': 'wiki', 'decoder': 'confluence_tiny',
+                     'path': ['/display/{value}', '/spaces/{value}/']},
+         'from_tool': [{'server': 'wiki', 'tool': 'confluence_get_page',
+                        'args': {'page_id': '{query.pageId}'}, 'take': '/space'}]}
+
+
+def declaration(raw=SPACE, *, required=True, flag=True, name='space_key'):
+    return {'name': name, 'type': 'string', 'required': required,
+            DERIVE_KEY: {**copy.deepcopy(raw), 'on_handoff': flag}}
+
+
+def items(raw=SPACE, **kw):
+    return [{'name': 'access_request', 'type': 'string'},
+            {'name': 'reference', 'type': 'string'}, declaration(raw, **kw)]
+
+
+def derive(inputs, given):
+    return adapter.derive_blank_inputs(None, inputs, given, wf_id='wf_target',
+                                       tenant_id='t1', subject='parent-actor', worker_id='wk',
+                                       hosts_of=lambda *_: HOSTS)
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    seen = []
+
+    async def read(conn, step, args, **kw):
+        seen.append((step.tool, args, kw))
+        assert step.tool == 'confluence_get_page'
+        assert args['page_id'] in ('341383244', '116011542', '900101')
+        return {'space': 'AIN'}
+
+    monkeypatch.setattr(slot_derive, 'call_read_tool', read)
+    monkeypatch.setattr(slot_derive, 'workflow_worker', lambda *a, **kw: 'wk')
+    return seen
+
+
+@pytest.mark.parametrize('url,raw,name,value', [
+    ('https://jira.example.test/browse/AMS-1', PROJECT, 'jira_project', 'AMS'),
+    ('https://jira.example.test/projects/AMS/', PROJECT, 'jira_project', 'AMS'),
+    ('https://wiki.example.test/display/AIN', SPACE, 'space_key', 'AIN'),
+    ('https://wiki.example.test/spaces/AIN/', SPACE, 'space_key', 'AIN'),
+    ('https://wiki.example.test/pages/viewpage.action?pageId=900101', SPACE, 'space_key', 'AIN'),
+    ('https://wiki.example.test/x/TBhZF', SPACE, 'space_key', 'AIN'),
+    ('https://wiki.example.test/x/FjLqBg', SPACE, 'space_key', 'AIN'),
+])
+def test_chat_form_handoff_parity(reads, url, raw, name, value):
+    inputs = items(raw, name=name)
+    given = {'access_request': url}
+    expected = {**given, name: value}
+    assert derive(inputs, given).inputs == expected
+    assert form.derive_blank_inputs(None, inputs, given, wf_id='wf_target', tenant_id='t1',
+                                    token=None, sub='parent-actor',
+                                    hosts_of=lambda *_: HOSTS) == (expected, [])
+    specs = [slots.spec_from_input(i) for i in inputs]
+    chat = slot_derive.prepare(None, specs, label='workflow:wf_target', tenant_id='t1',
+                               text=url, given=given, principal_token=None,
+                               principal_sub='parent-actor', declarations={name: inputs[-1][DERIVE_KEY]},
+                               hosts_of=lambda *_: HOSTS)
+    assert chat.given == expected
+    assert all(kw['principal_sub'] == 'parent-actor' and kw['principal_token'] is None
+               and kw['worker_id'] == 'wk' for _, _, kw in reads)
+
+
+@pytest.mark.parametrize('code,page_id', [('TBhZF', '341383244'), ('FjLqBg', '116011542')])
+def test_settled_tiny_page_id(code, page_id):
+    assert slot_derive.link_bindings(f'https://wiki.example.test/x/{code}', parse(SPACE),
+                                     HOSTS) == {'query.pageId': page_id}
+
+
+@pytest.mark.parametrize('value', [True, False])
+def test_on_handoff_boolean(value):
+    assert parse({**SPACE, 'on_handoff': value}).on_handoff is value
+    assert not parse(SPACE).on_handoff
+
+
+@pytest.mark.parametrize('value', [0, 1, None, 'true', [], {}])
+def test_on_handoff_refuses_nonboolean(value):
+    with pytest.raises(DeriveSpecError, match='boolean'):
+        parse({**SPACE, 'on_handoff': value})
+
+
+def test_codec_is_declarative_and_unknown_decoder_is_refused():
+    raw = copy.deepcopy(SPACE)
+    del raw['from_url']['decoder']
+    assert slot_derive.link_bindings('https://wiki.example.test/x/TBhZF', parse(raw), HOSTS) == {}
+    raw['from_url']['decoder'] = 'unknown'
+    with pytest.raises(DeriveSpecError, match='decoder'):
+        parse(raw)
+
+
+@pytest.mark.parametrize('url', [
+    'https://evil.example.test/x/TBhZF', 'https://user@wiki.example.test/x/TBhZF',
+    'https://wiki.example.test/x/!', 'https://wiki.example.test/x/TBhZFA',
+    'https://wiki.example.test/x/AAAAAA', 'https://wiki.example.test/x/abcdefg',
+    'https://wiki.example.test/x/TBhZF/extra',
+    'https://wiki.example.test/x/TBhZF?pageId=900101',
+    'https://wiki.example.test/x/TBhZF%3D',
+])
+def test_unsafe_or_malformed_links_read_nothing(reads, url):
+    result = derive(items(), {'access_request': url})
+    assert result.required_unresolved == ('space_key',)
+    assert result.reasons['space_key']
+    assert reads == []
+
+
+def test_explicit_values_win_and_reference_is_click_only(reads):
+    given = {'access_request': 'https://wiki.example.test/x/TBhZF', 'space_key': 'EXPLICIT'}
+    assert derive(items(), given).inputs == given
+    result = derive(items(required=False), {'reference': given['access_request']})
+    assert result.inputs == {'reference': given['access_request']}
+    assert result.reasons['space_key'] and not result.required_unresolved
+    assert reads == []
+
+
+def test_from_slot_opt_in_both_passes_and_explicit_values(reads):
+    raw = {'from_slot': {'slot': 'issue_key', 'pattern': r'^(?P<value>[A-Z]+)-'}}
+    inputs = [{'name': 'issue_key', 'type': 'string'},
+              declaration(raw, name='jira_project')]
+    assert derive(inputs, {'issue_key': 'AMS-1'}).inputs['jira_project'] == 'AMS'
+    given = {'issue_key': 'AMS-1', 'jira_project': 'MANUAL'}
+    assert derive(inputs, given).inputs == given
+    inputs[-1][DERIVE_KEY]['on_handoff'] = False
+    given = {'issue_key': 'AMS-1', 'jira_project': ''}
+    assert derive(inputs, given).inputs == given and reads == []
+
+
+def test_read_fault_and_ambiguous_links_have_field_reasons(reads, monkeypatch):
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    async def denied(*a, **kw):
+        raise McpCallError('denied', reason='not_permitted')
+
+    monkeypatch.setattr(slot_derive, 'call_read_tool', denied)
+    result = derive(items(), {'access_request': 'https://wiki.example.test/x/TBhZF'})
+    assert result.required_unresolved == ('space_key',) and 'tài khoản' in result.reasons['space_key']
+    result = derive(items(PROJECT, name='jira_project'),
+                    {'access_request': 'https://jira.example.test/projects/AMS/ '
+                                       'https://jira.example.test/projects/OTHER/'})
+    assert result.required_unresolved == ('jira_project',) and result.reasons['jira_project']
+
+
+def test_all_54_finished_workflows_without_flag_are_byte_identical(reads):
+    root = Path(__file__).parents[1] / 'runtime/workforce_seed/packs'
+    seen = set()
+    nested = []
+
+    def scan(node):
+        if isinstance(node, dict):
+            if DERIVE_KEY in node:
+                nested.append(node[DERIVE_KEY])
+                assert node[DERIVE_KEY].get('on_handoff', False) is False
+            for value in node.values():
+                scan(value)
+        elif isinstance(node, list):
+            for value in node:
+                scan(value)
+
+    for path in sorted(root.glob('ams-w[2-7]-*.json')):
+        pack = json.loads(path.read_text())
+        for wf in pack['workflows']:
+            if wf['id'] in ('wf_ams_sr_10_1', 'wf_ams_access_grant'):
+                continue
+            scan(wf['definition'])
+            inputs = wf['definition'].get('inputs', [])
+            declared = [i for i in inputs if DERIVE_KEY in i]
+            if not declared:
+                continue
+            seen.add(wf['id'])
+            for blank in (True, False):
+                given = {str(i.get('name') or i.get('key')): '' if blank else 'AMS-123'
+                         for i in inputs}
+                given['access_request'] = 'https://jira.example.test/browse/AMS-1'
+                before = json.dumps(given, ensure_ascii=False).encode()
+                actual = adapter.prepare_handoff(
+                    SimpleNamespace(_conn=lambda: pytest.fail('no-flag opened store')),
+                    SimpleNamespace(definition=wf['definition']), given,
+                    tenant_id='t1', subject='actor')
+                assert json.dumps(actual.inputs, ensure_ascii=False).encode() == before
+                assert not actual.reasons and not actual.required_unresolved
+    assert len(seen) == 54
+    assert {'wf_ams_inc_03_1', 'wf_ams_inc_01_1', 'wf_ams_sr_06_1'} <= seen
+    assert nested and reads == []
+
+
+@pytest.fixture
+def handoff_boundary(monkeypatch):
+    from services.runtime.activities import handoff
+    from services.runtime.triggers import spawn, targets
+    from services.runtime.intent import config
+
+    events = []
+    parent = {'run_id': 'parent', 'workflow_id': 'wf_parent', 'tenant_id': 't1',
+              'initiator': 'other', 'inputs_json': {'_on_behalf_of': 'parent-actor'}}
+    target = TargetWorkflow('wf_target', 't1', 'published', 'wk', 'owner', 'creator',
+                            {'inputs': items(), 'steps': []})
+    monkeypatch.setattr(handoff, '_run_row', lambda *a: parent)
+    monkeypatch.setattr(handoff, 'ancestor_workflows', lambda *a: ['wf_parent'])
+    monkeypatch.setattr(handoff, 'tenant_instance', lambda s, t, tenant: t)
+    monkeypatch.setattr(targets, 'load_target', lambda *a: target)
+    monkeypatch.setattr(config, 'derive_hosts', lambda *_: HOSTS)
+
+    def runnable(store, target, **kw):
+        events.append(('runnable', kw))
+
+    def mint(*a, **kw):
+        events.append(('mint', kw))
+        return SimpleNamespace(created=False, dispatched=False, as_dispatch=lambda: kw)
+
+    monkeypatch.setattr(targets, 'assert_target_runnable', runnable)
+    monkeypatch.setattr(spawn, 'mint_spawned_run', mint)
+    store = SimpleNamespace(_conn=contextlib.nullcontext)
+    payload = {'parent_run_id': 'parent', 'step_id': 'handoff', 'target_workflow': 'wf_target',
+               'inputs': {'access_request': 'https://wiki.example.test/x/TBhZF'}}
+    return handoff, store, payload, target, events
+
+
+def test_real_handoff_derives_before_runnable_validation_and_claim(handoff_boundary, reads):
+    handoff, store, payload, target, events = handoff_boundary
+    handoff.start_handoff(store, payload)
+    assert [e[0] for e in events] == ['runnable', 'mint']
+    assert events[0][1]['inputs']['space_key'] == 'AIN'
+    assert events[0][1]['subject_sub'] == 'parent-actor'
+    assert events[1][1]['inputs']['space_key'] == 'AIN'
+    assert reads[0][2]['principal_sub'] == 'parent-actor'
+    assert reads[0][2]['worker_id'] == target.worker_id
+
+
+@pytest.mark.parametrize('source', ['https://evil.example.test/x/TBhZF',
+                                   'https://u@wiki.example.test/x/TBhZF',
+                                   'https://wiki.example.test/x/!', ''])
+def test_required_failure_refuses_before_claim(handoff_boundary, reads, source):
+    handoff, store, payload, _, events = handoff_boundary
+    payload['inputs']['access_request'] = source
+    with pytest.raises(SpawnRefused, match='space_key') as err:
+        handoff.start_handoff(store, payload)
+    assert err.value.code == 'HandoffInputInvalid'
+    assert events == [] and reads == []
+
+
+def test_optional_failure_returns_field_reasons_without_refusing(handoff_boundary, reads):
+    handoff, store, payload, target, events = handoff_boundary
+    target.definition['inputs'][-1]['required'] = False
+    payload['inputs']['access_request'] = 'https://wiki.example.test/x/!'
+    result = handoff.start_handoff(store, payload)
+    assert result['input_derive_reasons']['space_key']
+    assert [e[0] for e in events] == ['runnable', 'mint']
+    assert 'space_key' not in events[-1][1]['inputs']
+    assert reads == []
+
+
+def test_pinned_target_and_subject_are_required_before_reads(reads):
+    target = SimpleNamespace(id='wf', worker_id='wk', tenant_id='other',
+                             definition={'inputs': items()})
+    store = SimpleNamespace(_conn=lambda: pytest.fail('foreign target opened connection'))
+    with pytest.raises(SpawnRefused) as err:
+        adapter.prepare_handoff(store, target, {}, tenant_id='t1', subject='actor')
+    assert err.value.code == 'TargetForbidden' and reads == []
+
+
+@pytest.mark.parametrize('failure', ['read_fault', 'ambiguous'])
+def test_unresolved_reads_never_claim_a_child(handoff_boundary, monkeypatch, failure):
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    handoff, store, payload, target, events = handoff_boundary
+    if failure == 'read_fault':
+        async def denied(*a, **kw):
+            raise McpCallError('denied', reason='not_permitted')
+        monkeypatch.setattr(slot_derive, 'call_read_tool', denied)
+    else:
+        target.definition['inputs'] = items(PROJECT, name='jira_project')
+        payload['inputs']['access_request'] = ('https://jira.example.test/projects/AMS/ '
+                                               'https://jira.example.test/projects/OTHER/')
+    with pytest.raises(SpawnRefused) as err:
+        handoff.start_handoff(store, payload)
+    assert err.value.code == 'HandoffInputInvalid' and events == []

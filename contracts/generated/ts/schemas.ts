@@ -3876,7 +3876,7 @@ export interface WorkerPackDefinition {
   [k: string]: unknown;
 }
 /**
- * One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+ * One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackSkillUsageStep".
@@ -3898,6 +3898,12 @@ export interface WorkerPackSkillUsageStep {
    */
   inputs?: {};
   for_each?: WorkerPackForEach;
+  /**
+   * Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+   */
+  config?: {
+    input_constraints?: WorkerPackInputConstraints;
+  };
   /**
    * Trace back to the template row.
    */
@@ -3981,6 +3987,18 @@ export interface WorkerPackForEach {
    * One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto).
    */
   actor_from?: string;
+}
+/**
+ * Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackInputConstraints".
+ */
+export interface WorkerPackInputConstraints {
+  [k: string]: {
+    exclude_policy: string;
+    value_from?: string;
+  };
 }
 /**
  * Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.

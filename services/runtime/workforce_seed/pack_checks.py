@@ -337,7 +337,7 @@ def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -
 
     for where, raw, default_server in _option_sources(definition, tools):
         try:
-            source = parse_source(raw, default_server=default_server)
+            source = parse_source(raw, default_server=default_server, definition=definition)
         except OptionsSourceError as exc:
             raise ValueError(f"{where}: {exc}") from exc
         decl = tools.get((source.server, source.tool))

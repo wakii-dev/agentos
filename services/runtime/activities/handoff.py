@@ -185,6 +185,7 @@ def live_handoff(store: Any, *, tenant_id: str, target_id: str, item_key: str,
 def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     """The activity body (store-injectable). Raises ``targets.SpawnRefused``."""
     from ..factory_metrics import record_run
+    from ..intent.run_input_derive import prepare_handoff
     from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
     from ..triggers.spawn import mint_spawned_run, spawn_key
     from ..triggers.targets import (SpawnRefused, assert_target_runnable,
@@ -220,6 +221,9 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                            code="HandoffDepthExceeded")
     subject = acting_subject(parent)
     target = load_target(store, target_id)
+    derived = prepare_handoff(store, target, inputs, tenant_id=tenant_id, subject=subject)
+    inputs = derived.inputs
+    derive_refs = ({"input_derive_reasons": derived.reasons} if derived.reasons else {})
     assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=subject,
                            inputs=inputs)
     check_declared_inputs(target.definition, inputs)
@@ -239,7 +243,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                              "child_status": existing["status"]})
         return {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
                 "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
-                "dispatched": existing["dispatched_at"] is not None}
+                "dispatched": existing["dispatched_at"] is not None, **derive_refs}
     spawned = mint_spawned_run(
         store, key=spawn_key(ORIGIN, parent_run_id, step_id, item_key),
         tenant_id=tenant_id, origin=ORIGIN, source_ref=parent_run_id, item_key=item_key,
@@ -258,7 +262,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                     payload={"step_id": step_id, "target_workflow": target_id,
                              "child_run_id": spawned.run_id, "item_key": item_key,
                              "requester": subject, "depth": len(chain)})
-    return {**spawned.as_dispatch(), "dispatched": spawned.dispatched}
+    return {**spawned.as_dispatch(), "dispatched": spawned.dispatched, **derive_refs}
 
 
 @activity.defn(name="start_handoff_run")

@@ -50,7 +50,7 @@ with workflow.unsafe.imports_passed_through():
                               barrier_skip as _shared_barrier_skip, skip_record)
     from .specs.run_terminal import (DEGRADE_PATCH, SKIP_REASONS_VAR,  # F-2 writer
                                      skip_reasons_so_far, terminal_run_status)
-    from .specs.text_render import resolve_display  # an approval card's text
+    from .tools.option_exclusions import card_text  # an approval card's text (#2167 R-4)
     from .approval_assignee import ASSIGNEE_PATCH, with_assignee  # ams-w1 R-9 (pure)
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
@@ -1236,7 +1236,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
             if problem is None:
                 break
-            payload = strip_authored(resolve_display(step.get("payload", {}), vars_, _resolve))
+            payload = strip_authored(card_text(step, vars_, getattr(self, "_wf", None), _resolve))
             payload[PROBLEM_KEY] = problem
             if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
                 payload = with_assignee(payload, step, vars_, _resolve)
@@ -1370,7 +1370,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             guard_expr = step.get("guard")  # TD-0159 fail-closed in ``_barrier_skip``
             auto_skip = _barrier_skip(guard_expr, vars_, guard)  # no guard ⇒ human (TD-1216)
             role = step.get("approver_role") or step.get("role", "approver")
-            payload = resolve_display(step.get("payload", {}), vars_, _resolve)  # card text
+            payload = card_text(step, vars_, getattr(self, "_wf", None), _resolve)  # card text
             summary = payload.get("summary") or step.get("summary", f"Approve {step_id}")
 
             # Governance-policy enforcement (Temporal). Gated by
@@ -2036,7 +2036,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 )
 
             steps = wf_def.get("steps", [])
-            self._def_steps = steps  # the approval branch binds downstream external writes
+            self._def_steps, self._wf = steps, wf_def  # approval: bound writes, card policies
 
             # TD-0579: a step missing ``id``/``type`` would raise a bare KeyError that
             # fails the Temporal task and retries FOREVER (run pinned in ``running``).

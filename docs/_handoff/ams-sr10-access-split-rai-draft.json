@@ -1,0 +1,142 @@
+{
+  "_comment": "DRAFT Responsible AI record (AIMS-RAI-001 v1.0) for pack ams-w6-access-config-admin 1.2.0 (#2167 MR-A, spec ams-sr10-access-split) — NOT SIGNED. The approver (A) has not reviewed it: signed_by / signed_at / decision are pending and every item is false (an item is true only when A accepts it). pack_lint keeps its `rai` finding for W6 until A signs; on signing, A replaces docs/governance/rai/ams-w6-access-config-admin.json (canonical store, one record per pack, read by scripts/pack_lint.py _pack_lint_rai).",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "ams-w6-access-config-admin",
+  "pack_version": "1.2.0",
+  "worker_id": "wk_ams_w6",
+  "effective_level": "L3",
+  "decision": "pending",
+  "signed_by": {
+    "sub": null,
+    "capacity": []
+  },
+  "signed_at": null,
+  "authority": "pending — no approver has signed 1.2.0. The 1.1.0 record (signed 2026-10-25) does not cover the new grant workflow, the new Confluence write tool or the changed SR-10.1.",
+  "data_classes": {
+    "wf_ams_inc_17_1": [
+      "user_account",
+      "org_unit"
+    ],
+    "wf_ams_inc_17_2": [
+      "user_account",
+      "group_membership"
+    ],
+    "wf_ams_sr_05_1": [
+      "shop_master_data"
+    ],
+    "wf_ams_sr_09_1": [
+      "user_account",
+      "access_rights"
+    ],
+    "wf_ams_sr_10_1": [
+      "user_account",
+      "access_rights"
+    ],
+    "wf_ams_sr_12_1": [
+      "supplier_account",
+      "purchase_order"
+    ],
+    "wf_ams_sr_17_1": [
+      "shop_master_data"
+    ],
+    "wf_ams_access_grant": [
+      "user_account",
+      "access_rights"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": false,
+    "security_threats_assessed": false,
+    "human_oversight_defined": false,
+    "bias_fairness_evaluated": false,
+    "transparency_documented": false,
+    "error_handling_tested": false,
+    "performance_baselined": false,
+    "data_quality_validated": false,
+    "rollback_plan_ready": false,
+    "stakeholder_approval_obtained": false
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "pending",
+      "evidence": [
+        "Lượt cấp quyền chỉ đọc trạng thái, group/quyền của ĐÚNG tài khoản được yêu cầu (data_purpose); quyền space đọc toàn bộ để gợi ý group đang xem space — chỉ tên group và cặp quyền lên phiếu, tài khoản người khác không lên phiếu.",
+        "SR-10.1 (tách) không đọc tài khoản và không cấp quyền."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "pending",
+      "evidence": [
+        "Mọi ghi L3 (Jira group/vai trò, quyền space Confluence, Tailieu) chạy sau phiếu duyệt có guard được bước ghi chia sẻ (loader R-5 gate; test_s3_w6_pack).",
+        "D-8: chỉ 5 cặp quyền; aegis enum + schema mock từ chối cặp ngoài danh sách.",
+        "Một chính sách group hệ thống (option_exclusions.system_groups) cho ô chọn và ô gõ tay trên phiếu."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "pending",
+      "evidence": [
+        "Một phiếu ams.approver cho mỗi hệ thống, người duyệt khác người khởi tạo; phiếu chọn hệ thống của SR-10.1 không cấp quyền.",
+        "Monitor của ticket (approver_from) nhận phiếu khi WF-W1-01 nêu."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "pending",
+      "evidence": [
+        "Không chấm điểm/quyết định về con người; cấp quyền theo yêu cầu đã duyệt."
+      ]
+    },
+    "transparency_documented": {
+      "status": "pending",
+      "evidence": [
+        "HDSD docs/guide/ams-sr10-access.html; phiếu nêu cặp sẽ cấp / đã có / bị bỏ; kết luận từng hệ thống về WF-W1-04."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pending",
+      "evidence": [
+        "Golden wf_ams_sr_10_1 (7 case) + wf_ams_access_grant (21 case) decision_strict 1.0, unapproved_writes 0 ở fptshop và long_chau; _broken exit 1.",
+        "204 + đọc lại không đổi ⇒ Dừng có lý do, không bình luận thành công, không chuyển kết quả cho W1-04."
+      ]
+    },
+    "performance_baselined": {
+      "status": "pending",
+      "evidence": [
+        "Chưa đo trên CI."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "pending",
+      "evidence": [
+        "Đầu vào khai kiểu; system là enum; username theo pattern; userKey phải thuộc đúng username đã yêu cầu."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "pending",
+      "evidence": [
+        "Ghi chỉ cộng thêm quyền còn thiếu; không có tool thu hồi (D-7) — sửa tay theo delta trước/sau ghi trong lượt chạy."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pending",
+      "evidence": [
+        "Chưa — chờ A."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "A xem và ký hồ sơ này (signed_by, signed_at, decision) cho W6 1.2.0 trước khi publish.",
+    "Cổng phát hành Confluence (spec §MR-A aegis release gate): MR aegis #307 được Maintainer merge + triển khai + đăng ký catalogue; kiểm thử thân mảng gốc và mọi tool cũ byte-identical đạt; kết nối Confluence có quyền quản trị space được gắn (có đồng ý) trên CI — trước đó không bật ghi quyền space.",
+    "Chặn group hệ thống ở biên ghi (R-4) cho bước ghi MCP chưa khai được: schema worker-pack từ chối config trên bước skill và compile_mcp_step bỏ config (đề xuất A-5). Hiện chặn ở phiếu duyệt (excluded_problems) — giá trị chuyển giao không sửa trên phiếu chưa bị chặn trước khi ghi.",
+    "E2E thật qua ci-agentos.frt.vn: tách lượt, phiếu từng hệ thống, đọc lại theo userKey, kết luận về WF-W1-04 cho mỗi lượt (OQ-4: W1-04 nhận nhiều kết luận)."
+  ],
+  "residual_risks_accepted": [],
+  "sources": [
+    "docs/specs/ams-sr10-access-split.html",
+    "docs/guide/ams-sr10-access.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/governance/rai/ams-w6-access-config-admin.json (1.1.0, signed)"
+  ],
+  "notes": [
+    "Bản nháp do M (AI) soạn cho #2167 MR-A; không có chữ ký của người nào."
+  ]
+}

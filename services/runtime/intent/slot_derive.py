@@ -9,10 +9,6 @@ give exactly one value leaves the slot to be asked, with the reason — never a 
 The contract (DATA on a workflow ``definition.inputs`` item, code knows no use case) and
 its grammar live in :mod:`.slot_derive_spec`.
 
-A derived value is handed to :func:`.slots.fill` as a given value, so it wins over a
-token of the text (a declared link is the precise source; a permissive pattern would
-otherwise lose it to any word); the confirm card shows it as read from the link (HITL).
-
 Nothing here reads the person's login: no placeholder can name the principal, so an
 account input is filled only by what the person typed (QĐ-1); ``{slot.x}`` names an
 input of the same workflow, never the principal.
@@ -26,8 +22,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .slot_derive_spec import (
     _PLACEHOLDER, DERIVE_KEY, NO_VALUE, READ_LATER, READ_LOOKUP, READ_MISSING, SLOT_PREFIX,
-    Derive, DeriveSpecError, FromSlot, ToolStep, ask_reason, failure_kind, not_derived, parse,
-    slot_based, step_values, taken,
+    Derive, DeriveSpecError, FromSlot, ToolStep, ask_reason, decode_url, failure_kind,
+    not_derived, parse, slot_based, step_values, taken,
 )
 from .slot_options import REASONS_KEY, _run, workflow_worker
 from .slot_values import extract
@@ -87,7 +83,7 @@ def link_bindings(link: str, derive: Derive, hosts: frozenset[str]) -> dict[str,
             break
     if "value" not in bound and derive.query and bound.get(f"query.{derive.query}"):
         bound["value"] = bound[f"query.{derive.query}"]
-    return bound
+    return decode_url(parts, derive, bound)
 
 
 async def call_read_tool(conn: Any, step: ToolStep, args: dict[str, str], *,
@@ -312,12 +308,15 @@ def prepare(
     given: Mapping[str, Any] | None, principal_token: str | None,
     principal_sub: str | None = None, declarations: Mapping[str, Any] | None = None,
     hosts_of: Callable[[str | None, str], frozenset[str]] | None = None,
+    worker_id: str | None = None,
 ) -> Derived:
     """Fill the slots declared :data:`DERIVE_KEY` from the turn's links. Never raises
     into the turn: a fault becomes the slot's reason (metered); caller values win."""
     values = {k: v for k, v in dict(given or {}).items() if not _blank(v)}
     reads = TurnReads(conn, label, tenant_id=tenant_id, principal_token=principal_token,
                       principal_sub=principal_sub, declarations=declarations)
+    if worker_id is not None:
+        reads._cache["worker"] = worker_id
     if "://" not in (text or ""):
         return Derived(values, reads=reads)  # no link: no read, no DB call
     links = [str(f.value) for f in extract(text, today=tenant_today(tenant_id)).urls]

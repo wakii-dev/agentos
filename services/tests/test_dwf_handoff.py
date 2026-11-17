@@ -378,3 +378,21 @@ def test_a_rejected_hand_is_made_again_only_when_its_inputs_change(store, tmp_pa
     again = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
                      inputs={"ticket": {"key": "AMS-9"}, "note": "v2"}, item_key="AMS-9")
     assert again["run_id"] == changed["run_id"]
+
+
+def test_opted_in_handoff_uses_derived_value_before_required_check(store, tmp_path):
+    parent = _run(store, _wf(store, 'wf_ho_derive_parent'), tmp_path)
+    definition = {'inputs': [
+        {'name': 'issue_key', 'type': 'string', 'required': True},
+        {'name': 'project_key', 'type': 'string', 'required': True,
+         'x-agentos-derive': {'on_handoff': True,
+                             'from_slot': {'slot': 'issue_key',
+                                           'pattern': r'^(?P<value>[A-Z]+)-'}}}],
+        'steps': [{'id': 's1', 'type': 'noop'}]}
+    _wf(store, 'wf_ho_derive_target', definition=definition)
+    out = _handoff(store, parent, 'wf_ho_derive_target', {'issue_key': 'AMS-1'})
+    with store._conn() as conn:
+        row = store._fetchone(conn, 'SELECT inputs_json FROM runs WHERE run_id=%s',
+                             (out['run_id'],))
+    assert row['inputs_json']['project_key'] == 'AMS'
+    assert row['inputs_json']['_on_behalf_of'] == ACTOR

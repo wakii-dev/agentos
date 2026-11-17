@@ -222,7 +222,12 @@ def compile_mcp_step(step: dict) -> dict:
     if target_issues:
         raise McpStepError(f"{where}: " + "; ".join(target_issues))
     allowed = params.get(ALLOWED_TARGETS_KEY)
+    # #2167 R-4: the usage's declared argument constraints stay on the compiled step's
+    # config, where the precheck and the hub write guard read them (tools/option_exclusions)
+    constraints = (step.get("config") or {}).get("input_constraints")
     compiled = {k: v for k, v in step.items() if k not in ("type", "config", "inputs")}
+    if constraints is not None:
+        compiled["config"] = {"input_constraints": constraints}
     compiled.update({
         "type": "activity",
         "activity": MCP_ACTIVITY,

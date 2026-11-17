@@ -192,48 +192,82 @@ def test_w1_04_stop_reason_names_what_is_missing_not_a_template():
                      "kết luận — AMS kiểm tra kết luận của ticket rồi phản hồi trên Jira."]
 
 
-# ── SR-10.1 → W1-04: a conclusion W1-04 accepts ──────────────────────────────
+# ── SR-10.1 → each grant child → W1-04: a conclusion W1-04 accepts (#2167 R-11) ──
 
+GRANT = "wf_ams_access_grant"
 GRANT_ROWS = [
-    ({"jira_group_added": "tads-users", "jira_role_added": "Developers", "jira_project": "TADS",
-      "space_key": "SPMAU", "conf_done": True, "conf_group": "conf-mau-users",
-      "doc_group": "", "doc_audit": ""},
-     "Đã cấp quyền cho User 39668 trên Jira/Confluence. Jira: group tads-users, vai trò "
-     "Developers — project TADS; Confluence: group conf-mau-users — space SPMAU."),
-    ({"jira_group_added": "", "jira_role_added": "", "jira_project": "", "space_key": "",
-      "conf_done": None, "conf_group": "", "doc_group": "tl-mau", "doc_audit": "AUD-1"},
+    ("jira", {"jira_group_added": "tads-users", "jira_role_added": "Developers",
+              "jira_project": "TADS", "space_key": "", "conf_done": None, "conf_ops": None,
+              "doc_group": "", "doc_audit": ""},
+     "Đã cấp quyền cho User 39668 trên Jira. Jira: group tads-users, vai trò Developers — "
+     "project TADS."),
+    ("confluence", {"jira_group_added": "", "jira_role_added": "", "jira_project": "",
+                    "space_key": "SPMAU", "conf_done": True, "conf_ops": ["space.read"],
+                    "doc_group": "", "doc_audit": ""},
+     "Đã cấp quyền cho User 39668 trên Confluence. Confluence: quyền space space.read cho "
+     "đúng tài khoản — space SPMAU."),
+    ("tailieu", {"jira_group_added": "", "jira_role_added": "", "jira_project": "",
+                 "space_key": "", "conf_done": None, "conf_ops": None, "doc_group": "tl-mau",
+                 "doc_audit": "AUD-1"},
      "Đã cấp quyền cho User 39668 trên Tailieu. Tailieu: group tl-mau — mã audit AUD-1."),
 ]
 
 
-@pytest.mark.parametrize(("granted", "result"), GRANT_ROWS)
-def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(granted, result):
+def _w1_04_reply(sent: dict) -> dict:
+    return _derive(_steps(W1, W1_04)["s01b_reply_check"], {**sent, "requester_action": None})
+
+
+def _child_conclusion(system: str, granted: dict) -> dict:
+    child = _steps(W6, GRANT)
+    hand = child["s05c_handoff"]["params"]["handoff_inputs"]
+    text = _derive(child["s05a0_comment_text"],
+                   {"reporter": "nv.mau01", "username": "39668", "system": system, **granted})
+    vars_ = {"issue_key": "TADS-67060", "system": system,
+             "s05a0_comment_text": {"rows_derived": [text]}}
+    return {name: _resolve(value, vars_) for name, value in hand.items()}
+
+
+@pytest.mark.parametrize(("system", "granted", "result"), GRANT_ROWS)
+def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(system, granted, result):
+    """R-11 per child: the dispatcher hands nothing to W1-04 itself; EACH single-system grant
+    child hands {issue_key, result, cause}, which the unchanged W1-04 accepts (ready = 1, no
+    leak, nothing missing) and walks to «3. Testing». The child's own handoff keeps an empty
+    item_key, so two systems' conclusions are never deduped into one."""
     from services.runtime.triggers.targets import check_declared_inputs
 
-    assert _wf(W6, SR10)["version"] == "1.25.0"
-    sr10 = _steps(W6, SR10)
-    hand = sr10["s05c_handoff"]["params"]["handoff_inputs"]
-    assert set(hand) == {"issue_key", "result", "cause"}
-    text = _derive(sr10["s05a0_comment_text"],
-                   {"reporter": "nv.mau01", "username": "39668", **granted})
-    vars_ = {"issue_key": "TADS-67060", "s05a0_comment_text": {"rows_derived": [text]}}
-    sent = {name: _resolve(value, vars_) for name, value in hand.items()}
+    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("1.26.0", "1.0.0")
+    assert not any("wf_ams_w1_04" in json.dumps(s.get("params") or {})
+                   for s in _steps(W6, SR10).values())
+    child = _steps(W6, GRANT)
+    params = child["s05c_handoff"]["params"]
+    assert set(params["handoff_inputs"]) == {"issue_key", "result", "cause"}
+    assert not params.get("item_key") and params["target_workflow"] == W1_04
+    sent = _child_conclusion(system, granted)
     assert sent == {"issue_key": "TADS-67060", "result": result,
-                    "cause": "Theo yêu cầu cấp quyền của ticket TADS-67060, đã có xác nhận "
-                             "của người có thẩm quyền."}
+                    "cause": f"Theo yêu cầu cấp quyền {system} của ticket TADS-67060, đã có "
+                             "xác nhận của người có thẩm quyền."}
     w104 = _steps(W1, W1_04)
     check_declared_inputs(_wf(W1, W1_04)["definition"], sent)
-    got = _derive(w104["s01b_reply_check"], {**sent, "requester_action": None})
+    got = _w1_04_reply(sent)
     assert got["leaks"] == [] and got["missing"] == []
     assert not re.search(got["status_pattern"], sent["result"] + "\n" + sent["cause"])
     assert got["ready"] == 1 and got["reply_text"].startswith("Kết quả: " + result)
-    # ready ⇒ the card, the comment and the walk to «3. Testing» all run
     matched = {"matched": [{"id": "181"}]}
     vars_ = {"s01b_reply_check": {"rows_derived": [got]}, "s05b_transition": matched,
              "s06b_transition": matched, "s07b_transition": matched}
     for sid in ("s03_approval", *WRITES):
         assert _guard(w104[sid]["guard"], vars_) is True, sid
     assert w104["s07b_transition"]["inputs"]["name"] == "3. Testing"
+
+
+@pytest.mark.parametrize("dropped", ["result", "cause"])
+def test_a_child_conclusion_without_result_or_cause_is_not_ready_for_w1_04(dropped):
+    """R-11 red-check: the same child conclusion with ``result`` or ``cause`` removed makes
+    the unchanged W1-04 report it missing and stay not ready (no reply, no move)."""
+    sent = _child_conclusion("confluence", GRANT_ROWS[1][1])
+    sent[dropped] = None  # a declared W1-04 input the hand-off no longer carries is unset
+    got = _w1_04_reply(sent)
+    assert got["ready"] == 0 and got["missing"]
 
 
 # ── W1-02: a transition_only run has its own card and its own «1. Confirm» branch ──

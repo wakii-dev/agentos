@@ -88,12 +88,12 @@ WORKER_KEYS = {"owner_sub", "display_name", "description", "org_unit"}
 WORKER_TEXT_KEYS = {"display_name", "description", "org_unit"}
 WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent", "golden",
            "triggers", "inputs", "steps", "version", "next_steps", "result_steps",
-           "declared_gaps", "tenants", NOTICE.APPROVER_ROLE}
+           "declared_gaps", "tenants", "option_exclusions", NOTICE.APPROVER_ROLE}
 #: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
 #: compiler owns them: ``next_steps`` = the chips the chat offers after a confirm,
 #: ``ai/chat_cards.next_steps_from_definition``; ``result_steps`` = the steps whose first
 #: table the run page shows, ``run_result_tables`` — checked by ``pack_checks``).
-DEFINITION_KEYS = {"next_steps", "result_steps"}
+DEFINITION_KEYS = {"next_steps", "result_steps", "option_exclusions"}
 STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
              "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
