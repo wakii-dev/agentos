@@ -223,11 +223,35 @@ def test_app_egress_is_an_allow_list(rendered: dict[str, list[dict]]) -> None:
                                     "160.79.104.0/23", "203.0.113.20/32"}
     assert cidrs("agentos-bff") == {"203.0.113.10/32"}
     assert {"10.206.137.95/32", "10.20.0.0/16"} <= cidrs("agentos-worker")
+    # #2235: the internal MCP gateway reaches only the JWKS (OIDC) and the MCP backends.
+    assert cidrs("agentos-mcp-gateway") == {"203.0.113.10/32", "10.20.0.0/16"}
+
+
+def test_mcp_gateway_policy_matches_its_pods_and_callers(
+        rendered: dict[str, list[dict]]) -> None:
+    """#2235 boundary, both sides: the gateway policy selects the gateway pods, admits the
+    api/worker pods by their real labels, and the api's own egress rule selects the gateway."""
+    def pod_labels(chart: str) -> list[dict]:
+        return [d["spec"]["template"]["metadata"]["labels"]
+                for d in rendered[chart] if d["kind"] == "Deployment"]
+    (pol,) = [d for d in rendered["agentos-mcp-gateway"] if d["kind"] == "NetworkPolicy"]
+    sel = pol["spec"]["podSelector"]["matchLabels"]
+    (gw_pod,) = pod_labels("agentos-mcp-gateway")
+    assert sel.items() <= gw_pod.items()
+    callers = [f["podSelector"]["matchLabels"] for f in pol["spec"]["ingress"][0]["from"]]
+    for chart in ("agentos-api", "agentos-worker"):
+        assert any(c.items() <= p.items() for c in callers for p in pod_labels(chart)), chart
+    (api_pol,) = [d for d in rendered["agentos-api"]
+                  if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "agentos-api"]
+    to_gw = [r for r in api_pol["spec"]["egress"] for t in r.get("to", [])
+             if "podSelector" in t and t["podSelector"]["matchLabels"].items() <= gw_pod.items()
+             and t["podSelector"]["matchLabels"]]
+    assert to_gw and to_gw[0]["ports"] == pol["spec"]["ingress"][0]["ports"]
 
 
 @pytest.mark.parametrize("key", ["PROD_ECR_PREFIX", "IMAGE_TAG", "AGENTOS_S3_EXTERNAL_URL",
                                  "AGENTOS_S3_REGION", "PROD_DB_DIRECT_HOST", "PROD_LLM_BASE_URL",
-                                 "PROD_OTEL_ENDPOINT", "PROD_EGRESS_OIDC",
+                                 "PROD_OTEL_ENDPOINT", "PROD_EGRESS_OIDC", "PROD_EGRESS_MCP",
                                  "PROD_MCP_EXTERNAL_GATEWAY_VALUES", "PROD_OIDC_JWKS_FILE"])
 def test_a_missing_required_env_fails_naming_it(tmp_path: Path, key: str) -> None:
     result = _run(tmp_path, **{key: ""})

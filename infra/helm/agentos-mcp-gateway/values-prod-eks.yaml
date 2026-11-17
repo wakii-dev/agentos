@@ -7,6 +7,7 @@
 #   * targets + mcpAuthorization.rules: PROD_MCP_GATEWAY_VALUES, a values file rendered for the
 #     prod rows of the MCP endpoint registry (environment data — prod endpoints differ from CI,
 #     and no mock target may reach prod). templates/guard.yaml refuses a render without rules.
+#   * networkPolicy.egressCidrs: PROD_EGRESS_OIDC (JWKS) + PROD_EGRESS_MCP (MCP backends).
 agentgateway-standalone:
   replicaCount: 1   # devops-prod-requirements §9
   image:
@@ -40,3 +41,10 @@ agentgateway-standalone:
           mode: strict
           audiences: [agentos-api]
           # issuer + jwks.url: helm-args.sh
+
+# Default-deny + allowlist (issue #2235). No mock / in-cluster target in prod: off-cluster
+# destinations come only from networkPolicy.egressCidrs (helm-args.sh: PROD_EGRESS_OIDC +
+# PROD_EGRESS_MCP); never 0.0.0.0/0. Tracing goes to the collector in agentos-infra.
+networkPolicy:
+  enabled: true
+  extraEgress: []
