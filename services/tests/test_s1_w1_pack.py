@@ -638,8 +638,11 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
     assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == gate
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
+    # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
+    # gained it (a conclusion run has its own card s05c), so the write must imply it too
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
-        gate + " and not s00_run_inputs.rows_derived.0.transition_only_run")
+        gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
+        " and not s02h_ticket_state.rows_derived.0.conclusion_lane")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s02g_card_title.rows_derived.0.card_title}"  # #2145: + ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
