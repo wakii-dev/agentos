@@ -83,7 +83,7 @@ def test_w1_01_hands_the_use_case_the_tickets_version():
     assert act["params"]["item_key"] == "${ticket.key}"
     assert act["params"]["item_version"] == VERSION_EXPR
     assert {"wf_ams_inc_03_1", "wf_ams_inc_03_2"} <= set(act["params"]["allowed_targets"])
-    assert wf["version"] == "1.44.0"  # #2218 (s07d monitor_ams_required) after #2171 1.43.1
+    assert wf["version"] == "1.44.1"  # #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
 
 
 @pytest.mark.parametrize(("vars_", "want"), [
