@@ -151,3 +151,18 @@ def test_the_golden_is_red_when_the_requester_rule_is_removed(tmp_path):
     assert {"e_no_phone_anywhere", "m1_missing_phone", "m2_missing_points",
             "m3_missing_image_pdf_only", "m4_all_missing_but_order"} <= red
     assert "d_cancelled_not_refunded_no_serial" not in red  # a complete ticket is untouched
+
+
+def test_missing_info_hands_over_monitor_only_and_never_names_the_reporter_as_assignee():
+    """#2178: Bước 8 «thiếu thông tin» ⇒ W1-02 chạy monitor_only (Assignee = Monitor, giữ Open)."""
+    steps = _steps()
+    derive = {d["as"]: d["expr"] for d in steps["s04d_ticket_text"]["params"]["derivations"]}
+    base = {"check_id": MISSING, "has_pl": 0, "pl_row": None, "assignee_row": None, "reporter": "nv.mau15"}
+    assert evaluate(derive["monitor_only"], {"col": base}) is True
+    assert evaluate(derive["handoff_assignee"], {"col": base}) in (None, "")
+    other = {**base, "check_id": "not_refunded", "has_pl": 1, "pl_row": "PL2.2", "assignee_row": "u1"}
+    assert evaluate(derive["monitor_only"], {"col": other}) is False
+    assert evaluate(derive["handoff_assignee"], {"col": other}) == "u1"
+    hand = steps["s04e_handoff"]["params"]["handoff_inputs"]
+    assert hand["monitor_only"] == "${s04d_ticket_text.rows_derived.0.monitor_only}"
+    assert "confirmed" not in hand
