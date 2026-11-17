@@ -354,6 +354,10 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # reporters in their tenant. Not admin-class; editable on /admin/rbac.
     Permission("feedback.view_domain", _DOMAIN_LEAD_ROLES,
                "Xem báo lỗi / góp ý của mảng mình (lead)"),
+    # view_all (R-24, B 2026-11-17 "ams lead là thấy toàn bộ lỗi"): read-only over EVERY
+    # report (all domains, all tenants) — no reply, status or export. Editable on /admin/rbac.
+    Permission("feedback.view_all", ("ams.lead",),
+               "Xem mọi báo lỗi / góp ý (chỉ xem)"),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.

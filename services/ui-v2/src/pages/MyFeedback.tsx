@@ -3,7 +3,8 @@
  * AD-37; 1d R-22, R-23.
  * - Tab "Của tôi": báo cáo của chính người dùng, mới nhất trước, "Xem thêm" theo cursor.
  * - Tab "Của mảng" (chỉ khi `capabilities` có `feedback.view_domain`): báo cáo của người cùng mảng, lọc
- *   trạng thái/loại — CHỈ XEM (Modal ẩn form trả lời khi không phải báo cáo của mình).
+ *   trạng thái/loại — CHỈ XEM (Modal ẩn form trả lời khi không phải báo cáo của mình). Có `feedback.view_all`
+ *   (R-24): cùng tab, nhãn "Tất cả", backend trả mọi báo cáo.
  * - Khối "Xuất Excel" (chỉ khi có `feedback.triage`).
  * `:feedbackId` mở chi tiết trong Modal trên trang này; tab giữ ở `?tab=domain` để đóng Modal quay đúng tab.
  *
@@ -40,22 +41,26 @@ const MSG = defineMessages({
   domainDesc: { id: "feedback.page.domain-desc", defaultMessage: "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.", description: "Giải thích tab Của mảng" },
   domainTable: { id: "feedback.page.domain-table", defaultMessage: "Danh sách báo cáo của mảng", description: "aria-label bảng báo cáo của mảng" },
   domainEmpty: { id: "feedback.page.domain-empty", defaultMessage: "Chưa có báo cáo nào của mảng khớp bộ lọc", description: "Trạng thái trống tab Của mảng" },
+  tabAll: { id: "feedback.page.tab-all", defaultMessage: "Tất cả", description: "Tab mọi báo cáo (người có quyền xem mọi báo lỗi)" },
+  allDesc: { id: "feedback.page.all-desc", defaultMessage: "Mọi báo cáo của mọi mảng và pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.", description: "Giải thích tab Tất cả" },
+  allTable: { id: "feedback.page.all-table", defaultMessage: "Danh sách mọi báo cáo", description: "aria-label bảng mọi báo cáo" },
+  allEmpty: { id: "feedback.page.all-empty", defaultMessage: "Chưa có báo cáo nào khớp bộ lọc", description: "Trạng thái trống tab Tất cả" },
 });
 
 type TabId = "mine" | "domain";
 const TAB_PARAM = "tab";
 
-function DomainTab() {
+function DomainTab({ viewAll }: { viewAll: boolean }) {
   const [filters, setFilters] = useState<FeedbackListFilters>({});
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">{t(MSG.domainDesc)}</p>
+      <p className="text-sm text-muted">{t(viewAll ? MSG.allDesc : MSG.domainDesc)}</p>
       <FeedbackFilters value={filters} onChange={setFilters} />
       <FeedbackList
         queryKey={FEEDBACK_KEYS.domain(filters)}
         fetchPage={(cursor) => feedbackApi.listDomain({ ...filters, cursor })}
-        tableLabel={t(MSG.domainTable)}
-        emptyTitle={t(MSG.domainEmpty)}
+        tableLabel={t(viewAll ? MSG.allTable : MSG.domainTable)}
+        emptyTitle={t(viewAll ? MSG.allEmpty : MSG.domainEmpty)}
         showReporter
         linkSearch={`?${TAB_PARAM}=domain`}
       />
@@ -68,12 +73,13 @@ export function MyFeedbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const caps = useCapabilitySet();
-  const canViewDomain = caps.resolved && caps.can("feedback.view_domain");
+  const canViewAll = caps.resolved && caps.can("feedback.view_all");
+  const canViewDomain = canViewAll || (caps.resolved && caps.can("feedback.view_domain"));
   const canExport = caps.resolved && caps.can("feedback.triage");
   const tab: TabId = canViewDomain && params.get(TAB_PARAM) === "domain" ? "domain" : "mine";
   const tabs: { id: TabId; label: string }[] = [
     { id: "mine", label: t(MSG.tabMine) },
-    { id: "domain", label: t(MSG.tabDomain) },
+    { id: "domain", label: t(canViewAll ? MSG.tabAll : MSG.tabDomain) },
   ];
   const listPath = tab === "domain" ? `/feedback?${TAB_PARAM}=domain` : "/feedback";
 
@@ -104,7 +110,7 @@ export function MyFeedbackPage() {
         aria-labelledby={canViewDomain ? `feedback-tab-${tab}` : undefined}
       >
         {tab === "domain" ? (
-          <DomainTab />
+          <DomainTab viewAll={canViewAll} />
         ) : (
           <FeedbackList
             queryKey={FEEDBACK_KEYS.mine}

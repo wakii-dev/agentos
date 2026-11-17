@@ -53,12 +53,14 @@ class Viewer:
     """Who is asking: ``tenant_id`` may be ``None`` only for a triager (``is_triage``).
 
     ``lead_domains`` (1c): the domains the caller leads — widens READS to reports of
-    the same tenant whose ``reporter_domains`` meet it; never a write grant."""
+    the same tenant whose ``reporter_domains`` meet it; never a write grant.
+    ``view_all`` (R-24): READS every report of every tenant; never a write grant."""
 
     sub: str
     tenant_id: str | None
     is_triage: bool = False
     lead_domains: frozenset[str] = field(default_factory=frozenset)
+    view_all: bool = False
 
 
 def serialize(row: Any) -> dict:
@@ -215,9 +217,10 @@ def create(store, tenant_id: str, *, reporter_sub: str, category: str, severity:
 def _load(store, feedback_id: str, viewer: Viewer | None, *, c=None,
           for_update: bool = False) -> dict:
     """The raw row the viewer may see (``viewer=None`` = internal read): THE read rule
-    — own report, or (same tenant AND ``reporter_domains`` meets ``lead_domains``)."""
+    — own report, or (same tenant AND ``reporter_domains`` meets ``lead_domains``), or
+    any report for ``view_all``."""
     sql, params = "SELECT * FROM platform_feedback WHERE feedback_id = %s", [feedback_id]
-    if viewer is not None and not viewer.is_triage:
+    if viewer is not None and not (viewer.is_triage or viewer.view_all):
         if not viewer.tenant_id:
             raise FeedbackNotFound(f"Không tìm thấy báo cáo {feedback_id}")
         sql += (" AND tenant_id = %s AND (reporter_sub = %s"
@@ -277,7 +280,9 @@ def _audit_lead_read(store, row: dict, viewer: Viewer, action: str, **extra: str
     store.audit(event_type="feedback.viewed_by_domain_lead", actor=viewer.sub,
                 tenant_id=row["tenant_id"],
                 payload={"feedback_id": row["feedback_id"], "action": action,
-                         "lead_domains": sorted(viewer.lead_domains), **extra})
+                         "lead_domains": sorted(viewer.lead_domains),
+                         "view_all": viewer.view_all,
+                         "viewer_tenant": viewer.tenant_id, **extra})
 
 
 # ── Write: reply, triage patch ───────────────────────────────────────────────
@@ -306,7 +311,7 @@ def add_reply(store, feedback_id: str, viewer: Viewer, *, body: str,
     report back to ``triaging`` (a ``system`` event). Closed ⇒ 409."""
     body = _require_text("body", body, MAX_REPLY)
     # Write door: a lead's read scope never grants a reply (R-20, OQ-14) ⇒ 404.
-    viewer = replace(viewer, lead_domains=frozenset())
+    viewer = replace(viewer, lead_domains=frozenset(), view_all=False)
     row = _load(store, feedback_id, viewer)
     _ensure_open(row)
     is_reporter = row["reporter_sub"] == viewer.sub and row["tenant_id"] == viewer.tenant_id

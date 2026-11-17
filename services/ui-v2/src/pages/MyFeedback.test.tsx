@@ -313,6 +313,16 @@ describe("1c — tab \"Của mảng\" (R-21)", () => {
     await waitFor(() => expect(feedbackApi.listDomain).toHaveBeenLastCalledWith({ status: "need_info", category: "bug", cursor: null }));
   });
 
+  it("feedback.view_all (R-24) ⇒ tab \"Tất cả\" dùng cùng /feedback/domain, không cần view_domain", async () => {
+    me.caps = ["feedback.submit", "feedback.view_all"];
+    renderAt("/feedback");
+    fireEvent.click(await screen.findByRole("tab", { name: "Tất cả" }));
+    expect(await screen.findByRole("table", { name: "Danh sách mọi báo cáo" })).toBeTruthy();
+    expect(screen.getByText(/Mọi báo cáo của mọi mảng và pháp nhân/)).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Của mảng" })).toBeNull();
+    expect(feedbackApi.listDomain).toHaveBeenCalled();
+  });
+
   it("lead mở báo cáo của người khác ⇒ chỉ xem: không có form trả lời, người báo không ghi \"Bạn\"", async () => {
     me.caps = ["feedback.submit", "feedback.view_domain"];
     vi.mocked(feedbackApi.get).mockResolvedValue(detail({ status: "need_info", reporter_sub: "hr.operator1" }));

@@ -25,7 +25,7 @@ const MSG = defineMessages({
   titleLoading: { id: "feedback.detail.title-loading", defaultMessage: "Chi tiết báo cáo", description: "Tiêu đề Modal khi chưa tải xong" },
   loading: { id: "feedback.detail.loading", defaultMessage: "Đang tải báo cáo…", description: "Spinner tải chi tiết" },
   loadError: { id: "feedback.detail.load-error", defaultMessage: "Không tải được báo cáo — có thể mã không đúng hoặc báo cáo không phải của bạn.", description: "Lỗi tải chi tiết" },
-  readOnly: { id: "feedback.detail.read-only", defaultMessage: "Bạn đang xem báo cáo của người cùng mảng — chỉ xem, không trả lời được.", description: "Lead mở báo cáo của người khác trong mảng (chỉ xem)" },
+  readOnly: { id: "feedback.detail.read-only", defaultMessage: "Bạn đang xem báo cáo của người khác — chỉ xem, không trả lời được.", description: "Lead (tab Của mảng / Tất cả) mở báo cáo của người khác (chỉ xem)" },
   category: { id: "feedback.detail.category", defaultMessage: "Loại", description: "Nhãn loại" },
   severity: { id: "feedback.detail.severity", defaultMessage: "Mức độ", description: "Nhãn mức độ" },
   status: { id: "feedback.detail.status", defaultMessage: "Trạng thái", description: "Nhãn trạng thái" },

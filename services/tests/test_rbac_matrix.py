@@ -233,6 +233,8 @@ _EXPECTED_DEFAULTS = {
     # in code; listed here as the expected parity value). Not admin-class.
     "feedback.view_domain": ("finance.tax_lead", "hr.lead", "legal.lead", "ecommerce.lead",
                              "marketing.lead", "ams.lead", "kb.lead"),
+    # spec platform-feedback R-24 (B 2026-11-17): AMS lead reads every report, read-only.
+    "feedback.view_all": ("ams.lead",),
     # spec cross-tenant-staff R-1 (_people_permissions.py): the domain leads + admin.
     "people.cross_tenant.manage": ("finance.tax_lead", "hr.lead", "legal.lead",
                                    "ecommerce.lead", "marketing.lead", "ams.lead",
