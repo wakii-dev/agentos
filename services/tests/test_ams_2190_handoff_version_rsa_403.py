@@ -1,0 +1,161 @@
+"""#2190 — handoff per item version + RSA 403 = order not found (specs ams-inc-03-1-aegis
+R-19 / R-20, ams-inc-03-2-aegis R-15 / R-16; B approve 2026-11-17; CI cases TADS-67103,
+TADS-67107).
+
+Offline, no DB (the runtime rule of ``live_handoff`` is pinned on PG in
+``test_dwf_handoff.py``). Here: the shipped library + pack carry the version to the handoff
+step, and the pack routes RSA's own 403 as "không tìm thấy đơn" to the requester.
+
+Red when reverted: skill 1.2.0 without ``item_version`` (the compile tests), W1-01
+``s07c_action`` back on 1.1.0 / without ``item_version``, ``s03b`` back on the #2158 rule
+(``test_ams_2158…`` pins the order classification; here the ticket routing and sentences).
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from services.tests.test_ams_2158_inc03_unviewable_order_code import (
+    PACKS,
+    RSA_403,
+    W1,
+    W2,
+    W2_OVERLAY,
+    WORKFLOWS,
+    _derive,
+    _facts,
+    _guard,
+    _load,
+    _orders,
+    _steps,
+    _ticket_text,
+)
+from services.tests.test_s3_w2_pack import _fires
+
+LIBRARY = PACKS / "library-workflow.json"
+VERSION_EXPR = "${ticket.updated || s01a_jira_get_issue.updated || ''}"
+NOT_FOUND_TEXT = "không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)"
+
+
+# ── R-19: the version travels through the library skill to the handoff step ─────────────
+
+def _skill(version: str) -> dict:
+    return next(e for e in _load(LIBRARY)["skills"]
+                if e["skill_id"] == "workflow_handoff" and e["version"] == version)
+
+
+def _compile(spec: dict) -> dict:
+    from services.runtime.activities.handoff_compile import compile_handoff_step
+
+    return compile_handoff_step({"id": "h", "type": "ai_generated",
+                                 "config": {"skill_spec": spec}})
+
+
+def test_workflow_handoff_1_2_0_carries_item_version_through_compile():
+    from services.runtime.workforce_seed.skill_library import apply_params
+
+    entry = _skill("1.2.0")
+    assert {"name": "item_version", "required": False}.items() <= next(
+        p for p in entry["parameters"] if p["name"] == "item_version").items()
+    assert entry["delegation_level"] == "L1"           # same governance as 1.1.0 (OQ-22)
+    usage = {"target_workflow": "wf_b", "handoff_inputs": {"ticket": "${ticket}"},
+             "allowed_targets": ["wf_b"], "item_key": "${ticket.key}"}
+    with_version = _compile(apply_params(entry["spec"], {**usage, "item_version": VERSION_EXPR},
+                                         "u"))
+    assert with_version["inputs"]["item_version"] == VERSION_EXPR
+    assert with_version["inputs"]["item_key"] == "${ticket.key}"
+    without = _compile(apply_params(entry["spec"], usage, "u"))
+    assert "item_version" not in without["inputs"]      # absent ⇒ the 1.1.0 dedupe
+    # 1.0.0 / 1.1.0 are unchanged (published versions are never edited)
+    for old in ("1.0.0", "1.1.0"):
+        assert "item_version" not in json.dumps(_skill(old))
+
+
+def _w1_01() -> dict:
+    return next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")
+
+
+def test_w1_01_hands_the_use_case_the_tickets_version():
+    wf = _w1_01()
+    act = next(s for s in wf["definition"]["steps"] if s["id"] == "s07c_action")
+    assert act["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.2.0"}
+    assert act["params"]["item_key"] == "${ticket.key}"
+    assert act["params"]["item_version"] == VERSION_EXPR
+    assert {"wf_ams_inc_03_1", "wf_ams_inc_03_2"} <= set(act["params"]["allowed_targets"])
+    assert wf["version"] == "1.43.0"
+
+
+@pytest.mark.parametrize(("vars_", "want"), [
+    ({"ticket": {"updated": "2026-11-17T10:36:00.000+0700"},
+      "s01a_jira_get_issue": {"updated": "x"}}, "2026-11-17T10:36:00.000+0700"),  # the poll's
+    ({"ticket": {"key": "TADS-1"},
+      "s01a_jira_get_issue": {"updated": "2026-11-17T10:51:00.000+0700"}},
+     "2026-11-17T10:51:00.000+0700"),                                            # a chat run
+    ({"ticket": {"key": "TADS-1"}, "s01a_jira_get_issue": {}}, ""),             # ⇒ no version
+])
+def test_the_version_expression_prefers_the_scanned_ticket(vars_, want):
+    from services.runtime.workflow_resolve import _resolve
+
+    assert _resolve(VERSION_EXPR, vars_, fail_loud=True) == want
+
+
+# ── R-20: RSA's 403 = no such order ⇒ ask the requester; the gateway's refusal ⇒ lookup ─
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
+def test_rsa_403_is_order_not_found_and_asks_the_requester(wf):
+    steps = _steps(W2, wf)
+    order = _orders(wf, [None], [{"index": 0, "status": "failed", "error": RSA_403,
+                                  "reason": "not_permitted", "code": "upstream_forbidden"}])[0]
+    assert (order["found"], order["not_found"]) == (0, 1)
+    rules = steps["s06a_detect"]["params"]["rules"]
+    assert _fires(rules, {"state": "not_found", "pay_flag": "unknown",
+                          "voucher_state": "not_checked"}) == ["order_not_found"]
+    line = _derive(steps["s06e_order_lines"], {
+        "orderCode": "LC-1", "check_id": "order_not_found", "image_amounts": None,
+        "image_refs": None, "matched_ref": None, "is_payment": "chưa có", "total_bill": None,
+        "error_text": None, "mismatch_field": None, "voucher_text": None})
+    assert line["requester_line"] == f"Đơn LC-1: {NOT_FOUND_TEXT}"
+    assert (line["requester_field"], line["requester_ask"]) == ("mã đơn", "kiểm tra lại mã đơn")
+    text = _ticket_text(wf, "needs_requester", has_monitor=1,
+                        requester_lines=[line["requester_line"]], asks=[line["requester_ask"]])
+    assert text["stop_to_monitor"] == 0
+    assert text["reply_cause"] == f"Đơn LC-1: {NOT_FOUND_TEXT}."
+    assert text["reply_action"] == "Nhờ [~nv.mau] kiểm tra lại mã đơn."   # the requester tagged
+    vars_ = {"s06c_ticket_decision": {"decisions": [{"check_id": "needs_requester"}]},
+             "s06f_ticket_text": {"rows_derived": [text]}}
+    assert _guard(steps["s06j_handoff"]["guard"], vars_) is True
+
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
+def test_the_gateways_refusal_is_a_lookup_error_never_not_found(wf):
+    order = _orders(wf, [None], [{"index": 0, "status": "failed", "error": "x",
+                                  "reason": "not_permitted", "code": "forbidden"}])[0]
+    assert (order["found"], order["not_found"]) == (0, 0)
+    fact = _facts(wf, [{"orderCode": "LC-1", "found": 0, "not_found": 0}], [])[0]
+    assert fact["state"] == "lookup_error"
+
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
+def test_no_unviewable_branch_is_left_in_either_pack(wf):
+    finished = json.dumps(_steps(W2, wf), ensure_ascii=False)
+    overlay = json.dumps(_load(W2_OVERLAY)["workflows"][wf], ensure_ascii=False)
+    for text in (finished, overlay):
+        assert "unviewable" not in text and "thiếu quyền RSA" not in text
+        assert "'upstream_forbidden'" in text and "not_found_code" in text
+    tables = json.dumps(next(w for w in _load(W2)["workflows"] if w["id"] == wf),
+                        ensure_ascii=False)
+    assert "Chưa xem được đơn" not in tables     # value_labels follow
+
+
+def test_the_versions_and_the_changelog_follow_the_change():
+    w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.2.2", "2.1.2")
+    overlay = _load(W2_OVERLAY)
+    assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.2.2", "2.1.2")
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"  # OQ-22
+    assert _load(W1)["pack_version"] == "0.1.0"
+    w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"
+    for path in (W1, W2, W2_OVERLAY, LIBRARY, w1_overlay):
+        assert "#2190" in path.read_text(encoding="utf-8"), path.name

@@ -54,7 +54,8 @@
       "#2129 (2026-11-16, B): wf_ams_inc_21_1 1.5.0 — INC-21.1 step 4.2 (AMS sheet «Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng») is read through the be-rsa-v2 layer, not PIM direct: s02_get_product_by_sku calls mcp_ict_boom_read_get_product_by_sku@1.0.0 (aegis ict-boom-read.getProductBySku = GET /api/v1/sales-consultant/product-redis/{sku}, path-only, flat {skuCode, skuName, industryCode, industryName, productTypeCode, productTypeName}; {} = unknown SKU; productSector.uniqueId / productType.uniqueId = PIM level 1 / 2, never rootIndustry / rootProductType — on a laptop rootIndustry is 04 while the industry is 05). The step was s02_get_product_categories (ict-pim-category-read); the server entry is removed with it (no step calls it; allow_tools of ict-boom-read is derived), the published PIM library skill and its mock fixture stay. s03d keeps every column name and reads the flat keys; pim_found = the answer carries skuCode; the SKU lookup error label is «Ngành/loại hàng (RSA):». Evidence: POST …/product/get-by-sku = HTTP 500 for every real SKU on CI (rejected: a 500 also trips Kong AI's per-API breaker for all be-rsa tools); product-redis = 200 on 6/6 SKUs.",
       "#2158 (spec ams-inc-03-1-aegis R-15…R-18 + ams-inc-03-2-aegis R-10…R-13, B approve 2026-11-16, TADS-67046): INC-03.1 2.2.0 + INC-03.2 2.1.0 — (1) an order read refused with for_each report[].reason = not_permitted (any code: the gateway's forbidden or RSA's own upstream_forbidden) is its own order state unviewable ⇒ order_unviewable ('chưa xem được đơn — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng', B: neither a sure permission gap nor not found); never classified from error TEXT (the denied_text regex and the '403' regex are gone); order_not_found only on an answer with no order; no reason ⇒ lookup_error. (2) ticket order_unviewable ⇒ WF-W1-04 (comment as the Monitor, Monitor PAT, no requester tag), never a bare degraded run; the other stops stay degraded for AMS. (3) every WF-W1-04 hand-off (needs_requester, no_order_code, order_unviewable) passes keep_status = true ⇒ W1-04 1.9.0 keeps the ticket's status. (4) s02e reads the image's order code by the R-8 rule (23 digits standalone, after removing spaces / dots / dashes): valid / invalid (digits but not 23) / none; s04i order_imgs: an image coded for another ticket order is not this order's, a valid code on no ticket order ⇒ code_mismatch (order_code_mismatch, 'mã đơn'), an invalid code ⇒ code_invalid (order_code_invalid, 'mã đơn trên ảnh không hợp lệ'), both needs_requester; an image without a code is never an error; a matching image still wins (state order ok → fetch_failed → code_mismatch → code_invalid → unreadable / no_image).",
     "#2158 issue item 2 (2026-11-16): EVERY stop of INC-03.1 / INC-03.2 (text_too_long, too_many_codes, no_image, too_many_images, order_unviewable, lookup_error, fetch_failed, no_voucher, no_result — one list, s06f stop_ids) with a Monitor on the ticket (s06f stop_to_monitor) hands WF-W1-04 a note FOR THE MONITOR through the same s06j_handoff (comment as the Monitor with the Monitor's PAT, no requester tag, keep_status = true): result 'Quy trình kiểm tra thanh toán chưa kết luận được …', cause = the ticket rule's reason + the order details, action 'Monitor kiểm tra và xử lý theo lý do trên …' (order_unviewable keeps its own sentences). The run still ends degraded with the same reason for AMS (s06i_handoff degrade case on stop_to_monitor). no_monitor (nobody to write as) and a stop without a Monitor keep the old degraded run, no hand-off.",
-    "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12, B 2026-11-17, TADS-67115; the fields arrive with aegis#305): INC-03.1 2.2.1 + INC-03.2 2.1.1 — s04i_order_facts orders_tx reads a wallet's transaction codes (getPaymentHistory eWallets[] / eWalletsOnline[]) from the element's transactionId and referenceId, as the QR / transfer lists read theirs; transactionVendor is the wallet's NAME (MoMo, Zalopay), no longer a code. Before: an order paid by a wallet always read 'mã giao dịch' mismatch (the picture's wallet code ≠ 'MoMo') and a picture that printed 'MoMo' as its code matched. An element without either field has no code (the picture then finds none ⇒ txn_missing, never a silent match). One expression, no per-wallet branch; the other sources (qr txnCode / referenceId, transfers, payoo, order transactionId) are unchanged."
+    "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12, B 2026-11-17, TADS-67115; the fields arrive with aegis#305): INC-03.1 2.2.1 + INC-03.2 2.1.1 — s04i_order_facts orders_tx reads a wallet's transaction codes (getPaymentHistory eWallets[] / eWalletsOnline[]) from the element's transactionId and referenceId, as the QR / transfer lists read theirs; transactionVendor is the wallet's NAME (MoMo, Zalopay), no longer a code. Before: an order paid by a wallet always read 'mã giao dịch' mismatch (the picture's wallet code ≠ 'MoMo') and a picture that printed 'MoMo' as its code matched. An element without either field has no code (the picture then finds none ⇒ txn_missing, never a silent match). One expression, no per-wallet branch; the other sources (qr txnCode / referenceId, transfers, payoo, order transactionId) are unchanged.",
+    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.0",
@@ -3186,12 +3187,16 @@
                 "expr": "'not_permitted'"
               },
               {
+                "as": "not_found_code",
+                "expr": "'upstream_forbidden'"
+              },
+              {
                 "as": "orders_raw",
-                "expr": "[{'orderCode': c, 'o': col['items'][i] if i < len(col['items'] or []) else None, 'error': cell_text(map_value('error', col['report'][i], '')) if i < len(col['report'] or []) else '', 'reason': cell_text(map_value('reason', col['report'][i], '')) if i < len(col['report'] or []) else ''} for i, c in enumerate(col['codes'] or [])]"
+                "expr": "[{'orderCode': c, 'o': col['items'][i] if i < len(col['items'] or []) else None, 'error': cell_text(map_value('error', col['report'][i], '')) if i < len(col['report'] or []) else '', 'reason': cell_text(map_value('reason', col['report'][i], '')) if i < len(col['report'] or []) else '', 'code': cell_text(map_value('code', col['report'][i], '')) if i < len(col['report'] or []) else ''} for i, c in enumerate(col['codes'] or [])]"
               },
               {
                 "as": "orders",
-                "expr": "[{'orderCode': r['orderCode'], 'found': 1 if ok else 0, 'unviewable': 1 if (o == None and r['reason'] == col['refused_reason']) else 0, 'not_found': 1 if (not ok and o != None) else 0, 'error_text': r['error'][:300], 'order_status': map_value('orderStatusName', o) if ok else None, 'total_bill': map_value('totalBill', o) if ok else None, 'created_at': (cd[:19] if regex_match(cd, col['pat_created']) else cd[:16] + ':00' if regex_match(cd, col['pat_created_min']) else '') if ok else '', 'payment_code': cell_text(map_value('paymentCode', p, '')), 'order_is_payment': map_value('isPayment', p), 'order_txns': [{'code': cell_text(map_value('transactionId', d, '')), 'amounts': [map_value('amount', d)]} for m in (map_value('methods', p) or []) if m for d in (map_value('details', m) or []) if d and cell_text(map_value('transactionId', d, '')) != '']} for r in col['orders_raw'] for o in [r['o']] for ok in [o != None and cell_text(map_value('orderCode', o, '')) != ''] for p in [(map_value('payment', o) or {}) if ok else {}] for cd in [cell_text(map_value('createdDate', o, '')) if ok else '']]"
+                "expr": "[{'orderCode': r['orderCode'], 'found': 1 if ok else 0, 'not_found': 1 if ((not ok and o != None) or (o == None and r['reason'] == col['refused_reason'] and r['code'] == col['not_found_code'])) else 0, 'error_text': r['error'][:300], 'order_status': map_value('orderStatusName', o) if ok else None, 'total_bill': map_value('totalBill', o) if ok else None, 'created_at': (cd[:19] if regex_match(cd, col['pat_created']) else cd[:16] + ':00' if regex_match(cd, col['pat_created_min']) else '') if ok else '', 'payment_code': cell_text(map_value('paymentCode', p, '')), 'order_is_payment': map_value('isPayment', p), 'order_txns': [{'code': cell_text(map_value('transactionId', d, '')), 'amounts': [map_value('amount', d)]} for m in (map_value('methods', p) or []) if m for d in (map_value('details', m) or []) if d and cell_text(map_value('transactionId', d, '')) != '']} for r in col['orders_raw'] for o in [r['o']] for ok in [o != None and cell_text(map_value('orderCode', o, '')) != ''] for p in [(map_value('payment', o) or {}) if ok else {}] for cd in [cell_text(map_value('createdDate', o, '')) if ok else '']]"
               },
               {
                 "as": "pay_items",
@@ -3432,7 +3437,7 @@
               },
               {
                 "as": "facts",
-                "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None), 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi in zip(col['orders_tx'], col['order_imgs']) for imgs in [oi['imgs']] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['unviewable' if x['unviewable'] == 1 else 'not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
+                "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None), 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi in zip(col['orders_tx'], col['order_imgs']) for imgs in [oi['imgs']] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
               },
               {
                 "as": "n_facts",
@@ -3458,18 +3463,6 @@
           },
           "params": {
             "rules": [
-              {
-                "id": "order_unviewable",
-                "severity": "info",
-                "conditions": [
-                  {
-                    "column": "state",
-                    "op": "==",
-                    "value": "unviewable"
-                  }
-                ],
-                "reason": "Chưa xem được đơn — RSA Long Châu từ chối trả đơn cho Monitor của ticket (not_permitted): Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng; không thử lại, không đổi người, chưa kết luận đơn"
-              },
               {
                 "id": "order_lookup_error",
                 "severity": "info",
@@ -3655,10 +3648,6 @@
                 "expr": "len(col['ids'])"
               },
               {
-                "as": "n_unviewable",
-                "expr": "len([i for i in col['ids'] if i == 'order_unviewable'])"
-              },
-              {
                 "as": "n_lookup",
                 "expr": "len([i for i in col['ids'] if i in ['order_lookup_error', 'payment_unknown']])"
               },
@@ -3814,23 +3803,6 @@
                 "reason": "Chưa có Monitor — ticket chưa gắn Monitor (không có email Monitor), mọi lời gọi RSA phải mang phiên đăng nhập của Monitor ticket; chưa tra RSA, AMS gắn Monitor rồi chạy lại"
               },
               {
-                "id": "order_unviewable",
-                "severity": "info",
-                "conditions": [
-                  {
-                    "column": "ready",
-                    "op": "==",
-                    "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": ">",
-                    "value": 0
-                  }
-                ],
-                "reason": "Chưa xem được đơn — RSA Long Châu từ chối trả ít nhất một đơn cho Monitor của ticket (Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng); không thử lại, không đổi người — chuyển WF-W1-04 ghi comment cho Monitor (đứng tên Monitor, không tag requester), giữ nguyên trạng thái ticket"
-              },
-              {
                 "id": "lookup_error",
                 "severity": "info",
                 "conditions": [
@@ -3838,11 +3810,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -3860,11 +3827,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -3887,11 +3849,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -3919,11 +3876,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -3963,11 +3915,6 @@
                     "value": 1
                   },
                   {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
-                  },
-                  {
                     "column": "n_lookup",
                     "op": "==",
                     "value": 0
@@ -4003,11 +3950,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -4086,7 +4028,7 @@
             "derivations": [
               {
                 "as": "conclusion_text",
-                "expr": "map_value(cell_text(col['check_id']), {'paid': 'Khớp ảnh, đã ghi nhận thanh toán', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_unviewable': 'Chưa xem được đơn', 'order_code_mismatch': 'Lệch mã đơn', 'order_code_invalid': 'Mã đơn trên ảnh không hợp lệ', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
+                "expr": "map_value(cell_text(col['check_id']), {'paid': 'Khớp ảnh, đã ghi nhận thanh toán', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_code_mismatch': 'Lệch mã đơn', 'order_code_invalid': 'Mã đơn trên ảnh không hợp lệ', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
               },
               {
                 "as": "note_line",
@@ -4102,15 +4044,11 @@
               },
               {
                 "as": "requester_reason",
-                "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên hệ thống', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket', 'order_code_invalid': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không hợp lệ, không đủ 23 chữ số'}, '')"
+                "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket', 'order_code_invalid': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không hợp lệ, không đủ 23 chữ số'}, '')"
               },
               {
                 "as": "requester_ask",
                 "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)', 'order_code_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_code_invalid': 'kiểm tra lại mã đơn trên ảnh thanh toán (đủ 23 chữ số)'}, '')"
-              },
-              {
-                "as": "monitor_line",
-                "expr": "('chưa xem được đơn ' + cell_text(col['orderCode']) + ' — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng') if cell_text(col['check_id']) == 'order_unviewable' else ''"
               },
               {
                 "as": "requester_line",
@@ -4134,7 +4072,6 @@
                 "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                 "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                 "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
-                "monitor_lines": "${s06e_order_lines.rows_derived.*.monitor_line?}",
                 "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor?}",
                 "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}"
               }
@@ -4180,12 +4117,8 @@
                 "expr": "sorted(set([cell_text(x) for x in (col['asks'] or []) if cell_text(x) != '']))"
               },
               {
-                "as": "unviewable_lines",
-                "expr": "[cell_text(x) for x in (map_value('monitor_lines', col, None) or []) if cell_text(x) != '']"
-              },
-              {
                 "as": "stop_ids",
-                "expr": "['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'order_unviewable', 'lookup_error', 'fetch_failed', 'no_voucher', 'no_result']"
+                "expr": "['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'lookup_error', 'fetch_failed', 'no_voucher', 'no_result']"
               },
               {
                 "as": "stop_to_monitor",
@@ -4193,15 +4126,15 @@
               },
               {
                 "as": "reply_result",
-                "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else (('Chưa kiểm tra được thanh toán: ' + join_text(col['unviewable_lines'], '; ') + '.') if cell_text(col['decision']) == 'order_unviewable' and len(col['unviewable_lines']) > 0 else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
+                "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else ''))"
               },
               {
                 "as": "reply_cause",
-                "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else ('RSA Long Châu từ chối trả dữ liệu đơn cho tài khoản Monitor của ticket; hệ thống chưa phân biệt được Monitor thiếu quyền xem đơn trên RSA Long Châu hay mã đơn không đúng.' if cell_text(col['decision']) == 'order_unviewable' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
+                "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else ''))"
               },
               {
                 "as": "reply_action",
-                "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else ('Monitor kiểm tra quyền xem đơn trên RSA Long Châu (nhờ cấp quyền hoặc đổi Monitor cho ticket) và kiểm tra lại mã đơn, rồi chạy lại quy trình.' if cell_text(col['decision']) == 'order_unviewable' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
+                "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else ''))"
               }
             ]
           }
@@ -4340,7 +4273,7 @@
           }
         }
       },
-      "version": "2.2.1",
+      "version": "2.2.2",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -4385,7 +4318,6 @@
               "order_no_image": "Không có ảnh ghép được",
               "image_unreadable": "Ảnh không đọc được",
               "image_fetch_failed": "Chưa tải được ảnh",
-              "order_unviewable": "Chưa xem được đơn",
               "order_code_mismatch": "Lệch mã đơn",
               "order_code_invalid": "Mã đơn trên ảnh không hợp lệ",
               "order_lookup_error": "Chưa tra được đơn",
@@ -4429,7 +4361,6 @@
               "no_order_code": "Không có mã đơn",
               "no_image": "Chưa có ảnh",
               "no_monitor": "Chưa có Monitor",
-              "order_unviewable": "Chưa xem được đơn",
               "lookup_error": "Chưa tra được",
               "fetch_failed": "Chưa tải được ảnh",
               "text_too_long": "Mô tả quá dài",
@@ -4897,12 +4828,16 @@
                 "expr": "'not_permitted'"
               },
               {
+                "as": "not_found_code",
+                "expr": "'upstream_forbidden'"
+              },
+              {
                 "as": "orders_raw",
-                "expr": "[{'orderCode': c, 'o': col['items'][i] if i < len(col['items'] or []) else None, 'error': cell_text(map_value('error', col['report'][i], '')) if i < len(col['report'] or []) else '', 'reason': cell_text(map_value('reason', col['report'][i], '')) if i < len(col['report'] or []) else ''} for i, c in enumerate(col['codes'] or [])]"
+                "expr": "[{'orderCode': c, 'o': col['items'][i] if i < len(col['items'] or []) else None, 'error': cell_text(map_value('error', col['report'][i], '')) if i < len(col['report'] or []) else '', 'reason': cell_text(map_value('reason', col['report'][i], '')) if i < len(col['report'] or []) else '', 'code': cell_text(map_value('code', col['report'][i], '')) if i < len(col['report'] or []) else ''} for i, c in enumerate(col['codes'] or [])]"
               },
               {
                 "as": "orders",
-                "expr": "[{'orderCode': r['orderCode'], 'found': 1 if ok else 0, 'unviewable': 1 if (o == None and r['reason'] == col['refused_reason']) else 0, 'not_found': 1 if (not ok and o != None) else 0, 'error_text': r['error'][:300], 'order_status': map_value('orderStatusName', o) if ok else None, 'total_bill': map_value('totalBill', o) if ok else None, 'created_at': (cd[:19] if regex_match(cd, col['pat_created']) else cd[:16] + ':00' if regex_match(cd, col['pat_created_min']) else '') if ok else '', 'payment_code': cell_text(map_value('paymentCode', p, '')), 'order_is_payment': map_value('isPayment', p), 'serials': [cell_text(sv) for sv in ((map_value('voucherSerials', o) or []) if ok else []) if cell_text(sv) != ''], 'total_voucher': map_value('totalVoucher', o) if ok else None, 'order_txns': [{'code': cell_text(map_value('transactionId', d, '')), 'amounts': [map_value('amount', d)]} for m in (map_value('methods', p) or []) if m for d in (map_value('details', m) or []) if d and cell_text(map_value('transactionId', d, '')) != '']} for r in col['orders_raw'] for o in [r['o']] for ok in [o != None and cell_text(map_value('orderCode', o, '')) != ''] for p in [(map_value('payment', o) or {}) if ok else {}] for cd in [cell_text(map_value('createdDate', o, '')) if ok else '']]"
+                "expr": "[{'orderCode': r['orderCode'], 'found': 1 if ok else 0, 'not_found': 1 if ((not ok and o != None) or (o == None and r['reason'] == col['refused_reason'] and r['code'] == col['not_found_code'])) else 0, 'error_text': r['error'][:300], 'order_status': map_value('orderStatusName', o) if ok else None, 'total_bill': map_value('totalBill', o) if ok else None, 'created_at': (cd[:19] if regex_match(cd, col['pat_created']) else cd[:16] + ':00' if regex_match(cd, col['pat_created_min']) else '') if ok else '', 'payment_code': cell_text(map_value('paymentCode', p, '')), 'order_is_payment': map_value('isPayment', p), 'serials': [cell_text(sv) for sv in ((map_value('voucherSerials', o) or []) if ok else []) if cell_text(sv) != ''], 'total_voucher': map_value('totalVoucher', o) if ok else None, 'order_txns': [{'code': cell_text(map_value('transactionId', d, '')), 'amounts': [map_value('amount', d)]} for m in (map_value('methods', p) or []) if m for d in (map_value('details', m) or []) if d and cell_text(map_value('transactionId', d, '')) != '']} for r in col['orders_raw'] for o in [r['o']] for ok in [o != None and cell_text(map_value('orderCode', o, '')) != ''] for p in [(map_value('payment', o) or {}) if ok else {}] for cd in [cell_text(map_value('createdDate', o, '')) if ok else '']]"
               },
               {
                 "as": "pay_items",
@@ -5144,7 +5079,7 @@
               },
               {
                 "as": "facts",
-                "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None), 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'serial_count': len(x['serials']), 'voucher_amount': x['total_voucher'], 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi in zip(col['orders_tx'], col['order_imgs']) for imgs in [oi['imgs']] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['unviewable' if x['unviewable'] == 1 else 'not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
+                "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None), 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'serial_count': len(x['serials']), 'voucher_amount': x['total_voucher'], 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi in zip(col['orders_tx'], col['order_imgs']) for imgs in [oi['imgs']] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
               },
               {
                 "as": "n_facts",
@@ -5239,18 +5174,6 @@
           },
           "params": {
             "rules": [
-              {
-                "id": "order_unviewable",
-                "severity": "info",
-                "conditions": [
-                  {
-                    "column": "state",
-                    "op": "==",
-                    "value": "unviewable"
-                  }
-                ],
-                "reason": "Chưa xem được đơn — RSA Long Châu từ chối trả đơn cho Monitor của ticket (not_permitted): Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng; không thử lại, không đổi người, chưa kết luận đơn"
-              },
               {
                 "id": "order_lookup_error",
                 "severity": "info",
@@ -5510,10 +5433,6 @@
                 "expr": "len(col['ids'])"
               },
               {
-                "as": "n_unviewable",
-                "expr": "len([i for i in col['ids'] if i == 'order_unviewable'])"
-              },
-              {
                 "as": "n_lookup",
                 "expr": "len([i for i in col['ids'] if i in ['order_lookup_error', 'payment_unknown', 'voucher_unknown']])"
               },
@@ -5681,23 +5600,6 @@
                 "reason": "Chưa có Monitor — ticket chưa gắn Monitor (không có email Monitor), mọi lời gọi RSA và voucher phải mang phiên đăng nhập của Monitor ticket; chưa tra RSA, AMS gắn Monitor rồi chạy lại"
               },
               {
-                "id": "order_unviewable",
-                "severity": "info",
-                "conditions": [
-                  {
-                    "column": "ready",
-                    "op": "==",
-                    "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": ">",
-                    "value": 0
-                  }
-                ],
-                "reason": "Chưa xem được đơn — RSA Long Châu từ chối trả ít nhất một đơn cho Monitor của ticket (Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng); không thử lại, không đổi người — chuyển WF-W1-04 ghi comment cho Monitor (đứng tên Monitor, không tag requester), giữ nguyên trạng thái ticket"
-              },
-              {
                 "id": "lookup_error",
                 "severity": "info",
                 "conditions": [
@@ -5705,11 +5607,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -5727,11 +5624,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -5754,11 +5646,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -5786,11 +5673,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -5823,11 +5705,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -5872,11 +5749,6 @@
                     "value": 1
                   },
                   {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
-                  },
-                  {
                     "column": "n_lookup",
                     "op": "==",
                     "value": 0
@@ -5919,11 +5791,6 @@
                     "value": 1
                   },
                   {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
-                  },
-                  {
                     "column": "n_lookup",
                     "op": "==",
                     "value": 0
@@ -5964,11 +5831,6 @@
                     "column": "ready",
                     "op": "==",
                     "value": 1
-                  },
-                  {
-                    "column": "n_unviewable",
-                    "op": "==",
-                    "value": 0
                   },
                   {
                     "column": "n_lookup",
@@ -6047,7 +5909,7 @@
             "derivations": [
               {
                 "as": "conclusion_text",
-                "expr": "map_value(cell_text(col['check_id']), {'paid_voucher_used': 'Khớp ảnh, đã ghi nhận thanh toán, voucher đã dùng', 'paid_voucher_unused': 'Khớp ảnh, đã ghi nhận thanh toán, voucher chưa dùng', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'no_voucher': 'Đơn không có voucher để kiểm', 'voucher_unknown': 'Chưa tra được voucher', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_unviewable': 'Chưa xem được đơn', 'order_code_mismatch': 'Lệch mã đơn', 'order_code_invalid': 'Mã đơn trên ảnh không hợp lệ', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
+                "expr": "map_value(cell_text(col['check_id']), {'paid_voucher_used': 'Khớp ảnh, đã ghi nhận thanh toán, voucher đã dùng', 'paid_voucher_unused': 'Khớp ảnh, đã ghi nhận thanh toán, voucher chưa dùng', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'no_voucher': 'Đơn không có voucher để kiểm', 'voucher_unknown': 'Chưa tra được voucher', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_code_mismatch': 'Lệch mã đơn', 'order_code_invalid': 'Mã đơn trên ảnh không hợp lệ', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
               },
               {
                 "as": "note_line",
@@ -6063,15 +5925,11 @@
               },
               {
                 "as": "requester_reason",
-                "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên hệ thống', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket', 'order_code_invalid': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không hợp lệ, không đủ 23 chữ số'}, '')"
+                "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket', 'order_code_invalid': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không hợp lệ, không đủ 23 chữ số'}, '')"
               },
               {
                 "as": "requester_ask",
                 "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)', 'order_code_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_code_invalid': 'kiểm tra lại mã đơn trên ảnh thanh toán (đủ 23 chữ số)'}, '')"
-              },
-              {
-                "as": "monitor_line",
-                "expr": "('chưa xem được đơn ' + cell_text(col['orderCode']) + ' — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng') if cell_text(col['check_id']) == 'order_unviewable' else ''"
               },
               {
                 "as": "requester_line",
@@ -6095,7 +5953,6 @@
                 "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                 "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                 "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
-                "monitor_lines": "${s06e_order_lines.rows_derived.*.monitor_line?}",
                 "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor?}",
                 "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}"
               }
@@ -6141,12 +5998,8 @@
                 "expr": "sorted(set([cell_text(x) for x in (col['asks'] or []) if cell_text(x) != '']))"
               },
               {
-                "as": "unviewable_lines",
-                "expr": "[cell_text(x) for x in (map_value('monitor_lines', col, None) or []) if cell_text(x) != '']"
-              },
-              {
                 "as": "stop_ids",
-                "expr": "['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'order_unviewable', 'lookup_error', 'fetch_failed', 'no_voucher', 'no_result']"
+                "expr": "['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'lookup_error', 'fetch_failed', 'no_voucher', 'no_result']"
               },
               {
                 "as": "stop_to_monitor",
@@ -6154,15 +6007,15 @@
               },
               {
                 "as": "reply_result",
-                "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else (('Chưa kiểm tra được thanh toán: ' + join_text(col['unviewable_lines'], '; ') + '.') if cell_text(col['decision']) == 'order_unviewable' and len(col['unviewable_lines']) > 0 else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
+                "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else ''))"
               },
               {
                 "as": "reply_cause",
-                "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else ('RSA Long Châu từ chối trả dữ liệu đơn cho tài khoản Monitor của ticket; hệ thống chưa phân biệt được Monitor thiếu quyền xem đơn trên RSA Long Châu hay mã đơn không đúng.' if cell_text(col['decision']) == 'order_unviewable' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
+                "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else ''))"
               },
               {
                 "as": "reply_action",
-                "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else ('Monitor kiểm tra quyền xem đơn trên RSA Long Châu (nhờ cấp quyền hoặc đổi Monitor cho ticket) và kiểm tra lại mã đơn, rồi chạy lại quy trình.' if cell_text(col['decision']) == 'order_unviewable' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
+                "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else ''))"
               }
             ]
           }
@@ -6308,7 +6161,7 @@
           }
         }
       },
-      "version": "2.1.1",
+      "version": "2.1.2",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -6360,7 +6213,6 @@
               "order_no_image": "Không có ảnh ghép được",
               "image_unreadable": "Ảnh không đọc được",
               "image_fetch_failed": "Chưa tải được ảnh",
-              "order_unviewable": "Chưa xem được đơn",
               "order_code_mismatch": "Lệch mã đơn",
               "order_code_invalid": "Mã đơn trên ảnh không hợp lệ",
               "order_lookup_error": "Chưa tra được đơn",
@@ -6417,7 +6269,6 @@
               "no_order_code": "Không có mã đơn",
               "no_image": "Chưa có ảnh",
               "no_monitor": "Chưa có Monitor",
-              "order_unviewable": "Chưa xem được đơn",
               "lookup_error": "Chưa tra được",
               "fetch_failed": "Chưa tải được ảnh",
               "no_voucher": "Đơn không có voucher để kiểm",

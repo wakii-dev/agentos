@@ -93,6 +93,10 @@ def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
         payload["target_binding"] = raw_target
     if "allowed_targets" in resolved:
         payload["allowed_targets"] = resolved["allowed_targets"]
+    # #2190: only when the step names one — a payload without a version keeps its shape.
+    version = resolved.get("item_version")
+    if version:
+        payload["item_version"] = version  # a non-string fails loud in start_handoff
     return payload
 
 

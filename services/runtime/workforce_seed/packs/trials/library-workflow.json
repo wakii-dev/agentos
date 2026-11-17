@@ -3,7 +3,8 @@
     "Contract cases of library-workflow (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
     "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
     "The case binds a DYNAMIC target (the workflow a previous step chose) behind its allowlist; refusals pin the literal-id pattern and a non-empty allowlist.",
-    "1.1.0 adds the optional item_key (handoff dedupe): provided -> carried into the compiled handoff; the 1.0.0 case pins the absent path -> \"\"."
+    "1.1.0 adds the optional item_key (handoff dedupe): provided -> carried into the compiled handoff; the 1.0.0 case pins the absent path -> \"\".",
+    "1.2.0 adds the optional item_version (#2190): provided -> carried into the compiled handoff; absent -> left out (no version, the 1.1.0 dedupe)."
   ],
   "cases": [
     {
@@ -100,6 +101,81 @@
             "ticket_key": "${ticket_key}"
           },
           "item_key": "${ticket_key}",
+          "allowed_targets": [
+            "wf_mock_target",
+            "wf_mock_other"
+          ]
+        },
+        "outputs": [
+          "run_id",
+          "target_workflow"
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "target_workflow": "bad target!",
+            "handoff_inputs": {},
+            "allowed_targets": [
+              "wf_mock_target"
+            ]
+          },
+          "match": "operations/0/params/target_workflow"
+        },
+        {
+          "params": {
+            "target_workflow": "wf_mock_target",
+            "handoff_inputs": "x",
+            "allowed_targets": [
+              "wf_mock_target"
+            ]
+          },
+          "match": "operations/0/params/inputs"
+        },
+        {
+          "params": {
+            "target_workflow": "wf_mock_other",
+            "handoff_inputs": {},
+            "allowed_targets": [
+              "bad target!"
+            ]
+          },
+          "match": "operations/0/params/allowed_targets"
+        },
+        {
+          "params": {
+            "target_workflow": "${s06_detect.target_workflow}",
+            "handoff_inputs": {},
+            "allowed_targets": []
+          },
+          "match": "operations/0/params/allowed_targets"
+        }
+      ]
+    },
+    {
+      "skill_id": "workflow_handoff",
+      "version": "1.2.0",
+      "params": {
+        "target_workflow": "${s06_detect.target_workflow}",
+        "handoff_inputs": {
+          "ticket_key": "${ticket_key}"
+        },
+        "allowed_targets": [
+          "wf_mock_target",
+          "wf_mock_other"
+        ],
+        "item_key": "${ticket_key}",
+        "item_version": "${ticket_updated}"
+      },
+      "compile": {
+        "type": "handoff",
+        "inputs": {
+          "target_workflow": "${s06_detect.target_workflow}",
+          "inputs": {
+            "ticket_key": "${ticket_key}"
+          },
+          "item_key": "${ticket_key}",
+          "item_version": "${ticket_updated}",
           "allowed_targets": [
             "wf_mock_target",
             "wf_mock_other"

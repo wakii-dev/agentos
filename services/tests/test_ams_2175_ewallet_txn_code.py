@@ -170,10 +170,11 @@ def test_the_wallet_lists_read_the_code_fields_in_the_overlay_and_the_finished_p
 
 def test_the_versions_and_the_changelog_follow_the_change():
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.2.1", "2.1.1")
+    assert tuple(map(int, versions["wf_ams_inc_03_1"].split("."))) >= (2, 2, 1)  # #2190: 2.2.2
+    assert tuple(map(int, versions["wf_ams_inc_03_2"].split("."))) >= (2, 1, 1)  # #2190: 2.1.2
     overlay = _load(W2_OVERLAY)["workflows"]
     assert (overlay["wf_ams_inc_03_1"]["version"], overlay["wf_ams_inc_03_2"]["version"]) == (
-        "2.2.1", "2.1.1")
+        versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"])
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
         assert "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12" in text, path.name
