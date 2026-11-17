@@ -15,7 +15,8 @@
     "#2090 (rà soát sau merge): ams_use_case_keywords 1.8.0 thêm dòng TADS · SR-22.2 «voucher» + «khuyến mãi / CTKM» 0,5 (spec ams-sr-22-2-lc-promotion R-1: Voucher có trọng số < 1 và phải đi kèm KM). Trước đó ticket «đơn … dùng voucher khuyến mãi KM-1 không giảm» về INC-01.1 (dòng chung «voucher» 0,25 > dòng nhắc KM 0,2); ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về INC-10.1 / INC-15.1 vì dòng mới cần cả hai từ. wf_ams_w1_01 1.37.0 bind bảng mới.",
     "#2132 (spec ams-sr-22-1-aegis R-1, OQ-3): route SR-22.1 → wf_ams_sr_22_1 (ams_use_case_routes 1.8.0), ams_use_case_fields 1.12.0 (TADS · SR-22.1, monitor_only), the TADS keyword row «log thao tác» now names SR-22.1 instead of SR-22.3 (SR-22.3 keeps «log cấp phát» and every HĐĐT row) and two TADS rows «lịch sử thao tác» / «user thao tác» name SR-22.1 (no «kiểm tra đơn hàng» row: both LC titles say «kiểm tra thông tin đơn hàng», so it would take a mixed HĐĐT + log ticket from SR-22.3 instead of the tie that asks AMS) (ams_use_case_keywords 1.9.0 = 1.8.0 of ci (#2090 voucher + KM row) + these rows), wf_ams_w1_01 1.38.0 adds wf_ams_sr_22_1 to the allowed targets of s07c_action.",
     "#2135 (2026-11-16, SR-10.1 TADS-67060 / TADS-66937): W1-04 1.8.0 — mọi ghi Jira (s04 comment, s05c/s06c/s07c chuyển trạng thái) đứng tên Monitor của ticket: s01c_actor đọc s01_jira_get_issue.monitor_email, mỗi bước ghi là for_each một dòng với actor_from, definition.mcp_server_strategies jira-write = item_actor_pat (Monitor chưa có / chưa có PAT ⇒ bước lỗi, không dùng PAT người khác). s03_approval thêm auto_approve_from_parent (#1831): lượt chuyển giao từ quy trình cha đã có người duyệt thật (SR-10.1 phiếu cấp quyền) được duyệt thay mặt người đó, không hiện phiếu thứ hai; chạy tay (không cha) vẫn có phiếu. Không đổi guard của phiếu: mcp_gate (_enforces) đòi mọi ghi L3 có một phiếu được thi hành phía trước. Lý do dừng của s04 chuyển vào degrade_when_skipped.cases (run_terminal chỉ render ${…} trong cases; reason trần in nguyên chuỗi). Sửa ở finished pack như #2054/#2062. W1-02 1.16.0 (B 2026-11-16, hướng (a)): lượt transition_only không còn hiện phiếu s05_approval (guard = not transition_only_run; phiếu này có editable_inputs Monitor/PL) mà hiện phiếu riêng s05t_confirm_approval (guard = transition_only_run, không editable_inputs, auto_approve_allowed — AMS bật «tự duyệt từ lần sau» là các lượt sau không còn phiếu). Chuyển trạng thái tách hai nhánh để mcp_gate thấy mỗi lệnh ghi L3 có phiếu được thi hành phía trước: nhánh cũ s07a/b/c (sau s05, guard thêm «and not transition_only_run»; s06a/s06b cũng thêm conjunct đó) và nhánh mới s07t1/s07t2/s07t3 (sau s05t, guard thêm transition_only_run; s07t3 for_each actor_from Monitor, degrade_when_skipped như s07c). Luật gate không đổi.",
-    "#2154 (2026-11-16): W1-01 1.39.0 — a ticket with NO route (s07b_route.rows_mapped.0.workflow_id empty: the use case has no row in ams_use_case_routes, or none was recognised) is no longer asked back: s04_approval and s05_jira_add_comment gain «and (s07b_route.rows_mapped.0.workflow_id or '') != ''» (+ s07b_route in their depends_on), so no card and no comment reach the requester; use_case_unknown still blocks (s03_evaluator unchanged). s07c_action degrade cases: «Chưa nhận diện được quy trình…» now comes before «Ticket còn thiếu thông tin…», and the latter needs a route — a no-route run says it was left to AMS, not that the requester was asked. A ticket WITH a route and missing data is asked back as before. Edited in the finished pack like #2062/#2054 (authoring/ W1-01 is older than the finished pack: its s07b_route runs only when s03 is not blocked, so the same guard there would silence every ask-back)."
+    "#2154 (2026-11-16): W1-01 1.39.0 — a ticket with NO route (s07b_route.rows_mapped.0.workflow_id empty: the use case has no row in ams_use_case_routes, or none was recognised) is no longer asked back: s04_approval and s05_jira_add_comment gain «and (s07b_route.rows_mapped.0.workflow_id or '') != ''» (+ s07b_route in their depends_on), so no card and no comment reach the requester; use_case_unknown still blocks (s03_evaluator unchanged). s07c_action degrade cases: «Chưa nhận diện được quy trình…» now comes before «Ticket còn thiếu thông tin…», and the latter needs a route — a no-route run says it was left to AMS, not that the requester was asked. A ticket WITH a route and missing data is asked back as before. Edited in the finished pack like #2062/#2054 (authoring/ W1-01 is older than the finished pack: its s07b_route runs only when s03 is not blocked, so the same guard there would silence every ask-back).",
+    "#2157 (2026-11-16, B approve): W1-02 1.22.0 — lượt monitor_only (lúc quét) ghi Assignee = Monitor, KHÔNG ghi PL, KHÔNG ghi Due date (đảo một phần quyết định B 2026-11-13 của #2054: lượt quét không ghi hạn nữa). s02e_transform: monitor_only_on (một chỗ, note_pl dùng lại), monitor_user (Monitor đúng dạng username), assignee_final = monitor_user khi monitor_only_on, due_write (rỗng khi monitor_only_on) thay due_date trong fields.duedate; s02f assignee_source nêu «Monitor của ticket lúc quét, chờ kết luận»; s06b nêu Hạn xử lý theo due_write (không nói hạn mà không ghi). Lượt có kết luận (không monitor_only) không đổi: ghi PL, Due date, đổi Assignee sang người phụ trách theo PL / đội. Cờ monitor_only là dữ liệu (ams_use_case_fields), biểu thức không chứa mã use case. Sửa ở finished pack như #2054/#2062/#2135 (overlay chưa có s00_run_inputs của W1-02; overlay chỉ nâng version)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5141,8 +5142,16 @@
                   "expr": "col['pl_people'][0] if len(col['pl_people']) == 1 else ''"
                 },
                 {
+                  "as": "monitor_only_on",
+                  "expr": "cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "monitor_user",
+                  "expr": "col['monitor'] if bool(col['monitor']) and bool(regex_match(col['monitor'], '^[A-Za-z0-9._-]{2,64}$')) else ''"
+                },
+                {
                   "as": "assignee_final",
-                  "expr": "col['assignee'] or col['pl_assignee']"
+                  "expr": "col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'])"
                 },
                 {
                   "as": "sla_days",
@@ -5163,6 +5172,10 @@
                 {
                   "as": "due_date",
                   "expr": "col['duedate_override'] or col['due_date_rule']"
+                },
+                {
+                  "as": "due_write",
+                  "expr": "'' if col['monitor_only_on'] else col['due_date']"
                 },
                 {
                   "as": "ef",
@@ -5198,7 +5211,7 @@
                 },
                 {
                   "as": "note_pl",
-                  "expr": "'chỉ gắn Monitor lúc quét (monitor_only) — không ghi PL, Assignee; quy trình use case gắn sau kết luận' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó')"
+                  "expr": "'chỉ gắn Monitor lúc quét (monitor_only) — Assignee = Monitor; không ghi PL, Hạn xử lý; quy trình use case gắn sau kết luận' if col['monitor_only_on'] else ('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó')"
                 },
                 {
                   "as": "note_chain",
@@ -5238,7 +5251,7 @@
                 },
                 {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -5272,6 +5285,7 @@
                 {
                   "assignee_given": "${s00_run_inputs.rows_derived.0.assignee_in || ''}",
                   "fields": "${s02e_transform.rows_derived.0.fields?}",
+                  "monitor_only_on": "${s02e_transform.rows_derived.0.monitor_only_on?}",
                   "pl_rows": "${s01_mapping.rows_mapped?}",
                   "team_given": "${s02e_transform.rows_derived.0.team_given?}",
                   "team_role": "${s02c_team_pic.rows_mapped.0.assignee_role || ''}"
@@ -5291,7 +5305,7 @@
                 },
                 {
                   "as": "assignee_source",
-                  "expr": "(cell_text(col['team_role']) if col['team_given'] else ('do quy trình chuyển giao chỉ định' if cell_text(col['assignee_given']) and col['assignee_written'] else cell_text(col['pl_role']))) or None"
+                  "expr": "(cell_text(col['team_role']) if col['team_given'] else ('Monitor của ticket lúc quét, chờ kết luận' if col['monitor_only_on'] and col['assignee_written'] else ('do quy trình chuyển giao chỉ định' if cell_text(col['assignee_given']) and col['assignee_written'] else cell_text(col['pl_role'])))) or None"
                 }
               ]
             },
@@ -5668,7 +5682,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -5943,7 +5957,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "data_classes": [
