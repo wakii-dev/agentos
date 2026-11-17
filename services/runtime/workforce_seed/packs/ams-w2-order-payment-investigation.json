@@ -42,7 +42,8 @@
     "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME), not .monitor (the display name, which W1-02 s04b_monitor_email rejects against ^[A-Za-z0-9._@-]{1,128}$). pack_version stays 0.4.0.",
     "#2217 (spec ams-inc-03-1-aegis R-21 + ams-inc-03-2-aegis R-17, B approve 2026-11-17 phương án A, TADS-67115): INC-03.1 2.3.0 + INC-03.2 2.2.0 — the wallet rule. The payment gateway keeps no wallet code the picture shows (MoMo / ZaloPay), so a picture also matches a WALLET transaction of its order (getPaymentHistory eWallets[] / eWalletsOnline[]) when all three hold: the wallet name on the picture (new OCR field wallet in s02d; s02e wallet_key = fold_text without space / - / . / _) equals transactionVendor normalised the same way (s04b orders_full wallets[].key); the amount is within tolerance of amount / realAmount; |picture time − createdDate| ≤ wallet_minutes (s04b data beside tolerance / window_hours, default 15). The picture × same-name wallet pairs ride the existing s04f / s04g pair table (kind wallet, dt_minutes_between at the declared column format; ok stays the order pairs' flag, wallet_ok is the wallet one; s04f / s04g also run when run_wallet = 1). s04i: a picture is ok by the code rule (unchanged) OR the wallet rule (match_rule code | wallet, matched_wallet); a wallet miss names its field (tên ví / số tiền / thời gian). s06e: a wallet match reads 'khớp theo ví + số tiền + thời gian (không đối chiếu được mã giao dịch ví)' in the result line, the ticket note and the evidence image. A picture with a wallet name and no code is usable. No branch on a wallet's name. pack_version stays 0.4.0.",
     "#2213 (B 2026-11-17, run CI run_e6d002dc62cb4ad4 / TADS-67139): INC-15.1 1.5.4 — (1) s00c has_points also reads the Jira wiki-table form '||*Điểm*|35|' ('*' / '|' between the word and the amount); before, a complete ticket concluded missing_requester_info. (2) template step 2.1 is a STOP: requester_ok == 0 ⇒ no RSA / voucher / customer / ledger lookup and no evidence image (every lookup + image step is guarded on requester_ok); the conclusion stays missing_requester_info, handed to W1-02 monitor_only with a note of the ticket + the missing items only. s04a facts / s04d order_sentence read the skipped steps optionally. s01b degrade_when_skipped gains an 'unless' for that Bước-8 stop (Monitor present, requester_ok 0) so the run ends succeeded with its conclusion; no Monitor still degrades (s03b's own 'unless' already holds once s01b is skipped).",
-    "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17)."
+    "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17).",
+    "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4156,7 +4157,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#4.1",
             "title": "Tra lịch sử thanh toán của từng đơn (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket",
@@ -4172,6 +4173,7 @@
               "rows": [
                 {
                   "hist": "${s04a_get_payment_history.items?}",
+                  "hist_report": "${s04a_get_payment_history.report?}",
                   "n_codes": "${s00b_ticket_facts.rows_derived.0.run_count}",
                   "orders": "${s03b_order_list.rows_derived.0.orders}",
                   "pay_items": "${s03b_order_list.rows_derived.0.pay_items}",
@@ -4207,8 +4209,12 @@
                   "expr": "'^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]([+]07:00)?$'"
                 },
                 {
+                  "as": "hist_rep",
+                  "expr": "map_value('hist_report', col, None) or []"
+                },
+                {
                   "as": "orders_full",
-                  "expr": "[{**x, 'h': hh, 'wallets': [{'vendor': cell_text(map_value('transactionVendor', e, '')), 'key': text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('transactionVendor', e, ''))), ' ', ''), '-', ''), '.', ''), '_', ''), 'amounts': [map_value('amount', e), map_value('realAmount', e)], 'createdDate': (cd[:19] if regex_match(cd, col['pat_wallet_time']) else cd[:16] + ':00' if regex_match(cd, col['pat_wallet_time_min']) else '')} for lst in col['wallet_lists'] for e in ((map_value(lst, hh) or []) if hh != None else []) if e for cd in [cell_text(map_value('createdDate', e, ''))]]} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]] for hh in [(col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None]]"
+                  "expr": "[{**x, 'h': hh, 'h_failed': hf, 'error_text': x['error_text'] if x['error_text'] != '' else he, 'wallets': [{'vendor': cell_text(map_value('transactionVendor', e, '')), 'key': text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('transactionVendor', e, ''))), ' ', ''), '-', ''), '.', ''), '_', ''), 'amounts': [map_value('amount', e), map_value('realAmount', e)], 'createdDate': (cd[:19] if regex_match(cd, col['pat_wallet_time']) else cd[:16] + ':00' if regex_match(cd, col['pat_wallet_time_min']) else '')} for lst in col['wallet_lists'] for e in ((map_value(lst, hh) or []) if hh != None else []) if e for cd in [cell_text(map_value('createdDate', e, ''))]]} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]] for hh in [(col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None] for rp in [(col['hist_rep'][j] if j < len(col['hist_rep']) else None) if j >= 0 else None] for hf in [1 if j >= 0 and (hh == None or cell_text(map_value('status', rp, '')) in ['failed', 'degraded']) else 0] for he in [('Chưa tra được lịch sử thanh toán (lc-payment-read.getPaymentHistory) của mã thanh toán ' + x['payment_code'] + ': ' + (cell_text(map_value('error', rp, '')) or cell_text(map_value('tool_error', rp, '')) or 'không có kết quả'))[:300] if hf == 1 else '']]"
                 },
                 {
                   "as": "left",
@@ -4493,7 +4499,7 @@
                 },
                 {
                   "as": "facts",
-                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': mf, 'match_rule': ('code' if len([c for c in cks if c['code_ok']]) > 0 else 'wallet') if st == 'ok' else None, 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'image_wallets': join_text([c['wallet'] for c in cks], ', ') if len([c for c in cks if c['wallet'] != '']) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['code_ok']], ', ') if len([c for c in cks if c['code_ok']]) > 0 else None, 'matched_wallet': join_text([c['vendor'] for c in cks if c['w_ok']][:1], ', ') if len([c for c in cks if c['w_ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi, cks in zip(col['orders_tx'], col['order_imgs'], col['checks']) for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found'] or (c['w_name'] and not c['w_amt'])]) > 0 else 'txn_missing')] for mf in ['số tiền' if st == 'amount_mismatch' else ('thời gian' if len([c for c in cks if c['w_amt']]) > 0 else 'tên ví' if len(map_value('wallets', x, []) or []) > 0 and len([c for c in cks if c['wallet'] != '']) > 0 else 'mã giao dịch') if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None]]"
+                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': mf, 'match_rule': ('code' if len([c for c in cks if c['code_ok']]) > 0 else 'wallet') if st == 'ok' else None, 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'image_wallets': join_text([c['wallet'] for c in cks], ', ') if len([c for c in cks if c['wallet'] != '']) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['code_ok']], ', ') if len([c for c in cks if c['code_ok']]) > 0 else None, 'matched_wallet': join_text([c['vendor'] for c in cks if c['w_ok']][:1], ', ') if len([c for c in cks if c['w_ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi, cks in zip(col['orders_tx'], col['order_imgs'], col['checks']) for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 or map_value('h_failed', x, 0) == 1 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found'] or (c['w_name'] and not c['w_amt'])]) > 0 else 'txn_missing')] for mf in ['số tiền' if st == 'amount_mismatch' else ('thời gian' if len([c for c in cks if c['w_amt']]) > 0 else 'tên ví' if len(map_value('wallets', x, []) or []) > 0 and len([c for c in cks if c['wallet'] != '']) > 0 else 'mã giao dịch') if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None]]"
                 },
                 {
                   "as": "n_facts",
@@ -5502,7 +5508,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.3.1"
     },
     {
       "data_classes": [
@@ -6623,7 +6629,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.1",
             "title": "Tra lịch sử thanh toán của từng đơn (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket",
@@ -6639,6 +6645,7 @@
               "rows": [
                 {
                   "hist": "${s04a_get_payment_history.items?}",
+                  "hist_report": "${s04a_get_payment_history.report?}",
                   "n_codes": "${s00b_ticket_facts.rows_derived.0.run_count}",
                   "orders": "${s03b_order_list.rows_derived.0.orders}",
                   "pay_items": "${s03b_order_list.rows_derived.0.pay_items}",
@@ -6674,8 +6681,12 @@
                   "expr": "'^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]([+]07:00)?$'"
                 },
                 {
+                  "as": "hist_rep",
+                  "expr": "map_value('hist_report', col, None) or []"
+                },
+                {
                   "as": "orders_full",
-                  "expr": "[{**x, 'h': hh, 'wallets': [{'vendor': cell_text(map_value('transactionVendor', e, '')), 'key': text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('transactionVendor', e, ''))), ' ', ''), '-', ''), '.', ''), '_', ''), 'amounts': [map_value('amount', e), map_value('realAmount', e)], 'createdDate': (cd[:19] if regex_match(cd, col['pat_wallet_time']) else cd[:16] + ':00' if regex_match(cd, col['pat_wallet_time_min']) else '')} for lst in col['wallet_lists'] for e in ((map_value(lst, hh) or []) if hh != None else []) if e for cd in [cell_text(map_value('createdDate', e, ''))]]} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]] for hh in [(col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None]]"
+                  "expr": "[{**x, 'h': hh, 'h_failed': hf, 'error_text': x['error_text'] if x['error_text'] != '' else he, 'wallets': [{'vendor': cell_text(map_value('transactionVendor', e, '')), 'key': text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('transactionVendor', e, ''))), ' ', ''), '-', ''), '.', ''), '_', ''), 'amounts': [map_value('amount', e), map_value('realAmount', e)], 'createdDate': (cd[:19] if regex_match(cd, col['pat_wallet_time']) else cd[:16] + ':00' if regex_match(cd, col['pat_wallet_time_min']) else '')} for lst in col['wallet_lists'] for e in ((map_value(lst, hh) or []) if hh != None else []) if e for cd in [cell_text(map_value('createdDate', e, ''))]]} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]] for hh in [(col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None] for rp in [(col['hist_rep'][j] if j < len(col['hist_rep']) else None) if j >= 0 else None] for hf in [1 if j >= 0 and (hh == None or cell_text(map_value('status', rp, '')) in ['failed', 'degraded']) else 0] for he in [('Chưa tra được lịch sử thanh toán (lc-payment-read.getPaymentHistory) của mã thanh toán ' + x['payment_code'] + ': ' + (cell_text(map_value('error', rp, '')) or cell_text(map_value('tool_error', rp, '')) or 'không có kết quả'))[:300] if hf == 1 else '']]"
                 },
                 {
                   "as": "left",
@@ -6961,7 +6972,7 @@
                 },
                 {
                   "as": "facts",
-                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': mf, 'match_rule': ('code' if len([c for c in cks if c['code_ok']]) > 0 else 'wallet') if st == 'ok' else None, 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'image_wallets': join_text([c['wallet'] for c in cks], ', ') if len([c for c in cks if c['wallet'] != '']) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['code_ok']], ', ') if len([c for c in cks if c['code_ok']]) > 0 else None, 'matched_wallet': join_text([c['vendor'] for c in cks if c['w_ok']][:1], ', ') if len([c for c in cks if c['w_ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'serial_count': len(x['serials']), 'voucher_amount': x['total_voucher'], 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi, cks in zip(col['orders_tx'], col['order_imgs'], col['checks']) for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found'] or (c['w_name'] and not c['w_amt'])]) > 0 else 'txn_missing')] for mf in ['số tiền' if st == 'amount_mismatch' else ('thời gian' if len([c for c in cks if c['w_amt']]) > 0 else 'tên ví' if len(map_value('wallets', x, []) or []) > 0 and len([c for c in cks if c['wallet'] != '']) > 0 else 'mã giao dịch') if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None]]"
+                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': mf, 'match_rule': ('code' if len([c for c in cks if c['code_ok']]) > 0 else 'wallet') if st == 'ok' else None, 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'image_wallets': join_text([c['wallet'] for c in cks], ', ') if len([c for c in cks if c['wallet'] != '']) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['code_ok']], ', ') if len([c for c in cks if c['code_ok']]) > 0 else None, 'matched_wallet': join_text([c['vendor'] for c in cks if c['w_ok']][:1], ', ') if len([c for c in cks if c['w_ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'serial_count': len(x['serials']), 'voucher_amount': x['total_voucher'], 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi, cks in zip(col['orders_tx'], col['order_imgs'], col['checks']) for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 or map_value('h_failed', x, 0) == 1 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found'] or (c['w_name'] and not c['w_amt'])]) > 0 else 'txn_missing')] for mf in ['số tiền' if st == 'amount_mismatch' else ('thời gian' if len([c for c in cks if c['w_amt']]) > 0 else 'tên ví' if len(map_value('wallets', x, []) or []) > 0 and len([c for c in cks if c['wallet'] != '']) > 0 else 'mã giao dịch') if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None]]"
                 },
                 {
                   "as": "n_facts",
@@ -8248,7 +8259,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.2.1"
     },
     {
       "data_classes": [
@@ -12957,7 +12968,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#2.1",
             "title": "Tra Payment Gateway: isPayment, số phải thu / đã thu / còn lại của mã thanh toán đợt này (2.1)",
@@ -13308,7 +13319,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
@@ -14077,7 +14088,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
             "title": "Tra isPayment (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket (Bước 4.2)",
@@ -14624,7 +14635,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
