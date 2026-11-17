@@ -43,7 +43,8 @@
     "#2217 (spec ams-inc-03-1-aegis R-21 + ams-inc-03-2-aegis R-17, B approve 2026-11-17 phương án A, TADS-67115): INC-03.1 2.3.0 + INC-03.2 2.2.0 — the wallet rule. The payment gateway keeps no wallet code the picture shows (MoMo / ZaloPay), so a picture also matches a WALLET transaction of its order (getPaymentHistory eWallets[] / eWalletsOnline[]) when all three hold: the wallet name on the picture (new OCR field wallet in s02d; s02e wallet_key = fold_text without space / - / . / _) equals transactionVendor normalised the same way (s04b orders_full wallets[].key); the amount is within tolerance of amount / realAmount; |picture time − createdDate| ≤ wallet_minutes (s04b data beside tolerance / window_hours, default 15). The picture × same-name wallet pairs ride the existing s04f / s04g pair table (kind wallet, dt_minutes_between at the declared column format; ok stays the order pairs' flag, wallet_ok is the wallet one; s04f / s04g also run when run_wallet = 1). s04i: a picture is ok by the code rule (unchanged) OR the wallet rule (match_rule code | wallet, matched_wallet); a wallet miss names its field (tên ví / số tiền / thời gian). s06e: a wallet match reads 'khớp theo ví + số tiền + thời gian (không đối chiếu được mã giao dịch ví)' in the result line, the ticket note and the evidence image. A picture with a wallet name and no code is usable. No branch on a wallet's name. pack_version stays 0.4.0.",
     "#2213 (B 2026-11-17, run CI run_e6d002dc62cb4ad4 / TADS-67139): INC-15.1 1.5.4 — (1) s00c has_points also reads the Jira wiki-table form '||*Điểm*|35|' ('*' / '|' between the word and the amount); before, a complete ticket concluded missing_requester_info. (2) template step 2.1 is a STOP: requester_ok == 0 ⇒ no RSA / voucher / customer / ledger lookup and no evidence image (every lookup + image step is guarded on requester_ok); the conclusion stays missing_requester_info, handed to W1-02 monitor_only with a note of the ticket + the missing items only. s04a facts / s04d order_sentence read the skipped steps optionally. s01b degrade_when_skipped gains an 'unless' for that Bước-8 stop (Monitor present, requester_ok 0) so the run ends succeeded with its conclusion; no Monitor still degrades (s03b's own 'unless' already holds once s01b is skipped).",
     "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17).",
-    "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0."
+    "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
+    "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -9435,11 +9436,12 @@
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.4",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
@@ -9478,7 +9480,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
@@ -14564,11 +14566,12 @@
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
             "title": "Kết luận isPayment = true → WF-W1-02 (PL1.1, team Payment, label PayNT; ghi chú + ảnh sau khi Monitor duyệt) (Bước 5)",
@@ -14592,11 +14595,12 @@
                 "result": "${s03d_ticket_text.rows_derived.0.reply_result}"
               },
               "item_key": "${issue_key}:reply",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#8",
             "title": "Thiếu thông tin / không thấy đơn / isPayment = false → WF-W1-04 phản hồi Requester (Bước 8)",
@@ -14635,7 +14639,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
@@ -16271,11 +16275,12 @@
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -16314,7 +16319,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.1"
     },
     {
       "data_classes": [
@@ -17756,11 +17761,12 @@
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -17799,7 +17805,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.2"
+      "version": "2.2.3"
     },
     {
       "data_classes": [

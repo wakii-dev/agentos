@@ -61,7 +61,8 @@
       "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI).",
       "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME), not .monitor (the display name, which W1-02 s04b_monitor_email rejects against ^[A-Za-z0-9._@-]{1,128}$). pack_version stays 0.4.0.",
       "#2217 (spec ams-inc-03-1-aegis R-21 + ams-inc-03-2-aegis R-17, B approve 2026-11-17 phương án A, TADS-67115): INC-03.1 2.3.0 + INC-03.2 2.2.0 — the wallet rule. The payment gateway keeps no wallet code the picture shows (MoMo / ZaloPay), so a picture also matches a WALLET transaction of its order (getPaymentHistory eWallets[] / eWalletsOnline[]) when all three hold: the wallet name on the picture (new OCR field wallet in s02d; s02e wallet_key = fold_text without space / - / . / _) equals transactionVendor normalised the same way (s04b orders_full wallets[].key); the amount is within tolerance of amount / realAmount; |picture time − createdDate| ≤ wallet_minutes (s04b data beside tolerance / window_hours, default 15). The picture × same-name wallet pairs ride the existing s04f / s04g pair table (kind wallet, dt_minutes_between at the declared column format; ok stays the order pairs' flag, wallet_ok is the wallet one; s04f / s04g also run when run_wallet = 1). s04i: a picture is ok by the code rule (unchanged) OR the wallet rule (match_rule code | wallet, matched_wallet); a wallet miss names its field (tên ví / số tiền / thời gian). s06e: a wallet match reads 'khớp theo ví + số tiền + thời gian (không đối chiếu được mã giao dịch ví)' in the result line, the ticket note and the evidence image. A picture with a wallet name and no code is usable. No branch on a wallet's name. pack_version stays 0.4.0.",
-      "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0."
+      "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
+      "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.0",
@@ -7029,7 +7030,7 @@
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.2.0"
           },
           "params": {
             "handoff_inputs": {
@@ -7043,11 +7044,12 @@
               "project_key": "${project_key}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
             },
-            "item_key": "${issue_key}:conclusion"
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}"
           }
         }
       },
-      "version": "2.0.1",
+      "version": "2.0.2",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -9895,10 +9897,11 @@
           "guard": "s03b_conclusion.rows_mapped.0.check_id == 'paid'",
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.2.0"
           },
           "params": {
             "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
@@ -9916,10 +9919,11 @@
           "guard": "s03b_conclusion.rows_mapped.0.check_id in ['missing_info', 'order_not_found', 'not_paid']",
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.2.0"
           },
           "params": {
             "item_key": "${issue_key}:reply",
+            "item_version": "${s00a_jira_get_issue.updated?}",
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "result": "${s03d_ticket_text.rows_derived.0.reply_result}",
@@ -9930,7 +9934,7 @@
           }
         }
       },
-      "version": "2.0.1",
+      "version": "2.0.2",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -10892,11 +10896,12 @@
               "project_key": "${project_key}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             },
-            "item_key": "${issue_key}:conclusion"
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.2.0"
           }
         },
         "s04f_handoff": {
@@ -10957,7 +10962,7 @@
           }
         }
       },
-      "version": "1.6.0",
+      "version": "1.7.1",
       "result_steps": [
         {
           "step": "s04a_detect",
@@ -11795,18 +11800,19 @@
               "project_key": "${project_key}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             },
-            "item_key": "${issue_key}:conclusion"
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.2.0"
           }
         },
         "s04f_handoff": {
           "omit": true
         }
       },
-      "version": "2.2.2",
+      "version": "2.2.3",
       "result_steps": [
         {
           "step": "s04a_detect",

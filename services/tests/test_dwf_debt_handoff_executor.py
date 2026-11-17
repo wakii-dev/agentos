@@ -82,7 +82,7 @@ def test_the_dev_executor_runs_a_handoff_step(store, tmp_path):
     outputs = parent["outputs"] if isinstance(parent.get("outputs"), dict) else json.loads(
         parent.get("outputs_json") or "{}")
     assert outputs["to_next"] == {"run_id": child["run_id"], "target_workflow": "wf_ex_b",
-                                  "handoff": True}
+                                  "handoff": True, "reused": False}
     with store._conn() as conn:  # the spawn ledger says dispatched (no second start)
         row = store._fetchone(conn, "SELECT dispatched_at FROM run_spawns "
                                     "WHERE run_id = %s", (child["run_id"],))

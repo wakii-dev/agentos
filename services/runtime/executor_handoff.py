@@ -13,7 +13,8 @@ factory T-6), reusing the SAME decision body so the two engines cannot drift:
    ledger row is marked dispatched — a replayed step returns the same run and starts
    nothing twice;
 3. the step result binds as ``${<step>.run_id}`` — ``{run_id, target_workflow,
-   handoff: True}``, the Temporal shape.
+   handoff: True, reused, reuse_reason?, child_status?}``, the Temporal shape
+   (``triggers.workflows.handoff_step_result``, #2239).
 """
 from __future__ import annotations
 
@@ -51,7 +52,7 @@ async def run_handoff_step(executor: Any, step: Any, ctx: Any) -> dict[str, Any]
     """Run one ``handoff`` step of a run on the in-process executor (see module doc)."""
     from .activities.handoff import start_handoff
 
-    from .triggers.workflows import handoff_payload
+    from .triggers.workflows import handoff_payload, handoff_step_result
 
     raw = dict(step.inputs or {})
     resolved = executor._resolve_value(raw, ctx.vars, fail_loud=True)
@@ -62,8 +63,7 @@ async def run_handoff_step(executor: Any, step: Any, ctx: Any) -> dict[str, Any]
         _start_child(executor, spawned)
     logger.info("handoff %s/%s → %s run %s", ctx.run_id, step.id, spawned["workflow_id"],
                 spawned["run_id"])
-    return {"run_id": spawned["run_id"], "target_workflow": spawned["workflow_id"],
-            "handoff": True}
+    return handoff_step_result(spawned)
 
 
 __all__ = ["run_handoff_step"]
