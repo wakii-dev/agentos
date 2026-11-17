@@ -129,5 +129,17 @@
   "feedback.timeline.reply": "Reply",
   "feedback.timeline.reporter-other": "Reporter",
   "feedback.timeline.status-changed": "Status changed: {from} → {to}",
-  "feedback.timeline.status-set": "Status: {to}"
+  "feedback.timeline.status-set": "Status: {to}",
+  "feedback.triage.closed-hint": "The report is closed — pick \"Đang xem xét\" (Triaging) to reopen it before sending a message.",
+  "feedback.triage.error": "Could not update — please try again.",
+  "feedback.triage.heading": "Handle (AI team)",
+  "feedback.triage.keep": "Keep ({current})",
+  "feedback.triage.message": "Message to the reporter (optional)",
+  "feedback.triage.message-hint": "The reporter sees this message on the timeline. Up to {max} characters.",
+  "feedback.triage.no-move": "This status cannot move on.",
+  "feedback.triage.saved": "Report updated.",
+  "feedback.triage.status": "Change status",
+  "feedback.triage.submit": "Update",
+  "feedback.triage.submitting": "Updating…",
+  "feedback.triage.work-key": "Work item (Jira / GitLab)"
 }

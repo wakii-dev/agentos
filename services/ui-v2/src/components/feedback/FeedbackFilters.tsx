@@ -15,7 +15,7 @@ const MSG = defineMessages({
   anyCategory: { id: "feedback.filters.any-category", defaultMessage: "Mọi loại", description: "Lựa chọn: không lọc loại" },
 });
 
-const SELECT_CLS =
+export const SELECT_CLS =
   "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
 

@@ -7555,6 +7555,10 @@ export interface components {
                 max_reply: number;
                 max_total_bytes: number;
             };
+            /** @description Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`. */
+            transitions: {
+                [key: string]: components["schemas"]["FeedbackStatus"][];
+            };
         };
         /**
          * @description Chặn công việc / Nghiêm trọng / Nhỏ.
