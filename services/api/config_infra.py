@@ -143,6 +143,27 @@ def get_keycloak_admin_client_secret() -> str | None:
     return os.environ.get("AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET")
 
 
+#: The BFF's own OIDC client id in the local lane (``infra/helm/agentos-bff/values-local.yaml``).
+_DEFAULT_ITEM_ACTOR_OIDC_CLIENT = "agentos-bff"
+
+
+def get_item_actor_oidc_client_id() -> str:
+    """OIDC client the worker refreshes an ``item_actor_sso`` person's token through
+    (``AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID``, #2207). A refresh token only works with the
+    client that issued it, so this is the BFF's client id (per environment, set in the
+    worker chart's ``env`` map). Empty/unset ⇒ ``agentos-bff``, the BFF's default client
+    (local lane). Refresh stays off until the secret is also set."""
+    return ((os.environ.get("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID") or "").strip()
+            or _DEFAULT_ITEM_ACTOR_OIDC_CLIENT)
+
+
+def get_item_actor_oidc_client_secret() -> str:
+    """Secret of :func:`get_item_actor_oidc_client_id` (``AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET``,
+    from Secret ``agentos-bff-secret``). SECRET — stays in env, NEVER logged. Empty when
+    unset."""
+    return (os.environ.get("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET") or "").strip()
+
+
 # ── HTTP / CORS / API base ───────────────────────────────────────────────────
 
 

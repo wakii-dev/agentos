@@ -44,6 +44,7 @@ import { NO_TENANT_REDIRECT, registerOidcRoutes } from './oidcRoutes.js';
 import { identityProviderFrom, type ProfileResult } from './ssoProbe.js';
 import { LoginGuard, type LoginFailureReason } from './loginGuard.js';
 import { registerLogoutRoute } from './logoutRoute.js';
+import { RefreshTokenHandoff } from './refreshTokenHandoff.js';
 import { newSession, sessionUserFrom, type BffSession } from './session.js';
 
 export { NO_TENANT_REDIRECT };
@@ -91,6 +92,7 @@ interface LoginBody {
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   const { config, store, metrics, core, oidc, providers } = deps;
   const guard = new LoginGuard(core, config);
+  const handoff = new RefreshTokenHandoff(core, config, metrics);
 
   /**
    * Huỷ phiên cũ trước khi phát phiên mới (chống session fixation).
@@ -303,6 +305,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     await store.put(session);
     setSessionCookies(reply, config, session);
     metrics.sessionTotal.inc({ event: 'login' });
+    // #2207: refresh token của lượt đăng nhập qua Keycloak (SSO) ⇒ core giữ theo người cho
+    // bước `item_actor_sso`. Best-effort (không ném, không chặn đăng nhập); core tự bỏ qua
+    // đăng nhập không qua IdP công ty. Mật khẩu (ROPC) không bao giờ có IdP ⇒ không gửi.
+    if (oidc !== undefined && fields.loginMethod === 'oidc' && fields.refreshToken !== undefined) {
+      await handoff.send({ accessToken: fields.accessToken, refreshToken: fields.refreshToken }, request.log);
+    }
     return session;
   }
 

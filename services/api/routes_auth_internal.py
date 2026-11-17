@@ -15,16 +15,28 @@ the two things it owned on that path, through these two server-to-server calls:
 Internal only: bearer ``AGENTOS_BFF_INTERNAL_TOKEN`` (``verify_bff_token``, fail closed),
 denied at the public ingress (``agentos-api`` chart ``ingress-internal-deny.yaml``) and
 never proxied by the BFF's ``/bff/api`` (``proxy.ts`` ``DENIED_CORE_PATHS``).
+
+``session/refresh-token`` (#2207, spec ``item-actor-sso-token-refresh`` option A) — AFTER an
+SSO sign-in the BFF hands core the access + refresh token of that sign-in. Core verifies the
+access token on the SAME path as every bearer (``auth.current_principal``) and, for an SSO
+sign-in of a tenant member, keeps the refresh token per (tenant, person) in the vault
+(``mcp_actor_token_refresh.store_refresh_token``) so an ``item_actor_sso`` step can keep
+that person's bearer fresh for as long as their SSO session lives. 204 either way (a
+password sign-in stores nothing); a token value is never logged.
 """
 from __future__ import annotations
 
+import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
-from .auth import verify_bff_token
+from .auth import current_principal, verify_bff_token
 from .routes_auth import record_login, throttle_login
+
+logger = logging.getLogger("agentos.api.routes_auth_internal")
 
 router = APIRouter(tags=["internal"])
 
@@ -68,3 +80,39 @@ async def bff_login_audit(body: LoginAuditBody,
     record_login(body.username, client_ip=body.client_ip, user_agent=body.user_agent,
                  failure_reason=body.reason if body.outcome == "failure" else None)
     return {"recorded": True}
+
+
+#: Upper bound of a JWT the BFF may hand over (a Keycloak token is ~1–3 KB).
+_TOKEN_MAX = 16384
+
+
+class RefreshTokenHandoffBody(BaseModel):
+    access_token: str = Field(min_length=1, max_length=_TOKEN_MAX, repr=False)
+    refresh_token: str = Field(min_length=1, max_length=_TOKEN_MAX, repr=False)
+
+
+@router.post("/internal/bff/session/refresh-token", status_code=204)
+async def bff_session_refresh_token(body: RefreshTokenHandoffBody, request: Request,
+                                    _caller: dict = Depends(verify_bff_token)) -> Response:
+    # The canonical bearer check (signature, issuer, audience, claims→Principal): an
+    # invalid / expired access token is a 401 here, exactly as on every other route.
+    principal = current_principal(
+        request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=body.access_token))
+    if principal.is_service or not principal.identity_provider or not principal.tenant_id:
+        return Response(status_code=204)  # password / service / no-tenant sign-in: nothing kept
+    from ..runtime.tools.mcp_actor_subject import actor_subject
+    from ..runtime.tools.mcp_actor_token_refresh import store_refresh_token
+    from ..runtime.tools.mcp_client_hub import McpCallError
+    from .routes_sessions import _get_vault
+
+    try:
+        person = actor_subject(principal.username)
+    except McpCallError as exc:  # the directory could not answer (an email-shaped username)
+        raise HTTPException(503, "directory unavailable") from exc
+    try:
+        store_refresh_token(_get_vault(), tenant_id=principal.tenant_id, person=person,
+                            refresh_token=body.refresh_token)
+    except ValueError as exc:
+        raise HTTPException(422, "refresh token not storable") from exc
+    logger.info("refresh token kept for item_actor_sso (tenant=%s)", principal.tenant_id)
+    return Response(status_code=204)

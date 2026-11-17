@@ -43,6 +43,7 @@ import {
   type CoreClient,
 } from './coreClient.js';
 import { LOGIN_AUDIT_PATH, LOGIN_CHECK_PATH } from './loginGuard.js';
+import { SESSION_REFRESH_TOKEN_PATH } from './refreshTokenHandoff.js';
 import { isSafeMethod, verifyCsrf } from './csrf.js';
 
 /**
@@ -73,6 +74,9 @@ export const DENIED_CORE_PATHS: ReadonlySet<string> = new Set([
   // (`loginGuard.ts`). Proxy được thì một phiên web tự ghi audit giả/đốt quota người khác.
   LOGIN_CHECK_PATH,
   LOGIN_AUDIT_PATH,
+  // #2207: trao refresh token SSO cho core — chỉ BFF gọi (`refreshTokenHandoff.ts`).
+  // Proxy được thì một phiên web tự cất refresh token vào kho của người đứng tên.
+  SESSION_REFRESH_TOKEN_PATH,
 ]);
 
 /** Header hop-by-hop + header do BFF tự quyết — không chuyển tiếp từ client. */
