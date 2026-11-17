@@ -328,14 +328,14 @@ async def _dial(
     repeatable = not policy.is_write
     attempts = 1 + (mcp_wire.MAX_RETRIES if repeatable else 0)
     # a WRITE whose contract accepts ``{}`` may succeed with no body (upstream 204)
-    from .mcp_wire import accepts_empty
-    empty_ok = policy.is_write and accepts_empty(policy.output_schema)
+    empty_ok = policy.is_write and mcp_wire.accepts_empty(policy.output_schema)
     for attempt in range(attempts):
         try:
             output = await mcp_wire.call_tool(
                 endpoint, name, arguments, token=token, timeout_s=policy.timeout_s,
-                repeatable=repeatable, idempotency_key=idempotency_key,
-                extra_headers=extra_headers, empty_ok=empty_ok, tool_error=tool_error)
+                repeatable=repeatable, idempotency_key=idempotency_key, empty_ok=empty_ok,
+                extra_headers=extra_headers, tool_error=tool_error,  # #2244: the gateway judges
+                anonymous_ok=policy.token_strategy == "item_actor_sso")  # an absent SSO bearer
             return output, 200
         except McpCallError as exc:
             if not (exc.retryable and repeatable) or attempt == attempts - 1:

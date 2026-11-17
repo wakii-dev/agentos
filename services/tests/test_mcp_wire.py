@@ -82,6 +82,17 @@ def test_missing_token_is_refused_before_any_network_call(gateway):
     assert calls == []
 
 
+def test_anonymous_ok_sends_no_authorization_header():
+    """#2244: a caller that wants the gateway's own 401 (``item_actor_sso`` with no bearer)
+    gets a request with NO Authorization header — never an empty ``Bearer``."""
+    _, headers = mcp_wire.build_request("tools/list", {}, request_id=1, token="",
+                                        anonymous_ok=True)
+    assert "Authorization" not in headers
+    _, headers = mcp_wire.build_request("tools/list", {}, request_id=1, token="t",
+                                        anonymous_ok=True)
+    assert headers["Authorization"] == "Bearer t"
+
+
 def test_non_ascii_tool_name_is_refused_not_guessed():
     with pytest.raises(McpCallError) as err:
         mcp_wire.build_request("tools/call", {"name": "inside_ngày"}, request_id=1, token="t")
