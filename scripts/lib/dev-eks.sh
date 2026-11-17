@@ -76,8 +76,12 @@ ecr_tag_exists() {
 # so a build of uncommitted code never reuses (or overwrites) a commit's tag and every such
 # build is a new tag (pullPolicy IfNotPresent + `kubectl set image` then really roll).
 ecr_git_tag() {
-  local root="$1" tag
-  tag="dev-$(git -C "$root" rev-parse --short=12 HEAD)"
+  local root="$1" tag sha
+  # Called as EKS_TAG="$(ecr_git_tag …)": set -e does not reach inside a command substitution,
+  # so a failing git used to yield the tag "dev-" and the deploy went on (#2228). Fail loud.
+  sha="$(git -C "$root" rev-parse --short=12 HEAD)" && [ -n "$sha" ] \
+    || _ecr_die "cannot read the commit of $root (git rev-parse failed) — no image tag"
+  tag="dev-$sha"
   if [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ]; then
     tag="${tag}-dirty-$(date +%s)"
   fi
