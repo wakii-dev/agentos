@@ -1533,12 +1533,12 @@
   "INC-02.3#2": {
    "skill": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
    "tools": {
-    "cms": [
-     "get_product_config"
+    "ict-product-read": [
+     "getProductDescription"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+   "note": "Spec ams-inc-02-3-aegis AD-7 / AD-9: đọc UPC trên CMS (isPublished, hai mảng URL ảnh). Không còn bước keyed_reconcile theo sku: CMS khoá theo slug UPC và hai mảng ảnh rỗng ở sản phẩm thật, nên bước 2.2 là column_derive ra 3 điều kiện dữ liệu (sản phẩm có trên web, web có ảnh, CMS đã publish). Draft sửa tay, workbook không tái tạo được bước 2.2 mới."
   },
   "INC-02.3#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -3038,15 +3038,43 @@
    "verdict_pass1": "added",
    "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
   },
-  "INC-02.3#1": {
-   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+  "INC-02.3#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "jira-requester-read": [
+     "jira_get_issue"
     ]
    },
    "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "note": "Spec ams-inc-02-3-aegis R-7 / AD-1 (như INC-08.1#0): trước khi tra Web/App FPTShop và CMS, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường); chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Bước thứ hai tách link trang sản phẩm hoặc mã SKU khỏi product_ref (AD-8). Workbook cần thêm dòng TT 0 của INC-02.3 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "product_ref",
+      "title": "Tách link trang sản phẩm hoặc mã SKU khỏi Tên/mã sản phẩm của ticket"
+     }
+    ]
+   }
+  },
+  "INC-02.3#1": {
+   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+   "tools": {
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductImages",
+     "getProductVariant"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-3-aegis AD-8 / AD-9: API trang chi tiết sản phẩm của team ICT online qua aegis (thay MCP planned get_product_page, giữ cho INC-02.1 / INC-02.2): đổi SKU sang slug (getProductsBySkus, chỉ khi ticket không có link), rồi tên + SKU (getProductVariant) và ảnh hiển thị (getProductImages). Chỉ đọc, dữ liệu sản phẩm công khai."
   },
   "INC-04.1#2": {
    "skill": "Tra Facebook: Comment trên bài viết Facebook",

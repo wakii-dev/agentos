@@ -30,6 +30,8 @@ SERVER_NOTES: dict[str, str] = {
     "vac-order-read": "qua aegis (server vac-order-read, RSA VAC vac-rsa-be-v2: đơn tiêm chủng theo mã đơn + mã phiếu khám, số tiền và các mã thanh toán của đơn, dòng mũi tiêm; không khách / nhân viên), chỉ đọc",
     "lc-loyalty-exchange-read": "qua aegis (server lc-loyalty-exchange-read, lc-voucher-integration: bản ghi đổi điểm còn hiệu lực theo mã đơn; đã trả điểm = không trả về), chỉ đọc",
     "ict-log-read": "qua aegis (server ict-log-read, Log Center ITBU), chỉ đọc, không body",
+    "ict-product-read": "qua aegis (server ict-product-read, ict-bff-before-order: trang chi tiết sản phẩm và ảnh CMS đã publish; dữ liệu sản phẩm công khai, không PII), chỉ đọc",
+    "ict-product-search": "qua aegis (server ict-product-search, ict-fulltext-search-service: đổi mã SKU sang slug), chỉ đọc",
     "ict-payment-read": "qua aegis (server ict-payment-read, ict-payment-gateway), chỉ đọc",
     "ict-einvoice-read": "qua aegis (server ict-einvoice-read, ict-einvoice-integration-api: HĐĐT chính thức / tạm theo mã đơn, đọc thuần phía FRT; MST + tên công ty người mua chỉ với HĐ doanh nghiệp), chỉ đọc",
     "ict-promotion-read": "qua aegis (server ict-promotion-read, ict-promotion-service: cấu hình HIỆN TẠI của CTKM theo mã), chỉ đọc",

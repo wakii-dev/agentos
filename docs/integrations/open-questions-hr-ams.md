@@ -87,7 +87,7 @@ Khi nhận được dữ liệu: đánh dấu `[x]` kèm ngày, cắm vào pack 
 
 ## 7. Chủ hệ thống — dữ liệu / endpoint để cắm vào
 
-- [ ] **SY-01** MCP Web/App FPTShop (`get_product_page`, `reproduce_purchase_flow`) theo hợp đồng mock — INC-02.1, INC-02.2, INC-02.3 (`tested`, lint `planned_tool`) · tạm: mock `fptshop-web` · team FPTShop · OQ-FPTShop-web
+- [ ] **SY-01** MCP Web/App FPTShop (`get_product_page`, `reproduce_purchase_flow`) theo hợp đồng mock — INC-02.1, INC-02.2 (`tested`, lint `planned_tool`); INC-02.3 đã chuyển sang API thật của team ICT online qua aegis (`ict-product-read`, `ict-product-search`, spec `ams-inc-02-3-aegis`) · tạm: mock `fptshop-web` · team FPTShop · OQ-FPTShop-web
 - [ ] **SY-02** Ứng dụng + credential API chính thức Facebook cho MCP gateway ngoài — INC-04.1, INC-04.2 (`tested`) · tạm: mock `facebook` · team mạng xã hội + IT (spec `mcp-external-gateway`) · OQ-ext-gw
 - [ ] **SY-03** Hợp đồng "không tìm thấy shop" thật của `dsms.get_shop` — SR-05.1 (nhánh tạo shop) · tạm: mọi trường rỗng (mock) · team DSMS · TD-2032
 
