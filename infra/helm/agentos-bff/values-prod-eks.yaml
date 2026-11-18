@@ -60,3 +60,6 @@ env:
   AGENTOS_BFF_OIDC_ALLOW_INSECURE: "false"
   # TLS ends at the edge (Cloudflare → ALB → Istio, HTTP inside): state Secure, never infer it.
   AGENTOS_BFF_COOKIE_SECURE: "true"
+  # The company realm ain-prod ends an idle SSO session after 30 minutes (shared realm, not
+  # ours to change): the BFF idle window must not outlive it (DevOps response 2026-11-18, KC6).
+  AGENTOS_BFF_SESSION_IDLE_TTL_SECONDS: "1800"

@@ -17,7 +17,9 @@
 #   --apply      check the context is the prod cluster, show `helm history`, roll back.
 #   --release    repeatable; default every release. --revision needs exactly one --release
 #                (default: the previous revision).
-# Env: PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME, HELM_TIMEOUT (default 10m).
+# Env: PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME, HELM_TIMEOUT (default 10m),
+#      PROD_CHARTS (the charts of the deploy being rolled back — same value as deploy-prod.sh;
+#      --apply refuses before the first rollback when a chosen release is not installed).
 # Then: scripts/deploy/smoke-prod.sh.
 set -Eeuo pipefail
 
@@ -90,6 +92,14 @@ command -v helm >/dev/null 2>&1 || die "helm not on PATH"
 ctx="$(prod_context_guard)" || exit 1
 say "$ctx"
 loud_note
+# Every chosen release must exist BEFORE the first rollback: a missing one half-way (a chart the
+# deploy left out with PROD_CHARTS) would leave the later releases un-rolled.
+missing=""
+for c in $ORDER; do
+  helm status "$c" -n "$(prod_release_namespace "$c")" --kube-context "$PROD_KUBE_CONTEXT" \
+    >/dev/null 2>&1 || missing="$missing${missing:+ }$c"
+done
+[ -z "$missing" ] || die "not installed: $missing — nothing was rolled back. Set PROD_CHARTS to the charts of the deploy (or pass --release)"
 for c in $ORDER; do
   ns="$(prod_release_namespace "$c")"
   say "history $c"

@@ -91,6 +91,7 @@ owner_annotate_argv() {
 # ---- --plan: text only ---------------------------------------------------------------------
 if [ "$MODE" = plan ]; then
   echo "# deploy-prod plan — context $PROD_KUBE_CONTEXT, tag $IMAGE_TAG (no cluster/registry/helm call made)"
+  helm_args_notes
   echo "STEP 1 preflight"
   echo "  run: scripts/deploy/preflight.sh"
   echo "STEP 2 eso-apply"
@@ -120,6 +121,7 @@ command -v kubectl >/dev/null 2>&1 || die "kubectl not on PATH"
 command -v helm >/dev/null 2>&1 || die "helm not on PATH"
 mkdir -p "$RUN_DIR/eso"
 say "run dir: $RUN_DIR"
+helm_args_notes | tee "$RUN_DIR/notes.log"
 
 say "STEP 1 preflight"
 "$ROOT/scripts/deploy/preflight.sh" 2>&1 | tee "$RUN_DIR/preflight.log"
