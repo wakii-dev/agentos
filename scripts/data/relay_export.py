@@ -17,6 +17,9 @@ may be read) is refused before the first connection.
               ``<out-dir>/agentos-relay-<ts>.tar.gpg`` (0600). The plaintext work dir is
               deleted once the encrypted file exists.
 
+Not exported (``_mirror_catalog.RELAY_EXCLUDED``, listed by ``--plan`` as EXCLUDED): the
+tables bound to the source environment's devices — the devices are paired again on prod.
+
 Parts: ``--db`` ``--objects`` ``--images`` (default: all three). Connection strings and
 keys come from environment variables NAMED on the command line, never argv. The DB and
 object store are reached as today (VPN host or a ``kubectl port-forward`` the operator

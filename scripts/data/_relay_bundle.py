@@ -56,8 +56,9 @@ DB_DIR, OBJECTS_DIR, IMAGES_DIR = "db", "objects", "images"
 IMPORTER_DIR, WHEELS_DIR = "importer", "wheels"
 #: The importer and every module it imports (all stdlib + psycopg + boto3 + these).
 IMPORTER_FILES = ("relay_import.py", "_relay_bundle.py", "_relay_refs.py",
-                  "_mirror_copy.py", "_mirror_catalog.py", "_mirror_guard.py",
-                  "mirror_config.py")
+                  "_relay_transform.py", "_relay_phase.py", "_relay_objects.py",
+                  "_mirror_copy.py", "_mirror_catalog.py",
+                  "_mirror_guard.py", "mirror_config.py")
 #: Runtime deps of the importer, pinned to the versions of THIS interpreter (the ones
 #: the export just ran with) — ``services/requirements.txt`` pins the floor.
 WHEEL_PACKAGES = (("psycopg[binary]", "psycopg"), ("boto3", "boto3"))

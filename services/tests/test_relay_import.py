@@ -28,6 +28,7 @@ cp = importlib.import_module("_mirror_copy")
 guard = importlib.import_module("_mirror_guard")
 rb = importlib.import_module("_relay_bundle")
 rr = importlib.import_module("_relay_refs")
+tf = importlib.import_module("_relay_transform")
 
 CLUSTER = guard.Cluster("ctx", "han1a-prod-agentos", "https://prod.invalid")
 TARGET = guard.Target("ctx", "/k/prod.yaml")
@@ -58,6 +59,8 @@ def db(monkeypatch):
     monkeypatch.setattr(cat, "inbound_fk_tables", lambda conn: {("public", "parent")})
     monkeypatch.setattr(cat, "load_sequences", lambda conn: {})
     monkeypatch.setattr(cp, "analyze", lambda conn, keys: None)
+    monkeypatch.setattr(cat, "fk_into_excluded", lambda conn: [])  # catalog read (PG tests)
+    monkeypatch.setattr(rr, "scan_refs", lambda conn, db, rewrite: [])  # full scan, idem
     monkeypatch.setattr(guard, "db_user_data",
                         lambda conn: {"public.runs": state.user_rows})
 
@@ -114,14 +117,14 @@ def test_apply_loads_every_table_then_sequences(tmp_path, db, capsys):
         (("public", "parent"), ["id", "name"], True, 3),
         (("public", "child"), ["id", "parent_id"], False, 2)]
     assert db.loads[0][3] == (root / "db" / "0001.copy").read_bytes()
-    assert "catalog + ledger = bundle" in capsys.readouterr().out
+    assert "db: catalog = bundle; 2 tables" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(("change", "needle"), [
     (lambda s: s.tables[("public", "parent")].columns.pop("name"),
      "public.parent: column name (text) missing on the target"),
     (lambda s: s.tables[("public", "child")].columns.__setitem__(
-        "extra", cat.Column("extra", "text", False, False, False, False)),
+        "extra", cat.Column("extra", "text", True, False, False, False)),  # NOT NULL, no default
      "public.child: column extra (text) exists on the target only"),
     (lambda s: s.tables[("public", "child")].columns.__setitem__(
         "parent_id", cat.Column("parent_id", "integer", False, False, False, False)),
@@ -129,10 +132,8 @@ def test_apply_loads_every_table_then_sequences(tmp_path, db, capsys):
     (lambda s: s.tables.pop(("public", "child")), "public.child: table missing on the target"),
     (lambda s: s.tables.__setitem__(("public", "new_t"), _table("public.new_t", [["x", "int"]])),
      "public.new_t: table exists on the target only"),
-    (lambda s: setattr(s, "ledger", "dev-other"), "migration ledger: target dev-other"),
-    (lambda s: setattr(s, "ledger", None), "migration ledger: target NONE"),
 ])
-def test_schema_or_ledger_mismatch_stops_before_any_write(tmp_path, db, capsys, change,
+def test_schema_mismatch_stops_before_any_write(tmp_path, db, capsys, change,
                                                            needle):
     db.tables = {k: _table(cat.label(k), [[c.name, c.type] for c in t.columns.values()])
                  for k, t in db.tables.items()}
@@ -141,6 +142,24 @@ def test_schema_or_ledger_mismatch_stops_before_any_write(tmp_path, db, capsys, 
         _run(make_bundle(tmp_path))
     assert db.loads == []
     assert needle in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("bundle", "target", "line"), [
+    ("ci-45164", "dev-abc123", "NOTE ledger: source ci-45164 / target dev-abc123 — catalog "
+                               "comparison is the gate"),
+    (None, "dev-abc123", "NOTE ledger: source empty / target dev-abc123 — catalog"),
+    ("ci-45164", None, "NOTE ledger: source ci-45164 / target empty — catalog"),
+])
+def test_a_differing_or_empty_ledger_is_a_note_never_a_refusal(tmp_path, db, capsys, bundle,
+                                                               target, line):
+    """Owner decision 2026-11-18: the catalog comparison is the gate, not the image tag."""
+    db.ledger = target
+    root = make_bundle(tmp_path, ledger=bundle)
+    for mode in ("--plan", "--apply"):
+        assert _run(root, mode=mode) == 0
+        out = capsys.readouterr().out
+        assert line in out and "MISMATCH" not in out
+    assert len(db.loads) == 2
 
 
 def test_only_bundle_tolerates_other_target_tables(tmp_path, db):
