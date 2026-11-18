@@ -71,7 +71,8 @@
     <table>
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-17</td><td>aegis MR !315 merge: server mới <code>lc-refund-read</code> (lc-debit-service, <code>getRefundByOrderCode</code>, dataClass <code>pii</code>), điều kiện cấp quyền ở aegis #314 (D1 chỉ cấp cho use case có dataClasses ≥ personal; D3 không cấp chung với tool gửi dữ liệu ra ngoài, vì <code>reasonReject</code> là chữ tự do; D7 cấp cho INC-19.1 trên Console).</td></tr>
-      <tr><td>2026-11-18</td><td>Bản nháp đầu. T-2 (thư viện) xong: skill <code>mcp_lc_refund_read_get_refund_by_order_code@1.0.0</code> trong <code>library-lc</code>, mock <code>lc-refund-read</code> (6 đơn mẫu), pod mock trên EKS, catalog DWF, tài liệu tích hợp sinh lại. <span class="gate">CHỜ <code>approve spec ams-inc-19-1-aegis</code> + AMS chốt OQ-1</span></td></tr>
+      <tr><td>2026-11-18</td><td>Bản nháp đầu. T-2 (thư viện) xong: skill <code>mcp_lc_refund_read_get_refund_by_order_code@1.0.0</code> trong <code>library-lc</code>, mock <code>lc-refund-read</code> (6 đơn mẫu), pod mock trên EKS, catalog DWF, tài liệu tích hợp sinh lại. </td></tr>
+      <tr><td>2026-11-18</td><td>Áp quy trình <b>AMS v02</b> (sheet "UseCase - Incident" r81 + tab "Bước" INC-19.01, PIC ThuyPTT45): Bước 2.1 → 4.1 → 4.2 (BCQ) → 4.3 (ảnh) → 4.4 (AR "Danh sách hoàn tiền") → Bước 5 PL1.1 · KhiemHT hoặc Bước 8. Viết lại R-3, R-4, R-5, R-7; đóng OQ-1 (PL), OQ-3 (BCQ: bằng chứng, không quyết định); thêm AD-5..AD-7, OQ-5, OQ-6. <span class="gate">CHỜ <code>approve spec ams-inc-19-1-aegis</code></span></td></tr>
     </table>
   </section>
 
@@ -79,6 +80,16 @@
   <section class="card">
     <p><b>Use case.</b> Đơn Long Châu khách thanh toán online (MoMo, ZaloPay, QR chuyển khoản) rồi bị huỷ, nhưng không sinh phiếu chi hoàn tiền tự động, hoặc màn chi tiền "không hiện chi tiền". Khoảng 12–15 ticket TADS trong 60 ngày (TADS-65872, 65695, 65523, 65206, 65205, 65186, 65185, 65180, 65148, 64818, 66650, 66660…), vẫn phát sinh tới 09/11.</p>
     <p><b>Cách xử lý thật (đọc ticket bằng MCP Jira, chỉ đọc).</b> Ticket chuyển qua lại giữa Payment (KhiemHT, HuynhLC2, label PayNT), RSA (TrungTM7, ThienTM2) và CSKH; kết cục thường là CSKH báo kế toán (KT) chi tay, fix version <code>data_updated</code>. Nguyên nhân gốc đã gặp: sự cố Payment 10/10; đơn bị đẩy như "đơn thừa" thay vì "hoàn tất cọc" vì tiền chưa đồng bộ sang ES Payment (TADS-65872).</p>
+    <p><b>Quy trình AMS v02 (nguồn quy trình).</b> Kết quả cuối: "Tiền được map vào đơn sau thời gian huỷ đơn ⇒ Bước 8: AMS confirm Reporter báo KT chi tay"; "Sau khi dev xử lý và trace nguyên nhân không gửi link hoàn tiền ⇒ Bước 8: AMS check lại line chi BCQ phản hồi Reporter". Các bước AMS (agent hỗ trợ):</p>
+    <table>
+      <tr><th>Bước</th><th>Việc</th><th>Hệ thống</th><th>Đạt</th><th>Không đạt</th></tr>
+      <tr><td>2.1</td><td>Ticket có mã đơn + trạng thái "Đã huỷ cọc"</td><td>Jira (đọc)</td><td>4.1</td><td>Bước 8: nhờ requester bổ sung</td></tr>
+      <tr><td>4.1</td><td>RSA lịch sử đơn: trạng thái có đúng huỷ cọc ("Huỷ đơn (Đã đẩy đơn)"), phương thức thanh toán, số tiền, thời gian huỷ, user huỷ</td><td>RSA (đọc)</td><td>4.2</td><td>Bước 8: phản hồi requester kiểm tra lại</td></tr>
+      <tr><td>4.2</td><td>Báo cáo quỹ theo mã đơn: mỗi phương thức thanh toán đã có line chi tương ứng chưa</td><td>RSA LC (đọc)</td><td>4.3</td><td>4.3</td></tr>
+      <tr><td>4.3</td><td>Chụp lưới bước 4.2 đính kèm ticket</td><td>Jira (ghi)</td><td>4.4</td><td>—</td></tr>
+      <tr><td>4.4</td><td>AR "Danh sách hoàn tiền" theo mã đơn: có line đơn không, đã nhập thông tin hoàn tiền chưa</td><td>AR (đọc)</td><td>Có line ⇒ Bước 8</td><td>Không line ⇒ Bước 5: PL1.1, SM KhiemHT</td></tr>
+      <tr><td>6.1 / 6.2</td><td>Assignee (Payment KhiemHT, rồi RSA TrungTM7) đọc log thanh toán / đẩy đơn / huỷ đơn, loại đơn lúc đẩy shop ⇒ báo requester liên hệ KTHO chi tay</td><td>RSA LC</td><td colspan="2">Việc của dev, ngoài workflow</td></tr>
+    </table>
     <p><b>Hiện trạng trên <code>ci</code>.</b> <code>wf_ams_inc_19_1</code> 1.0.5 ở pack <code>ams-w3-finance-reconciliation</code>, sinh từ sheet, chỉ chạy mock: <code>rsa-by-project.get_order</code>, <code>fund-report.list_fund_lines</code> (BCQ), <code>ar.get_deposit_refund</code>; mã đơn là input gõ tay, PL do người chạy khai, kết luận sheet ghi "Chưa nêu trong v01". W1-01 đã có dòng nhận diện INC-19.1 (từ khoá "huỷ cọc", "không chi tiền", "AR").</p>
     <p><b>Nguồn dữ liệu thật.</b> Phiếu chi nằm ở DebitService: <code>GET /api/debit-service/refund/by-order-code/{orderCode}</code> (<code>RefundController.cs:59-65</code>, <code>RefundDto</code>, <code>RefundStatus</code> 0 Chờ duyệt · 1 Đã duyệt · 2 Từ chối duyệt). aegis !315 mở đường này thành server <code>lc-refund-read</code>, allowlist 23 trường: trạng thái phiếu, loại chi, số tiền hoàn, tiền cọc, phương thức chi / thu cọc, mã thanh toán, đối tác, lý do từ chối, ngày và <b>mã</b> NV tạo / duyệt. Đã cắt tên, số điện thoại, mã khách và tên nhân viên. Đơn và tiền đã thu dùng lại <code>lc-rsa-order-read.getOrderHistory</code> và <code>lc-payment-read.getPaymentHistory</code> (khoá gọi đã đo ở INC-14.1 T-0: <code>paymentCode</code> = <code>paymentRequestCode</code> của đơn).</p>
     <p><b>Harness (G0).</b> Tool (aegis LC, chỉ đọc, phiên SSO của Monitor) · Context (ticket + RSA + Payment + DebitService là nguồn sự thật) · Validation (bảng luật tất định trên trường trả về, không LLM quyết định) · Governance (đọc L0; mọi ghi Jira sau thẻ duyệt W1-02; PL / đội nhận là dữ liệu bảng) · Orchestration (W1-01 → INC-19.1 → W1-02).</p>
@@ -90,21 +101,19 @@
       <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
       <tr><td>R-1</td><td><b>Chỉ đọc.</b> Không gọi tool ghi trên RSA / Payment / DebitService; bỏ <code>rsa-by-project</code>, <code>fund-report</code>, <code>ar</code> mock.</td><td><code>pack_lint</code>: mọi tool LC của INC-19.1 là L0 đọc; golden không có lời gọi ghi.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-2</td><td><b>aegis bằng phiên SSO của Monitor</b> (<code>item_actor_sso</code>), kiểm lần lượt từng đơn (<code>for_each</code>, <code>on_item_error: continue</code>) như INC-07.1. Lỗi tra một đơn ⇒ đơn đó <code>read_failed</code>, không đoán kết luận.</td><td>Golden: không Monitor ⇒ dừng, 0 lời gọi; một đơn lỗi tra không chặn đơn khác.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-3</td><td><b>Mã đơn từ ô nhập và ticket.</b> Ô <code>order_code</code> / <code>order_codes</code> (nhiều đơn) và mã 23 chữ số trong tiêu đề + mô tả, tối đa 10 đơn, bỏ trùng (luật INC-07.1 2.0.3).</td><td>Golden: ticket nhiều đơn ⇒ mỗi đơn một dòng kết luận.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-4</td><td><b>Kết luận tất định mỗi đơn</b> (<code>rule_table_decision</code>, dòng đầu khớp thắng):
+      <tr><td>R-3</td><td><b>Bước 2.1 — đọc ticket.</b> Mã đơn từ ô <code>order_code</code> / <code>order_codes</code> và mã 23 chữ số trong tiêu đề + mô tả, tối đa 10 đơn, bỏ trùng (luật INC-07.1 2.0.3). Không có mã đơn nào ⇒ <code>missing_info</code> → W1-04 nhờ requester bổ sung. Trạng thái "Đã huỷ cọc" không đòi ở ticket: RSA là nguồn sự thật (Bước 4.1), AD-5.</td><td>Golden: ticket nhiều đơn ⇒ mỗi đơn một dòng; không mã đơn ⇒ <code>missing_info</code>, 0 lời gọi aegis.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Kết luận tất định mỗi đơn</b> (<code>rule_table_decision</code>, dòng đầu khớp thắng; v02 Bước 4.1 + 4.4):
         <ol>
-          <li><code>read_failed</code>: lỗi tra đơn / thanh toán / phiếu chi.</li>
-          <li><code>order_not_found</code>: RSA 404 / rỗng / 403 (luật #2190 R-20).</li>
-          <li><code>not_cancelled</code>: đơn chưa huỷ ⇒ Bước 8 phản hồi requester.</li>
-          <li><code>not_paid</code>: đơn huỷ nhưng chưa thu tiền online (<code>totalRealAmount</code> = 0) ⇒ Bước 8, không có tiền để chi.</li>
-          <li><code>refund_approved</code>: phiếu chi <code>status = 1</code> ⇒ Bước 8, báo mã phiếu, số tiền, ngày duyệt.</li>
-          <li><code>refund_pending</code>: <code>status = 0</code> ⇒ chuyển KT duyệt phiếu (PL: OQ-1).</li>
-          <li><code>refund_rejected</code>: <code>status = 2</code> ⇒ chuyển KT / CSKH kèm <code>reasonReject</code> (PL: OQ-1).</li>
-          <li><code>no_refund_slip</code>: đã huỷ, đã thu, không có phiếu chi ⇒ chi tay (CSKH / KT) + Payment / RSA kiểm gốc (PL: OQ-1).</li>
-        </ol></td><td>Golden mỗi kết luận trên đơn mẫu <code>99001…1901</code>–<code>1906</code>; sửa bảng + phát hành lại ⇒ kết luận mới, không đổi code.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-5</td><td><b>Định tuyến và ghi Jira sau duyệt.</b> Một lượt chuyển W1-02 cho ticket (PL theo kết luận nặng nhất, bảng <code>ams_w2_conclusions</code>), comment liệt kê từng đơn: trạng thái đơn, đã thu, mã phiếu chi, trạng thái phiếu, số tiền hoàn, lý do từ chối. Không ghi tên khách / tên NV.</td><td>Golden: đúng 1 chuyển giao mỗi lượt; comment không có trường cấm.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-6</td><td><b>E2E thật</b> trên ticket <code>[AI TEST]</code>, đơn CI cọc online rồi huỷ (một có phiếu chi, một không).</td><td>≥ 2 lượt thật; AMS so với cách làm tay.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-7</td><td><b>Báo cáo quỹ (BCQ).</b> Không đọc khi đã có phiếu chi + lịch sử thu, trừ khi AMS yêu cầu (OQ-3).</td><td>—</td><td><span class="pill p3">Won't (chờ OQ-3)</span></td></tr>
+          <li><code>read_failed</code>: lỗi tra đơn / thanh toán / phiếu chi ⇒ không kết luận đơn đó.</li>
+          <li><code>order_not_found</code>: RSA 404 / rỗng / 403 (luật #2190 R-20) ⇒ Bước 8 nhờ requester kiểm tra lại.</li>
+          <li><code>not_cancelled</code>: trạng thái đơn không phải huỷ cọc (Bước 4.1) ⇒ Bước 8 nhờ requester kiểm tra lại.</li>
+          <li><code>refund_line</code>: AR có phiếu chi của đơn (Bước 4.4 "có line") ⇒ Bước 8 phản hồi requester kèm trạng thái phiếu (chờ duyệt / đã duyệt / từ chối + lý do), số tiền hoàn, phương thức chi.</li>
+          <li><code>no_refund_line</code>: đơn huỷ cọc, AR không có phiếu chi ⇒ Bước 5: PL1.1 · SM KhiemHT (team <code>payment</code>, label PayNT).</li>
+        </ol>
+        Số tiền đã thu và phương thức thanh toán (<code>getPaymentHistory</code>) chỉ vào comment và ảnh bằng chứng, không quyết định (v02 không có nhánh theo số tiền).</td><td>Golden mỗi kết luận trên đơn mẫu <code>99001…1901</code>–<code>1906</code>; sửa bảng + phát hành lại ⇒ kết luận mới, không đổi code.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Định tuyến một lần cho ticket.</b> Có ít nhất một đơn <code>no_refund_line</code> ⇒ W1-02 (PL1.1 · team <code>payment</code> · PayNT, bảng <code>ams_w2_conclusions</code>); không có ⇒ W1-04 phản hồi requester (Bước 8). Comment liệt kê từng đơn: trạng thái đơn, thời gian huỷ, phương thức thanh toán, đã thu, mã phiếu chi + trạng thái + số tiền hoàn + lý do từ chối. Không ghi tên khách / tên NV (chỉ mã NV).</td><td>Golden: đúng 1 chuyển giao mỗi lượt; comment không có trường cấm.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-6</td><td><b>E2E thật</b> trên ticket <code>[AI TEST]</code>, đơn CI cọc online rồi huỷ (một có phiếu chi, một không).</td><td>≥ 2 lượt thật; AMS so với cách làm tay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Bước 4.2 + 4.3 — bằng chứng.</b> Ảnh PNG dựng từ dữ liệu lượt (<code>table_evidence_image</code>): mỗi đơn — line thu (phương thức, số tiền từ <code>getPaymentHistory</code>) và line chi (phiếu chi AR). Ảnh lên ticket qua W1-02 sau duyệt. Đọc BCQ thật cần server aegis mới (OQ-5).</td><td>Golden: có ảnh mỗi lượt; ảnh không có trường cấm.</td><td><span class="pill p2">Should</span></td></tr>
     </table>
   </section>
 
@@ -123,9 +132,11 @@
         <div class="fnode good"><span class="t">getRefundByOrderCode</span><span class="d">phiếu chi: trạng thái, lý do</span></div>
       </div>
       <div class="flow">
-        <div class="fnode good"><span class="t">Bảng luật</span><span class="d">8 kết luận / đơn</span></div>
+        <div class="fnode good"><span class="t">Bảng luật</span><span class="d">5 kết luận / đơn + ảnh bằng chứng</span></div>
         <span class="farrow">→</span>
-        <div class="fnode"><span class="t">W1-02</span><span class="d">thẻ duyệt → PL, đội nhận, comment</span></div>
+        <div class="fnode"><span class="t">W1-02</span><span class="d">có đơn không phiếu chi: PL1.1, KhiemHT, PayNT</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode"><span class="t">W1-04</span><span class="d">còn lại: phản hồi requester (Bước 8)</span></div>
       </div>
       <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới / dùng lại aegis</span></div>
     </div>
@@ -135,8 +146,8 @@
       <tr><th>Thành phần</th><th>Nơi</th><th>Thay đổi</th></tr>
       <tr><td>Thư viện LC</td><td><code>packs/library-lc.json</code></td><td>+ <code>mcp_lc_refund_read_get_refund_by_order_code@1.0.0</code> (T-2, xong).</td></tr>
       <tr><td>Mock</td><td><code>tools/mcp_mock/fixtures/lc-refund-read.json</code>, <code>infra/eks/mcp-mocks.yaml</code></td><td>Hợp đồng 23 khoá = aegis <code>select</code>; đơn mẫu đã duyệt / chờ duyệt / từ chối / không phiếu (T-2, xong).</td></tr>
-      <tr><td>Workflow</td><td>pack W2 hoặc W3 (OQ-2) — draft + authoring overlay → pack thành phẩm</td><td><code>wf_ams_inc_19_1</code> 2.0.0 theo khuôn INC-07.1 2.0.3 (T-3).</td></tr>
-      <tr><td>Bảng kết luận</td><td><code>ams_w2_conclusions</code></td><td>Dòng TADS · INC-19.1 cho từng kết luận chuyển W1-02 (sau OQ-1).</td></tr>
+      <tr><td>Workflow</td><td>pack W2 <code>ams-w2-order-payment-investigation</code> (AD-6; bỏ bản 1.0.5 khỏi W3) — draft + authoring overlay → pack thành phẩm</td><td><code>wf_ams_inc_19_1</code> 2.0.0 theo khuôn INC-07.1 2.0.3 (T-3).</td></tr>
+      <tr><td>Bảng kết luận</td><td><code>ams_w2_conclusions</code></td><td>Dòng TADS · INC-19.1 · <code>no_refund_line</code> → PL1.1 · team <code>payment</code> · PayNT.</td></tr>
       <tr><td>Golden + test</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_19_1(.jsonl|_broken.jsonl)</code>, <code>services/tests/test_ams_2219_inc191_aegis.py</code></td><td>Mỗi kết luận + không Monitor + đơn lỗi tra + nhiều đơn.</td></tr>
     </table>
 
@@ -146,6 +157,9 @@
       <tr><td>AD-1</td><td>Server aegis riêng <code>lc-refund-read</code>, không mở rộng <code>lc-order-read</code></td><td>Người đang dùng <code>lc-order-read</code> giữ nguyên quyền và câu trả lời; phiếu chi có <code>reasonReject</code> chữ tự do nên cấp quyền riêng (aegis #314 D3).</td></tr>
       <tr><td>AD-2</td><td>Không dùng <code>lc-order-read.getOrderByOrderCode</code>; trạng thái đơn và mã yêu cầu thanh toán lấy từ <code>getOrderHistory</code></td><td>INC-14.1 T-0 đo được <code>orderStatus</code> + <code>paymentRequestCode</code> đủ ở <code>getOrderHistory</code>; bớt một server phải cấp quyền.</td></tr>
       <tr><td>AD-3</td><td>"Không có phiếu" = câu trả lời rỗng hoặc không có <code>refundCode</code></td><td>Mô tả tool aegis !315; mock <code>1904</code>–<code>1906</code> trả <code>{}</code>.</td></tr>
+      <tr><td>AD-5</td><td>Bước 2.1 chỉ bắt buộc mã đơn; trạng thái "Đã huỷ cọc" kiểm ở RSA (Bước 4.1)</td><td>Requester thường không ghi trạng thái; nếu ticket thiếu trạng thái mà vẫn hỏi lại thì chậm ticket mà RSA trả lời được ngay. Sai trạng thái vẫn về Bước 8 (<code>not_cancelled</code>).</td></tr>
+      <tr><td>AD-6</td><td>Đặt <code>wf_ams_inc_19_1</code> 2.0.0 ở pack W2, bỏ bản 1.0.5 khỏi W3</td><td>Cùng PL / đội nhận với INC-14.1 (PL1.1 · KhiemHT · PayNT) và cùng khuôn aegis từng đơn của INC-07.1; W2 đã có <code>lc-rsa-order-read</code>, <code>lc-payment-read</code> chạy bằng SSO Monitor trên CI, chỉ thêm <code>lc-refund-read</code>. W3 chưa có server aegis nào (toàn mock: <code>ar</code>, <code>bravo</code>, <code>fund-report</code>, <code>mail</code>…). Anh Đạt có thể đảo lại (OQ-2).</td></tr>
+      <tr><td>AD-7</td><td>BCQ (Bước 4.2) thay bằng ảnh dựng từ line thu (<code>getPaymentHistory</code>) + line chi (phiếu chi AR)</td><td>v02: kết quả 4.2 không rẽ nhánh (đạt / không đạt đều sang 4.3); aegis chưa có server BCQ. Cùng thông tin "mỗi phương thức thu có line chi chưa".</td></tr>
       <tr><td>AD-4</td><td><code>dwf_catalog.py</code> giữ ngân sách 500 dòng: 3 server đọc LC (<code>lc-promotion-read</code>, <code>lc-refund-read</code>, <code>lc-voucher-read</code>) tách sang <code>dwf_catalog_lc_reads.py</code>, cùng vị trí và thứ tự</td><td>Pre-commit LOC budget; thứ tự catalog không đổi nên tài liệu sinh ra không lệch.</td></tr>
     </table>
 
@@ -161,8 +175,8 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
-      <tr><td>T-0</td><td><b>Cổng thăm dò.</b> !315 lên aegis CI + cấp quyền trên Console (D7); gọi thật <code>getRefundByOrderCode</code> bằng phiên SSO cho đơn CI cọc online rồi huỷ; đo mã <code>orderStatus</code> "đã huỷ"; Monitor có cần quyền IAM DebitService không.</td><td>M + aegis + AMS (đơn CI)</td><td>—</td><td>⬜</td></tr>
-      <tr><td>T-1</td><td>Chốt PL / đội nhận cho từng kết luận (OQ-1), BCQ (OQ-3), nơi đặt workflow (OQ-2).</td><td>M + AMS + B</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-0</td><td><b>Cổng thăm dò.</b> !315 đã lên aegis CI (pipeline 59332, <code>kong-routes:deliver-ci</code> success 17/11); còn cấp quyền trên Console (D7); gọi thật <code>getRefundByOrderCode</code> bằng phiên SSO cho đơn CI cọc online rồi huỷ; đo mã <code>orderStatus</code> "đã huỷ"; Monitor có cần quyền IAM DebitService không.</td><td>M + aegis + AMS (đơn CI)</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>Chốt PL / đội nhận (OQ-1 ✅), BCQ (OQ-3 ✅, OQ-5), nơi đặt workflow (OQ-2), "có line" (OQ-6).</td><td>M + AMS + B</td><td>—</td><td>🔄</td></tr>
       <tr><td>T-2</td><td>Thư viện + mock + catalog + pod mock + tài liệu tích hợp; test <code>test_lc_refund_library_defs.py</code> (9).</td><td>M</td><td>—</td><td>✅</td></tr>
       <tr><td>T-3</td><td><code>wf_ams_inc_19_1</code> 2.0.0, finish pack, tăng version, dòng bảng kết luận.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
       <tr><td>T-4</td><td>Golden mọi kết luận + <code>_broken</code>; <code>pack_lint</code> 0 finding.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
@@ -184,10 +198,12 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Câu hỏi</th><th>Người trả lời</th><th>Đề xuất</th></tr>
-      <tr><td>OQ-1</td><td>PL / đội nhận / label cho <code>refund_pending</code>, <code>refund_rejected</code>, <code>no_refund_slip</code>.</td><td>AMS Nhà thuốc</td><td>pending ⇒ KT; rejected ⇒ KT / CSKH kèm lý do; không phiếu ⇒ CSKH / KT chi tay + Payment (PayNT) kiểm gốc.</td></tr>
-      <tr><td>OQ-2</td><td>Đặt workflow ở W2 (cùng INC-07.1 / 14.1, đã có khuôn aegis) hay giữ W3?</td><td>Anh Đạt (B)</td><td>W2: pack W3 còn server gửi dữ liệu ra ngoài (<code>jira_create_issue</code>, mail), aegis #314 D3.</td></tr>
-      <tr><td>OQ-3</td><td>Còn cần BCQ (báo cáo quỹ) khi đã có phiếu chi + lịch sử thu?</td><td>AMS</td><td>Không.</td></tr>
+      <tr><td>OQ-1</td><td>PL / đội nhận cho từng kết luận.</td><td>AMS Nhà thuốc</td><td><b>Đóng (2026-11-18):</b> v02 Bước 4.4 — không line hoàn tiền ⇒ PL1.1 · SM KhiemHT; có line ⇒ Bước 8.</td></tr>
+      <tr><td>OQ-2</td><td>Đặt workflow ở W2 hay giữ W3?</td><td>Anh Đạt (B)</td><td>W2 (AD-6), chờ xác nhận.</td></tr>
+      <tr><td>OQ-3</td><td>Còn cần BCQ?</td><td>AMS</td><td><b>Đóng (2026-11-18):</b> v02 giữ Bước 4.2 nhưng không rẽ nhánh ⇒ chỉ là bằng chứng (R-7, AD-7).</td></tr>
       <tr><td>OQ-4</td><td>Đơn CI cọc online rồi huỷ (có / không có phiếu chi) và ticket <code>[AI TEST]</code> cho T-0 / T-5.</td><td>AMS / M</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>AMS có cần ảnh lưới BCQ thật (màn Báo cáo quỹ RSA LC) không, hay ảnh dựng từ line thu + phiếu chi là đủ? Cần thật ⇒ aegis mở server BCQ (API chưa xác định).</td><td>AMS</td><td>Ảnh dựng là đủ.</td></tr>
+      <tr><td>OQ-6</td><td>Bước 4.4 "đã nhập thông tin hoàn tiền chưa": phiếu có nhưng chưa nhập phương thức chi (<code>paymentMethodId</code> trống) có tính là "có line" (Bước 8) không?</td><td>AMS</td><td>Có — vẫn Bước 8, comment ghi "chưa nhập thông tin hoàn tiền".</td></tr>
     </table>
   </section>
 
@@ -197,6 +213,7 @@
       <li><code>docs/specs/ams-inc-07-1-aegis.html</code> (khuôn từng đơn, <code>item_actor_sso</code>, chuyển W1-02)</li>
       <li><code>docs/specs/ams-inc-14-1-aegis.html</code> (khoá gọi <code>getOrderHistory</code> / <code>getPaymentHistory</code> đã đo)</li>
       <li>aegis MR !315, issue aegis #314; <code>kong-routes/apis/lc-debit-service/tools.yaml</code></li>
+      <li>Sheet AMS v02 "UseCase - Incident" r81, tab "Bước" INC-19.01 (PIC ThuyPTT45); ticket mẫu TADS-65695, TADS-65206</li>
       <li>Ticket TADS: 65872, 65695, 65523, 65206, 65205, 65186, 65185, 65180, 65148, 64818, 66650, 66660</li>
     </ul>
   </section>
