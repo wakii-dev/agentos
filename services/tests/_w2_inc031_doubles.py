@@ -25,18 +25,30 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
     "ck-don-0303.png": {"amount": "350.000 đ", "paid_at": "08:00 05/11/2026",
                         "transaction_ref": "TF-MOCK-0303-1"},
     "ck-hai-don.png": {"amount": "700.000 đ", "paid_at": "10:30 04/11/2026",
-                       "transaction_ref": "TF-MOCK-0300-1"},
+                       "transaction_ref": "TF-MOCK-9999-2"},   # #2252: a code on no order
+    # #2252 (amount rule): the code TF-MOCK-0301-2 is the order's but 410.000 đ is 10.000 off
+    # every amount of LC-MOCK-0301 (700.000 / 300.000 / 400.000) ⇒ amount_mismatch
+    "ck-lech-tien-0301.png": {"amount": "410.000 đ", "paid_at": "10:04 04/11/2026",
+                              "transaction_ref": "TF-MOCK-0301-2"},
+    # #2252: a ticket with two orders — the first picture carries a transaction code of
+    # LC-MOCK-0300 but is two days late (out of the 24 h window): matched by its CODE; the
+    # second carries a code on no order: matched by amount + time to LC-MOCK-0304
+    "ck-ma-gd-0300-tre.png": {"amount": "700.000 đ", "paid_at": "09:04 06/11/2026",
+                              "transaction_ref": "TF-MOCK-0300-1"},
+    "qr-khong-ma-rsa-0304.png": {"amount": "198.000 đ", "paid_at": "12:06 01/11/2026",
+                                 "transaction_ref": "QR-MOCK-9999-1"},
     # #2158 (R-18): the order code the extractor reads on the image (synthetic 23-digit codes
-    # of the non-existent shop 99001; 22 digits = an invalid code)
+    # of the non-existent shop 99001). #2252: a code that is not 23 digits is no code at all
     "ck-ma-don-dung-0331.png": {"order_code": "99001000000000000000331",
                                 "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
                                 "transaction_ref": "TF-MOCK-0301-2"},
     "ck-ma-don-khac-0301.png": {"order_code": "99001000000000000000999",
                                 "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
                                 "transaction_ref": "TF-MOCK-0301-2"},
-    "ck-ma-don-thieu-so-0301.png": {"order_code": "9900100000000000000033",
-                                    "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
-                                    "transaction_ref": "TF-MOCK-0301-2"},
+    # #2252 (TADS-67150): the shop's own screen of the order — the web order code (8 digits)
+    # and the order's total, no transaction code ⇒ usable, matched by amount
+    "shop-ma-don-web-0301.png": {"order_code": "82492925", "amount": "700.000 đ",
+                                 "paid_at": "10:05 04/11/2026"},
     # #2175 (TADS-67115): an order paid by a wallet — the picture shows the wallet's own
     # transaction code (getPaymentHistory eWalletsOnline[].transactionId); a picture whose
     # "code" is the wallet's NAME (transactionVendor) is a mismatch, never a match
@@ -44,19 +56,12 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
                                    "transaction_ref": "EW-MOCK-0305-1"},
     "momo-ten-vi-0305.png": {"amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
                              "transaction_ref": "MoMo"},
-    # #2217 (TADS-67115, B phương án A): the picture's code is the wallet's own (the payment
-    # gateway keeps none of it) and the picture names its wallet — matched by wallet name +
-    # amount + time against getPaymentHistory eWalletsOnline[] of PC-MOCK-0305 (MoMo 184000,
-    # createdDate 2026-11-06T10:05:30); X = wallet_minutes 15 of s04b
-    "momo-vi-khop-0305.png": {"wallet": "MoMo", "amount": "184.000 đ",
+    # #2217 → #2252 (TADS-67126 / TADS-67115): the picture's code is the wallet's own (the
+    # payment gateway keeps none of it) and the OCR reads the wallet as «Ví MoMo» (the gateway
+    # says «MoMo»): matched by AMOUNT alone (184.000 đ = total of LC-MOCK-0305); no wallet rule
+    "momo-vi-khop-0305.png": {"wallet": "Ví MoMo", "amount": "184.000 đ",
                               "paid_at": "10:06 06/11/2026",
                               "transaction_ref": "MOMO-MOCK-0305-A"},
-    "zalopay-sai-vi-0305.png": {"wallet": "ZaloPay", "amount": "184.000 đ",
-                                "paid_at": "10:06 06/11/2026",
-                                "transaction_ref": "ZALO-MOCK-0305-B"},
-    "momo-lech-gio-0305.png": {"wallet": "MoMo", "amount": "184.000 đ",
-                               "paid_at": "10:25 06/11/2026",   # 19.5 min > 15
-                               "transaction_ref": "MOMO-MOCK-0305-C"},
     "momo-lech-tien-0305.png": {"wallet": "MoMo", "amount": "190.000 đ",   # 6000 > 5000
                                 "paid_at": "10:06 06/11/2026",
                                 "transaction_ref": "MOMO-MOCK-0305-D"},
@@ -75,8 +80,8 @@ def _inc031_ocr_text(name: str) -> str | None:
     f = INC031_IMAGES.get(name)
     if f is None:
         return None
-    return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}\n"
-            f"Mã giao dịch: {f['transaction_ref']}"
+    return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}"
+            + (f"\nMã giao dịch: {f['transaction_ref']}" if f.get("transaction_ref") else "")
             + (f"\nVí: {f['wallet']}" if f.get("wallet") else ""))
 
 
@@ -109,7 +114,8 @@ def _inc031_read_document(data, params, ctx) -> dict:
 
 def _inc031_model(vars_: dict, step: dict, spec: dict) -> dict:
     """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
-    fields of that image (#2217: five — + ``wallet``), nothing else."""
+    fields of that image (five — #2217 added ``wallet``, #2252 keeps it as shown data), nothing
+    else; a field the image does not carry is None."""
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))
