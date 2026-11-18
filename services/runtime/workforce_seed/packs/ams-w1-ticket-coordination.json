@@ -30,7 +30,8 @@
     "#2259 (2026-11-18, spec ams-w1-02-single-card T-3/T-4, B approve): W1-01 1.45.0 — s07d_fields derives assign_only (assign_pending and the ticket Monitor is in ams_monitors); s07e_fields_handoff / s07f_transition_handoff pin workflow_handoff@1.3.0 with single_card + business_keys [monitor, assignee, pl, epic, confirmed, monitor_only, assign_only] (ticket_note left out: it changes on every evaluation; s07f hands no assignee / pl / epic, so its keys are [monitor, confirmed, monitor_only, transition_only] — a key a step does not hand would compare equal forever; assign_only / transition_only are keys so an old card of the same data does not absorb a hand-off that asks for another lane) and both pass item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (same expression as s07c_action: a finished card is reused only when the data is the same AND the ticket has no update after the use-case chain ended, so «user removes the Monitor after the card was approved» opens a new card); s07e hands assign_only. W1-02 1.26.0 — after EACH card (s05_approval, s05c_conclusion_approval, s05t_confirm_approval, new s05a_assign_approval) the ticket is read again (get_issue) + the Monitor's e-mail looked up + one actor row derived: the Monitor AMS chose on the card (the run's `monitor` differs from the ticket Monitor read when the card was made, s02a) else the Monitor now on the ticket; every write after a card runs as that row (for_each.over = the lane's actor row, falling back to s04c_actor so the card-time planned rows / yellow frame keep resolving). A rejected card has its own read/lookup/derive chain (on_reject_steps: normal steps are skipped on a rejection). New branch assign_only_run: card s05a_assign_approval (no editable_inputs, auto_approve_allowed), writes ONLY Assignee as the Monitor (s06aa); every other branch guard gains «not assign_only_run». Each of the four cards (s05_approval, s05c_conclusion_approval, s05t_confirm_approval, s05a_assign_approval) declares actor_source {input monitor, item_input issue_key, read jira_get_issue(issue_key) → monitor_name, resolve jira_get_user_access(username) → email}: the data the decide-time PAT gate reads to check the person the writes after the card run as (same rule as the s05z/s05cz/s05tz/s05az actor rows: the Monitor amended on the card, else the Monitor read from the ticket now, else the handed-over Monitor). Edited in the finished pack only (overlay / draft have no counterpart steps), like #2226/#2135.",
     "#2090 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.16.0 — TADS · SR-22.2 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_sr_22_2 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.1 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
     "#2262 (2026-11-18, spec ams-w1-02-single-card): W1-01 1.45.2 (binds #2090 ams_use_case_fields 1.16.0 past the unpublished 1.45.1), W1-02 1.28.0 — same definitions as #2259; the dev seed had already published 1.45.0 / 1.26.0 (and a manual 1.27.0) with an earlier draft, and published versions are immutable.",
-    "#2263 (2026-11-18): ams_use_case_fields 1.17.0 adds VADS · SR-05.1 monitor_only = true — an SR-05.1 ticket without a Monitor (e.g. VADS-34387) had applies = 0 in s07d_fields, skipped W1-02 and went straight to SR-05.1. Data only ⇒ W1-01 1.45.3 so the installed workflow binds the new row (#2066). Edited in the finished pack like #2091/#2171."
+    "#2263 (2026-11-18): ams_use_case_fields 1.17.0 adds VADS · SR-05.1 monitor_only = true — an SR-05.1 ticket without a Monitor (e.g. VADS-34387) had applies = 0 in s07d_fields, skipped W1-02 and went straight to SR-05.1. Data only ⇒ W1-01 1.45.3 so the installed workflow binds the new row (#2066). Edited in the finished pack like #2091/#2171.",
+    "#2177 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.18.0 — TADS · INC-07.1 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_inc_07_1 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.4 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2847,6 +2848,15 @@
         },
         {
           "project": "TADS",
+          "use_case": "INC-07.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": true
+        },
+        {
+          "project": "TADS",
           "use_case": "SR-22.2",
           "pl": "",
           "epic": "",
@@ -2945,7 +2955,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.17.0"
+      "version": "1.18.0"
     },
     {
       "columns": [
@@ -4805,7 +4815,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.45.3"
+      "version": "1.45.4"
     },
     {
       "data_classes": [

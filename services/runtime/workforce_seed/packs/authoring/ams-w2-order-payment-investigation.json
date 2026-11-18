@@ -11,7 +11,8 @@
     "#2177 fix (INC-07.1 2.0.1, test vận hành 17/11): chuyển W1-02 bằng loại ticket ĐỌC TỪ JIRA (${s00a_jira_get_issue.issuetype || issue_type}) — W1-02 chỉ nhận đúng Incident / Support Request, chữ người dùng gõ «INCIDENT» làm hỏng bước chuyển; ô PL có pattern mã ngắn không dấu ≤ 25 ký tự để chatbot không điền câu lỗi «Đơn hàng của bạn có đính kèm…» vào PL (PL nhập tay thắng PL của bảng).",
     "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24): wf_ams_inc_15_1 1.6.0 — input monitor required (ams_monitors username, x-agentos-options-from table source); new step s00m_monitor_email (jira_get_user_access, username = ${monitor}; added to the draft by hand like s00c of #2150); s00b reads the chosen Monitor's email, not the ticket's; s01b degrade sentence names the chosen Monitor; s04e passes monitor = ${monitor}.",
     "#2177 (INC-07.1 2.0.3, test chat 18/11): + ô «Các mã đơn hàng» (order_codes, array, mỗi mã theo pattern chung, như INC-03.1 / INC-08.1) vì ô order_code của form chat chỉ nhận MỘT mã (pattern chung của bộ sinh); order_code không bắt buộc. s00b gộp mã từ order_code + order_codes + tiêu đề/mô tả ticket, giữ thứ tự, bỏ trùng, tối đa 10 — kết luận và bảng không đổi.",
-    "#2260 (spec ams-inc-15-1-aegis R-25): wf_ams_inc_15_1 1.8.0 — s04f_handoff (template row 4.6, no longer omit) hands missing_requester_info to WF-W1-04 (Bước 8, keep_status true, reply_* from s04d); s04e_handoff (W1-02) skips that conclusion. Finished pack edited like #2253."
+    "#2260 (spec ams-inc-15-1-aegis R-25): wf_ams_inc_15_1 1.8.0 — s04f_handoff (template row 4.6, no longer omit) hands missing_requester_info to WF-W1-04 (Bước 8, keep_status true, reply_* from s04d); s04e_handoff (W1-02) skips that conclusion. Finished pack edited like #2253.",
+    "#2177 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_07_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -67,7 +68,8 @@
       "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
       "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
       "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
-      "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1."
+      "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1.",
+      "#2177 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_07_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.1",
@@ -6459,6 +6461,20 @@
           "note": "Mọi mã đơn của ticket, mỗi dòng một mã (tối đa 10). Bỏ trống thì em đọc mã đơn từ ô «Mã đơn hàng» và tiêu đề + mô tả ticket."
         },
         {
+          "label": "Monitor (AMS)",
+          "name": "monitor",
+          "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+          "pattern": "^[A-Za-z0-9._-]{2,64}$",
+          "required": true,
+          "type": "string",
+          "x-agentos-options-from": {
+            "label": "label",
+            "table": "ams_monitors",
+            "value": "username"
+          },
+          "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
+        },
+        {
           "name": "pl",
           "label": "PL (AMS chọn tay)",
           "required": false,
@@ -6492,6 +6508,11 @@
             "issue_key": "${issue_key}"
           }
         },
+        "s00m_monitor_email": {
+          "params": {
+            "username": "${monitor}"
+          }
+        },
         "s00b_ticket_facts": {
           "inputs": {
             "rows": [
@@ -6499,7 +6520,7 @@
                 "order_code": "${order_code?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "description": "${s00a_jira_get_issue.description?}",
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "monitor_email": "${s00m_monitor_email.email?}",
                 "max_orders": 10,
                 "order_codes_in": "${order_codes?}"
               }
@@ -6571,11 +6592,11 @@
         "s01b_order_facts": {
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "degrade_when_skipped": {
-            "reason": "Ticket chưa có Monitor — INC-07.1 tra RSA và bản ghi đổi điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+            "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-07.1 tra RSA và bản ghi đổi điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
             "cases": [
               {
                 "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1",
-                "reason": "Ticket chưa có Monitor — INC-07.1 tra RSA và bản ghi đổi điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+                "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-07.1 tra RSA và bản ghi đổi điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
               }
             ]
           },
@@ -7058,7 +7079,7 @@
               "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
-              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "monitor": "${monitor}",
               "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
@@ -7075,7 +7096,7 @@
           }
         }
       },
-      "version": "2.0.4",
+      "version": "2.1.0",
       "result_steps": [
         {
           "step": "s03a_detect",

@@ -30,6 +30,7 @@ WF = "wf_ams_inc_07_1"
 O = "99001000000000000001"
 STEPS = {
     "s00a_jira_get_issue": ("mcp_jira_jira_get_issue", "1.0.3"),
+    "s00m_monitor_email": ("mcp_jira_jira_get_user_access", "1.0.2"),  # #2177 monitor chosen (#2218 pattern)
     "s00b_ticket_facts": ("column_derive", "1.0.1"),
     "s01a_get_order_history": ("mcp_lc_rsa_order_read_get_order_history", "1.0.0"),
     "s01b_order_facts": ("column_derive", "1.0.1"),
@@ -82,7 +83,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.4" and wf["status"] == "published"  # #2259 (single_card); #2239
+    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # #2177 monitor chosen; #2259 (single_card); #2239
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
@@ -170,7 +171,7 @@ def test_every_branch_hands_over_to_w1_02():
         "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
         "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
         "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
-        "monitor": "${s00a_jira_get_issue.monitor_name?}"}
+        "monitor": "${monitor}"}  # #2177: the Monitor the runner chose, not the ticket's
     assert hand["params"]["item_key"] == "${issue_key}:conclusion"
 
 
