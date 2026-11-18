@@ -1,0 +1,561 @@
+{
+  "server_key": "ict-product-read",
+  "display_name": "FPTShop — trang chi tiết sản phẩm và ảnh CMS (aegis ict-product-read)",
+  "_comment": [
+    "aegis ict-product-read (spec ams-inc-02-3-aegis AD-9, R-1 / R-2 / R-3; aegis MR kong-routes, not delivered yet): THREE read tools over the public bff-before-order of team ICT online (upstream ict-bff-before-order, header order-channel: 1 fixed at aegis): getProductVariant = GET /product/variant?slug=, getProductImages = GET /product/images?slug=, getProductDescription = GET /product/description?slug= (ONLY the CMS image fields). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso tenant fsh ⇒ the call carries the runner's own token.",
+    "Contract = the aegis response.select over the BFF envelope {status, message, data}: a flat object, every field OPTIONAL and nullable (GJSON multipath omits a missing field). The real answers of 2026-11-17 (CI, estore-pdp-api-ten-anh) are the DEFAULT fixtures: the MacBook Pro 14 M3 Pro page, a public product (no PII anywhere). verified_against covers those; the not-found mappings below are UNVERIFIED until the aegis MR is called on CI: an unknown slug answers, MEASURED on CI 17/11/2026 through ICT's Kong: getProductVariant a 404 BFF_APP_ERROR:00404 (a TOOL ERROR here, the run reads it softly), getProductImages and getProductDescription 200 with data null (the select gives {}); a UPC that the catalog has but the CMS does not answers id null + isPublished false + empty image arrays (read from the BFF code, not yet called).",
+    "Cut at aegis (AD-4 / R-4): description HTML, highlightFeatures, SEO, categories, price, stock, panorama / unbox / usage images, video, AR models, colorCode. Both CMS image arrays are EMPTY for the two real products called on 2026-11-17, and the web slider takes its images from the catalog variant images (getProductImages), so the CMS arrays are read for presence only, never compared with the web images (AD-7).",
+    "Keyed on slug (fixture_by_argument) — the wf_ams_inc_02_3 golden cases (synthetic): the MacBook slug = a product with web images and a published CMS record (data_ok); mock-khong-co-anh = the product exists, no image at all on the web; mock-chua-co-cms = the product and its images exist, the CMS has no published record; mock-nhieu-bien-the = images only under variants[] (isMultiVariant true), still data_ok; khong-ton-tai-mock and the bare category slug may-tinh-xach-tay = no such product ({}). Codes UPC-MOCK-000x and the URLs under cdn.mock.example are placeholders; the real UPC code (12 digits) is replaced by UPC-MOCK-0001 because a 9+ digit run trips the fixture PII scan; the real image URLs (cdn2.fptshop.com.vn, 18-digit timestamps in the file names) are replaced by cdn.mock.example for the same reason."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-product-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getProductVariant",
+      "description": "Đọc sản phẩm trên trang chi tiết Web/App FPTShop theo slug: mã UPC, tên hiển thị, các SKU (mã, tên hiển thị, slug, SKU mặc định). Không có sản phẩm ⇒ API trả lỗi 404 (tool lỗi, không phải {}). Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-11-17",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Slug sản phẩm, có tiền tố danh mục (slug UPC hoặc slug SKU ?sku=)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã UPC (nhóm sản phẩm); vắng = không có sản phẩm"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên hiển thị của UPC trên web"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slug UPC chuẩn"
+          },
+          "skus": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã SKU"
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên hiển thị của SKU (H1 trên web)"
+                },
+                "slug": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Slug SKU (?sku=)"
+                },
+                "isDefaultSku": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "SKU mặc định theo rule của web"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "code": "UPC-MOCK-0001",
+          "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+          "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb",
+          "skus": [
+            {
+              "code": "00905860",
+              "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+              "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb?sku=00905860",
+              "isDefaultSku": true
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "slug",
+      "fixture_overrides": {
+        "may-tinh-xach-tay/mock-khong-co-anh": {
+          "code": "UPC-MOCK-0002",
+          "displayName": "Sản phẩm mẫu không có ảnh",
+          "slug": "may-tinh-xach-tay/mock-khong-co-anh",
+          "skus": [
+            {
+              "code": "99000002",
+              "displayName": "Sản phẩm mẫu không có ảnh",
+              "slug": "may-tinh-xach-tay/mock-khong-co-anh?sku=99000002",
+              "isDefaultSku": true
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mock-chua-co-cms": {
+          "code": "UPC-MOCK-0003",
+          "displayName": "Sản phẩm mẫu chưa có trên CMS",
+          "slug": "may-tinh-xach-tay/mock-chua-co-cms",
+          "skus": [
+            {
+              "code": "99000003",
+              "displayName": "Sản phẩm mẫu chưa có trên CMS",
+              "slug": "may-tinh-xach-tay/mock-chua-co-cms?sku=99000003",
+              "isDefaultSku": true
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mock-nhieu-bien-the": {
+          "code": "UPC-MOCK-0004",
+          "displayName": "Sản phẩm mẫu nhiều biến thể",
+          "slug": "may-tinh-xach-tay/mock-nhieu-bien-the",
+          "skus": [
+            {
+              "code": "99000004",
+              "displayName": "Sản phẩm mẫu nhiều biến thể",
+              "slug": "may-tinh-xach-tay/mock-nhieu-bien-the?sku=99000004",
+              "isDefaultSku": true
+            }
+          ]
+        },
+        "may-tinh-xach-tay/khong-ton-tai-mock": {
+          "$tool_error": "upstream ict-bff-before-order: 404 BFF_APP_ERROR:00404 Không tìm thấy thông tin trong hệ thống (mock)"
+        },
+        "may-tinh-xach-tay": {
+          "$tool_error": "upstream ict-bff-before-order: 404 BFF_APP_ERROR:00404 Không tìm thấy thông tin trong hệ thống (mock)"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getProductImages",
+      "description": "Đọc ảnh sản phẩm hiển thị trên trang chi tiết Web/App FPTShop theo slug: ảnh đại diện UPC, ảnh theo giá trị thuộc tính (màu) hoặc theo tổ hợp thuộc tính. Không có sản phẩm ⇒ {}; sản phẩm không có ảnh ⇒ không có primaryImage, variant, variants. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-11-17",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Slug sản phẩm, có tiền tố danh mục (slug UPC hoặc slug SKU ?sku=)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "primaryImage": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [],
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Địa chỉ ảnh"
+              }
+            },
+            "description": "Ảnh đại diện UPC"
+          },
+          "isMultiVariant": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true: ảnh theo tổ hợp nhiều thuộc tính, nằm ở variants"
+          },
+          "variant": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [],
+            "additionalProperties": false,
+            "properties": {
+              "propertyName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Thuộc tính gắn ảnh (vd color)"
+              },
+              "variantAttributes": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "required": [],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Giá trị thuộc tính (vd màu)"
+                    },
+                    "primaryImage": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [],
+                      "additionalProperties": false,
+                      "properties": {
+                        "url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Địa chỉ ảnh"
+                        }
+                      }
+                    },
+                    "slideImages": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "required": [],
+                        "additionalProperties": false,
+                        "properties": {
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Địa chỉ ảnh"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "variants": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "variantAttributes": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "required": [],
+                    "additionalProperties": false,
+                    "properties": {
+                      "primaryImage": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "required": [],
+                        "additionalProperties": false,
+                        "properties": {
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Địa chỉ ảnh"
+                          }
+                        }
+                      },
+                      "slideImages": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "object",
+                          "required": [],
+                          "additionalProperties": false,
+                          "properties": {
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Địa chỉ ảnh"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "primaryImage": {
+            "url": "https://cdn.mock.example/macbook-pro-14-primary.jpg"
+          },
+          "isMultiVariant": false,
+          "variants": [],
+          "variant": {
+            "propertyName": "color",
+            "variantAttributes": [
+              {
+                "value": "Đen",
+                "primaryImage": {
+                  "url": "https://cdn.mock.example/macbook-pro-14-den-1.jpg"
+                },
+                "slideImages": [
+                  {
+                    "url": "https://cdn.mock.example/macbook-pro-14-den-2.jpg"
+                  },
+                  {
+                    "url": "https://cdn.mock.example/macbook-pro-14-den-3.jpg"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "fixture_by_argument": "slug",
+      "fixture_overrides": {
+        "may-tinh-xach-tay/mock-khong-co-anh": {
+          "isMultiVariant": false
+        },
+        "may-tinh-xach-tay/mock-chua-co-cms": {
+          "primaryImage": {
+            "url": "https://cdn.mock.example/nocms-1.jpg"
+          },
+          "isMultiVariant": false
+        },
+        "may-tinh-xach-tay/mock-nhieu-bien-the": {
+          "isMultiVariant": true,
+          "variants": [
+            {
+              "variantAttributes": [
+                {
+                  "primaryImage": {
+                    "url": "https://cdn.mock.example/multi-1.jpg"
+                  },
+                  "slideImages": [
+                    {
+                      "url": "https://cdn.mock.example/multi-2.jpg"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/khong-ton-tai-mock": {},
+        "may-tinh-xach-tay": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getProductDescription",
+      "description": "Đọc cấu hình nội dung của sản phẩm (UPC) trên CMS theo slug: id, mã, slug, đã publish chưa, hai danh sách URL ảnh slideImages và galleryImages. Chỉ có bản đã publish; không có sản phẩm ⇒ {}; UPC có trên catalog nhưng chưa có trên CMS ⇒ id null, isPublished false, ảnh rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-11-17",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Slug sản phẩm, có tiền tố danh mục (slug UPC hoặc slug SKU ?sku=)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Id UPC trên CMS (null = CMS không có)"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã UPC"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slug UPC"
+          },
+          "isPublished": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "UPC đã publish trên CMS"
+          },
+          "slideImages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "URL ảnh slide cấu hình trên CMS"
+          },
+          "galleryImages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "URL ảnh thực tế cấu hình trên CMS"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "id": 889,
+          "code": "UPC-MOCK-0001",
+          "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb",
+          "isPublished": true,
+          "slideImages": [],
+          "galleryImages": []
+        }
+      },
+      "fixture_by_argument": "slug",
+      "fixture_overrides": {
+        "may-tinh-xach-tay/mock-khong-co-anh": {
+          "id": 990002,
+          "code": "UPC-MOCK-0002",
+          "slug": "may-tinh-xach-tay/mock-khong-co-anh",
+          "isPublished": true,
+          "slideImages": [],
+          "galleryImages": []
+        },
+        "may-tinh-xach-tay/mock-chua-co-cms": {
+          "id": null,
+          "code": "UPC-MOCK-0003",
+          "slug": "may-tinh-xach-tay/mock-chua-co-cms",
+          "isPublished": false,
+          "slideImages": [],
+          "galleryImages": []
+        },
+        "may-tinh-xach-tay/mock-nhieu-bien-the": {
+          "id": 990004,
+          "code": "UPC-MOCK-0004",
+          "slug": "may-tinh-xach-tay/mock-nhieu-bien-the",
+          "isPublished": true,
+          "slideImages": [],
+          "galleryImages": []
+        },
+        "may-tinh-xach-tay/khong-ton-tai-mock": {},
+        "may-tinh-xach-tay": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

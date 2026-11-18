@@ -1,0 +1,302 @@
+"""INC-02.3 on the real FPTShop product page + CMS image fields through aegis (spec
+ams-inc-02-3-aegis R-1…R-9, AD-1…AD-12). Offline, on the shared golden engine: the golden
+pins the end-to-end behaviour, this file pins the rules themselves (which file names count as an
+image or clip, the guards, what each of the four conclusions hands over, read-only and no owner
+credential) and that each piece is red when reverted."""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from services.runtime.workforce_seed import load_pack
+from services.tests._golden_fake_engine import compile_workflows, run_golden
+
+GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
+PACK_ID = "ams-w4-channel-integration-check"
+WF = "wf_ams_inc_02_3"
+TENANT = "fptshop"
+HAS_MEDIA = "s00b_media_check.rows_derived.0.has_media"
+NO_MEDIA = ("inc023_no_attachments_asks_for_media", "inc023_only_pdf_and_xlsx_asks_for_media",
+            "inc023_lookalike_names_ask_for_media")
+CONCLUSIONS = {"product_unresolved", "web_image_missing", "cms_not_published", "data_ok"}
+
+
+def _lines(name: str) -> list[dict]:
+    return [json.loads(x) for x in (GOLDEN / name).read_text(encoding="utf-8").splitlines() if x]
+
+
+def _cases() -> dict[str, dict]:
+    return {c["id"]: c for c in _lines(f"{WF}.jsonl")[1:]}
+
+
+def _steps(pack: dict) -> dict[str, dict]:
+    wf = next(w for w in pack["workflows"] if w["id"] == WF)
+    return {s["id"]: s for s in wf["definition"]["steps"]}
+
+
+def _run_golden(tmp_path, mutate=None):
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    if mutate:
+        mutate(_steps(pack))
+    code, scores, engine = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
+                                      compile_workflows(pack, TENANT), tenant=TENANT)
+    return code, {c["id"] for c in scores["cases"] if not c["strict"]}, engine
+
+
+def _run_with_attachments(tmp_path, *filenames: str) -> dict:
+    """One run of the first golden case whose ticket carries exactly ``filenames``."""
+    head, *cases = _lines(f"{WF}.jsonl")
+    case = copy.deepcopy(cases[0])
+    (record,) = case["mock"]["records"]["jira-requester-read"]
+    record["outputs"]["jira_get_issue"]["attachments"] = [
+        {"id": str(i), "filename": n, "mime_type": "application/octet-stream", "size": 1}
+        for i, n in enumerate(filenames)]
+    one = tmp_path / "one.jsonl"
+    one.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, case)),
+                   encoding="utf-8")
+    _code, _scores, engine = run_golden(one, tmp_path / "run", compile_workflows(
+        load_pack(PACK_ID), TENANT), tenant=TENANT)
+    (run,) = engine.runs.values()
+    return run
+
+
+# ── the golden ───────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusion():
+    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+    assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
+    for name in (WF, f"{WF}_broken"):
+        config = _lines(f"{name}.jsonl")[0]["golden_config"]
+        assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
+        assert set(config["mock_servers"]) == {"ict-product-read", "ict-product-search",
+                                               "jira-requester-read"}
+    cases = _cases()
+    assert len(cases) == 17 and len(_lines(f"{WF}_broken.jsonl")) == 2
+    seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
+            for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
+    assert seen == CONCLUSIONS
+    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media"}
+
+
+def test_every_case_seeds_a_ticket_of_its_own_with_or_without_media():
+    import re
+
+    media = re.compile(r"(?i)\.(jpe?g|png|heic|webp|mp4|mov)$")
+    for cid, case in _cases().items():
+        (record,) = case["mock"]["records"]["jira-requester-read"]
+        assert record["key"] == case["trigger"]["inputs"]["issue_key"], cid
+        names = [a["filename"] for a in record["outputs"]["jira_get_issue"]["attachments"]]
+        assert any(media.search(n) for n in names) is (cid not in NO_MEDIA), (cid, names)
+
+
+def test_only_the_data_ok_conclusion_replies_to_the_requester():
+    """AD-7: the three problems go to WF-W1-02 (AMS chooses the PL), only data_ok to WF-W1-04."""
+    for cid, case in _cases().items():
+        d = case["expect"]["decisions"]
+        check = (d.get("outputs.s03a_detect.decisions") or [{}])[0].get("check_id")
+        if check == "data_ok":
+            assert d["outputs.s03c_handoff.target_workflow"] == "wf_ams_w1_04", cid
+            assert d["outputs.s03b_handoff"] == {"$present": False}, cid
+        elif check:
+            assert d["outputs.s03b_handoff.target_workflow"] == "wf_ams_w1_02", cid
+            assert d["outputs.s03c_handoff"] == {"$present": False}, cid
+        else:
+            assert d["steps.s03b_handoff.status"] == d["steps.s03c_handoff.status"] == "skipped", cid
+        assert d["writes"] == 0, cid
+
+
+def test_the_conclusion_text_never_claims_the_ui_matches():
+    """R-9: nothing here compares the web with the CMS images, so no reason says it matches."""
+    steps = _steps(load_pack(PACK_ID))
+    rules = steps["s03a_detect"]["params"]["rules"]
+    assert {r["id"] for r in rules} == CONCLUSIONS
+    assert all("khớp" not in r["reason"] for r in rules)
+    assert "keyed_reconcile" not in json.dumps(steps)
+
+
+# ── the entry check: an image or a clip on the ticket (R-7, AD-1) ─────────────────────────────
+
+
+@pytest.mark.parametrize(("filenames", "media"), [
+    ((), False),
+    (("bien-ban.pdf",), False),
+    (("bien-ban.pdf", "bao-cao.xlsx"), False),
+    (("anh-loi-jpg",), False),
+    (("png",), False),
+    (("ghi-chu.jpg.txt",), False),
+    (("nhac.mp3", "hinh.gif", "ban-ve.svg"), False),
+    (("ANH-LOI.JPG",), True),
+    (("anh.jpeg",), True),
+    (("anh.HEIC",), True),
+    (("anh.webp",), True),
+    (("clip.MOV",), True),
+    (("bien-ban.pdf", "clip.mp4"), True),
+    (("ảnh lỗi trang sản phẩm.png",), True),
+])
+def test_only_an_image_or_clip_extension_counts_as_media(tmp_path, filenames, media):
+    run = _run_with_attachments(tmp_path, *filenames)
+    check = run["outputs"]["s00b_media_check"]["rows_derived"]["records"][0]["has_media"]
+    assert check is media
+    steps = {s["step_id"]: s["status"] for s in run["steps"]}
+    assert steps["s00a_jira_get_issue"] == "succeeded"
+    assert run["status"] == ("succeeded" if media else "degraded"), run["error"]
+    # without media nothing is read and nothing is handed over, whatever the product is
+    assert (steps["s03a_detect"], steps["s02b_facts"]) == (
+        ("succeeded", "succeeded") if media else ("skipped", "skipped"))
+    assert steps["s03b_handoff"] == "skipped" or media
+    assert run["approvals"] == []
+
+
+@pytest.mark.parametrize("case_id", NO_MEDIA)
+def test_no_media_runs_read_no_product_hand_nothing_over_and_say_one_reason(tmp_path, case_id):
+    _code, _failed, engine = _run_golden(tmp_path)
+    index = list(_cases()).index(case_id)
+    run = list(engine.runs.values())[index]
+    ref = _cases()[case_id]["trigger"]["inputs"]["product_ref"]
+    assert run["status"] == "degraded" and ref in run["error"] and " · " not in run["error"]
+    done = {s["step_id"]: s["status"] for s in run["steps"]}
+    assert done["s00a_jira_get_issue"] == done["s00b_media_check"] == "succeeded"
+    assert all(done[s] == "skipped" for s in done if s[:3] in ("s01", "s02", "s03"))
+
+
+# ── what the workflow may call (R-1, R-2, AD-9, AD-12) ────────────────────────────────────────
+
+
+def test_the_workflow_is_read_only_runs_on_aegis_and_needs_no_owner_credential():
+    from services.runtime.tools.mcp_credentials_resolve import definition_usages
+
+    pack = load_pack(PACK_ID)
+    compiled = compile_workflows(pack, TENANT)[f"{WF}.{TENANT}"].definition
+    assert all(s.get("type") != "approval" for s in compiled["steps"])
+    calls = [s["inputs"] for s in compiled["steps"] if s.get("activity") == "mcp_call"]
+    assert {c["compiled_effects"] for c in calls} == {"read"}
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    used = {u["server_key"] for u in definition_usages(compiled)}
+    assert used == {"jira-requester-read", "ict-product-search", "ict-product-read"}
+    assert {servers[k]["token_strategy"] for k in used} == {"runner_pat", "user"}
+    assert {servers[k]["transport"] for k in used} == {"aegis"}
+    assert servers["ict-product-read"]["allow_tools"] == [
+        "getProductDescription", "getProductImages", "getProductVariant"]
+    assert servers["ict-product-search"]["allow_tools"] == ["getProductsBySkus"]
+    assert all(servers[k]["delegation_level"] == "L0" for k in used)
+    # the planned mocks of INC-02.1 / INC-02.2 stay in the pack but this workflow no longer calls them
+    assert "fptshop-web" in servers and "cms" in servers and not {"fptshop-web", "cms"} & used
+
+
+def test_the_servers_are_not_planned_so_the_workflow_is_not_held():
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("dwf_catalog", root / "docs/specs/_tools/dwf_catalog.py")
+    cat = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cat)
+    assert not {"ict-product-read", "ict-product-search"} & set(cat.PLANNED)
+    assert {"fptshop-web", "cms"} & set(cat.PLANNED) == {"fptshop-web"}  # INC-02.1 / 02.2 untouched
+    assert cat.TOOL_EFFECT[("ict-product-read", "getProductDescription")] == "read"
+
+
+def test_the_other_w4_workflows_do_not_call_the_new_servers_and_kept_their_tools():
+    pack = load_pack(PACK_ID)
+    for wf in pack["workflows"]:
+        if wf["id"] == WF:
+            continue
+        text = json.dumps(wf["definition"]["steps"])
+        assert "ict-product" not in text and "ict_product" not in text, wf["id"]
+    steps_02_1 = json.dumps(next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_02_1"))
+    assert "mcp_fptshop_web_get_product_page" in steps_02_1
+
+
+# ── the guards (R-5, R-7) and red-on-revert ───────────────────────────────────────────────────
+
+
+def test_the_guard_chain():
+    s = _steps(load_pack(PACK_ID))
+    assert s["s00b_media_check"]["depends_on"] == ["s00a_jira_get_issue"]
+    assert s["s01a_get_products_by_skus"]["guard"] == (
+        f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.need_lookup")
+    assert s["s01c_get_product_images"]["guard"] == s["s02a_get_product_description"]["guard"] == (
+        "s01b_get_product_variant.code and s01b_get_product_variant.slug")
+    assert s["s02b_facts"]["guard"] == s["s03a_detect"]["guard"] == HAS_MEDIA
+    # a skipped s03a has no check_id: the hand-off to W1-02 must still wait for a real conclusion
+    assert s["s03b_handoff"]["guard"] == (
+        "s03a_detect.decisions.0.check_id and s03a_detect.decisions.0.check_id != 'data_ok'")
+    assert s["s03c_handoff"]["guard"] == "s03a_detect.decisions.0.check_id == 'data_ok'"
+    case = s["s02b_facts"]["degrade_when_skipped"]["cases"][0]
+    assert case["when"] == f"not {HAS_MEDIA}" and "${product_ref}" in case["reason"]
+
+
+def _expr(steps: dict, step: str, name: str) -> dict:
+    return next(d for d in steps[step]["params"]["derivations"] if d["as"] == name)
+
+
+def _no_facts_guard(steps):
+    steps["s02b_facts"].pop("guard")
+
+
+def _handoff_ignores_a_skipped_conclusion(steps):
+    steps["s03b_handoff"]["guard"] = "s03a_detect.decisions.0.check_id != 'data_ok'"
+
+
+def _everything_is_media(steps):
+    _expr(steps, "s00b_media_check", "has_media")["expr"] = "True"
+
+
+def _documents_count(steps):
+    e = _expr(steps, "s00b_media_check", "has_media")
+    e["expr"] = e["expr"].replace("mov)", "mov|pdf|xlsx)")
+
+
+def _case_sensitive(steps):
+    e = _expr(steps, "s00b_media_check", "has_media")
+    e["expr"] = e["expr"].replace("(?i)", "")
+
+
+def _empty_slug_beats_the_lookup(steps):
+    _expr(steps, "s00c_product_ref", "slug")["expr"] = "col['link_slug']"
+
+
+def _variants_images_ignored(steps):
+    _expr(steps, "s02b_facts", "multi_image")["expr"] = "False"
+
+
+def _link_host_not_anchored(steps):
+    _expr(steps, "s00c_product_ref", "link_slug")["expr"] = _expr(
+        steps, "s00c_product_ref", "link_slug")["expr"].replace("(?:[a-z0-9-]+\\\\.)*", "[^/]*")
+
+
+def _no_s03c_guard(steps):
+    steps["s03c_handoff"].pop("guard")
+
+
+def _no_lookup_guard(steps):
+    steps["s01a_get_products_by_skus"].pop("guard")
+
+
+def _unresolved_goes_on(steps):
+    _expr(steps, "s02b_facts", "found")["expr"] = "'yes'"
+
+
+@pytest.mark.parametrize(("mutate", "red"), [
+    (_no_facts_guard, set(NO_MEDIA)),
+    (_handoff_ignores_a_skipped_conclusion, set(NO_MEDIA)),
+    (_everything_is_media, set(NO_MEDIA)),
+    (_documents_count, {"inc023_only_pdf_and_xlsx_asks_for_media"}),
+    (_case_sensitive, {"inc023_uppercase_jpg_continues"}),
+    (_empty_slug_beats_the_lookup, {"inc023_data_ok_sku", "inc023_web_image_missing_by_sku"}),
+    (_variants_images_ignored, {"inc023_data_ok_images_only_under_variants"}),
+    (_unresolved_goes_on, {"inc023_unresolved_unknown_sku", "inc023_unresolved_unknown_link",
+                           "inc023_unresolved_name_only", "inc023_unresolved_category_link"}),
+    (_link_host_not_anchored, {"inc023_unresolved_foreign_host"}),
+    (_no_s03c_guard, {"inc023_web_image_missing", "inc023_cms_not_published",
+                      "inc023_unresolved_unknown_sku"}),
+    (_no_lookup_guard, {"inc023_data_ok_link", "inc023_data_ok_link_with_sku_and_slash"}),
+])
+def test_the_golden_is_red_when_a_piece_is_reverted(tmp_path, mutate, red):
+    # the CI gate is decision_strict >= 0.9 (R-6): one red case alone does not exit 1, so the
+    # test names the cases that must turn red instead of the exit code
+    _code, failed, _engine = _run_golden(tmp_path, mutate)
+    assert red <= failed, failed
