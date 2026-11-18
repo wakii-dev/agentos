@@ -55,6 +55,7 @@ LEGACY_ROLE_MAP: dict[str, tuple[str, str] | None] = {
     "marketing.planner": ("marketing", "operator"),
     "marketing.publisher": ("marketing", "approver"),
     "marketing.analyst": ("marketing", "auditor"),
+    "marketing.approver": ("marketing", "approver"),  # MKT-03 approvals (#2209)
     # ams (spec approver-executor-split D-5) — straight decomposition.
     "ams.lead": ("ams", "lead"),
     "ams.operator": ("ams", "operator"),
