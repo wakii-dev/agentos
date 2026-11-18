@@ -53,6 +53,15 @@ APPROVALS_TOTAL = Counter(
     "Approval decisions recorded",
     ["decision", "tenant", "workflow"],
 )
+#: approval-policy-admin R-13: one per run-time reading of an approval-step policy —
+#: ``mode`` = ``auto`` | ``inherit_parent``; ``outcome`` = ``auto_approved`` | ``inherited``
+#: | ``fallback_require`` | ``needs_review`` | ``needs_attention`` | ``item_actor_wait`` |
+#: ``parent_refused`` (``approval_step_policy.rule_for_run``).
+APPROVAL_STEP_POLICY_TOTAL = Counter(
+    "agentos_approval_step_policy_total",
+    "Approval-step policy decisions at run time, by mode and outcome",
+    ["mode", "outcome"],
+)
 #: ams-w1 R-9: ``approver_from`` resolution — ``assigned`` | ``approver_missing``.
 APPROVAL_ASSIGNEE_TOTAL = Counter(
     "agentos_approval_assignee_total",

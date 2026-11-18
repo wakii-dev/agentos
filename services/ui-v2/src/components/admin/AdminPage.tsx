@@ -38,6 +38,8 @@ export const ADMIN_SECTION_MESSAGES = defineMessages({
   users: { id: "admin.shell.section-users", defaultMessage: "Người dùng", description: "Mục nội khu Quản trị + tiêu đề màn /admin/users" },
   rbac: { id: "admin.shell.section-rbac", defaultMessage: "Quyền theo vai trò", description: "Mục nội khu Quản trị + tiêu đề màn /admin/rbac" },
   policies: { id: "admin.shell.section-policies", defaultMessage: "Ngưỡng duyệt", description: "Mục nội khu Quản trị + tiêu đề màn /admin/policies" },
+  autoApproval: { id: "admin.shell.section-auto-approval", defaultMessage: "Tự duyệt", description: "Mục nội khu Quản trị + tiêu đề màn /admin/auto-approval" },
+  autoApprovalLog: { id: "admin.shell.section-auto-approval-log", defaultMessage: "Nhật ký tự duyệt", description: "Mục nội khu Quản trị + tiêu đề màn /admin/auto-approval-log" },
   departments: { id: "admin.shell.section-departments", defaultMessage: "Phòng ban", description: "Mục nội khu Quản trị + tiêu đề màn /admin/departments" },
   tenants: { id: "admin.shell.section-tenants", defaultMessage: "Chuỗi (tenant)", description: "Mục nội khu Quản trị /admin/tenants (pháp nhân / chuỗi)" },
   domains: { id: "admin.shell.section-domains", defaultMessage: "Lĩnh vực & tuân thủ", description: "Mục nội khu Quản trị + tiêu đề màn /admin/domains" },
@@ -67,6 +69,9 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   adminSection({ to: "/admin/users", message: S.users, capability: "rbac.admin" }),
   adminSection({ to: "/admin/rbac", message: S.rbac, capability: "rbac.admin" }),
   adminSection({ to: "/admin/policies", message: S.policies, capability: "rbac.admin" }),
+  // spec approval-policy-admin R-1/R-9/R-10: tự duyệt bước duyệt + nhật ký (quản trị nền tảng).
+  adminSection({ to: "/admin/auto-approval", message: S.autoApproval, capability: "auto_approval.admin" }),
+  adminSection({ to: "/admin/auto-approval-log", message: S.autoApprovalLog, capability: "auto_approval.admin" }),
   adminSection({ to: "/admin/departments", message: S.departments, capability: "departments.admin" }),
   adminSection({ to: "/admin/tenants", message: S.tenants, capability: "tenants.admin" }),
   adminSection({ to: "/admin/domains", message: S.domains, capability: "domains.admin" }),

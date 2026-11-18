@@ -32,7 +32,6 @@ import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel"
 import { ApprovalActorReadiness } from "@/components/approvals/ApprovalActorReadiness";
 import { isRejectBlocked, isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
-import { AutoApproveToggle } from "@/components/approvals/AutoApproveControls";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { Linkify } from "@/components/kb/Linkify";
@@ -198,7 +197,6 @@ export function ApprovalDecisionDialog({
         <TicketViewPanel approval={approval} />
         <PlannedActionsPanel approval={approval} />
         {!settled && <ApprovalActorReadiness approval={approval} />}
-        <AutoApproveToggle approval={approval} />
         <EgressBindingsPanel approval={approval} />
 
         {settled && (

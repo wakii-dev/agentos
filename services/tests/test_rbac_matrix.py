@@ -100,6 +100,8 @@ _EXPECTED_DEFAULTS = {
     # mcp-enabler T-7: own PAT = self-service (open_to_all); others' = admin floor.
     "mcp.credential.manage": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
     "mcp.credential.admin": _ADMIN_ONLY,
+    # spec approval-policy-admin R-1: auto-approval policy (platform admin only).
+    "auto_approval.admin": _ADMIN_ONLY,
     "builder.publish": _BUILDER,
     "builder_v3.assist": _BUILDER,
     "skill_type.propose": _AUTHORING,
@@ -264,7 +266,9 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # never be matrix-removed from it (_device_permissions.py).
                 "devices.manage",
                 # spec platform-feedback R-13: AI-team triage of feedback reports.
-                "feedback.triage"}
+                "feedback.triage",
+                # spec approval-policy-admin R-1: auto-approval policy of approval steps.
+                "auto_approval.admin"}
 
 
 class TestCatalogCompleteness:

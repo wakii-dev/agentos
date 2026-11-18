@@ -173,7 +173,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
     steps = _steps()
     card = steps[CARD]
     assert card["type"] == "approval" and card[rules.ALLOW_FLAG] is True
-    assert "editable_inputs" not in card and rules.PARENT_FLAG not in card
+    assert "editable_inputs" not in card and "auto_approve_from_parent" not in card
     assert rules.step_refusal(definition, CARD) is None
     assert rules.step_refusal(definition, OLD_CARD) == rules.EDITABLE_INPUTS
     assert rules.step_refusal(definition, CONFIRM_CARD) is None  # #2135 untouched

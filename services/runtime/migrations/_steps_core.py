@@ -257,9 +257,13 @@ def _apply_session_remediations_legacy_reconcile_postgres(conn) -> None:
 
 def _apply_approval_side_tables_postgres(conn) -> None:
     """The approval side tables keyed by approval/step, no FK: ``approval_amendments``
-    (access-request-chat-self-service R-10) then ``approval_auto_rules`` (spec
-    auto-approve-and-access-confirmation R-A1). Idempotent."""
+    (access-request-chat-self-service R-10), ``approval_auto_rules`` (spec
+    auto-approve-and-access-confirmation R-A1, history only since #2285) then
+    ``approval_step_policies`` (spec approval-policy-admin; retires the old rules).
+    Idempotent."""
     from .approval_amendments import apply_postgres as apply_amendments_pg
     from .approval_auto_rules import apply_postgres as apply_auto_rules_pg
+    from .approval_step_policies import apply_postgres as apply_step_policies_pg
     apply_amendments_pg(conn)
     apply_auto_rules_pg(conn)
+    apply_step_policies_pg(conn)

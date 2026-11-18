@@ -9,9 +9,10 @@ W1-04 is made as the ticket's Monitor.
   workflow overrides ``jira-write`` to ``item_actor_pat``. No Monitor / no PAT ⇒ the item
   fails (``on_item_error: fail``); there is no ``actor_fallback`` to another person.
 * W1-04's card (``s03_approval``) keeps its guard (the writes stay behind an ENFORCED
-  approval, ``mcp_gate``) and gains ``auto_approve_from_parent``: a hand-off from a parent a
+  approval, ``mcp_gate``) and stays eligible: with the admin policy ``inherit_parent``
+  (#2285, approval-policy-admin) a hand-off from a parent a
   person approved is decided on that person's behalf (no second card); a manual run has no
-  parent, so a human decides.
+  parent, so the policy's fallback applies.
 * The stop reason of ``s04`` is a ``degrade_when_skipped`` CASE, which ``run_terminal``
   renders; the plain ``reason`` reached ``runs.error`` with ``${…}`` unrendered.
 * SR-10.1 ``s05c_handoff`` passes ``result`` (``s05a0_comment_text.result_text``) and
@@ -94,7 +95,7 @@ def test_w1_04_every_jira_write_runs_as_the_tickets_monitor():
     )
 
     wf = _wf(W1, W1_04)
-    assert wf["version"] == "1.9.0"  # 1.9.0: #2158 keep_status (no transition on a question)
+    assert wf["version"] == "1.10.1"  # 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
     assert wf["definition"]["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
     steps = _steps(W1, W1_04)
     writers = {sid for sid, s in steps.items()
