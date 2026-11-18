@@ -9,7 +9,8 @@
     "#2177 (spec ams-inc-07-1-aegis): wf_ams_inc_07_1 2.0.0 — lỗi hoàn tất \"đính kèm danh sách voucher\" qua aegis, chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã đơn từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory → lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode, cả hai bằng SSO của Monitor (item_actor_sso); voucher treo (2, 5) ⇒ pl_pl2_2, đã dùng (1) ⇒ pl_pl1 (hàng sẵn có của ams_w2_conclusions), còn lại Bước 8 / AMS; PL của ticket theo thứ hạng là dữ liệu của bước; ≥ 3 đơn vướng voucher ⇒ câu nghi sự cố hệ thống; mọi nhánh → WF-W1-02 (W1-04 bỏ). Bỏ mock rsa-by-project / promotion / jira-confluence của 1.1.5.",
     "#2171 (spec ams-inc-14-1-aegis, AMS v02): wf_ams_inc_14_1 2.0.0 — the dry-run 'bấm Thanh toán' check_order_payment (rsa-pharmacy, mock only) and rsa-by-project.get_order are gone; read-only on aegis as the ticket's Monitor (item_actor_sso): s00b reads shop / order code / error image from the ticket (sheet Bước 2.1), lc-rsa-order-read.getOrderHistory then lc-payment-read.getPaymentHistory(payment.paymentCode), one rule table missing_info → order_not_found (none / 403 / shop differs) → paid (isPayment true) → not_paid; paid ⇒ WF-W1-02 with ams_w2_conclusions 1.19.0 TADS · INC-14.1 · paid = PL1.1 · team payment (KhiemHT, ams_team_pic) · label PayNT + the isPayment evidence image; the others ⇒ WF-W1-04 reply (no SR, OQ-4). No cause diagnosis (ThanhNTQ2).",
     "#2177 fix (INC-07.1 2.0.1, test vận hành 17/11): chuyển W1-02 bằng loại ticket ĐỌC TỪ JIRA (${s00a_jira_get_issue.issuetype || issue_type}) — W1-02 chỉ nhận đúng Incident / Support Request, chữ người dùng gõ «INCIDENT» làm hỏng bước chuyển; ô PL có pattern mã ngắn không dấu ≤ 25 ký tự để chatbot không điền câu lỗi «Đơn hàng của bạn có đính kèm…» vào PL (PL nhập tay thắng PL của bảng).",
-    "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24): wf_ams_inc_15_1 1.6.0 — input monitor required (ams_monitors username, x-agentos-options-from table source); new step s00m_monitor_email (jira_get_user_access, username = ${monitor}; added to the draft by hand like s00c of #2150); s00b reads the chosen Monitor's email, not the ticket's; s01b degrade sentence names the chosen Monitor; s04e passes monitor = ${monitor}."
+    "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24): wf_ams_inc_15_1 1.6.0 — input monitor required (ams_monitors username, x-agentos-options-from table source); new step s00m_monitor_email (jira_get_user_access, username = ${monitor}; added to the draft by hand like s00c of #2150); s00b reads the chosen Monitor's email, not the ticket's; s01b degrade sentence names the chosen Monitor; s04e passes monitor = ${monitor}.",
+    "#2177 (INC-07.1 2.0.3, test chat 18/11): + ô «Các mã đơn hàng» (order_codes, array, mỗi mã theo pattern chung, như INC-03.1 / INC-08.1) vì ô order_code của form chat chỉ nhận MỘT mã (pattern chung của bộ sinh); order_code không bắt buộc. s00b gộp mã từ order_code + order_codes + tiêu đề/mô tả ticket, giữ thứ tự, bỏ trùng, tối đa 10 — kết luận và bảng không đổi."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -6438,7 +6439,20 @@
         {
           "name": "order_code",
           "label": "Mã đơn hàng",
-          "note": "Một hoặc nhiều mã đơn Long Châu (23 chữ số), cách nhau dấu phẩy / xuống dòng; WF còn đọc thêm mã đơn trong tiêu đề + mô tả ticket và kiểm lần lượt từng đơn (tối đa 10)."
+          "note": "Một mã đơn Long Châu (23 chữ số). Nhiều đơn: điền ô «Các mã đơn hàng». Để trống cả hai thì em đọc mã đơn trong tiêu đề + mô tả ticket; kiểm lần lượt từng đơn (tối đa 10).",
+          "required": false
+        },
+        {
+          "name": "order_codes",
+          "label": "Các mã đơn hàng",
+          "type": "array",
+          "required": false,
+          "items": {
+            "type": "string",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$"
+          },
+          "x-agentos-pattern-reason": "Mỗi mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng.",
+          "note": "Mọi mã đơn của ticket, mỗi dòng một mã (tối đa 10). Bỏ trống thì em đọc mã đơn từ ô «Mã đơn hàng» và tiêu đề + mô tả ticket."
         },
         {
           "name": "pl",
@@ -6482,7 +6496,8 @@
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "description": "${s00a_jira_get_issue.description?}",
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                "max_orders": 10
+                "max_orders": 10,
+                "order_codes_in": "${order_codes?}"
               }
             ]
           },
@@ -6499,7 +6514,7 @@
               },
               {
                 "as": "raw",
-                "expr": "(cell_text(col['order_code']) + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
+                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
               },
               {
                 "as": "tokens",
@@ -7049,7 +7064,7 @@
           }
         }
       },
-      "version": "2.0.2",
+      "version": "2.0.3",
       "result_steps": [
         {
           "step": "s03a_detect",

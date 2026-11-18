@@ -82,7 +82,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.2" and wf["status"] == "published"  # #2239
+    assert wf["version"] == "2.0.3" and wf["status"] == "published"  # #2239
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
@@ -99,14 +99,14 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
 def test_the_order_codes_are_read_in_turn_from_the_field_and_the_ticket():
     facts = _derive("s00b_ticket_facts", {
-        "order_code": f"{O}561, {O}564", "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
+        "order_code": f"{O}561, {O}564", "order_codes_in": None, "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
         "description": f"Các đơn: {O}562; {O}564 (trùng). Đơn {O}5650 sai độ dài. Voucher lcp_mock1 lỗi",
         "max_orders": 2})
     assert facts["order_codes"] == [f"{O}561", f"{O}564"]  # first-seen order, capped by data
     assert facts["n_dropped"] == 1  # …562 is past the cap; the 24-digit token is not a code
     assert facts["voucher_codes"] == ["LCP_MOCK1"]
     assert facts["lookup"] == [{"order_code": c, "monitor_email": "m@mock.example"} for c in facts["order_codes"]]
-    none = _derive("s00b_ticket_facts", {"order_code": "chưa có", "summary": "", "description": None,
+    none = _derive("s00b_ticket_facts", {"order_code": "chưa có", "order_codes_in": None, "summary": "", "description": None,
                                          "monitor_email": "", "max_orders": 10})
     assert none["order_codes"] == [] and none["lookup"] == [] and none["has_monitor"] == 0
 
@@ -224,3 +224,19 @@ def test_the_manual_pl_is_a_short_code_never_a_sentence():
 
 def pack_w1() -> dict:
     return json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+
+
+def test_several_orders_come_from_the_list_field_the_single_field_and_the_ticket():
+    """2.0.3: the chat form's order_code takes ONE code (generator pattern); several orders go in the list field
+    order_codes (as INC-03.1 / INC-08.1). s00b merges single field + list + ticket text, first-seen order, no dupes."""
+    ins = {i["name"]: i for i in _wf()["definition"]["inputs"]}
+    assert ins["order_code"]["required"] is False
+    assert ins["order_codes"]["type"] == "array" and ins["order_codes"]["required"] is False
+    assert ins["order_codes"]["items"]["pattern"] == ins["order_code"]["pattern"]
+    facts = _derive("s00b_ticket_facts", {
+        "order_code": f"{O}564", "order_codes_in": [f"{O}561", f"{O}564"], "summary": "Ticket mẫu",
+        "description": f"Đơn {O}562", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert facts["order_codes"] == [f"{O}564", f"{O}561", f"{O}562"]
+    empty = _derive("s00b_ticket_facts", {"order_code": None, "order_codes_in": None, "summary": "",
+                                         "description": f"{O}565", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert empty["order_codes"] == [f"{O}565"]
