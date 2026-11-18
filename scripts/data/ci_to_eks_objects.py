@@ -14,12 +14,15 @@ CI is only touched for the bytes) — see ``_objects_keys`` for the discovery ru
               exit 1 otherwise
 
 Source = bucket/keys from env vars NAMED on the command line, endpoint from
-``--source-endpoint-env`` or — when omitted — the dev EKS MinIO through a port-forward
-(dev → prod copies). Destination = ``--target-endpoint-env`` or the MinIO of
-``--target-context`` (default eks-agentos-dev) through a ``kubectl port-forward`` this
-script starts on 127.0.0.1 and stops on exit. ``--source-region`` / ``--target-region``
-feed ``get_s3_client_for``. A missing target bucket fails loud unless ``--create-bucket``.
-A non-dev target is gated by the cluster + overwrite guards of ``_mirror_guard``.
+``--source-endpoint-env`` or — when omitted — the dev EKS MinIO through a port-forward.
+Destination = ``--target-endpoint-env`` or the dev EKS MinIO through a
+``kubectl port-forward`` this script starts on 127.0.0.1 and stops on exit.
+``--source-region`` / ``--target-region`` feed ``get_s3_client_for``. A missing target
+bucket fails loud unless ``--create-bucket``. Non-prod only (spec prod-data-relay R-1):
+``--target-context`` must be the dev EKS context and (every mode) resolve to a non-prod
+cluster; the keys DSN and every named endpoint must classify as non-prod
+(``_mirror_guard`` zones) — prod AND unknown hosts are refused; prod objects move only in
+a relay bundle.
 Nothing secret is printed; keys are counted, not listed.
 """
 from __future__ import annotations
@@ -40,6 +43,7 @@ sys.path.insert(0, str(_HERE.parents[1]))
 
 import _mirror_guard as guard  # noqa: E402
 import _objects_keys as ok  # noqa: E402
+import mirror_config as mcfg  # noqa: E402
 from mirror_config import (  # noqa: E402
     EKS_CONTEXT,
     ConfigError,
@@ -77,16 +81,10 @@ def _parse(argv):
     ap.add_argument("--target-endpoint-env", default="", metavar="NAME",
                     help="use this endpoint instead of starting a port-forward")
     ap.add_argument("--target-region", default=None)
-    ap.add_argument("--target-prefix", default="",
-                    help="bucket prefix the overwrite guard inspects (default: whole bucket)")
     ap.add_argument("--target-context", default=None,
-                    help="kube context of the TARGET (default eks-agentos-dev)")
+                    help="kube context of the TARGET — must be eks-agentos-dev (default)")
     ap.add_argument("--kubeconfig", default=None,
                     help="kubeconfig holding --target-context (default: the dev EKS one)")
-    ap.add_argument("--confirm-target", default=None, metavar="CONTEXT",
-                    help="non-interactive confirmation: must equal --target-context")
-    ap.add_argument("--allow-nonempty-target", action="store_true",
-                    help="write although the bucket holds objects this mirror did not write")
     ap.add_argument("--create-bucket", action="store_true",
                     help="create the target bucket when it does not exist (else fail loud)")
     ap.add_argument("--local-port", type=int, default=19000)
@@ -232,28 +230,17 @@ class _Missing(Exception):
     response = {"Error": {"Code": "404"}}
 
 
-def run(args, src, src_bucket: str, dst, dst_bucket: str, found: ok.Discovery,
-        target: guard.Target | None = None) -> int:
-    target = target or guard.target_from_args(None, None)
+def run(args, src, src_bucket: str, dst, dst_bucket: str, found: ok.Discovery) -> int:
     keys = {k for _, k in found.objects}
     create = getattr(args, "create_bucket", False)
-    allow = getattr(args, "allow_nonempty_target", False)
-    prefix = getattr(args, "target_prefix", "")
     exists = bucket_exists(dst, dst_bucket)
     if args.plan:
-        print(guard.describe(target))
         print(f"target bucket {dst_bucket}: " + ("exists" if exists else
               "MISSING — --apply " + ("creates it" if create else "refuses without "
                                       "--create-bucket")))
-        if exists and not target.is_dev:
-            n = len(guard.foreign_objects(dst, dst_bucket, prefix, keys))
-            print("overwrite guard: " + ("ok" if not n else
-                  "WOULD REFUSE without --allow-nonempty-target (foreign objects present)"))
     elif args.apply:
         ensure_bucket(dst, dst_bucket, create)
         exists = True
-        if guard.check_bucket_target(target, dst, dst_bucket, prefix, keys, allow):
-            print("WARN: target bucket holds foreign objects — --allow-nonempty-target given")
     plan = ok.plan_objects(keys, src, src_bucket, dst if exists else _AbsentBucket(),
                            dst_bucket)
     print(f"present {plan.present} · to copy {len(plan.copy)} "
@@ -287,6 +274,27 @@ def _endpoint(stack: ExitStack, env_name: str, what: str, port: int, context: st
     return stack.enter_context(minio_forward(port, context, kubeconfig))
 
 
+def check_zones(args, target: guard.Target, keys_dsn: str, *, run=None,
+                table=None) -> None:
+    """Non-prod → dev only, every mode (before any connect): the dev context resolves to a
+    non-prod cluster; the keys DSN and every named endpoint are non-prod (loopback takes
+    the zone of that context)."""
+    guard.require_dev_target(target)
+    if not args.source_endpoint_env and not args.target_endpoint_env:
+        raise ConfigError("source and target would both be the dev EKS MinIO — name "
+                          "--source-endpoint-env or --target-endpoint-env")
+    via, cluster = guard.context_zone(target, run=run, table=table)
+    guard.require_zone(f"context {target.context} (cluster {cluster.cluster})", via,
+                       (mcfg.NONPROD,))
+    guard.require_zone("--keys-dsn-env", guard.dsn_zone(keys_dsn, via, table),
+                       (mcfg.NONPROD,))
+    for flag, name in (("--source-endpoint-env", args.source_endpoint_env),
+                       ("--target-endpoint-env", args.target_endpoint_env)):
+        if name:
+            guard.require_zone(f"{flag} {name}", guard.endpoint_zone(
+                env_value(name, what=flag), via, table), (mcfg.NONPROD,))
+
+
 def main(argv=None) -> int:
     args = _parse(argv)
     target = guard.target_from_args(args.target_context, args.kubeconfig)
@@ -297,11 +305,7 @@ def main(argv=None) -> int:
         s_sec = env_value(args.source_secret_key_env, what="--source-secret-key-env")
         t_acc = env_value(args.target_access_key_env, what="--target-access-key-env")
         t_sec = env_value(args.target_secret_key_env, what="--target-secret-key-env")
-        if not args.source_endpoint_env and not args.target_endpoint_env and target.is_dev:
-            raise ConfigError("source and target would both be the dev EKS MinIO — name "
-                              "--source-endpoint-env or --target-endpoint-env")
-        if args.apply:  # cluster guard BEFORE anything connects or forwards
-            guard.cluster_guard(target, args.confirm_target)
+        check_zones(args, target, keys_dsn)
     except (ConfigError, guard.GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -321,10 +325,9 @@ def main(argv=None) -> int:
             s_end = _endpoint(stack, args.source_endpoint_env, "--source-endpoint-env",
                               args.source_local_port, EKS_CONTEXT, None)
             t_end = _endpoint(stack, args.target_endpoint_env, "--target-endpoint-env",
-                              args.local_port, target.context, target.kubeconfig)
+                              args.local_port, EKS_CONTEXT, None)
             return run(args, _client(s_end, s_acc, s_sec, args.source_region), s_bucket,
-                       _client(t_end, t_acc, t_sec, args.target_region), dst_bucket,
-                       found, target)
+                       _client(t_end, t_acc, t_sec, args.target_region), dst_bucket, found)
     except (ConfigError, guard.GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

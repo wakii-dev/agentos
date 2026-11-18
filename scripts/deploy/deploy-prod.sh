@@ -3,10 +3,10 @@
 #
 # Steps (in this order; the first failure stops the run):
 #   1 preflight   scripts/deploy/preflight.sh (context = prod cluster, ns, CRD, store, storage,
-#                 istio, images; --skip-images when PROMOTE=1 — step 2 verifies digests)
-#   2 promote     PROMOTE=1 only: scripts/deploy/promote-images.sh --apply (dev ECR → prod ECR
-#                 by digest; its own SOURCE_/TARGET_ env)
-#   3 eso-apply   for every chart with templates/externalsecret.yaml: render it with the SAME
+#                 istio, images). Images reach the prod ECR BEFORE this script, by the relay
+#                 (scripts/data/relay_import.py --images on the prod jump, spec
+#                 prod-data-relay) — prod never reads the dev ECR; preflight checks them.
+#   2 eso-apply   for every chart with templates/externalsecret.yaml: render it with the SAME
 #                 argv as the helm upgrade (lib/helm-args.sh helm_command template + --show-only),
 #                 stamp the Helm ownership label/annotations (app.kubernetes.io/managed-by=Helm,
 #                 meta.helm.sh/release-name=<release>, meta.helm.sh/release-namespace=<ns>) with
@@ -20,11 +20,11 @@
 #                 on a FIRST install Helm creates it only AFTER pre-install hooks, so without
 #                 this the hook pod waits in CreateContainerConfigError until --timeout. On an
 #                 upgrade the hook also runs with the NEW config instead of the previous one.
-#   4 eso-wait    every applied ExternalSecret Ready=True (SecretSynced) within ESO_WAIT_TIMEOUT;
+#   3 eso-wait    every applied ExternalSecret Ready=True (SecretSynced) within ESO_WAIT_TIMEOUT;
 #                 on timeout the not-Ready ones are listed with their reason.
-#   5 helm        `helm upgrade --install` per chart in HELM_ARGS_CHARTS order (api first: its
+#   4 helm        `helm upgrade --install` per chart in HELM_ARGS_CHARTS order (api first: its
 #                 migrate hook), argv = helm_command upgrade + --kube-context --wait --timeout.
-#   6 smoke       scripts/deploy/smoke-prod.sh
+#   5 smoke       scripts/deploy/smoke-prod.sh
 #
 # No --atomic / --rollback-on-failure, deliberately: (a) the api migrate Job is a pre-upgrade
 # hook and migrations are forward-only — an automatic rollback would put the previous image on
@@ -38,7 +38,7 @@
 #   --plan   print every step and the exact helm/kubectl argv; NO cluster, registry or helm call.
 #   --apply  run it. kubectl/helm output is logged under RUN_DIR (never a secret value: Secrets
 #            are created by ESO in-cluster, nothing here reads them).
-# Env: PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME, the helm-args.sh contract, PROMOTE=1,
+# Env: PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME, the helm-args.sh contract,
 #      HELM_TIMEOUT (default 10m), ESO_WAIT_TIMEOUT seconds (default 300),
 #      RUN_DIR (default $TMPDIR/agentos-deploy-prod-<UTC timestamp>).
 set -Eeuo pipefail
@@ -66,19 +66,10 @@ HELM_TIMEOUT="${HELM_TIMEOUT:-10m}"
 ESO_WAIT_TIMEOUT="${ESO_WAIT_TIMEOUT:-300}"
 [[ "$ESO_WAIT_TIMEOUT" =~ ^[0-9]+$ ]] || die "ESO_WAIT_TIMEOUT must be seconds"
 RUN_DIR="${RUN_DIR:-${TMPDIR:-/tmp}/agentos-deploy-prod-$(date -u +%Y%m%dT%H%M%SZ)}"
-PREFLIGHT_ARGS=""
-[ "${PROMOTE:-0}" = 1 ] && PREFLIGHT_ARGS="--skip-images"
 
 prod_require_context
 # shellcheck disable=SC2086  # the chart list is a word list by design
 helm_args_check $HELM_ARGS_CHARTS || die "env contract invalid (see above) — nothing was run"
-if [ "${PROMOTE:-0}" = 1 ]; then
-  # promote-images.sh writes TARGET_REGISTRY/TARGET_PREFIX/<name>; helm pulls PROD_ECR_PREFIX/<name>,
-  # and preflight skips its image check when PROMOTE=1 — the two must be one prefix.
-  promote_prefix="${TARGET_REGISTRY:-}/${TARGET_PREFIX:-frt/agentos}"
-  [ "$promote_prefix" = "$PROD_ECR_PREFIX" ] \
-    || die "PROMOTE=1: TARGET_REGISTRY/TARGET_PREFIX ($promote_prefix) != PROD_ECR_PREFIX ($PROD_ECR_PREFIX)"
-fi
 ESO_CHARTS="$(prod_eso_charts)"
 HOOK_CONFIG_CHARTS="$(prod_hook_config_charts)"
 
@@ -101,14 +92,8 @@ owner_annotate_argv() {
 if [ "$MODE" = plan ]; then
   echo "# deploy-prod plan — context $PROD_KUBE_CONTEXT, tag $IMAGE_TAG (no cluster/registry/helm call made)"
   echo "STEP 1 preflight"
-  echo "  run: scripts/deploy/preflight.sh${PREFLIGHT_ARGS:+ $PREFLIGHT_ARGS}"
-  if [ "${PROMOTE:-0}" = 1 ]; then
-    echo "STEP 2 promote"
-    echo "  run: scripts/deploy/promote-images.sh --apply"
-  else
-    echo "STEP 2 promote (skipped: PROMOTE != 1)"
-  fi
-  echo "STEP 3 eso-apply"
+  echo "  run: scripts/deploy/preflight.sh"
+  echo "STEP 2 eso-apply"
   plan_prereq() {                          # <label> <chart> <template> <file stem>
     prereq_render_argv "$2" "$3"
     echo "  $1 $2"
@@ -118,14 +103,14 @@ if [ "$MODE" = plan ]; then
   }
   for c in $ESO_CHARTS; do plan_prereq ESO "$c" "$PROD_ESO_TEMPLATE" "$c"; done
   for c in $HOOK_CONFIG_CHARTS; do plan_prereq HOOK-CONFIG "$c" "$PROD_HOOK_CONFIG_TEMPLATE" "$c.config"; done
-  echo "STEP 4 eso-wait"
+  echo "STEP 3 eso-wait"
   echo "  every ExternalSecret of: $ESO_CHARTS → Ready=True within ${ESO_WAIT_TIMEOUT}s"
-  echo "STEP 5 helm-upgrade"
+  echo "STEP 4 helm-upgrade"
   for c in $HELM_ARGS_CHARTS; do
     upgrade_argv "$c"
     echo "  HELM $c:$(q "${HELM_CMD[@]}")"
   done
-  echo "STEP 6 smoke"
+  echo "STEP 5 smoke"
   echo "  run: scripts/deploy/smoke-prod.sh"
   exit 0
 fi
@@ -137,17 +122,9 @@ mkdir -p "$RUN_DIR/eso"
 say "run dir: $RUN_DIR"
 
 say "STEP 1 preflight"
-# shellcheck disable=SC2086  # empty or one flag
-"$ROOT/scripts/deploy/preflight.sh" $PREFLIGHT_ARGS 2>&1 | tee "$RUN_DIR/preflight.log"
+"$ROOT/scripts/deploy/preflight.sh" 2>&1 | tee "$RUN_DIR/preflight.log"
 
-if [ "${PROMOTE:-0}" = 1 ]; then
-  say "STEP 2 promote"
-  "$ROOT/scripts/deploy/promote-images.sh" --apply 2>&1 | tee "$RUN_DIR/promote.log"
-else
-  say "STEP 2 promote (skipped: PROMOTE != 1)"
-fi
-
-say "STEP 3 eso-apply"
+say "STEP 2 eso-apply"
 stamp_prereq() {                           # <chart> <template> <file stem>
   prereq_render_argv "$1" "$2"
   helm "${HELM_CMD[@]}" > "$RUN_DIR/eso/$3.yaml"
@@ -167,7 +144,7 @@ for f in $ESO_CHARTS $(for c in $HOOK_CONFIG_CHARTS; do echo "$c.config"; done);
     2>&1 | tee -a "$RUN_DIR/eso-apply.log"
 done
 
-say "STEP 4 eso-wait (${ESO_WAIT_TIMEOUT}s)"
+say "STEP 3 eso-wait (${ESO_WAIT_TIMEOUT}s)"
 deadline=$(( $(date +%s) + ESO_WAIT_TIMEOUT ))
 while :; do
   : > "$RUN_DIR/eso-status"
@@ -190,7 +167,7 @@ while :; do
   sleep 5
 done
 
-say "STEP 5 helm-upgrade"
+say "STEP 4 helm-upgrade"
 for c in $HELM_ARGS_CHARTS; do
   upgrade_argv "$c"
   say "helm upgrade $c"
@@ -202,6 +179,6 @@ for c in $HELM_ARGS_CHARTS; do
   fi
 done
 
-say "STEP 6 smoke"
+say "STEP 5 smoke"
 "$ROOT/scripts/deploy/smoke-prod.sh" 2>&1 | tee "$RUN_DIR/smoke.log"
 say "deploy-prod done (logs: $RUN_DIR)"

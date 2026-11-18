@@ -15,8 +15,8 @@
 #   istio      external gateway pods Running (istio-system, istio=external-gateway — the selector
 #              the charts' NetworkPolicy admits in values-prod-eks.yaml).
 #   images     every image of the rendered manifests exists in the prod ECR: `crane digest`
-#              (read-only; needs a crane login to the prod ECR). --skip-images skips it — the
-#              deploy does when PROMOTE=1, since promote-images.sh --apply verifies every digest.
+#              (read-only; needs a crane login to the prod ECR). --skip-images skips it (images reach
+#              prod ECR through relay_import.py --images, which verifies every digest).
 #
 # Usage: scripts/deploy/preflight.sh [--skip-images]
 # Env:   PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME (default han1a-prod-agentos),
@@ -152,7 +152,7 @@ elif command -v crane >/dev/null 2>&1; then
   done
   for img in $(sed -nE 's/^[[:space:]-]*image:[[:space:]]*"?([^"[:space:]]+)"?.*$/\1/p' "$WORK/all.yaml" | sort -u); do
     if d="$(crane digest "$img" 2>/dev/null)" && [ -n "$d" ]; then check images PASS "$img"
-    else check images FAIL "$img not readable in prod ECR (promote-images.sh --apply / crane auth login)"; fi
+    else check images FAIL "$img not readable in prod ECR (relay_import.py --images / crane auth login)"; fi
   done
 fi
 
