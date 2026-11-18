@@ -17,14 +17,16 @@
 # EKS builder cannot reach harbor and passes BASE_REGISTRY=docker.io/library
 # (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).
 ARG BASE_REGISTRY=harbor.frt.vn/frt
-FROM ${BASE_REGISTRY}/node:20-alpine AS deps
+# Node 24 (LTS): Node 20 is end-of-life and its bundled OpenSSL 3.0.x no longer gets fixes
+# (spec prod-devops-alignment R-7, #2267).
+FROM ${BASE_REGISTRY}/node:24-alpine AS deps
 WORKDIR /build
 # package-lock.json is committed with exact pins (lockfileVersion 3) → `npm ci`
 # is reproducible; `npm install` would be allowed to drift.
 COPY services/bff/package.json services/bff/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM ${BASE_REGISTRY}/node:20-alpine AS build
+FROM ${BASE_REGISTRY}/node:24-alpine AS build
 WORKDIR /build
 COPY services/bff/package.json services/bff/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -33,7 +35,7 @@ COPY services/bff/src ./src
 RUN npm run build \
     && test -f dist/main.js   # fail the build here, not at pod start
 
-FROM ${BASE_REGISTRY}/node:20-alpine AS runtime
+FROM ${BASE_REGISTRY}/node:24-alpine AS runtime
 ENV NODE_ENV=production \
     TZ=Asia/Ho_Chi_Minh \
     # Defaults mirror CONFIG_DEFAULTS in services/bff/src/config.ts; the chart
@@ -41,6 +43,12 @@ ENV NODE_ENV=production \
     # becoming a second source of truth for configuration.
     AGENTOS_BFF_HOST=0.0.0.0 \
     AGENTOS_BFF_PORT=8081
+# Patched OS packages, and no package managers in the runtime image: the process only runs
+# `node dist/main.js`, and npm/corepack/yarn carry their own vulnerable dependency trees.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+              /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+              /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 COPY --from=deps  /build/node_modules ./node_modules
 COPY --from=build /build/dist         ./dist
