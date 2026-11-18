@@ -46,7 +46,11 @@
     "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
     "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
     "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
-    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1."
+    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
+    "#2260 (2026-11-18, spec ams-inc-15-1-aegis R-25, B approve 2026-11-18): wf_ams_inc_15_1 1.8.0 — Bước 2.1 thiếu thông tin (missing_requester_info) ⇒ s04f_handoff (template row 4.6, was omit: true) → WF-W1-04 (Bước 8, item_key ${issue_key}:reply, keep_status true: hỏi lại Requester, giữ nguyên trạng thái ticket; comment đứng tên Monitor của ticket như mọi lượt W1-04) with result / cause / requester_action from s04d (reply_*: phần còn thiếu của s00c.missing_text). s04e_handoff (W1-02) no longer runs for that conclusion (replaces #2178 monitor_only for it; the run does not write the chosen Monitor to Jira — B). s04d monitor_only + s04e monitor_only input dropped (always false now). Edited in the finished pack like #2253/#2239.",
+    "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1.",
+    "#2090 (khuôn #2218 R-24, B chốt 18/11): wf_ams_sr_22_2 1.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03e_handoff chuyển W1-02 monitor = ${monitor}.",
+    "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.20.0 (skips ci 1.19.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -30373,13 +30377,18 @@
             "type": "string"
           },
           {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
+            "label": "Monitor (AMS)",
             "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
           },
           {
             "advanced": true,
@@ -30478,12 +30487,28 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#0.1",
-            "title": "Đọc ticket Jira: thông tin requester cung cấp + Monitor của ticket (Bước 2.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 2.1; Monitor do người chạy chọn, #2218) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s00a_jira_get_issue"
+            ],
+            "id": "s00m_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00m_monitor_email"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
@@ -30492,7 +30517,7 @@
                   "description": "${s00a_jira_get_issue.description?}",
                   "expected": "${expected_promotion_code?}",
                   "goal": "${requester_goal?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor_email": "${s00m_monitor_email.email?}",
                   "order_code": "${order_code?}",
                   "required": "${table.ams_ticket_required_fields}",
                   "summary": "${s00a_jira_get_issue.summary?}",
@@ -30620,15 +30645,15 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor của ticket — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor, nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
                   "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
                 },
                 {
-                  "reason": "Ticket chưa có Monitor — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
                   "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
                 }
               ],
-              "reason": "Ticket chưa có Monitor — chưa tra đơn, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
             },
             "depends_on": [
               "s01a_get_order_history"
@@ -31746,7 +31771,7 @@
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
@@ -31800,7 +31825,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.1.0"
     },
     {
       "data_classes": [
@@ -33165,7 +33190,1134 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
+    },
+    {
+      "data_classes": [
+        "ticket_content"
+      ],
+      "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) để lấy MSP và mã shop, rồi đọc tồn kho của MSP tại shop và danh sách giao dịch đang book trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket; chỉ đọc. Kết luận tất định (không còn book, book mồ côi, còn book và có giao dịch book, không đọc được, thiếu thông tin) rồi chuyển WF-W1-02 để ghi ghi chú lên ticket và gán người xử lý sau khi AMS duyệt. Không ghi vào RSA: clear book, đồng bộ Redis và kiểm lại tồn kho do người xử lý làm tay. Không dữ liệu khách hàng.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ TADS-1234)."
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Mã sản phẩm (MSP)",
+            "name": "sku_code",
+            "note": "MSP 6–8 chữ số. Trống ⇒ workflow đọc từ tiêu đề / mô tả ticket. Thiếu hoặc sai dạng ⇒ kết luận thiếu thông tin, không tra RSA.",
+            "pattern": "^\\d{6,8}$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã sản phẩm gồm 6–8 chữ số (ví dụ 00006938)."
+          },
+          {
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Mã shop Long Châu 5 chữ số. Trống ⇒ workflow đọc từ tiêu đề / mô tả ticket.",
+            "pattern": "^\\d{5}$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã shop gồm 5 chữ số (ví dụ 80938)."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "mcp_server_strategies": {
+          "lc-booking-read": "item_actor_sso",
+          "lc-inventory-read": "item_actor_sso"
+        },
+        "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
+        "result_steps": [
+          {
+            "columns": [
+              "sku",
+              "shop",
+              "check_id",
+              "reason"
+            ],
+            "columns_only": true,
+            "headline": "reason",
+            "key_columns": [
+              "sku",
+              "shop"
+            ],
+            "labels": {
+              "check_id": "Kết luận",
+              "reason": "Lý do",
+              "shop": "Mã shop",
+              "sku": "MSP"
+            },
+            "step": "s03a_detect",
+            "value_labels": {
+              "check_id": {
+                "book_has_transactions": "Còn book và có giao dịch book",
+                "missing_info": "Thiếu MSP hoặc mã shop",
+                "no_book": "Không còn book",
+                "orphan_book": "Book mồ côi (không có giao dịch book)",
+                "read_failed": "Chưa đọc được tồn kho / giao dịch book"
+              }
+            }
+          },
+          {
+            "columns": [
+              "ticket_note"
+            ],
+            "labels": {
+              "ticket_note": "Ghi chú lên ticket (Bước 6 / 7)"
+            },
+            "step": "s03c_ticket_text"
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#1",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả, ngày tạo và Monitor của ticket (Bước 1) — đọc mềm: không đọc được ticket thì lượt dừng có lý do (không biết Monitor để tra RSA)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "created": "${s00a_jira_get_issue.created?}",
+                  "created_iso": "${s00a_jira_get_issue.created?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "shop_input": "${shop_code?}",
+                  "sku_input": "${sku_code?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {
+                "created_iso": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "year",
+                  "expr": "int(regex_extract(cell_text(col['created']), '^(\\\\d{4})-', 1) or '0')"
+                },
+                {
+                  "as": "date_ok",
+                  "expr": "1 if col['year'] >= 2000 and dt_text(col['created_iso'], 'yyyy-MM-dd') != '' else 0"
+                },
+                {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) != '' or col['date_ok'] == 0 else 0"
+                },
+                {
+                  "as": "ticket_unread_text",
+                  "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if cell_text(col['ticket_error']) != '' else ('ticket không có ngày tạo' if col['date_ok'] == 0 else '')"
+                },
+                {
+                  "as": "ticket_raw",
+                  "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
+                },
+                {
+                  "as": "key",
+                  "expr": "fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '_', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '+', ' '), '#', ' '))[:10000]"
+                },
+                {
+                  "as": "sku_typed",
+                  "expr": "regex_extract(cell_text(col['sku_input']), '^\\\\s*(\\\\d{6,8})\\\\s*$', 1)"
+                },
+                {
+                  "as": "shop_typed",
+                  "expr": "regex_extract(cell_text(col['shop_input']), '^\\\\s*(\\\\d{5})\\\\s*$', 1)"
+                },
+                {
+                  "as": "sku_ticket",
+                  "expr": "regex_extract(col['key'], '\\\\b(?:msp|ma\\\\s*san\\\\s*pham|ma\\\\s*sp|sku)\\\\b[^a-z0-9]{0,12}(\\\\d{6,8})\\\\b', 1)"
+                },
+                {
+                  "as": "shop_ticket",
+                  "expr": "regex_extract(col['key'], '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}(\\\\d{5})\\\\b', 1)"
+                },
+                {
+                  "as": "sku",
+                  "expr": "col['sku_typed'] if col['sku_typed'] != '' else col['sku_ticket']"
+                },
+                {
+                  "as": "shop",
+                  "expr": "col['shop_typed'] if col['shop_typed'] != '' else col['shop_ticket']"
+                },
+                {
+                  "as": "sku_valid",
+                  "expr": "1 if regex_match(col['sku'], '^\\\\d{6,8}$') else 0"
+                },
+                {
+                  "as": "shop_valid",
+                  "expr": "1 if regex_match(col['shop'], '^\\\\d{5}$') else 0"
+                },
+                {
+                  "as": "info_ok",
+                  "expr": "1 if col['sku_valid'] == 1 and col['shop_valid'] == 1 else 0"
+                },
+                {
+                  "as": "can_conclude",
+                  "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['info_ok'] == 0) else 0"
+                },
+                {
+                  "as": "from_date",
+                  "expr": "(dt_text(dt_add_days(col['created_iso'], -90), 'yyyy-MM-dd') + 'T00:00:00.000Z') if col['date_ok'] == 1 else ''"
+                },
+                {
+                  "as": "to_date",
+                  "expr": "(str(col['year']) + '-12-31T23:59:59.000Z') if col['date_ok'] == 1 else ''"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['ticket_unread'] == 0 else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2",
+            "title": "Dữ kiện ticket: MSP (6–8 chữ số) và mã shop (5 chữ số) từ ô nhập hoặc tiêu đề / mô tả ticket, khoảng ngày tra giao dịch book, Monitor (phiên SSO tra RSA); thiếu MSP / shop ⇒ hỏi lại, không tra RSA",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${lookup.monitor_email}",
+              "as": "lookup",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "id": "s01a_get_inventory",
+            "params": {
+              "shop_code": "${lookup.shop}",
+              "sku": "${lookup.sku}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#3",
+            "title": "Xem tồn kho MSP tại shop theo từng kho bằng phiên SSO của Monitor ticket: tổng tồn, đã đặt (book), có thể bán (Bước 3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${lookup.monitor_email}",
+              "as": "lookup",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "id": "s02a_get_booking",
+            "params": {
+              "from_date": "${lookup.from_date}",
+              "page_number": 1,
+              "page_size": 200,
+              "shop_code": "${lookup.shop}",
+              "sku": "${lookup.sku}",
+              "to_date": "${lookup.to_date}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#4",
+            "title": "Tra giao dịch đang book của MSP tại shop trong 90 ngày trước ngày tạo ticket (như sheet), trang 1, 200 dòng mới nhất (Bước 4)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error?}) hoặc ticket không có ngày tạo nên chưa biết MSP, mã shop và Monitor của ticket — SR-24.01 tra RSA bằng phiên đăng nhập của Monitor, nên chưa tra, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                },
+                {
+                  "reason": "Ticket chưa có Monitor — SR-24.01 tra tồn kho và giao dịch book trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
+                }
+              ],
+              "reason": "Ticket chưa có Monitor — chưa tra, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+            },
+            "depends_on": [
+              "s01a_get_inventory",
+              "s02a_get_booking"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
+            "id": "s02b_check",
+            "inputs": {
+              "rows": [
+                {
+                  "bk_items": "${s02a_get_booking.items.0.items?}",
+                  "bk_reason": "${s02a_get_booking.report.0.reason?}",
+                  "bk_status": "${s02a_get_booking.report.0.status?}",
+                  "from_date": "${s00b_ticket_facts.rows_derived.0.from_date}",
+                  "info_ok": "${s00b_ticket_facts.rows_derived.0.info_ok}",
+                  "inv_items": "${s01a_get_inventory.items.0.items?}",
+                  "inv_reason": "${s01a_get_inventory.report.0.reason?}",
+                  "inv_status": "${s01a_get_inventory.report.0.status?}",
+                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "project": "${project_key}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
+                  "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
+                  "sku_valid": "${s00b_ticket_facts.rows_derived.0.sku_valid}",
+                  "to_date": "${s00b_ticket_facts.rows_derived.0.to_date}",
+                  "use_case": "SR-24.01"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ready",
+                  "expr": "1"
+                },
+                {
+                  "as": "looked",
+                  "expr": "1 if len(col['lookup'] or []) > 0 else 0"
+                },
+                {
+                  "as": "inv_failed",
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) != 'succeeded' else 0"
+                },
+                {
+                  "as": "bk_failed",
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) != 'succeeded' else 0"
+                },
+                {
+                  "as": "read_failed",
+                  "expr": "1 if col['inv_failed'] == 1 or col['bk_failed'] == 1 else 0"
+                },
+                {
+                  "as": "inv_why",
+                  "expr": "('hết thời gian chờ' if cell_text(col['inv_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['inv_reason']) == 'http' else ('bị từ chối' if cell_text(col['inv_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['inv_failed'] == 1 else ''"
+                },
+                {
+                  "as": "bk_why",
+                  "expr": "('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['bk_failed'] == 1 else ''"
+                },
+                {
+                  "as": "failure_text",
+                  "expr": "join_text([x for x in [('tồn kho: ' + col['inv_why']) if col['inv_failed'] == 1 else '', ('giao dịch book: ' + col['bk_why']) if col['bk_failed'] == 1 else ''] if x != ''], '; ')"
+                },
+                {
+                  "as": "inv_rows",
+                  "expr": "[i for i in (col['inv_items'] or []) if i]"
+                },
+                {
+                  "as": "book_total",
+                  "expr": "sum([num(map_value('quantityOrder', i, 0)) for i in col['inv_rows']])"
+                },
+                {
+                  "as": "has_book",
+                  "expr": "1 if col['looked'] == 1 and col['read_failed'] == 0 and col['book_total'] > 0 else 0"
+                },
+                {
+                  "as": "stock_lines",
+                  "expr": "[('kho ' + cell_text(map_value('whsCode', i, '')) + ' (' + cell_text(map_value('whsName', i, '')) + '): tổng tồn ' + cell_text(map_value('quantity', i, 0)) + ', đã đặt (book) ' + cell_text(map_value('quantityOrder', i, 0)) + ', có thể bán ' + cell_text(map_value('quantityAvailable', i, 0))) for i in col['inv_rows'] if num(map_value('quantityOrder', i, 0)) != 0]"
+                },
+                {
+                  "as": "stock_sentence",
+                  "expr": "'' if col['looked'] == 0 else (('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['inv_why'] + ') — chưa kết luận.') if col['inv_failed'] == 1 else (('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': không có dòng tồn nào (tồn và book bằng 0).') if len(col['inv_rows']) == 0 else ('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ' (RSA qua aegis, đơn vị nhỏ nhất): tổng đã đặt (book) ' + cell_text(col['book_total']) + ' — ' + (join_text(col['stock_lines'], '; ') if len(col['stock_lines']) > 0 else 'không kho nào còn book') + '.')))"
+                },
+                {
+                  "as": "txn_rows",
+                  "expr": "[t for t in (col['bk_items'] or []) if t]"
+                },
+                {
+                  "as": "txn_count",
+                  "expr": "len(col['txn_rows'])"
+                },
+                {
+                  "as": "txn_lines",
+                  "expr": "[(cell_text(map_value('transName', t, '')) + ' ' + cell_text(map_value('transNum', t, '')) + ' (loại ' + cell_text(map_value('transType', t, '')) + '): ' + cell_text(map_value('quantityTrans', t, map_value('quantity', t, 0))) + ' lúc ' + cell_text(map_value('createdDate', t, ''))) for t in col['txn_rows'][:10]]"
+                },
+                {
+                  "as": "booking_sentence",
+                  "expr": "'' if col['looked'] == 0 else (('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['bk_why'] + ') — chưa kết luận.') if col['bk_failed'] == 1 else ('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ', quét từ ' + col['from_date'][:10] + ' đến ' + col['to_date'][:10] + ': ' + ('không có giao dịch nào.' if col['txn_count'] == 0 else (str(col['txn_count']) + ' giao dịch' + (' (chỉ đọc 200 giao dịch mới nhất)' if col['txn_count'] >= 200 else '') + ': ' + join_text(col['txn_lines'], '; ') + '.'))))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#3",
+            "title": "Dữ kiện đọc được: tồn kho theo kho (tổng tồn, đã đặt = book, có thể bán), số giao dịch book trong khoảng ngày quét, lỗi đọc (hết thời gian chờ / lỗi kết nối / bị từ chối) và hai câu mô tả cho ghi chú ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_check"
+            ],
+            "guard": "s02b_check.rows_derived.0.ready == 1",
+            "id": "s03a_detect",
+            "inputs": {
+              "facts": "${s02b_check.rows_derived}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "info_ok",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "missing_info",
+                  "reason": "Bước 8: ticket chưa có mã sản phẩm (MSP) hoặc mã shop hợp lệ — hỏi lại Requester (chưa tra RSA)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "looked",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "read_failed",
+                  "reason": "Chưa đọc được tồn kho hoặc giao dịch book trên RSA (lỗi kết nối / hết thời gian chờ / bị từ chối) — chưa kết luận book mồ côi; chuyển người xử lý kiểm tay",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "looked",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "has_book",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "no_book",
+                  "reason": "Tồn kho không còn book (đã đặt bằng 0 hoặc không có dòng tồn) — không cần clear; báo Requester kiểm tra lại màn tồn kho",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "looked",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "has_book",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "txn_count",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "orphan_book",
+                  "reason": "Tồn kho còn book nhưng không có giao dịch book nào trong khoảng ngày đã quét — nghi book mồ côi; chuyển người xử lý clear thủ công (query số book đúng rồi đồng bộ vào Redis)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "looked",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "has_book",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "txn_count",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "book_has_transactions",
+                  "reason": "Tồn kho còn book và có giao dịch book — chưa phải book mồ côi; chuyển người xử lý kiểm giao dịch (đơn còn xử lý hay đã hoàn tất / huỷ) trước khi clear",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#5",
+            "title": "Kết luận tất định (Bước 5): một trong năm kết luận, từ dữ kiện đọc được, không do LLM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "guard": "s02b_check.rows_derived.0.ready == 1",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s03a_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#5",
+            "title": "Tra PL và người nhận ca theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "id": "s03c_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                  "booking_sentence": "${s02b_check.rows_derived.0.booking_sentence?}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "failure_text": "${s02b_check.rows_derived.0.failure_text?}",
+                  "issue_key": "${issue_key}",
+                  "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
+                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
+                  "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
+                  "sku_valid": "${s00b_ticket_facts.rows_derived.0.sku_valid}",
+                  "stock_sentence": "${s02b_check.rows_derived.0.stock_sentence?}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ticket_sentence",
+                  "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm book MSP ' + (cell_text(col['sku']) if cell_text(col['sku']) != '' else '(ticket chưa có MSP)') + ' tại shop ' + (cell_text(col['shop']) if cell_text(col['shop']) != '' else '(ticket chưa có mã shop)') + '.'"
+                },
+                {
+                  "as": "missing_sentence",
+                  "expr": "join_text([x for x in [('Ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + ' — chưa tra RSA.') if col['sku_valid'] == 0 else '', ('Ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + ' — chưa tra RSA.') if col['shop_valid'] == 0 else '', ('Ticket: ' + cell_text(col['ticket_unread_text']) + ' — AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần.') if col['ticket_unread'] == 1 else ''] if x != ''], ' ')"
+                },
+                {
+                  "as": "ask_sentence",
+                  "expr": "'Đề nghị Requester bổ sung: ' + join_text([x for x in ['mã sản phẩm (MSP)' if col['sku_valid'] == 0 else '', 'mã shop' if col['shop_valid'] == 0 else ''] if x != ''], ', ') + '.' if col['sku_valid'] == 0 or col['shop_valid'] == 0 else ''"
+                },
+                {
+                  "as": "failure_sentence",
+                  "expr": "('Lỗi đọc: ' + cell_text(col['failure_text']) + '.') if cell_text(col['failure_text']) != '' else ''"
+                },
+                {
+                  "as": "has_pl",
+                  "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "handoff_assignee",
+                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                },
+                {
+                  "as": "conclusion_sentence",
+                  "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['ask_sentence'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), col['failure_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
+            "title": "Viết ghi chú ticket (Bước 6): câu tồn kho theo kho, câu giao dịch book, mục ticket còn thiếu + câu hỏi lại, kết luận và người nhận ca",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_ticket_text"
+            ],
+            "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "id": "s03d_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
+              "handoff_inputs": {
+                "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
+            "title": "Kết luận / hướng xử lý → WF-W1-02 (ghi chú lên ticket + gán người nhận ca sau khi AMS duyệt; Bước 7)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_sr_24_1"
+      },
+      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ RSA Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong khoảng ngày rộng. Đầu vào: mã sản phẩm (MSP), mã shop. Tra RSA bằng phiên đăng nhập của Monitor ticket. Kết quả: không còn book (báo Requester); book mồ côi hoặc còn giao dịch book (chuyển người xử lý clear thủ công qua WF-W1-02); không đọc được; thiếu MSP / mã shop (hỏi lại Requester).",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
+      "id": "wf_ams_sr_24_1",
+      "intent": {
+        "examples": [
+          "MSP bị book ở màn tồn kho nhưng không tìm được giao dịch book",
+          "ticket TADS nhờ check book MSP tại shop, không thấy lệnh book",
+          "kiểm tra book MSP: không tìm thấy chứng từ nào book trong 90 ngày",
+          "hỗ trợ check book MSP, đã đặt (book) còn nhưng không có phiếu book",
+          "sản phẩm hiển thị đã đặt book nhưng màn check book không thấy giao dịch",
+          "nhờ kiểm tra lệnh book mã sản phẩm này, check RSA 3 tháng gần nhất không thấy lệnh",
+          "tồn kho báo MSP đang bị book nhưng không có phiếu book nào, hàng bị khoá bán",
+          "kiểm tra giúp MSP còn số đã đặt book ở shop mà không tìm thấy chứng từ book"
+        ],
+        "negative_examples": [
+          "đơn hàng đã hoàn tất nhưng điểm Fsell vẫn bị book",
+          "kiểm tra thông tin xuất hoá đơn điện tử của đơn Long Châu",
+          "check log thao tác của user trên đơn hàng Long Châu",
+          "không in được boom giá",
+          "tra thông tin khuyến mãi của đơn hàng"
+        ]
+      },
+      "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
     }
   ]
 }
