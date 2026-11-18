@@ -300,3 +300,22 @@ def test_the_golden_is_red_when_a_piece_is_reverted(tmp_path, mutate, red):
     # test names the cases that must turn red instead of the exit code
     _code, failed, _engine = _run_golden(tmp_path, mutate)
     assert red <= failed, failed
+
+
+def test_the_data_ok_handoff_gives_wf_w1_04_a_result_and_a_cause():
+    """#2053 (real run run_a8ed2c47eb834c55): WF-W1-04 composes the requester reply ONLY from `result` +
+    `cause` (blank => no reply, run stops and says so). The hand-over used to send `issue_key` alone, so every
+    data_ok run ended in that stop. Both texts are the spec's own reason (R-5 / AD-7), plain words for the
+    requester: no internal Jira status name, no step number, no template, and every key sent is a real input
+    of the target."""
+    handoff = _steps(load_pack(PACK_ID))["s03c_handoff"]["params"]
+    sent = handoff["handoff_inputs"]
+    target = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"]
+                  if w["id"] == handoff["target_workflow"])
+    assert set(sent) <= {i["name"] for i in target["definition"]["inputs"]}
+    assert sent["issue_key"] == "${issue_key}"
+    for key in ("result", "cause"):
+        text = sent[key]
+        assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, key
+    assert "dữ liệu" in sent["result"] and "không thấy lỗi" in sent["result"]
+    assert "ảnh trong ticket" in sent["cause"]
