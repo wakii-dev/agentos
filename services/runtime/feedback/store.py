@@ -25,7 +25,7 @@ all ``additionalProperties: false``.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, Iterable
 from uuid import uuid4
@@ -52,9 +52,10 @@ _TICK = timedelta(microseconds=1)
 class Viewer:
     """Who is asking: ``tenant_id`` may be ``None`` only for a triager (``is_triage``).
 
-    ``lead_domains`` (1c): the domains the caller leads — widens READS to reports of
-    the same tenant whose ``reporter_domains`` meet it; never a write grant.
-    ``view_all`` (R-24): READS every report of every tenant; never a write grant."""
+    ``lead_domains`` (1c): the domains the caller leads — widens the read rule to
+    reports of the same tenant whose ``reporter_domains`` meet it.
+    ``view_all`` (R-24): the read rule covers every report of every tenant.
+    Replies follow the SAME rule (R-27); status changes stay triage-only (``patch``)."""
 
     sub: str
     tenant_id: str | None
@@ -307,15 +308,16 @@ def _audit_status(store, row: dict, to_status: str, actor_sub: str, actor_kind: 
 
 def add_reply(store, feedback_id: str, viewer: Viewer, *, body: str,
               files: list[attachments.IncomingFile] | None = None) -> dict:
-    """A reply (+ optional files). The reporter answering ``need_info`` moves the
-    report back to ``triaging`` (a ``system`` event). Closed ⇒ 409."""
+    """A reply (+ optional files) by anyone who may OPEN the report (R-27: the reply
+    door IS the read rule ``_load``): the reporter, the AI team or a domain lead /
+    view-all holder (``actor_kind`` ``reporter`` / ``team`` / ``lead``). Only the
+    reporter answering ``need_info`` moves the report back to ``triaging`` (a
+    ``system`` event); status changes stay triage-only (``patch``). Closed ⇒ 409."""
     body = _require_text("body", body, MAX_REPLY)
-    # Write door: a lead's read scope never grants a reply (R-20, OQ-14) ⇒ 404.
-    viewer = replace(viewer, lead_domains=frozenset(), view_all=False)
     row = _load(store, feedback_id, viewer)
     _ensure_open(row)
     is_reporter = row["reporter_sub"] == viewer.sub and row["tenant_id"] == viewer.tenant_id
-    actor_kind = "reporter" if is_reporter else "team"
+    actor_kind = "reporter" if is_reporter else ("team" if viewer.is_triage else "lead")
     prepared = attachments.prepare(files or [])
     body = redact_text(body)
     keys = attachments.put_all(row["tenant_id"], feedback_id, prepared)

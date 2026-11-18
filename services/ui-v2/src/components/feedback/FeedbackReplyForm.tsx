@@ -15,7 +15,8 @@ import { FeedbackAttachments } from "@/components/feedback/FeedbackAttachments";
 import { FEEDBACK_KEYS } from "@/components/feedback/useFeedbackSettings";
 
 const MSG = defineMessages({
-  label: { id: "feedback.reply.label", defaultMessage: "Trả lời team AI", description: "Nhãn ô trả lời trong chi tiết báo cáo" },
+  label: { id: "feedback.reply.label", defaultMessage: "Trả lời team AI", description: "Nhãn ô trả lời trong chi tiết báo cáo (người báo)" },
+  labelOther: { id: "feedback.reply.label-other", defaultMessage: "Trả lời", description: "Nhãn ô trả lời khi người xem không phải người báo (team AI, lead mảng — R-27)" },
   needInfo: { id: "feedback.reply.need-info", defaultMessage: "Team AI cần thêm thông tin — hãy trả lời bên dưới.", description: "Gợi ý khi trạng thái là Cần thêm thông tin" },
   hint: { id: "feedback.reply.hint", defaultMessage: "Tối đa {max} ký tự.", description: "Gợi ý độ dài trả lời" },
   submit: { id: "feedback.reply.submit", defaultMessage: "Gửi trả lời", description: "Nút gửi trả lời" },
@@ -25,8 +26,8 @@ const MSG = defineMessages({
 });
 
 export function FeedbackReplyForm({
-  feedbackId, limits, needInfo,
-}: { feedbackId: string; limits: FeedbackLimits; needInfo: boolean }) {
+  feedbackId, limits, needInfo, asReporter = true,
+}: { feedbackId: string; limits: FeedbackLimits; needInfo: boolean; asReporter?: boolean }) {
   const id = useId();
   const queryClient = useQueryClient();
   const [body, setBody] = useState("");
@@ -67,7 +68,7 @@ export function FeedbackReplyForm({
     >
       {needInfo && <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-sm text-status-warn">{t(MSG.needInfo)}</p>}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-body`} className="text-sm font-medium text-ink">{t(MSG.label)}</label>
+        <label htmlFor={`${id}-body`} className="text-sm font-medium text-ink">{t(asReporter ? MSG.label : MSG.labelOther)}</label>
         <textarea
           id={`${id}-body`} rows={3} maxLength={maxReply} value={body} required
           aria-describedby={`${id}-hint`}

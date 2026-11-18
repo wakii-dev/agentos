@@ -116,7 +116,7 @@ def test_route_row_and_version():
 def test_fields_row_is_the_sr_22_3_row_and_version():
     fields = _table("ams_use_case_fields")
     row = {"project": "TADS", "use_case": UC, "pl": "", "epic": "", "assignee": "",
-           "monitor_only": True}
+           "monitor_only": True, "monitor_ams_required": False}  # the column #2218 added (ci)
     assert row in fields["rows"]
     sr223 = next(r for r in fields["rows"] if r["project"] == "TADS" and r["use_case"] == "SR-22.3")
     assert {k: v for k, v in sr223.items() if k != "use_case"} == \
@@ -151,7 +151,7 @@ def test_w1_01_dispatch_and_version():
     assert _ver(wf["version"]) >= (1, 45, 0)  # the only reader of the 3 tables: the bump rebinds them
     params = _steps()["s07c_action"]["params"]
     allowed = params["allowed_targets"]
-    assert allowed.index(SR2401) == allowed.index(SR223) + 1
+    assert SR2401 in allowed and SR223 in allowed  # appended after ci's targets (order is not a contract)
     assert len(allowed) == len(set(allowed))
     # what the hand-off gives wf_ams_sr_24_1: the four inputs of the spec + shop_code, taken from W1's extraction
     given = params["handoff_inputs"]

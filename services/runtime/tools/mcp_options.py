@@ -78,6 +78,14 @@ class OptionsHint:
         return self.format.replace(HINT_PLACEHOLDER, str(raw).strip())
 
 @dataclass(frozen=True)
+class OptionsPaging:
+    start: str
+    limit: str
+    results: str
+    size: str
+
+
+@dataclass(frozen=True)
 class OptionsSource:
     server: str
     tool: str
@@ -86,6 +94,9 @@ class OptionsSource:
     label: str
     hint: OptionsHint | None = None
     exclude: tuple[str, ...] = ()
+    policy_patterns: tuple[str, ...] = ()
+    paging: OptionsPaging | None = None
+    label_fields: tuple[str, ...] = ()
 
 class Choice(NamedTuple):
     """One loaded choice: the ``value`` sent, the ``label`` shown, an optional ``hint``."""
@@ -135,10 +146,14 @@ def _parse_exclude(raw: Any) -> tuple[str, ...]:
 def excluded(source: OptionsSource, value: str) -> bool:
     """``True`` when ``value`` matches a pattern of the source's ``exclude`` (``re.search``,
     case-insensitive). Pure; a source with no ``exclude`` excludes nothing."""
-    return any(re.search(p, value, re.IGNORECASE) for p in source.exclude)
+    from .option_exclusions import matches
+
+    return (matches(source.policy_patterns, value) or
+            any(re.search(p, value, re.IGNORECASE) for p in source.exclude))
 
 
-def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
+def parse_source(raw: Any, *, default_server: str | None,
+                 definition: Mapping[str, Any] | None = None) -> OptionsSource:
     """The declared source, or :class:`OptionsSourceError` naming what is missing."""
     if not isinstance(raw, Mapping):
         raise OptionsSourceError(f"{OPTIONS_FROM_KEY} phải là một đối tượng.")
@@ -151,9 +166,29 @@ def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
     server = str(raw.get("server") or default_server or "")
     if not server:
         raise OptionsSourceError(f"{OPTIONS_FROM_KEY} thiếu server.")
+    from .option_exclusions import ExclusionError, resolve_policy
+
+    try:
+        patterns = resolve_policy(definition, raw["exclude_policy"]) if "exclude_policy" in raw else ()
+    except ExclusionError as exc:
+        raise OptionsSourceError(str(exc)) from exc
+    paging = raw.get("paging")
+    if paging is not None:
+        if not isinstance(paging, Mapping) or any(
+                not isinstance(paging.get(k), str) or not paging[k]
+                for k in ("start", "limit", "results", "size")):
+            raise OptionsSourceError("paging requires start/limit/results/size")
+        if not paging["results"].startswith("/") or not paging["size"].startswith("/"):
+            raise OptionsSourceError("paging results/size must be JSON pointers")
+    fields = raw.get("label_fields", [])
+    if not isinstance(fields, list) or (fields and (
+            len(fields) != 2 or not all(isinstance(f, str) and f for f in fields))):
+        raise OptionsSourceError("label_fields must contain two field names")
     return OptionsSource(server, str(raw["tool"]), items, str(raw["value"]),
                          str(raw["label"]), _parse_hint(raw.get("hint")),
-                         _parse_exclude(raw.get(EXCLUDE_KEY)))
+                         _parse_exclude(raw.get(EXCLUDE_KEY)), patterns, OptionsPaging(**{k: paging[k] for k in
+                             ("start", "limit", "results", "size")}) if paging is not None
+                             else None, tuple(fields))
 
 
 #: Optional source key (GitLab #1831): ``{"<tool argument>": "${<input or step path>}"}`` —
@@ -243,7 +278,7 @@ def _scalar(item: Mapping[str, Any], key: str) -> str:
     return str(value).strip()
 
 
-def pick(output: Any, source: OptionsSource) -> list[Choice]:
+def pick(output: Any, source: OptionsSource, *, allow_empty: bool = False) -> list[Choice]:
     """``[Choice(value, label, hint)]`` in the system's order. Pure; fails loud on any
     mismatch of value/label (a missing hint field is only no hint)."""
     from services.runtime.intent.slot_values import fold
@@ -265,6 +300,9 @@ def pick(output: Any, source: OptionsSource) -> list[Choice]:
             raise OptionsSourceError("một mục của kết quả không phải đối tượng.")
         else:
             value, label = _scalar(row, source.value), _scalar(row, source.label)
+            if source.label_fields:
+                first, second = (_scalar(row, f) for f in source.label_fields)
+                label = f"{first} ({second})"
         if excluded(source, value):  # #2052: a banned value is never a choice
             continue
         if value in values or fold(label) in labels:  # a label must name ONE code
@@ -273,7 +311,7 @@ def pick(output: Any, source: OptionsSource) -> list[Choice]:
         labels.add(fold(label))
         hint = source.hint.render(row) if source.hint is not None else None
         pairs.append(Choice(value, label, hint))
-    if not pairs:
+    if not pairs and not allow_empty:
         raise OptionsSourceError("hệ thống không trả về lựa chọn nào.")
     return pairs
 
@@ -369,6 +407,11 @@ async def load_options(
 ) -> list[Choice]:
     """Call the source tool as the requesting person (:func:`call_read`) and return its
     choices. Raises :class:`OptionsSourceError` (policy / output) or ``McpCallError``."""
+    if source.paging is not None:
+        return await load_paged_options(
+            conn, tenant_id=tenant_id, source=source, principal_token=principal_token,
+            principal_sub=principal_sub, worker_id=worker_id, vault=vault,
+            resolve=resolve, call=call, usage=usage)
     # No arguments: a source is a plain list. A tool that needs one fails the hub's own
     # input-schema check (fail-loud), never a call with an invented value.
     outcome = await call_read(
@@ -376,6 +419,51 @@ async def load_options(
         principal_token=principal_token, principal_sub=principal_sub, worker_id=worker_id,
         vault=vault, resolve=resolve, call=call, usage=usage)
     return pick(outcome.output, source)
+
+
+class OptionPage(list[Choice]):
+    """List-compatible result carrying incomplete-scan information to the API."""
+
+    has_more = False
+    reason: str | None = None
+
+
+async def load_paged_options(conn: Any, *, source: OptionsSource, query: str = "",
+                             arguments: Mapping[str, Any] | None = None,
+                             target: int = MAX_OPTIONS + 1, **kwargs: Any) -> OptionPage:
+    """Opt-in list+filter; bounded scans expose incompleteness, never absence."""
+    from dataclasses import replace
+
+    paging = source.paging
+    if paging is None:
+        raise OptionsSourceError("paging is required")
+    result = OptionPage()
+    start, page_size = 0, 25
+    rows: list[Any] = []
+    needle = query.casefold()
+    for _ in range(MAX_SOURCE_ROWS // page_size):
+        outcome = await call_read(
+            conn, server=source.server, tool=source.tool,
+            arguments={**(arguments or {}), paging.start: start,
+                       paging.limit: page_size}, **kwargs)
+        batch = _pointer(outcome.output, paging.results)
+        size = _pointer(outcome.output, paging.size)
+        if not isinstance(batch, list) or type(size) is not int or size != len(batch) \
+                or size > page_size:
+            raise OptionsSourceError("Malformed paginated result/size")
+        rows.extend(batch)
+        if rows:
+            pairs = pick({"rows": rows}, replace(source, items="/rows"), allow_empty=True)
+            result[:] = [c for c in pairs if not needle or
+                         needle in c.value.casefold() or needle in c.label.casefold()]
+        if size < page_size:
+            return result
+        start += size
+        if len(result) >= target:
+            break
+    result.has_more = True
+    result.reason = "More results / refine query — Còn kết quả, hãy thu hẹp tìm kiếm."
+    return result
 
 
 __all__ = ["ARGUMENTS_KEY", "EXCLUDE_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS",

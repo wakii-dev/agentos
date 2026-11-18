@@ -377,7 +377,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 tool_name=tool_name, arguments=arguments, idempotency_key=key,
                 principal_token=principal_token, vault=vault,
                 worker_id=worker_id, principal_sub=principal_sub,
-                compiled_effects=inputs.get("compiled_effects"),
+                compiled_effects=inputs.get("compiled_effects"), step_config=inputs.get("_step_config"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
                 run_id=run_id, usage_id=usage_id, egress=egress,

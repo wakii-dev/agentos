@@ -18,7 +18,7 @@ vi.mock("@/lib/feedbackApi", async (importOriginal) => {
   return {
     ...actual,
     feedbackApi: {
-      ...actual.feedbackApi, settings: vi.fn(), listMine: vi.fn(), listDomain: vi.fn(), listTriage: vi.fn(), exportFile: vi.fn(),
+      ...actual.feedbackApi, settings: vi.fn(), listMine: vi.fn(), listDomain: vi.fn(), listTriage: vi.fn(), exportFile: vi.fn(), update: vi.fn(),
       get: vi.fn(), reply: vi.fn(),
     },
   };
@@ -48,6 +48,12 @@ const { MyFeedbackPage } = await import("@/pages/MyFeedback");
 
 const SETTINGS: FeedbackSettings = {
   enabled: true,
+  // Như server (`feedback.TRANSITIONS`) — đủ cho khối "Xử lý (team AI)".
+  transitions: {
+    received: ["triaging", "need_info", "in_progress", "resolved", "not_a_bug", "duplicate", "closed"],
+    need_info: ["triaging", "in_progress", "resolved", "not_a_bug", "duplicate", "closed"],
+    closed: ["triaging"],
+  },
   limits: { max_files: 5, max_total_bytes: 52428800, max_description: 4000, max_reply: 1500, max_recording_seconds: 60, attachment_retention_days: 90, closed_retention_days: 30, allowed_types: ["image/png", ".log"] },
 };
 
@@ -340,17 +346,17 @@ describe("1c — tab \"Của mảng\" (R-21)", () => {
     fireEvent.click(within(table).getByRole("link", { name: "FB-0088" }));
     const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0088" });
     expect(await within(dialog).findByRole("button", { name: "Gửi trả lời" })).toBeTruthy();
-    expect(within(dialog).queryByText(/chỉ xem, không trả lời được/)).toBeNull();
   });
 
-  it("lead mở báo cáo của người khác ⇒ chỉ xem: không có form trả lời, người báo không ghi \"Bạn\"", async () => {
+  it("lead mở báo cáo của người khác ⇒ trả lời được (R-27), người báo không ghi \"Bạn\"", async () => {
     me.caps = ["feedback.submit", "feedback.view_domain"];
     vi.mocked(feedbackApi.get).mockResolvedValue(detail({ status: "need_info", reporter_sub: "hr.operator1" }));
     renderAt("/feedback/fb_0000000000000001?tab=domain");
     const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0001" });
-    expect(within(dialog).getByText(/chỉ xem, không trả lời được/)).toBeTruthy();
-    expect(within(dialog).queryByLabelText("Trả lời team AI")).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "Gửi trả lời" })).toBeNull();
+    expect(await within(dialog).findByRole("button", { name: "Gửi trả lời" })).toBeTruthy();
+    // Không phải người báo ⇒ nhãn trung tính, không nhắc "Team AI cần thêm thông tin" (review P2).
+    expect(within(dialog).getByLabelText("Trả lời")).toBeTruthy();
+    expect(within(dialog).queryByText(/Team AI cần thêm thông tin/)).toBeNull();
     expect(within(dialog).getByText("Người báo")).toBeTruthy();
     expect(within(dialog).queryByText("Bạn")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
@@ -366,14 +372,58 @@ describe("1c — tab \"Của mảng\" (R-21)", () => {
     expect(await within(dialog).findByLabelText("Trả lời team AI")).toBeTruthy();
   });
 
-  it("team AI (feedback.triage) mở liên kết /feedback/{id} của người khác ⇒ vẫn trả lời được, không có câu \"chỉ xem\"", async () => {
+  it("team AI (R-28): khối Xử lý chỉ cho bước hợp lệ của server, gửi PATCH đúng khoá rồi báo đã cập nhật", async () => {
+    me.caps = ["feedback.submit", "feedback.triage"];
+    me.username = "admin.platform";
+    vi.mocked(feedbackApi.get).mockResolvedValue(detail({ status: "need_info", reporter_sub: "hr.operator1" }));
+    vi.mocked(feedbackApi.update).mockResolvedValue(detail().feedback);
+    renderAt("/feedback/fb_0000000000000001");
+    const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0001" });
+    const panel = await within(dialog).findByRole("region", { name: "Xử lý (team AI)" });
+    const select = within(panel).getByLabelText("Chuyển trạng thái") as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(
+      ["", "triaging", "in_progress", "resolved", "not_a_bug", "duplicate", "closed"]);
+    expect((within(panel).getByRole("button", { name: "Cập nhật" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(select, { target: { value: "resolved" } });
+    fireEvent.change(within(panel).getByLabelText("Lời nhắn cho người báo (tuỳ chọn)"), { target: { value: "Đã sửa" } });
+    fireEvent.change(within(panel).getByLabelText("Mã việc (Jira / GitLab)"), { target: { value: "#2196" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Cập nhật" }));
+    await waitFor(() => expect(feedbackApi.update).toHaveBeenCalledWith(
+      "fb_0000000000000001", { status: "resolved", reply: "Đã sửa", jira_key: "#2196" }));
+    expect(await within(panel).findByText("Đã cập nhật báo cáo.")).toBeTruthy();
+  });
+
+  it("team AI, báo cáo đã đóng ⇒ ô lời nhắn khoá tới khi chọn mở lại (review P2)", async () => {
+    me.caps = ["feedback.submit", "feedback.triage"];
+    me.username = "admin.platform";
+    vi.mocked(feedbackApi.get).mockResolvedValue(detail({ status: "closed", reporter_sub: "hr.operator1" }));
+    renderAt("/feedback/fb_0000000000000001");
+    const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0001" });
+    const panel = await within(dialog).findByRole("region", { name: "Xử lý (team AI)" });
+    const box = within(panel).getByLabelText("Lời nhắn cho người báo (tuỳ chọn)") as HTMLTextAreaElement;
+    expect(box.disabled).toBe(true);
+    expect(within(panel).getByText(/chọn "Đang xem xét" để mở lại/)).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText("Chuyển trạng thái"), { target: { value: "triaging" } });
+    expect(box.disabled).toBe(false);
+  });
+
+  it("lead (không có feedback.triage) ⇒ không có khối Xử lý", async () => {
+    me.caps = ["feedback.submit", "feedback.view_all"];
+    vi.mocked(feedbackApi.get).mockResolvedValue(detail({ status: "need_info", reporter_sub: "hr.operator1" }));
+    renderAt("/feedback/fb_0000000000000001?tab=domain");
+    const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0001" });
+    expect(await within(dialog).findByRole("button", { name: "Gửi trả lời" })).toBeTruthy();
+    expect(within(dialog).queryByRole("region", { name: "Xử lý (team AI)" })).toBeNull();
+  });
+
+  it("team AI (feedback.triage) mở liên kết /feedback/{id} của người khác ⇒ trả lời được, nhãn trung tính", async () => {
     me.caps = ["feedback.submit", "feedback.triage"];
     me.username = "admin.platform";
     vi.mocked(feedbackApi.get).mockResolvedValue(detail({ status: "need_info", reporter_sub: "hr.operator1" }));
     renderAt("/feedback/fb_0000000000000001");
     const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0001" });
-    expect(await within(dialog).findByLabelText("Trả lời team AI")).toBeTruthy();
-    expect(within(dialog).queryByText(/chỉ xem, không trả lời được/)).toBeNull();
+    expect(await within(dialog).findByLabelText("Trả lời")).toBeTruthy();
+    expect(within(dialog).queryByText(/Team AI cần thêm thông tin/)).toBeNull();
     expect(within(dialog).getByText("Người báo")).toBeTruthy();
   });
 });

@@ -25,6 +25,9 @@
     ],
     "feedback": [
       "feedback"
+    ],
+    "notifications": [
+      "notifications"
     ]
   },
   "ignore_marker": "i18n-ignore:",

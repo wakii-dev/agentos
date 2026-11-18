@@ -7,6 +7,7 @@
 #   mcp-mock-ssc      until golden2 moves to the shared mock (spec Design §Mock chung).
 #   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
 #                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read,
+#                     ict-product-read, ict-product-search,
 #                     lc-rsa-order-read, lc-rsa-order-customer-read,
 #                     lc-rsa-order-invoice-read, lc-rsa-order-invoice-buyer-read,
 #                     lc-inventory-read, lc-booking-read,
@@ -567,6 +568,128 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-payment-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ict-product-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-product-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the ams-w4-channel-integration-check pack points at (ams-inc-02-3-aegis).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: ict-product-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: ict-product-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ict-product-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-product-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-product-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ict-product-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ict-product-search
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-product-search, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the ams-w4-channel-integration-check pack points at (ams-inc-02-3-aegis).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: ict-product-search }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: ict-product-search, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ict-product-search", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-product-search
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-product-search, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ict-product-search }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

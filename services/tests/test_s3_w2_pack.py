@@ -4,7 +4,7 @@ Pinned (red when the property is broken):
   * the finished pack is the generator draft + the authoring overlay, merged by the ONE
     finish path, lints with 0 findings and differs from the draft ONLY in author data;
   * read-only investigation: every MCP tool is a READ except the templated Jira comment
-    (L2); INC-14.1's payment check is the dry-run read and runs after AMS's approval;
+    (L2); INC-14.1 2.0.0 only reads isPayment (no dry-run payment, #2171 — own file);
   * no comment carries the customer's phone; PL comes from the template (INC-07.1) or the
     AMS run input ``pl`` — never invented — and an absent PL skips the hand-back loudly;
   * INC-10.1 / INC-15.x stay ``tested`` (Promotion lookup by SĐT has no definition yet);
@@ -29,7 +29,7 @@ import pytest
 
 from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
-    realm_roles, seed_cli, set_header_names, workflow_row,
+    seed_cli, set_header_names, workflow_row,
 )
 from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
 
@@ -42,7 +42,8 @@ TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the r
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
                "title", "skill_ref"}
 #: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
-TESTED: set[str] = set()
+# #2253: INC-20.1 merged into INC-03.1 (AMS 2026-11-17) — kept as evidence, never re-published
+TESTED: set[str] = {"wf_ams_inc_20_1"}
 COMMENT = ("jira-confluence", "jira_add_comment")
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell",
@@ -193,7 +194,7 @@ def test_only_author_data_differs_from_the_generator_draft():
 def test_status_published_except_the_promotion_phone_lookup_gap():
     pack = _pack()
     assert {w["id"] for w in pack["workflows"] if w["status"] == "tested"} == TESTED
-    assert {w["status"] for w in pack["workflows"]} == {"published"}
+    assert {w["status"] for w in pack["workflows"] if w["id"] not in TESTED} == {"published"}
     # S3i-gen: the phone lookups use the reviewed by-phone definition (binding `definitions`)
     # INC-15.1 / INC-15.2 (aegis) read the order's serial / loyalty exchange instead (#2055)
     refs = [s["skill_ref"]["skill_id"] for s in _wf(pack, "wf_ams_inc_10_1")["definition"]["steps"]
@@ -220,17 +221,6 @@ def test_read_only_but_the_templated_comment():
                    for s in calls if s["inputs"]["compiled_effects"] != "read"), wf["id"]
 
 
-def test_inc14_dry_run_payment_check_only_after_ams_approval():
-    steps = _steps("wf_ams_inc_14_1")
-    assert steps["s02_approval"]["type"] == "approval"
-    assert steps["s02_approval"]["approver_role"] == "ams.approver"  # approver-executor-split R-9
-    assert "ams.approver" in set().union(*realm_roles().values())
-    assert steps["s03_check_order_payment"]["depends_on"] == ["s02_approval"]
-    lib = json.loads((PACKS / "library-rsa.json").read_text(encoding="utf-8"))
-    check = next(d for d in lib["skills"] if d["skill_id"] == "mcp_rsa_check_order_payment")
-    assert check["delegation_level"] == "L0" and check["tools"] == ["check_order_payment"]
-
-
 def test_no_comment_carries_the_customer_phone():
     for wf in _pack()["workflows"]:
         phone = {i["name"] for i in wf["definition"]["inputs"] if "SĐT" in i.get("label", "")}
@@ -244,7 +234,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_sr_24_1")]:  # own files (SR-22.1: #2132; SR-24.01: #2205)
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_sr_24_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171; SR-24.01: #2205)
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -271,11 +261,11 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.20.0"  # 1.20.0: + SR-24.01 (#2205; skips ci 1.19.0); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.20.0"  # 1.20.0: + SR-24.01 (#2205; above ci 1.19.0); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
-    own = ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3", "SR-24.01")
+    own = ("INC-03.1", "INC-03.2", "INC-14.1", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3", "SR-24.01")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132); #2138 Loyalty SM
@@ -679,7 +669,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.3"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.7.1"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -689,23 +679,23 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
         assert s["base_url"] == f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000/mcp/{key}"
     calls = {(s["inputs"]["server"], s["inputs"]["tool"])
              for s in compiled_definition(pack, INC15)["steps"] if s.get("activity") == "mcp_call"}
-    assert calls == {*INC15_SERVERS.items(), ("jira", "jira_get_issue")}  # R-22 (#2057)
+    assert calls == {*INC15_SERVERS.items(), ("jira", "jira_get_issue"), ("jira", "jira_get_user_access")}  # R-22, #2218 Monitor email
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00a_jira_get_issue", "s00b_ticket_facts", "s00c_requester_info", "s01a_get_order_history",
-        "s01b_order_facts", "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
-        "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
-        "s03d_points_marks", "s03e_points_rows", "s03f_points_sorted", "s03g_points_window",
-        "s04a_detect", "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text",
-        "s04e_handoff"]  # s04f (→ W1-04) omitted, OQ-3; Draft 4.1 (#2035): window + 2 images
+        "s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts", "s00c_requester_info",
+        "s01a_get_order_history", "s01b_order_facts", "s02a_get_voucher_by_series_code",
+        "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
+        "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
+        "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04a_detect",
+        "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text", "s04e_handoff"]  # s04f (→ W1-04) omitted, OQ-3; Draft 4.1 (#2035): window + 2 images
     assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.1.0"  # decision: FULL ledger
     assert steps["s03e_points_rows"]["inputs"]["rows"][0]["items"].startswith("${s03b_get_point")
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
     assert steps["s03a_get_order_customer"]["guard"].endswith("and not customer_phone")
     assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
-    assert {"issue_key", "order_code"} <= required and "customer_phone" not in required
+    assert {"issue_key", "order_code", "monitor"} <= required and "customer_phone" not in required
     assert "omit" not in json.dumps(wf) and "wf_ams_w1_04" not in json.dumps(wf)
 
 

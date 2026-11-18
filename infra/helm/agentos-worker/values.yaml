@@ -118,11 +118,26 @@ env:
 #   true (PROD)            — templates/secret.yaml is NOT rendered;
 #     templates/externalsecret.yaml creates the SAME {release}-secret from Vault.
 externalSecrets:
+  # Master ESO switch (spec prod-readiness R-3); same shape as the api chart.
+  #   false (LOCAL / dev EKS, default) — templates/secret.yaml renders {release}-secret.
+  #   true (PROD) — templates/externalsecret.yaml creates the SAME {release}-secret from
+  #     Vault (key list + layout in that file); templates/secret.yaml is NOT rendered.
   useExternalSecrets: false
-  # Reserved for parity with the api chart's dedicated-CRD pattern. The MAIN
-  # worker ExternalSecret targets {release}-secret directly (see
-  # templates/externalsecret.yaml); the worker has no separate MinIO CRD.
-  externalSecretName: agentos-worker-secret
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  keyPrefix: kv/agentos
+  refreshInterval: 1h
+  # DSN parts for AGENTOS_DB_URL (credentials from <keyPrefix>/db). host/name have NO
+  # default (environment facts) — `required` when ESO is on.
+  db:
+    host: ""
+    port: "5432"
+    name: ""
+  # One runtime Keycloak client per chain: AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN> from
+  # <keyPrefix>/keycloak property client_secret_<chain> (config_infra.get_keycloak_client_secret).
+  keycloakChains: [fptshop, long_chau]
+  # Conditional keys, same format as the api chart: [{env, path, property}].
+  extraData: []
 secrets:
   # ─── PLACEHOLDERS ONLY — NEVER commit a real secret value here ───────────────
   # LOCAL: real values come from a gitignored override passed with -f (on dev EKS:
@@ -146,9 +161,8 @@ secrets:
   # Stage 3I: per-chain runtime Keycloak client secrets — the runtime reads a
   # session via the client matching the run's chain so the token carries a
   # verifiable `chain` claim (API enforces tenant on the service read). PROD:
-  # Vault kv/agentos/keycloak (properties client_secret / client_secret_fptshop
-  # / client_secret_long_chau).
-  AGENTOS_KEYCLOAK_CLIENT_SECRET: "REPLACE-ME-RUNTIME-CLIENT-SECRET"
+  # Vault kv/agentos/keycloak (properties client_secret_fptshop / client_secret_long_chau).
+  # No un-suffixed AGENTOS_KEYCLOAK_CLIENT_SECRET: no code reads it.
   AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "REPLACE-ME-RUNTIME-FPTSHOP-SECRET"
   AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "REPLACE-ME-RUNTIME-LONG-CHAU-SECRET"
   # ADR-0097 / spec kb-doc-faq-lifecycle R-16: KB notifications resolve "Cấp 2 of
@@ -156,7 +170,8 @@ secrets:
   # keycloak_client.get_keycloak_admin_client) — and they are delivered HERE, in the
   # worker (events + the kb-lifecycle-daily job). Same confidential `agentos-admin`
   # client as agentos-api; MUST be the SAME value. Unset ⇒ every lead notification
-  # fails loud with directory_unavailable. PROD: Vault kv/agentos/keycloak.
+  # fails loud with directory_unavailable. PROD: Vault kv/agentos/keycloak
+  # (property admin_client_secret — distinct from the per-chain client secrets).
   AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "REPLACE-ME-ADMIN-CLIENT-SECRET"
   # Shared bearer the browser worker sends on its internal progress/finish
   # callbacks (Authorization: Bearer). The API verifies it via
@@ -204,6 +219,17 @@ resources:
     # grid — which OOM-killed even an 8Gi pod on the old code) and the concurrency cap
     # above. Node has ample RAM headroom on the target clusters.
     memory: 8Gi
+
+# startupProbe on /health (:9101). The health thread starts after the Temporal connect
+# (bounded retry) and the boot Store (connect + migrations, whose advisory lock is polled
+# up to 120s), so both sit inside this window. Issue #2230: 60 × 5s = 300s, same as the
+# api (was a hardcoded 40 × 5s = 200s). Liveness/readiness are unchanged.
+startupProbe:
+  enabled: true
+  path: /health
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
 
 # TBD: SRE confirm via load test — tune thresholds after baseline benchmarks.
 hpa:

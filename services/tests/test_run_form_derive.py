@@ -188,3 +188,15 @@ async def test_nothing_blank_reads_nothing(calls):
                                        given, wf_id=WF, principal=object(),
                                        token="tok") == given
     assert calls == []
+
+
+def test_form_from_slot_ignores_handoff_opt_in_flag(calls):
+    import copy
+
+    inputs = copy.deepcopy(INPUTS)
+    for item in inputs:
+        if 'x-agentos-derive' in item:
+            item['x-agentos-derive']['on_handoff'] = False
+    values, errors = _derive({'issue_key': 'FADS-1234', 'order_code': 'ORD123456'}, inputs)
+    assert not errors
+    assert values['project_key'] == 'FADS' and values['issue_type'] == 'Service Request'

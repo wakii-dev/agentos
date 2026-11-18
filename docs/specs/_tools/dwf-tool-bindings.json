@@ -1533,12 +1533,12 @@
   "INC-02.3#2": {
    "skill": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
    "tools": {
-    "cms": [
-     "get_product_config"
+    "ict-product-read": [
+     "getProductDescription"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+   "note": "Spec ams-inc-02-3-aegis AD-7 / AD-9: đọc UPC trên CMS (isPublished, hai mảng URL ảnh). Không còn bước keyed_reconcile theo sku: CMS khoá theo slug UPC và hai mảng ảnh rỗng ở sản phẩm thật, nên bước 2.2 là column_derive ra 3 điều kiện dữ liệu (sản phẩm có trên web, web có ảnh, CMS đã publish). Draft sửa tay, workbook không tái tạo được bước 2.2 mới."
   },
   "INC-02.3#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -2308,14 +2308,18 @@
     "confluence": [
      "confluence_get_user_groups",
      "confluence_list_spaces",
-     "confluence_find_user"
+     "confluence_find_user",
+     "confluence_get_user_by_username",
+     "confluence_get_space_permissions",
+     "confluence_get_page_read_restrictions",
+     "confluence_get_page_relevant_view_restrictions"
     ],
     "doc-library": [
      "get_user_access"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4); group Jira đang có lấy từ chính jira_get_user_access (groups[], R-19). jira_get_project_role không dùng ở bước tra (liệt kê mọi người — tối thiểu hoá); chỉ đọc lại SAU khi cấp (SR-10.1#4, R-21). · access-request-chat-self-service R-6/T-8 (B 2026-10-28, OQ-13): group Jira GỢI Ý = group đứng trong các vai trò của project đích — sau jira_list_project_roles: entry_link_ids (mọi vai trừ vai quản trị) → mcp_jira_jira_get_project_role_groups mỗi vai (for_each; hub chỉ giữ actor là group, bỏ người trước khi lưu). jira_get_project_role đầy đủ (liệt kê người) vẫn chỉ ở SR-10.1#4. · access-request-chat-self-service R-20/G3 (owner 2026-10-28): confluence_list_spaces kiểm space được xin có thật — trong quy trình, bằng kết nối đọc của chủ quy trình (không đọc lúc chat bằng PAT người xin).",
+   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4); group Jira đang có lấy từ chính jira_get_user_access (groups[], R-19). jira_get_project_role không dùng ở bước tra (liệt kê mọi người — tối thiểu hoá); chỉ đọc lại SAU khi cấp (SR-10.1#4, R-21). · access-request-chat-self-service R-6/T-8 (B 2026-10-28, OQ-13): group Jira GỢI Ý = group đứng trong các vai trò của project đích — sau jira_list_project_roles: entry_link_ids (mọi vai trừ vai quản trị) → mcp_jira_jira_get_project_role_groups mỗi vai (for_each; hub chỉ giữ actor là group, bỏ người trước khi lưu). jira_get_project_role đầy đủ (liệt kê người) vẫn chỉ ở SR-10.1#4. · access-request-chat-self-service R-20/G3 (owner 2026-10-28): confluence_list_spaces kiểm space được xin có thật — trong quy trình, bằng kết nối đọc của chủ quy trình (không đọc lúc chat bằng PAT người xin). · ams-sr10-access-split R-7/R-8: userKey theo username (confluence_get_user_by_username), group đang có quyền xem space (confluence_get_space_permissions) và cảnh báo hạn chế trang trực tiếp/kế thừa (confluence_get_page_read_restrictions, confluence_get_page_relevant_view_restrictions).",
    "after": {
     "jira.jira_list_project_roles": [
      {
@@ -2345,7 +2349,7 @@
      "jira_add_user_to_group"
     ],
     "confluence-admin": [
-     "confluence_add_user_to_group"
+     "confluence_grant_user_space_permissions"
     ],
     "doc-library": [
      "grant_user_access"
@@ -2355,11 +2359,11 @@
      "jira_get_user_access"
     ],
     "confluence": [
-     "confluence_get_user_groups"
+     "confluence_get_space_permissions"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Add group vào space/project; comment kết quả ở bước sau · aegis (R-4, OQ-4, R-19 owner 2026-10-27): Jira cấp theo vai trò project (jira_add_user_to_project_role — từng project) HOẶC theo group (jira_add_user_to_group — rộng, group đã được phân quyền vào nhiều project, vd group DX vào mọi project nội bộ), một trong hai hoặc cả hai trên cùng form; Confluence add group; Tailieu giữ doc-library · R-21 (owner 2026-10-27): sau các bước ghi, đọc lại độc lập bằng tool đọc để xác nhận — vai trò project: jira_get_project_role (actors có mã nhân viên; đọc ĐÚNG vai trò vừa cấp, chỉ sau khi cấp), group Jira: jira_get_user_access (groups chứa group), Confluence: confluence_get_user_groups (items chứa group); Tailieu chưa nối, không đọc lại."
+   "note": "Add group vào space/project; comment kết quả ở bước sau · aegis (R-4, OQ-4, R-19 owner 2026-10-27): Jira cấp theo vai trò project (jira_add_user_to_project_role — từng project) HOẶC theo group (jira_add_user_to_group — rộng, group đã được phân quyền vào nhiều project, vd group DX vào mọi project nội bộ), một trong hai hoặc cả hai trên cùng form; Confluence add group; Tailieu giữ doc-library · R-21 (owner 2026-10-27): sau các bước ghi, đọc lại độc lập bằng tool đọc để xác nhận — vai trò project: jira_get_project_role (actors có mã nhân viên; đọc ĐÚNG vai trò vừa cấp, chỉ sau khi cấp), group Jira: jira_get_user_access (groups chứa group), Confluence: confluence_get_user_groups (items chứa group); Tailieu chưa nối, không đọc lại. · ams-sr10-access-split R-2/R-8 + D-8 (owner 2026-11-17): Confluence KHÔNG còn thêm group (AD-FRT chỉ đọc) — cấp quyền space trực tiếp cho userKey (confluence_grant_user_space_permissions, chỉ space.read, page/blogpost/comment/attachment.create) rồi đọc lại confluence_get_space_permissions lọc subject.type=user + đúng userKey."
   },
   "SR-10.1#5": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -3034,15 +3038,43 @@
    "verdict_pass1": "added",
    "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
   },
-  "INC-02.3#1": {
-   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+  "INC-02.3#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "jira-requester-read": [
+     "jira_get_issue"
     ]
    },
    "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "note": "Spec ams-inc-02-3-aegis R-7 / AD-1 (như INC-08.1#0): trước khi tra Web/App FPTShop và CMS, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường); chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Bước thứ hai tách link trang sản phẩm hoặc mã SKU khỏi product_ref (AD-8). Workbook cần thêm dòng TT 0 của INC-02.3 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "product_ref",
+      "title": "Tách link trang sản phẩm hoặc mã SKU khỏi Tên/mã sản phẩm của ticket"
+     }
+    ]
+   }
+  },
+  "INC-02.3#1": {
+   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+   "tools": {
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductImages",
+     "getProductVariant"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-3-aegis AD-8 / AD-9: API trang chi tiết sản phẩm của team ICT online qua aegis (thay MCP planned get_product_page, giữ cho INC-02.1 / INC-02.2): đổi SKU sang slug (getProductsBySkus, chỉ khi ticket không có link), rồi tên + SKU (getProductVariant) và ảnh hiển thị (getProductImages). Chỉ đọc, dữ liệu sản phẩm công khai."
   },
   "INC-04.1#2": {
    "skill": "Tra Facebook: Comment trên bài viết Facebook",

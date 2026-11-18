@@ -10,3 +10,24 @@ agentgateway-standalone:
       value: agentos
       effect: NoSchedule
   # jwtAuth.issuer is generated per run from DEV_EKS_HOST (dev_eks_host_values).
+
+# NetworkPolicy allowlist for dev (issue #2235). Targets are the in-cluster mocks of
+# values-local.yaml (infra/eks/mcp-mocks.yaml: mcp-mock / mcp-mock-inside / mcp-mock-ssc, all
+# labelled app: mcp-mock, port 8000, ns agentos); JWKS is the CI realm's public HTTPS URL
+# (dev_eks_host_values) — public 443 only, private ranges stay closed (same rule as the BFF).
+# (Declared but not enforced on this cluster today — aws-node --enable-network-policy=false.)
+networkPolicy:
+  extraEgress:
+    - to:
+        - podSelector:
+            matchLabels: { app: mcp-mock }
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443

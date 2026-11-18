@@ -1,0 +1,258 @@
+# shellcheck shell=bash disable=SC2034  # HELM_ARGS_CHARTS / HELM_CMD are outputs for callers
+# scripts/deploy/lib/helm-args.sh — the ONE builder of the helm arguments of every prod chart
+# (spec docs/specs/prod-readiness.html R-4/R-5). Sourced by render-helm.sh (`helm template`,
+# the G4 gate) AND by the prod deploy (`helm upgrade --install`), so the manifest reviewed is
+# the manifest applied: there is no second place that assembles -f/--set for a prod chart.
+#
+# Layering per chart: values.yaml → values-prod-eks.yaml (same for every prod install) → the
+# environment data below, from validated env. Every environment value is REQUIRED: a missing
+# or malformed one fails naming the env var, never a guessed default. No secret goes through
+# here — credentials come from ExternalSecrets (externalSecrets.useExternalSecrets=true).
+#
+# Env contract (required unless marked optional; which chart needs which: _ha_required_env):
+#   PROD_ECR_PREFIX        <12-digit account>.dkr.ecr.<region>.amazonaws.com/<path> — every
+#                          image (app + mirrored agentgateway) lives under it (relay_import.py --images)
+#   IMAGE_TAG              app image tag promoted to prod (same tag for every app image)
+#   PROD_HOST              public host (Portal, /api, /bff, /edge/connect)
+#   AGENTOS_KEYCLOAK_ISSUER / AGENTOS_KEYCLOAK_JWKS_URL   company realm issuer + JWKS
+#   PROD_KEYCLOAK_ROPC_CLIENT_ID   client of the Portal password form (direct grants)
+#   AGENTOS_TEMPORAL_HOST  host:port of the Temporal frontend
+#   AGENTOS_S3_ENDPOINT / AGENTOS_S3_EXTERNAL_URL / AGENTOS_S3_BUCKET / AGENTOS_S3_REGION /
+#   AGENTOS_S3_ADDRESSING_STYLE (auto|virtual|path)       FCI S3
+#   PROD_DB_HOST / PROD_DB_NAME / PROD_DB_DIRECT_HOST      PG pooled host, DB name, direct host
+#   PROD_LLM_BASE_URL      H100 server root (tiers get /v1, the TEI reranker the root)
+#   PROD_OTEL_ENDPOINT     OTLP gRPC endpoint http(s)://host:port (apps + mcp-gateway tracing)
+#   PROD_FPTCHAT_ESCALATION_GROUP / PROD_FPTCHAT_ESCALATION_EMAIL   FPT Chat escalation (OQ-4)
+#   PROD_LOG_CENTER_INDEX_PREFIX   Log Center index prefix: <prefix>-{api,worker}-{yyyy.MM.dd}
+#   PROD_EGRESS_LLM / _OIDC / _S3 / _HTTPS / _MCP   egress allow-lists "CIDR:PORT[,CIDR:PORT…]"
+#                          (N7): LLM→api+worker, OIDC→api+worker+bff+mcp-gateway, S3→api+worker,
+#                          HTTPS (Anthropic/FPT Chat/Log Center/Jira, CIDR or proxy)→api+worker,
+#                          MCP backends→worker+mcp-gateway. IPv4 CIDRs only, never a /0.
+#   PROD_MCP_GATEWAY_VALUES           values file: internal gateway targets + RBAC rules (prod)
+#   PROD_MCP_EXTERNAL_GATEWAY_VALUES  values file: render_external_gateway_values.py --env prod
+#   PROD_OIDC_JWKS_FILE    realm JWKS JSON (public keys) for the external gateway
+#   TRUST_PROXY_HOPS       optional 0..99 — trusted proxies in front of api + BFF
+#   PUBLIC_ROUTE_GATEWAY_REF  optional <namespace>/<name> — bind to a Gateway DevOps owns
+#
+# API (bash 3.2 + 5, set -u safe; functions return non-zero, never exit):
+#   HELM_ARGS_CHARTS            the charts in deploy order
+#   helm_args_check <chart…>    validate the env those charts need; all errors to stderr
+#   helm_args <chart>           fill the array HELM_ARGS (-n, -f, --set…) for that chart
+#   helm_command <template|upgrade> <chart>   fill HELM_CMD = the full argv after `helm`
+
+HELM_ARGS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+HELM_ARGS_CHARTS="agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-mcp-gateway agentos-mcp-external-gateway agentos-public-route"
+HELM_ARGS=()
+HELM_CMD=()
+
+_HA_IMAGE_ENV="PROD_ECR_PREFIX IMAGE_TAG"
+_HA_APP_ENV="PROD_HOST AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL AGENTOS_TEMPORAL_HOST
+  AGENTOS_S3_ENDPOINT AGENTOS_S3_EXTERNAL_URL AGENTOS_S3_BUCKET AGENTOS_S3_REGION
+  AGENTOS_S3_ADDRESSING_STYLE PROD_DB_HOST PROD_DB_NAME PROD_LLM_BASE_URL PROD_OTEL_ENDPOINT
+  PROD_FPTCHAT_ESCALATION_GROUP PROD_FPTCHAT_ESCALATION_EMAIL PROD_LOG_CENTER_INDEX_PREFIX
+  PROD_EGRESS_LLM PROD_EGRESS_OIDC PROD_EGRESS_S3 PROD_EGRESS_HTTPS"
+
+_ha_required_env() {
+  case "$1" in
+    agentos-api) echo "$_HA_IMAGE_ENV $_HA_APP_ENV PROD_KEYCLOAK_ROPC_CLIENT_ID PROD_DB_DIRECT_HOST" ;;
+    agentos-worker) echo "$_HA_IMAGE_ENV $_HA_APP_ENV PROD_EGRESS_MCP" ;;
+    agentos-bff) echo "$_HA_IMAGE_ENV PROD_HOST AGENTOS_KEYCLOAK_ISSUER PROD_EGRESS_OIDC" ;;
+    agentos-edge-gateway|agentos-ui-v2) echo "$_HA_IMAGE_ENV" ;;
+    agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_OTEL_ENDPOINT PROD_MCP_GATEWAY_VALUES PROD_EGRESS_OIDC PROD_EGRESS_MCP" ;;
+    agentos-mcp-external-gateway) echo "$_HA_IMAGE_ENV AGENTOS_KEYCLOAK_ISSUER PROD_OIDC_JWKS_FILE PROD_MCP_EXTERNAL_GATEWAY_VALUES" ;;
+    agentos-public-route) echo "PROD_HOST" ;;
+    *) return 1 ;;
+  esac
+}
+
+_HA_URL_RE='^https?://[^[:space:]/?#]+(/[^[:space:]?#]*)?$'
+_HA_HOSTPORT_URL_RE='^https?://[A-Za-z0-9.-]+:[0-9]{1,5}/?$'
+_HA_HOST_RE='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
+_HA_HOSTPORT_RE='^[A-Za-z0-9.-]+:[0-9]{1,5}$'
+_HA_ECR_RE='^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$'
+_HA_TAG_RE='^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'
+_HA_NAME_RE='^[A-Za-z0-9][A-Za-z0-9._-]*$'
+_HA_CIDR_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$'
+_HA_PORT_RE='^[0-9]{1,5}$'
+
+# _ha_egress_json <ENV…> → JSON list [{"cidr":…,"port":…}] of the union (deduplicated);
+# returns 1 (message on stderr) on a malformed entry or a /0.
+_ha_egress_json() {
+  local var item cidr port seen=" " out="" rc=0
+  for var in "$@"; do
+    for item in $(printf '%s' "${!var:-}" | tr ',' ' '); do
+      cidr="${item%:*}"; port="${item##*:}"
+      if [ "$cidr" = "$item" ] || ! [[ "$cidr" =~ $_HA_CIDR_RE ]] || ! [[ "$port" =~ $_HA_PORT_RE ]] \
+        || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+        echo "$var: '$item' is not CIDR:PORT (IPv4 CIDR, port 1..65535)" >&2; rc=1; continue
+      fi
+      case "$cidr" in */0) echo "$var: '$item' opens egress to everything — list exact CIDRs (N7)" >&2; rc=1; continue ;; esac
+      case "$seen" in *" $cidr:$port "*) continue ;; esac
+      seen="$seen$cidr:$port "
+      out="$out${out:+,}{\"cidr\":\"$cidr\",\"port\":$port}"
+    done
+  done
+  [ "$rc" -eq 0 ] || return 1
+  printf '[%s]' "$out"
+}
+
+# _ha_check_one <ENV> → 0 when set and well-formed, else message on stderr + 1.
+_ha_check_one() {
+  local name="$1" v="${!1:-}" re=""
+  if [ -z "$v" ]; then echo "Missing required env: $name" >&2; return 1; fi
+  case "$name" in
+    PROD_ECR_PREFIX) re="$_HA_ECR_RE" ;;
+    IMAGE_TAG) re="$_HA_TAG_RE" ;;
+    PROD_HOST) re="$_HA_HOST_RE" ;;
+    AGENTOS_TEMPORAL_HOST) re="$_HA_HOSTPORT_RE" ;;
+    PROD_OTEL_ENDPOINT) re="$_HA_HOSTPORT_URL_RE" ;;
+    AGENTOS_KEYCLOAK_ISSUER|AGENTOS_KEYCLOAK_JWKS_URL|AGENTOS_S3_ENDPOINT|AGENTOS_S3_EXTERNAL_URL|PROD_LLM_BASE_URL)
+      re="$_HA_URL_RE" ;;
+    AGENTOS_S3_BUCKET) re='^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$' ;;
+    AGENTOS_S3_REGION) re='^[a-z0-9][a-z0-9-]*$' ;;
+    AGENTOS_S3_ADDRESSING_STYLE) re='^(auto|virtual|path)$' ;;
+    PROD_DB_HOST|PROD_DB_DIRECT_HOST) re="$_HA_HOST_RE" ;;
+    PROD_DB_NAME|PROD_KEYCLOAK_ROPC_CLIENT_ID|PROD_LOG_CENTER_INDEX_PREFIX|PROD_FPTCHAT_ESCALATION_GROUP)
+      re="$_HA_NAME_RE" ;;
+    PROD_FPTCHAT_ESCALATION_EMAIL) re='^[^[:space:]@]+@[^[:space:]@]+\.[A-Za-z]+$' ;;
+    PROD_EGRESS_*) _ha_egress_json "$name" >/dev/null; return ;;
+    PROD_MCP_GATEWAY_VALUES|PROD_MCP_EXTERNAL_GATEWAY_VALUES|PROD_OIDC_JWKS_FILE)
+      [ -f "$v" ] || { echo "$name: file not found: $v" >&2; return 1; }
+      return 0 ;;
+  esac
+  if [ -n "$re" ] && ! [[ "$v" =~ $re ]]; then
+    echo "$name is malformed: '$v'" >&2; return 1
+  fi
+}
+
+# helm_args_check <chart…> — validate the union of the env these charts need (each var once).
+helm_args_check() {
+  local chart names="" name rc=0
+  for chart in "$@"; do
+    names="$names $(_ha_required_env "$chart")" || { echo "helm-args: unknown chart $chart" >&2; return 1; }
+  done
+  local seen=" "
+  for name in $names; do
+    case "$seen" in *" $name "*) continue ;; esac
+    seen="$seen$name "
+    _ha_check_one "$name" || rc=1
+  done
+  if [ -n "${TRUST_PROXY_HOPS:-}" ] && ! [[ "$TRUST_PROXY_HOPS" =~ ^[0-9]{1,2}$ ]]; then
+    echo "TRUST_PROXY_HOPS must be an integer 0..99" >&2; rc=1
+  fi
+  if [ -n "${PUBLIC_ROUTE_GATEWAY_REF:-}" ] && ! [[ "$PUBLIC_ROUTE_GATEWAY_REF" =~ ^[a-z0-9-]+/[a-z0-9.-]+$ ]]; then
+    echo "PUBLIC_ROUTE_GATEWAY_REF must be <namespace>/<name>" >&2; rc=1
+  fi
+  return "$rc"
+}
+
+_ha_ns() { case "$1" in agentos-mcp-external-gateway) echo agentos-external ;; *) echo agentos ;; esac; }
+helm_args_chart_dir() { printf '%s/infra/helm/%s' "$HELM_ARGS_ROOT" "$1"; }
+
+# helm_args <chart> — fill HELM_ARGS. Validates first; returns 1 (nothing filled) on error.
+helm_args() {
+  local chart="$1" dir egress llm s c issuer jwks
+  HELM_ARGS=()
+  helm_args_check "$chart" || return 1
+  dir="$(helm_args_chart_dir "$chart")"
+  HELM_ARGS=(-n "$(_ha_ns "$chart")" -f "$dir/values.yaml" -f "$dir/values-prod-eks.yaml")
+  issuer="${AGENTOS_KEYCLOAK_ISSUER:-}"; issuer="${issuer%/}"
+  jwks="${AGENTOS_KEYCLOAK_JWKS_URL:-}"
+  llm="${PROD_LLM_BASE_URL:-}"; llm="${llm%/}"
+  case "$chart" in
+    agentos-api|agentos-worker|agentos-bff|agentos-edge-gateway|agentos-ui-v2)
+      HELM_ARGS+=(--set-string "image.repository=$PROD_ECR_PREFIX/${chart}"
+        --set-string "image.tag=$IMAGE_TAG") ;;
+  esac
+  case "$chart" in
+    agentos-api|agentos-worker)
+      HELM_ARGS+=(
+        --set-string "externalSecrets.db.host=$PROD_DB_HOST"
+        --set-string "externalSecrets.db.name=$PROD_DB_NAME"
+        --set-string "env.AGENTOS_PORTAL_PUBLIC_URL=https://$PROD_HOST"
+        --set-string "env.AGENTOS_EDGE_GATEWAY_URL=wss://$PROD_HOST/edge/connect"
+        --set-string "env.AGENTOS_KEYCLOAK_ISSUER=$issuer"
+        --set-string "env.AGENTOS_KEYCLOAK_INTERNAL_URL=$issuer"
+        --set-string "env.AGENTOS_KEYCLOAK_JWKS_URL=$jwks"
+        --set-string "env.AGENTOS_TEMPORAL_HOST=$AGENTOS_TEMPORAL_HOST"
+        --set-string "env.AGENTOS_S3_ENDPOINT=$AGENTOS_S3_ENDPOINT"
+        --set-string "env.AGENTOS_S3_EXTERNAL_URL=$AGENTOS_S3_EXTERNAL_URL"
+        --set-string "env.AGENTOS_S3_BUCKET=$AGENTOS_S3_BUCKET"
+        --set-string "env.AGENTOS_S3_REGION=$AGENTOS_S3_REGION"
+        --set-string "env.AGENTOS_S3_ADDRESSING_STYLE=$AGENTOS_S3_ADDRESSING_STYLE"
+        --set-string "env.OTEL_EXPORTER_OTLP_ENDPOINT=$PROD_OTEL_ENDPOINT"
+        --set-string "env.AGENTOS_RERANK_BASE_URL=$llm"
+        --set-string "env.AGENTOS_FPTCHAT_ESCALATION_GROUP=$PROD_FPTCHAT_ESCALATION_GROUP"
+        --set-string "env.AGENTOS_FPTCHAT_ESCALATION_EMAIL=$PROD_FPTCHAT_ESCALATION_EMAIL"
+        --set-string "env.AGENTOS_LOG_CENTER_INDEX=$PROD_LOG_CENTER_INDEX_PREFIX-${chart#agentos-}-{yyyy.MM.dd}")
+      for s in LIGHT STANDARD VISION GUARD HEAVY DECISION; do
+        HELM_ARGS+=(--set-string "env.LLM_BASE_URL_$s=$llm/v1")
+      done ;;
+  esac
+  case "$chart" in
+    agentos-api)
+      egress="$(_ha_egress_json PROD_EGRESS_LLM PROD_EGRESS_OIDC PROD_EGRESS_S3 PROD_EGRESS_HTTPS)" || return 1
+      HELM_ARGS+=(
+        --set-string "externalSecrets.db.directHost=$PROD_DB_DIRECT_HOST"
+        --set-string "env.AGENTOS_CORS_ALLOWED_ORIGINS=https://$PROD_HOST"
+        --set-string "env.AGENTOS_KEYCLOAK_ROPC_CLIENT_ID=$PROD_KEYCLOAK_ROPC_CLIENT_ID"
+        --set-json "networkPolicy.egressCidrs=$egress")
+      [ -z "${TRUST_PROXY_HOPS:-}" ] \
+        || HELM_ARGS+=(--set-string "env.AGENTOS_TRUST_PROXY_HOPS=$TRUST_PROXY_HOPS") ;;
+    agentos-worker)
+      egress="$(_ha_egress_json PROD_EGRESS_LLM PROD_EGRESS_OIDC PROD_EGRESS_S3 PROD_EGRESS_HTTPS PROD_EGRESS_MCP)" || return 1
+      HELM_ARGS+=(
+        --set-string "browserWorker.image.repository=$PROD_ECR_PREFIX/agentos-worker"
+        --set-string "browserWorker.image.tag=$IMAGE_TAG"
+        --set-json "networkPolicy.egressCidrs=$egress") ;;
+    agentos-bff)
+      egress="$(_ha_egress_json PROD_EGRESS_OIDC)" || return 1
+      HELM_ARGS+=(
+        --set-string "env.AGENTOS_BFF_OIDC_ISSUER=$issuer"
+        --set-string "env.AGENTOS_BFF_OIDC_INTERNAL_ISSUER=$issuer"
+        --set-string "env.AGENTOS_BFF_OIDC_REDIRECT_URI=https://$PROD_HOST/bff/auth/callback"
+        --set-string "env.AGENTOS_BFF_OIDC_POST_LOGOUT_URI=https://$PROD_HOST/login"
+        --set-string "env.AGENTOS_BFF_ALLOWED_ORIGINS=https://$PROD_HOST"
+        --set-json "networkPolicy.egressCidrs=$egress")
+      [ -z "${TRUST_PROXY_HOPS:-}" ] \
+        || HELM_ARGS+=(--set-string "env.AGENTOS_BFF_TRUST_PROXY_HOPS=$TRUST_PROXY_HOPS") ;;
+    agentos-mcp-gateway|agentos-mcp-external-gateway)
+      # agentgateway-standalone takes the image as registry + repository (mirror of
+      # cr.agentgateway.dev/agentgateway, carried by the relay bundle: relay_import.py).
+      HELM_ARGS+=(
+        --set-string "agentgateway-standalone.image.registry=${PROD_ECR_PREFIX%%/*}"
+        --set-string "agentgateway-standalone.image.repository=${PROD_ECR_PREFIX#*/}/agentgateway"
+        --set-string "agentgateway-standalone.config.mcp.policies.jwtAuth.issuer=$issuer")
+      if [ "$chart" = agentos-mcp-gateway ]; then
+        c="${PROD_OTEL_ENDPOINT#*://}"; c="${c%/}"
+        egress="$(_ha_egress_json PROD_EGRESS_OIDC PROD_EGRESS_MCP)" || return 1
+        HELM_ARGS+=(-f "$PROD_MCP_GATEWAY_VALUES"
+          --set-string "agentgateway-standalone.config.mcp.policies.jwtAuth.jwks.url=$jwks"
+          --set-string "agentgateway-standalone.config.frontendPolicies.tracing.host=$c"
+          --set-json "networkPolicy.egressCidrs=$egress")
+      else
+        HELM_ARGS+=(-f "$PROD_MCP_EXTERNAL_GATEWAY_VALUES"
+          --set-string "image.agentgateway.repository=$PROD_ECR_PREFIX/agentgateway"
+          --set-string "adapter.image.repository=$PROD_ECR_PREFIX/agentos-mcp-vendor-rest"
+          --set-string "adapter.image.tag=$IMAGE_TAG"
+          --set-file "gatewayJwks=$PROD_OIDC_JWKS_FILE")
+      fi ;;
+    agentos-public-route)
+      HELM_ARGS+=(--set-string "host=$PROD_HOST")
+      [ -z "${PUBLIC_ROUTE_GATEWAY_REF:-}" ] \
+        || HELM_ARGS+=(--set gateway.create=false --set-string "gateway.ref=$PUBLIC_ROUTE_GATEWAY_REF") ;;
+  esac
+}
+
+# helm_command <template|upgrade> <chart> — fill HELM_CMD with the argv after `helm`.
+# The two verbs differ ONLY in the verb tokens; release = chart name, args = helm_args.
+helm_command() {
+  local verb="$1" chart="$2"
+  HELM_CMD=()
+  helm_args "$chart" || return 1
+  case "$verb" in
+    template) HELM_CMD=(template "$chart" "$(helm_args_chart_dir "$chart")" "${HELM_ARGS[@]}") ;;
+    upgrade) HELM_CMD=(upgrade --install "$chart" "$(helm_args_chart_dir "$chart")" "${HELM_ARGS[@]}") ;;
+    *) echo "helm_command: verb must be template|upgrade (got $verb)" >&2; return 1 ;;
+  esac
+}

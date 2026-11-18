@@ -1,0 +1,242 @@
+{
+  "server_key": "ict-product-search",
+  "display_name": "FPTShop — đổi mã SKU sang slug sản phẩm (aegis ict-product-search)",
+  "_comment": [
+    "aegis ict-product-search (spec ams-inc-02-3-aegis AD-8 / AD-9; aegis MR kong-routes, not delivered yet): ONE read tool, getProductsBySkus(sku), upstream ict-fulltext-search-service POST /api/fulltext-search-service/v1/public/product-by-skus. The tool takes ONE SKU string; aegis puts it in the upstream body {\"skus\": [<sku>]} (OPEN: the MR must confirm aegis can template that array — fallback: an array input with a list separator). Wire = aegis's; auth lc-sso tenant fsh.",
+    "Answer = the upstream array wrapped as {items: [...]} (like lc-voucher-read): one UPC per element with its skus[]. Real answer of 2026-11-17 for SKU 00905860 is the DEFAULT fixture (the MacBook, a public product). An unknown SKU answers {items: []} — UNVERIFIED until the aegis MR is called on CI. Name search (POST /search) is NOT served: it ranks by relevance and returned the 18GB model first for a 36GB title (AD-8).",
+    "Keyed on sku (fixture_by_argument): 00905860 = the MacBook; 99000002 = mock-khong-co-anh; 99000003 = mock-chua-co-cms; 99000004 = mock-nhieu-bien-the; 99999999 = no such SKU ({items: []}). Any other SKU answers the default."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-product-search",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getProductsBySkus",
+      "description": "Tra sản phẩm theo mã SKU trên Web/App FPTShop: slug UPC (để đọc trang sản phẩm), tên hiển thị, slug SKU và trạng thái bán trên web. SKU không có ⇒ items rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-11-17",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Mã SKU (ví dụ 00905860)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã UPC"
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên hiển thị của UPC"
+                },
+                "slug": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Slug UPC (dùng cho ict-product-read)"
+                },
+                "skus": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "required": [],
+                    "additionalProperties": false,
+                    "properties": {
+                      "sku": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Mã SKU"
+                      },
+                      "slug": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Slug SKU (?sku=)"
+                      },
+                      "displayName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Tên hiển thị của SKU"
+                      },
+                      "statusOnWeb": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "required": [],
+                        "additionalProperties": false,
+                        "properties": {
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Trạng thái bán trên web (vd Mua ngay, Ngừng kinh doanh)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Mảng UPC chứa SKU; không có SKU ⇒ mảng rỗng"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": [
+            {
+              "code": "UPC-MOCK-0001",
+              "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+              "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb",
+              "skus": [
+                {
+                  "sku": "00905860",
+                  "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb?sku=00905860",
+                  "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "sku",
+      "fixture_overrides": {
+        "00905860": {
+          "items": [
+            {
+              "code": "UPC-MOCK-0001",
+              "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+              "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb",
+              "skus": [
+                {
+                  "sku": "00905860",
+                  "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb?sku=00905860",
+                  "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99000002": {
+          "items": [
+            {
+              "code": "UPC-MOCK-0002",
+              "displayName": "Sản phẩm mẫu không có ảnh",
+              "slug": "may-tinh-xach-tay/mock-khong-co-anh",
+              "skus": [
+                {
+                  "sku": "99000002",
+                  "slug": "may-tinh-xach-tay/mock-khong-co-anh?sku=99000002",
+                  "displayName": "Sản phẩm mẫu không có ảnh",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99000003": {
+          "items": [
+            {
+              "code": "UPC-MOCK-0003",
+              "displayName": "Sản phẩm mẫu chưa có trên CMS",
+              "slug": "may-tinh-xach-tay/mock-chua-co-cms",
+              "skus": [
+                {
+                  "sku": "99000003",
+                  "slug": "may-tinh-xach-tay/mock-chua-co-cms?sku=99000003",
+                  "displayName": "Sản phẩm mẫu chưa có trên CMS",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99000004": {
+          "items": [
+            {
+              "code": "UPC-MOCK-0004",
+              "displayName": "Sản phẩm mẫu nhiều biến thể",
+              "slug": "may-tinh-xach-tay/mock-nhieu-bien-the",
+              "skus": [
+                {
+                  "sku": "99000004",
+                  "slug": "may-tinh-xach-tay/mock-nhieu-bien-the?sku=99000004",
+                  "displayName": "Sản phẩm mẫu nhiều biến thể",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99999999": {
+          "items": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

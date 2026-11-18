@@ -88,6 +88,19 @@ export type SsoGuardResult =
  */
 export type SsoTenantCookieOutcome = 'set' | 'cleared';
 
+/**
+ * Trao refresh token của lượt đăng nhập qua Keycloak cho core (#2207,
+ * `refreshTokenHandoff.ts`): `stored` = core nhận (204; core tự bỏ qua đăng nhập
+ * không phải SSO) · `core_refused` = core trả lỗi · `core_unreachable` = không gọi
+ * được core · `internal_token_missing` = BFF thiếu `AGENTOS_BFF_INTERNAL_TOKEN`.
+ * Khác `stored` ⇒ bước `item_actor_sso` của người đó rơi về đường chờ đăng nhập.
+ */
+export type RefreshTokenHandoffOutcome =
+  | 'stored'
+  | 'core_refused'
+  | 'core_unreachable'
+  | 'internal_token_missing';
+
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
@@ -131,6 +144,8 @@ export interface BffMetrics {
   readonly ssoGuardTotal: Counter<SsoGuardLabel>;
   /** Cookie `tenantId` theo IdP (R-9), theo kết cục. */
   readonly ssoTenantCookieTotal: Counter<SsoTenantCookieLabel>;
+  /** Trao refresh token SSO cho core (#2207), theo kết cục. */
+  readonly refreshTokenHandoffTotal: Counter<'outcome'>;
 }
 
 /**
@@ -211,6 +226,13 @@ export function createMetrics(): BffMetrics {
     registers: [registry],
   });
 
+  const refreshTokenHandoffTotal = new Counter<'outcome'>({
+    name: `${METRIC_PREFIX}refresh_token_handoff_total`,
+    help: 'Trao refresh token SSO cho core (#2207), theo kết cục (stored/core_refused/core_unreachable/internal_token_missing).',
+    labelNames: ['outcome'],
+    registers: [registry],
+  });
+
   return {
     registry,
     httpRequestsTotal,
@@ -222,5 +244,6 @@ export function createMetrics(): BffMetrics {
     idpLogoutTotal,
     ssoGuardTotal,
     ssoTenantCookieTotal,
+    refreshTokenHandoffTotal,
   };
 }

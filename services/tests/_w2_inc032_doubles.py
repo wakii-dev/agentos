@@ -10,7 +10,7 @@ from services.tests._w2_inc031_doubles import INC031, doubles as _doubles031
 __all__ = ["INC031", "INC032", "doubles"]  # INC031 re-exported: test_s3_w2_golden's one import
 
 INC032 = "wf_ams_inc_03_2"
-#: file name → the four allowlisted fields the OCR + extractor read from that image (the
+#: file name → the allowlisted fields the OCR + extractor read from that image (the
 #: orders of tools/mcp_mock/fixtures/lc-rsa-order-read.json LC-MOCK-0321…0326); an unlisted
 #: file is unreadable.
 INC032_IMAGES: dict[str, dict[str, str | None]] = {
@@ -22,6 +22,10 @@ INC032_IMAGES: dict[str, dict[str, str | None]] = {
                                   "transaction_ref": "QR-MOCK-0323-1"},
     "ck-sai-ma-0321.png": {"amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
                            "transaction_ref": "TF-MOCK-9999-1"},
+    # #2252 (amount rule): the order's own code TF-MOCK-0321-1 but 10.000 đ off every amount
+    # of LC-MOCK-0321 ⇒ amount_mismatch (a matching code no longer saves a wrong amount)
+    "ck-lech-tien-0321.png": {"amount": "510.000 đ", "paid_at": "10:03 05/11/2026",
+                              "transaction_ref": "TF-MOCK-0321-1"},
     "ck-khong-voucher-0324.png": {"amount": "400.000 đ", "paid_at": "13:03 05/11/2026",
                                   "transaction_ref": "TF-MOCK-0324-1"},
     "ck-thieu-serial-0325.png": {"amount": "350.000 đ", "paid_at": "14:03 05/11/2026",
@@ -39,6 +43,21 @@ INC032_IMAGES: dict[str, dict[str, str | None]] = {
                                     "transaction_ref": "EWREF-MOCK-0327-1"},
     "momo-ten-vi-0327.png": {"amount": "250.000 đ", "paid_at": "11:03 06/11/2026",
                              "transaction_ref": "MoMo"},
+    # #2217 → #2252: the OCR reads the wallet as «Ví MoMo» (the gateway says «MoMo») and the
+    # code is the wallet's own: matched by AMOUNT alone (250.000 đ = total of LC-MOCK-0327)
+    "momo-vi-khop-0327.png": {"wallet": "Ví MoMo", "amount": "250.000 đ",
+                              "paid_at": "11:05 06/11/2026",
+                              "transaction_ref": "MOMO-MOCK-0327-A"},
+    "momo-lech-tien-0327.png": {"wallet": "MoMo", "amount": "260.000 đ",   # 10000 > 5000
+                                "paid_at": "11:05 06/11/2026",
+                                "transaction_ref": "MOMO-MOCK-0327-D"},
+    # #2231 (TADS-67150): the bank code is only on getPaymentHistory transfers[] —
+    # PC-MOCK-0328 answers isConfirm 0 (a number, read as is); PC-MOCK-0329's history read
+    # fails (aegis 504) ⇒ the order is not looked up (no voucher read), never a mismatch
+    "ck-voucher-isconfirm-0-0328.png": {"amount": "480.000 đ", "paid_at": "10:03 07/11/2026",
+                                        "transaction_ref": "DBF-MOCK-0328-1"},
+    "ck-voucher-lich-su-loi-0329.png": {"amount": "420.000 đ", "paid_at": "12:03 07/11/2026",
+                                        "transaction_ref": "FT-MOCK-0329-1"},
 }
 
 
@@ -46,8 +65,9 @@ def _ocr_text(name: str) -> str | None:
     f = INC032_IMAGES.get(name)
     if f is None:
         return None
-    return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}\n"
-            f"Mã giao dịch: {f['transaction_ref']}")
+    return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}"
+            + (f"\nMã giao dịch: {f['transaction_ref']}" if f.get("transaction_ref") else "")
+            + (f"\nVí: {f['wallet']}" if f.get("wallet") else ""))
 
 
 def _read_document(data, params, ctx) -> dict:
@@ -70,8 +90,9 @@ def _read_document(data, params, ctx) -> dict:
 
 
 def _model(vars_: dict, step: dict, spec: dict) -> dict:
-    """The grounded extractor of ``s02d_image_fields`` (one image per item): the four
-    allowlisted fields of that image, nothing else."""
+    """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
+    fields of that image (five — #2217 added ``wallet``, #2252 keeps it as shown data), nothing
+    else."""
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))

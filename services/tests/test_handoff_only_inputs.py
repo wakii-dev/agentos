@@ -78,12 +78,13 @@ def test_the_shipped_packs_flag_exactly_the_widened_inputs():
     assert flagged == widened > 0
 
 
-def test_sr_10_1_has_34_handoff_only_inputs_and_no_slot_for_any():
+def test_sr_10_1_has_35_handoff_only_inputs_and_no_slot_for_any():
+    # 34 historical widened inputs + shop_value (W1-01 hand-off contract, #2167 A-9).
     pack = json.loads(finished_text("ams-w6-access-config-admin"))
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_10_1")
     inputs = wf["definition"]["inputs"]
     handoff = {i["name"] for i in inputs if i.get(HANDOFF_ONLY_KEY) is True}
-    assert len(handoff) == 34
+    assert len(handoff) == 35
     slots = {s.name for s in (spec_from_input(i) for i in inputs) if s is not None}
     assert slots and not slots & handoff
     assert slots == {i["name"] for i in inputs} - handoff  # the workflow's own all stay

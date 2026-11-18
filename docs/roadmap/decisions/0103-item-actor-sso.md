@@ -23,7 +23,7 @@ Nền tảng đã có luồng hoàn chỉnh cho bearer người hết hạn (`mc
 
 - Thêm `token_strategy = "item_actor_sso"`: lời gọi mang **bearer SSO của người đứng tên mục** (`usage.item_actor_sub`, chuẩn hoá qua `mcp_actor_subject.actor_subject`).
 - Bearer nằm trong vault ở **slot thứ ba**, khoá theo (tenant, run, người): cùng `op_ref` theo run như hai slot hiện có, variant `actor:<người>` (`mcp_user_token.store_actor_token` / `load_actor_token`).
-- Thiếu bearer hoặc bearer hết hạn (`bearer_expired`), hoặc cổng trả 401 ⇒ `PersonSessionExpired(person, item_actor=True)`. Lượt chạy chờ `awaiting_login` với nguồn `mcp-session:actor:<người>`, việc trong hộp thư giao **đúng người đó**.
+- Cổng trả 401, hoặc 403 `token exchange failed` ⇒ `PersonSessionExpired(person, item_actor=True)`. **Sửa đổi 2026-11-17 (#2244):** AgentOS không tự xét `exp` nữa: token Keycloak nào của người đó (kể cả trông đã hết hạn, hoặc không có token) đều được gửi đi, cổng aegis xác thực và tự đổi sang token SSO công ty; chỉ câu trả lời của cổng mới dẫn tới chờ đăng nhập. Lượt chạy chờ `awaiting_login` với nguồn `mcp-session:actor:<người>`, việc trong hộp thư giao **đúng người đó**.
 - Khi người đó đăng nhập (`GET /auth/me`), `refill_waits` chỉ nạp slot `actor:<người>` nếu người đăng nhập **trùng** với người ghi trong nguồn của lượt chờ. Người khác đăng nhập không nạp gì.
 - Không có người đứng tên ⇒ lỗi cuối, nêu rõ tool. Không bao giờ dùng token của người khác (người chạy, người duyệt, dịch vụ).
 - Cổng trả 403 ⇒ lỗi cuối theo R-4: "Monitor `<account>` không có quyền xem đơn trên `<tên hệ thống>`. Nhờ cấp quyền hoặc đổi Monitor cho ticket." Tên hệ thống lấy từ `display_name` của server, không viết cứng. Không retry, không đổi danh tính.
@@ -33,6 +33,7 @@ Nền tảng đã có luồng hoàn chỉnh cho bearer người hết hạn (`mc
 
 - Người đứng tên đồng ý khi **tự đăng nhập** AgentOS sau khi nhận việc "đăng nhập để quy trình chạy tiếp" gắn với một lượt chạy cụ thể. Đồng ý chỉ có hiệu lực cho **lượt chạy đó** và cho các lời đọc nói ở mục Phạm vi.
 - Lần đăng nhập này **không** đồng nghĩa với việc cho phép ghi, cho phép lượt chạy khác, hay cho phép server không khai trong pack.
+- **Sửa đổi 2026-11-17 (#2207, spec `item-actor-sso-token-refresh`):** mỗi lần đăng nhập AgentOS bằng **SSO công ty**, nền tảng giữ refresh token của phiên đó theo (tenant, người). Nhờ vậy các bước L0 `item_actor_sso` đứng tên người đó chạy tiếp **khi phiên SSO còn sống**, ở mọi lượt chạy đứng tên họ, mà không phải đăng nhập lại từng lượt. Đồng ý vì thế gắn với **phiên SSO**, không còn gắn với một lượt chạy. Phạm vi không đổi: chỉ đọc L0, chỉ server khai trong pack. Đăng nhập bằng mật khẩu không được giữ.
 
 ## Phạm vi
 
@@ -43,8 +44,13 @@ Nền tảng đã có luồng hoàn chỉnh cho bearer người hết hạn (`mc
 ## Thời hạn
 
 - Slot: TTL của vault `DEFAULT_TTL_SECONDS` = 24 giờ, giống hai slot hiện có. Vault tự hết hạn, không cần job dọn.
-- JWT: kiểm `exp` trước mỗi lời gọi (độ lệch đồng hồ `CLOCK_SKEW_S` = 30 giây). Token hết hạn thì chờ đăng nhập lại, không gọi.
+- JWT: ~~kiểm `exp` trước mỗi lời gọi~~ — bỏ từ 2026-11-17 (#2244, spec `item-actor-sso-defer-to-aegis`). Cổng aegis là nơi xác thực (nhận token tới `exp + 15 s`); AgentOS chỉ đếm token gửi đi theo vẻ ngoài (`agentos_item_actor_bearer_sent_total{local=live|stale|none}`). Ngoại lệ giữ nguyên: Keycloak/vault lỗi mà token trong slot trông đã hết hạn ⇒ lỗi tạm có retry, không gửi.
 - Chờ đăng nhập: hiện dùng `session_resume.LOGIN_WAIT_TIMEOUT` = 2 giờ cố định và tối đa `MAX_LOGIN_WAITS` = 3 lần chờ. Hạn đọc từ dữ liệu pack `login_wait_hours` (R-3, OQ-6) **chưa có**; ADR này không thêm cơ chế đó.
+- **Sửa đổi 2026-11-17 (#2207).** Access token chỉ sống ~5 phút (`accessTokenLifespan`), nên bản chụp theo run hết hạn trước khi bước chạy. Từ bản sửa này:
+  - **Refresh token theo người** (`mcp_actor_token_refresh.store_refresh_token`): BFF gửi refresh token của mỗi lần đăng nhập SSO tới core qua `POST /internal/bff/session/refresh-token`. Vault khoá theo (tenant, người), gắn service id `system-mcp-item-actor`, TTL = `exp` của refresh token (không có ⇒ 12 giờ).
+  - **Access token lúc gọi** (`actor_access_token`): còn hạn trong cache thì dùng; hết thì đổi refresh token qua Keycloak (`grant_type=refresh_token`, client OIDC của BFF, đi qua `http_gateway`). Access token mới cache tới `exp − CLOCK_SKEW_S`; refresh token mới ghi đè cái cũ.
+  - **Sống theo phiên SSO:** realm `ain-dev` tắt Revoke Refresh Token (kiểm 2026-11-17), nên BFF và worker dùng chung refresh token mà không làm hỏng nhau. Phiên SSO kết thúc (đăng xuất, hết idle/max, quản trị kết thúc) ⇒ Keycloak trả `invalid_grant` ⇒ xoá kho, quay về chờ đăng nhập như trên.
+  - Slot theo run giữ làm đường dự phòng khi chưa có refresh token. Keycloak không trả lời ⇒ lỗi tạm có retry, không chuyển thành chờ đăng nhập.
 
 ## Audit
 
@@ -55,6 +61,7 @@ Nền tảng đã có luồng hoàn chỉnh cho bearer người hết hạn (`mc
 
 - **Rủi ro còn lại:** trong 24 giờ TTL của slot, mọi bước L0 `item_actor_sso` của **cùng lượt** gọi bằng phiên của người đó mà họ không xác nhận lại từng lời gọi. Biện pháp giảm: chỉ L0 đọc, chỉ server trong pack, slot theo run, JWT còn hạn ngắn (`accessTokenLifespan`).
 - **Rủi ro còn lại:** Monitor đi vắng thì lượt chờ tới khi hết hạn rồi thất bại có lý do. Không có đường nào tự chuyển sang danh tính khác.
+- **Rủi ro còn lại (2026-11-17, #2207):** vault giữ refresh token của **mọi** người đăng nhập SSO, theo người, sống bằng phiên SSO (không còn giới hạn theo một lượt chạy). Trong thời gian đó mọi bước L0 `item_actor_sso` đứng tên người đó ở bất kỳ lượt nào đều gọi được bằng phiên của họ. Biện pháp giảm: chỉ đọc L0, chỉ server trong pack, mã hoá trong vault, chỉ service id `system-mcp-item-actor` đọc được, TTL theo `exp`, token không vào log. Thu hồi: đăng xuất làm Keycloak kết thúc phiên ⇒ lần đổi token kế tiếp bị `invalid_grant` và kho bị xoá; access token đã cache còn dùng được tối đa tới `exp` (~5 phút). Nếu realm bật lại Revoke Refresh Token thì cách dùng chung này hỏng (worker và BFF xoay vòng lẫn nhau) ⇒ phải xem lại (spec OQ-2).
 - **Vận hành:** Monitor phải có quyền xem đơn trên RSA. Nếu không, câu R-4 chỉ ra cách xử lý (cấp quyền hoặc đổi Monitor).
 
 ## Phương án đã loại

@@ -6,17 +6,26 @@ Harness component (rules.md §0): **Security** (whose identity a call carries) +
 ``awaiting_login`` wait assigned to THAT person; never another person's token).
 
 Differs from ``item_actor_pat`` (``mcp_person_pat.item_actor_identity``) in the one thing
-that matters to aegis ``lc-sso-user``: the bearer is the PERSON's own SSO JWT, read from
-their per-run slot (``mcp_user_token.load_actor_token``), not the platform service JWT.
+that matters to aegis ``lc-sso-user``: the bearer is the PERSON's own SSO JWT, not the
+platform service JWT. It is read, in order, from (#2207):
+
+1. ``mcp_actor_token_refresh.actor_access_token`` — minted from the refresh token of the
+   person's last SSO sign-in (per person, lives as long as their SSO session);
+2. their per-run slot (``mcp_user_token.load_actor_token``, refilled at sign-in).
 
 Fail-closed rules, in order:
 
 * no conn/vault ⇒ ``auth``; tool not an L0 read ⇒ ``policy`` (scope of ADR-0103);
 * no person named on the item ⇒ a FINAL error naming the tool;
-* slot absent or JWT expired ⇒ :class:`PersonSessionExpired` for THAT person
-  (``item_actor=True`` ⇒ wait source ``mcp-session:actor:<person>``);
+* Keycloak or the vault unreachable and no live JWT in the run slot ⇒ a retryable
+  ``timeout`` (an outage is never turned into a sign-in wait);
 * a bearer issued for another (home) tenant ⇒ a live cross-tenant grant, else FINAL
   (spec cross-tenant-staff R-6, ``mcp_person_pat_home.guard_session``).
+
+The bearer's own ``exp`` is NOT judged here (#2244, spec item-actor-sso-defer-to-aegis):
+whatever Keycloak token the person has — even one that looks expired, or none at all — goes
+to the gateway, which verifies it and exchanges it for the company SSO token itself. Only
+the gateway's refusal leads to a sign-in wait, so a step never waits on a guess.
 
 :func:`refused_for_item_actor` maps the gateway's answer: 401, or a 403 that says the
 person's company sign-in could not be used (#2082) ⇒ the same session wait; the system's own
@@ -27,10 +36,20 @@ from __future__ import annotations
 
 from typing import Any
 
+from prometheus_client import Counter
+
 from .mcp_client_hub import CallIdentity, McpCallError
 from .mcp_person_session import PersonSessionExpired, bearer_expired
 
 ITEM_ACTOR_SSO = "item_actor_sso"
+#: #2244 R-4: what was sent to the gateway, by the bearer's UNVERIFIED ``exp`` at send time
+#: (``none`` = no token at all). Read beside the sign-in waits: how many bearers that looked
+#: expired the gateway still accepted.
+BEARER_SENT = Counter("agentos_item_actor_bearer_sent_total",
+                      "item_actor_sso calls dialled, by the bearer's local look (live/stale/none)",
+                      ["local"])
+for _local in ("live", "stale", "none"):  # every series exists from the first scrape
+    BEARER_SENT.labels(_local)
 #: The only delegation level this strategy may run at (ADR-0103 §Phạm vi).
 ALLOWED_LEVEL = "L0"
 #: The tool-contract code of the system's OWN 403 (``mcp_aegis_result.STATUS_REASONS``).
@@ -61,19 +80,32 @@ def item_actor_sso_identity(policy: Any, *, vault: Any, worker_id: str | None, c
         raise _final(f"Không xác định được người đứng tên (Monitor) cho lượt gọi "
                      f"{policy.server_key}.{policy.tool_name} — không chọn được phiên đăng nhập.")
     from .mcp_actor_subject import actor_subject
+    from .mcp_actor_token_refresh import actor_access_token
     from .mcp_user_token import load_actor_token
 
     person = actor_subject(person)
-    bearer = load_actor_token(vault, tenant_id=policy.tenant_id,
-                              run_id=str(usage.get("run_id") or ""), person=person,
-                              worker_id=worker_id)
+    # #2207: the person's own token minted from their SSO refresh token (per person, not
+    # per run); none ⇒ the per-run slot a sign-in refilled (``refill_waits``), as before.
+    bearer, refresh_error = None, None
+    try:
+        bearer = actor_access_token(vault, tenant_id=policy.tenant_id, person=person)
+    except McpCallError as exc:  # IdP/vault down: a live run slot may still serve
+        refresh_error = exc
+    if not bearer:
+        bearer = load_actor_token(vault, tenant_id=policy.tenant_id,
+                                  run_id=str(usage.get("run_id") or ""), person=person,
+                                  worker_id=worker_id)
+    if refresh_error is not None and bearer_expired(bearer):
+        raise refresh_error  # an outage is never turned into "please sign in again"
     # cross-tenant-staff R-6: a bearer of the person's HOME tenant on this tenant's run is
     # presented only under a live grant (checked per call, audited as kind="session").
     from .mcp_person_pat_home import guard_session
 
     guard_session(conn, policy, person=person, bearer=bearer, usage=usage)
-    if bearer_expired(bearer):
-        raise PersonSessionExpired(person, item_actor=True)
+    # #2244: no local verdict on ``exp`` — the gateway decides (an absent bearer is dialled
+    # without one, ``mcp_wire`` ``anonymous_ok``); its 401/403 is mapped below.
+    BEARER_SENT.labels("none" if not bearer else
+                       "stale" if bearer_expired(bearer) else "live").inc()
     return CallIdentity(kind="user", sub=person, token=bearer or "")
 
 
@@ -84,7 +116,8 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
     * gateway 401 ⇒ :class:`PersonSessionExpired` (that person signs in again);
     * gateway 403 whose own reason says it could not use the person's company sign-in
       (``mcp_gateway_deny.gateway_cannot_use_sign_in``, #2082) ⇒ the same wait, with the
-      sentence asking for a sign-out + company sign-in (``MAX_LOGIN_WAITS`` then fail loud);
+      sentence asking for a company sign-in again (#2207: no sign-out) (``MAX_LOGIN_WAITS``
+      then fail loud);
     * the system's OWN 403 (``upstream_forbidden``) ⇒ FINAL ``not_permitted`` with a neutral
       sentence (#2082: it also covers a record the system will not show — never "the Monitor
       lacks the permission");
@@ -118,5 +151,5 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
     return final
 
 
-__all__ = ["ALLOWED_LEVEL", "ITEM_ACTOR_SSO", "item_actor_sso_identity",
+__all__ = ["ALLOWED_LEVEL", "BEARER_SENT", "ITEM_ACTOR_SSO", "item_actor_sso_identity",
            "refused_for_item_actor"]

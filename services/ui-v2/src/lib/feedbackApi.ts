@@ -10,7 +10,7 @@ import { ApiError, BASE, call, qs } from "@/lib/http";
 import { datedExportFilename, type ExportFile } from "@/lib/fileDownload";
 import type {
   Feedback, FeedbackCreateInput, FeedbackDetail, FeedbackEvent, FeedbackExportParams, FeedbackListFilters,
-  FeedbackPage, FeedbackSettings,
+  FeedbackPage, FeedbackSettings, FeedbackTriagePatch,
 } from "@/lib/feedbackTypes";
 
 const one = (feedbackId: string): string => `/feedback/${encodeURIComponent(feedbackId)}`;
@@ -102,6 +102,11 @@ export const feedbackApi = {
   /** Trả lời (FormData từ `buildReplyForm`) ⇒ 201 `FeedbackEvent`. Lúc `need_info` server tự chuyển về `triaging`. */
   reply(feedbackId: string, form: FormData): Promise<FeedbackEvent> {
     return call(`${one(feedbackId)}/replies`, { method: "POST", body: form });
+  },
+
+  /** Team AI xử lý (R-28): đổi trạng thái / lời nhắn công khai / mã việc ⇒ `Feedback`. Bước sai ⇒ 409. */
+  update(feedbackId: string, patch: FeedbackTriagePatch): Promise<Feedback> {
+    return call(one(feedbackId), { method: "PATCH", body: patch });
   },
 
   /**

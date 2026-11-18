@@ -193,8 +193,10 @@ eks_docker_config() {
   local reg="$1" plug dir
   plug="$(_ekb_plugin_dir)" || _ekb_die "docker-buildx plugin not found (set DOCKER_CLI_PLUGIN_DIR)"
   # Leftovers of killed runs: the token inside expires after 12 h — drop dirs older than that.
+  # Best-effort: on a shared /tmp (CI shell runner) a dir we cannot remove makes find exit 1,
+  # which under set -e killed the deploy with no message (#2227); never fail on cleanup.
   find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'agentos-docker-config.*' -type d -mmin +720 \
-    -exec rm -rf {} + 2>/dev/null
+    -exec rm -rf {} + 2>/dev/null || true
   dir="$(mktemp -d "${TMPDIR:-/tmp}/agentos-docker-config.XXXXXX")" || _ekb_die "mktemp failed"
   chmod 700 "$dir"
   if [ -n "${DEV_EKS_REGISTRY_AUTH_FILE:-}" ]; then   # auth handed in (CI): copy only this registry's entry

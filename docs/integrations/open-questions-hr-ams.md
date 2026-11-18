@@ -60,7 +60,7 @@ Khi nhận được dữ liệu: đánh dấu `[x]` kèm ngày, cắm vào pack 
 ## 5. AMS
 
 - [ ] **AM-01** Role Keycloak của AMS (`ams.lead`, `ams.tbp`, `ams.bod`, `ams.data_owner`, `ams.operator`, TBP CSKH) và người được gán — mọi workflow AMS có bước duyệt · tạm: `platform.admin`, `finance.approver` · AMS + quản trị realm · OQ-W1-2, OQ-W67-2, OQ-W5-1
-- [ ] **AM-02** Mã PL cho INC-03.x / INC-08.1 / INC-11.1 / INC-20.1 (theo isPayment), INC-18.1, INC-06.1, INC-02.x — W2, W4 · tạm: W2 run input `pl` (thiếu ⇒ bỏ hand-back kèm lý do); W4 chuyển mã kết luận, AMS chọn PL lúc duyệt; INC-08.1 nay đọc RSA ICT (tenant `fptshop`) qua aegis `ict-order-read` (một lời gọi đơn + thanh toán, spec `ams-inc-08-1-aegis`), kết luận đã thu / thu một phần / chưa thu theo mọi mã thanh toán; PL vẫn là run input `pl` · AMS · handoff stage-3-w2, OQ-W4-2
+- [ ] **AM-02** Mã PL cho INC-03.x / INC-08.1 / INC-11.1 (theo isPayment), INC-18.1, INC-06.1, INC-02.x — INC-20.1 đã gộp vào INC-03.1 (AMS 2026-11-17, #2253) — W2, W4 · tạm: W2 run input `pl` (thiếu ⇒ bỏ hand-back kèm lý do); W4 chuyển mã kết luận, AMS chọn PL lúc duyệt; INC-08.1 nay đọc RSA ICT (tenant `fptshop`) qua aegis `ict-order-read` (một lời gọi đơn + thanh toán, spec `ams-inc-08-1-aegis`), kết luận đã thu / thu một phần / chưa thu theo mọi mã thanh toán; PL vẫn là run input `pl` · AMS · handoff stage-3-w2, OQ-W4-2
 - [ ] **AM-03** Quy tắc due date theo Priority, giá trị Epic theo project, tên transition sang "team dự án" — W1 · tạm: transition tuỳ chọn, thiếu ⇒ bỏ qua kèm lý do · AMS · OQ-W1-3
 - [ ] **AM-04** Bộ ticket đã đóng làm golden thật (20–30 / use case), đã ẩn danh — W1–W7 · tạm: golden synthetic · AMS · spec OQ-6 (AMS-50)
 - [x] **AM-05** Trạng thái Promotion ứng với "Đang book" — INC-15.2, INC-07.1 · **đóng bằng dữ liệu 2026-11-14** (spec `ams-inc-15-2-aegis` Draft 2, OQ-1): "bị book" = đơn huỷ còn bản ghi đổi điểm chưa huỷ ở voucher-core (status 2 Unused / 5 Booked, không isDeleted) — đọc qua aegis `lc-loyalty-exchange-read`; INC-15.2 2.0.0 xếp lớp bằng dữ liệu bước (`booked_status` [2, 5]); INC-07.1 chưa dùng · AMS · handoff stage-3-w2, `ams-inc-15-2-aegis-stage-2-done`
@@ -87,7 +87,7 @@ Khi nhận được dữ liệu: đánh dấu `[x]` kèm ngày, cắm vào pack 
 
 ## 7. Chủ hệ thống — dữ liệu / endpoint để cắm vào
 
-- [ ] **SY-01** MCP Web/App FPTShop (`get_product_page`, `reproduce_purchase_flow`) theo hợp đồng mock — INC-02.1, INC-02.2, INC-02.3 (`tested`, lint `planned_tool`) · tạm: mock `fptshop-web` · team FPTShop · OQ-FPTShop-web
+- [ ] **SY-01** MCP Web/App FPTShop (`get_product_page`, `reproduce_purchase_flow`) theo hợp đồng mock — INC-02.1, INC-02.2 (`tested`, lint `planned_tool`); INC-02.3 đã chuyển sang API thật của team ICT online qua aegis (`ict-product-read`, `ict-product-search`, spec `ams-inc-02-3-aegis`) · tạm: mock `fptshop-web` · team FPTShop · OQ-FPTShop-web
 - [ ] **SY-02** Ứng dụng + credential API chính thức Facebook cho MCP gateway ngoài — INC-04.1, INC-04.2 (`tested`) · tạm: mock `facebook` · team mạng xã hội + IT (spec `mcp-external-gateway`) · OQ-ext-gw
 - [ ] **SY-03** Hợp đồng "không tìm thấy shop" thật của `dsms.get_shop` — SR-05.1 (nhánh tạo shop) · tạm: mọi trường rỗng (mock) · team DSMS · TD-2032
 

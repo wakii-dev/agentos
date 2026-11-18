@@ -4,7 +4,9 @@ paid ⇒ PL1.2 / BE RSA Ecom, not_paid / mixed ⇒ PL1.1 / payment, project TADS
 Split from test_s3_w2_pack.py (size budget)."""
 from __future__ import annotations
 
-from services.tests.test_s3_w2_pack import _pack
+import json
+
+from services.tests.test_s3_w2_pack import OVERLAY, _pack
 
 INC031 = "wf_ams_inc_03_1"
 
@@ -15,7 +17,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.2.2"  # 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found)
+    assert wf["version"] == "2.4.1"  # 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252; 2.4.1: #2253 (amount rule)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -53,3 +55,22 @@ def test_the_rsa_reads_carry_the_monitors_own_sso():
               and "jira-requester-read" in (w["definition"].get("mcp_server_strategies") or {})]
     # INC-03.2 (#2064) and INC-11.1 (#2091, AD-8) read Jira the same way; no other workflow does
     assert others == []
+
+
+def test_the_inc_20_1_chat_examples_now_propose_inc_03_1():
+    """#2253 (AMS 2026-11-17): INC-20.1 is merged into INC-03.1 — every INC-20.1 chat example is
+    an INC-03.1 example (overlay = finished pack), none is a negative one; INC-20.1 keeps its
+    definition and version for its history, and is declared ``tested`` (R-2: the loader only
+    publishes a ``published`` pack workflow, so a new DB never publishes it again)."""
+    from services.runtime.workforce_seed.pack_v2 import DECLARED_STATUSES
+
+    old = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_inc_20_1")
+    intent = _workflow()["intent"]
+    assert set(old["intent"]["examples"]) <= set(intent["examples"])
+    assert not set(intent["examples"]) & set(intent["negative_examples"])
+    assert len(intent["examples"]) == len(set(intent["examples"]))
+    overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
+    assert overlay[INC031]["intent"] == intent
+    assert old["version"] == "1.2.7"
+    assert old["status"] == overlay["wf_ams_inc_20_1"]["status"] == "tested"
+    assert "tested" in DECLARED_STATUSES

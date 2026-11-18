@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -40,7 +41,7 @@ STEPS = {
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
-    "s03d_handoff": ("workflow_handoff", "1.1.0"),
+    "s03d_handoff": ("workflow_handoff", "1.2.0"),  # #2239: item_version
 }
 
 
@@ -81,7 +82,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.0" and wf["status"] == "published"
+    assert wf["version"] == "2.0.3" and wf["status"] == "published"  # #2239
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
@@ -98,14 +99,14 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
 def test_the_order_codes_are_read_in_turn_from_the_field_and_the_ticket():
     facts = _derive("s00b_ticket_facts", {
-        "order_code": f"{O}561, {O}564", "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
+        "order_code": f"{O}561, {O}564", "order_codes_in": None, "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
         "description": f"Các đơn: {O}562; {O}564 (trùng). Đơn {O}5650 sai độ dài. Voucher lcp_mock1 lỗi",
         "max_orders": 2})
     assert facts["order_codes"] == [f"{O}561", f"{O}564"]  # first-seen order, capped by data
     assert facts["n_dropped"] == 1  # …562 is past the cap; the 24-digit token is not a code
     assert facts["voucher_codes"] == ["LCP_MOCK1"]
     assert facts["lookup"] == [{"order_code": c, "monitor_email": "m@mock.example"} for c in facts["order_codes"]]
-    none = _derive("s00b_ticket_facts", {"order_code": "chưa có", "summary": "", "description": None,
+    none = _derive("s00b_ticket_facts", {"order_code": "chưa có", "order_codes_in": None, "summary": "", "description": None,
                                          "monitor_email": "", "max_orders": 10})
     assert none["order_codes"] == [] and none["lookup"] == [] and none["has_monitor"] == 0
 
@@ -162,7 +163,8 @@ def test_every_branch_hands_over_to_w1_02():
     hand = _steps()["s03d_handoff"]
     assert hand["params"]["target_workflow"] == "wf_ams_w1_02"
     assert hand["params"]["handoff_inputs"] == {
-        "issue_key": "${issue_key}", "issue_type": "${issue_type}", "project_key": "${project_key}",
+        "issue_key": "${issue_key}", "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+        "project_key": "${project_key}",
         "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
         "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
         "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
@@ -193,3 +195,48 @@ def test_the_golden_cases_conclude_from_the_template_table():
     assert got["a_pending"] == "pl_pl2_2" and got["b_used"] == "pl_pl1"
     assert got["c_multi_lan_luot"] == "pl_pl2_2" and got["h_manual_pl"] == "pl_pl1"
     assert [c["id"] for c in cases if "pl" in c["trigger"]["inputs"]] == ["h_manual_pl"]
+
+
+def test_the_hand_off_sends_jira_s_issue_type_not_the_typed_text():
+    """2.0.1: W1-02 takes issue_type from an enum (Incident / Support Request, case-sensitive); a person typing
+    «INCIDENT» in the chat form broke the hand-off — Jira's own issuetype goes first."""
+    from services.runtime.workforce_seed import pack_v2  # noqa: F401  (pack loads)
+
+    pack = _pack()
+    w102 = next(w for w in pack_w1()["workflows"] if w["id"] == "wf_ams_w1_02")
+    enum = next(i for i in w102["definition"]["inputs"] if i["name"] == "issue_type")["values"]
+    assert enum == ["Incident", "Support Request"]
+    hand = _steps()["s03d_handoff"]["params"]["handoff_inputs"]
+    assert hand["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
+
+
+def test_the_manual_pl_is_a_short_code_never_a_sentence():
+    """2.0.1: the chat filled «PL (AMS chọn tay)» with the quoted error sentence; a typed PL wins over the table's,
+    so the field only takes a short ASCII code."""
+    pl = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "pl")
+    rx = re.compile(pl["pattern"])
+    for ok in ("PL1", "PL1.1", "PL2.2", "ICT1", "PL1 : Payment", "Data"):
+        assert rx.match(ok), ok
+    for bad in ("Đơn hàng của bạn có đính kèm danh sách voucher", "PL2.2 vì voucher đang treo của đơn hàng"):
+        assert not rx.match(bad), bad
+    assert pl["x-agentos-pattern-reason"]
+
+
+def pack_w1() -> dict:
+    return json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+
+
+def test_several_orders_come_from_the_list_field_the_single_field_and_the_ticket():
+    """2.0.3: the chat form's order_code takes ONE code (generator pattern); several orders go in the list field
+    order_codes (as INC-03.1 / INC-08.1). s00b merges single field + list + ticket text, first-seen order, no dupes."""
+    ins = {i["name"]: i for i in _wf()["definition"]["inputs"]}
+    assert ins["order_code"]["required"] is False
+    assert ins["order_codes"]["type"] == "array" and ins["order_codes"]["required"] is False
+    assert ins["order_codes"]["items"]["pattern"] == ins["order_code"]["pattern"]
+    facts = _derive("s00b_ticket_facts", {
+        "order_code": f"{O}564", "order_codes_in": [f"{O}561", f"{O}564"], "summary": "Ticket mẫu",
+        "description": f"Đơn {O}562", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert facts["order_codes"] == [f"{O}564", f"{O}561", f"{O}562"]
+    empty = _derive("s00b_ticket_facts", {"order_code": None, "order_codes_in": None, "summary": "",
+                                         "description": f"{O}565", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert empty["order_codes"] == [f"{O}565"]

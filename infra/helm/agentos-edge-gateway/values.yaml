@@ -63,6 +63,17 @@ secrets:
   # PUBLIC half of AGENTOS_EDGE_SIGNING_KEY (api/worker). Never mount the seed here.
   AGENTOS_EDGE_SIGNING_PUBKEY: "REPLACE-ME-EDGE-SIGNING-PUBKEY"
 
+# ExternalSecrets (spec prod-readiness R-3). false (LOCAL / dev EKS, default) ⇒
+# templates/secret.yaml renders {release}-secret; true (PROD) ⇒ templates/externalsecret.yaml
+# syncs the SAME Secret from Vault (<keyPrefix>/<path>; layout in that file) and
+# templates/secret.yaml is NOT rendered.
+externalSecrets:
+  useExternalSecrets: false
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  keyPrefix: kv/agentos
+  refreshInterval: 1h
+
 # A Rust axum service with no model and no DB: a few MB RSS at idle.
 resources:
   requests:

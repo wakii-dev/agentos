@@ -2,8 +2,8 @@
  * Chi tiết một báo cáo trên `/feedback/:feedbackId` (spec platform-feedback R-9, R-10, AD-11): Modal trên
  * trang danh sách — mô tả, loại/mức độ/trạng thái, dòng thời gian + tệp tải được, form trả lời.
  * `GET /feedback/{id}` trả LỒNG `{feedback, events, attachments}`; không phải của mình ⇒ 404.
- * Lead của mảng (1c, R-21, AD-37) mở được báo cáo của người cùng mảng nhưng CHỈ XEM: `canReply` = người xem
- * là người báo ⇒ không phải thì ẩn form trả lời (backend cũng trả 404 cho lượt trả lời đó).
+ * Ai mở được báo cáo thì trả lời được (R-27): người báo, team AI, lead mảng / người xem mọi báo cáo — backend
+ * dùng cùng luật đọc cho lượt trả lời. Chỉ team AI đổi được trạng thái (không có ở Modal này).
  */
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import { CATEGORY_LABELS, SEVERITY_LABELS } from "@/components/feedback/feedback
 import { FeedbackStatusBadge } from "@/components/feedback/FeedbackStatusBadge";
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline";
 import { FeedbackReplyForm } from "@/components/feedback/FeedbackReplyForm";
+import { FeedbackTriagePanel } from "@/components/feedback/FeedbackTriagePanel";
 import { FEEDBACK_KEYS, isFeedbackEnabled, useFeedbackSettings } from "@/components/feedback/useFeedbackSettings";
 
 const MSG = defineMessages({
@@ -25,7 +26,6 @@ const MSG = defineMessages({
   titleLoading: { id: "feedback.detail.title-loading", defaultMessage: "Chi tiết báo cáo", description: "Tiêu đề Modal khi chưa tải xong" },
   loading: { id: "feedback.detail.loading", defaultMessage: "Đang tải báo cáo…", description: "Spinner tải chi tiết" },
   loadError: { id: "feedback.detail.load-error", defaultMessage: "Không tải được báo cáo — có thể mã không đúng hoặc báo cáo không phải của bạn.", description: "Lỗi tải chi tiết" },
-  readOnly: { id: "feedback.detail.read-only", defaultMessage: "Bạn đang xem báo cáo của người khác — chỉ xem, không trả lời được.", description: "Lead (tab Của mảng / Tất cả) mở báo cáo của người khác (chỉ xem)" },
   category: { id: "feedback.detail.category", defaultMessage: "Loại", description: "Nhãn loại" },
   severity: { id: "feedback.detail.severity", defaultMessage: "Mức độ", description: "Nhãn mức độ" },
   status: { id: "feedback.detail.status", defaultMessage: "Trạng thái", description: "Nhãn trạng thái" },
@@ -46,22 +46,22 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * `viewerSub`: `username` của `/auth/me` (cùng giá trị server ghi vào `reporter_sub`); `null` khi chưa biết.
- * `readOnlyFallback`: dùng khi chưa biết người xem — mở từ tab "Của mảng" ⇒ coi là chỉ xem.
- * `viewerCanTriage`: team AI (`feedback.triage`) trả lời được mọi báo cáo (backend ghi `actor_kind=team`) —
- * giữ hành vi trước 1c khi team AI mở liên kết `/feedback/{id}` (vd từ tệp xuất); chỉ lead mới bị chỉ xem.
+ * `othersReport`: dùng khi chưa biết người xem — mở từ tab "Của mảng" / "Tất cả" ⇒ coi là báo cáo người khác
+ * (dòng thời gian ghi "Người báo" thay vì "Bạn").
  */
-function canReplyTo(reporterSub: string, viewerSub: string | null | undefined, readOnlyFallback: boolean): boolean {
-  return viewerSub ? reporterSub === viewerSub : !readOnlyFallback;
+function isOwnReport(reporterSub: string, viewerSub: string | null | undefined, othersReport: boolean): boolean {
+  return viewerSub ? reporterSub === viewerSub : !othersReport;
 }
 
 export function FeedbackDetailModal({
-  feedbackId, onClose, viewerSub = null, readOnlyFallback = false, viewerCanTriage = false,
+  feedbackId, onClose, viewerSub = null, othersReport = false, canTriage = false,
 }: {
   feedbackId: string;
   onClose: () => void;
   viewerSub?: string | null;
-  readOnlyFallback?: boolean;
-  viewerCanTriage?: boolean;
+  othersReport?: boolean;
+  /** Người xem có `feedback.triage` (fail-closed ở trang gọi) ⇒ hiện khối "Xử lý (team AI)" (R-28). */
+  canTriage?: boolean;
 }) {
   const detail = useQuery({
     queryKey: FEEDBACK_KEYS.detail(feedbackId),
@@ -70,8 +70,7 @@ export function FeedbackDetailModal({
   });
   const settings = useFeedbackSettings();
   const fb = detail.data?.feedback;
-  const isReporter = fb ? canReplyTo(fb.reporter_sub, viewerSub, readOnlyFallback) : false;
-  const canReply = isReporter || (Boolean(fb) && viewerCanTriage);
+  const isReporter = fb ? isOwnReport(fb.reporter_sub, viewerSub, othersReport) : false;
 
   return (
     <Modal open onClose={onClose} size="lg" title={fb ? t(MSG.title, { code: fb.code }) : t(MSG.titleLoading)}>
@@ -98,12 +97,16 @@ export function FeedbackDetailModal({
           {detail.data.expired_attachments > 0 && (
             <p className="text-sm text-muted">{t(MSG.expired, { n: detail.data.expired_attachments })}</p>
           )}
-          {!canReply ? (
-            <p className="text-sm text-muted">{t(MSG.readOnly)}</p>
-          ) : fb.status === "closed" ? (
+          {canTriage && settings.data && isFeedbackEnabled(settings) && (
+            <FeedbackTriagePanel
+              key={fb.feedback_id} feedback={fb}
+              transitions={settings.data.transitions ?? {}} maxReply={settings.data.limits.max_reply}
+            />
+          )}
+          {fb.status === "closed" ? (
             <p className="text-sm text-muted">{t(MSG.closed)}</p>
           ) : settings.data && isFeedbackEnabled(settings) ? (
-            <FeedbackReplyForm feedbackId={fb.feedback_id} limits={settings.data.limits} needInfo={fb.status === "need_info"} />
+            <FeedbackReplyForm feedbackId={fb.feedback_id} limits={settings.data.limits} needInfo={isReporter && fb.status === "need_info"} asReporter={isReporter} />
           ) : null}
         </div>
       )}

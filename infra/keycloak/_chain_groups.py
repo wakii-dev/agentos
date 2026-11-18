@@ -11,8 +11,11 @@ template carries the same shape for a fresh import; ``seed-local-users.py`` and
 """
 
 CHAINS_PARENT = "chains"
-#: Human-facing clients whose tokens must carry the ``/chains/<x>`` group path.
-HUMAN_CLIENTS = ("agentos-web", "rai-cowork")
+#: Human-facing clients whose tokens must carry the ``/chains/<x>`` group path:
+#: the Portal login client (``agentos-bff``) and Cowork (``rai-cowork``). The legacy
+#: ``agentos-web`` is no longer a managed client (spec prod-readiness R-10) — a prod realm
+#: has none, so requiring it here made ``provision-kb-groups.py`` fail there.
+HUMAN_CLIENTS = ("agentos-bff", "rai-cowork")
 CHAIN_GROUPS_MAPPER = {
     "name": "chain-groups",
     "protocol": "openid-connect",

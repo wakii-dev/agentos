@@ -6,9 +6,11 @@ The transaction code of a wallet (``getPaymentHistory`` ``eWallets[]`` / ``eWall
 the element's ``transactionId`` and ``referenceId``. ``transactionVendor`` is the wallet's NAME
 (MoMo, Zalopay): before, every order paid by a wallet read "mã giao dịch" mismatch (the picture's
 real code ≠ "MoMo") and a picture that printed "MoMo" as its code matched. An element without
-either field has no code (nothing to match ⇒ ``txn_missing``, never a silent match). The other
+either field has no code (nothing to match by code, never a silent code match). The other
 sources (qr ``txnCode`` / ``referenceId``, transfers, payoo, the order's own ``transactionId``)
-are unchanged.
+are unchanged. #2252 (B chốt 2026-11-18): the code no longer decides whether an order matches
+(the amount does); these tests keep pinning which codes are read and shown (``txn_codes``,
+``matched_ref``).
 
 Offline, no DB: the pack's own ``s04i_order_facts`` expressions run through ``specs.expr_engine``
 (as the ``column_derive`` op runs them), and the golden runs on the shared fake engine. Both
@@ -65,15 +67,20 @@ def _wallet(**kw) -> dict:
             "typeWalletId": 1, "createdDate": "2026-11-06T10:05:30", **kw}
 
 
-def _fact(wf: str, history: dict, ref: str, order_txns: list[dict] | None = None) -> dict:
+def _fact(wf: str, history: dict, ref: str, order_txns: list[dict] | None = None,
+          **order) -> dict:
     """The order fact of one order whose payment history is ``history``, read against ONE image
     printing ``ref`` as its transaction code (amount 100000). ``order_txns`` = what the order
-    read itself carries (none by default: the wallet's order detail has no ``transactionId``)."""
-    order = {"orderCode": LC1, "h": history, "order_txns": order_txns or []}
+    read itself carries (none by default: the wallet's order detail has no ``transactionId``);
+    ``order`` overrides other fields of the order (``total_bill`` 100000 by default)."""
+    order = {"orderCode": LC1, "h": history, "order_txns": order_txns or [], **order}
     return _facts(wf, [order], [_img(ref=ref)])[0]
 
 
 # ── 1. the wallet's codes are transactionId / referenceId ─────────────────────
+# #2252 (B chốt 2026-11-18): the code no longer DECIDES (the amount does); these tests keep
+# pinning which codes are read (txn_codes) and which one the picture matched (matched_ref),
+# what the result line and the evidence image show.
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 @pytest.mark.parametrize("lst", WALLET_LISTS)
@@ -92,20 +99,21 @@ def test_a_picture_with_the_wallets_transaction_id_or_reference_id_matches(wf, l
 def test_the_wallet_name_on_a_picture_is_not_a_transaction_code(wf, lst, name):
     history = {lst: [_wallet(transactionVendor=name, transactionId="T-1", referenceId="R-1")]}
     fact = _fact(wf, history, name)
-    assert (fact["state"], fact["mismatch_field"], fact["matched_ref"]) == (
-        "txn_missing", "mã giao dịch", None)
+    # #2252: the order matches by amount; the name is still never read as a matched code
+    assert (fact["state"], fact["match_rule"], fact["matched_ref"]) == ("ok", "amount", None)
     assert fact["txn_codes"] == "T-1, R-1" and name not in fact["txn_codes"]
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 @pytest.mark.parametrize("lst", WALLET_LISTS)
 def test_a_wallet_without_codes_has_none_and_never_matches_its_own_name(wf, lst):
-    """aegis before #305 (no code fields): nothing to match ⇒ ``txn_missing``, never 'MoMo'."""
+    """aegis before #305 (no code fields): no code ⇒ nothing matched by code, never 'MoMo';
+    #2252: the order still matches by amount (was ``txn_missing``)."""
     fact = _fact(wf, {lst: [_wallet()]}, "MoMo")
-    assert (fact["state"], fact["txn_codes"]) == ("txn_missing", None)
+    assert (fact["state"], fact["txn_codes"], fact["matched_ref"]) == ("ok", None, None)
     # a null code is no code either: the other one still stands
     half = _fact(wf, {lst: [_wallet(transactionId=None, referenceId="R-1")]}, "R-1")
-    assert (half["state"], half["txn_codes"]) == ("ok", "R-1")
+    assert (half["state"], half["txn_codes"], half["matched_ref"]) == ("ok", "R-1", "R-1")
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -113,15 +121,18 @@ def test_a_numeric_wallet_code_is_read_as_its_digits(wf):
     """The upstream type is unverified (string or integer): the picture's text matches either."""
     history = {"eWalletsOnline": [_wallet(transactionId=4900000123, referenceId=None)]}
     fact = _fact(wf, history, "4900000123")
-    assert (fact["state"], fact["txn_codes"]) == ("ok", "4900000123")
+    assert (fact["state"], fact["txn_codes"], fact["matched_ref"]) == (
+        "ok", "4900000123", "4900000123")
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_wallet_amount_still_has_to_match_the_picture(wf):
-    """The code is found but the amount differs ⇒ the existing amount rule, unchanged."""
+    """The code is found but no amount of the order (total 200000, wallet 200000) is within
+    tolerance of the picture's 100000 ⇒ ``amount_mismatch``; the found code is still shown."""
     history = {"eWallets": [_wallet(transactionId="T-1", amount=200000, realAmount=200000)]}
-    fact = _fact(wf, history, "T-1")
-    assert (fact["state"], fact["mismatch_field"]) == ("amount_mismatch", "số tiền")
+    fact = _fact(wf, history, "T-1", total_bill=200000)
+    assert (fact["state"], fact["mismatch_field"], fact["matched_ref"]) == (
+        "amount_mismatch", "số tiền", "T-1")
 
 
 # ── 2. every other source is unchanged, in the same order ─────────────────────
@@ -164,8 +175,11 @@ def test_the_wallet_lists_read_the_code_fields_in_the_overlay_and_the_finished_p
         expr = _orders_tx(path, wf)
         assert NEW in expr and OLD not in expr, (path.name, wf)
         assert "transactionVendor" not in expr, (path.name, wf)
-    # no other step of the workflow reads the wallet's name as a code
-    assert "transactionVendor" not in json.dumps(_steps(W2, wf), ensure_ascii=False)
+    # no step reads the wallet's name as a code; #2252 removed the #2217 wallet rule, the only
+    # other reader of transactionVendor (s04b orders_full wallets[] — the wallet NAME)
+    readers = {sid for sid, s in _steps(W2, wf).items()
+               if "transactionVendor" in json.dumps(s, ensure_ascii=False)}
+    assert readers == set(), readers
 
 
 def test_the_versions_and_the_changelog_follow_the_change():
@@ -231,9 +245,12 @@ def test_the_golden_has_the_wallet_cases(wf):
     matched, named = (cases[i]["expect"]["decisions"] for i in sorted(
         WALLET_CASES[wf], key=lambda i: i.startswith("ewallet_name")))
     assert matched["outputs.s06a_detect.decisions.0.state"] == "ok"
-    assert named["outputs.s06a_detect.decisions.0.state"] == "txn_missing"
+    # #2252: the picture printing the wallet's NAME is paid by its amount; the name is still
+    # no code — the case pins the codes read (txn_codes) so the revert below stays red
+    assert named["outputs.s06a_detect.decisions.0.state"] == "ok"
     assert named["outputs.s06a_detect.decisions.0.image_refs"] == "MoMo"
-    assert named["outputs.s06a_detect.decisions.0.mismatch_field"] == "mã giao dịch"
+    assert named["outputs.s04i_order_facts.rows_derived.0.facts.0.match_rule"] == "amount"
+    assert "MoMo" not in named["outputs.s04i_order_facts.rows_derived.0.facts.0.txn_codes"]
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -251,5 +268,6 @@ def test_the_golden_is_red_when_the_wallet_codes_read_the_vendor_name_again(
                                  **_doubles(monkeypatch, wf))
     failed = {c["id"] for c in scores["cases"] if not c["strict"]}
     assert code == 1
-    # the matching picture finds no code, and the one that prints "MoMo" would be a match
+    # the matching picture finds no code (matched_ref), the codes read become the wallet's NAME
+    # (txn_codes) — both pinned by the cases
     assert WALLET_CASES[wf] <= failed

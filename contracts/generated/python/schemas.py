@@ -2844,6 +2844,22 @@ class WorkerPackId(RootModel[str]):
     """
 
 
+class WorkerPackInputConstraints1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    exclude_policy: Annotated[str, Field(min_length=1)]
+    value_from: Annotated[str | None, Field(min_length=1)] = None
+
+
+class WorkerPackInputConstraints(RootModel[dict[str, WorkerPackInputConstraints1]]):
+    """
+    Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).
+    """
+
+    root: Annotated[dict[str, WorkerPackInputConstraints1], Field(min_length=1)]
+
+
 class Example(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
@@ -3006,9 +3022,20 @@ class WorkerPackSkillRef(BaseModel):
     version: WorkerPackSemver
 
 
+class Config(BaseModel):
+    """
+    Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    input_constraints: WorkerPackInputConstraints | None = None
+
+
 class WorkerPackSkillUsageStep(BaseModel):
     """
-    One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+    One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
     """
 
     model_config = ConfigDict(
@@ -3030,6 +3057,10 @@ class WorkerPackSkillUsageStep(BaseModel):
     Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
     """
     for_each: WorkerPackForEach | None = None
+    config: Config | None = None
+    """
+    Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+    """
     source_ref: str | None = None
     """
     Trace back to the template row.

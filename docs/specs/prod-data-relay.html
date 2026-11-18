@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prod data relay</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Đưa dữ liệu CI lên prod qua máy vận hành, không có đường nối non-prod ↔ prod</h1>
+  <div class="sub">Spec slug <code>prod-data-relay</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-11-18 · Thay mục §7 + §12 của <code>prod-readiness</code> / runbook cutover</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-18</td><td>Bản đầu. Lý do: DevOps không cho bất kỳ đường nào từ non-prod lên prod (B 2026-11-18, must-have). <span class="lock">B approve 2026-11-18</span> · issue #2256</td></tr>
+      <tr><td>2026-11-18</td><td>T-1..T-5 implement (M): guard vùng, bundle, export/import, xoá promote-images, runbook §7/§12. Chưa commit; chờ T-6 (PG thật trên EKS, review, scan). Xem <code>docs/_handoff/prod-data-relay-done.md</code>.</td></tr>
+      <tr><td>2026-11-18</td><td>Review pass 1 (11 mục): <code>--verify --images</code> fail khi tag vắng/lệch digest; <code>--objects</code> riêng; part không có trong bundle ⇒ exit 2; <code>hostaddr</code>; tool mirror đòi non-prod (từ chối unknown) ở mọi mode; in ledger; sequence tụt; đường dẫn manifest; runbook <code>$HOME</code>/<code>sha256sum -c</code>/<code>--target-bucket</code>. Xem <code>docs/_handoff/prod-data-relay-review-1-done.md</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Chính sách (DevOps, B xác nhận 2026-11-18):</b> không có đường nào nối non-prod với prod. Chép dữ liệu đi theo kiểu chuyển tay qua người vận hành: export ra file trên máy Mac của người vận hành, đẩy file lên jump prod qua SSH, rồi import vào prod từ jump.</p>
+    <p><b>Ba chỗ hiện tại vi phạm</b> (đã đọc code trên <code>origin/ci</code> @ 87d312a3):</p>
+    <table>
+      <tr><th>Chỗ</th><th>Hiện tại</th><th>Vì sao vi phạm</th></tr>
+      <tr><td><code>scripts/data/ci_to_eks_mirror.py</code></td><td>Một process trên Mac mở cùng lúc kết nối nguồn (CI PG qua VPN) và đích (PG prod qua port-forward), rồi stream <code>COPY</code> từ nguồn sang đích (<code>_mirror_copy.copy_table</code>). Từ prod-readiness R-9, tool nhận <code>--target-context</code> trỏ prod.</td><td>Có một kênh sống nối hai phía; Mac trở thành cầu nối.</td></tr>
+      <tr><td><code>scripts/data/ci_to_eks_objects.py</code></td><td>Stream object từ MinIO CI sang FCI prod trong cùng một process.</td><td>Như trên.</td></tr>
+      <tr><td><code>scripts/deploy/promote-images.sh</code></td><td>Chạy <code>crane copy</code> trên jump với quyền IAM đọc ECR <b>dev</b> (DevOps phải mở repo policy chéo account).</td><td>Principal của prod được quyền đọc tài nguyên non-prod; đây là một đường IAM giữa hai môi trường.</td></tr>
+    </table>
+    <p><b>Quy mô dữ liệu:</b> DB CI ước khoảng 560 MB trên đĩa, stream COPY khoảng 300–400 MB (ghi trong handoff dev-env-eks, ước lượng, chưa đo lại). Object vài trăm MB. Image app khoảng 6 cái cộng 4 image hạ tầng. Jump còn trống 190 GB, có sẵn <code>aws</code>, Python 3.12, <code>gpg</code>, <code>tar</code>, <code>sha256sum</code>, crane 0.22.1 trong <code>~/.local/bin</code>; <b>chưa có</b> <code>psql</code>/<code>pg_restore</code> hay psycopg (đã kiểm 2026-11-18). Mac chưa có crane.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Không có đường nối non-prod ↔ prod.</b> Không process nào giữ kết nối tới cả hai phía cùng lúc; không principal prod nào có quyền đọc tài nguyên non-prod (và ngược lại).</td><td>Tool export chỉ nhận nguồn non-prod và <b>từ chối</b> context/host prod. Tool import chỉ chạy với context prod và <b>từ chối</b> mọi endpoint non-prod (DSN/endpoint/context dev). <code>ci_to_eks_mirror.py</code> / <code>ci_to_eks_objects.py</code> từ chối mọi đích không phải dev. Bỏ yêu cầu repo policy ECR dev cho role prod khỏi tài liệu DevOps và runbook. Có test đỏ khi gỡ từng guard.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Export DB ra bundle</b> trên Mac: đọc CI ở chế độ read-only, mỗi bảng một file <code>COPY … TO STDOUT (FORMAT BINARY)</code>, kèm manifest.</td><td>Manifest ghi cho mỗi bảng: schema.table, danh sách cột + kiểu, số dòng, số byte, sha256. Ghi thêm: vị trí từng sequence, PG major, danh sách migration đã áp, thời điểm export. Phiên đọc dùng <code>row_security=off</code>, tức fail khi không đọc được hết dòng, không lặng lẽ lấy thiếu. Dùng lại <code>_mirror_catalog</code>, không viết catalog thứ hai.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Export object</b> mà các dòng DB tham chiếu vào bundle.</td><td>Danh sách key lấy bằng <code>_objects_keys</code>, như hiện tại. Mỗi object ghi size + sha256 vào manifest. Object thiếu ở nguồn được đếm và báo, không im lặng bỏ qua.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Export image</b> theo digest vào bundle (OCI layout, giữ nguyên index đa kiến trúc).</td><td>Manifest ghi digest nguồn của từng image. Danh sách mặc định giống <code>promote-images.sh</code> hiện tại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Bundle tự chứa, mã hoá, toàn vẹn.</b></td><td>Một file <code>agentos-relay-&lt;ts&gt;.tar.gpg</code>, mã hoá đối xứng AES256 bằng gpg. Passphrase do người vận hành gõ, không bao giờ nằm trong argv, env hay log. Bên trong: dữ liệu, <code>manifest.json</code>, <code>SHA256SUMS</code>, chính các script import và wheel psycopg cho linux x86_64 / py3.12. Nhờ vậy jump không phải tải gì từ Internet. File chỉ có quyền 600. Import kiểm toàn bộ checksum <b>trước</b> lần ghi đầu tiên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Import DB trên jump</b> vào PG prod, qua <code>kubectl port-forward</code> tới CNPG.</td><td>Mỗi bảng chạy trong một transaction: <code>session_replication_role=replica</code>, xoá dữ liệu bảng, rồi <code>COPY FROM</code> file. Catalog đích phải trùng manifest (cùng cột + kiểu); lệch thì dừng trước khi ghi và nêu bảng/cột. Danh sách migration của đích phải trùng của nguồn. Sau đó đặt sequence = max(vị trí nguồn, max(id)+1), chạy ANALYZE, rồi <code>--verify</code> so số dòng với manifest. Giữ cluster guard và overwrite guard hiện có. Resumable theo từng bảng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Import object trên jump</b> lên bucket FCI prod.</td><td>Upload xong thì đọc lại để kiểm sha256. Chạy lại không chép trùng. <code>--verify</code> thoát 1 nếu thiếu hoặc lệch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Import image trên jump</b> lên ECR prod.</td><td>Digest đọc lại từ ECR prod phải bằng digest trong manifest, nếu khác thì fail. Tag đã có đúng digest thì bỏ qua. Gặp lỗi IMMUTABLE vì trùng tag khác digest thì dừng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Dọn dẹp.</b></td><td><code>--purge</code> xoá bundle và thư mục giải nén trên jump, ghi một dòng xác nhận. Runbook có bước xoá bundle trên Mac. Port-forward prod đóng khi script thoát.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Tài liệu đồng bộ.</b></td><td>Runbook cutover §7 (image), §12 (migrate) và E5/E7 viết lại theo luồng relay. Tài liệu DevOps bỏ yêu cầu đọc ECR dev, thêm hai điều kiện: jump tới được FCI prod và ECR prod. <code>prod-status.md</code> cập nhật. Nếu promote-images.sh không còn dùng thì xoá, không để lại đường cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Diễn tập thật.</b></td><td>Một lượt đi đủ đường dev EKS → bundle → import vào một PG trống dùng một lần (<code>scripts/test-eks.sh</code> hoặc Job tương đương). Số dòng và sequence phải khớp, object khớp sha256. Trước ngày go-live, chạy một lần thật vào prod lúc DB còn trống để đo thời gian (dry-run).</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Vùng non-prod (VPN)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">CI / dev EKS</span><span class="d">PG (read-only) · MinIO · ECR dev</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">relay_export.py (Mac)</span><span class="d">COPY BINARY từng bảng · object · crane pull OCI · manifest + SHA256SUMS</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">agentos-relay-&lt;ts&gt;.tar.gpg</span><span class="d">AES256, quyền 600, gồm cả importer + wheel</span></div>
+      </div>
+      <div class="flabel">Chuyển tay: scp qua SSH (Mac → prod-jump). Không process nào nối hai vùng</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">prod-jump</span><span class="d">gpg -d → kiểm SHA256SUMS → venv từ wheel trong bundle</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">relay_import.py (jump)</span><span class="d">guard context prod · catalog = manifest · COPY FROM file · sequence · verify</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Prod</span><span class="d">CNPG (port-forward) · FCI S3 · ECR prod</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Thay đổi</span></div>
+    </div>
+
+    <h3>Vì sao không dùng pg_dump</h3>
+    <p>Jump không có công cụ PG. Hơn nữa, tool hiện có đã giải đúng những bài toán khó, đã có test và đã chạy thật CI→dev: catalog toàn bảng, bảng có RLS, xoá bằng <code>DELETE</code> khi bảng bị tham chiếu, sequence độc lập, kiểu cột không có binary I/O. Thiết kế mới tách <code>copy_table</code> thành hai nửa nối nhau bằng file (<code>COPY TO</code> file, rồi file <code>COPY FROM</code>), giữ nguyên ngữ nghĩa từng bảng. Đây vẫn là một canonical path, không thêm đường thứ hai.</p>
+
+    <h3>Thay đổi so với mirror hiện tại</h3>
+    <ul>
+      <li><b>Bỏ phép giao cột (column intersection).</b> Lúc export chưa biết đích, nên đích bắt buộc trùng schema: prod deploy cùng <code>IMAGE_TAG</code> với CI. Import kiểm cột và kiểu, cộng với danh sách migration. Lệch thì dừng trước khi ghi. Trên đường prod, chặt hơn là đúng hướng.</li>
+      <li><b>Sequence:</b> vị trí nguồn đi trong manifest thay vì đọc nguồn trực tiếp.</li>
+      <li><b>Mirror CI→dev giữ nguyên</b> (non-prod → non-prod) nhưng <code>_mirror_guard</code> từ chối mọi đích không phải dev. Prod chỉ đi qua relay.</li>
+      <li><b>Nhận diện prod / non-prod</b> dùng chung một chỗ (<code>_mirror_guard</code>): context, host DSN, endpoint S3, registry ECR. Danh sách host/registry của từng vùng nằm trong <code>mirror_config.py</code>.</li>
+    </ul>
+
+    <h3>File dự kiến</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th></tr>
+      <tr><td><code>scripts/data/_relay_bundle.py</code> (mới)</td><td>Ghi/đọc manifest, SHA256SUMS, đóng tar, gọi gpg qua <code>--passphrase-fd</code> từ một pipe (getpass), kiểm toàn vẹn.</td></tr>
+      <tr><td><code>scripts/data/relay_export.py</code> (mới)</td><td>Chạy trên Mac: <code>--plan</code> / <code>--apply</code>; nguồn = CI DSN env + MinIO + ECR dev; guard nguồn non-prod.</td></tr>
+      <tr><td><code>scripts/data/relay_import.py</code> (mới)</td><td>Chạy trên jump: <code>--plan</code> / <code>--apply</code> / <code>--verify</code> / <code>--purge</code>; chạy riêng từng phần <code>--db</code> / <code>--objects</code> / <code>--images</code>.</td></tr>
+      <tr><td><code>scripts/data/_mirror_copy.py</code>, <code>_mirror_guard.py</code>, <code>mirror_config.py</code></td><td>Tách hai nửa COPY; guard theo vùng; từ chối đích không phải dev ở tool mirror.</td></tr>
+      <tr><td><code>scripts/deploy/promote-images.sh</code></td><td>Xoá; phần image chuyển vào relay. <code>deploy-prod.sh</code> bỏ <code>PROMOTE=1</code>.</td></tr>
+      <tr><td><code>services/tests/test_relay_*.py</code> (mới), <code>test_ci_to_eks_mirror_guards.py</code></td><td>Unit: manifest/checksum, guard vùng, catalog lệch, sequence, resume. PG thật qua test-eks.</td></tr>
+      <tr><td><code>docs/devops-deployment/prod-cutover-runbook.html</code></td><td>§7, §12, E5, E7, M5 theo relay.</td></tr>
+    </table>
+
+    <h3>Thời gian cửa sổ freeze (ước tính)</h3>
+    <p>Export khoảng 5 phút, scp khoảng 1 GB qua VPN mất 2–10 phút, import cộng verify khoảng 10 phút, migrate 2 lần cộng restart khoảng 5 phút: tổng <b>dưới 45 phút</b>. Image export trước, ngoài cửa sổ freeze. Dry-run (R-11) sẽ đo số thật.</p>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Tool</th><th>Version</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>crane</td><td>0.22.1</td><td>Context7 /google/go-containerregistry (2026-11-18): <code>crane pull --format oci</code> không kèm <code>--platform</code> giữ nguyên index; <code>crane push &lt;dir&gt;</code> đọc OCI layout. Việc digest có được giữ khi push layout một entry chưa có trong doc, nên R-8 bắt buộc kiểm digest đọc lại; thiếu thì fail.</td><td><span class="ok">OK</span> (kiểm runtime)</td></tr>
+      <tr><td>psycopg</td><td>bản đang pin trong repo</td><td>Wheel binary manylinux x86_64 cp312 gói trong bundle</td><td>verify khi implement</td></tr>
+      <tr><td>gpg</td><td>có sẵn Mac (Homebrew) + jump (/usr/bin)</td><td><code>--symmetric --cipher-algo AES256</code>, passphrase qua fd</td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul><li>Bundle mã hoá bằng gpg thay vì age vì cả hai máy đã có gpg, không phải cài thêm công cụ.</li>
+      <li>Danh sách vùng: tên cluster (đã public trong repo) nằm trong <code>mirror_config.py</code>; host DB/S3 và host ECR do operator đặt qua <code>AGENTOS_ZONE_{NONPROD,PROD}_{HOSTS,REGISTRIES}</code> vì P7 cấm ghi host nội bộ / account id vào repo. Không nằm trong danh sách nào ⇒ <code>unknown</code> ⇒ export/import từ chối. Loopback mang vùng của cluster mà context trỏ tới.</li>
+      <li>Tool mirror CI→dev: bỏ hẳn <code>--confirm-target</code> và <code>--allow-nonempty-target</code> (dev không bao giờ cần, overwrite guard chỉ áp cho đích non-dev); giữ <code>--target-context/--kubeconfig</code> nhưng chỉ nhận context dev; mọi mode (cả <code>--plan</code>) kiểm cluster của context là non-prod; DSN nguồn / DSN key / endpoint phải thuộc vùng non-prod, prod <b>và</b> unknown đều bị từ chối như relay (review pass 1). Host CI qua VPN phải có trong <code>AGENTOS_ZONE_NONPROD_HOSTS</code>; port-forward loopback mang vùng của context dev.</li>
+      <li>R-6 ghi "danh sách migration của đích phải trùng của nguồn"; hiện thực là <b>phiên bản mới nhất bằng nhau</b> (<code>schema_migrations.version</code> của dòng có <code>id</code> lớn nhất, tức image tag của lần migrate gated gần nhất). Lý do: <code>schema_migrations</code> là sổ deploy của từng môi trường (mỗi lần <code>services.runtime.migrate</code> thêm một dòng, kể cả chạy hai lần), không phải danh sách migration; lịch sử CI và prod khác nhau theo bản chất nên so cả danh sách sẽ luôn lệch. Schema do image quyết định (migration idempotent), nên cùng tag mới nhất cộng với catalog bằng nhau từng cột/kiểu là điều kiện đủ. <code>relay_export --plan</code> in ledger nguồn, <code>relay_import --plan</code> in "bundle …, target …" để diễn tập xác nhận. PG major khác nhau chỉ WARN, như mirror hiện tại.</li>
+      <li>Export không resume (khoảng 5 phút, chạy lại rẻ); thư mục plaintext nằm trong <code>TemporaryDirectory</code> 0700 dưới <code>tmp/relay/</code> và tự xoá sau khi mã hoá hoặc khi lỗi. Import resume theo bảng (<code>--skip-done</code>), file tiến độ đặt cạnh bundle để không làm hỏng SHA256SUMS.</li>
+      <li>Mỗi bảng import: số dòng COPY phải bằng manifest, lệch ⇒ raise trong transaction (bảng rollback).</li>
+      <li>Importer gọi boto3 trực tiếp (cùng cấu hình checksum với <code>services/infra/s3_client.py</code>) vì bundle không được import <code>services.*</code>; export vẫn dùng gateway <code>get_s3_client_for</code>.</li>
+      <li>Wheel: pin đúng phiên bản psycopg/boto3 của interpreter chạy export; <code>wheels/requirements.txt</code> trong bundle cho <code>pip install --no-index</code> trên jump. Đã thử: 10 wheel, cài offline được cho manylinux x86_64 / cp312.</li>
+      <li>Port-forward PG prod do operator mở và đóng (handoff invariant 7) thay cho "script tự đóng" ở R-9; runbook §12 ghi rõ lệnh mở/đóng.</li>
+      <li>Object lưu theo sha256 (<code>objects/&lt;sha256&gt;</code>), trùng nội dung chỉ lưu một lần. Importer không bao giờ tạo bucket.</li>
+      <li>Module ảnh (crane) gộp vào <code>_relay_bundle.py</code> thay vì file riêng vì danh sách file của handoff không có file thứ tư.</li></ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Guard theo vùng + tool mirror từ chối đích không phải dev (R-1)</td><td>M (Kiro)</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td><code>_relay_bundle</code> + tách COPY hai nửa (R-2, R-5)</td><td>M (Kiro)</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td><code>relay_export.py</code>: DB + object + image (R-2..R-4)</td><td>M (Kiro)</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td><code>relay_import.py</code>: DB + object + image + purge (R-6..R-9)</td><td>M (Kiro)</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Xoá promote-images, sửa deploy-prod, runbook, tài liệu DevOps (R-10)</td><td>M</td><td>T-3, T-4</td><td>✅ preflight + values mcp-gateway trỏ relay_import; tài liệu DevOps (local) bỏ N13/Q10</td></tr>
+      <tr><td>T-6</td><td>Diễn tập dev → bundle → PG dùng một lần (R-11) + senior review + scan</td><td>M</td><td>T-5</td><td>✅ round trip export → bundle → import trên PG thật (test-eks, 144 pass); review 2 lượt về 0 P0–P2; scan sạch. Diễn tập với dữ liệu CI thật gộp vào T-7</td></tr>
+      <tr><td>T-7</td><td>Dry-run vào prod lúc DB trống (R-11)</td><td>M + B</td><td>DevOps bàn giao</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Unit (pytest): mỗi guard có test đỏ khi gỡ guard; checksum hỏng thì import dừng trước lần ghi đầu tiên; catalog lệch thì dừng và nêu bảng/cột; resume bỏ qua bảng đã xong; passphrase không xuất hiện trong argv/env/log của subprocess gpg.</li>
+      <li>PG thật: <code>scripts/test-eks.sh</code> chạy các test cần DB.</li>
+      <li>E2E: export từ dev EKS → giải mã → import vào PG dùng một lần → <code>--verify</code> exit 0; số dòng và sequence khớp manifest; một object và một image kiểm sha256/digest.</li>
+      <li>Grep: không còn chỗ nào trong repo nhắc tới việc cấp quyền đọc ECR dev cho role prod.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th></tr>
+      <tr><td>OQ-1</td><td>Image có cần đi qua relay không, hay DevOps muốn build lại image prod từ source trong pipeline prod của họ?</td><td>Đi qua relay theo digest. Như vậy prod chạy đúng byte đã test trên dev, và không cần mở đường pipeline.</td></tr>
+      <tr><td>OQ-2</td><td>Có cần người thứ hai chứng kiến hoặc ghi biên bản khi chuyển bundle (dữ liệu có PII) không?</td><td>Ghi một dòng audit vào <code>prod-status</code> (thời điểm, sha256 bundle, người chạy), không cần người thứ hai.</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/prod-readiness.html</code> (R-6 promote, R-9 mirror trỏ prod — được thay bằng spec này)</li>
+      <li><code>docs/devops-deployment/prod-cutover-runbook.html</code> §7, §12</li>
+      <li><code>scripts/data/ci_to_eks_mirror.py</code>, <code>_mirror_copy.py</code>, <code>_mirror_guard.py</code>, <code>_objects_keys.py</code>, <code>scripts/deploy/promote-images.sh</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p><b>Pass 1 — 2026-11-18</b> (senior reviewer độc lập): 0 P0, 1 P1 (<code>--verify --images</code> pass khi thiếu image), 6 P2 (export <code>--objects</code> riêng lỗi KeyError; part thiếu trong bundle bị bỏ qua im lặng; <code>hostaddr</code> lọt guard loopback; mirror chỉ chặn host prod đã liệt kê; <code>~</code> trong runbook; ledger chỉ so bản mới nhất), 6 P3. Orchestrator thêm: export đọc mọi bảng từ một snapshot REPEATABLE READ (OQ-4 của implementer); <code>--target-bucket</code> khác bucket của bundle ⇒ từ chối trước mọi lần ghi.</p>
+    <p><b>Pass 2 — 2026-11-18</b>: cả 11 finding đã sửa (đọc code, có test đỏ khi gỡ); 0 P0–P2 mới; 2 P3: lệnh purge trong runbook đã viết rõ; bucket prod tên <code>agentos-ci</code> phải nằm trong yêu cầu DevOps (đã có ở tin nhắn DevOps mục 6).</p>
+  </section>
+</div>
+</body>
+</html>

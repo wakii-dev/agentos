@@ -377,6 +377,11 @@ DUE_COLUMNS_BEFORE = {
     "train_days",
     # #2139: the PL rows already in the context as ``assignee``; only one person ⇒ assigned
     "pl_rows", "pl_people", "pl_assignee", "assignee_final"}
+#: #2241: the columns of ``s02e_transform`` the narrative names (W1-02 1.25.0).
+DUE_COLUMNS_NOW = {
+    "priority", "sla_days", "due_date", "due_date_rule", "due_write", "assignee_final",
+    "team_person", "pl_list", "pl_unmatched", "chain_value", "skip_note", "ticket_note_block",
+    "monitor_only_block"}
 ATTACHED_MARK = "ten-tep-rieng-cua-ticket.png"
 
 
@@ -434,16 +439,18 @@ def test_a_team_run_never_shows_the_model_another_teams_row(definitions, tmp_pat
 
 
 def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_path, monkeypatch):
-    """Compared with W1-02 1.6.1 (:data:`DUE_COLUMNS_BEFORE`): added columns are all empty, no
-    table row of a team, no attachment name."""
+    """Compared with W1-02 1.6.1 (:data:`DUE_COLUMNS_BEFORE`): every column the model gets was
+    there or restates it, added columns are empty, no table row of a team, no attachment name.
+    #2241: ``due`` names its columns — never the whole ``s02e_transform`` row (Jira editmeta)."""
     context = _narrative_context(definitions, tmp_path, monkeypatch,
                                  "no_team_no_evidence_stays_as_before")
     assert set(context) == {"assignee", "description", "due", "issue_key", "labels", "pl", "scope",
                             "summary"}
-    due = context["due"]["records"][0]
+    due = context["due"]
+    assert set(due) == DUE_COLUMNS_NOW
+    assert not {"edit_fields", "ef", "chain_map", "pl_rows"} & set(due)
     # R-24/25 (several PL) restate the ONE PL 1.6.1 already showed — nothing new for the model
-    multi_pl = {"pl_all": due["pl"], "pl_list": [due["pl"]], "pl_options": [due["pl_option"]],
-                "pl_unmatched": []}
+    multi_pl = {"pl_list": [context["pl"]], "pl_unmatched": []}
     assert {k: due[k] for k in multi_pl} == multi_pl
     # #2157: ``due_write`` is what the run writes as the due date — the rule's date (``due_date``)
     # on this conclusion run, empty on a monitor_only run; nothing new for the model
@@ -451,7 +458,6 @@ def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_p
     assert {k: due[k] for k in restated} == restated
     added = {k: v for k, v in due.items()
              if k not in DUE_COLUMNS_BEFORE and k not in multi_pl and k not in restated}
-    assert set(DUE_COLUMNS_BEFORE) <= set(due)
     assert added and all(not v for v in added.values()), added
     text = json.dumps(context, ensure_ascii=False, default=str)
     assert ATTACHED_MARK not in text
@@ -462,7 +468,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.23.1"  # #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.25.1"  # #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

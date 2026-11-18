@@ -15,7 +15,12 @@ marker, not a hook bypass.
 
 DESIRED STATE:
   • legacy clients (create-if-absent; an existing one is not re-shaped):
-      agentos-web, agentos-api, agentos-runtime-<chain>, agentos-admin
+      agentos-api, agentos-runtime-<chain>, agentos-admin
+    ``agentos-web`` is NOT managed any more (spec prod-readiness R-10): the Portal logs in
+    through ``agentos-bff`` and Cowork through ``rai-cowork``. Dropping it from the desired
+    state means "stop managing", NOT "delete": this script never sends DELETE, so an
+    ``agentos-web`` already present in a live realm (e.g. ain-dev) is left untouched, and
+    a realm without it (e.g. ain-prod) never gets one.
   • v3 login clients (fully reconciled — ``_ain_realm_desired.py``):
       agentos-bff   confidential, standard flow + direct access grants, redirect
                     <web-origin>/bff/auth/callback, post-logout <web-origin>/login
@@ -24,7 +29,7 @@ DESIRED STATE:
             · departments; full scope allowed; default client scopes (basic … roles).
   • CLIENT roles on agentos-api = services.api.auth.VALID_ROLES − IMPLICIT_ROLES (the
     implicit ``tenant.member`` is server-derived and never a Keycloak role).
-  • groups /chains/<chain>; mappers on agentos-web + runtime clients; agentos-admin
+  • groups /chains/<chain>; mappers on runtime clients; agentos-admin
     service account realm-management roles (+ optional secret from env).
 
 USERS: NOT touched.
@@ -69,34 +74,12 @@ ADMIN_REALM_MGMT_ROLES = [
     "view-realm", "view-clients", "query-clients",
 ]
 
-DEFAULT_WEB_URLS = [
-    "https://ci-agent.frt.vn/*",
-    "https://agentops.test/*",
-    "http://localhost:5173/*",
-]
 _AUD = {"included.client.audience": "agentos-api", "access.token.claim": "true"}
-#: agentos-web mappers (v2 names kept; an equivalent mapper under another name counts).
-WEB_MAPPERS = [
-    {"name": "groups", "protocol": "openid-connect",
-     "protocolMapper": "oidc-group-membership-mapper",
-     "config": {"claim.name": "groups", "full.path": "true", "access.token.claim": "true",
-                "id.token.claim": "true", "userinfo.token.claim": "true"}},
-    {"name": "aud-agentos-api", "protocol": "openid-connect",
-     "protocolMapper": "oidc-audience-mapper", "config": dict(_AUD)},
-    # ADR-0054 §3 / spec kb-policy-chatbot R-20: SSO department codes -> claim
-    # "departments" (KB applicability hint only; absent claim degrades to "ask the user").
-    {"name": "departments", "protocol": "openid-connect",
-     "protocolMapper": "oidc-usermodel-attribute-mapper",
-     "config": {"user.attribute": "departments", "claim.name": "departments",
-                "jsonType.label": "String", "multivalued": "true",
-                "access.token.claim": "true", "id.token.claim": "false",
-                "userinfo.token.claim": "true"}},
-]
 
 
 def runtime_mappers(chain: str) -> list[dict]:
-    """Runtime service-account tokens need their OWN aud + chain claim (agentos-web's
-    mappers do not apply to them; ``_derive_chain`` needs the chain for services)."""
+    """Runtime service-account tokens need their OWN aud + chain claim (the human
+    clients' mappers do not apply to them; ``_derive_chain`` needs the chain for services)."""
     return [
         {"name": "agentos-api-audience", "protocol": "openid-connect",
          "protocolMapper": "oidc-audience-mapper",
@@ -116,20 +99,9 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default)  # guardrail-ignore: ops CLI, operator-supplied input
 
 
-def web_urls() -> list[str]:
-    raw = _env("AGENTOS_WEB_URLS").strip()
-    return [u.strip() for u in raw.split(",") if u.strip()] or DEFAULT_WEB_URLS
-
-
 def desired_clients() -> list[dict]:
     """Legacy clients — created when absent, never re-shaped (see module doc)."""
-    urls = web_urls()
-    origins = sorted({u.rsplit("/*", 1)[0] for u in urls})
     return [
-        {"clientId": "agentos-web", "publicClient": True, "standardFlowEnabled": True,
-         "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False,
-         "redirectUris": urls, "webOrigins": origins,
-         "attributes": {"pkce.code.challenge.method": "S256"}},
         {"clientId": "agentos-api", "publicClient": False, "bearerOnly": False,
          "standardFlowEnabled": False, "directAccessGrantsEnabled": False,
          "serviceAccountsEnabled": False},
@@ -155,7 +127,6 @@ def plan(origin: str = "") -> dict:
         + [s["client"]["clientId"] for s in v3],
         "client_roles_on_agentos-api": desired_state.app_roles(),
         "groups": [f"/chains/{c}" for c in CHAINS],
-        "agentos-web_mappers": [m["name"] for m in WEB_MAPPERS],
         "runtime_client_mappers": [m["name"] for m in runtime_mappers("<chain>")],
         "v3_clients": {s["client"]["clientId"]: {
             "redirectUris": s["client"]["redirectUris"],
@@ -164,7 +135,6 @@ def plan(origin: str = "") -> dict:
             "mappers": [m["name"] for m in s["mappers"]],
             "scopes": {k: list(v) for k, v in s["scopes"].items()}} for s in v3},
         "agentos-admin_sa_realm_mgmt_roles": ADMIN_REALM_MGMT_ROLES,
-        "web_redirect_uris": web_urls(),
         "note": "GET/POST/PUT only; additive; users untouched.",
     }
 
@@ -325,8 +295,6 @@ def ensure(kc: KC, origin: str) -> None:
             kc.report("+", f"role {role} on agentos-api")
 
     ensure_groups(kc)
-    web = clients.get("agentos-web")
-    desired_state.reconcile_mappers(kc, web and web["id"], "agentos-web", WEB_MAPPERS)
     for ch in CHAINS:
         rt = clients.get(f"agentos-runtime-{ch}")
         desired_state.reconcile_mappers(kc, rt and rt["id"], f"agentos-runtime-{ch}",

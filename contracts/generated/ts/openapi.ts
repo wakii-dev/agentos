@@ -1373,9 +1373,9 @@ export interface paths {
         /**
          * One report with its timeline and attachments.
          * @description The reporter (`feedback.submit`, own reports only), a lead of the reporter's
-         *     domain in the same tenant (`feedback.view_domain`, read-only, audited
+         *     domain in the same tenant (`feedback.view_domain`, audited
          *     `feedback.viewed_by_domain_lead`), a `feedback.view_all` holder (any report,
-         *     read-only, same audit) or triage (`feedback.triage`); a service
+         *     same audit) or triage (`feedback.triage`); a service
          *     principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
          *     (no existence oracle).
          */
@@ -1435,8 +1435,10 @@ export interface paths {
         put?: never;
         /**
          * Reply on a report (with optional files).
-         * @description The reporter or triage (`feedback.triage`; a service principal is `403` in
-         *     phase 1). A domain lead reading someone else's report cannot reply (`404`).
+         * @description Anyone who may open the report with `get_feedback` (R-27): the reporter
+         *     (`actor_kind=reporter`), triage (`feedback.triage`, `team`) or a domain lead /
+         *     `feedback.view_all` holder (`lead`); a service principal is `403` in phase 1;
+         *     any other report is `404`.
          *     Multipart, same file rules as `create_feedback`.
          *     The reporter replying while `need_info` moves the report back to
          *     `triaging` (a `system` event). A `closed` report ⇒ `409`.
@@ -1464,9 +1466,10 @@ export interface paths {
          *     the caller holds at lead rank. No such domain ⇒ an empty page. Filtering
          *     happens in SQL before the page limit. A lead may open these reports with
          *     `get_feedback` and download their files (audited
-         *     `feedback.viewed_by_domain_lead`) but never reply or change their status.
+         *     `feedback.viewed_by_domain_lead`) and reply on them (`actor_kind=lead`, R-27),
+         *     but never change their status.
          *     A caller holding `feedback.view_all` (default `ams.lead`, R-24) gets every
-         *     tenant's reports instead (any domain, including none), still read-only.
+         *     tenant's reports instead (any domain, including none); same reply rule.
          */
         get: operations["list_feedback_domain"];
         put?: never;
@@ -1493,9 +1496,13 @@ export interface paths {
          *     silent truncation. `422 FEEDBACK_INVALID` for a bad `format` / filter value.
          *     One row per report: code, tenant, created / updated (Asia/Ho_Chi_Minh
          *     `YYYY-MM-DD HH:MM`), category, severity, status, reporter domains, reporter,
-         *     route, the redacted description, the number of stored files, `jira_key` and
-         *     the portal path `/feedback/{feedback_id}` — no file content or download link.
-         *     `xlsx` has two sheets: "Báo cáo" (the rows) and "Tổng hợp" (counts by status,
+         *     route, the redacted description, the number of stored files, `jira_key`, the
+         *     report link `<portal>/feedback/{feedback_id}` and one link per active file
+         *     `<portal>/bff/api/feedback/{feedback_id}/attachments/{attachment_id}` (the
+         *     authenticated download route — never a presigned URL, object key or file
+         *     content; `<portal>` = `AGENTOS_PORTAL_PUBLIC_URL`, unset ⇒ site-relative).
+         *     `xlsx` has three sheets: "Báo cáo" (the rows), "Tệp đính kèm" (one line per
+         *     file with a clickable link) and "Tổng hợp" (counts by status,
          *     category, severity, domain, tenant and ISO week of creation, computed from the
          *     same rows). Text cells starting with `= + - @`, TAB or CR are prefixed with
          *     `'`. CSV is UTF-8 with BOM. Headers: `Content-Disposition: attachment;
@@ -7511,7 +7518,7 @@ export interface components {
         /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
         FeedbackEvent: {
             /** @enum {string} */
-            actor_kind: "reporter" | "team" | "system";
+            actor_kind: "reporter" | "team" | "system" | "lead";
             /** @description Reply text (redacted); null for non-reply events. */
             body: string | null;
             /** Format: date-time */
@@ -7547,6 +7554,10 @@ export interface components {
                 /** @description Max characters of a reply body (`FeedbackReplyForm.body`, `FeedbackTriagePatch.reply`). */
                 max_reply: number;
                 max_total_bytes: number;
+            };
+            /** @description Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`. */
+            transitions: {
+                [key: string]: components["schemas"]["FeedbackStatus"][];
             };
         };
         /**

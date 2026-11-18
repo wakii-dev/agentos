@@ -38,7 +38,15 @@
     "#2158 (spec ams-inc-03-1-aegis R-15…R-18 + ams-inc-03-2-aegis R-10…R-13, B approve 2026-11-16, TADS-67046): INC-03.1 2.2.0 + INC-03.2 2.1.0 — (1) an order read refused with for_each report[].reason = not_permitted (any code: the gateway's forbidden or RSA's own upstream_forbidden) is its own order state unviewable ⇒ order_unviewable ('chưa xem được đơn — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng', B: neither a sure permission gap nor not found); never classified from error TEXT (the denied_text regex and the '403' regex are gone); order_not_found only on an answer with no order; no reason ⇒ lookup_error. (2) ticket order_unviewable ⇒ WF-W1-04 (comment as the Monitor, Monitor PAT, no requester tag), never a bare degraded run; the other stops stay degraded for AMS. (3) every WF-W1-04 hand-off (needs_requester, no_order_code, order_unviewable) passes keep_status = true ⇒ W1-04 1.9.0 keeps the ticket's status. (4) s02e reads the image's order code by the R-8 rule (23 digits standalone, after removing spaces / dots / dashes): valid / invalid (digits but not 23) / none; s04i order_imgs: an image coded for another ticket order is not this order's, a valid code on no ticket order ⇒ code_mismatch (order_code_mismatch, 'mã đơn'), an invalid code ⇒ code_invalid (order_code_invalid, 'mã đơn trên ảnh không hợp lệ'), both needs_requester; an image without a code is never an error; a matching image still wins (state order ok → fetch_failed → code_mismatch → code_invalid → unreadable / no_image).",
     "#2158 issue item 2 (2026-11-16): EVERY stop of INC-03.1 / INC-03.2 (text_too_long, too_many_codes, no_image, too_many_images, order_unviewable, lookup_error, fetch_failed, no_voucher, no_result — one list, s06f stop_ids) with a Monitor on the ticket (s06f stop_to_monitor) hands WF-W1-04 a note FOR THE MONITOR through the same s06j_handoff (comment as the Monitor with the Monitor's PAT, no requester tag, keep_status = true): result 'Quy trình kiểm tra thanh toán chưa kết luận được …', cause = the ticket rule's reason + the order details, action 'Monitor kiểm tra và xử lý theo lý do trên …' (order_unviewable keeps its own sentences). The run still ends degraded with the same reason for AMS (s06i_handoff degrade case on stop_to_monitor). no_monitor (nobody to write as) and a stop without a Monitor keep the old degraded run, no hand-off.",
     "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12, B 2026-11-17, TADS-67115; the fields arrive with aegis#305): INC-03.1 2.2.1 + INC-03.2 2.1.1 — s04i_order_facts orders_tx reads a wallet's transaction codes (getPaymentHistory eWallets[] / eWalletsOnline[]) from the element's transactionId and referenceId, as the QR / transfer lists read theirs; transactionVendor is the wallet's NAME (MoMo, Zalopay), no longer a code. Before: an order paid by a wallet always read 'mã giao dịch' mismatch (the picture's wallet code ≠ 'MoMo') and a picture that printed 'MoMo' as its code matched. An element without either field has no code (the picture then finds none ⇒ txn_missing, never a silent match). One expression, no per-wallet branch; the other sources (qr txnCode / referenceId, transfers, payoo, order transactionId) are unchanged.",
-    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — per the aegis contract (lc-rsa-ecom-api getOrderHistory) a 403 with a message means the order does not exist or the customer hid it, and NT confirmed no permission block. s03b_order_list reads report[i].code too: reason not_permitted AND code upstream_forbidden (RSA's own 403; derivations refused_reason / not_found_code, pack data) ⇒ the order is not_found ⇒ order_not_found ⇒ ticket needs_requester ⇒ WF-W1-04 asks the requester to check the order code (tagged, keep_status). The gateway's own refusal (code forbidden) or no reason/code ⇒ lookup_error, as before. The order state unviewable and every order_unviewable branch are gone (s04i state, s06a rule, s06b n_unviewable, s06c row + its n_unviewable == 0 conditions, s06e conclusion_text / monitor_line, s06f monitor_lines / unviewable_lines / stop_ids / reply_* branch, value_labels). Requester sentence: 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (no new RAI, B 2026-11-17).",
+    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI).",
+    "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME), not .monitor (the display name, which W1-02 s04b_monitor_email rejects against ^[A-Za-z0-9._@-]{1,128}$). pack_version stays 0.4.0.",
+    "#2217 (spec ams-inc-03-1-aegis R-21 + ams-inc-03-2-aegis R-17, B approve 2026-11-17 phương án A, TADS-67115): INC-03.1 2.3.0 + INC-03.2 2.2.0 — the wallet rule. The payment gateway keeps no wallet code the picture shows (MoMo / ZaloPay), so a picture also matches a WALLET transaction of its order (getPaymentHistory eWallets[] / eWalletsOnline[]) when all three hold: the wallet name on the picture (new OCR field wallet in s02d; s02e wallet_key = fold_text without space / - / . / _) equals transactionVendor normalised the same way (s04b orders_full wallets[].key); the amount is within tolerance of amount / realAmount; |picture time − createdDate| ≤ wallet_minutes (s04b data beside tolerance / window_hours, default 15). The picture × same-name wallet pairs ride the existing s04f / s04g pair table (kind wallet, dt_minutes_between at the declared column format; ok stays the order pairs' flag, wallet_ok is the wallet one; s04f / s04g also run when run_wallet = 1). s04i: a picture is ok by the code rule (unchanged) OR the wallet rule (match_rule code | wallet, matched_wallet); a wallet miss names its field (tên ví / số tiền / thời gian). s06e: a wallet match reads 'khớp theo ví + số tiền + thời gian (không đối chiếu được mã giao dịch ví)' in the result line, the ticket note and the evidence image. A picture with a wallet name and no code is usable. No branch on a wallet's name. pack_version stays 0.4.0.",
+    "#2213 (B 2026-11-17, run CI run_e6d002dc62cb4ad4 / TADS-67139): INC-15.1 1.5.4 — (1) s00c has_points also reads the Jira wiki-table form '||*Điểm*|35|' ('*' / '|' between the word and the amount); before, a complete ticket concluded missing_requester_info. (2) template step 2.1 is a STOP: requester_ok == 0 ⇒ no RSA / voucher / customer / ledger lookup and no evidence image (every lookup + image step is guarded on requester_ok); the conclusion stays missing_requester_info, handed to W1-02 monitor_only with a note of the ticket + the missing items only. s04a facts / s04d order_sentence read the skipped steps optionally. s01b degrade_when_skipped gains an 'unless' for that Bước-8 stop (Monitor present, requester_ok 0) so the run ends succeeded with its conclusion; no Monitor still degrades (s03b's own 'unless' already holds once s01b is skipped).",
+    "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17).",
+    "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
+    "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
+    "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
+    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
     "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.20.0 (skips ci 1.19.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -181,7 +189,8 @@
     },
     {
       "allow_tools": [
-        "jira_get_issue"
+        "jira_get_issue",
+        "jira_get_user_access"
       ],
       "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
       "credential_headers": [
@@ -354,15 +363,6 @@
     },
     {
       "allow_tools": [
-        "check_order_payment"
-      ],
-      "delegation_level": "L0",
-      "display_name": "RSA Thuốc / mRSA Thuốc (Nhà thuốc Long Châu)",
-      "server_key": "rsa-pharmacy",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "getVaccineOrderByTicket"
       ],
       "base_url": "http://mcp-mock-vac-order-read.agentos.svc.cluster.local:8000/mcp/vac-order-read",
@@ -432,7 +432,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.4.0",
+  "pack_version": "0.4.1",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1016,6 +1016,19 @@
           "project": "TADS",
           "team": "",
           "use_case": "SR-22.2"
+        },
+        {
+          "assignee": null,
+          "conclusion": "paid",
+          "in_masterdata": true,
+          "labels": [
+            "PayNT"
+          ],
+          "pl": "PL1.1",
+          "priority": null,
+          "project": "TADS",
+          "team": "payment",
+          "use_case": "INC-14.1"
         }
       ],
       "version": "1.20.0"
@@ -3138,7 +3151,7 @@
         "ticket_attachment",
         "customer_reference"
       ],
-      "data_purpose": "Đối chiếu đơn web/app Long Châu khách đã thanh toán online với ảnh thanh toán khách gửi trên ticket để kết luận hướng xử lý: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình, không cần phiên của người chạy (mã đơn trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket), đọc chữ ảnh trên tier vision tự host và chỉ giữ 4 trường mã đơn, số tiền, thời gian, mã giao dịch; đọc đơn và lịch sử thanh toán (isPayment, các mã giao dịch QR / ví / chuyển khoản / Payoo và số tiền) trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc. Không có thông tin khách hàng, người nhận, số / tên tài khoản hay nội dung chuyển khoản trong dữ liệu RSA; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04.",
+      "data_purpose": "Đối chiếu đơn web/app Long Châu khách đã thanh toán online với ảnh thanh toán khách gửi trên ticket để kết luận hướng xử lý: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình, không cần phiên của người chạy (mã đơn trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket), đọc chữ ảnh trên tier vision tự host và chỉ giữ 5 trường mã đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán; đọc đơn và lịch sử thanh toán (isPayment, các mã giao dịch QR / ví / chuyển khoản / Payoo và số tiền) trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc. Không có thông tin khách hàng, người nhận, số / tên tài khoản hay nội dung chuyển khoản trong dữ liệu RSA; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -3652,7 +3665,6 @@
                 "image_mismatch": "Lệch ảnh",
                 "image_unreadable": "Ảnh không đọc được",
                 "not_paid": "Khớp ảnh, chưa ghi nhận thanh toán",
-                "order_code_invalid": "Mã đơn trên ảnh không hợp lệ",
                 "order_code_mismatch": "Lệch mã đơn",
                 "order_lookup_error": "Chưa tra được đơn",
                 "order_no_image": "Không có ảnh ghép được",
@@ -3691,6 +3703,7 @@
                 "no_order_code": "Không có mã đơn",
                 "no_result": "Chưa có kết quả",
                 "not_paid": "Chưa ghi nhận thanh toán",
+                "order_code_invalid": "Mã đơn không hợp lệ",
                 "paid": "Đã ghi nhận thanh toán",
                 "text_too_long": "Mô tả quá dài",
                 "too_many_codes": "Quá nhiều mã đơn",
@@ -3740,6 +3753,10 @@
                   "expr": "'(?<![0-9])[0-9]{23}(?![0-9])'"
                 },
                 {
+                  "as": "bad_code_pattern",
+                  "expr": "'(?<![0-9])[0-9]{20,25}(?![0-9])'"
+                },
+                {
                   "as": "max_text_chars",
                   "expr": "10000"
                 },
@@ -3776,8 +3793,20 @@
                   "expr": "1 if len(col['ticket_text']) > col['max_text_chars'] else 0"
                 },
                 {
+                  "as": "bad_codes",
+                  "expr": "[] if len(col['typed_codes']) > 0 or col['text_too_long'] == 1 else [c for c in regex_findall(col['ticket_text'], col['bad_code_pattern']) if len(c) != 23]"
+                },
+                {
+                  "as": "n_bad_codes",
+                  "expr": "len(col['bad_codes'])"
+                },
+                {
+                  "as": "bad_codes_text",
+                  "expr": "join_text(col['bad_codes'], ', ')"
+                },
+                {
                   "as": "codes",
-                  "expr": "col['typed_codes'] if len(col['typed_codes']) > 0 else ([] if col['text_too_long'] == 1 else regex_findall(col['ticket_text'], col['code_pattern']))"
+                  "expr": "col['typed_codes'] if len(col['typed_codes']) > 0 else ([] if col['text_too_long'] == 1 or col['n_bad_codes'] > 0 else regex_findall(col['ticket_text'], col['code_pattern']))"
                 },
                 {
                   "as": "source",
@@ -4020,6 +4049,11 @@
                   "instruction": "Mã giao dịch / mã tham chiếu / mã giao dịch của ví hoặc ngân hàng trên ảnh, trích NGUYÊN VĂN; KHÔNG lấy số tài khoản, tên chủ tài khoản, số thẻ, số điện thoại hay nội dung chuyển khoản; không có thì để trống",
                   "name": "transaction_ref",
                   "type": "string"
+                },
+                {
+                  "instruction": "Tên ví điện tử / ứng dụng thanh toán thực hiện giao dịch trên ảnh (tên nhà cung cấp ví), trích NGUYÊN VĂN; KHÔNG lấy tên ngân hàng, tên người nhận, tên cửa hàng hay tên chủ tài khoản; giao dịch không qua ví điện tử thì để trống",
+                  "name": "wallet",
+                  "type": "string"
                 }
               ]
             },
@@ -4028,7 +4062,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
-            "title": "Trích từ mỗi ảnh: mã đơn, số tiền, thời gian, mã giao dịch (chỉ 4 trường)",
+            "title": "Trích từ mỗi ảnh: mã đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán (chỉ 5 trường)",
             "type": "ai_generated"
           },
           {
@@ -4077,15 +4111,15 @@
                 },
                 {
                   "as": "images",
-                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'invalid' if regex_match(oc, '[0-9]') else 'none'), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', '')} for f in col['fields_raw'] for oc in [text_replace(text_replace(text_replace(cell_text(map_value('order_code', f['d'], '')), ' ', ''), '.', ''), '-', '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else '']]"
+                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'none'), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', ''), 'wallet': wl} for f in col['fields_raw'] for oc in [text_replace(text_replace(text_replace(cell_text(map_value('order_code', f['d'], '')), ' ', ''), '.', ''), '-', '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else ''] for wl in [cell_text(map_value('wallet', f['d'], ''))]]"
                 },
                 {
                   "as": "usable",
-                  "expr": "[i for i in col['images'] if not_null(i['amount']) and i['txn_ref'] != '']"
+                  "expr": "[i for i in col['images'] if not_null(i['amount'])]"
                 },
                 {
                   "as": "unusable",
-                  "expr": "[{'file': i['file'], 'why': 'không đọc được ' + join_text([n for n, ok in [['số tiền', not_null(i['amount'])], ['mã giao dịch', i['txn_ref'] != '']] if not ok], ' và ') + ' trên ảnh'} for i in col['images'] if not (not_null(i['amount']) and i['txn_ref'] != '')] + (col['ocr_unread'] or []) + (col['not_read'] or [])"
+                  "expr": "[{'file': i['file'], 'why': 'không đọc được số tiền trên ảnh'} for i in col['images'] if is_null(i['amount'])] + (col['ocr_unread'] or []) + (col['not_read'] or [])"
                 },
                 {
                   "as": "usable_count",
@@ -4224,7 +4258,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#4.1",
             "title": "Tra lịch sử thanh toán của từng đơn (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket",
@@ -4240,6 +4274,7 @@
               "rows": [
                 {
                   "hist": "${s04a_get_payment_history.items?}",
+                  "hist_report": "${s04a_get_payment_history.report?}",
                   "n_codes": "${s00b_ticket_facts.rows_derived.0.run_count}",
                   "orders": "${s03b_order_list.rows_derived.0.orders}",
                   "pay_items": "${s03b_order_list.rows_derived.0.pay_items}",
@@ -4259,8 +4294,12 @@
                   "expr": "24"
                 },
                 {
+                  "as": "hist_rep",
+                  "expr": "map_value('hist_report', col, None) or []"
+                },
+                {
                   "as": "orders_full",
-                  "expr": "[{**x, 'h': (col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]]]"
+                  "expr": "[{**x, 'h': hh, 'h_failed': hf, 'error_text': x['error_text'] if x['error_text'] != '' else he} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]] for hh in [(col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None] for rp in [(col['hist_rep'][j] if j < len(col['hist_rep']) else None) if j >= 0 else None] for hf in [1 if j >= 0 and (hh == None or cell_text(map_value('status', rp, '')) in ['failed', 'degraded']) else 0] for he in [('Chưa tra được lịch sử thanh toán (lc-payment-read.getPaymentHistory) của mã thanh toán ' + x['payment_code'] + ': ' + (cell_text(map_value('error', rp, '')) or cell_text(map_value('tool_error', rp, '')) or 'không có kết quả'))[:300] if hf == 1 else '']]"
                 },
                 {
                   "as": "left",
@@ -4384,7 +4423,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#4.6",
-            "title": "Bảng mọi cặp ảnh × đơn của ticket",
+            "title": "Bảng mọi cặp ảnh × đơn của ticket (ticket nhiều đơn)",
             "type": "ai_generated"
           },
           {
@@ -4425,7 +4464,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#4.7",
-            "title": "Mỗi cặp ảnh × đơn: số tiền lệch ≤ 5.000đ và ảnh trong [lúc đặt đơn, +24h]",
+            "title": "Mỗi cặp ảnh × đơn: số tiền lệch tổng đơn ≤ 5.000đ và ảnh trong [lúc đặt đơn, +24h]",
             "type": "ai_generated"
           },
           {
@@ -4468,7 +4507,6 @@
                 {
                   "amb_rows": "${s04h_image_ambiguity.summary?}",
                   "fetch_failed_count": "${s02e_image_rows.rows_derived.0.fetch_failed_count?}",
-                  "matched": "${s04e_image_match.reconciled?}",
                   "multi": "${s04b_match_sides.rows_derived.0.multi}",
                   "orders": "${s04b_match_sides.rows_derived.0.orders_full}",
                   "project": "${project_key}",
@@ -4483,10 +4521,6 @@
             "params": {
               "column_formats": {},
               "derivations": [
-                {
-                  "as": "matched_rows",
-                  "expr": "(col['matched'] if map_value('__kind__', col['matched'], '') == '' else map_value('records', col['matched'], [])) or []"
-                },
                 {
                   "as": "window_rows",
                   "expr": "(col['windows'] if map_value('__kind__', col['windows'], '') == '' else map_value('records', col['windows'], [])) or []"
@@ -4504,24 +4538,32 @@
                   "expr": "[cell_text(map_value('file', r, '')) + '|' + cell_text(map_value('orderCode', r, '')) for r in col['window_rows'] if num(map_value('ok', r, 0)) == 1]"
                 },
                 {
-                  "as": "pairs",
-                  "expr": "[{'file': f, 'orderCode': oc} for r in col['matched_rows'] for f in [cell_text(map_value('file', r, ''))] for oc in [cell_text(map_value('orderCode', r, ''))] if map_value('_match', r, '') == 'match' and f not in col['amb'] and (f + '|' + oc) in col['ok_pairs']]"
-                },
-                {
                   "as": "ticket_codes",
                   "expr": "[cell_text(x['orderCode']) for x in col['orders'] or []]"
-                },
-                {
-                  "as": "order_imgs",
-                  "expr": "[{'orderCode': x['orderCode'], 'imgs': [i for i in cand if map_value('code_state', i, 'none') == 'none' or map_value('code', i, '') == x['orderCode']], 'other': [i for i in cand if map_value('code_state', i, 'none') == 'valid' and map_value('code', i, '') not in col['ticket_codes']], 'bad': [i for i in cand if map_value('code_state', i, 'none') == 'invalid']} for x in col['orders'] or [] for cand in [[i for i in (col['usable'] or []) if map_value('code', i, '') == x['orderCode'] or col['multi'] == 0 or len([p for p in col['pairs'] if p['file'] == i['file'] and p['orderCode'] == x['orderCode']]) > 0] if x['found'] == 1 else []]]"
                 },
                 {
                   "as": "orders_tx",
                   "expr": "[{**x, 'txns': [t for t in x['order_txns'] + [{'code': cell_text(map_value(f, q, '')), 'amounts': [map_value(a, q) for a in ams]} for lst, fs, ams in [['qr', ['txnCode', 'referenceId'], ['realAmount', 'orgAmount']], ['eWallets', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['eWalletsOnline', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['transfers', ['transferNum', 'referenceBanking'], ['amount', 'realAmount']]] for q in ((map_value(lst, x['h']) or []) if x['h'] != None else []) if q for f in fs] + [{'code': cell_text(map_value(f, py, '')), 'amounts': [map_value('orderAmount', py)]} for py in [map_value('payoo', x['h']) if x['h'] != None else None] if py != None for f in ['referenceId', 'uniqueNo']] if cell_text(t['code']) != ''], 'pay_flag': 'yes' if ip == True else 'no' if ip == False else 'unknown', 'is_payment': 'true' if ip == True else 'false' if ip == False else 'chưa có'} for x in col['orders'] for ip in [x['order_is_payment'] if not_null(x['order_is_payment']) else (map_value('isPayment', x['h']) if x['h'] != None else None)]]"
                 },
                 {
+                  "as": "code_hits",
+                  "expr": "[[x['orderCode'] for x in col['orders_tx'] if x['found'] == 1 and i['txn_ref'] != '' and len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0] for i in (col['usable'] or [])]"
+                },
+                {
+                  "as": "pairs",
+                  "expr": "[{'file': i['file'], 'orderCode': oc} for i, h in zip(col['usable'] or [], col['code_hits']) for oc in (h if len(h) == 1 else [x['orderCode'] for x in col['orders_tx'] if (cell_text(i['file']) + '|' + cell_text(x['orderCode'])) in col['ok_pairs']] if len(h) == 0 and cell_text(i['file']) not in col['amb'] else [])]"
+                },
+                {
+                  "as": "order_imgs",
+                  "expr": "[{'orderCode': x['orderCode'], 'imgs': [i for i in cand if map_value('code_state', i, 'none') == 'none' or map_value('code', i, '') == x['orderCode']], 'other': [i for i in cand if map_value('code_state', i, 'none') == 'valid' and map_value('code', i, '') not in col['ticket_codes']]} for x in col['orders'] or [] for cand in [[i for i in (col['usable'] or []) if map_value('code', i, '') == x['orderCode'] or col['multi'] == 0 or len([p for p in col['pairs'] if p['file'] == i['file'] and p['orderCode'] == x['orderCode']]) > 0] if x['found'] == 1 else []]]"
+                },
+                {
+                  "as": "checks",
+                  "expr": "[[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'wallet': cell_text(map_value('wallet', i, '')), 'code_ok': i['txn_ref'] != '' and len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': (not_null(x['total_bill']) and abs(num(i['amount']) - num(x['total_bill'])) <= col['tolerance']) or len([a for t in x['txns'] for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0} for i in oi['imgs']] for x, oi in zip(col['orders_tx'], col['order_imgs'])]"
+                },
+                {
                   "as": "facts",
-                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None), 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi in zip(col['orders_tx'], col['order_imgs']) for imgs in [oi['imgs']] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
+                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': mf, 'match_rule': ('code' if len([c for c in cks if c['ok'] and c['code_ok']]) > 0 else 'amount') if st == 'ok' else None, 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other']], ', ') if len(oi['other']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'image_wallets': join_text([c['wallet'] for c in cks], ', ') if len([c for c in cks if c['wallet'] != '']) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['code_ok']], ', ') if len([c for c in cks if c['code_ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi, cks in zip(col['orders_tx'], col['order_imgs'], col['checks']) for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 or map_value('h_failed', x, 0) == 1 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch')] for mf in ['số tiền' if st == 'amount_mismatch' else 'mã đơn' if st == 'code_mismatch' else None]]"
                 },
                 {
                   "as": "n_facts",
@@ -4614,7 +4656,7 @@
                     }
                   ],
                   "id": "image_unreadable",
-                  "reason": "Ảnh không đọc được — ticket có ảnh nhưng không đọc được số tiền / mã giao dịch (ảnh mờ, HEIC/WEBP, quá lớn); không đoán, cần Requester gửi lại ảnh rõ",
+                  "reason": "Ảnh không đọc được — ticket có ảnh nhưng không đọc được số tiền (ảnh mờ, HEIC/WEBP, quá lớn); không đoán, cần Requester gửi lại ảnh rõ",
                   "severity": "info"
                 },
                 {
@@ -4626,22 +4668,19 @@
                     }
                   ],
                   "id": "order_no_image",
-                  "reason": "Không có ảnh ghép được với đơn — không ảnh nào khớp số tiền (±5.000đ) và thời gian (trong 24h sau lúc đặt) của đơn, hoặc ảnh khớp nhiều đơn; cần người xác nhận",
+                  "reason": "Không có ảnh ghép được với đơn — không ảnh nào trùng mã giao dịch của đơn trên RSA hoặc khớp số tiền (±5.000đ) và thời gian (trong 24h sau lúc đặt) của đơn, hoặc ảnh khớp nhiều đơn; không đoán, cần Requester gửi ảnh của đơn",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
                       "column": "state",
-                      "op": "in",
-                      "value": [
-                        "txn_missing",
-                        "amount_mismatch"
-                      ]
+                      "op": "==",
+                      "value": "amount_mismatch"
                     }
                   ],
                   "id": "image_mismatch",
-                  "reason": "Lệch ảnh — mã giao dịch trên ảnh không có trên RSA, hoặc số tiền lệch quá 5.000đ so với đúng giao dịch đó; cần Requester kiểm tra lại thông tin",
+                  "reason": "Lệch ảnh — số tiền trên ảnh lệch quá 5.000đ so với tổng tiền đơn và mọi giao dịch của đơn trên RSA; cần Requester kiểm tra lại thông tin",
                   "severity": "info"
                 },
                 {
@@ -4654,18 +4693,6 @@
                   ],
                   "id": "order_code_mismatch",
                   "reason": "Lệch mã đơn — mã đơn 23 chữ số đọc được trên ảnh không trùng khớp với mã đơn nào của ticket và chưa có ảnh nào khớp đơn; cần Requester kiểm tra lại thông tin",
-                  "severity": "info"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "state",
-                      "op": "==",
-                      "value": "code_invalid"
-                    }
-                  ],
-                  "id": "order_code_invalid",
-                  "reason": "Mã đơn trên ảnh không hợp lệ — mã đơn đọc được trên ảnh không đủ 23 chữ số và chưa có ảnh nào khớp đơn; không đoán, cần Requester kiểm tra lại ảnh",
                   "severity": "info"
                 },
                 {
@@ -4741,6 +4768,7 @@
                   "decisions": "${s06a_detect.decisions?}",
                   "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
                   "images_over": "${s00b_ticket_facts.rows_derived.0.images_over}",
+                  "n_bad_codes": "${s00b_ticket_facts.rows_derived.0.n_bad_codes}",
                   "n_codes": "${s00b_ticket_facts.rows_derived.0.count}",
                   "n_images": "${s00b_ticket_facts.rows_derived.0.image_count}",
                   "project": "${project_key}",
@@ -4774,7 +4802,7 @@
                 },
                 {
                   "as": "n_problem",
-                  "expr": "len([i for i in col['ids'] if i in ['order_not_found', 'order_no_image', 'image_unreadable', 'image_mismatch', 'order_code_mismatch', 'order_code_invalid']])"
+                  "expr": "len([i for i in col['ids'] if i in ['order_not_found', 'order_no_image', 'image_unreadable', 'image_mismatch', 'order_code_mismatch']])"
                 },
                 {
                   "as": "n_paid",
@@ -4819,10 +4847,32 @@
                       "column": "text_too_long",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "n_bad_codes",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "no_order_code",
                   "reason": "Không có mã đơn — không tìm thấy mã đơn 23 chữ số trong mô tả và comment của requester; chuyển WF-W1-04 xin Requester bổ sung mã đơn",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "n_bad_codes",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "text_too_long",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "order_code_invalid",
+                  "reason": "Mã đơn không hợp lệ — mô tả hoặc comment của requester có chuỗi số giống mã đơn nhưng không đúng 23 chữ số; không đoán, chưa tra RSA, chuyển WF-W1-04 xin Requester kiểm tra lại mã đơn",
                   "severity": "info"
                 },
                 {
@@ -4993,7 +5043,7 @@
                     }
                   ],
                   "id": "needs_requester",
-                  "reason": "Cần Requester kiểm tra lại — có đơn không tìm thấy, không có ảnh ghép được, ảnh không đọc được, lệch ảnh, hoặc mã đơn trên ảnh lệch / không hợp lệ; chuyển WF-W1-04 cho cả ticket, giữ nguyên trạng thái ticket, không chuyển WF-W1-02",
+                  "reason": "Cần Requester kiểm tra lại — có đơn không tìm thấy, không có ảnh ghép được, ảnh không đọc được, lệch ảnh, hoặc mã đơn trên ảnh lệch mã đơn của ticket; chuyển WF-W1-04 cho cả ticket, giữ nguyên trạng thái ticket, không chuyển WF-W1-02",
                   "severity": "info"
                 },
                 {
@@ -5178,11 +5228,11 @@
               "derivations": [
                 {
                   "as": "conclusion_text",
-                  "expr": "map_value(cell_text(col['check_id']), {'paid': 'Khớp ảnh, đã ghi nhận thanh toán', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_code_mismatch': 'Lệch mã đơn', 'order_code_invalid': 'Mã đơn trên ảnh không hợp lệ', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
+                  "expr": "map_value(cell_text(col['check_id']), {'paid': 'Khớp ảnh, đã ghi nhận thanh toán', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_code_mismatch': 'Lệch mã đơn', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
                 },
                 {
                   "as": "note_line",
-                  "expr": "'Đơn ' + cell_text(col['orderCode']) + ' — ' + col['conclusion_text'] + ': số tiền trên ảnh ' + (cell_text(col['image_amounts']) or 'chưa có') + '; mã giao dịch trên ảnh ' + (cell_text(col['image_refs']) or 'chưa có') + '; mã giao dịch khớp trên RSA ' + (cell_text(col['matched_ref']) or 'không có') + '; isPayment ' + cell_text(col['is_payment']) + '; tổng tiền đơn ' + (cell_text(col['total_bill']) or 'chưa có') + '.' + ((' ' + cell_text(col['error_text'])) if cell_text(col['error_text']) != '' else '')"
+                  "expr": "'Đơn ' + cell_text(col['orderCode']) + ' — ' + col['conclusion_text'] + ': số tiền trên ảnh ' + (cell_text(col['image_amounts']) or 'chưa có') + '; mã giao dịch trên ảnh ' + (cell_text(col['image_refs']) or 'chưa có') + '; mã giao dịch khớp trên RSA ' + (cell_text(col['matched_ref']) or 'không có') + (('; ví trên ảnh ' + cell_text(map_value('image_wallets', col, ''))) if cell_text(map_value('image_wallets', col, '')) != '' else '') + '; isPayment ' + cell_text(col['is_payment']) + '; tổng tiền đơn ' + (cell_text(col['total_bill']) or 'chưa có') + '.' + ((' ' + cell_text(col['error_text'])) if cell_text(col['error_text']) != '' else '')"
                 },
                 {
                   "as": "image_line",
@@ -5190,15 +5240,15 @@
                 },
                 {
                   "as": "requester_field",
-                  "expr": "('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') if col['check_id'] == 'image_mismatch' else 'mã đơn' if col['check_id'] in ['order_not_found', 'order_no_image', 'order_code_mismatch', 'order_code_invalid'] else 'ảnh thanh toán' if col['check_id'] == 'image_unreadable' else ''"
+                  "expr": "(cell_text(col['mismatch_field']) or 'số tiền') if col['check_id'] == 'image_mismatch' else 'mã đơn' if col['check_id'] in ['order_not_found', 'order_no_image', 'order_code_mismatch'] else 'ảnh thanh toán' if col['check_id'] == 'image_unreadable' else ''"
                 },
                 {
                   "as": "requester_reason",
-                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket', 'order_code_invalid': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không hợp lệ, không đủ 23 chữ số'}, '')"
+                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': (cell_text(col['mismatch_field']) or 'số tiền') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket'}, '')"
                 },
                 {
                   "as": "requester_ask",
-                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)', 'order_code_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_code_invalid': 'kiểm tra lại mã đơn trên ảnh thanh toán (đủ 23 chữ số)'}, '')"
+                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)', 'order_code_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán'}, '')"
                 },
                 {
                   "as": "requester_line",
@@ -5223,6 +5273,7 @@
               "rows": [
                 {
                   "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
+                  "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
@@ -5287,15 +5338,15 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else ''))"
+                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else ''))"
+                  "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else (('Mã đơn hàng trên ticket (' + cell_text(map_value('bad_codes_text', col, '')) + ') không hợp lệ: mã đơn Long Châu gồm đúng 23 chữ số.') if cell_text(col['decision']) == 'order_code_invalid' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else ''))"
+                  "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else (('Nhờ ' + col['who'] + ' kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào ticket.') if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
                 }
               ]
             },
@@ -5440,7 +5491,7 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s06d_conclusion.rows_mapped.0.labels?}",
-                "monitor": "${s00a_jira_get_issue.monitor?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s06d_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
@@ -5469,7 +5520,7 @@
             "depends_on": [
               "s06i_handoff"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
             "id": "s06j_handoff",
             "params": {
               "allowed_targets": [
@@ -5509,7 +5560,15 @@
           "khách gửi ảnh chuyển khoản thành công, đơn web vẫn treo",
           "RSA Ecom chưa ghi nhận tiền của đơn khách đã thanh toán online",
           "đơn app chuyển khoản xong không thấy đẩy xuống cửa hàng",
-          "tra giúp đơn TTOL này đã ghi nhận thanh toán chưa"
+          "tra giúp đơn TTOL này đã ghi nhận thanh toán chưa",
+          "đơn RSA Ecom không map tiền, không đẩy đơn",
+          "lỗi không map được tiền thanh toán vào đơn ecom",
+          "tiền khách trả không map vào đơn trên RSA Ecom",
+          "đơn ecom chưa map tiền nên không đẩy đơn được",
+          "kiểm tra isPayment đơn RSA Ecom bị lỗi không map tiền",
+          "khách đã thanh toán nhưng hệ thống không map tiền vào đơn",
+          "đơn không map tiền trên RSA ECOM, khách có ảnh chuyển khoản",
+          "map tiền lỗi làm đơn không đẩy về shop"
         ],
         "negative_examples": [
           "đơn chuyển khoản có dùng voucher nhưng không đẩy đơn",
@@ -5526,7 +5585,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.2"
+      "version": "2.4.1"
     },
     {
       "data_classes": [
@@ -5535,7 +5594,7 @@
         "ticket_attachment",
         "customer_reference"
       ],
-      "data_purpose": "Đối chiếu đơn web/app Long Châu khách thanh toán online (chuyển khoản) và dùng voucher với ảnh thanh toán khách gửi trên ticket, rồi kiểm trạng thái voucher của đơn để kết luận hướng xử lý: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình, không cần phiên của người chạy (mã đơn trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket), đọc chữ ảnh trên tier vision tự host và chỉ giữ 4 trường mã đơn, số tiền, thời gian, mã giao dịch; đọc đơn và lịch sử thanh toán (isPayment, các mã giao dịch QR / ví / chuyển khoản / Payoo và số tiền) trên RSA Long Châu qua aegis, rồi tra từng serial voucher LẤY TỪ ĐƠN RSA trên Web Promotion (lc-voucher-read, đã dùng hay chưa dùng), tất cả bằng phiên đăng nhập của Monitor ticket, chỉ đọc. Không có thông tin khách hàng, người nhận, số / tên tài khoản hay nội dung chuyển khoản trong dữ liệu RSA; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04.",
+      "data_purpose": "Đối chiếu đơn web/app Long Châu khách thanh toán online (chuyển khoản) và dùng voucher với ảnh thanh toán khách gửi trên ticket, rồi kiểm trạng thái voucher của đơn để kết luận hướng xử lý: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình, không cần phiên của người chạy (mã đơn trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket), đọc chữ ảnh trên tier vision tự host và chỉ giữ 5 trường mã đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán; đọc đơn và lịch sử thanh toán (isPayment, các mã giao dịch QR / ví / chuyển khoản / Payoo và số tiền) trên RSA Long Châu qua aegis, rồi tra từng serial voucher LẤY TỪ ĐƠN RSA trên Web Promotion (lc-voucher-read, đã dùng hay chưa dùng), tất cả bằng phiên đăng nhập của Monitor ticket, chỉ đọc. Không có thông tin khách hàng, người nhận, số / tên tài khoản hay nội dung chuyển khoản trong dữ liệu RSA; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -6054,7 +6113,6 @@
                 "image_unreadable": "Ảnh không đọc được",
                 "no_voucher": "Đơn không có voucher để kiểm",
                 "not_paid": "Khớp ảnh, chưa ghi nhận thanh toán",
-                "order_code_invalid": "Mã đơn trên ảnh không hợp lệ",
                 "order_code_mismatch": "Lệch mã đơn",
                 "order_lookup_error": "Chưa tra được đơn",
                 "order_no_image": "Không có ảnh ghép được",
@@ -6108,6 +6166,7 @@
                 "no_result": "Chưa có kết quả",
                 "no_voucher": "Đơn không có voucher để kiểm",
                 "not_paid": "Chưa ghi nhận thanh toán",
+                "order_code_invalid": "Mã đơn không hợp lệ",
                 "paid_voucher_unused": "Đã ghi nhận thanh toán, voucher chưa dùng",
                 "paid_voucher_used": "Đã ghi nhận thanh toán, voucher đã dùng",
                 "text_too_long": "Mô tả quá dài",
@@ -6158,6 +6217,10 @@
                   "expr": "'(?<![0-9])[0-9]{23}(?![0-9])'"
                 },
                 {
+                  "as": "bad_code_pattern",
+                  "expr": "'(?<![0-9])[0-9]{20,25}(?![0-9])'"
+                },
+                {
                   "as": "max_text_chars",
                   "expr": "10000"
                 },
@@ -6194,8 +6257,20 @@
                   "expr": "1 if len(col['ticket_text']) > col['max_text_chars'] else 0"
                 },
                 {
+                  "as": "bad_codes",
+                  "expr": "[] if len(col['typed_codes']) > 0 or col['text_too_long'] == 1 else [c for c in regex_findall(col['ticket_text'], col['bad_code_pattern']) if len(c) != 23]"
+                },
+                {
+                  "as": "n_bad_codes",
+                  "expr": "len(col['bad_codes'])"
+                },
+                {
+                  "as": "bad_codes_text",
+                  "expr": "join_text(col['bad_codes'], ', ')"
+                },
+                {
                   "as": "codes",
-                  "expr": "col['typed_codes'] if len(col['typed_codes']) > 0 else ([] if col['text_too_long'] == 1 else regex_findall(col['ticket_text'], col['code_pattern']))"
+                  "expr": "col['typed_codes'] if len(col['typed_codes']) > 0 else ([] if col['text_too_long'] == 1 or col['n_bad_codes'] > 0 else regex_findall(col['ticket_text'], col['code_pattern']))"
                 },
                 {
                   "as": "source",
@@ -6438,6 +6513,11 @@
                   "instruction": "Mã giao dịch / mã tham chiếu / mã giao dịch của ví hoặc ngân hàng trên ảnh, trích NGUYÊN VĂN; KHÔNG lấy số tài khoản, tên chủ tài khoản, số thẻ, số điện thoại hay nội dung chuyển khoản; không có thì để trống",
                   "name": "transaction_ref",
                   "type": "string"
+                },
+                {
+                  "instruction": "Tên ví điện tử / ứng dụng thanh toán thực hiện giao dịch trên ảnh (tên nhà cung cấp ví), trích NGUYÊN VĂN; KHÔNG lấy tên ngân hàng, tên người nhận, tên cửa hàng hay tên chủ tài khoản; giao dịch không qua ví điện tử thì để trống",
+                  "name": "wallet",
+                  "type": "string"
                 }
               ]
             },
@@ -6446,7 +6526,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
-            "title": "Trích từ mỗi ảnh: mã đơn, số tiền, thời gian, mã giao dịch (chỉ 4 trường)",
+            "title": "Trích từ mỗi ảnh: mã đơn, số tiền, thời gian, mã giao dịch, tên ví / ứng dụng thanh toán (chỉ 5 trường)",
             "type": "ai_generated"
           },
           {
@@ -6495,15 +6575,15 @@
                 },
                 {
                   "as": "images",
-                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'invalid' if regex_match(oc, '[0-9]') else 'none'), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', '')} for f in col['fields_raw'] for oc in [text_replace(text_replace(text_replace(cell_text(map_value('order_code', f['d'], '')), ' ', ''), '.', ''), '-', '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else '']]"
+                  "expr": "[{'file': f['file'], 'order_code': cell_text(map_value('order_code', f['d'], '')), 'code': cd, 'code_state': ('valid' if cd != '' else 'none'), 'amount': amt, 'paid_at_raw': p, 'paid_at': iso if regex_match(iso, col['pat_ok']) else '', 'txn_ref': text_replace(cell_text(map_value('transaction_ref', f['d'], '')), ' ', ''), 'wallet': wl} for f in col['fields_raw'] for oc in [text_replace(text_replace(text_replace(cell_text(map_value('order_code', f['d'], '')), ' ', ''), '.', ''), '-', '')] for cd in [regex_extract(oc, col['code_pattern'])] for a in [regex_extract(cell_text(map_value('amount', f['d'], '')), '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None] for p in [cell_text(map_value('paid_at', f['d'], ''))] for iso in [(regex_extract(p, col['pat_c'], 1) + '-' + regex_extract(p, col['pat_c'], 2) + '-' + regex_extract(p, col['pat_c'], 3) + 'T' + regex_extract(p, col['pat_c'], 4) + ':' + regex_extract(p, col['pat_c'], 5) + ':' + (regex_extract(p, col['pat_c'], 7) or '00')) if regex_match(p, col['pat_c']) else (regex_extract(p, col['pat_a'], 7) + '-' + ('0' + regex_extract(p, col['pat_a'], 6))[-2:] + '-' + ('0' + regex_extract(p, col['pat_a'], 5))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_a'], 1))[-2:] + ':' + regex_extract(p, col['pat_a'], 2) + ':' + (regex_extract(p, col['pat_a'], 4) or '00')) if regex_match(p, col['pat_a']) else (regex_extract(p, col['pat_b'], 3) + '-' + ('0' + regex_extract(p, col['pat_b'], 2))[-2:] + '-' + ('0' + regex_extract(p, col['pat_b'], 1))[-2:] + 'T' + ('0' + regex_extract(p, col['pat_b'], 4))[-2:] + ':' + regex_extract(p, col['pat_b'], 5) + ':' + (regex_extract(p, col['pat_b'], 7) or '00')) if regex_match(p, col['pat_b']) else ''] for wl in [cell_text(map_value('wallet', f['d'], ''))]]"
                 },
                 {
                   "as": "usable",
-                  "expr": "[i for i in col['images'] if not_null(i['amount']) and i['txn_ref'] != '']"
+                  "expr": "[i for i in col['images'] if not_null(i['amount'])]"
                 },
                 {
                   "as": "unusable",
-                  "expr": "[{'file': i['file'], 'why': 'không đọc được ' + join_text([n for n, ok in [['số tiền', not_null(i['amount'])], ['mã giao dịch', i['txn_ref'] != '']] if not ok], ' và ') + ' trên ảnh'} for i in col['images'] if not (not_null(i['amount']) and i['txn_ref'] != '')] + (col['ocr_unread'] or []) + (col['not_read'] or [])"
+                  "expr": "[{'file': i['file'], 'why': 'không đọc được số tiền trên ảnh'} for i in col['images'] if is_null(i['amount'])] + (col['ocr_unread'] or []) + (col['not_read'] or [])"
                 },
                 {
                   "as": "usable_count",
@@ -6642,7 +6722,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.1",
             "title": "Tra lịch sử thanh toán của từng đơn (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket",
@@ -6658,6 +6738,7 @@
               "rows": [
                 {
                   "hist": "${s04a_get_payment_history.items?}",
+                  "hist_report": "${s04a_get_payment_history.report?}",
                   "n_codes": "${s00b_ticket_facts.rows_derived.0.run_count}",
                   "orders": "${s03b_order_list.rows_derived.0.orders}",
                   "pay_items": "${s03b_order_list.rows_derived.0.pay_items}",
@@ -6677,8 +6758,12 @@
                   "expr": "24"
                 },
                 {
+                  "as": "hist_rep",
+                  "expr": "map_value('hist_report', col, None) or []"
+                },
+                {
                   "as": "orders_full",
-                  "expr": "[{**x, 'h': (col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]]]"
+                  "expr": "[{**x, 'h': hh, 'h_failed': hf, 'error_text': x['error_text'] if x['error_text'] != '' else he} for x in col['orders'] for j in [([i for i, q in enumerate(col['pay_items'] or []) if q['orderCode'] == x['orderCode']] + [-1])[0]] for hh in [(col['hist'][j] if j < len(col['hist'] or []) else None) if j >= 0 else None] for rp in [(col['hist_rep'][j] if j < len(col['hist_rep']) else None) if j >= 0 else None] for hf in [1 if j >= 0 and (hh == None or cell_text(map_value('status', rp, '')) in ['failed', 'degraded']) else 0] for he in [('Chưa tra được lịch sử thanh toán (lc-payment-read.getPaymentHistory) của mã thanh toán ' + x['payment_code'] + ': ' + (cell_text(map_value('error', rp, '')) or cell_text(map_value('tool_error', rp, '')) or 'không có kết quả'))[:300] if hf == 1 else '']]"
                 },
                 {
                   "as": "left",
@@ -6802,7 +6887,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.6",
-            "title": "Bảng mọi cặp ảnh × đơn của ticket",
+            "title": "Bảng mọi cặp ảnh × đơn của ticket (ticket nhiều đơn)",
             "type": "ai_generated"
           },
           {
@@ -6843,7 +6928,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#4.7",
-            "title": "Mỗi cặp ảnh × đơn: số tiền lệch ≤ 5.000đ và ảnh trong [lúc đặt đơn, +24h]",
+            "title": "Mỗi cặp ảnh × đơn: số tiền lệch tổng đơn ≤ 5.000đ và ảnh trong [lúc đặt đơn, +24h]",
             "type": "ai_generated"
           },
           {
@@ -6886,7 +6971,6 @@
                 {
                   "amb_rows": "${s04h_image_ambiguity.summary?}",
                   "fetch_failed_count": "${s02e_image_rows.rows_derived.0.fetch_failed_count?}",
-                  "matched": "${s04e_image_match.reconciled?}",
                   "monitor": "${s00b_ticket_facts.rows_derived.0.monitor}",
                   "multi": "${s04b_match_sides.rows_derived.0.multi}",
                   "orders": "${s04b_match_sides.rows_derived.0.orders_full}",
@@ -6902,10 +6986,6 @@
             "params": {
               "column_formats": {},
               "derivations": [
-                {
-                  "as": "matched_rows",
-                  "expr": "(col['matched'] if map_value('__kind__', col['matched'], '') == '' else map_value('records', col['matched'], [])) or []"
-                },
                 {
                   "as": "window_rows",
                   "expr": "(col['windows'] if map_value('__kind__', col['windows'], '') == '' else map_value('records', col['windows'], [])) or []"
@@ -6923,24 +7003,32 @@
                   "expr": "[cell_text(map_value('file', r, '')) + '|' + cell_text(map_value('orderCode', r, '')) for r in col['window_rows'] if num(map_value('ok', r, 0)) == 1]"
                 },
                 {
-                  "as": "pairs",
-                  "expr": "[{'file': f, 'orderCode': oc} for r in col['matched_rows'] for f in [cell_text(map_value('file', r, ''))] for oc in [cell_text(map_value('orderCode', r, ''))] if map_value('_match', r, '') == 'match' and f not in col['amb'] and (f + '|' + oc) in col['ok_pairs']]"
-                },
-                {
                   "as": "ticket_codes",
                   "expr": "[cell_text(x['orderCode']) for x in col['orders'] or []]"
-                },
-                {
-                  "as": "order_imgs",
-                  "expr": "[{'orderCode': x['orderCode'], 'imgs': [i for i in cand if map_value('code_state', i, 'none') == 'none' or map_value('code', i, '') == x['orderCode']], 'other': [i for i in cand if map_value('code_state', i, 'none') == 'valid' and map_value('code', i, '') not in col['ticket_codes']], 'bad': [i for i in cand if map_value('code_state', i, 'none') == 'invalid']} for x in col['orders'] or [] for cand in [[i for i in (col['usable'] or []) if map_value('code', i, '') == x['orderCode'] or col['multi'] == 0 or len([p for p in col['pairs'] if p['file'] == i['file'] and p['orderCode'] == x['orderCode']]) > 0] if x['found'] == 1 else []]]"
                 },
                 {
                   "as": "orders_tx",
                   "expr": "[{**x, 'txns': [t for t in x['order_txns'] + [{'code': cell_text(map_value(f, q, '')), 'amounts': [map_value(a, q) for a in ams]} for lst, fs, ams in [['qr', ['txnCode', 'referenceId'], ['realAmount', 'orgAmount']], ['eWallets', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['eWalletsOnline', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['transfers', ['transferNum', 'referenceBanking'], ['amount', 'realAmount']]] for q in ((map_value(lst, x['h']) or []) if x['h'] != None else []) if q for f in fs] + [{'code': cell_text(map_value(f, py, '')), 'amounts': [map_value('orderAmount', py)]} for py in [map_value('payoo', x['h']) if x['h'] != None else None] if py != None for f in ['referenceId', 'uniqueNo']] if cell_text(t['code']) != ''], 'pay_flag': 'yes' if ip == True else 'no' if ip == False else 'unknown', 'is_payment': 'true' if ip == True else 'false' if ip == False else 'chưa có'} for x in col['orders'] for ip in [x['order_is_payment'] if not_null(x['order_is_payment']) else (map_value('isPayment', x['h']) if x['h'] != None else None)]]"
                 },
                 {
+                  "as": "code_hits",
+                  "expr": "[[x['orderCode'] for x in col['orders_tx'] if x['found'] == 1 and i['txn_ref'] != '' and len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0] for i in (col['usable'] or [])]"
+                },
+                {
+                  "as": "pairs",
+                  "expr": "[{'file': i['file'], 'orderCode': oc} for i, h in zip(col['usable'] or [], col['code_hits']) for oc in (h if len(h) == 1 else [x['orderCode'] for x in col['orders_tx'] if (cell_text(i['file']) + '|' + cell_text(x['orderCode'])) in col['ok_pairs']] if len(h) == 0 and cell_text(i['file']) not in col['amb'] else [])]"
+                },
+                {
+                  "as": "order_imgs",
+                  "expr": "[{'orderCode': x['orderCode'], 'imgs': [i for i in cand if map_value('code_state', i, 'none') == 'none' or map_value('code', i, '') == x['orderCode']], 'other': [i for i in cand if map_value('code_state', i, 'none') == 'valid' and map_value('code', i, '') not in col['ticket_codes']]} for x in col['orders'] or [] for cand in [[i for i in (col['usable'] or []) if map_value('code', i, '') == x['orderCode'] or col['multi'] == 0 or len([p for p in col['pairs'] if p['file'] == i['file'] and p['orderCode'] == x['orderCode']]) > 0] if x['found'] == 1 else []]]"
+                },
+                {
+                  "as": "checks",
+                  "expr": "[[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'wallet': cell_text(map_value('wallet', i, '')), 'code_ok': i['txn_ref'] != '' and len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': (not_null(x['total_bill']) and abs(num(i['amount']) - num(x['total_bill'])) <= col['tolerance']) or len([a for t in x['txns'] for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0} for i in oi['imgs']] for x, oi in zip(col['orders_tx'], col['order_imgs'])]"
+                },
+                {
                   "as": "facts",
-                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else 'mã đơn' if st in ['code_mismatch', 'code_invalid'] else None), 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other'] + oi['bad']], ', ') if len(oi['other'] + oi['bad']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'serial_count': len(x['serials']), 'voucher_amount': x['total_voucher'], 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi in zip(col['orders_tx'], col['order_imgs']) for imgs in [oi['imgs']] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else 'code_invalid' if len(oi['bad']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
+                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': mf, 'match_rule': ('code' if len([c for c in cks if c['ok'] and c['code_ok']]) > 0 else 'amount') if st == 'ok' else None, 'image_order_codes': join_text([cell_text(map_value('order_code', i, '')) for i in oi['other']], ', ') if len(oi['other']) > 0 else None, 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'image_wallets': join_text([c['wallet'] for c in cks], ', ') if len([c for c in cks if c['wallet'] != '']) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['code_ok']], ', ') if len([c for c in cks if c['code_ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'serial_count': len(x['serials']), 'voucher_amount': x['total_voucher'], 'error_text': x['error_text'] if x['error_text'] != '' else None} for x, oi, cks in zip(col['orders_tx'], col['order_imgs'], col['checks']) for st in ['not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 or map_value('h_failed', x, 0) == 1 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else 'code_mismatch' if len(oi['other']) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch')] for mf in ['số tiền' if st == 'amount_mismatch' else 'mã đơn' if st == 'code_mismatch' else None]]"
                 },
                 {
                   "as": "n_facts",
@@ -7134,7 +7222,7 @@
                     }
                   ],
                   "id": "image_unreadable",
-                  "reason": "Ảnh không đọc được — ticket có ảnh nhưng không đọc được số tiền / mã giao dịch (ảnh mờ, HEIC/WEBP, quá lớn); không đoán, cần Requester gửi lại ảnh rõ",
+                  "reason": "Ảnh không đọc được — ticket có ảnh nhưng không đọc được số tiền (ảnh mờ, HEIC/WEBP, quá lớn); không đoán, cần Requester gửi lại ảnh rõ",
                   "severity": "info"
                 },
                 {
@@ -7146,22 +7234,19 @@
                     }
                   ],
                   "id": "order_no_image",
-                  "reason": "Không có ảnh ghép được với đơn — không ảnh nào khớp số tiền (±5.000đ) và thời gian (trong 24h sau lúc đặt) của đơn, hoặc ảnh khớp nhiều đơn; cần người xác nhận",
+                  "reason": "Không có ảnh ghép được với đơn — không ảnh nào trùng mã giao dịch của đơn trên RSA hoặc khớp số tiền (±5.000đ) và thời gian (trong 24h sau lúc đặt) của đơn, hoặc ảnh khớp nhiều đơn; không đoán, cần Requester gửi ảnh của đơn",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
                       "column": "state",
-                      "op": "in",
-                      "value": [
-                        "txn_missing",
-                        "amount_mismatch"
-                      ]
+                      "op": "==",
+                      "value": "amount_mismatch"
                     }
                   ],
                   "id": "image_mismatch",
-                  "reason": "Lệch ảnh — mã giao dịch trên ảnh không có trên RSA, hoặc số tiền lệch quá 5.000đ so với đúng giao dịch đó; cần Requester kiểm tra lại thông tin",
+                  "reason": "Lệch ảnh — số tiền trên ảnh lệch quá 5.000đ so với tổng tiền đơn và mọi giao dịch của đơn trên RSA; cần Requester kiểm tra lại thông tin",
                   "severity": "info"
                 },
                 {
@@ -7174,18 +7259,6 @@
                   ],
                   "id": "order_code_mismatch",
                   "reason": "Lệch mã đơn — mã đơn 23 chữ số đọc được trên ảnh không trùng khớp với mã đơn nào của ticket và chưa có ảnh nào khớp đơn; cần Requester kiểm tra lại thông tin",
-                  "severity": "info"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "state",
-                      "op": "==",
-                      "value": "code_invalid"
-                    }
-                  ],
-                  "id": "order_code_invalid",
-                  "reason": "Mã đơn trên ảnh không hợp lệ — mã đơn đọc được trên ảnh không đủ 23 chữ số và chưa có ảnh nào khớp đơn; không đoán, cần Requester kiểm tra lại ảnh",
                   "severity": "info"
                 },
                 {
@@ -7335,6 +7408,7 @@
                   "decisions": "${s06a_detect.decisions?}",
                   "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
                   "images_over": "${s00b_ticket_facts.rows_derived.0.images_over}",
+                  "n_bad_codes": "${s00b_ticket_facts.rows_derived.0.n_bad_codes}",
                   "n_codes": "${s00b_ticket_facts.rows_derived.0.count}",
                   "n_images": "${s00b_ticket_facts.rows_derived.0.image_count}",
                   "project": "${project_key}",
@@ -7368,7 +7442,7 @@
                 },
                 {
                   "as": "n_problem",
-                  "expr": "len([i for i in col['ids'] if i in ['order_not_found', 'order_no_image', 'image_unreadable', 'image_mismatch', 'order_code_mismatch', 'order_code_invalid']])"
+                  "expr": "len([i for i in col['ids'] if i in ['order_not_found', 'order_no_image', 'image_unreadable', 'image_mismatch', 'order_code_mismatch']])"
                 },
                 {
                   "as": "n_no_voucher",
@@ -7425,10 +7499,32 @@
                       "column": "text_too_long",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "n_bad_codes",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "no_order_code",
                   "reason": "Không có mã đơn — không tìm thấy mã đơn 23 chữ số trong mô tả và comment của requester; chuyển WF-W1-04 xin Requester bổ sung mã đơn",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "n_bad_codes",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "text_too_long",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "order_code_invalid",
+                  "reason": "Mã đơn không hợp lệ — mô tả hoặc comment của requester có chuỗi số giống mã đơn nhưng không đúng 23 chữ số; không đoán, chưa tra RSA, chuyển WF-W1-04 xin Requester kiểm tra lại mã đơn",
                   "severity": "info"
                 },
                 {
@@ -7599,7 +7695,7 @@
                     }
                   ],
                   "id": "needs_requester",
-                  "reason": "Cần Requester kiểm tra lại — có đơn không tìm thấy, không có ảnh ghép được, ảnh không đọc được, lệch ảnh, hoặc mã đơn trên ảnh lệch / không hợp lệ; chuyển WF-W1-04 cho cả ticket, giữ nguyên trạng thái ticket, không chuyển WF-W1-02",
+                  "reason": "Cần Requester kiểm tra lại — có đơn không tìm thấy, không có ảnh ghép được, ảnh không đọc được, lệch ảnh, hoặc mã đơn trên ảnh lệch mã đơn của ticket; chuyển WF-W1-04 cho cả ticket, giữ nguyên trạng thái ticket, không chuyển WF-W1-02",
                   "severity": "info"
                 },
                 {
@@ -7868,11 +7964,11 @@
               "derivations": [
                 {
                   "as": "conclusion_text",
-                  "expr": "map_value(cell_text(col['check_id']), {'paid_voucher_used': 'Khớp ảnh, đã ghi nhận thanh toán, voucher đã dùng', 'paid_voucher_unused': 'Khớp ảnh, đã ghi nhận thanh toán, voucher chưa dùng', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'no_voucher': 'Đơn không có voucher để kiểm', 'voucher_unknown': 'Chưa tra được voucher', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_code_mismatch': 'Lệch mã đơn', 'order_code_invalid': 'Mã đơn trên ảnh không hợp lệ', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
+                  "expr": "map_value(cell_text(col['check_id']), {'paid_voucher_used': 'Khớp ảnh, đã ghi nhận thanh toán, voucher đã dùng', 'paid_voucher_unused': 'Khớp ảnh, đã ghi nhận thanh toán, voucher chưa dùng', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'no_voucher': 'Đơn không có voucher để kiểm', 'voucher_unknown': 'Chưa tra được voucher', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'order_code_mismatch': 'Lệch mã đơn', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
                 },
                 {
                   "as": "note_line",
-                  "expr": "'Đơn ' + cell_text(col['orderCode']) + ' — ' + col['conclusion_text'] + ': số tiền trên ảnh ' + (cell_text(col['image_amounts']) or 'chưa có') + '; mã giao dịch trên ảnh ' + (cell_text(col['image_refs']) or 'chưa có') + '; mã giao dịch khớp trên RSA ' + (cell_text(col['matched_ref']) or 'không có') + '; isPayment ' + cell_text(col['is_payment']) + '; voucher ' + (cell_text(col['voucher_text']) or 'không có') + '; tổng tiền đơn ' + (cell_text(col['total_bill']) or 'chưa có') + '.' + ((' ' + cell_text(col['error_text'])) if cell_text(col['error_text']) != '' else '')"
+                  "expr": "'Đơn ' + cell_text(col['orderCode']) + ' — ' + col['conclusion_text'] + ': số tiền trên ảnh ' + (cell_text(col['image_amounts']) or 'chưa có') + '; mã giao dịch trên ảnh ' + (cell_text(col['image_refs']) or 'chưa có') + '; mã giao dịch khớp trên RSA ' + (cell_text(col['matched_ref']) or 'không có') + (('; ví trên ảnh ' + cell_text(map_value('image_wallets', col, ''))) if cell_text(map_value('image_wallets', col, '')) != '' else '') + '; isPayment ' + cell_text(col['is_payment']) + '; voucher ' + (cell_text(col['voucher_text']) or 'không có') + '; tổng tiền đơn ' + (cell_text(col['total_bill']) or 'chưa có') + '.' + ((' ' + cell_text(col['error_text'])) if cell_text(col['error_text']) != '' else '')"
                 },
                 {
                   "as": "image_line",
@@ -7880,15 +7976,15 @@
                 },
                 {
                   "as": "requester_field",
-                  "expr": "('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') if col['check_id'] == 'image_mismatch' else 'mã đơn' if col['check_id'] in ['order_not_found', 'order_no_image', 'order_code_mismatch', 'order_code_invalid'] else 'ảnh thanh toán' if col['check_id'] == 'image_unreadable' else ''"
+                  "expr": "(cell_text(col['mismatch_field']) or 'số tiền') if col['check_id'] == 'image_mismatch' else 'mã đơn' if col['check_id'] in ['order_not_found', 'order_no_image', 'order_code_mismatch'] else 'ảnh thanh toán' if col['check_id'] == 'image_unreadable' else ''"
                 },
                 {
                   "as": "requester_reason",
-                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket', 'order_code_invalid': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không hợp lệ, không đủ 23 chữ số'}, '')"
+                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': (cell_text(col['mismatch_field']) or 'số tiền') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền', 'order_code_mismatch': 'mã đơn trên ảnh (' + cell_text(map_value('image_order_codes', col, '')) + ') không trùng khớp với mã đơn của ticket'}, '')"
                 },
                 {
                   "as": "requester_ask",
-                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)', 'order_code_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_code_invalid': 'kiểm tra lại mã đơn trên ảnh thanh toán (đủ 23 chữ số)'}, '')"
+                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)', 'order_code_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán'}, '')"
                 },
                 {
                   "as": "requester_line",
@@ -7913,6 +8009,7 @@
               "rows": [
                 {
                   "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
+                  "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
@@ -7977,15 +8074,15 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else ''))"
+                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else ''))"
+                  "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else (('Mã đơn hàng trên ticket (' + cell_text(map_value('bad_codes_text', col, '')) + ') không hợp lệ: mã đơn Long Châu gồm đúng 23 chữ số.') if cell_text(col['decision']) == 'order_code_invalid' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else ''))"
+                  "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else (('Nhờ ' + col['who'] + ' kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào ticket.') if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
                 }
               ]
             },
@@ -8137,7 +8234,7 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s06d_conclusion.rows_mapped.0.labels?}",
-                "monitor": "${s00a_jira_get_issue.monitor?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s06d_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
@@ -8166,7 +8263,7 @@
             "depends_on": [
               "s06i_handoff"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
             "id": "s06j_handoff",
             "params": {
               "allowed_targets": [
@@ -8223,7 +8320,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.3.0"
     },
     {
       "data_classes": [
@@ -8284,18 +8381,32 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "note": "Một hoặc nhiều mã đơn Long Châu (23 chữ số), cách nhau dấu phẩy / xuống dòng; WF còn đọc thêm mã đơn trong tiêu đề + mô tả ticket và kiểm lần lượt từng đơn (tối đa 10).",
+            "note": "Một mã đơn Long Châu (23 chữ số). Nhiều đơn: điền ô «Các mã đơn hàng». Để trống cả hai thì em đọc mã đơn trong tiêu đề + mô tả ticket; kiểm lần lượt từng đơn (tối đa 10).",
             "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
+            "required": false,
             "type": "string",
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
+          },
+          {
+            "items": {
+              "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
+              "type": "string"
+            },
+            "label": "Các mã đơn hàng",
+            "name": "order_codes",
+            "note": "Mọi mã đơn của ticket, mỗi dòng một mã (tối đa 10). Bỏ trống thì em đọc mã đơn từ ô «Mã đơn hàng» và tiêu đề + mô tả ticket.",
+            "required": false,
+            "type": "array",
+            "x-agentos-pattern-reason": "Mỗi mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
             "label": "PL (AMS chọn tay)",
             "name": "pl",
             "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .:_-]{0,24}$",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Chỉ nhập mã PL ngắn, không dấu, tối đa 25 ký tự (ví dụ PL2.2, PL1.1, ICT1); để trống để em tự lấy PL theo kết luận."
           },
           {
             "advanced": true,
@@ -8413,6 +8524,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           },
           {
             "advanced": true,
@@ -8647,15 +8767,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -8728,6 +8839,7 @@
                   "max_orders": 10,
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "order_code": "${order_code?}",
+                  "order_codes_in": "${order_codes?}",
                   "summary": "${s00a_jira_get_issue.summary?}"
                 }
               ]
@@ -8745,7 +8857,7 @@
                 },
                 {
                   "as": "raw",
-                  "expr": "(cell_text(col['order_code']) + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
+                  "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
                 },
                 {
                   "as": "tokens",
@@ -9390,18 +9502,19 @@
                 "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
                 "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
-                "issue_type": "${issue_type}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.4",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
@@ -9440,7 +9553,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.3"
     },
     {
       "data_classes": [
@@ -12930,7 +13043,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_lc_payment_read_get_payment_history",
-              "version": "1.1.0"
+              "version": "1.1.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#2.1",
             "title": "Tra Payment Gateway: isPayment, số phải thu / đã thu / còn lại của mã thanh toán đợt này (2.1)",
@@ -13281,14 +13394,15 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
         "order",
-        "payment"
+        "payment",
+        "ticket_attachment"
       ],
-      "data_purpose": "Đọc đơn rồi (sau khi AMS duyệt) chạy thử thanh toán — KHÔNG thanh toán thật — để tái hiện lỗi 'Thanh toán không thành công! Vui lòng thử lại'; chỉ đọc.",
+      "data_purpose": "Kiểm tra lỗi hoàn tất đơn Long Châu báo 'Thanh toán không thành công! Vui lòng thử lại' theo quy trình AMS v02: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (số đơn, shop trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket); đọc đơn và lịch sử thanh toán (trạng thái, shop, tổng tiền, phương thức, isPayment, số đã thu, các mã giao dịch QR / chuyển khoản và số tiền) trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc — không thanh toán thử, không ghi lên đơn. Không có thông tin khách hàng, số / tên tài khoản hay nội dung chuyển khoản; quy trình không tự ghi Jira — kết quả và ảnh kiểm isPayment tạo từ dữ liệu lượt đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04 (phản hồi Requester).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -13341,8 +13455,9 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
+            "note": "Tuỳ chọn: trống ⇒ đọc số đơn từ ticket (dòng SO/Chứng từ của mô tả, không có thì mã 23 chữ số trong mô tả và comment của requester). Không có số đơn ⇒ kết luận thiếu thông tin (Bước 2.1 → Bước 8).",
             "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
+            "required": false,
             "type": "string",
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
@@ -13350,7 +13465,7 @@
             "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
-            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+            "note": "PL lấy theo kết luận ở bảng ams_w2_conclusions (isPayment = true ⇒ PL1.1, team Payment); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL.",
             "required": false,
             "type": "string"
           },
@@ -13431,15 +13546,6 @@
             "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -13715,64 +13821,499 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "lc-payment-read": "item_actor_sso",
+          "lc-rsa-order-read": "item_actor_sso"
+        },
         "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
+        "result_steps": [
+          {
+            "columns": [
+              "order_code",
+              "check_id",
+              "reason",
+              "shop",
+              "order_status_text",
+              "method_text",
+              "is_payment_text",
+              "amount_text"
+            ],
+            "headline": "reason",
+            "key_columns": [
+              "order_code",
+              "check_id",
+              "is_payment_text"
+            ],
+            "labels": {
+              "amount_text": "Số tiền",
+              "check_id": "Kết quả kiểm",
+              "is_payment_text": "isPayment",
+              "method_text": "Phương thức thanh toán",
+              "order_code": "Mã đơn",
+              "order_status_text": "Trạng thái đơn",
+              "reason": "Lý do",
+              "shop": "Shop"
+            },
+            "step": "s03a_detect",
+            "value_labels": {
+              "check_id": {
+                "missing_info": "Ticket thiếu thông tin",
+                "not_paid": "isPayment = false",
+                "order_not_found": "Không thấy đơn / đơn không khớp",
+                "paid": "isPayment = true"
+              }
+            }
+          }
+        ],
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "order_code": "${order_code}"
+              "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#1",
-            "title": "Tra RSA/mRSA Thuốc: Trạng thái đơn; phương thức thanh toán",
-            "type": "ai_generated"
-          },
-          {
-            "approver_role": "ams.approver",
-            "depends_on": [
-              "s01_get_order"
-            ],
-            "guard": "True",
-            "id": "s02_approval",
-            "payload": {
-              "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#2",
-            "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
-            "type": "approval"
-          },
-          {
-            "depends_on": [
-              "s02_approval"
-            ],
-            "id": "s03_check_order_payment",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_check_order_payment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#3",
-            "title": "Thực hiện: Thao tác Thanh toán trên đơn; thông báo lỗi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#2.1",
+            "title": "Đọc ticket Jira: mô tả, comment requester, tệp đính kèm, Monitor (Bước 2.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_check_order_payment"
+              "s00a_jira_get_issue"
             ],
-            "id": "s04a_detect",
+            "id": "s00b_ticket_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                  "typed": "${order_code?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
+                },
+                {
+                  "as": "ticket_unread_text",
+                  "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
+                },
+                {
+                  "as": "desc",
+                  "expr": "cell_text(col['description'])[:10000]"
+                },
+                {
+                  "as": "requester_comments",
+                  "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
+                },
+                {
+                  "as": "text",
+                  "expr": "(col['desc'] + '\\n' + join_text(col['requester_comments'], '\\n'))[:12000]"
+                },
+                {
+                  "as": "typed_code",
+                  "expr": "cell_text(regex_extract(cell_text(col['typed']), '^\\\\s*(.*?)\\\\s*$', 1))"
+                },
+                {
+                  "as": "so_row",
+                  "expr": "cell_text(regex_extract(col['desc'], '(?i)\\\\*\\\\s*SO\\\\b[^*|\\\\n]{0,20}\\\\*\\\\s*\\\\|\\\\s*((?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{4,64})', 1))"
+                },
+                {
+                  "as": "so_h3",
+                  "expr": "cell_text(regex_extract(col['desc'], '(?im)^\\\\s*h3\\\\.\\\\s*SO\\\\b[^\\\\n]{0,20}\\\\n+\\\\s*((?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{4,64})', 1))"
+                },
+                {
+                  "as": "long_code",
+                  "expr": "cell_text(regex_extract(col['text'], '(?<![0-9])([0-9]{23})(?![0-9])', 1))"
+                },
+                {
+                  "as": "code",
+                  "expr": "col['typed_code'] or col['so_row'] or col['so_h3'] or col['long_code']"
+                },
+                {
+                  "as": "code_valid",
+                  "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{3,63}$') else 0"
+                },
+                {
+                  "as": "shop_row",
+                  "expr": "cell_text(regex_extract(col['desc'], '(?i)(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*([0-9]{3,8})(?![0-9])', 1))"
+                },
+                {
+                  "as": "shop_h3",
+                  "expr": "cell_text(regex_extract(col['desc'], '(?im)^\\\\s*h3\\\\.\\\\s*Shop\\\\b[^\\\\n]{0,20}\\\\n+\\\\s*([0-9]{3,8})(?![0-9])', 1))"
+                },
+                {
+                  "as": "shop_free",
+                  "expr": "cell_text(regex_extract(fold_text(col['text']), '\\\\b(?:shop|nha\\\\s*thuoc|nt)\\\\s*[:#-]?\\\\s*([0-9]{4,6})\\\\b', 1))"
+                },
+                {
+                  "as": "shop",
+                  "expr": "col['shop_row'] or col['shop_h3'] or col['shop_free']"
+                },
+                {
+                  "as": "images",
+                  "expr": "[cell_text(map_value('filename', a, '')) for a in (col['attachments'] or []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp|gif|bmp)$'))]"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len(col['images'])"
+                },
+                {
+                  "as": "missing",
+                  "expr": "(['số đơn'] if col['code_valid'] == 0 else []) + (['mã shop'] if col['shop'] == '' else []) + (['ảnh lỗi thao tác (ảnh chụp màn hình báo lỗi khi bấm hoàn tất đơn)'] if col['image_count'] == 0 else [])"
+                },
+                {
+                  "as": "complete",
+                  "expr": "1 if col['ticket_unread'] == 0 and len(col['missing']) == 0 else 0"
+                },
+                {
+                  "as": "can_conclude",
+                  "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['complete'] == 0) else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['complete'] == 1 else []"
+                },
+                {
+                  "as": "go",
+                  "expr": "1 if len(col['lookup']) > 0 else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#2.1",
+            "title": "Dữ kiện ticket: số đơn, shop, ảnh lỗi thao tác (bắt buộc theo Bước 2.1), Monitor của ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${lookup.monitor_email}",
+              "as": "lookup",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "id": "s01a_get_order_history",
+            "params": {
+              "order_code": "${lookup.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.1",
+            "title": "Tra RSA Long Châu (aegis lc-rsa-order-read): chi tiết đơn bằng phiên đăng nhập của Monitor ticket (Bước 4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                },
+                {
+                  "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
+                }
+              ],
+              "reason": "Ticket chưa có Monitor — chưa tra đơn, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+              "unless": "s00b_ticket_facts.rows_derived.0.can_conclude == 1 and s00b_ticket_facts.rows_derived.0.complete == 0"
+            },
+            "depends_on": [
+              "s01a_get_order_history"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.go == 1",
+            "id": "s01b_order_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "found_code": "${s01a_get_order_history.items.0.orderCode?}",
+                  "item_code": "${s01a_get_order_history.report.0.code?}",
+                  "item_reason": "${s01a_get_order_history.report.0.reason?}",
+                  "item_status": "${s01a_get_order_history.report.0.status?}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "payment": "${s01a_get_order_history.items.0.payment?}",
+                  "shop_code": "${s01a_get_order_history.items.0.shopCode?}",
+                  "status": "${s01a_get_order_history.items.0.orderStatus?}",
+                  "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
+                  "ticket_shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "total": "${s01a_get_order_history.items.0.total?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "read_failed",
+                  "expr": "1 if cell_text(col['item_status']) != 'succeeded' else 0"
+                },
+                {
+                  "as": "rsa_refused",
+                  "expr": "1 if col['read_failed'] == 1 and cell_text(col['item_reason']) == 'not_permitted' and cell_text(col['item_code']) == 'upstream_forbidden' else 0"
+                },
+                {
+                  "as": "lookup_failed",
+                  "expr": "1 if col['read_failed'] == 1 and col['rsa_refused'] == 0 else 0"
+                },
+                {
+                  "as": "failure_text",
+                  "expr": "('hết thời gian chờ' if cell_text(col['item_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['item_reason']) == 'http' else ('bị từ chối' if cell_text(col['item_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['lookup_failed'] == 1 else ''"
+                },
+                {
+                  "as": "order_found",
+                  "expr": "1 if col['read_failed'] == 0 and cell_text(col['found_code']) != '' else 0"
+                },
+                {
+                  "as": "order_shop",
+                  "expr": "cell_text(col['shop_code'])"
+                },
+                {
+                  "as": "shop_match",
+                  "expr": "1 if col['order_found'] == 1 and (col['order_shop'] == '' or col['order_shop'] == cell_text(col['ticket_shop'])) else 0"
+                },
+                {
+                  "as": "status_text",
+                  "expr": "(cell_text(col['status_name']) if cell_text(col['status_name']) != '' else 'chưa có tên trạng thái') + ' (mã ' + cell_text(col['status']) + ')'"
+                },
+                {
+                  "as": "pay_lines",
+                  "expr": "[{'kind': cell_text(map_value('name', d, '')) or 'Thanh toán', 'code': cell_text(map_value('transactionId', d, '')), 'amount': map_value('amount', d, None), 'paid': 'Ghi trên đơn', 'time': text_replace(cell_text(map_value('createdDate', d, ''))[:16], 'T', ' ')} for m in (map_value('methods', col['payment'], []) or []) if m for d in (map_value('details', m, []) or []) if d] if col['order_found'] == 1 else []"
+                },
+                {
+                  "as": "method_all",
+                  "expr": "[r['kind'] for r in col['pay_lines']]"
+                },
+                {
+                  "as": "method_text",
+                  "expr": "join_text([n for i, n in enumerate(col['method_all']) if n not in col['method_all'][:i]], ', ') or 'chưa có'"
+                },
+                {
+                  "as": "payment_code",
+                  "expr": "cell_text(map_value('paymentCode', col['payment'], ''))"
+                },
+                {
+                  "as": "order_is_payment",
+                  "expr": "map_value('isPayment', col['payment'], None)"
+                },
+                {
+                  "as": "pay_items",
+                  "expr": "[{'code': col['payment_code'], 'monitor_email': cell_text(col['monitor_email'])}] if col['order_found'] == 1 and col['shop_match'] == 1 and col['payment_code'] != '' else []"
+                },
+                {
+                  "as": "go_pay",
+                  "expr": "1 if len(col['pay_items']) > 0 else 0"
+                },
+                {
+                  "as": "order_sentence",
+                  "expr": "('Đơn ' + col['order_code'] + ': chưa tra được đơn trên RSA (' + col['failure_text'] + ') — chưa kết luận; chạy lại sau.') if col['lookup_failed'] == 1 else (('Đơn ' + col['order_code'] + ': không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn) — chưa kiểm được thanh toán.') if col['rsa_refused'] == 1 else (('RSA không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được thanh toán.') if col['order_found'] == 0 else (('Đơn ' + col['order_code'] + ' trên RSA thuộc shop ' + col['order_shop'] + ', ticket ghi shop ' + cell_text(col['ticket_shop']) + ' — không khớp.') if col['shop_match'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA: ' + (('shop ' + col['order_shop']) if col['order_shop'] != '' else 'không có mã shop (RSA không trả, chưa đối chiếu được với ticket)') + ', trạng thái ' + col['status_text'] + ', tổng đơn ' + (((cell_text(int(num(col['total']))) + 'đ') if cell_text(col['total']) != '' else '') or 'chưa có') + ', phương thức thanh toán: ' + col['method_text'] + '.'))))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.1",
+            "title": "Dữ kiện đơn: tìm thấy / không thấy / chưa tra được, shop khớp ticket, trạng thái, phương thức thanh toán, mã thanh toán",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_order_facts"
+            ],
+            "for_each": {
+              "actor_from": "${pay.monitor_email}",
+              "as": "pay",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01b_order_facts.rows_derived.0.pay_items}"
+            },
+            "guard": "s01b_order_facts.rows_derived.0.go_pay == 1",
+            "id": "s02a_get_payment_history",
+            "params": {
+              "payment_code": "${pay.code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_payment_read_get_payment_history",
+              "version": "1.1.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Tra isPayment (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket (Bước 4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Chưa tra được đơn ${s00b_ticket_facts.rows_derived.0.code} trên RSA (${s01b_order_facts.rows_derived.0.failure_text}) — chưa kết luận, chưa chuyển WF-W1-02 / WF-W1-04; chạy lại sau.",
+                  "when": "s01b_order_facts.rows_derived.0.lookup_failed == 1"
+                }
+              ],
+              "reason": "Chưa tra được đơn trên RSA — chưa kết luận; chạy lại sau.",
+              "unless": "s00b_ticket_facts.rows_derived.0.can_conclude != 1"
+            },
+            "depends_on": [
+              "s02a_get_payment_history"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1 and (s00b_ticket_facts.rows_derived.0.complete == 0 or s01b_order_facts.rows_derived.0.lookup_failed == 0)",
+            "id": "s02b_check",
+            "inputs": {
+              "rows": [
+                {
+                  "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
+                  "hist_is_payment": "${s02a_get_payment_history.items.0.isPayment?}",
+                  "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
+                  "order_is_payment": "${s01b_order_facts.rows_derived.0.order_is_payment?}",
+                  "pay_lines": "${s01b_order_facts.rows_derived.0.pay_lines?}",
+                  "pay_status": "${s02a_get_payment_history.report.0.status?}",
+                  "payment_code": "${s01b_order_facts.rows_derived.0.payment_code?}",
+                  "qr": "${s02a_get_payment_history.items.0.qr?}",
+                  "real_amount": "${s02a_get_payment_history.items.0.totalRealAmount?}",
+                  "shop_match": "${s01b_order_facts.rows_derived.0.shop_match?}",
+                  "total": "${s01a_get_order_history.items.0.total?}",
+                  "transfers": "${s02a_get_payment_history.items.0.transfers?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "pay_looked",
+                  "expr": "1 if cell_text(col['payment_code']) != '' else 0"
+                },
+                {
+                  "as": "pay_failed",
+                  "expr": "1 if col['pay_looked'] == 1 and cell_text(col['pay_status']) != 'succeeded' else 0"
+                },
+                {
+                  "as": "hist_found",
+                  "expr": "1 if col['pay_looked'] == 1 and col['pay_failed'] == 0 and (col['hist_is_payment'] is True or col['hist_is_payment'] is False) else 0"
+                },
+                {
+                  "as": "is_payment",
+                  "expr": "(1 if col['hist_is_payment'] is True else 0) if col['hist_found'] == 1 else (1 if col['order_is_payment'] is True else (0 if col['order_is_payment'] is False else -1))"
+                },
+                {
+                  "as": "is_payment_source",
+                  "expr": "'lịch sử thanh toán' if col['hist_found'] == 1 else ('chi tiết đơn' if col['is_payment'] != -1 else '')"
+                },
+                {
+                  "as": "is_payment_text",
+                  "expr": "('true' if col['is_payment'] == 1 else ('false' if col['is_payment'] == 0 else 'chưa đọc được')) + ((' (' + col['is_payment_source'] + ')') if col['is_payment_source'] != '' else '')"
+                },
+                {
+                  "as": "order_ok",
+                  "expr": "1 if num(col['order_found'] or 0) == 1 and num(col['shop_match'] or 0) == 1 else 0"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if num(col['complete']) == 0 or col['order_ok'] == 0 or col['is_payment'] != -1 else 0"
+                },
+                {
+                  "as": "real_text",
+                  "expr": "((cell_text(int(num(col['real_amount']))) + 'đ') if cell_text(col['real_amount']) != '' else '')"
+                },
+                {
+                  "as": "total_text",
+                  "expr": "((cell_text(int(num(col['total']))) + 'đ') if cell_text(col['total']) != '' else '')"
+                },
+                {
+                  "as": "short_text",
+                  "expr": "((cell_text(max(0, int(num(col['total']) - num(col['real_amount'])))) + 'đ') if cell_text(col['total']) != '' and cell_text(col['real_amount']) != '' else '')"
+                },
+                {
+                  "as": "amount_text",
+                  "expr": "('đã thu ' + col['real_text'] + ' / tổng đơn ' + (col['total_text'] or 'chưa có') + ((', còn thiếu ' + col['short_text']) if col['short_text'] != '' else '')) if col['real_text'] != '' else 'chưa có số đã thu'"
+                },
+                {
+                  "as": "qr_list",
+                  "expr": "[q for q in (col['qr'] or []) if q]"
+                },
+                {
+                  "as": "qr_text",
+                  "expr": "('mã ' + (cell_text(map_value('txnCode', col['qr_list'][-1], '')) or 'chưa có') + ', ' + ('đã thu' if map_value('isPayed', col['qr_list'][-1], None) in [True, 1] else 'chưa thu') + ', trạng thái ' + (cell_text(map_value('status', col['qr_list'][-1], '')) or 'chưa có') + ', lúc ' + (text_replace(cell_text(map_value('transactionTime', col['qr_list'][-1], ''))[:16], 'T', ' ') or 'chưa có')) if len(col['qr_list']) > 0 else 'chưa có giao dịch QR'"
+                },
+                {
+                  "as": "txn_rows",
+                  "expr": "(col['pay_lines'] or []) + [{'kind': 'QR', 'code': cell_text(map_value('txnCode', q, '')), 'amount': map_value('realAmount', q, None) if map_value('realAmount', q, None) is not None else map_value('orgAmount', q, None), 'paid': 'Đã thu' if map_value('isPayed', q, None) in [True, 1] else 'Chưa thu', 'time': text_replace(cell_text(map_value('transactionTime', q, ''))[:16], 'T', ' ')} for q in col['qr_list']] + [{'kind': 'Chuyển khoản', 'code': cell_text(map_value('transferNum', t, '')) or cell_text(map_value('referenceBanking', t, '')), 'amount': map_value('realAmount', t, None) if map_value('realAmount', t, None) is not None else map_value('amount', t, None), 'paid': 'Đã xác nhận' if map_value('isConfirm', t, None) is True else 'Chưa xác nhận', 'time': text_replace(cell_text(map_value('dateTranfer', t, ''))[:16], 'T', ' ')} for t in (col['transfers'] or []) if t]"
+                },
+                {
+                  "as": "evidence_rows",
+                  "expr": "col['txn_rows'] if len(col['txn_rows']) > 0 else [{'kind': 'Chưa có giao dịch', 'code': '', 'amount': None, 'paid': '', 'time': ''}]"
+                },
+                {
+                  "as": "payment_sentence",
+                  "expr": "('isPayment = ' + col['is_payment_text'] + '; ' + col['amount_text'] + '; QR gần nhất: ' + col['qr_text'] + '.') if col['order_ok'] == 1 else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Một dòng dữ kiện cho kết luận: thông tin ticket đủ chưa, đơn khớp, isPayment, đã thu / còn thiếu, giao dịch QR / chuyển khoản",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Chưa đọc được isPayment của đơn ${s00b_ticket_facts.rows_derived.0.code} (đơn không có mã thanh toán hoặc tra lịch sử thanh toán lỗi) — chưa kết luận; chạy lại sau.",
+                  "when": "s02b_check.rows_derived.0.ready == 0"
+                }
+              ],
+              "reason": "Chưa đủ dữ kiện để kết luận — chạy lại sau.",
+              "unless": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 or s01b_order_facts.rows_derived.0.lookup_failed == 1"
+            },
+            "depends_on": [
+              "s02b_check"
+            ],
+            "guard": "s02b_check.rows_derived.0.ready == 1",
+            "id": "s03a_detect",
             "inputs": {
               "facts": [
                 {
-                  "error_message": "${s03_check_order_payment.error_message || ''}",
-                  "order_status": "${s01_get_order.status}",
-                  "would_fail": "${s03_check_order_payment.would_fail}"
+                  "amount_text": "${s02b_check.rows_derived.0.amount_text}",
+                  "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
+                  "is_payment": "${s02b_check.rows_derived.0.is_payment}",
+                  "is_payment_text": "${s02b_check.rows_derived.0.is_payment_text}",
+                  "method_text": "${s01b_order_facts.rows_derived.0.method_text?}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "order_ok": "${s02b_check.rows_derived.0.order_ok}",
+                  "order_status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
+                  "project": "${project_key}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "use_case": "INC-14.1"
                 }
               ]
             },
@@ -13781,25 +14322,74 @@
                 {
                   "conditions": [
                     {
-                      "column": "would_fail",
+                      "column": "complete",
                       "op": "==",
-                      "value": true
+                      "value": 0
                     }
                   ],
-                  "id": "error_reproduced",
-                  "reason": "Bước 4.2 Yes: thanh toán thử hiện thông báo lỗi → Bước 5: gán PL (template chưa nêu PL)",
+                  "id": "missing_info",
+                  "reason": "Bước 2.1 → Bước 8: ticket chưa đủ thông tin bắt buộc (shop, số đơn, ảnh lỗi thao tác) — xin Requester bổ sung mục còn thiếu",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
-                      "column": "would_fail",
+                      "column": "complete",
                       "op": "==",
-                      "value": false
+                      "value": 1
+                    },
+                    {
+                      "column": "order_ok",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
-                  "id": "no_error",
-                  "reason": "Bước 4.2 No: không hiện lỗi → Bước 8; AMS tạo ticket Support Request đổi sang user shop cập nhật hoàn tất đơn",
+                  "id": "order_not_found",
+                  "reason": "Bước 4.1 → Bước 8: RSA không trả đơn hoặc đơn không khớp shop trên ticket — nhờ Requester kiểm tra lại số đơn, shop",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "complete",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "order_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "is_payment",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "paid",
+                  "reason": "Bước 4.2 → Bước 5: isPayment = true — đơn đã ghi nhận thanh toán nhưng hoàn tất báo lỗi; chuyển PL theo bảng kết luận (team Payment)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "complete",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "order_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "is_payment",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "not_paid",
+                  "reason": "Bước 4.2 → Bước 8: isPayment = false — đơn chưa ghi nhận thanh toán đủ; phản hồi Requester",
                   "severity": "info"
                 }
               ]
@@ -13808,67 +14398,292 @@
               "skill_id": "rule_table_decision",
               "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
+            "title": "Kết luận tất định (bảng luật, dòng đầu khớp thắng): thiếu thông tin / không thấy đơn / isPayment true / false",
             "type": "ai_generated"
           },
           {
-            "degrade_when_skipped": {
-              "reason": "Tái hiện được lỗi nhưng template chưa nêu PL ⇒ AMS khai PL; không hiện lỗi ⇒ AMS phản hồi Requester và tạo ticket SR (Bước 8)."
-            },
             "depends_on": [
-              "s04a_detect"
+              "s03a_detect"
             ],
-            "guard": "pl and s04a_detect.decisions.0.check_id == 'error_reproduced'",
-            "id": "s04b_handoff",
+            "guard": "s02b_check.rows_derived.0.ready == 1",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s03a_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
+            "title": "Tra PL + đội + label theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s02b_check.rows_derived.0.order_ok == 1 and s02b_check.rows_derived.0.ready == 1",
+            "id": "s03c_evidence",
+            "inputs": {
+              "filename": "ispayment-check-${run_id}.png",
+              "header": [
+                {
+                  "amount_text": "${s02b_check.rows_derived.0.amount_text}",
+                  "is_payment_text": "${s02b_check.rows_derived.0.is_payment_text}",
+                  "method_text": "${s01b_order_facts.rows_derived.0.method_text}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "qr_text": "${s02b_check.rows_derived.0.qr_text}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "status_text": "${s01b_order_facts.rows_derived.0.status_text}"
+                }
+              ],
+              "rows": "${s02b_check.rows_derived.0.evidence_rows}",
+              "source_note": "Đọc từ RSA Long Châu qua aegis (lc-rsa-order-read.getOrderHistory, lc-payment-read.getPaymentHistory) bằng phiên đăng nhập của Monitor ticket lúc chạy lượt ${run_id}; không phải ảnh chụp màn hình, không thanh toán thử.",
+              "title": "Kiểm tra isPayment đơn ${s00b_ticket_facts.rows_derived.0.code}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Loại",
+                  "from": "kind"
+                },
+                {
+                  "as": "Mã giao dịch",
+                  "from": "code"
+                },
+                {
+                  "as": "Số tiền",
+                  "from": "amount",
+                  "number": true
+                },
+                {
+                  "as": "Trạng thái",
+                  "from": "paid"
+                },
+                {
+                  "as": "Thời điểm",
+                  "from": "time"
+                }
+              ],
+              "columns": [
+                "Loại",
+                "Mã giao dịch",
+                "Số tiền",
+                "Trạng thái",
+                "Thời điểm"
+              ],
+              "info": [
+                {
+                  "from": "order_code",
+                  "label": "Mã đơn"
+                },
+                {
+                  "from": "shop",
+                  "label": "Shop"
+                },
+                {
+                  "from": "status_text",
+                  "label": "Trạng thái đơn"
+                },
+                {
+                  "from": "method_text",
+                  "label": "Phương thức thanh toán"
+                },
+                {
+                  "from": "is_payment_text",
+                  "label": "isPayment"
+                },
+                {
+                  "from": "amount_text",
+                  "label": "Số tiền"
+                },
+                {
+                  "from": "qr_text",
+                  "label": "QR gần nhất"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.3",
+            "title": "Tạo ảnh kiểm isPayment từ dữ liệu của lượt (không phải ảnh chụp màn hình) (Bước 4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_evidence"
+            ],
+            "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "id": "s03d_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "amount_text": "${s02b_check.rows_derived.0.amount_text?}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "evidence_filename": "ispayment-check-${run_id}.png",
+                  "evidence_ref": "${s03c_evidence.report.ref?}",
+                  "issue_key": "${issue_key}",
+                  "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "missing": "${s00b_ticket_facts.rows_derived.0.missing}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
+                  "payment_sentence": "${s02b_check.rows_derived.0.payment_sentence?}",
+                  "pl_in": "${pl?}",
+                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
+                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ticket_sentence",
+                  "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': hoàn tất đơn ' + (cell_text(col['order_code']) or '(ticket chưa có số đơn)') + ' báo \"Thanh toán không thành công! Vui lòng thử lại\"' + ((' (shop ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + '.'"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing'] or [], ', ')"
+                },
+                {
+                  "as": "missing_sentence",
+                  "expr": "('Ticket chưa có: ' + col['missing_text'] + ' (Bước 2.1) — chưa tra RSA.') if col['missing_text'] != '' else ''"
+                },
+                {
+                  "as": "is_paid",
+                  "expr": "1 if cell_text(col['check_id']) == 'paid' else 0"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "(cell_text(col['pl_in']) or cell_text(col['pl_row'])) if col['is_paid'] == 1 and (cell_text(col['pl_in']) or cell_text(col['pl_row'])) != '' else None"
+                },
+                {
+                  "as": "conclusion_sentence",
+                  "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', team ' + cell_text(col['team_row'])) if cell_text(col['team_row']) != '' else '') + '.') if col['handoff_pl'] is not None else '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], cell_text(col['order_sentence']), cell_text(col['payment_sentence']), col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                },
+                {
+                  "as": "who",
+                  "expr": "'đơn ' + cell_text(col['order_code']) if cell_text(col['order_code']) != '' else 'đơn trên ticket'"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "('AMS chưa kiểm tra được lỗi thanh toán của ' + col['who'] + ' vì ticket chưa đủ thông tin.') if cell_text(col['check_id']) == 'missing_info' else (('AMS không tìm thấy ' + col['who'] + ' của shop ' + cell_text(col['shop']) + ' trên RSA Long Châu, hoặc thông tin đơn không khớp ticket.') if cell_text(col['check_id']) == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ' chưa ghi nhận thanh toán đủ trên RSA (isPayment = false; ' + cell_text(col['amount_text']) + ').') if cell_text(col['check_id']) == 'not_paid' else ''))"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "('Ticket chưa có: ' + col['missing_text'] + '.') if cell_text(col['check_id']) == 'missing_info' else (cell_text(col['order_sentence']) if cell_text(col['check_id']) == 'order_not_found' else ('Hệ thống chưa nhận đủ tiền thanh toán của đơn nên chưa cho hoàn tất đơn.' if cell_text(col['check_id']) == 'not_paid' else ''))"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "('Nhờ anh chị bổ sung ' + col['missing_text'] + ' lên ticket.') if cell_text(col['check_id']) == 'missing_info' else ('Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.' if cell_text(col['check_id']) == 'order_not_found' else ('Nhờ shop kiểm tra giao dịch thanh toán của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất đơn lại; nếu khách đã thanh toán thì gửi ảnh giao dịch thành công lên ticket.' if cell_text(col['check_id']) == 'not_paid' else ''))"
+                },
+                {
+                  "as": "keep_status",
+                  "expr": "True if cell_text(col['check_id']) in ['missing_info', 'order_not_found'] else None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
+            "title": "Viết ghi chú ticket, danh sách ảnh bằng chứng và câu phản hồi Requester",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_ticket_text"
+            ],
+            "guard": "s03b_conclusion.rows_mapped.0.check_id == 'paid'",
+            "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "handoff_inputs": {
+                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "pl": "${pl}",
-                "project_key": "${project_key}"
+                "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.2.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
+            "title": "Kết luận isPayment = true → WF-W1-02 (PL1.1, team Payment, label PayNT; ghi chú + ảnh sau khi Monitor duyệt) (Bước 5)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04b_handoff"
+              "s03e_handoff"
             ],
-            "guard": "s04a_detect.decisions.0.check_id == 'no_error'",
-            "id": "s04c_handoff",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id in ['missing_info', 'order_not_found', 'not_paid']",
+            "id": "s03f_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+                "issue_key": "${issue_key}",
+                "keep_status": "${s03d_ticket_text.rows_derived.0.keep_status?}",
+                "requester_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
+                "result": "${s03d_ticket_text.rows_derived.0.reply_result}"
               },
+              "item_key": "${issue_key}:reply",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.2.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#8",
+            "title": "Thiếu thông tin / không thấy đơn / isPayment = false → WF-W1-04 phản hồi Requester (Bước 8)",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_14_1"
       },
-      "description": "Thanh toán không thành công! Vui lòng thử lại, hoàn tất đơn. Đầu vào: Mã đơn hàng; ảnh lỗi. Kết quả: Bước 5: gán PL (tái hiện được lỗi); Bước 8 + tạo ticket SR đổi sang user shop cập nhật hoàn tất.",
+      "description": "Thanh toán không thành công! Vui lòng thử lại, hoàn tất đơn. Đầu vào: Shop; số đơn; ảnh lỗi thao tác. Kết quả: Bước 8: phản hồi Requester (thiếu thông tin, đơn không khớp, isPayment = false); isPayment = true → Bước 5: gán PL1.1.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_14_1.jsonl",
       "id": "wf_ams_inc_14_1",
@@ -13877,7 +14692,7 @@
           "hoàn tất đơn báo thanh toán không thành công vui lòng thử lại",
           "lỗi thanh toán không thành công khi hoàn tất đơn thuốc",
           "bấm thanh toán trên đơn báo không thành công",
-          "tái hiện lỗi thanh toán không thành công của đơn mRSA",
+          "kiểm tra isPayment đơn mRSA hoàn tất báo thanh toán không thành công",
           "đơn Long Châu không thanh toán được, báo vui lòng thử lại",
           "thanh toán không thành công! vui lòng thử lại trên RSA thuốc",
           "kiểm tra đơn hoàn tất bị lỗi thanh toán thất bại",
@@ -13897,7 +14712,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
@@ -13970,6 +14785,20 @@
             "note": "Tuỳ chọn: trống ⇒ lấy SĐT + tên khách của đơn trên RSA. Không có ở cả hai nơi ⇒ không tra lịch sử điểm, AMS kiểm thủ công (lý do ghi trên lượt).",
             "required": false,
             "type": "string"
+          },
+          {
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
           },
           {
             "advanced": true,
@@ -14320,15 +15149,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -14397,12 +15217,28 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00m_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00m_monitor_email"
+            ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
-                  "monitor": "${s00a_jira_get_issue.monitor?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor": "${monitor}",
+                  "monitor_email": "${s00m_monitor_email.email?}",
                   "order_code": "${order_code}"
                 }
               ]
@@ -14429,7 +15265,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.2",
-            "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)",
+            "title": "Monitor được chọn khi chạy (không lấy Monitor của ticket): người đứng tên mọi lời tra cứu aegis (phiên SSO theo email Jira của Monitor, #2065 / #2218)",
             "type": "ai_generated"
           },
           {
@@ -14465,7 +15301,7 @@
                 },
                 {
                   "as": "has_points",
-                  "expr": "1 if regex_match(cell_text(col['ticket_text']), '(?i)(?<![\\\\d.,])\\\\d[\\\\d.,]*[ \\\\t]*điểm|điểm(?:[ \\\\t]+cần[ \\\\t]+hoàn)?[ \\\\t]*[:=\\\\-]?[ \\\\t]*\\\\d') else 0"
+                  "expr": "1 if regex_match(cell_text(col['ticket_text']), '(?i)(?<![\\\\d.,])\\\\d[\\\\d.,]*[ \\\\t]*điểm|điểm(?:[ \\\\t]+cần[ \\\\t]+hoàn)?[ \\\\t*|]*[:=\\\\-]?[ \\\\t*|]*\\\\d') else 0"
                 },
                 {
                   "as": "has_image",
@@ -14507,6 +15343,7 @@
               "max_items": 1,
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1",
             "id": "s01a_get_order_history",
             "params": {
               "order_code": "${lookup.order_code}"
@@ -14523,16 +15360,17 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Ticket chưa có Monitor — INC-15.1 tra RSA, voucher và lịch sử điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-15.1 tra RSA, voucher và lịch sử điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
                   "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
                 }
               ],
-              "reason": "Ticket chưa có Monitor — chưa tra đơn, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại.",
+              "unless": "(s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00c_requester_info.rows_derived.0.requester_ok == 0)"
             },
             "depends_on": [
               "s01a_get_order_history"
             ],
-            "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1",
             "id": "s01b_order_facts",
             "inputs": {
               "rows": [
@@ -14651,7 +15489,7 @@
               "on_item_error": "continue",
               "over": "${s01b_order_facts.rows_derived.0.run_serial_items}"
             },
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and s01b_order_facts.rows_derived.0.serial_count > 0",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and s01b_order_facts.rows_derived.0.serial_count > 0",
             "id": "s02a_get_voucher_by_series_code",
             "params": {
               "series_code": "${serial.serial}"
@@ -14668,7 +15506,7 @@
             "depends_on": [
               "s02a_get_voucher_by_series_code"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1",
             "id": "s02b_voucher_rows",
             "inputs": {
               "rows": [
@@ -14713,7 +15551,7 @@
             "depends_on": [
               "s02b_voucher_rows"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1",
             "id": "s02c_voucher_evidence",
             "inputs": {
               "filename": "voucher-evidence-${run_id}.png",
@@ -14791,7 +15629,7 @@
               "max_items": 1,
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and not customer_phone",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and not customer_phone",
             "id": "s03a_get_order_customer",
             "params": {
               "order_code": "${lookup.order_code}"
@@ -14824,7 +15662,7 @@
               "max_items": 1,
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s03b_get_point_transactions_by_phone",
             "params": {
               "customer_phone": "${customer_phone || s03a_get_order_customer.items.0.phone}",
@@ -14842,7 +15680,7 @@
             "depends_on": [
               "s03b_get_point_transactions_by_phone"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s03c_points_ledger",
             "inputs": {
               "rows": [
@@ -14874,7 +15712,7 @@
             "depends_on": [
               "s03c_points_ledger"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s03d_points_marks",
             "inputs": {
               "rows": "${s03c_points_ledger.rows_unnested}"
@@ -14912,7 +15750,7 @@
             "depends_on": [
               "s03d_points_marks"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s03e_points_rows",
             "inputs": {
               "rows": [
@@ -15000,7 +15838,7 @@
             "depends_on": [
               "s03e_points_rows"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s03f_points_sorted",
             "inputs": {
               "rows": "${s03d_points_marks.rows_derived}"
@@ -15025,7 +15863,7 @@
             "depends_on": [
               "s03f_points_sorted"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s03g_points_window",
             "inputs": {
               "match_value": "${order_code}",
@@ -15060,19 +15898,19 @@
             "inputs": {
               "facts": [
                 {
-                  "cancelled": "${s01b_order_facts.rows_derived.0.cancelled}",
+                  "cancelled": "${s01b_order_facts.rows_derived.0.cancelled?}",
                   "customer_name": "${s03e_points_rows.rows_derived.0.name?}",
                   "customer_phone": "${s03e_points_rows.rows_derived.0.phone?}",
                   "history_short": "${s03e_points_rows.rows_derived.0.history_short || 0}",
                   "order_code": "${order_code}",
-                  "order_found": "${s01b_order_facts.rows_derived.0.order_found}",
+                  "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
                   "points_read": "${s03e_points_rows.rows_derived.0.points_read || 0}",
                   "project": "${project_key}",
                   "refunded": "${s03e_points_rows.rows_derived.0.refunded || 0}",
                   "requester_ok": "${s00c_requester_info.rows_derived.0.requester_ok}",
                   "source": "Đọc từ lịch sử điểm (Helpdesk loyalty) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình",
                   "use_case": "INC-15.1",
-                  "voucher_line": "${s01b_order_facts.rows_derived.0.voucher_line}"
+                  "voucher_line": "${s01b_order_facts.rows_derived.0.voucher_line?}"
                 }
               ]
             },
@@ -15308,7 +16146,7 @@
             "depends_on": [
               "s04b_conclusion"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+            "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
             "id": "s04c_points_evidence",
             "inputs": {
               "filename": "points-evidence-${run_id}.png",
@@ -15427,7 +16265,7 @@
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
                   "order_code": "${order_code}",
-                  "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence}",
+                  "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
                   "pl_in": "${pl?}",
                   "pl_row": "${s04b_conclusion.rows_mapped.0.pl?}",
                   "points_filename": "points-evidence-${run_id}.png",
@@ -15503,18 +16341,19 @@
                 "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor": "${monitor}",
                 "monitor_only": "${s04d_ticket_text.rows_derived.0.monitor_only}",
                 "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -15553,7 +16392,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.3"
+      "version": "1.7.1"
     },
     {
       "data_classes": [
@@ -16995,11 +17834,12 @@
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -17038,7 +17878,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.2"
+      "version": "2.2.3"
     },
     {
       "data_classes": [
@@ -17901,13 +18741,13 @@
       },
       "name": "Lỗi không map tiền, không đẩy đơn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1",
-      "status": "published",
+      "status": "tested",
       "triggers": [
         {
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -32359,6 +33199,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -32577,15 +33426,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"

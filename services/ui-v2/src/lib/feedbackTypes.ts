@@ -17,7 +17,7 @@ export const FEEDBACK_STATUSES = [
 ] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
-export const FEEDBACK_ACTOR_KINDS = ["reporter", "team", "system"] as const;
+export const FEEDBACK_ACTOR_KINDS = ["reporter", "team", "system", "lead"] as const;
 export type FeedbackActorKind = (typeof FEEDBACK_ACTOR_KINDS)[number];
 
 export const FEEDBACK_EVENT_KINDS = ["created", "status_changed", "reply"] as const;
@@ -107,6 +107,15 @@ export interface FeedbackLimits {
 export interface FeedbackSettings {
   enabled: true;
   limits: FeedbackLimits;
+  /** Bảng chuyển trạng thái của server (R-28): trạng thái → các trạng thái được chuyển tới. */
+  transitions: Partial<Record<FeedbackStatus, FeedbackStatus[]>>;
+}
+
+/** Body `PATCH /feedback/{id}` (team AI, R-28) — chỉ khoá gửi lên được áp; `null` xoá `jira_key`. */
+export interface FeedbackTriagePatch {
+  status?: FeedbackStatus;
+  reply?: string;
+  jira_key?: string | null;
 }
 
 /** Trường của form `POST /feedback` (multipart). */

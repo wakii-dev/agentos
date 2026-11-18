@@ -47,6 +47,153 @@
       "unreflected_modes": [
         "not_reflected"
       ]
+    },
+    {
+      "name": "confluence_grant_user_space_permissions",
+      "description": "Cấp thêm quyền space cho một người dùng theo userKey. Thao tác ghi mức cao, cần PAT của người duyệt có quyền quản trị space; chỉ gọi sau khi người dùng đã xác nhận và người duyệt đã duyệt đúng space, userKey và từng cặp targetType/operationKey. Đọc confluence_get_space_permissions trước, chỉ cấp các cặp còn thiếu đã duyệt. Gọi lại cùng cặp không thu hồi quyền có sẵn. 204 chỉ là biên nhận: phải đọc lại toàn bộ quyền và lọc đúng subject.type=user + userKey để xác minh mọi cặp. Không cấp quyền ẩn danh hay group.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "space_key",
+          "user_key",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "space_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9~][A-Za-z0-9_~-]{0,63}$",
+            "description": "Mã space đã được duyệt"
+          },
+          "user_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,64}$",
+            "description": "userKey Confluence của đúng người được cấp"
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "description": "Các cặp {targetType, operationKey} còn thiếu đã được duyệt — chỉ trong danh sách cho phép D-8",
+            "items": {
+              "type": "object",
+              "required": [
+                "targetType",
+                "operationKey"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "targetType": {
+                  "type": "string",
+                  "enum": [
+                    "attachment",
+                    "blogpost",
+                    "comment",
+                    "page",
+                    "space"
+                  ]
+                },
+                "operationKey": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "read"
+                  ]
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "targetType",
+                    "operationKey"
+                  ],
+                  "properties": {
+                    "targetType": {
+                      "const": "space"
+                    },
+                    "operationKey": {
+                      "const": "read"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "targetType",
+                    "operationKey"
+                  ],
+                  "properties": {
+                    "targetType": {
+                      "const": "page"
+                    },
+                    "operationKey": {
+                      "const": "create"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "targetType",
+                    "operationKey"
+                  ],
+                  "properties": {
+                    "targetType": {
+                      "const": "blogpost"
+                    },
+                    "operationKey": {
+                      "const": "create"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "targetType",
+                    "operationKey"
+                  ],
+                  "properties": {
+                    "targetType": {
+                      "const": "comment"
+                    },
+                    "operationKey": {
+                      "const": "create"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "targetType",
+                    "operationKey"
+                  ],
+                  "properties": {
+                    "targetType": {
+                      "const": "attachment"
+                    },
+                    "operationKey": {
+                      "const": "create"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {},
+        "x-agentos-note": "grant-test-ead.txt: PUT …/permissions/user/{userKey}/grant with a ROOT array body answers 204, no body ⇒ {} (a receipt, never proof of the grant: verify by reading confluence_get_space_permissions filtered by subject.type=user + exact userKey). D-8: operations outside the fixed allowlist are refused by this schema."
+      },
+      "fixtures": {
+        "default": {},
+        "not_reflected": {}
+      },
+      "unreflected_modes": [
+        "not_reflected"
+      ]
     }
   ],
   "wire": {

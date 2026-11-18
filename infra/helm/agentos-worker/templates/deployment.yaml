@@ -130,6 +130,27 @@ spec:
                 name: {{ .Release.Name }}-config
             - secretRef:
                 name: {{ .Release.Name }}-secret
+          env:
+            # #2207 (spec item-actor-sso-token-refresh, option A): an item_actor_sso step
+            # refreshes the named person's SSO token with the client that issued it — the
+            # BFF's (a refresh token only works with its own client). The client ID is
+            # config: set it per environment in the `env` map (AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID
+            # → ConfigMap; dev EKS: scripts/lib/dev-eks.sh), else the code default
+            # "agentos-bff" applies. A literal `env:` entry here would OVERRIDE the ConfigMap,
+            # so it renders ONLY when `itemActorOidcClientId` is set explicitly. The secret
+            # comes from the Secret the agentos-bff chart renders, so the two sides cannot
+            # drift. optional: without the BFF the worker still starts and refresh is "not
+            # configured" (the sign-in wait applies).
+            {{- with .Values.itemActorOidcClientId }}
+            - name: AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            - name: AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: agentos-bff-secret
+                  key: AGENTOS_BFF_OIDC_CLIENT_SECRET
+                  optional: true
           readinessProbe:
             httpGet:
               path: /health
@@ -142,21 +163,19 @@ spec:
           # one-time bootstrap (Store() migrations + seed_and_load_registry + agent/
           # tool/persona registration — observed ~60s, worse under a cold cache) can
           # NEVER trip liveness. Until this succeeds, liveness is held off; once it
-          # succeeds, liveness takes over (k8s-idiomatic for slow-start containers —
-          # verified against kubernetes.io probes guidance, Context7). 30×5s = 150s
-          # of startup grace. This is the architecturally-correct fix for the exit-137
-          # startup SIGKILL (the prior thundering-herd of orphan activations that
-          # starved the /health loop is also removed by the Stage-1 purge + arity shim).
+          # succeeds, liveness takes over (k8s-idiomatic for slow-start containers).
+          # Values-driven since issue #2230 (startupProbe in values.yaml).
+          {{- with .Values.startupProbe }}
+          {{- if .enabled }}
           startupProbe:
             httpGet:
-              path: /health
+              path: {{ .path }}
               port: 9101
-            periodSeconds: 5
-            timeoutSeconds: 5
-            # 40×5s = 200s startup grace — covers the bootstrap (migrations + registry
-            # seed) PLUS the ~60s _prewarm_heavy_imports cache-warm that now runs at
-            # startup (services/runtime/worker.py) instead of on the first activity.
-            failureThreshold: 40
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /health

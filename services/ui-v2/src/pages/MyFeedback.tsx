@@ -39,11 +39,11 @@ const MSG = defineMessages({
   tabs: { id: "feedback.page.tabs", defaultMessage: "Phạm vi báo cáo", description: "aria-label dải tab Của tôi / Của mảng" },
   tabMine: { id: "feedback.page.tab-mine", defaultMessage: "Của tôi", description: "Tab báo cáo do chính người dùng gửi" },
   tabDomain: { id: "feedback.page.tab-domain", defaultMessage: "Của mảng", description: "Tab báo cáo của người cùng mảng (chỉ lead mảng thấy)" },
-  domainDesc: { id: "feedback.page.domain-desc", defaultMessage: "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.", description: "Giải thích tab Của mảng" },
+  domainDesc: { id: "feedback.page.domain-desc", defaultMessage: "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.", description: "Giải thích tab Của mảng" },
   domainTable: { id: "feedback.page.domain-table", defaultMessage: "Danh sách báo cáo của mảng", description: "aria-label bảng báo cáo của mảng" },
   domainEmpty: { id: "feedback.page.domain-empty", defaultMessage: "Chưa có báo cáo nào của mảng khớp bộ lọc", description: "Trạng thái trống tab Của mảng" },
   tabAll: { id: "feedback.page.tab-all", defaultMessage: "Tất cả", description: "Tab mọi báo cáo (người có quyền xem mọi báo lỗi)" },
-  allDesc: { id: "feedback.page.all-desc", defaultMessage: "Mọi báo cáo của mọi mảng và pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.", description: "Giải thích tab Tất cả" },
+  allDesc: { id: "feedback.page.all-desc", defaultMessage: "Mọi báo cáo của mọi mảng và pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.", description: "Giải thích tab Tất cả" },
   allTable: { id: "feedback.page.all-table", defaultMessage: "Danh sách mọi báo cáo", description: "aria-label bảng mọi báo cáo" },
   triageDesc: { id: "feedback.page.triage-desc", defaultMessage: "Mọi báo cáo của mọi mảng và pháp nhân. Mở một báo cáo để trả lời người báo.", description: "Giải thích tab Tất cả cho team AI" },
   allEmpty: { id: "feedback.page.all-empty", defaultMessage: "Chưa có báo cáo nào khớp bộ lọc", description: "Trạng thái trống tab Tất cả" },
@@ -126,7 +126,7 @@ export function MyFeedbackPage() {
       {feedbackId && (
         <FeedbackDetailModal
           key={feedbackId} feedbackId={feedbackId} onClose={() => navigate(listPath)}
-          viewerSub={caps.username} readOnlyFallback={tab === "domain" && !canExport} viewerCanTriage={canExport}
+          viewerSub={caps.username} othersReport={tab === "domain"} canTriage={canExport}
         />
       )}
     </div>

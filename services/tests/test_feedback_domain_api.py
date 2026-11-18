@@ -102,16 +102,27 @@ class TestLeadReadOnly:
         assert client.get(f"/feedback/{fb['feedback_id']}",
                           headers=headers(LEAD)).status_code == 404
 
-    def test_a_lead_cannot_reply_or_change_status(self, api):
+    def test_a_lead_replies_as_lead_but_cannot_change_status(self, api):
+        """R-27: a lead who may open the report may reply (``actor_kind=lead``)."""
         client, headers, store, _ = api
         fb = submit(api)
         url = f"/feedback/{fb['feedback_id']}"
-        assert client.post(f"{url}/replies", data={"body": "để anh xem"},
-                           headers=headers(LEAD)).status_code == 404
+        resp = client.post(f"{url}/replies", data={"body": "để anh xem"}, headers=headers(LEAD))
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["actor_kind"] == "lead"
+        assert client.patch(url, json={"status": "need_info", "reply": "cần ảnh"},
+                            headers=headers(ADMIN)).status_code == 200
+        assert client.post(f"{url}/replies", data={"body": "lead bổ sung"},
+                           headers=headers(LEAD)).status_code == 201
+        assert client.get(url, headers=headers(ADMIN)).json()["feedback"]["status"] == \
+            "need_info"  # a lead's reply never moves the status (only the reporter's)
         assert client.patch(url, json={"status": "triaging"},
                             headers=headers(LEAD)).status_code == 403
-        assert _rows(store, "SELECT count(*) AS n FROM platform_feedback_events "
-                            "WHERE feedback_id = %s", (fb["feedback_id"],)) == [{"n": 1}]
+        kinds = [r["actor_kind"] for r in _rows(
+            store, "SELECT actor_kind FROM platform_feedback_events WHERE feedback_id = %s "
+                   "ORDER BY created_at, event_id", (fb["feedback_id"],))]
+        assert kinds[0] == "reporter" and kinds[1] == "lead" and kinds[-1] == "lead"
+        assert kinds.count("lead") == 2 and "team" in kinds
 
 
 class TestExport:

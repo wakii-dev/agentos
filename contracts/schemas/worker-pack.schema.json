@@ -558,7 +558,7 @@
     },
     "WorkerPackSkillUsageStep": {
       "title": "WorkerPackSkillUsageStep",
-      "description": "One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.",
+      "description": "One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.",
       "type": "object",
       "required": [
         "id",
@@ -608,9 +608,42 @@
         "for_each": {
           "$ref": "#/$defs/WorkerPackForEach"
         },
+        "config": {
+          "type": "object",
+          "description": "Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).",
+          "additionalProperties": false,
+          "properties": {
+            "input_constraints": {
+              "$ref": "#/$defs/WorkerPackInputConstraints"
+            }
+          }
+        },
         "source_ref": {
           "type": "string",
           "description": "Trace back to the template row."
+        }
+      }
+    },
+    "WorkerPackInputConstraints": {
+      "title": "WorkerPackInputConstraints",
+      "description": "Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "exclude_policy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "exclude_policy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value_from": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },

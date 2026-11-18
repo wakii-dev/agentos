@@ -65,7 +65,6 @@ WORKERS = ("ams-w2-order-payment-investigation", "ams-w3-finance-reconciliation"
 #: template rows this family answers (source ref → definition) — the Wave L backlog.
 PILOT_ROWS = {
     "INC-03.2#4.2": "mcp_rsa_get_voucher_state", "INC-10.1#2": "mcp_promotion_get_promotion",
-    "INC-14.1#3": "mcp_rsa_check_order_payment",
     "INC-15.1#3": "mcp_outbound_fsell_list_points_history",
     "INC-15.2#3": "mcp_outbound_fsell_list_points_history",
     "SR-02.1#1.2": "mcp_rsa_list_user_actions",                                    # W2

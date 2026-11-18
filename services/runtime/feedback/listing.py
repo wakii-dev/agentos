@@ -150,6 +150,25 @@ def export_rows(store, *, status: str | None = None, category: str | None = None
     return [dict(r) for r in rows]
 
 
+#: Columns of one attachment line of the export (R-26): never the object key.
+ATTACHMENT_EXPORT_COLUMNS = ("attachment_id", "feedback_id", "kind", "file_name",
+                             "content_type", "size_bytes", "created_at")
+
+
+def export_attachments(store, feedback_ids: list[str]) -> list[dict]:
+    """The ACTIVE attachments of the exported reports (one query, oldest first per
+    report) — the export turns each into an authenticated download link (R-26)."""
+    if not feedback_ids:
+        return []
+    cols = ", ".join(ATTACHMENT_EXPORT_COLUMNS)
+    with store._conn() as c:
+        rows = store._fetchall(
+            c, f"SELECT {cols} FROM platform_feedback_attachments "
+               "WHERE feedback_id = ANY(%s) AND status = 'active' "
+               "ORDER BY feedback_id, created_at, attachment_id", (list(feedback_ids),))
+    return [dict(r) for r in rows]
+
+
 def count_rows(store, *, status: str | None = None, category: str | None = None,
                tenant_id: str | None = None) -> int:
     """How many reports match :func:`filters` — only read to NAME the total when an
@@ -162,8 +181,8 @@ def count_rows(store, *, status: str | None = None, category: str | None = None,
 
 
 __all__ = [
-    "DEFAULT_LIMIT", "EXPORT_COLUMNS", "MAX_LIMIT", "SUMMARY_COLUMNS", "count_rows",
+    "ATTACHMENT_EXPORT_COLUMNS", "DEFAULT_LIMIT", "EXPORT_COLUMNS", "MAX_LIMIT", "SUMMARY_COLUMNS", "count_rows",
     "decode_cursor",
-    "encode_cursor", "export_rows", "filters", "iso", "list_domain", "list_mine",
+    "encode_cursor", "export_attachments", "export_rows", "filters", "iso", "list_domain", "list_mine",
     "list_triage", "require_enum", "serialize_summary",
 ]

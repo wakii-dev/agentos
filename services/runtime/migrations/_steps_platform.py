@@ -187,9 +187,14 @@ def _apply_sot_closeout_postgres(conn) -> None:
 
 def _apply_user_notification_prefs_postgres(conn) -> None:
     """Apply the user_notification_prefs table (per-user channel toggles backing
-    the personal /settings page). Idempotent."""
+    the personal /settings page) and the portal notification read state
+    (``user_notification_reads`` / ``_cursor``, spec portal-notifications) — the
+    per-user notification tables share one step (the registry is at its LOC budget).
+    Idempotent."""
     from .user_notification_prefs import apply_postgres as apply_unp_pg
+    from .user_notification_reads import apply_postgres as apply_unr_pg
     apply_unp_pg(conn)
+    apply_unr_pg(conn)
 
 
 # ── D4: Workflow-scoped session + recording bindings ──────────────────────────

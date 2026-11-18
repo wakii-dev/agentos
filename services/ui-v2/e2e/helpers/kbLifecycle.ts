@@ -14,7 +14,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { api, businessDay, fillUploadRequired, INGEST_TIMEOUT, openTab, pickUploadScope } from "./kb";
-import { kubeContext } from "./target";
+import { dialMode, kubeContext } from "./target";
 
 export const LC_PREFIX = "KBLC";
 
@@ -209,9 +209,10 @@ export function faqRow(page: Page, faqId: number) {
   return page.getByTestId(`faq-row-${faqId}`);
 }
 
-/** Một trang đăng nhập sẵn bằng `storageState` của vai (context riêng mỗi vai). */
+/** Một trang đăng nhập sẵn bằng `storageState` của vai (context riêng mỗi vai). Chỉ mở Portal
+ *  (không mock site tự ký) ⇒ bỏ kiểm chứng chỉ chỉ khi dial `nginx` (spec e2e-public-dial). */
 export async function pageAs(browser: Browser, storageState: string): Promise<Page> {
-  const ctx = await browser.newContext({ storageState, ignoreHTTPSErrors: true });
+  const ctx = await browser.newContext({ storageState, ignoreHTTPSErrors: dialMode() === "nginx" });
   const page = await ctx.newPage();
   await page.goto("/");
   return page;

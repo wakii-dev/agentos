@@ -157,13 +157,46 @@ def test_a_lead_opening_someone_elses_report_is_audited_the_reporter_is_not():
     assert own.audits == []
 
 
-def test_a_lead_cannot_reply_to_a_report_of_their_domain():
-    """The write door drops ``lead_domains`` before ``_load`` ⇒ 404 (R-20, OQ-14)."""
+def _reply_store(**report) -> "RecordingStore":
+    event = {"event_id": "fbe_x", "feedback_id": "fb_0000000000000001", "actor_kind": "lead",
+             "kind": "reply", "from_status": None, "to_status": None, "body": "b",
+             "created_at": NOW}
+    return RecordingStore(one=[_report(**report), _report(**report), event])
+
+
+def _event_actor(store) -> str:
+    sql, params = next(c for c in store.calls if "INSERT INTO platform_feedback_events" in c[0])
+    return params[4]
+
+
+def test_a_lead_replies_through_the_read_rule_as_lead_without_moving_status(monkeypatch):
+    """R-27: whoever may OPEN the report may reply — the reply door is ``_load``."""
+    monkeypatch.setattr(fb_store.attachments, "put_all", lambda *a, **k: {})
+    lead = fb_store.Viewer(sub="hr.boss", tenant_id=TENANT, lead_domains=frozenset({"hr"}))
+    store = _reply_store(status="need_info")
+    fb_store.add_reply(store, "fb_0000000000000001", lead, body="để anh xem")
+    assert store.calls[0][1][-1] == ["hr"]  # the lead's domains reach the read rule
+    assert _event_actor(store) == "lead"
+    assert not any("status = %s" in sql and "SET status" in sql for sql, _ in store.calls)
+    assert store.audits[-1]["payload"]["actor_kind"] == "lead"
+
+
+def test_reply_actor_kind_is_reporter_team_or_lead(monkeypatch):
+    monkeypatch.setattr(fb_store.attachments, "put_all", lambda *a, **k: {})
+    cases = [(fb_store.Viewer(sub="hr.op", tenant_id=TENANT), "reporter"),
+             (fb_store.Viewer(sub="ai.team", tenant_id=None, is_triage=True), "team"),
+             (fb_store.Viewer(sub="ams.boss", tenant_id=TENANT, view_all=True), "lead")]
+    for viewer, kind in cases:
+        store = _reply_store()
+        fb_store.add_reply(store, "fb_0000000000000001", viewer, body="ok")
+        assert _event_actor(store) == kind, viewer
+
+
+def test_a_lead_outside_the_read_rule_still_gets_404():
     store = RecordingStore(one=[None])
     lead = fb_store.Viewer(sub="hr.boss", tenant_id=TENANT, lead_domains=frozenset({"hr"}))
     with pytest.raises(fb.FeedbackNotFound):
         fb_store.add_reply(store, "fb_0000000000000001", lead, body="để anh xem")
-    assert store.calls[-1][1][-1] == []  # no domain reaches the read rule
 
 
 def test_create_freezes_the_sorted_distinct_reporter_domains(monkeypatch):
@@ -234,7 +267,7 @@ def test_xlsx_has_detail_and_summary_sheets_counted_from_the_same_rows():
     from openpyxl import load_workbook
     data = _export_rows()
     book = load_workbook(io.BytesIO(fb_export.xlsx_bytes(data)))
-    assert book.sheetnames == ["Báo cáo", "Tổng hợp"]
+    assert book.sheetnames == ["Báo cáo", "Tệp đính kèm", "Tổng hợp"]
     detail = list(book["Báo cáo"].iter_rows())
     assert len(detail) == len(data) + 1
     assert all(c.data_type != "f" for row in detail for c in row)
@@ -243,6 +276,57 @@ def test_xlsx_has_detail_and_summary_sheets_counted_from_the_same_rows():
     assert ("received", 3) in flat and ("triaging", 3) in flat
     assert ("hr", 4) in flat and (fb_export.NO_DOMAIN, 2) in flat
     assert ("2026-W47", 6) in flat and (TENANT, 6) in flat
+
+
+# ── T-30 (R-26): absolute report + file links, sheet "Tệp đính kèm" ──────────
+
+PORTAL = "https://portal.example.com"
+
+
+def _files() -> list[dict]:
+    return [{"attachment_id": f"fba_{i:016x}", "feedback_id": "fb_0000000000000001",
+             "kind": "screenshot", "file_name": f"=shot{i}.png", "content_type": "image/png",
+             "size_bytes": 10 + i, "created_at": NOW} for i in range(2)] + [
+        {"attachment_id": "fba_orphan", "feedback_id": "fb_not_exported", "kind": "file",
+         "file_name": "x.pdf", "content_type": "application/pdf", "size_bytes": 1,
+         "created_at": NOW}]
+
+
+def test_with_links_builds_the_authenticated_download_path_per_file():
+    rows, files = fb_export.with_links(_export_rows(), _files(), PORTAL + "/")
+    assert rows[0]["link"] == f"{PORTAL}/feedback/fb_0000000000000000"
+    assert rows[1]["attachment_links"].split("\n") == [
+        f"{PORTAL}/bff/api/feedback/fb_0000000000000001/attachments/fba_{i:016x}"
+        for i in range(2)]
+    assert rows[0]["attachment_links"] == "" and rows[0]["attachment_count"] == 0
+    assert rows[1]["attachment_count"] == 2
+    assert [f["code"] for f in files] == ["FB-0001", "FB-0001"]  # not-exported file dropped
+    relative, _ = fb_export.with_links(_export_rows(), [], "")
+    assert relative[0]["link"] == "/feedback/fb_0000000000000000"
+
+
+def test_xlsx_files_sheet_has_one_clickable_line_per_file_and_guarded_names():
+    from openpyxl import load_workbook
+    rows, files = fb_export.with_links(_export_rows(), _files(), PORTAL)
+    book = load_workbook(io.BytesIO(fb_export.xlsx_bytes(rows, files)))
+    sheet = list(book["Tệp đính kèm"].iter_rows())
+    assert [c.value for c in sheet[0]] == [h for h, _ in fb_export.FILE_COLUMNS]
+    assert len(sheet) == 3
+    assert sheet[1][1].value == "'=shot0.png"
+    assert sheet[1][-1].hyperlink.target == files[0]["url"]
+    link_col = [h for h, _ in fb_export.COLUMNS].index("Liên kết")
+    assert list(book["Báo cáo"].iter_rows())[1][link_col].hyperlink.target == rows[0]["link"]
+    csv_rows = list(csv.reader(io.StringIO(fb_export.csv_bytes(rows).decode("utf-8-sig"))))
+    assert dict(zip(csv_rows[0], csv_rows[2]))["Link tệp"] == rows[1]["attachment_links"]
+
+
+def test_export_attachments_reads_active_files_of_the_exported_reports_only():
+    store = RecordingStore(many=[[_files()[0]]])
+    assert fb_listing.export_attachments(store, []) == [] and store.calls == []
+    fb_listing.export_attachments(store, ["fb_0000000000000001"])
+    sql, params = store.calls[-1]
+    assert "feedback_id = ANY(%s) AND status = 'active'" in sql and "object_key" not in sql
+    assert params == (["fb_0000000000000001"],)
 
 
 def test_summary_counts_a_report_once_per_domain():
@@ -303,11 +387,13 @@ def test_export_over_the_cap_fails_loud_with_the_matched_count(export_api):
 
 
 def test_export_returns_the_file_and_audits_filters_and_count(export_api):
-    client, store, _, _ = export_api
-    store.many = [_export_rows()[:2]]
+    client, store, _, monkeypatch = export_api
+    store.many = [_export_rows()[:2], _files()[:1]]
+    monkeypatch.setenv("AGENTOS_PORTAL_PUBLIC_URL", PORTAL)
     resp = client.get("/feedback/export",
                       params={"format": "csv", "status": "received", "tenant_id": TENANT})
     assert resp.status_code == 200, resp.text
+    assert f"{PORTAL}/bff/api/feedback/fb_0000000000000001/attachments/" in resp.text
     assert resp.headers["content-type"].startswith("text/csv")
     assert resp.headers["content-disposition"].startswith('attachment; filename="feedback-')
     assert store.audits[-1]["event_type"] == "feedback.exported"
@@ -362,7 +448,7 @@ def test_load_with_view_all_has_no_tenant_or_domain_filter():
     assert params == ("fb_0000000000000001",)
 
 
-def test_a_view_all_read_is_audited_and_never_opens_the_reply_door():
+def test_a_view_all_read_is_audited_and_the_reply_uses_the_same_rule():
     viewer = fb_store.Viewer(sub="ams.boss", tenant_id=TENANT, view_all=True)
     store = RecordingStore(one=[_report(), {"n": 0}])
     fb_store.detail(store, "fb_0000000000000001", viewer)
@@ -372,7 +458,7 @@ def test_a_view_all_read_is_audited_and_never_opens_the_reply_door():
     write = RecordingStore(one=[None])
     with pytest.raises(fb.FeedbackNotFound):
         fb_store.add_reply(write, "fb_0000000000000001", viewer, body="để anh xem")
-    assert "tenant_id = %s AND (reporter_sub = %s" in write.calls[-1][0]
+    assert "reporter_domains" not in write.calls[-1][0]  # view_all reads (and replies) any
 
 
 def test_viewer_gets_view_all_from_the_permission_only(export_api):
@@ -397,6 +483,16 @@ def test_domain_route_lists_every_tenant_for_view_all(export_api, monkeypatch):
     who["p"] = _human(["ams.lead"])
     assert client.get("/feedback/export").status_code == 403
     assert client.get("/feedback/triage").status_code == 403
+
+
+# ── T-32 (R-28): the status control reads the ONE transition table ───────────
+
+def test_settings_publish_the_server_transition_table(export_api):
+    client = export_api[0]
+    resp = client.get("/feedback/settings")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["transitions"] == {k: list(v) for k, v in fb.TRANSITIONS.items()}
+    assert set(resp.json()["transitions"]) == set(fb.STATUSES)
 
 
 def test_export_router_is_registered_before_the_feedback_router():

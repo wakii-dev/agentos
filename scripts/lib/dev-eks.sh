@@ -76,8 +76,12 @@ ecr_tag_exists() {
 # so a build of uncommitted code never reuses (or overwrites) a commit's tag and every such
 # build is a new tag (pullPolicy IfNotPresent + `kubectl set image` then really roll).
 ecr_git_tag() {
-  local root="$1" tag
-  tag="dev-$(git -C "$root" rev-parse --short=12 HEAD)"
+  local root="$1" tag sha
+  # Called as EKS_TAG="$(ecr_git_tag …)": set -e does not reach inside a command substitution,
+  # so a failing git used to yield the tag "dev-" and the deploy went on (#2228). Fail loud.
+  sha="$(git -C "$root" rev-parse --short=12 HEAD)" && [ -n "$sha" ] \
+    || _ecr_die "cannot read the commit of $root (git rev-parse failed) — no image tag"
+  tag="dev-$sha"
   if [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ]; then
     tag="${tag}-dirty-$(date +%s)"
   fi
@@ -191,7 +195,14 @@ env:
 $hops_api
 EOF
     ;;
-    worker) cat >"$out" <<EOF
+    worker)
+      # #2207: the worker refreshes an item_actor_sso person's token with the BFF's client
+      # (a refresh token only works with the client that issued it). Only the client ID goes
+      # here, read the same way the bff block does: dev_eks_oidc_client WITHOUT an out path
+      # validates the file and sets DEV_EKS_OIDC_CLIENT_ID, writing nothing. The client SECRET
+      # reaches the worker through secretKeyRef agentos-bff-secret (deployment.yaml).
+      dev_eks_oidc_client
+      cat >"$out" <<EOF
 env:
   AGENTOS_PORTAL_PUBLIC_URL: "https://$h"
   AGENTOS_S3_EXTERNAL_URL: "https://s3.$h"
@@ -200,6 +211,7 @@ env:
   AGENTOS_KEYCLOAK_ISSUER: "$iss"
   AGENTOS_KEYCLOAK_JWKS_URL: "$jwks"
   AGENTOS_KEYCLOAK_INTERNAL_URL: "$iss"
+  AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID: "$DEV_EKS_OIDC_CLIENT_ID"
 EOF
     ;;
     bff)

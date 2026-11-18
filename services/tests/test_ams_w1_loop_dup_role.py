@@ -35,7 +35,8 @@ def _w1() -> dict[str, dict]:
 
 
 def _sr10() -> dict[str, dict]:
-    return _steps("ams-w6-access-config-admin.json", "wf_ams_sr_10_1")
+    # #2167: the 1.25.0 grant body lives in the per-system child wf_ams_access_grant
+    return _steps("ams-w6-access-config-admin.json", "wf_ams_access_grant")
 
 
 def _guard(expr: str, vars_: dict) -> bool | None:

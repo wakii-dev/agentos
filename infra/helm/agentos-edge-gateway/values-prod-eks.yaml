@@ -1,0 +1,48 @@
+# agentos-edge-gateway overlay for PRODUCTION on AWS EKS (spec prod-readiness R-4).
+#
+# Layering: values.yaml → THIS file → per-environment args (scripts/deploy/lib/helm-args.sh:
+# image). The gateway's only upstream is the in-cluster core API, so it needs no
+# environment egress. Secrets (internal token, signing pubkey): ExternalSecret.
+
+replicaCount: 2   # devops-prod-requirements §9
+image:
+  repository: REPLACE-ME-PROD-ECR-PREFIX/agentos-edge-gateway   # helm-args.sh
+  tag: REPLACE-ME-IMAGE-TAG                                    # helm-args.sh
+  pullPolicy: IfNotPresent
+
+nodeSelector:
+  karpenter.sh/nodepool: eks-agentos
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: agentos
+    effect: NoSchedule
+
+ingress:
+  enabled: false   # public entry = Istio (agentos-public-route, /edge/connect)
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+pdb:
+  enabled: true
+
+externalSecrets:
+  useExternalSecrets: true
+  # Secret store (B 2026-11-18, #2251): AWS Secrets Manager via the namespaced SecretStore
+  # DevOps created in each namespace; secret name = <keyPrefix>/<path>, JSON value with one
+  # field per property (runbook §5). Local Zone has no secret service, so it lives in
+  # ap-southeast-1 — accepted residual risk, like the EKS control plane (Q9).
+  storeKind: SecretStore
+  storeName: aws-secretsmanager
+  keyPrefix: agentos
+
+networkPolicy:
+  enabled: true
+  ingressControllerNamespace: "istio-system"
+  ingressControllerPodLabels:
+    istio: external-gateway

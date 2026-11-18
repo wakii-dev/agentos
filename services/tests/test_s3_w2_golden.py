@@ -79,22 +79,25 @@ def _cases(workflow: str) -> dict[str, dict]:
 
 
 def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
-    """ams-inc-03-1-aegis R-10/R-14: unknown code ⇒ needs_requester ⇒ W1-04, never W1-02."""
-    case = _cases(INC031)["txn_mismatch_needs_requester"]
+    """ams-inc-03-1-aegis R-10/R-14: a picture that does not match ⇒ needs_requester ⇒ W1-04,
+    never W1-02. #2252: the mismatch is the AMOUNT (the code no longer decides; the case was
+    txn_mismatch_needs_requester)."""
+    case = _cases(INC031)["amount_mismatch_needs_requester"]
     assert case["trigger"]["inputs"]["pl"]
     decisions = case["expect"]["decisions"]
     assert decisions["outputs.s06a_detect.decisions.0.check_id"] == "image_mismatch"
+    assert decisions["outputs.s06a_detect.decisions.0.mismatch_field"] == "số tiền"
     assert decisions["outputs.s06c_ticket_decision.decisions.0.check_id"] == "needs_requester"
     assert (decisions["steps.s06i_handoff.status"], decisions["steps.s06j_handoff.status"]) == (
         "skipped", "succeeded")
     assert decisions["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
 
 
-def test_inc14_rejected_approval_runs_no_payment_check():
-    case = _cases("wf_ams_inc_14_1")["ams_rejects_no_check"]
-    assert case["approvals"] == [{"as_user": "approver", "decision": "rejected",
-                                  "step_id": "s02_approval"}]
-    assert case["expect"]["decisions"]["calls.rsa-pharmacy.check_order_payment"] == 0
+def test_inc14_reads_only_and_concludes_on_ispayment():  # #2171: no 'bấm Thanh toán', no approval
+    cases = _cases("wf_ams_inc_14_1").values()
+    got = [c["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") for c in cases]
+    assert {"missing_info", "order_not_found", "paid", "not_paid"} <= {g for g in got if isinstance(g, str)}
+    assert all(c["approvals"] == [] and c["expect"]["decisions"]["writes"] == 0 for c in cases)
 
 
 INC08 = "wf_ams_inc_08_1"

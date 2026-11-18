@@ -449,7 +449,10 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     # #2000: INC-03.1 (TADS) has no default PL/Epic — a blank cell is "AMS picks on the card"
     # (W1-02 inputs are optional) — but it still takes the Monitor-first hand-off.
     # #2054: INC-03.1 is monitor_only (PL + Assignee come from its own conclusion).
-    assert _table(pack, "ams_use_case_fields") == [
+    # #2218 (spec ams-inc-15-1-aegis OQ-7/OQ-9): only INC-15.1 needs an ams_monitors Monitor
+    fields = _table(pack, "ams_use_case_fields")
+    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-15.1"}
+    assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields] == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
          "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
@@ -466,15 +469,15 @@ def test_monitor_and_field_tables_are_data_usernames_only():
         # #2077 (AD-6): SR-22.3 looks up aegis as the Monitor ⇒ Monitor first
         {"project": "TADS", "use_case": "SR-22.3", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
-        # #2205 (spec ams-sr-24-01 R-12, AD-4): SR-24.01 looks up aegis as the Monitor, like SR-22.3
-        {"project": "TADS", "use_case": "SR-24.01", "pl": "", "epic": "",
-         "assignee": "", "monitor_only": True},
-        # #2091 (spec ams-inc-11-1-aegis R-13, OQ-16 provisional): INC-11.1 looks up aegis as
-        # the Monitor ⇒ Monitor first; PL / Assignee left to AMS (OQ-10)
-        {"project": "TADS", "use_case": "INC-11.1", "pl": "", "epic": "",
+        # #2091 (spec ams-inc-11-1-aegis R-13, OQ-16): INC-11.1 looks up aegis as the Monitor
+        # ⇒ Monitor first; PL / Assignee left to AMS (OQ-10). VADS: the real tickets' project
+        {"project": "VADS", "use_case": "INC-11.1", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
         # #2055: INC-15.2 looks up aegis as the Monitor too ⇒ Monitor first
         {"project": "TADS", "use_case": "INC-15.2", "pl": "", "epic": "",
+         "assignee": "", "monitor_only": True},
+        # #2171: INC-14.1 2.0.0 likewise (PL1.1 · team payment from its own conclusion paid)
+        {"project": "TADS", "use_case": "INC-14.1", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
         # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
         {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
@@ -487,6 +490,9 @@ def test_monitor_and_field_tables_are_data_usernames_only():
          "assignee": "", "monitor_only": True},
         # #2085: SR-23.3 likewise (PL ICT1 from its own conclusion)
         {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "",
+         "assignee": "", "monitor_only": True},
+        # #2205 (spec ams-sr-24-01 R-12, AD-4): SR-24.01 looks up aegis as the Monitor, like SR-22.3
+        {"project": "TADS", "use_case": "SR-24.01", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True}]
 
 
@@ -534,9 +540,11 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",
                                "monitor": "66096", "assignee": "66096"})
-    # R-15: SR-10.1 gets the Monitor's EMAIL when known (resolved to the AgentOS user)
+    # R-15: SR-10.1 gets the Monitor's EMAIL when known (resolved to the AgentOS user);
+    # #2218: a use case whose fields row says monitor_ams_required (INC-15.1) gets the username
     assert steps["s07c_action"]["params"]["handoff_inputs"]["monitor"] == (
-        "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor"
+        "${s07d_fields.rows_derived.0.handoff_monitor"
+        " || s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor"
         " || ''}")
     assert steps["s08g_jira_get_user_access"]["skill_ref"]["skill_id"] == \
         "mcp_jira_jira_get_user_access"
@@ -638,8 +646,11 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
     assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == gate
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
+    # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
+    # gained it (a conclusion run has its own card s05c), so the write must imply it too
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
-        gate + " and not s00_run_inputs.rows_derived.0.transition_only_run")
+        gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
+        " and not s02h_ticket_state.rows_derived.0.conclusion_lane")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s02g_card_title.rows_derived.0.card_title}"  # #2145: + ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
@@ -707,8 +718,8 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.9.0", "ams_use_case_keywords": "1.10.0",
-        "ams_use_case_fields": "1.15.0"}  # #2205 SR-24.01 (route, 6 TADS keyword rows, fields; fields skips ci 1.14.0); #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_routes": "1.10.0", "ams_use_case_keywords": "1.11.0",
+        "ams_use_case_fields": "1.16.0"}  # #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.15.0); #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"

@@ -78,6 +78,31 @@ def readmit_by_role(store: Any, p: Any, rows: Sequence[dict], visible: Sequence[
     return out
 
 
+def only_assigned(store: Any, rows: list[dict], p: Any) -> list[dict]:
+    """Drop approvals whose owning digital worker has OTHER assigned approvers.
+
+    Spec O-4: "phiếu chỉ hiện ở hộp của người duyệt được giao". The filter is the
+    read-side twin of the ``decide`` gate (``routes_approvals``) and shares its rule
+    (``workers/membership.visible_approvals``) — if the two disagreed, a user would
+    see a card that 403s when clicked, which is worse than not seeing it.
+
+    Batched: one query resolves every run's owning worker, then the rule is applied
+    once per distinct worker. A row with no ``run_id``, a run with no owning worker,
+    or a worker with no assigned approvers keeps the pre-O-4 role-based behaviour.
+    """
+    if p.is_admin or not rows:
+        return rows
+    # ams-w1 R-9: a row stamped ``assigned_sub`` shows ONLY to that subject — same
+    # rule as the decide gate (``membership.visible_approvals`` ⇄ ``may_decide``).
+    from services.runtime.workers.membership import visible_approvals
+
+    visible = visible_approvals(store, p, rows)
+    # ams-w1 R-21: a PENDING card dropped above is still SHOWN (read-only) to a
+    # principal holding one of the step's ``visible_to_roles`` — the decide/options
+    # gates stay unchanged (still 403 for them).
+    return readmit_by_role(store, p, rows, visible)
+
+
 def _definition_for(store: Any, run_id: str) -> dict:
     """The pinned definition THIS run executes (reused from ``_approval_options``)."""
     run = store.get_run(run_id) or {}
@@ -88,4 +113,4 @@ def _definition_for(store: Any, run_id: str) -> dict:
     return _definition(store, run)
 
 
-__all__ = ["DECIDE_BLOCKED_REASON", "VISIBLE_TO_ROLES_KEY", "readmit_by_role"]
+__all__ = ["DECIDE_BLOCKED_REASON", "VISIBLE_TO_ROLES_KEY", "only_assigned", "readmit_by_role"]

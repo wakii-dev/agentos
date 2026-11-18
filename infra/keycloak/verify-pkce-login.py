@@ -28,16 +28,27 @@ WHAT IT ASSERTS, in order (each line prints PASS/FAIL; exit != 0 on any FAIL)
 
 NO TOKEN, CODE, VERIFIER OR PASSWORD IS EVER PRINTED — only lengths and claim names.
 
-USAGE
+USAGE — local sandbox (default, unchanged)
   python3 infra/keycloak/verify-pkce-login.py                       # finance.lead/demo
   python3 infra/keycloak/verify-pkce-login.py --username hr.lead --password demo
   (TLS verification is off for the self-signed sandbox host ONLY — the --host guard
    below refuses anything that is not this sandbox.)
+
+USAGE — remote realm (spec prod-readiness R-10: a prod Keycloak + prod app host)
+  python3 infra/keycloak/verify-pkce-login.py \
+      --issuer https://<keycloak-host>/realms/<realm> --app-host <portal-host> \
+      [--me-path /api/auth/me] --username <test user>
+  The password is prompted (getpass; non-tty ⇒ read from stdin) — no `demo` default
+  for a remote realm, and do not put a real one on the command line. Real DNS, TLS
+  VERIFIED. Every request must go to the issuer host or the app host: the allow-list
+  is `agentos.test` + exactly those two explicitly passed hosts (no wildcard), so an
+  endpoint advertised on any other host is refused, never dialled.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import getpass
 import hashlib
 import http.cookies
 import json
@@ -59,6 +70,9 @@ SCOPE = "openid profile email"      # apps/cowork/src-tauri/src/auth.rs:208 — 
 LOOPBACK_PORT = 51789               # any port: realm registers http://127.0.0.1/callback (KC ignores the loopback port)
 BANNED_TOKEN = "agentops"           # v2 is LIVE on this machine — never aim here
 ALLOWED_HOSTS = ("agentos.test",)
+ME_PATH_DEFAULT = "/api/auth/me"
+#: A bare host[:port] — no scheme, path, userinfo or wildcard (the allow-list is exact).
+_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?$")
 
 _FAILURES = []
 
@@ -77,13 +91,96 @@ def die(msg: str) -> "None":
     raise SystemExit(2)
 
 
-def assert_sandbox(host: str) -> None:
+def assert_sandbox(host: str, allowed=ALLOWED_HOSTS) -> None:
+    """Refuse a host outside ``allowed`` (default: the sandbox only). Remote mode
+    passes ``ALLOWED_HOSTS`` + the explicitly given issuer/app hosts — never a pattern."""
     hostname = host.split(":")[0].lower()
-    if BANNED_TOKEN in host:
+    if BANNED_TOKEN in host.lower():
         die("refusing: host %r contains %r (AgentOps v2)" % (host, BANNED_TOKEN))
-    if hostname not in ALLOWED_HOSTS:
-        die("refusing: host %r is not the AgentOS sandbox (allowed: %s)"
-            % (hostname, ", ".join(ALLOWED_HOSTS)))
+    if hostname not in allowed:
+        die("refusing: host %r is not allowed (allowed: %s)"
+            % (hostname, ", ".join(sorted(allowed))))
+
+
+class Target(object):
+    """Where the run goes. Local = the kind sandbox (dial 127.0.0.1, self-signed TLS);
+    remote = an explicit issuer + app host (real DNS, verified TLS)."""
+
+    def __init__(self, remote, issuer, kc_root, realm, app_host, me_path, allowed):
+        self.remote = remote
+        self.issuer = issuer          # the PUBLIC issuer string tokens must carry
+        self.kc_root = kc_root        # issuer minus "/realms/<realm>" (form action/assets)
+        self.realm = realm
+        self.app_host = app_host
+        self.me_path = me_path
+        self.allowed = allowed        # exact hostnames this run may talk to
+
+
+def _bare_host(value: str, flag: str) -> str:
+    host = (value or "").strip().lower()
+    if not _HOST_RE.match(host):
+        die("%s %r must be a bare host[:port] (no scheme, path or wildcard)" % (flag, value))
+    return host
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run the real rai-cowork PKCE login through the ingress.")
+    add = parser.add_argument
+    add("--host", default=None, help="local sandbox ingress host (default %s)" % HOST_DEFAULT)
+    add("--realm", default=None, help="local realm (default %s); remote: taken from --issuer"
+        % REALM_DEFAULT)
+    add("--issuer", default=None, help="REMOTE mode: https://<keycloak>/realms/<realm>")
+    add("--app-host", default=None, help="REMOTE mode: host serving the API (needs --issuer)")
+    add("--me-path", default=ME_PATH_DEFAULT, help="API identity path (default %(default)s)")
+    add("--username", default="finance.lead")
+    add("--password", default=None, help="LOCAL dev password of the seeded roster (default "
+        "demo); remote mode prompts instead")
+    return parser.parse_args(argv)
+
+
+def resolve_target(args: argparse.Namespace) -> Target:
+    """Pure: validate the flags and build the run target (no network)."""
+    me_path = args.me_path or ME_PATH_DEFAULT
+    if not me_path.startswith("/") or "://" in me_path or "?" in me_path:
+        die("--me-path %r must be an absolute path like %s" % (me_path, ME_PATH_DEFAULT))
+    if not args.issuer and not args.app_host:
+        host = args.host or os.environ.get("AGENTOS_HOST", HOST_DEFAULT)  # guardrail-ignore: ops CLI
+        realm = args.realm or os.environ.get("KC_REALM", REALM_DEFAULT)   # guardrail-ignore: ops CLI
+        assert_sandbox(host)
+        base = "https://%s" % host
+        return Target(False, "%s/auth/realms/%s" % (base, realm), base + "/auth", realm,
+                      host, me_path, frozenset(ALLOWED_HOSTS))
+    if not (args.issuer and args.app_host):
+        die("remote mode needs BOTH --issuer and --app-host")
+    if args.host:
+        die("--host is the local sandbox flag; remote mode uses --issuer/--app-host")
+    parts = urllib.parse.urlsplit(args.issuer.strip())
+    match = re.fullmatch(r"(.*)/realms/([^/]+)/?", parts.path)
+    if parts.scheme != "https" or not match or parts.query or parts.fragment \
+            or "@" in parts.netloc:
+        die("--issuer %r must look like https://<keycloak-host>/realms/<realm>" % args.issuer)
+    kc_host = _bare_host(parts.netloc, "--issuer host")
+    app_host = _bare_host(args.app_host, "--app-host")
+    realm = match.group(2)
+    if args.realm and args.realm != realm:
+        die("--realm %r disagrees with the realm in --issuer (%r)" % (args.realm, realm))
+    allowed = frozenset(ALLOWED_HOSTS) | {kc_host.split(":")[0], app_host.split(":")[0]}
+    for host in (kc_host, app_host):
+        assert_sandbox(host, allowed)
+    root = "https://%s%s" % (kc_host, match.group(1))
+    return Target(True, "%s/realms/%s" % (root, realm), root, realm, app_host, me_path,
+                  allowed)
+
+
+def read_password(args: argparse.Namespace, target: Target) -> str:
+    if target.remote and args.password is not None:
+        # A real account's password on argv lands in ps / shell history — prompt only.
+        die("--password is the LOCAL sandbox flag; remote mode prompts for the password")
+    if args.password is not None:
+        return args.password
+    if not target.remote:
+        return "demo"
+    return getpass.getpass("password for %s: " % args.username)
 
 
 class Session(object):
@@ -96,21 +193,35 @@ class Session(object):
     an auto-follow would turn that into a connection error to a port nobody is
     listening on."""
 
-    def __init__(self, host: str):
+    def __init__(self, host: str, remote: bool = False, allowed=ALLOWED_HOSTS):
         self.host = host
         self.hostname = host.split(":")[0]
         self.port = int(host.split(":")[1]) if ":" in host else 443
         self.cookies = {}
-        # Self-signed sandbox certificate. Scoped by assert_sandbox() above, and the
-        # same posture the repo's own curl commands use (`curl -sk --resolve …`).
-        self.ctx = ssl._create_unverified_context()  # noqa: S323 - local self-signed host only
+        self.remote = remote
+        self.allowed = allowed
+        if remote:
+            self.ctx = ssl.create_default_context()   # real host: verify the certificate
+        else:
+            # Self-signed sandbox certificate. Scoped by assert_sandbox() above, and the
+            # same posture the repo's own curl commands use (`curl -sk --resolve …`).
+            self.ctx = ssl._create_unverified_context()  # noqa: S323 - local self-signed host only
 
     def request(self, method, url, body=None, headers=None, extra_cookies=True):
         parts = urllib.parse.urlsplit(url)
-        # Dial the IP, keep the name for Host + SNI.
-        dial = urllib.parse.urlunsplit(
-            (parts.scheme, "%s:%d" % (RESOLVE_IP, self.port), parts.path, parts.query, ""))
-        hdrs = {"Host": self.host, "Accept": "*/*"}
+        if self.remote:
+            # Remote: dial the URL as-is (real DNS), but only an allow-listed https host.
+            if parts.scheme != "https":
+                die("refusing non-https URL %s://%s" % (parts.scheme, parts.netloc))
+            assert_sandbox(parts.netloc, self.allowed)
+            dial = urllib.parse.urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, parts.query, ""))
+            hdrs = {"Host": parts.netloc, "Accept": "*/*"}
+        else:
+            # Dial the IP, keep the name for Host + SNI.
+            dial = urllib.parse.urlunsplit(
+                (parts.scheme, "%s:%d" % (RESOLVE_IP, self.port), parts.path, parts.query, ""))
+            hdrs = {"Host": self.host, "Accept": "*/*"}
         if extra_cookies and self.cookies:
             hdrs["Cookie"] = "; ".join("%s=%s" % kv for kv in self.cookies.items())
         if headers:
@@ -144,19 +255,15 @@ def b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Run the real rai-cowork PKCE login through the ingress.")
-    add = parser.add_argument
-    add("--host", default=os.environ.get("AGENTOS_HOST", HOST_DEFAULT))  # guardrail-ignore: ops CLI
-    add("--realm", default=os.environ.get("KC_REALM", REALM_DEFAULT))    # guardrail-ignore: ops CLI
-    add("--username", default="finance.lead")
-    add("--password", default="demo", help="LOCAL dev password of the seeded roster")
-    args = parser.parse_args()
-    assert_sandbox(args.host)
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    target = resolve_target(args)
+    password = read_password(args, target)
 
-    base = "https://%s" % args.host
-    public_issuer = "%s/auth/realms/%s" % (base, args.realm)
-    sess = Session(args.host)
+    public_issuer = target.issuer
+    kc_root = target.kc_root
+    kc_path = urllib.parse.urlsplit(kc_root).path
+    sess = Session(urllib.parse.urlsplit(public_issuer).netloc, target.remote, target.allowed)
 
     # ── 1. discovery ─────────────────────────────────────────────────────────
     status, body, _ = sess.request("GET", public_issuer + "/.well-known/openid-configuration")
@@ -199,25 +306,27 @@ def main() -> None:
         bad("2-authorize", "login page carried no form action (%d bytes)" % len(page))
         return finish()
     action = match.group(1).replace("&amp;", "&")
-    if not action.startswith(base + "/auth/"):
+    if not action.startswith(kc_root + "/"):
         bad("2-authorize", "form action is not on the public base: %s" % action[:120])
     else:
-        ok("2-authorize", "login page rendered, form action under %s/auth/ (%d bytes, %d cookie(s))"
-           % (base, len(page), len(sess.cookies)))
+        ok("2-authorize", "login page rendered, form action under %s/ (%d bytes, %d cookie(s))"
+           % (kc_root, len(page), len(sess.cookies)))
     missing_assets = []
-    for asset in sorted(set(re.findall(r'(?:href|src)="(/auth/resources/[^"]+)"', page)))[:4]:
-        st, _, _ = sess.request("GET", base + asset.replace("&amp;", "&"))
+    kc_origin = kc_root[:len(kc_root) - len(kc_path)] if kc_path else kc_root
+    asset_re = r'(?:href|src)="(%s/resources/[^"]+)"' % re.escape(kc_path)
+    for asset in sorted(set(re.findall(asset_re, page)))[:4]:
+        st, _, _ = sess.request("GET", kc_origin + asset.replace("&amp;", "&"))
         if st != 200:
             missing_assets.append("%s -> %d" % (asset, st))
     if missing_assets:
         bad("2-assets", "login theme asset(s) not served: %s" % "; ".join(missing_assets))
     else:
-        ok("2-assets", "login theme assets served through /auth/resources/*")
+        ok("2-assets", "login theme assets served through %s/resources/*" % kc_path)
 
     # ── 3. post credentials → 302 to the loopback callback ───────────────────
     status, _, info = sess.request(
         "POST", action,
-        body=urllib.parse.urlencode({"username": args.username, "password": args.password,
+        body=urllib.parse.urlencode({"username": args.username, "password": password,
                                      "credentialId": ""}),
         headers={"Content-Type": "application/x-www-form-urlencoded"})
     location = info.get("Location") or ""
@@ -275,14 +384,16 @@ def main() -> None:
         ok("4-audience", "aud includes %s; chain=%r" % (API_AUDIENCE, claims.get("chain")))
 
     # ── 5. the core accepts a browser-minted token ───────────────────────────
-    status, body, _ = Session("agentos.test:8443").request("GET", "https://agentos.test:8443/api/auth/me",
-                                   headers={"Authorization": "Bearer " + access})
+    status, body, _ = Session(target.app_host, target.remote, target.allowed).request(
+        "GET", "https://%s%s" % (target.app_host, target.me_path),
+        headers={"Authorization": "Bearer " + access})
     if status != 200:
-        bad("5-api", "GET /api/auth/me -> HTTP %d  %s" % (status, body[:160]))
+        bad("5-api", "GET %s -> HTTP %d  %s" % (target.me_path, status, body[:160]))
     else:
         me = json.loads(body)
-        ok("5-api", "/api/auth/me 200 — username=%s, roles=%d, capabilities=%d"
-           % (me.get("username"), len(me.get("roles") or []), len(me.get("capabilities") or [])))
+        ok("5-api", "%s 200 — username=%s, roles=%d, capabilities=%d"
+           % (target.me_path, me.get("username"), len(me.get("roles") or []),
+              len(me.get("capabilities") or [])))
 
     # ── 6. refresh (work all day without re-typing the password) ─────────────
     status, body, _ = sess.request(
@@ -300,14 +411,14 @@ def main() -> None:
             ok("6-refresh", "refresh_token grant 200 — new access_token expires_in=%s, "
                             "refresh_expires_in=%s" % (fresh.get("expires_in"),
                                                        fresh.get("refresh_expires_in")))
-    finish()
+    finish(public_issuer)
 
 
-def finish() -> None:
+def finish(where: str = HOST_DEFAULT) -> None:
     if _FAILURES:
         print("\nFAILED: %s" % ", ".join(_FAILURES))
         raise SystemExit(1)
-    print("\nALL PASS — rai-cowork can log in with PKCE through %s" % HOST_DEFAULT)
+    print("\nALL PASS — rai-cowork can log in with PKCE through %s" % where)
 
 
 if __name__ == "__main__":

@@ -1,94 +1,290 @@
-"""G4 of ``scripts/deploy/deploy-prod.sh``: ``render-helm.sh`` (TD-0142).
+"""G4 of the prod deploy: ``render-helm.sh`` + the shared builder ``lib/helm-args.sh``.
 
-The gate renders every v3 chart with production-shaped env and then refuses any
-manifest that still carries a local/dev default. Two regressions are pinned here:
+Spec docs/specs/prod-readiness.html R-4 (overlay ``values-prod-eks.yaml`` per chart, every
+environment value from validated env) and R-5 (ONE builder of helm arguments, used by both
+``helm template`` here and ``helm upgrade`` in the deploy). Pinned regressions:
 
-* the script rendered the deleted ``infra/helm/agentos-ui`` chart, so G4 always failed
-  (and never rendered ``agentos-ui-v2`` / ``-bff`` / ``-edge-gateway``);
-* the unsafe-default scan only matched the v2 host ``agentops.test``, so the v3 default
-  ``AGENTOS_S3_EXTERNAL_URL: http://s3.agentos.test`` passed silently. The scan is now
-  generic: any ``*.test`` / ``*.localhost`` / ``localhost`` / loopback host fails.
+* TD-0142: the script rendered the deleted ``agentos-ui`` chart and the unsafe-default scan
+  only knew the v2 host, so dev defaults passed silently — the scan is generic;
+* a prod render must not carry an Ingress, a MinIO object, a plain Secret competing with an
+  ExternalSecret, an image outside the prod ECR prefix, a pod off the AgentOS NodePool, or a
+  PDB on a single replica; a missing environment value fails naming the env var.
 
-Runs ``helm template`` only — no cluster is contacted.
+Runs ``helm template`` only — no cluster or registry is contacted.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "deploy" / "render-helm.sh"
+LIB = ROOT / "scripts" / "deploy" / "lib" / "helm-args.sh"
+HELM = ROOT / "infra" / "helm"
 CHARTS = (
-    "agentos-api", "agentos-worker", "agentos-ui-v2", "agentos-bff", "agentos-edge-gateway",
-    "agentos-public-route",
+    "agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway", "agentos-ui-v2",
+    "agentos-mcp-gateway", "agentos-mcp-external-gateway", "agentos-public-route",
 )
+ECR = "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/frt/agentos"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("helm") is None, reason="helm is not installed in this environment"
 )
 
 PROD_ENV = {
-    "APP_NAMESPACE": "agentos-prod",
+    "PROD_ECR_PREFIX": ECR,
+    "IMAGE_TAG": "dev-0123456789ab",
     "PROD_HOST": "agentos.example.com",
-    "API_IMAGE": "registry.example.com/agentos-api:1.2.3",
-    "UI_IMAGE": "registry.example.com/agentos-ui-v2:1.2.3",
-    "WORKER_IMAGE": "registry.example.com/agentos-worker:1.2.3",
-    "BROWSER_WORKER_IMAGE": "registry.example.com/agentos-worker:1.2.3",
-    "BFF_IMAGE": "registry.example.com/agentos-bff:1.2.3",
-    "EDGE_GATEWAY_IMAGE": "registry.example.com/agentos-edge-gateway:1.2.3",
-    "AGENTOS_DB_URL": "postgresql://set-by-secret-manager",
-    "AGENTOS_TEMPORAL_HOST": "temporal.example.com:7233",
     "AGENTOS_KEYCLOAK_ISSUER": "https://sso.example.com/realms/agentos",
-    "AGENTOS_KEYCLOAK_JWKS_URL": "https://sso.example.com/realms/agentos/protocol/openid-connect/certs",
+    "AGENTOS_KEYCLOAK_JWKS_URL":
+        "https://sso.example.com/realms/agentos/protocol/openid-connect/certs",
+    "PROD_KEYCLOAK_ROPC_CLIENT_ID": "agentos-bff",
+    "AGENTOS_TEMPORAL_HOST": "temporal-frontend.agentos-infra.svc.cluster.local:7233",
     "AGENTOS_S3_ENDPOINT": "https://s3-internal.example.com",
     "AGENTOS_S3_EXTERNAL_URL": "https://s3.example.com",
     "AGENTOS_S3_BUCKET": "agentos-artifacts",
-    "AGENTOS_ENVIRONMENT": "production",
+    "AGENTOS_S3_REGION": "hn-1",
+    "AGENTOS_S3_ADDRESSING_STYLE": "path",
+    "PROD_DB_HOST": "pg-rw.agentos-infra.svc.cluster.local",
+    "PROD_DB_NAME": "agentos",
+    "PROD_DB_DIRECT_HOST": "pg-rw.agentos-infra.svc.cluster.local",
+    "PROD_LLM_BASE_URL": "http://10.206.137.95:8090",
+    "PROD_OTEL_ENDPOINT": "http://otel-collector.agentos-infra.svc.cluster.local:4317",
+    "PROD_FPTCHAT_ESCALATION_GROUP": "ops-group-id",
+    "PROD_FPTCHAT_ESCALATION_EMAIL": "ops@example.com",
+    "PROD_LOG_CENTER_INDEX_PREFIX": "logs-prod-agentos",
+    "PROD_EGRESS_LLM": "10.206.137.95/32:8090",
+    "PROD_EGRESS_OIDC": "203.0.113.10/32:443",
+    "PROD_EGRESS_S3": "198.51.100.0/28:443",
+    "PROD_EGRESS_HTTPS": "160.79.104.0/23:443,203.0.113.20/32:443",
+    "PROD_EGRESS_MCP": "10.20.0.0/16:443",
 }
+_EXT_SERVERS = ("acme-social", "meta-instagram", "meta-pages", "meta-whatsapp", "tiktok-ads",
+                "tiktok-shop", "zalo-oa")
+_ADAPTER = "http://agentos-mcp-ext-adapter.agentos-external.svc.cluster.local:8000"
+_KEY = {"key": {"value": {"file": "/var/run/ext-gateway/adapter-key/key"}}}
+
+
+def _fixtures(tmp_path: Path) -> dict[str, str]:
+    """The three environment data files (fake prod registry render + realm JWKS)."""
+    gw = tmp_path / "mcp-gateway.yaml"
+    gw.write_text(yaml.safe_dump({"agentgateway-standalone": {"config": {"mcp": {
+        "policies": {"mcpAuthorization": {"rules": [
+            'mcp.tool.target == "inside" && jwt.azp in ["agentos-runtime-fptshop"]']}},
+        "targets": [{"name": "inside", "mcp": {"host": "https://mcp-inside.example.com/mcp"},
+                     "policies": {"backendAuth": {"passthrough": {}}}}],
+    }}}}))
+    ext = tmp_path / "mcp-external.yaml"
+    ext.write_text(yaml.safe_dump({
+        "environment": "prod",
+        "egressProxy": {"allowList": [f"api.{s}.example.com" for s in _EXT_SERVERS]},
+        "adapter": {"servers": list(_EXT_SERVERS),
+                    "baseUrls": {s: f"https://api.{s}.example.com" for s in _EXT_SERVERS},
+                    "appCredentials": {"servers": ["tiktok-shop", "zalo-oa"]}},
+        "agentgateway-standalone": {"config": {"mcp": {"targets": [
+            {"name": s, "mcp": {"host": f"{_ADAPTER}/{s}/mcp"}, "policies": {"backendAuth": _KEY}}
+            for s in (*_EXT_SERVERS, "vendor-oauth")]}}},
+    }))
+    jwks = tmp_path / "jwks.json"
+    jwks.write_text('{"keys":[{"kty":"RSA","kid":"t","n":"x","e":"AQAB"}]}')
+    return {"PROD_MCP_GATEWAY_VALUES": str(gw), "PROD_MCP_EXTERNAL_GATEWAY_VALUES": str(ext),
+            "PROD_OIDC_JWKS_FILE": str(jwks)}
+
+
+def _env(tmp_path: Path, path: str | None = None, **overrides: str) -> dict[str, str]:
+    env = {"PATH": path or os.environ["PATH"], "HOME": os.environ.get("HOME", str(tmp_path))}
+    env.update(PROD_ENV)
+    env.update(_fixtures(tmp_path))
+    env.update(overrides)
+    return env
 
 
 def _run(tmp_path: Path, **overrides: str) -> subprocess.CompletedProcess[str]:
-    env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", str(tmp_path))}
-    env.update(PROD_ENV)
-    env.update(overrides)
-    return subprocess.run(
-        ["bash", str(SCRIPT), "--output", str(tmp_path / "out")],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+    return subprocess.run(["bash", str(SCRIPT), "--output", str(tmp_path / "out")],
+                          capture_output=True, text=True, env=_env(tmp_path, **overrides))
 
 
-def test_prod_env_renders_every_v3_chart_and_passes(tmp_path: Path) -> None:
-    result = _run(tmp_path)
+def _docs(tmp_path: Path, chart: str) -> list[dict]:
+    text = (tmp_path / "out" / f"{chart}.yaml").read_text()
+    return [d for d in yaml.safe_load_all(text) if isinstance(d, dict)]
+
+
+@pytest.fixture(scope="module")
+def rendered(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[dict]]:
+    tmp = tmp_path_factory.mktemp("prod-render")
+    result = _run(tmp)
     assert result.returncode == 0, result.stderr
     assert "G4 render gate PASS" in result.stdout
-    rendered = sorted(p.stem for p in (tmp_path / "out").glob("*.yaml"))
-    assert rendered == sorted(CHARTS)
-    api = (tmp_path / "out" / "agentos-api.yaml").read_text()
-    # The S3 public host and its CORS origin come from env, not the kind default.
-    assert 'AGENTOS_S3_EXTERNAL_URL: "https://s3.example.com"' in api
-    assert "- host: s3.example.com" in api
-    assert 'cors-allow-origin: "https://agentos.example.com"' in api
+    return {c: _docs(tmp, c) for c in CHARTS}
+
+
+def _pod_specs(docs: list[dict]) -> list[tuple[str, dict, dict]]:
+    return [(f"{d['kind']}/{d['metadata']['name']}", d, d["spec"]["template"]["spec"])
+            for d in docs if d["kind"] in ("Deployment", "StatefulSet", "DaemonSet", "Job")]
+
+
+def test_prod_env_renders_every_chart_and_passes(tmp_path: Path) -> None:
+    result = _run(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.stem for p in (tmp_path / "out").glob("*.yaml")) == sorted(CHARTS)
     bff = (tmp_path / "out" / "agentos-bff.yaml").read_text()
-    assert "agentos-api.agentos-prod.svc.cluster.local" in bff
     # Behind the Istio gateway the BFF sees http (TLS ends at the ALB): Secure + origin are
     # stated, never inferred (spec prod-istio-routing Design "Scheme/origin").
     assert '- name: AGENTOS_BFF_COOKIE_SECURE\n              value: "true"' in bff
     assert ('- name: AGENTOS_BFF_ALLOWED_ORIGINS\n              value: "https://agentos.example.com"'
             in bff)
-    # R-6: public ingress only from the Istio external gateway pods, never ingress-nginx.
+    assert "agentos-api.agentos.svc.cluster.local" in bff
     for chart in ("agentos-api", "agentos-bff", "agentos-edge-gateway"):
         text = (tmp_path / "out" / f"{chart}.yaml").read_text()
         assert "kubernetes.io/metadata.name: istio-system" in text, chart
         assert "istio: external-gateway" in text, chart
         assert "kubernetes.io/metadata.name: ingress-nginx" not in text, chart
-    # Hop count is measured per env: unset ⇒ not rendered (apps keep the legacy rule).
+    api = (tmp_path / "out" / "agentos-api.yaml").read_text()
     assert "TRUST_PROXY_HOPS" not in api + bff
+    assert 'AGENTOS_S3_REGION: "hn-1"' in api and 'AGENTOS_ENVIRONMENT: "production"' in api
+    assert 'LLM_BASE_URL_GUARD: "http://10.206.137.95:8090/v1"' in api
+
+
+def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -> None:
+    for chart, docs in rendered.items():
+        kinds = {(d["kind"], d["metadata"]["name"]) for d in docs}
+        assert not [k for k in kinds if k[0] == "Ingress"], chart
+        assert not [k for k in kinds if "minio" in k[1]], chart
+        targets = {d["spec"]["target"]["name"] for d in docs if d["kind"] == "ExternalSecret"}
+        secrets = {d["metadata"]["name"] for d in docs if d["kind"] == "Secret"}
+        assert not targets & secrets, f"{chart}: plain Secret competes with ESO: {targets & secrets}"
+    for chart in ("agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway",
+                  "agentos-mcp-external-gateway"):
+        assert any(d["kind"] == "ExternalSecret" for d in rendered[chart]), chart
+
+
+def test_prod_secrets_come_from_the_aws_secretsmanager_store(
+        rendered: dict[str, list[dict]]) -> None:
+    # B 2026-11-18 (#2251): the namespaced SecretStore DevOps created; SM names agentos/<path>.
+    for chart, docs in rendered.items():
+        for es in (d for d in docs if d["kind"] == "ExternalSecret"):
+            ref = es["spec"]["secretStoreRef"]
+            assert (ref["kind"], ref["name"]) == ("SecretStore", "aws-secretsmanager"), chart
+            keys = [x["remoteRef"]["key"] for x in es["spec"].get("data", [])]
+            assert keys and all(k.startswith("agentos/") for k in keys), (chart, keys)
+
+
+def test_every_image_is_under_the_prod_ecr_prefix(rendered: dict[str, list[dict]]) -> None:
+    seen = 0
+    for chart, docs in rendered.items():
+        for name, _, spec in _pod_specs(docs):
+            for c in spec.get("containers", []) + spec.get("initContainers", []):
+                assert c["image"].startswith(ECR + "/"), f"{chart} {name}: {c['image']}"
+                seen += 1
+    assert seen >= 10  # api, migrate, worker, browser, bff, edge, ui, 2× agentgateway, adapter…
+
+
+def test_every_pod_runs_on_the_agentos_nodepool(rendered: dict[str, list[dict]]) -> None:
+    toleration = {"key": "dedicated", "operator": "Equal", "value": "agentos",
+                  "effect": "NoSchedule"}
+    for chart, docs in rendered.items():
+        for name, _, spec in _pod_specs(docs):
+            assert spec.get("nodeSelector") == {"karpenter.sh/nodepool": "eks-agentos"}, (
+                f"{chart} {name}")
+            assert toleration in spec.get("tolerations", []), f"{chart} {name}"
+
+
+def _effective_replicas(docs: list[dict], deploy: dict) -> int:
+    for d in docs:
+        if d["kind"] == "HorizontalPodAutoscaler" and \
+                d["spec"]["scaleTargetRef"]["name"] == deploy["metadata"]["name"]:
+            return int(d["spec"]["minReplicas"])
+    return int(deploy["spec"].get("replicas", 1))
+
+
+def test_pdb_exactly_where_replicas_are_at_least_two(rendered: dict[str, list[dict]]) -> None:
+    for chart, docs in rendered.items():
+        deploys = [d for d in docs if d["kind"] == "Deployment"]
+        pdbs = [d for d in docs if d["kind"] == "PodDisruptionBudget"]
+        for pdb in pdbs:
+            sel = pdb["spec"]["selector"]["matchLabels"]
+            matched = [d for d in deploys
+                       if sel.items() <= d["spec"]["template"]["metadata"]["labels"].items()]
+            assert matched, f"{chart}: PDB {pdb['metadata']['name']} selects nothing"
+            for d in matched:
+                assert _effective_replicas(docs, d) >= 2, f"{chart}: PDB on a single replica"
+        for d in deploys:
+            if _effective_replicas(docs, d) >= 2:
+                labels = d["spec"]["template"]["metadata"]["labels"].items()
+                assert any(p["spec"]["selector"]["matchLabels"].items() <= labels for p in pdbs), (
+                    f"{chart}: {d['metadata']['name']} has ≥ 2 replicas but no PDB")
+
+
+def test_app_egress_is_an_allow_list(rendered: dict[str, list[dict]]) -> None:
+    """N7: api/bff egress = exact CIDRs from PROD_EGRESS_*, never 0.0.0.0/0."""
+    def cidrs(chart: str) -> set[str]:
+        out = set()
+        for d in rendered[chart]:
+            if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == chart:
+                for rule in d["spec"].get("egress", []):
+                    out |= {t["ipBlock"]["cidr"] for t in rule.get("to", []) if "ipBlock" in t}
+        return out
+    assert cidrs("agentos-api") == {"10.206.137.95/32", "203.0.113.10/32", "198.51.100.0/28",
+                                    "160.79.104.0/23", "203.0.113.20/32"}
+    assert cidrs("agentos-bff") == {"203.0.113.10/32"}
+    assert {"10.206.137.95/32", "10.20.0.0/16"} <= cidrs("agentos-worker")
+    # #2235: the internal MCP gateway reaches only the JWKS (OIDC) and the MCP backends.
+    assert cidrs("agentos-mcp-gateway") == {"203.0.113.10/32", "10.20.0.0/16"}
+
+
+def test_mcp_gateway_policy_matches_its_pods_and_callers(
+        rendered: dict[str, list[dict]]) -> None:
+    """#2235 boundary, both sides: the gateway policy selects the gateway pods, admits the
+    api/worker pods by their real labels, and the api's own egress rule selects the gateway."""
+    def pod_labels(chart: str) -> list[dict]:
+        return [d["spec"]["template"]["metadata"]["labels"]
+                for d in rendered[chart] if d["kind"] == "Deployment"]
+    (pol,) = [d for d in rendered["agentos-mcp-gateway"] if d["kind"] == "NetworkPolicy"]
+    sel = pol["spec"]["podSelector"]["matchLabels"]
+    (gw_pod,) = pod_labels("agentos-mcp-gateway")
+    assert sel.items() <= gw_pod.items()
+    callers = [f["podSelector"]["matchLabels"] for f in pol["spec"]["ingress"][0]["from"]]
+    for chart in ("agentos-api", "agentos-worker"):
+        assert any(c.items() <= p.items() for c in callers for p in pod_labels(chart)), chart
+    (api_pol,) = [d for d in rendered["agentos-api"]
+                  if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "agentos-api"]
+    to_gw = [r for r in api_pol["spec"]["egress"] for t in r.get("to", [])
+             if "podSelector" in t and t["podSelector"]["matchLabels"].items() <= gw_pod.items()
+             and t["podSelector"]["matchLabels"]]
+    assert to_gw and to_gw[0]["ports"] == pol["spec"]["ingress"][0]["ports"]
+
+
+@pytest.mark.parametrize("key", ["PROD_ECR_PREFIX", "IMAGE_TAG", "AGENTOS_S3_EXTERNAL_URL",
+                                 "AGENTOS_S3_REGION", "PROD_DB_DIRECT_HOST", "PROD_LLM_BASE_URL",
+                                 "PROD_OTEL_ENDPOINT", "PROD_EGRESS_OIDC", "PROD_EGRESS_MCP",
+                                 "PROD_MCP_EXTERNAL_GATEWAY_VALUES", "PROD_OIDC_JWKS_FILE"])
+def test_a_missing_required_env_fails_naming_it(tmp_path: Path, key: str) -> None:
+    result = _run(tmp_path, **{key: ""})
+    assert result.returncode == 1
+    assert f"Missing required env: {key}" in result.stderr
+    assert not list((tmp_path / "out").glob("*.yaml")), "nothing may render on a missing value"
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("PROD_EGRESS_HTTPS", "0.0.0.0/0:443"),
+        ("PROD_EGRESS_LLM", "10.206.137.95:8090"),
+        ("PROD_ECR_PREFIX", "registry.example.com/agentos"),
+        ("AGENTOS_S3_ADDRESSING_STYLE", "host"),
+        ("PROD_MCP_GATEWAY_VALUES", "/nonexistent/values.yaml"),
+    ],
+)
+def test_a_malformed_env_fails_naming_it(tmp_path: Path, key: str, value: str) -> None:
+    result = _run(tmp_path, **{key: value})
+    assert result.returncode == 1
+    assert key in result.stderr
 
 
 def test_trust_proxy_hops_reaches_api_and_bff(tmp_path: Path) -> None:
@@ -115,8 +311,8 @@ def test_malformed_trust_proxy_hops_fails(tmp_path: Path) -> None:
         ("AGENTOS_S3_EXTERNAL_URL", "http://127.0.0.1:9000"),
         ("AGENTOS_KEYCLOAK_ISSUER", "http://sso.portal.localhost/realms/agentos"),
         ("AGENTOS_TEMPORAL_HOST", "host.docker.internal:7233"),
-        ("API_IMAGE", "registry.example.com/agentos-api:dev"),
-        ("BFF_IMAGE", "registry.example.com/agentos-bff:latest"),
+        ("IMAGE_TAG", "dev"),
+        ("IMAGE_TAG", "latest"),
     ],
 )
 def test_a_leftover_dev_default_fails_the_gate(tmp_path: Path, key: str, value: str) -> None:
@@ -125,7 +321,61 @@ def test_a_leftover_dev_default_fails_the_gate(tmp_path: Path, key: str, value: 
     assert "unsafe development defaults" in result.stderr
 
 
-def test_missing_s3_external_url_is_required(tmp_path: Path) -> None:
-    result = _run(tmp_path, AGENTOS_S3_EXTERNAL_URL="")
-    assert result.returncode == 1
-    assert "Missing required env: AGENTOS_S3_EXTERNAL_URL" in result.stderr
+def _helm_command(tmp_path: Path, verb: str) -> dict[str, list[str]]:
+    """argv after `helm` that helm_command builds for every chart (one arg per line)."""
+    script = (f'. "{LIB}"; for c in $HELM_ARGS_CHARTS; do helm_command {verb} "$c" || exit 1; '
+              'printf "@@%s\\n" "$c"; printf "%s\\n" "${HELM_CMD[@]}"; done')
+    res = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                         env=_env(tmp_path))
+    assert res.returncode == 0, res.stderr
+    out: dict[str, list[str]] = {}
+    for block in res.stdout.split("@@")[1:]:
+        chart, *args = block.rstrip("\n").split("\n")
+        out[chart] = args
+    return out
+
+
+def test_template_and_upgrade_get_identical_args(tmp_path: Path) -> None:
+    """R-5: the reviewed manifest is the applied one — only the verb tokens differ, and
+    render-helm.sh hands helm exactly the helm_command argv (fake helm records it)."""
+    template = _helm_command(tmp_path, "template")
+    upgrade = _helm_command(tmp_path, "upgrade")
+    assert sorted(template) == sorted(CHARTS)
+    for chart in CHARTS:
+        assert template[chart][0] == "template"
+        assert upgrade[chart][:2] == ["upgrade", "--install"]
+        assert template[chart][1:] == upgrade[chart][2:], chart
+        assert template[chart][1] == chart  # release = chart name
+        assert any(a.endswith("/values-prod-eks.yaml") for a in template[chart]), chart
+
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "helm.log"
+    fake = bindir / "helm"
+    fake.write_text(f'#!/bin/sh\nprintf "@@\\n" >> "{log}"\n'
+                    f'for a in "$@"; do printf "%s\\n" "$a" >> "{log}"; done\n')
+    fake.chmod(0o755)
+    res = subprocess.run(["bash", str(SCRIPT), "--output", str(tmp_path / "out")],
+                         capture_output=True, text=True,
+                         env=_env(tmp_path, path=f"{bindir}:{os.environ['PATH']}"))
+    assert res.returncode == 0, res.stderr
+    calls = [b.rstrip("\n").split("\n") for b in log.read_text().split("@@\n")[1:]]
+    assert {c[1]: c for c in calls} == template
+
+
+def test_egress_template_refuses_everything() -> None:
+    rule = json.dumps([{"cidr": "0.0.0.0/0", "port": 443}])
+    res = subprocess.run(["helm", "template", "agentos-bff", str(HELM / "agentos-bff"),
+                          "--set-json", f"networkPolicy.egressCidrs={rule}"],
+                         capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "opens egress to everything" in res.stderr
+
+
+def test_external_gateway_rbac_rules_equal_local() -> None:
+    """One set of external-zone rules for every environment (prod overlay = values-local)."""
+    def rules(name: str) -> list[str]:
+        doc = yaml.safe_load((HELM / "agentos-mcp-external-gateway" / name).read_text())
+        return doc["agentgateway-standalone"]["config"]["mcp"]["policies"][
+            "mcpAuthorization"]["rules"]
+    assert rules("values-prod-eks.yaml") == rules("values-local.yaml")

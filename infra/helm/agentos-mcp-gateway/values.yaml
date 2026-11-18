@@ -49,3 +49,27 @@ agentgateway-standalone:
             type: requests
         # mcpAuthorization.rules — set by the overlay (guard.yaml requires them).
       targets: []
+
+# Default-DENY NetworkPolicy for the gateway pods (issue #2235; templates/networkpolicy.yaml).
+# ON by default like agentos-api / -bff / -worker. Ingress: only callerPodLabels (same
+# namespace) on config.mcp.port. Egress: kube-dns, the OTel collector (when tracing is set),
+# then the environment rules below — an overlay that adds a target must add its egress.
+networkPolicy:
+  enabled: true
+  # AgentOS pods that call AGENTOS_MCP_GATEWAY_URL (grep services/ + api/worker overlays):
+  # the worker (skills) and the api (admin catalog refresh, POST /admin/mcp/refresh).
+  # Empty ⇒ the render fails (a policy that admits no caller is a broken gateway).
+  callerPodLabels:
+    - { app: agentos-worker }
+    - { app: agentos-api }
+  dns:
+    namespace: kube-system
+    podLabels: { k8s-app: kube-dns }
+  # Namespace of the OTel collector (config.frontendPolicies.tracing.host); the port is read
+  # from that host. No tracing host ⇒ no rule.
+  infraNamespace: agentos-infra
+  # Extra egress rules (list of NetworkPolicyEgressRule) — in-cluster targets (dev mocks).
+  extraEgress: []
+  # Off-cluster destinations as [{cidr, port}] (helm-args.sh, PROD_EGRESS_OIDC + _MCP in prod).
+  # A /0 is refused by the template.
+  egressCidrs: []
