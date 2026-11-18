@@ -70,6 +70,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-18</td><td><b>Duyệt</b>: chiennd22 «approve spec ams-inc-19-1-aegis» (18/11 tối). Phạm vi duyệt: AMS v02 INC-19.01, chạy ở pack W2, lấy dữ liệu (không ảnh BCQ), một chuyển giao W1-02, Monitor do người chạy chọn (khuôn #2218, 2.1.0). Còn mở: T-0 (mã «đã huỷ» thật, lời gọi <code>lc-refund-read</code> bằng SSO Monitor) và T-5 E2E — làm trên CI sau khi merge; ứng viên luật bổ sung (phiếu hoàn tiền «Thất bại», huỷ khi chưa thu tiền, cọc tự huỷ quá 15 ngày) chờ dữ liệu T-0. <span class="gate">Gates: Requirements / Design / Tasks — APPROVED 2026-11-18</span></td></tr>
       <tr><td>2026-11-17</td><td>aegis MR !315 merge: server mới <code>lc-refund-read</code> (lc-debit-service, <code>getRefundByOrderCode</code>, dataClass <code>pii</code>), điều kiện cấp quyền ở aegis #314 (D1 chỉ cấp cho use case có dataClasses ≥ personal; D3 không cấp chung với tool gửi dữ liệu ra ngoài, vì <code>reasonReject</code> là chữ tự do; D7 cấp cho INC-19.1 trên Console).</td></tr>
       <tr><td>2026-11-18</td><td>Bản nháp đầu. T-2 (thư viện) xong: skill <code>mcp_lc_refund_read_get_refund_by_order_code@1.0.0</code> trong <code>library-lc</code>, mock <code>lc-refund-read</code> (6 đơn mẫu), pod mock trên EKS, catalog DWF, tài liệu tích hợp sinh lại. </td></tr>
       <tr><td>2026-11-18</td><td>Áp quy trình <b>AMS v02</b> (sheet "UseCase - Incident" r81 + tab "Bước" INC-19.01, PIC ThuyPTT45): Bước 2.1 → 4.1 → 4.2 (BCQ) → 4.3 (ảnh) → 4.4 (AR "Danh sách hoàn tiền") → Bước 5 PL1.1 · KhiemHT hoặc Bước 8. Viết lại R-3, R-4, R-5, R-7; đóng OQ-1 (PL), OQ-3 (BCQ: bằng chứng, không quyết định); thêm AD-5..AD-7, OQ-5, OQ-6. </td></tr>
@@ -221,7 +222,7 @@
 
   <h2>Reviewer Log</h2>
   <section class="card">
-    <p class="muted">Chưa review.</p>
+    <p>2026-11-18 — Kiro (review MR !611): mã «đã huỷ» [2] chưa đo thật (P1 ⇒ T-0), spec chưa duyệt (P1 ⇒ đã duyệt cùng ngày), gỡ 19.1 khỏi W3 bằng sửa tay draft (P2), workflow đổi pack W3 → W2 trên DB chưa có test (P2 ⇒ kiểm sau deploy), ruff E741 ở 2 test (P3 ⇒ sửa trong commit Monitor), data_classes so với điều kiện aegis #314 D1 (P3 ⇒ UC-AO-001 đã có lớp personal). Claude Code: review + merge sau khi phần Monitor do người chạy chọn xong.</p>
   </section>
 </div>
 </body>
