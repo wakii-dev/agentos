@@ -72,9 +72,11 @@ def _fact(wf: str, history: dict, ref: str, order_txns: list[dict] | None = None
     """The order fact of one order whose payment history is ``history``, read against ONE image
     printing ``ref`` as its transaction code (amount 100000). ``order_txns`` = what the order
     read itself carries (none by default: the wallet's order detail has no ``transactionId``);
-    ``order`` overrides other fields of the order (``total_bill`` 100000 by default)."""
+    ``order`` overrides other fields of the order (``total_bill`` 100000 by default). #2266: the
+    image carries the order's own 23-digit code and the order has its detail image (``_facts``),
+    so only the code read is under test."""
     order = {"orderCode": LC1, "h": history, "order_txns": order_txns or [], **order}
-    return _facts(wf, [order], [_img(ref=ref)])[0]
+    return _facts(wf, [order], [_img(LC1, "valid", ref=ref)])[0]
 
 
 # ── 1. the wallet's codes are transactionId / referenceId ─────────────────────

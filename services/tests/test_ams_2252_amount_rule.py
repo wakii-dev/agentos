@@ -2,33 +2,34 @@
 R-8 / R-23, ams-inc-03-2-aegis R-19; B chốt 2026-11-18; CI cases TADS-67126, TADS-67115,
 TADS-67150). AMS checks INC-03 on the order code (from the ticket) + the amount:
 
-1. A picture is usable when its amount is read. An order matches (state ok) when one of its
+1. A transfer picture is usable when its amount is read. An order matches RSA when one of its
    pictures is within ``tolerance`` (5.000đ) of ``total_bill`` or of the amount of one
    transaction of the order — no transaction code is required, for every payment method; the
    code, when the picture shows one of the order, is still written (``matched_ref``,
    ``match_rule`` code). ``txn_missing`` is gone; an amount off ⇒ ``amount_mismatch``.
-2. A ticket with several orders: a picture whose code is a transaction of exactly ONE order
-   belongs to it (even out of the time window); the others by amount vs the order total + the
-   existing [order time, +24h] window; a picture that fits ≥ 2 orders is dropped; an order with
-   no picture ⇒ ``no_image`` ⇒ ``order_no_image`` ⇒ the requester is asked.
+2. (#2252's pairing of a ticket with several orders — by transaction code, then by amount + the
+   [order time, +24h] window, ``order_no_image`` — is REPLACED by #2266 (B chốt 2026-11-18,
+   spec R-25, bảng điểm lệch "Ảnh chuyển khoản không mã"): a transfer belongs to an order by the
+   23-digit code it prints or by the reporter's confirmation; see
+   ``test_ams_2266_evidence_rule.py``.)
 3. The image's order code: 23 digits or nothing — the shop's 8-digit web code is no code.
 4. The ticket's order code is exactly 23 digits: a 20–25 digit run that is not 23 (s00b
    ``bad_code_pattern``, data) ⇒ no order is read, the ticket rule ``order_code_invalid`` ⇒
    WF-W1-04 asks the requester naming the run (keep_status), the run is not degraded.
 
+#2266: each order here also carries its detail image (the last 7 digits, the transfers' amount)
+and the reporter's confirmation, so only the amount rule is under test.
+
 Offline, no DB: the pack's OWN expressions run through ``specs.expr_engine`` step after step
-(s00b, s02e → s04b → s04g → s04i, s06c / s06f), as the ``column_derive`` op runs them (s04g's two
-time columns read at its declared ``column_formats``; s04h's per-picture sum of ``ok`` is the
-``table_group_summary`` op's), and the goldens run on the shared fake engine. Both workflows
-share the step frame, so every test runs on both.
+(s00b, s02e → s04b → s04i, s06c / s06f), as the ``column_derive`` op runs them, and the goldens
+run on the shared fake engine. Both workflows share the step frame, so every test runs on both.
 
 Red when reverted: the unit tests on each rule (each names the clause it pins) and the two
-golden tests, which expect exactly the new cases to fail.
+golden tests, which expect exactly the named cases to fail.
 """
 from __future__ import annotations
 
 import copy
-import datetime as dt
 import json
 from pathlib import Path
 
@@ -61,22 +62,21 @@ OK_EXPR = ("'ok': (not_null(x['total_bill']) and abs(num(i['amount']) - num(x['t
 CODE_REQUIRED = OK_EXPR.replace(
     "'ok': (", "'ok': i['txn_ref'] != '' and len([t for t in x['txns'] if t['code'] == "
     "i['txn_ref']]) > 0 and ((", 1).replace("> 0}", "> 0)}")
-#: the golden cases of #2252, per workflow: matched by amount only / the ticket code rule
+#: the golden cases matched by amount only (their transaction code is on no RSA transaction)
 AMOUNT_CASES = {
     "wf_ams_inc_03_1": {"paid_transfer_amount_matches_without_txn_code",
                         "ewallet_name_on_the_image_is_not_a_transaction_code",
-                        "paid_ewallet_vi_momo_amount_matches",
-                        "image_shop_web_order_code_8_digits_paid",
-                        "two_orders_matched_by_code_then_by_amount"},
+                        "paid_ewallet_vi_momo_amount_matches"},
     "wf_ams_inc_03_2": {"paid_transfer_amount_matches_without_txn_code_voucher_used",
                         "ewallet_name_on_the_image_is_not_a_transaction_code",
                         "paid_ewallet_vi_momo_amount_matches_voucher_used"},
 }
 TICKET_CODE_CASES = {"wf_ams_inc_03_1": "ticket_order_code_22_digits_asks_requester",
                      "wf_ams_inc_03_2": "ticket_order_code_24_digits_asks_requester"}
+CODE = "99001000000000000000331"
 
 
-def _order(code: str, total: int, created: str = "2026-11-04T09:00:00", pc: str = "",
+def _order(code: str, total: int | None, created: str = "2026-11-04T09:00:00", pc: str = "",
            txns: tuple = ()) -> dict:
     """The ``s03b_order_list`` row of one found, paid order."""
     return {"orderCode": code, "found": 1, "not_found": 0, "error_text": "",
@@ -87,25 +87,16 @@ def _order(code: str, total: int, created: str = "2026-11-04T09:00:00", pc: str 
 
 def _pic(file: str, amount: str, paid_at: str = "09:04 04/11/2026", ref: str | None = None,
          code: str | None = None) -> dict:
-    """The ``s02d_image_fields`` answer of one picture (+ its file name)."""
-    return {"file": file, "order_code": code, "amount": amount, "paid_at": paid_at,
-            "transaction_ref": ref, "wallet": None}
-
-
-def _parsed(step: dict, row: dict) -> dict:
-    """The derive op's boundary: each column of the step's ``column_formats`` read at ITS
-    declared format; the pack's format, not ours."""
-    out = dict(row)
-    for column, fmt in step["params"]["column_formats"].items():
-        if out.get(column):
-            out[column] = dt.datetime.strptime(out[column], fmt)
-    return out
+    """The ``s02d_image_fields`` answer of one TRANSFER picture (+ its file name)."""
+    return {"file": file, "image_kind": "transfer", "order_code": code, "amount": amount,
+            "paid_at": paid_at, "transaction_ref": ref, "wallet": None}
 
 
 def _run(wf: str, orders: list[dict], pictures: list[dict], hists: list[dict],
          steps: dict | None = None) -> dict:
-    """s02e → s04b → (s04g + s04h when the pair steps run) → s04i, the pack's own expressions;
-    ``hists`` = the payment history of each order, in order; ``steps`` = a modified copy."""
+    """s02e → s04b → s04i, the pack's own expressions; ``hists`` = the payment history of each
+    order, in order; ``steps`` = a modified copy. #2266: the reporter confirmed every order and
+    each order has a clear detail image whose amount is its transfers' (else its total)."""
     steps = steps or _steps(W2, wf)
     s02e = _derive(steps["s02e_image_rows"], {
         "read": [{"file": p["file"], "text": "x"} for p in pictures],
@@ -117,25 +108,22 @@ def _run(wf: str, orders: list[dict], pictures: list[dict], hists: list[dict],
     s04b = _derive(steps["s04b_match_sides"], {
         "orders": orders, "hist": hists, "usable": s02e["usable"], "n_codes": len(orders),
         "pay_items": pay})
-    windows = amb = None
-    if s04b["run_match"] == 1:          # the s04c–s04h guard
-        window = steps["s04g_pair_window"]
-        windows = [_derive(window, _parsed(window, r)) for r in s04b["pairs_all"]]
-        files = list(dict.fromkeys(w["file"] for w in windows))
-        amb = [{"file": f, "n_orders_ok": sum(w["ok"] for w in windows if w["file"] == f)}
-               for f in files]
+    paid = sum(i["amount"] for i in s02e["usable"])
+    details = [{"file": f"chi-tiet-{k}.png", "suffix": o["orderCode"][-7:],
+                "amount": paid or o["total_bill"] or 0} for k, o in enumerate(orders)]
     s04i = _derive(steps["s04i_order_facts"], {
-        "orders": s04b["orders_full"], "usable": s02e["usable"],
-        "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0, "windows": windows,
-        "amb_rows": amb, "multi": s04b["multi"], "tolerance": s04b["tolerance"],
-        "monitor": MONITOR, "use_case": "x", "project": "TADS"})
+        "orders": s04b["orders_full"], "usable": s02e["usable"], "details": details,
+        "confirmed_codes": [o["orderCode"] for o in orders], "suffix_len": s02e["suffix_len"],
+        "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0,
+        "multi": s04b["multi"], "tolerance": s04b["tolerance"], "monitor": MONITOR,
+        "use_case": "x", "project": "TADS"})
     return {"s02e": s02e, "s04b": s04b, "s04i": s04i,
             "facts": {f["orderCode"]: f for f in s04i["facts"]}}
 
 
-def _one(wf: str, picture: dict, history: dict, total: int = 700000,
+def _one(wf: str, picture: dict, history: dict, total: int | None = 700000,
          steps: dict | None = None) -> dict:
-    return _run(wf, [_order("LC-1", total)], [picture], [history], steps)["facts"]["LC-1"]
+    return _run(wf, [_order(CODE, total)], [picture], [history], steps)["facts"][CODE]
 
 
 def _with(wf: str, sid: str, name: str, old: str, new: str) -> dict:
@@ -205,7 +193,7 @@ def test_the_code_is_still_written_but_never_required(wf):
     off = _one(wf, _pic("p.png", "410.000 đ", ref="TF-2"), SPLIT["transfers"])
     assert (off["state"], off["mismatch_field"], off["matched_ref"]) == (
         "amount_mismatch", "số tiền", "TF-2")
-    # no code on the picture at all (the shop's screen of the order): usable, matched
+    # no transaction code on the picture at all: usable, matched by its amount
     bare = _one(wf, _pic("p.png", "700.000 đ"), {})
     assert (bare["state"], bare["match_rule"], bare["image_refs"]) == ("ok", "amount", "")
 
@@ -227,10 +215,12 @@ def test_a_null_total_is_never_read_as_zero(wf):
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_a_picture_is_usable_when_its_amount_is_read(wf):
-    got = _run(wf, [_order("LC-1", 700000)],
+    got = _run(wf, [_order(CODE, 700000)],
                [_pic("a.png", "700.000 đ"), _pic("b.png", "", ref="TF-1")], [{}])
     assert [i["file"] for i in got["s02e"]["usable"]] == ["a.png"]
-    assert got["s02e"]["unusable_text"] == "b.png: không đọc được số tiền trên ảnh"
+    # #2266 (R-28, bảng điểm lệch "Ảnh không đọc được"): the ask is a clearer picture
+    assert got["s02e"]["unusable_text"] == (
+        "gửi lại ảnh b.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -246,84 +236,6 @@ def test_txn_missing_and_the_image_code_invalid_are_off_the_decision_path(wf):
             {"column": "state", "op": "==", "value": "amount_mismatch"}], path.name
 
 
-# ── 2. several orders: by code first, then by amount + time ──────────────────
-
-def _two(wf: str, pictures: list[dict], second_total: int = 198000,
-         steps: dict | None = None) -> dict:
-    """LC-A 700000 (created 04/11 09:00, transfer TF-A) and LC-B (created 01/11 12:05)."""
-    orders = [_order("LC-A", 700000, "2026-11-04T09:00:00"),
-              _order("LC-B", second_total, "2026-11-01T12:05:00")]
-    hists = [{"transfers": [{"transferNum": "TF-A", "referenceBanking": None,
-                             "amount": 700000, "realAmount": 700000}]},
-             {"qr": [{"txnCode": "Q-B", "referenceId": None, "realAmount": second_total,
-                      "orgAmount": second_total}]}]
-    return _run(wf, orders, pictures, hists, steps)
-
-
-LATE_BY_CODE = _pic("a.png", "700.000 đ", "09:04 06/11/2026", ref="TF-A")   # 48 h late
-B_BY_AMOUNT = _pic("b.png", "198.000 đ", "12:06 01/11/2026", ref="NOT-ON-RSA")
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_a_picture_with_one_orders_code_belongs_to_it_even_out_of_the_window(wf):
-    got = _two(wf, [LATE_BY_CODE, B_BY_AMOUNT])
-    assert got["s04b"]["run_match"] == 1
-    assert got["s04i"]["code_hits"] == [["LC-A"], []]
-    assert got["s04i"]["pairs"] == [{"file": "a.png", "orderCode": "LC-A"},
-                                    {"file": "b.png", "orderCode": "LC-B"}]
-    a, b = got["facts"]["LC-A"], got["facts"]["LC-B"]
-    assert (a["state"], a["match_rule"], a["image_files"]) == ("ok", "code", "a.png")
-    assert (b["state"], b["match_rule"], b["image_files"]) == ("ok", "amount", "b.png")
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_the_code_pairing_is_red_when_removed(wf):
-    old = ("[[x['orderCode'] for x in col['orders_tx'] if x['found'] == 1 and i['txn_ref'] "
-           "!= '' and len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0] for i in "
-           "(col['usable'] or [])]")
-    steps = _with(wf, "s04i_order_facts", "code_hits", old, "[[] for i in (col['usable'] or [])]")
-    got = _two(wf, [LATE_BY_CODE, B_BY_AMOUNT], steps=steps)
-    assert got["facts"]["LC-A"]["state"] == "no_image"   # the late picture finds no order
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_a_picture_fitting_two_orders_by_amount_is_dropped_and_each_order_asks(wf):
-    both = _pic("c.png", "700.000 đ", "10:30 04/11/2026", ref="NOT-ON-RSA")
-    orders = [_order("LC-A", 700000, "2026-11-04T09:00:00"),
-              _order("LC-C", 700000, "2026-11-04T10:00:00")]
-    got = _run(wf, orders, [both], [{}, {}])
-    assert got["s04i"]["amb"] == ["c.png"] and got["s04i"]["pairs"] == []
-    assert {c: f["state"] for c, f in got["facts"].items()} == {
-        "LC-A": "no_image", "LC-C": "no_image"}
-    # the same picture with LC-A's transaction code is LC-A's, the other order still asks
-    coded = _run(wf, orders, [{**both, "transaction_ref": "TF-A"}],
-                 [{"transfers": [{"transferNum": "TF-A", "amount": 700000}]}, {}])
-    assert {c: f["state"] for c, f in coded["facts"].items()} == {
-        "LC-A": "ok", "LC-C": "no_image"}
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_a_code_held_by_two_orders_pairs_neither(wf):
-    pic = _pic("d.png", "700.000 đ", "09:04 06/11/2026", ref="TF-X")       # out of the window
-    orders = [_order("LC-A", 700000, txns=({"code": "TF-X", "amounts": [700000]},)),
-              _order("LC-C", 700000, txns=({"code": "TF-X", "amounts": [700000]},))]
-    got = _run(wf, orders, [pic], [{}, {}])
-    assert got["s04i"]["code_hits"] == [["LC-A", "LC-C"]] and got["s04i"]["pairs"] == []
-    assert {f["state"] for f in got["facts"].values()} == {"no_image"}
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_an_order_without_a_picture_asks_the_requester(wf):
-    got = _two(wf, [LATE_BY_CODE])
-    assert got["facts"]["LC-B"]["state"] == "no_image"
-    rules = _steps(W2, wf)["s06a_detect"]["params"]["rules"]
-    fact = {"state": "no_image", "pay_flag": "yes", "voucher_state": "not_checked"}
-    assert _fires(rules, fact) == ["order_no_image"]
-    problem = next(d["expr"] for d in _steps(W2, wf)["s06b_ticket_facts"]["params"][
-        "derivations"] if d["as"] == "n_problem")
-    assert "'order_no_image'" in problem
-
-
 # ── 3. the image's order code: 23 digits or none ─────────────────────────────
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -333,11 +245,11 @@ def test_an_order_without_a_picture_asks_the_requester(wf):
     ("99001000000000000000331", "valid"),
 ])
 def test_the_image_order_code_is_23_digits_or_none(wf, raw, state):
-    got = _run(wf, [_order("LC-1", 700000)], [_pic("p.png", "700.000 đ", code=raw)], [{}])
+    got = _run(wf, [_order(CODE, 700000)], [_pic("p.png", "700.000 đ", code=raw)], [{}])
     (image,) = got["s02e"]["images"]
     assert image["code_state"] == state
-    if state == "none":     # a picture with a short code is the order's like any other
-        assert got["facts"]["LC-1"]["state"] == "ok"
+    # a short code is no code: the confirmed transfer is the order's like any other (#2266)
+    assert got["facts"][CODE]["state"] == "ok"
 
 
 # ── 4. the ticket's order code: exactly 23 digits ────────────────────────────
@@ -424,11 +336,15 @@ def test_order_code_invalid_asks_the_requester_through_w1_04_and_is_no_stop(wf):
         "reporter": "nv.mau", "unusable_text": "", "fetch_failed_text": "",
         "requester_lines": None, "asks": None, "codes_phrase": "ticket",
         "bad_codes_text": "9900100000000000000033", "has_monitor": 1})
-    assert (text["reply_result"], text["reply_cause"], text["reply_action"]) == (
+    # #2266 (R-24 / R-29): the code is read in the description only; the reporter is greeted
+    # once and the ask no longer tags them again
+    assert (text["reply_greeting"], text["reply_result"], text["reply_cause"],
+            text["reply_action"]) == (
+        "Dear anh/chị [~nv.mau],",
         "Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.",
-        "Mã đơn hàng trên ticket (9900100000000000000033) không hợp lệ: mã đơn Long Châu gồm "
-        "đúng 23 chữ số.",
-        "Nhờ [~nv.mau] kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào ticket.")
+        "Mã đơn hàng trong mô tả ticket (9900100000000000000033) không hợp lệ: mã đơn Long Châu "
+        "gồm đúng 23 chữ số.",
+        "Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.")
     vars_ = {"s06c_ticket_decision": {"decisions": [{"check_id": "order_code_invalid"}]},
              "s06f_ticket_text": {"rows_derived": [text]}}
     hand = _steps(W2, wf)["s06j_handoff"]
@@ -463,12 +379,12 @@ def test_the_overlay_and_the_finished_pack_carry_the_same_change(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    # #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card + business_keys (spec ams-w1-02-single-card D-5);
-    # 2.4.1 = #2253 intent (INC-20.1 merged) on ci, so INC-03.1 takes 2.4.2
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.4.2", "2.3.1")
+    # #2266: 2.5.0 / 2.4.0 (evidence per order); #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card;
+    # 2.4.1 = #2253 intent (INC-20.1 merged) on ci
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.5.0", "2.4.0")
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.4.2", "2.3.1")
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.5.0", "2.4.0")
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.5.0"  # 0.4.1: #2253; 0.5.0: #2219
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
@@ -495,7 +411,10 @@ def test_the_golden_has_the_2252_cases(wf):
     assert bad["run.status"] == "succeeded"
     gone = {"ewallet_wrong_wallet_name_needs_requester",
             "ewallet_time_over_window_needs_requester", "image_partial_order_code_invalid",
-            "paid_ewallet_matched_by_wallet_amount_and_time", "txn_mismatch_needs_requester"}
+            "paid_ewallet_matched_by_wallet_amount_and_time", "txn_mismatch_needs_requester",
+            # #2266 (bảng điểm lệch): the pairing by code / amount + 24 h is gone
+            "two_orders_matched_by_code_then_by_amount",
+            "one_image_matches_two_orders_goes_to_a_person"}
     assert not gone & set(cases)
 
 

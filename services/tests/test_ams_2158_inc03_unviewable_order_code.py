@@ -18,7 +18,9 @@ through ``specs.guard``. Both workflows share the step frame, so every test runs
    digits that are not 23 are NO code (``code_state`` none) — the shop's screen with its 8-digit
    web code (TADS-67150) is used like any picture; ``code_invalid`` is gone. A wrong-length
    code on the TICKET is the new ticket rule ``order_code_invalid``
-   (``test_ams_2252_amount_rule.py``).
+   (``test_ams_2252_amount_rule.py``). #2266 (B chốt 2026-11-18): a transfer without a code
+   belongs to an order only once the reporter confirms it (``transfer_unconfirmed`` until then)
+   and every order also needs its detail image (``test_ams_2266_evidence_rule.py``).
 
 Red when reverted: each test below. The #2190 ticket-level routing of the 403 lives in
 ``test_ams_2190_handoff_version_rsa_403.py``.
@@ -136,22 +138,35 @@ def test_the_image_order_code_follows_the_23_digit_rule(wf, raw, code, state):
     assert (got["code"], got["code_state"]) == (code, state)
 
 
-def _facts(wf: str, orders: list[dict], usable: list[dict], **kw) -> list[dict]:
+def _facts(wf: str, orders: list[dict], usable: list[dict], details: list[dict] | None = None,
+           confirmed: tuple = (), **kw) -> list[dict]:
+    """``s04i_order_facts`` on these orders. #2266 (R-24): every order needs a detail image
+    too — ``details`` None gives each order one clear detail image (its 7-digit suffix, the
+    amount of the transfers carrying its code, else its total), so a test on the transfer side
+    reads only that side; ``confirmed`` = the order codes the reporter confirmed (R-25)."""
     base = {"error_text": "", "order_status": "x", "total_bill": 100000, "created_at": "",
             "payment_code": "P1", "order_is_payment": True, "h": None, "found": 1,
             "not_found": 0, "serials": [], "total_voucher": 0,
             "order_txns": [{"code": "TX-1", "amounts": [100000]}]}
-    row = {"orders": [{**base, **o} for o in orders], "usable": usable, "unusable_count": 0,
-           "fetch_failed_count": 0, "matched": None, "windows": None, "amb_rows": None,
-           "multi": 1 if len(orders) > 1 else 0, "tolerance": 5000, "use_case": "x",
-           "project": "TADS", "monitor": "m@mock.example"}
+    rows = [{**base, **o} for o in orders]
+    if details is None:
+        details = [{"file": f"chi-tiet-{k}.png", "suffix": o["orderCode"][-7:],
+                    "amount": sum(i["amount"] for i in usable
+                                  if i.get("code") == o["orderCode"]) or o["total_bill"]}
+                   for k, o in enumerate(rows)]
+    row = {"orders": rows, "usable": usable, "details": details,
+           "confirmed_codes": list(confirmed), "suffix_len": 7, "unusable_count": 0,
+           "fetch_failed_count": 0, "multi": 1 if len(orders) > 1 else 0, "tolerance": 5000,
+           "use_case": "x", "project": "TADS", "monitor": "m@mock.example"}
     row.update(kw)
     return _derive(_steps(W2, wf)["s04i_order_facts"], row)["facts"]
 
 
 def _img(code: str = "", state: str = "none", ref: str = "TX-1", file: str = "a.png") -> dict:
+    """One usable TRANSFER image of ``s02e_image_rows`` (100000)."""
     return {"file": file, "txn_ref": ref, "amount": 100000, "order_code": code or "",
-            "code": code if state == "valid" else "", "code_state": state}
+            "code": code if state == "valid" else "", "code_state": state, "kind": "transfer",
+            "suffix": "", "wallet": ""}
 
 
 OTHER = "99001000000000000000999"
@@ -167,33 +182,41 @@ def test_an_image_coded_for_no_ticket_order_is_a_code_mismatch(wf):
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_digits_that_are_not_23_are_no_code_and_never_block_the_order(wf):
-    """#2252 (B chốt 2026-11-18) reverses #2158's ``code_invalid``: the image is the order's."""
+    """#2252 (B chốt 2026-11-18) reverses #2158's ``code_invalid``: digits that are not 23 are
+    no code. #2266 (bảng điểm lệch "Ảnh chuyển khoản không mã"): a transfer without a code is
+    the order's only once the reporter confirms it (R-25) — never a code error either way."""
     assert _image(wf, "9900100000000000000033")["code_state"] == "none"
-    fact = _facts(wf, [{"orderCode": LC1}], [_img()])[0]
+    asks = _facts(wf, [{"orderCode": LC1}], [_img()])[0]
+    assert (asks["state"], asks["mismatch_field"], asks["image_order_codes"]) == (
+        "transfer_unconfirmed", None, None)
+    fact = _facts(wf, [{"orderCode": LC1}], [_img()], confirmed=(LC1,))[0]
     assert (fact["state"], fact["mismatch_field"], fact["image_order_codes"]) == (
         "ok", None, None)
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_an_image_without_a_code_or_with_the_orders_code_is_never_an_error(wf):
-    assert _facts(wf, [{"orderCode": LC1}], [_img()])[0]["state"] == "ok"
+    # #2266 (R-25): no code ⇒ asked until the reporter confirms, never a code error
+    assert _facts(wf, [{"orderCode": LC1}], [_img()])[0]["state"] == "transfer_unconfirmed"
+    assert _facts(wf, [{"orderCode": LC1}], [_img()], confirmed=(LC1,))[0]["state"] == "ok"
     assert _facts(wf, [{"orderCode": LC1}], [_img(LC1, "valid")])[0]["state"] == "ok"
     # a matching image still wins over a foreign one (OQ-16)
-    both = [_img(OTHER, "valid", file="b.png"), _img("123", "none", file="c.png"), _img()]
+    both = [_img(OTHER, "valid", file="b.png"), _img(LC1, "valid")]
     assert _facts(wf, [{"orderCode": LC1}], both)[0]["state"] == "ok"
     # #2252: a code RSA does not hold no longer decides — the amount does (was txn_missing)
-    assert _facts(wf, [{"orderCode": LC1}], [_img(ref="TX-9")])[0]["state"] == "ok"
-    off = {**_img(ref="TX-9"), "amount": 200000}
+    assert _facts(wf, [{"orderCode": LC1}], [_img(LC1, "valid", ref="TX-9")])[0][
+        "state"] == "ok"
+    off = {**_img(LC1, "valid", ref="TX-9"), "amount": 200000}
     assert _facts(wf, [{"orderCode": LC1}], [off])[0]["state"] == "amount_mismatch"
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_an_image_coded_for_another_order_of_the_ticket_belongs_to_that_order(wf):
     second = "99001000000000000000332"
-    facts = _facts(wf, [{"orderCode": LC1}, {"orderCode": second}], [_img(LC1, "valid")],
-                   matched=[], windows=[])
+    facts = _facts(wf, [{"orderCode": LC1}, {"orderCode": second}], [_img(LC1, "valid")])
     states = {f["orderCode"]: f["state"] for f in facts}
-    assert states == {LC1: "ok", second: "no_image"}   # never code_mismatch for the second
+    # never code_mismatch for the second; #2266: its own transfer is missing (was no_image)
+    assert states == {LC1: "ok", second: "transfer_missing"}
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -219,7 +242,7 @@ def test_the_new_order_states_have_their_own_conclusion(wf):
     assert "permission_denied" not in text and "unviewable" not in text   # #2190
     problem = next(d["expr"] for d in _steps(W2, wf)["s06b_ticket_facts"]["params"][
         "derivations"] if d["as"] == "n_problem")
-    assert "'image_mismatch', 'order_code_mismatch']" in problem
+    assert "'image_mismatch', 'order_code_mismatch'" in problem
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -241,15 +264,18 @@ def _ticket_text(wf: str, decision: str, **kw) -> dict:
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_a_code_problem_asks_the_requester_with_the_code_named(wf):
     step = _steps(W2, wf)["s06e_order_lines"]
+    # #2266: the order line is the fact's own problem text (s04i → s06e), the file + code named
+    fact = _facts(wf, [{"orderCode": LC1}], [_img(OTHER, "valid")])[0]
+    mismatch = _derive(step, {**fact, "check_id": "order_code_mismatch", "voucher_text": None})
+    assert mismatch["requester_line"] == (
+        f"Đơn {LC1}: mã đơn trên ảnh chuyển khoản a.png ({OTHER}) không trùng với mã đơn nào "
+        "của ticket.")
+    assert mismatch["requester_field"] == "mã đơn"
+    assert mismatch["requester_ask"] == "kiểm tra lại mã đơn trên ảnh chuyển khoản"
+    # #2252: no order line 'mã đơn trên ảnh không hợp lệ' any more
     base = {"orderCode": "LC-1", "image_amounts": None, "image_refs": None, "matched_ref": None,
             "is_payment": "true", "total_bill": 1, "error_text": None, "voucher_text": None,
             "mismatch_field": "mã đơn"}
-    mismatch = _derive(step, {**base, "check_id": "order_code_mismatch",
-                              "image_order_codes": OTHER})
-    assert mismatch["requester_line"] == (
-        f"Đơn LC-1: mã đơn trên ảnh ({OTHER}) không trùng khớp với mã đơn của ticket")
-    assert mismatch["requester_field"] == "mã đơn"
-    # #2252: no order line 'mã đơn trên ảnh không hợp lệ' any more
     gone = _derive(step, {**base, "check_id": "order_code_invalid", "image_order_codes": "123"})
     assert (gone["requester_line"], gone["requester_field"]) == ("", "")
 
@@ -289,7 +315,7 @@ def test_w1_04_declares_keep_status_as_a_hand_off_flag():
     wf = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_04")
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "keep_status")
     assert (item["type"], item["required"], item["handoff_only"]) == ("boolean", False, True)
-    assert wf["version"] == "1.9.0"
+    assert wf["version"] == "1.10.0"   # #2266: + greeting (1.9.0 = #2158 keep_status)
 
 
 def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
@@ -303,7 +329,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.4.2", "2.3.1")  # #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.5.0", "2.4.0")  # #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

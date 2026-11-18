@@ -111,17 +111,21 @@ def test_rsa_403_is_order_not_found_and_asks_the_requester(wf):
     rules = steps["s06a_detect"]["params"]["rules"]
     assert _fires(rules, {"state": "not_found", "pay_flag": "unknown",
                           "voucher_state": "not_checked"}) == ["order_not_found"]
+    # #2266: the order line is the fact's own problem text (s04i → s06e), traced end to end
+    fact = _facts(wf, [{"orderCode": "LC-1", "found": 0, "not_found": 1}], [])[0]
+    assert (fact["state"], fact["problem_ask"]) == ("not_found", "kiểm tra lại mã đơn")
     line = _derive(steps["s06e_order_lines"], {
-        "orderCode": "LC-1", "check_id": "order_not_found", "image_amounts": None,
-        "image_refs": None, "matched_ref": None, "is_payment": "chưa có", "total_bill": None,
-        "error_text": None, "mismatch_field": None, "voucher_text": None})
-    assert line["requester_line"] == f"Đơn LC-1: {NOT_FOUND_TEXT}"
+        **fact, "check_id": "order_not_found", "is_payment": "chưa có", "voucher_text": None})
+    assert line["requester_line"] == f"Đơn LC-1: {NOT_FOUND_TEXT}."
     assert (line["requester_field"], line["requester_ask"]) == ("mã đơn", "kiểm tra lại mã đơn")
     text = _ticket_text(wf, "needs_requester", has_monitor=1,
                         requester_lines=[line["requester_line"]], asks=[line["requester_ask"]])
     assert text["stop_to_monitor"] == 0
-    assert text["reply_cause"] == f"Đơn LC-1: {NOT_FOUND_TEXT}."
-    assert text["reply_action"] == "Nhờ [~nv.mau] kiểm tra lại mã đơn."   # the requester tagged
+    assert text["reply_cause"] == (
+        f"Còn thiếu hoặc lệch bằng chứng của từng đơn:\n- Đơn LC-1: {NOT_FOUND_TEXT}.")
+    # #2266 (R-29): the reporter is greeted once ("Dear anh/chị [~…],"), the ask is untagged
+    assert text["reply_greeting"] == "Dear anh/chị [~nv.mau],"
+    assert text["reply_action"] == "Nhờ anh/chị kiểm tra lại mã đơn."
     vars_ = {"s06c_ticket_decision": {"decisions": [{"check_id": "needs_requester"}]},
              "s06f_ticket_text": {"rows_derived": [text]}}
     assert _guard(steps["s06j_handoff"]["guard"], vars_) is True
@@ -150,10 +154,10 @@ def test_no_unviewable_branch_is_left_in_either_pack(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.4.2", "2.3.1")  # #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.5.0", "2.4.0")  # #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.4.2", "2.3.1")  # #2259; #2253; #2252
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.5.0", "2.4.0")  # #2266; #2259; #2253; #2252
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.5.0"  # OQ-22; #2253 0.4.1; #2219 0.5.0
     assert _load(W1)["pack_version"] == "0.1.0"
     w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"
