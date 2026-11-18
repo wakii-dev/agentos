@@ -564,12 +564,16 @@ def test_r5_monitor_and_pl_amended_on_the_card_reach_the_jira_write(definitions)
     assert fields["customfield_11114"] == {"name": NEW_MONITOR}
     assert fields["assignee"] == {"name": NEW_MONITOR}
     assert sorted(o["id"] for o in fields["customfield_10530"]) == ["31030", "31031"]
-    # the writes stand in the new Monitor's name
+    # the writes stand in the new Monitor's name. #2259 (spec ams-w1-02-single-card D-3): after
+    # the card W1-02 reads the ticket again and looks the card's Monitor up once more
+    # (s05y_monitor_email), so the lookup runs at the card (s04b) AND after it.
     looked_up = [a["username"] for _s, tool, a in mocks.calls if tool == "jira_get_user_access"]
-    assert looked_up == [NEW_MONITOR]
+    assert looked_up == [NEW_MONITOR, NEW_MONITOR]
     email = run["outputs"]["s04b_monitor_email"]["email"]
     actor = _row(run["outputs"], "s04c_actor")
     assert email and actor == {"key": KEY, "monitor_email": email}
+    # the Monitor chosen on the card wins over the one on the ticket (OQ-2): same email
+    assert _row(run["outputs"], "s05z_actor")["monitor_email"] == email
     write = _steps(W1_02)["s06c_jira_update_issue"]
     stamped = child_step({**write, "inputs": {"step_id": write["id"]}}, 0, actor)
     assert stamped["inputs"]["_item_actor_sub"] == email

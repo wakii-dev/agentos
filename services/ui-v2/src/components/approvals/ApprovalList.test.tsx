@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
 import type { Approval } from "@/lib/approvalsApi";
+import { fmtDateTime } from "@/lib/format";
 
 function row(payload: Record<string, unknown>): Approval {
   return { approval_id: "ap_1", run_id: "run_1", step_id: "s05_approval", status: "pending", payload };
@@ -62,6 +63,16 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
   it("phiếu không có ticket_view ⇒ không thêm dòng", () => {
     renderList([row({ title: "Phiếu thường" })]);
     expect(screen.queryByText(/·/)).toBeNull();
+  });
+
+  it("#2259 D-2: dòng hiện thời điểm surfaced_at (phiếu được đẩy lên), vắng ⇒ created_at", () => {
+    const created = "2026-11-01T08:00:00Z";
+    const surfaced = "2026-11-18T05:00:00Z";
+    renderList([{ ...row({ title: "Phiếu đẩy lên" }), created_at: created, surfaced_at: surfaced }]);
+    expect(screen.getByText(fmtDateTime(surfaced))).toBeTruthy();
+    expect(screen.queryByText(fmtDateTime(created))).toBeNull();
+    renderList([{ ...row({ title: "Phiếu thường" }), created_at: created, surfaced_at: null }]);
+    expect(screen.getByText(fmtDateTime(created))).toBeTruthy();
   });
 
   it("#2156: phiếu chờ người phụ trách đăng ký PAT ⇒ viền + nền vàng (token) + huy hiệu", () => {

@@ -204,6 +204,9 @@ def test_dag_a_failing_reject_step_fails_the_run_not_rejected():
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden" / "wf_ams_w1_02.jsonl"
 REJECT_IDS = ["s05r_rejecter", "s05r_jira_add_comment", "s05r_jira_update_issue"]
+#: #2259 (spec ams-w1-02-single-card R-6 / D-3): a rejection first reads the ticket again so its
+#: comment stands as the Monitor the ticket has NOW; those steps run before the reject steps.
+REREAD_IDS = ["s05rx_jira_get_issue", "s05ry_monitor_email", "s05rz_actor"]
 
 
 def _w1_02_steps():
@@ -216,9 +219,9 @@ def _w1_02_steps():
 def test_the_pack_declares_the_reject_steps_and_they_are_well_formed():
     steps = _w1_02_steps()
     appr = next(s for s in steps if s["id"] == "s05_approval")
-    assert appr["on_reject_steps"] == REJECT_IDS
+    assert appr["on_reject_steps"] == REREAD_IDS + REJECT_IDS  # #2259: re-read chain first
     assert rs.validate_reject_steps(steps) == []
-    for sid in REJECT_IDS:
+    for sid in REREAD_IDS + REJECT_IDS:
         step = next(s for s in steps if s["id"] == sid)
         assert "s05_approval.status == 'rejected'" in step["guard"]
     for sid in REJECT_IDS[1:]:  # the writes stand as the monitor, like the approve-path writes

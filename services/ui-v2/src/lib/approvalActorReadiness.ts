@@ -22,12 +22,18 @@ export interface ActorGap {
 export interface ActorReadiness {
   ready: boolean;
   missing: ActorGap[];
+  /**
+   * Server đã quyết «Từ chối» có bị chặn không (#2259 P2-4: chỉ khi bước từ chối của phiếu ghi
+   * đứng tên người này). FE khoá nút theo cờ này, KHÔNG tự suy từ `ready`.
+   */
+  reject_blocked: boolean;
 }
 
 /**
  * Đọc phòng thủ (cùng lối `ticketViewOf`): không phải object hoặc thiếu `ready` kiểu boolean
  * ⇒ `null`. Phần tử `missing` sai hình dạng bị bỏ; `ready=false` mà không còn phần tử nào vẫn
- * giữ `ready=false` (server là nguồn quyết định, FE không tự nới).
+ * giữ `ready=false` (server là nguồn quyết định, FE không tự nới). `reject_blocked` chỉ `true`
+ * khi server ghi đúng `true` (vắng ⇒ không khoá; lần quyết vẫn qua cổng 409 của server).
  */
 export function actorReadinessOf(approval: Approval | null | undefined): ActorReadiness | null {
   const raw: unknown = (approval as (Approval & { actor_readiness?: unknown }) | null | undefined)
@@ -45,12 +51,17 @@ export function actorReadinessOf(approval: Approval | null | undefined): ActorRe
       ? item.system_label : system;
     missing.push({ actor, system, system_label: label });
   }
-  return { ready, missing };
+  return { ready, missing, reject_blocked: raw.reject_blocked === true };
 }
 
-/** Phiếu đang chờ người đứng tên đăng ký PAT (khung vàng, khoá «Đồng ý»). */
+/** Phiếu đang chờ Monitor đăng ký PAT (khung vàng, khoá «Đồng ý» khi chưa đổi Monitor). */
 export function isWaitingForActor(approval: Approval | null | undefined): boolean {
   return actorReadinessOf(approval)?.ready === false;
+}
+
+/** «Từ chối» bị khoá — đúng quyết định server (`actor_readiness.reject_blocked`). */
+export function isRejectBlocked(approval: Approval | null | undefined): boolean {
+  return actorReadinessOf(approval)?.reject_blocked === true;
 }
 
 /** Đích «Kết nối của tôi» chọn sẵn hệ thống (cùng dạng `taskAction` của việc chờ PAT). */

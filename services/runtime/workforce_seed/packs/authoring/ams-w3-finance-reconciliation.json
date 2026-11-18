@@ -244,18 +244,27 @@
             "reason": "Không tra được PL/Label của kết luận — AMS xác nhận trước khi chuyển WF-W1-02."
           },
           "guard": "s04_mapping.rows_mapped.0._join_status == 'both'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "pl": "${s05b_conclusion.rows_mapped.0.pl || s04_mapping.rows_mapped.0.pl}",
               "project_key": "${project_key}",
               "labels": "${s05b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "status": "published"
     },
     "wf_ams_inc_05_1": {
@@ -393,18 +402,27 @@
           }
         },
         "s04c_handoff": {
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "pl": "${s04b_conclusion.rows_mapped.0.pl || s04a_detect.decisions.0.pl || 'Data'}",
               "project_key": "${project_key}",
               "labels": "${s04b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "status": "published"
     },
     "wf_ams_inc_12_1": {
@@ -650,17 +668,26 @@
             "reason": "Template chưa nêu PL của use case: AMS khai PL rồi chuyển WF-W1-02; trạng thái PIM trùng portal NCC ⇒ AMS xác nhận hướng xử lý (trường hợp khớp chưa nêu trong v01)."
           },
           "guard": "pl and s04a_detect.decisions.0.check_id == 'status_differs_from_portal'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl}",
               "project_key": "${project_key}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.0.5",
+      "version": "1.0.6",
       "status": "published"
     },
     "wf_ams_inc_13_1": {
@@ -766,14 +793,23 @@
         },
         "s04c_handoff": {
           "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${s03_jira_create_issue.issue_key}",
               "issue_type": "Incident",
               "labels": "${s04b_conclusion.rows_mapped.0.labels}",
               "pl": "${s04b_conclusion.rows_mapped.0.pl || s04a_detect.decisions.0.check_id}",
               "project_key": "TADS"
-            }
+            },
+            "item_key": "${s03_jira_create_issue.issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
@@ -794,7 +830,7 @@
         }
       ],
       "approver_role": "ams.approver",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "status": "published"
     },
     "wf_ams_inc_16_1": {
@@ -908,18 +944,27 @@
           }
         },
         "s03c_handoff": {
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "pl": "${s03b_conclusion.rows_mapped.0.pl || s03b_conclusion.rows_mapped.0.conclusion}",
               "project_key": "${project_key}",
               "labels": "${s03b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "status": "published"
     },
     "wf_ams_inc_16_2": {
@@ -1061,18 +1106,27 @@
           }
         },
         "s04c_handoff": {
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "pl": "${s04b_conclusion.rows_mapped.0.pl || s04b_conclusion.rows_mapped.0.conclusion}",
               "project_key": "${project_key}",
               "labels": "${s04b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "status": "published"
     },
     "wf_ams_inc_19_1": {
@@ -1195,17 +1249,26 @@
             "reason": "Template chưa nêu kết quả của use case: AMS khai PL rồi chuyển WF-W1-02; đơn chưa huỷ hoặc AR đã chi ⇒ AMS phản hồi Requester."
           },
           "guard": "pl and s03a_detect.decisions.0.check_id == 'deposit_not_refunded'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl}",
               "project_key": "${project_key}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.0.5",
+      "version": "1.0.6",
       "status": "published"
     }
   }

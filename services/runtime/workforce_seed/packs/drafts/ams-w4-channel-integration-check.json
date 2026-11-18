@@ -434,12 +434,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (8.2)",
@@ -616,12 +621,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
@@ -879,12 +889,18 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
@@ -1122,12 +1138,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1#5.3",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
@@ -1365,12 +1386,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2#5.3",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.3)",
@@ -1615,12 +1641,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
@@ -1873,12 +1904,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#6.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
@@ -2037,12 +2073,17 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",

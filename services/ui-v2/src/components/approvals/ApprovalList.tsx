@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
-import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
+import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { ticketViewOf } from "@/lib/approvalTicketView";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { cn, fmtDateTime } from "@/lib/format";
@@ -116,7 +116,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
               </span>
             )}
             {typeof submittedBy === "string" && submittedBy && <span>{t(MSG.submittedBy, { name: submittedBy })}</span>}
-            <span>{fmtDateTime(approval.created_at)}</span>
+            <span>{fmtDateTime(shownAtOf(approval))}</span>
           </span>
         </button>
 

@@ -341,7 +341,9 @@ def test_w1_02_transition_only_moves_to_confirm_as_the_monitor():
     move = steps["s07t3_jira_transition"]
     assert move["skill_ref"]["skill_id"] == "mcp_jira_write_jira_transition"
     fe = move["for_each"]
-    assert fe["over"] == "${s04c_actor.rows_derived}"
+    # #2259 (spec ams-w1-02-single-card D-3): the move runs as the Monitor read again after the
+    # card (s05tz_actor); s04c_actor stays only as the card-time fall-back of the planned rows
+    assert fe["over"] == "${s05tz_actor.rows_derived || s04c_actor.rows_derived}"
     assert fe["actor_from"] == "${item.monitor_email}" and fe["on_item_error"] == "fail"
     assert "actor_fallback" not in fe and config_problems(move) == []
     child = child_step({**move, "inputs": {"step_id": move["id"]}}, 0,
