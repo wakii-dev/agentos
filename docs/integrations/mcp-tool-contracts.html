@@ -12691,7 +12691,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
 <p><span class="b r">ĐỌC</span><span class=b>L0 — đọc, chạy ngay</span><span class=b>chế độ gọi: chat (có người)</span></p>
 <p><b>Phải làm gì.</b> Đọc các giao dịch đang book của MỘT sản phẩm tại một shop Long Châu trong khoảng ngày, như tab Giao dịch đang book: loại giao dịch (transType, transName), mã giao dịch (transNum), số lượng book, đơn vị, ngày, kho, mã người tạo. Mới nhất trước, phân trang từ 1, không có tổng số. Không có trạng thái giao dịch. Danh sách rỗng ⇒ không có giao dịch đang book trong khoảng ngày. Chỉ đọc.</p>
 <h5>AgentOS gọi ở đâu</h5>
-<table><tr><th>Workflow</th><th>Bước</th><th>Tham số AgentOS truyền</th></tr><tr><td><b>SR-24.1</b><br><small>SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book</small></td><td><code>s02a_get_booking</code><br><small>Tra giao dịch đang book của MSP tại shop trong khoảng ngày rộng (từ đầu năm − 2 tới cuối năm tạo ticket), trang 1, 200 dòng mới nhất (Bước 4) · lặp ≤ 1</small></td><td><code>{
+<table><tr><th>Workflow</th><th>Bước</th><th>Tham số AgentOS truyền</th></tr><tr><td><b>SR-24.1</b><br><small>SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book</small></td><td><code>s02a_get_booking</code><br><small>Tra giao dịch đang book của MSP tại shop trong 90 ngày trước ngày tạo ticket (như sheet), trang 1, 200 dòng mới nhất (Bước 4) · lặp ≤ 1</small></td><td><code>{
   &quot;from_date&quot;: &quot;${lookup.from_date}&quot;,
   &quot;page_number&quot;: 1,
   &quot;page_size&quot;: 200,

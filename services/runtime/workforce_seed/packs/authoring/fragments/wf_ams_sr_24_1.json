@@ -156,6 +156,7 @@
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "description": "${s00a_jira_get_issue.description?}",
                 "created": "${s00a_jira_get_issue.created?}",
+                "created_iso": "${s00a_jira_get_issue.created?}",
                 "sku_input": "${sku_code?}",
                 "shop_input": "${shop_code?}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
@@ -164,7 +165,9 @@
             ]
           },
           "params": {
-            "column_formats": {},
+            "column_formats": {
+              "created_iso": "ISO8601"
+            },
             "derivations": [
               {
                 "as": "monitor_email",
@@ -180,7 +183,7 @@
               },
               {
                 "as": "date_ok",
-                "expr": "1 if col['year'] >= 2000 else 0"
+                "expr": "1 if col['year'] >= 2000 and dt_text(col['created_iso'], 'yyyy-MM-dd') != '' else 0"
               },
               {
                 "as": "ticket_unread",
@@ -240,7 +243,7 @@
               },
               {
                 "as": "from_date",
-                "expr": "(str(col['year'] - 2) + '-01-01T00:00:00.000Z') if col['date_ok'] == 1 else ''"
+                "expr": "(dt_text(dt_add_days(col['created_iso'], -90), 'yyyy-MM-dd') + 'T00:00:00.000Z') if col['date_ok'] == 1 else ''"
               },
               {
                 "as": "to_date",
@@ -284,7 +287,7 @@
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#4",
-          "title": "Tra giao dịch đang book của MSP tại shop trong khoảng ngày rộng (từ đầu năm − 2 tới cuối năm tạo ticket), trang 1, 200 dòng mới nhất (Bước 4)",
+          "title": "Tra giao dịch đang book của MSP tại shop trong 90 ngày trước ngày tạo ticket (như sheet), trang 1, 200 dòng mới nhất (Bước 4)",
           "type": "ai_generated",
           "depends_on": [
             "s00b_ticket_facts"

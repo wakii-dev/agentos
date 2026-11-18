@@ -127,9 +127,9 @@ def test_msp_and_shop_come_from_the_typed_input_first_then_the_ticket_in_its_rea
         assert _value(cid, D) == "missing_info"
         assert _value(cid, "calls.lc-inventory-read.getInventoryItemsShops") == 0
         assert _value(cid, "calls.lc-booking-read.getBookingTransactionBySkuWhsCode") == 0
-def test_the_booking_window_is_wide_and_taken_from_the_ticket_year_not_from_90_days():
+def test_the_booking_window_is_the_sheets_90_days_back_from_the_ticket_creation_day():
     facts = "outputs.s00b_ticket_facts.rows_derived.0."
-    assert _value("b_orphan_book_real_ticket_shape", facts + "from_date") == "2024-01-01T00:00:00.000Z"  # ticket created 2026
+    assert _value("b_orphan_book_real_ticket_shape", facts + "from_date") == "2026-08-17T00:00:00.000Z"  # ticket created 2026-11-15, minus 90 days (AD-6)
     assert _value("b_orphan_book_real_ticket_shape", facts + "to_date") == "2026-12-31T23:59:59.000Z"
     assert _value("i_jira_unreadable_degrades", facts + "from_date") == ""
 def test_no_monitor_and_an_unreadable_ticket_degrade_with_their_reason_and_hand_nothing_over():

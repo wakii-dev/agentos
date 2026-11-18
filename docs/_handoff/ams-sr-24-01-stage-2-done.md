@@ -15,7 +15,7 @@
 | `no_book` | đọc sạch, book gộp mọi kho = 0 hoặc không có dòng | không / không (chỉ báo) |
 | `orphan_book` | đọc sạch, book > 0, 0 giao dịch trong khoảng ngày | PL1.1 / `105671` |
 | `book_has_transactions` | đọc sạch, book > 0, ≥ 1 giao dịch | PL1.1 / `105671` |
-Khoảng ngày: 01/01 của (năm tạo ticket − 2) → 31/12 năm tạo ticket, trang 1, 200 dòng (AD-6). Không Monitor hoặc ticket không đọc
+Khoảng ngày (bản 4.7, theo sheet): 90 ngày trước ngày tạo ticket → 31/12 năm tạo ticket, trang 1, 200 dòng (AD-6). Không Monitor hoặc ticket không đọc
 được ⇒ `degraded` có lý do, không kết luận, không chuyển việc (như SR-22.1).
 
 ## Files changed

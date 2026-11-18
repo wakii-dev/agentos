@@ -350,7 +350,8 @@
         <tr>
           <td>2026-11-17</td>
           <td>Bản 4.2 (baobtg: chọn (a) cho OQ-6). Thêm khoá "RSA LC" vào <code>SYSTEM_MAP</code> trỏ
-            <code>rsa-pharmacy</code>. Hết câu hỏi chặn T-7.</td>
+            <code>rsa-pharmacy</code>. Hết câu hỏi chặn T-7.
+          </td>
         </tr>
         <tr>
           <td>2026-11-17</td>
@@ -362,12 +363,41 @@
         </tr>
         <tr>
           <td>2026-11-17</td>
-          <td>Bản 4.3, <span class="lock">đã duyệt</span> (baobtg: "flow bạn đưa chuẩn rồi, tiếp tục làm và hoàn thiện
+          <td>Bản 4.3, <span class="lock">đã duyệt</span> (baobtg: "flow bạn đưa
+            chuẩn rồi, tiếp tục làm và hoàn thiện
             wf_ams_sr_24_1"). Đọc pack AMS thấy W2 không bao giờ ghi Jira (0 lần <code>mcp_jira_write</code>, 28 lần
             <code>workflow_handoff</code>); mọi ghi Jira đi qua W1-02 sau <code>s05_approval</code>. Đổi thiết kế:
             workflow chỉ đọc, kết thúc bằng chuyển việc sang W1-02, người nhận ca là dữ liệu trong bảng. <b>Bỏ:</b> ghi
-            Jira trực tiếp trong workflow, ADR-0107 (rút lại, file xoá khỏi cây làm việc). <b>Thêm:</b> R-12, R-13, R-14,
-            AD-1…AD-6, T-7a…T-7e, OQ-15. T-7 gộp vào spec này (không còn spec workflow riêng).</td>
+            Jira trực tiếp trong workflow, ADR-0107 (rút lại, file xoá khỏi cây làm việc). <b>Thêm:</b> R-12, R-13,
+            R-14,
+            AD-1…AD-6, T-7a…T-7e, OQ-15. T-7 gộp vào spec này (không còn spec workflow riêng).
+          </td>
+        </tr>
+        <tr>
+          <td>2026-11-18</td>
+          <td>Bản 4.5 (baobtg: "sửa chỗ này theo như sheet"). AD-6 đổi: khoảng ngày tra giao dịch từ "đầu năm − 2 → cuối
+            năm tạo ticket" (3 năm) thành 90 ngày trước ngày tạo ticket → cuối năm tạo ticket, đúng chữ "trong 90 ngày"
+            của sheet. Đổi ở <code>s00b_ticket_facts</code> (cột <code>created_iso</code> khai <code>ISO8601</code>,
+            <code>date_ok</code>, <code>from_date</code>), tiêu đề <code>s02a_get_booking</code>, golden (from_date
+            2026-08-17 cho ticket tạo 2026-11-15), test. Rủi ro đã nêu ở AD-6. Không đổi R-5 (khoảng ngày vẫn do
+            workflow truyền). <b>Bị thay bởi bản 4.6.</b>
+          </td>
+        </tr>
+        <tr>
+          <td>2026-11-18</td>
+          <td>Bản 4.6 (baobtg: "fix lại luôn chỗ này"). AD-6 đổi lần nữa: 90 ngày là điểm mù của màn check book, tra
+            đúng
+            90 ngày thì luôn rỗng và mọi MSP thành <code>orphan_book</code>. Khoảng ngày thành 730 ngày trước ngày tạo
+            ticket → cuối năm tạo ticket (golden: from_date 2024-11-15 cho ticket tạo 2026-11-15). Chỉ đổi số trong biểu
+            thức <code>from_date</code> của <code>s00b_ticket_facts</code> và tiêu đề <code>s02a_get_booking</code>.
+            Còn mở: giới hạn trên của API ngày chưa kiểm quá 2 năm; đơn cũ hơn 730 ngày vẫn ra
+            <code>orphan_book</code>. <b>Bị thay bởi bản 4.7.</b>
+          </td>
+        </tr>
+        <tr>
+          <td>2026-11-18</td>
+          <td>Bản 4.7 (baobtg: "convert về 90 ngày, làm theo sheet"). AD-6 trở về 90 ngày trước ngày tạo ticket → cuối
+            năm tạo ticket (golden: from_date 2026-08-17 cho ticket tạo 2026-11-15). Bản 4.6 (730 ngày) bị thay.</td>
         </tr>
       </table>
     </section>
@@ -509,26 +539,31 @@
             <code>ams_use_case_keywords</code> có từ khoá của template (check book, không thấy giao dịch book, MSP bị
             book, không tìm thấy chứng từ book, kiểm tra book), gắn project TADS; <code>allowed_targets</code> của bước
             chuyển việc W1 có <code>wf_ams_sr_24_1</code>; dòng <code>ams_use_case_fields</code> như SR-22.3 (tra
-            aegis bằng phiên SSO của Monitor, AD-4). Ticket FADS/VADS không bị bắt nhầm.</td>
+            aegis bằng phiên SSO của Monitor, AD-4). Ticket FADS/VADS không bị bắt nhầm.
+          </td>
           <td><span class="pill p1">Must</span></td>
         </tr>
         <tr>
           <td>R-13</td>
           <td>Workflow <code>wf_ams_sr_24_1</code> chỉ đọc, kết luận tất định.</td>
-          <td>Tenant <code>long_chau</code>, 0 bước ghi, 0 bước duyệt trong W2. Mỗi bước một kỹ năng, một việc, không loại
+          <td>Tenant <code>long_chau</code>, 0 bước ghi, 0 bước duyệt trong W2. Mỗi bước một kỹ năng, một việc, không
+            loại
             kỹ năng mới, không code per-case (P1.2): mọi logic là dữ liệu pack (biểu thức <code>column_derive</code>,
             bảng quyết định <code>rule_table_decision</code>). Kết luận thuộc tập đóng: <code>missing_info</code> ·
             <code>no_book</code> · <code>orphan_book</code> · <code>book_has_transactions</code> ·
             <code>read_failed</code>. Mỗi kết luận kèm lý do có số liệu. Lỗi đọc ⇒ không bao giờ kết luận
-            <code>orphan_book</code>.</td>
+            <code>orphan_book</code>.
+          </td>
           <td><span class="pill p1">Must</span></td>
         </tr>
         <tr>
           <td>R-14</td>
           <td>Golden và test pack.</td>
-          <td>Golden strict ≥ 5 ca (mỗi kết luận một ca, đủ 4 ca mock: 99241, 99242, 99243, 99249) + bản <code>_broken</code>
+          <td>Golden strict ≥ 5 ca (mỗi kết luận một ca, đủ 4 ca mock: 99241, 99242, 99243, 99249) + bản
+            <code>_broken</code>
             rc ≠ 0; test pack đỏ khi bỏ luật R-13 (không kết luận khi đọc lỗi) hoặc khi đổi người nhận ca về rỗng cho
-            <code>orphan_book</code>.</td>
+            <code>orphan_book</code>.
+          </td>
           <td><span class="pill p1">Must</span></td>
         </tr>
       </table>
@@ -560,9 +595,11 @@
           <rect class="box have" x="655" y="120" width="195" height="64" rx="12" />
           <text x="667" y="146">5. Kết luận</text><text class="d" x="667" y="166">rule_table_decision (có)</text>
           <rect class="box have" x="440" y="120" width="190" height="64" rx="12" />
-          <text x="452" y="146">6. Soạn comment bằng chứng</text><text class="d" x="452" y="166">template_columns_select (có)</text>
+          <text x="452" y="146">6. Soạn comment bằng chứng</text><text class="d" x="452" y="166">template_columns_select
+            (có)</text>
           <rect class="box have" x="225" y="120" width="190" height="64" rx="12" />
-          <text x="237" y="146">7. Chuyển việc sang W1-02</text><text class="d" x="237" y="166">workflow_handoff (có)</text>
+          <text x="237" y="146">7. Chuyển việc sang W1-02</text><text class="d" x="237" y="166">workflow_handoff
+            (có)</text>
           <path class="arr" d="M655,152 L632,152" />
           <path class="arr" d="M440,152 L417,152" />
         </svg>
@@ -677,7 +714,8 @@
           <td>Một trong hai lần đọc (tồn kho, giao dịch book) lỗi hoặc timeout</td>
           <td><code>read_failed</code></td>
           <td>Comment nêu lý do lỗi, không nêu số liệu. Gán người nhận ca. Không bao giờ kết luận
-            <code>orphan_book</code> (R-4).</td>
+            <code>orphan_book</code> (R-4).
+          </td>
         </tr>
         <tr>
           <td>3</td>
@@ -687,7 +725,7 @@
         </tr>
         <tr>
           <td>4</td>
-          <td>Book &gt; 0, quét hết trang trong khoảng ngày rộng (OQ-5), không có giao dịch</td>
+          <td>Book &gt; 0, quét 90 ngày trước ngày tạo ticket (AD-6), không có giao dịch</td>
           <td><code>orphan_book</code></td>
           <td>Comment bằng chứng (kho nào, book bao nhiêu, đã quét khoảng ngày nào). Gán người nhận ca.</td>
         </tr>
@@ -702,9 +740,11 @@
         <li><b>Chạy lại an toàn:</b> workflow chỉ đọc. Chạy lại sau khi người nhận ca clear sẽ ra <code>no_book</code>.
         </li>
         <li><b>Uỷ quyền:</b> không còn tool ghi nào trong workflow. Mọi ghi Jira do W1-02 làm sau
-          <code>s05_approval</code> (đường chuẩn, G4.1.3). ADR-0107 (ghi trực tiếp không duyệt) đã rút lại.</li>
+          <code>s05_approval</code> (đường chuẩn, G4.1.3). ADR-0107 (ghi trực tiếp không duyệt) đã rút lại.
+        </li>
         <li><b>Giới hạn:</b> mỗi lần chạy xử lý một MSP ở một shop (đúng đầu vào của sheet).</li>
-        <li><b>Chỉ số đo (G0 #5):</b> tỉ lệ ticket theo từng kết luận; tỉ lệ <code>read_failed</code>; tỉ lệ ticket chuyển
+        <li><b>Chỉ số đo (G0 #5):</b> tỉ lệ ticket theo từng kết luận; tỉ lệ <code>read_failed</code>; tỉ lệ ticket
+          chuyển
           W1-02 được AMS duyệt không sửa.</li>
       </ul>
 
@@ -754,15 +794,20 @@
           cả ba trước khi viết; quy trình sinh <code>drafts/</code> và <code>authoring/</code> theo tiền lệ SR-22.3.
         </li>
         <li><b>File sửa cho workflow (T-7):</b> <code>docs/specs/_tools/dwf-tool-bindings.json</code> (dòng
-          <code>SR-24.01#0…#4</code>); <code>services/runtime/workforce_seed/packs/drafts/ams-w2-order-payment-investigation.json</code>,
-          <code>packs/authoring/ams-w2-…json</code>, <code>packs/ams-w2-order-payment-investigation.json</code> (workflow,
+          <code>SR-24.01#0…#4</code>);
+          <code>services/runtime/workforce_seed/packs/drafts/ams-w2-order-payment-investigation.json</code>,
+          <code>packs/authoring/ams-w2-…json</code>, <code>packs/ams-w2-order-payment-investigation.json</code>
+          (workflow,
           server, <code>ams_w2_conclusions</code> thêm dòng SR-24.01);
           <code>packs/ams-w1-ticket-coordination.json</code> + <code>authoring/</code> (route, từ khoá,
-          <code>allowed_targets</code>, <code>ams_use_case_fields</code>); <code>scripts/e2e/fixtures/pack_goldens.json</code>;
+          <code>allowed_targets</code>, <code>ams_use_case_fields</code>);
+          <code>scripts/e2e/fixtures/pack_goldens.json</code>;
           các test ghim phiên bản bảng (<code>test_s3_w2_pack.py</code> và cùng loại); tài liệu sinh ra
-          <code>docs/integrations/mcp-requirements.*</code>, <code>mcp-tool-contracts.html</code>.</li>
+          <code>docs/integrations/mcp-requirements.*</code>, <code>mcp-tool-contracts.html</code>.
+        </li>
         <li><b>File mới (T-7):</b> <code>services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl</code> và
-          <code>wf_ams_sr_24_1_broken.jsonl</code>; <code>services/tests/test_ams_2205_sr2401_pack.py</code>.</li>
+          <code>wf_ams_sr_24_1_broken.jsonl</code>; <code>services/tests/test_ams_2205_sr2401_pack.py</code>.
+        </li>
         <li><b>Khuôn mẫu workflow:</b> <code>wf_ams_sr_22_3</code> (cùng pack W2, cùng tenant, cùng cách tra aegis bằng
           phiên SSO của Monitor) và handoff <code>docs/_handoff/ams-sr-22-3-aegis-stage-2-done.md</code>; đường không
           có workbook của INC-21.1. Đọc lại cả hai trước khi viết.</li>
@@ -806,36 +851,47 @@
         <li>Không đưa <code>whsCode</code> / <code>whsCodes</code> vào input của hai tool (OQ-2: bỏ trống ⇒ mọi kho), và
           cắt <code>createdByName</code> (tên người) khỏi output tra giao dịch.</li>
         <li>Bảng gắn tool <code>dwf-tool-bindings.json</code> để sang spec workflow: khoá của bảng gắn là
-          <code>&lt;Workflow ID&gt;#&lt;TT&gt;</code> nên cần workflow trước. Ánh xạ "RSA LC" đã làm (OQ-6).</li>
+          <code>&lt;Workflow ID&gt;#&lt;TT&gt;</code> nên cần workflow trước. Ánh xạ "RSA LC" đã làm (OQ-6).
+        </li>
         <li>Bỏ <code>whsCodes</code> khi gọi tồn kho để lấy mọi kho của shop, vì chưa biết book nằm ở kho nào.</li>
         <li>Không làm tool danh sách kho cho tới khi OQ-2 có câu trả lời (tránh thêm tool thừa).</li>
         <li>Bản 4: coi lệnh <code>approve spec ams-sr-24-01</code> là duyệt phạm vi thu hẹp đã nêu trong câu hỏi liền
           trước (bỏ clear book và kiểm sau clear). Bản nháp 3 chưa bao giờ được duyệt và không có code nào làm theo
           nó.</li>
-        <li>Bản 4.3 thay quyết định trên: không gán ticket bằng <code>jira_update_issue</code> trong workflow. Người nhận
+        <li>Bản 4.3 thay quyết định trên: không gán ticket bằng <code>jira_update_issue</code> trong workflow. Người
+          nhận
           ca là cột <code>assignee</code> của <code>ams_w2_conclusions</code>, W1-02 gán (xem AD-3).</li>
         <li><b>AD-1</b> Workflow riêng <code>wf_ams_sr_24_1</code> trong W2 (khuôn SR-22.3), không mở rộng workflow
           khác.</li>
         <li><b>AD-2</b> Không thêm kỹ năng mới, không thêm loại kỹ năng: dùng <code>jira_get_issue</code>,
           <code>column_derive</code>, hai kỹ năng đọc đã làm, <code>rule_table_decision</code>,
-          <code>template_columns_select</code>, <code>workflow_handoff</code>.</li>
-        <li><b>AD-3</b> Người nhận ca là dữ liệu: cột <code>assignee</code> trong <code>ams_w2_conclusions</code> cho các
+          <code>template_columns_select</code>, <code>workflow_handoff</code>.
+        </li>
+        <li><b>AD-3</b> Người nhận ca là dữ liệu: cột <code>assignee</code> trong <code>ams_w2_conclusions</code> cho
+          các
           kết luận <code>orphan_book</code>, <code>book_has_transactions</code>, <code>read_failed</code> (PL1.1);
           <code>missing_info</code> và <code>no_book</code> để trống (chỉ comment). Username <code>105671</code> đã kiểm
-          trên Jira thật. Đây là dòng đầu tiên có assignee trong bảng này: test ghim chung của W2 (#2068, "không dòng nào
+          trên Jira thật. Đây là dòng đầu tiên có assignee trong bảng này: test ghim chung của W2 (#2068, "không dòng
+          nào
           có assignee") được sửa thành đúng ba dòng SR-24.01. Lý do không dùng <code>ams_assignee_by_pl</code>: TADS ·
-          PL1.1 có ba SM nên W1-02 không tự gán.</li>
+          PL1.1 có ba SM nên W1-02 không tự gán.
+        </li>
         <li><b>AD-4</b> Tra aegis bằng phiên SSO của Monitor (khuôn SR-22.3 AD-6): hai server
           <code>lc-inventory-read</code>, <code>lc-booking-read</code> là <code>item_actor_sso</code>; W1
           <code>ams_use_case_fields</code> thêm dòng TADS · SR-24.01 như SR-22.3. Chưa xác nhận cách aegis xác thực hai
-          server này (OQ-8): giữ khuôn SR-22.3 tới khi T-A deliver.</li>
+          server này (OQ-8): giữ khuôn SR-22.3 tới khi T-A deliver.
+        </li>
         <li><b>AD-5</b> PL = <code>PL1.1</code> (TADS · RSA, giống SR-22.3). Sheet bản đọc được không ghi PL cho
           SR-24.01. Chưa kiểm với AMS (OQ-15); sửa ở bảng, không cần đổi code.</li>
-        <li><b>AD-6</b> Khoảng ngày tra giao dịch: từ 01/01 của (năm tạo ticket − 2) tới 31/12 của năm tạo ticket,
-          trang 1, 200 dòng mới nhất. Lý do: đơn gây book có thể cũ hơn 90 ngày của sheet (ticket mẫu 17 tháng; CI chạy
-          được gần 2 năm), và không có đồng hồ trong biểu thức pack nên lấy mốc từ ngày tạo ticket. Giá trị nằm trong
-          biểu thức pack, không trong kỹ năng (R-5). Trang 1 đủ để kết luận: giao dịch đầu tiên đã đủ là "có giao dịch",
-          trang rỗng là "không có".</li>
+        <li><b>AD-6 (bản 4.7, theo sheet)</b> Khoảng ngày tra giao dịch: 90 ngày trước ngày tạo ticket (00:00) tới
+          31/12 của năm tạo ticket, trang 1, 200 dòng mới nhất. Sheet ghi "không tìm thấy chứng từ nào book trong 90
+          ngày". Không có đồng hồ trong biểu thức pack nên mốc là ngày tạo ticket (<code>created</code>, đọc theo
+          định dạng khai báo <code>ISO8601</code>, đổi về UTC). Số 90 nằm trong biểu thức pack, không trong kỹ năng
+          (R-5). Trang 1 đủ để kết luận: giao dịch đầu tiên đã đủ là "có giao dịch", trang rỗng là "không có".
+          Rủi ro đã biết: đơn gây book cũ hơn 90 ngày không được thấy (comment bằng chứng ghi khoảng ngày đã quét).
+          Lịch sử: bản 4.4 quét 3 năm; bản 4.5 đổi sang 90 ngày; bản 4.6 thử 730 ngày; bản 4.7 trả về 90 ngày theo
+          chỉ đạo của baobtg.
+        </li>
       </ul>
     </section>
 
@@ -927,22 +983,29 @@
           <td>T-7b</td>
           <td><code>wf_ams_sr_24_1</code> 1.0.0 trong W2 qua đường sinh thật: generator trên dòng tổng hợp → draft →
             overlay <code>authoring/</code> → pack hoàn chỉnh (một đường finish duy nhất, không sửa tay). Kèm server,
-            <code>workflow_tenants</code>, nhãn intent, dòng <code>ams_w2_conclusions</code> (5 kết luận, AD-3, AD-5).</td>
+            <code>workflow_tenants</code>, nhãn intent, dòng <code>ams_w2_conclusions</code> (5 kết luận, AD-3, AD-5).
+          </td>
           <td>M</td>
           <td>T-7a</td>
-          <td>✅ offline: fragment <code>authoring/fragments/wf_ams_sr_24_1.json</code> + 2 server + 5 dòng <code>ams_w2_conclusions</code> 1.20.0, pack W2 hoàn chỉnh từ đường finish duy nhất (workflow thêm mới, 0 workflow khác đổi byte); <code>pack_lint</code> W2 0 finding</td>
+          <td>✅ offline: fragment <code>authoring/fragments/wf_ams_sr_24_1.json</code> + 2 server + 5 dòng
+            <code>ams_w2_conclusions</code> 1.20.0, pack W2 hoàn chỉnh từ đường finish duy nhất (workflow thêm mới, 0
+            workflow khác đổi byte); <code>pack_lint</code> W2 0 finding
+          </td>
         </tr>
         <tr>
           <td>T-7c</td>
-          <td>W1: route, từ khoá (project TADS), <code>allowed_targets</code>, <code>ams_use_case_fields</code> (R-12).</td>
+          <td>W1: route, từ khoá (project TADS), <code>allowed_targets</code>, <code>ams_use_case_fields</code> (R-12).
+          </td>
           <td>M</td>
           <td>T-7b (tên workflow)</td>
-          <td>✅ offline: route 1.9.0, 6 luật từ khoá TADS (keywords 1.10.0), fields 1.15.0, W1-01 1.45.0; dòng route ở draft W1 (để finish mở rộng input hand-off); 16 test mới</td>
+          <td>✅ offline: route 1.9.0, 6 luật từ khoá TADS (keywords 1.10.0), fields 1.15.0, W1-01 1.45.0; dòng route ở
+            draft W1 (để finish mở rộng input hand-off); 16 test mới</td>
         </tr>
         <tr>
           <td>T-7d</td>
           <td>Golden ≥ 5 ca + <code>_broken</code>, <code>test_ams_2205_sr2401_pack.py</code>, hàng mới trong
-            <code>pack_goldens.json</code>, cập nhật các test ghim phiên bản (R-14).</td>
+            <code>pack_goldens.json</code>, cập nhật các test ghim phiên bản (R-14).
+          </td>
           <td>M</td>
           <td>T-7b, T-7c</td>
           <td>✅ offline: golden 9 ca strict 1.0 (rc 0), broken rc 1; 13 test pack; pin phiên bản ở 5 test có sẵn</td>
@@ -950,7 +1013,8 @@
         <tr>
           <td>T-7e</td>
           <td>Tài liệu sinh ra (<code>mcp-requirements</code>, <code>mcp-tool-contracts</code>), <code>pack_lint</code>,
-            <code>check_pack_versions</code>, senior review (G8), secret scan (G9).</td>
+            <code>check_pack_versions</code>, senior review (G8), secret scan (G9).
+          </td>
           <td>M</td>
           <td>T-7d</td>
           <td>⬜</td>
@@ -1059,8 +1123,8 @@
         <tr>
           <td>OQ-7</td>
           <td><s>Tên API cập nhật số book trên Redis cho nhánh B (ứng viên chưa đọc mã:
-            <code>sync-book-cam-to-redis-byshopitem</code>, <code>resetAllInventoryShopDataByItems</code> ở
-            <code>longchau/inventory</code>).</s></td>
+              <code>sync-book-cam-to-redis-byshopitem</code>, <code>resetAllInventoryShopDataByItems</code> ở
+              <code>longchau/inventory</code>).</s></td>
           <td>Bỏ (bản 4): không còn tool cập nhật Redis; dev RSA đồng bộ tay.</td>
           <td>2026-11-17</td>
         </tr>
@@ -1081,25 +1145,28 @@
         <tr>
           <td>OQ-11</td>
           <td><s>Route nào gọi được <code>finish-book</code>, <code>cancel-book</code> và cập nhật Redis? Hiện
-            <code>be-rsa-v2-service</code> không có route ghi; <code>finish-book</code> / <code>cancel-book</code> chỉ
-            có ở <code>IMSBookingService</code> của <code>rsa-api-service</code> (<code>PUT api/IMSBookingAPI/…</code>,
-            body <code>shopCode</code>, <code>transNum</code>, <code>transType</code>, <code>updatedBy</code>,
-            <code>systemBook</code>). Ai làm route, và <code>updatedBy</code> là ai khi agent gọi.</s></td>
+              <code>be-rsa-v2-service</code> không có route ghi; <code>finish-book</code> / <code>cancel-book</code> chỉ
+              có ở <code>IMSBookingService</code> của <code>rsa-api-service</code>
+              (<code>PUT api/IMSBookingAPI/…</code>,
+              body <code>shopCode</code>, <code>transNum</code>, <code>transType</code>, <code>updatedBy</code>,
+              <code>systemBook</code>). Ai làm route, và <code>updatedBy</code> là ai khi agent gọi.</s></td>
           <td>Bỏ (bản 4): không còn tool ghi vào hệ RSA.</td>
           <td>2026-11-17</td>
         </tr>
         <tr>
           <td>OQ-12</td>
-          <td><s>Từ <code>transNum</code> của giao dịch book tra ra đơn (trạng thái hoàn tất / huỷ / đang xử lý) bằng cách
-            nào? Trên CI <code>transNum</code> là UUID, mã đơn trong ticket là 23 số. Nếu không nối được thì bảng chặn
-            dòng 4 và 5 không chạy được.</s></td>
+          <td><s>Từ <code>transNum</code> của giao dịch book tra ra đơn (trạng thái hoàn tất / huỷ / đang xử lý) bằng
+              cách
+              nào? Trên CI <code>transNum</code> là UUID, mã đơn trong ticket là 23 số. Nếu không nối được thì bảng chặn
+              dòng 4 và 5 không chạy được.</s></td>
           <td>Bỏ (bản 4): workflow không tra đơn từ <code>transNum</code>.</td>
           <td>2026-11-17</td>
         </tr>
         <tr>
           <td>OQ-13</td>
-          <td><s>Sheet ghi "Không cần phê duyệt" cho mỗi lần chạy. Xác nhận: workflow tự clear, không chờ người bấm duyệt;
-            A chỉ duyệt khi merge tool ghi (L3).</s></td>
+          <td><s>Sheet ghi "Không cần phê duyệt" cho mỗi lần chạy. Xác nhận: workflow tự clear, không chờ người bấm
+              duyệt;
+              A chỉ duyệt khi merge tool ghi (L3).</s></td>
           <td>Thay bằng OQ-14.</td>
           <td>2026-11-17</td>
         </tr>
