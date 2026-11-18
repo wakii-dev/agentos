@@ -25,7 +25,8 @@
 #   3 eso-wait    every applied ExternalSecret Ready=True (SecretSynced) within ESO_WAIT_TIMEOUT;
 #                 on timeout the not-Ready ones are listed with their reason.
 #   4 helm        `helm upgrade --install` per chart in HELM_ARGS_CHARTS order (api first: its
-#                 migrate hook), argv = helm_command upgrade + --kube-context --wait --timeout.
+#                 migrate hook), argv = helm_command upgrade + --kube-context --server-side=true
+#                 --force-conflicts (helm takes over the fields step 2 applied) --wait --timeout.
 #   5 smoke       scripts/deploy/smoke-prod.sh
 #
 # No --atomic / --rollback-on-failure, deliberately: (a) the api migrate Job is a pre-upgrade
@@ -79,7 +80,12 @@ q() { printf ' %q' "$@"; }                 # shell-quoted argv for the plan
 ns_of() { prod_release_namespace "$1"; }
 upgrade_argv() {                           # fills HELM_CMD with the full upgrade argv
   helm_command upgrade "$1" || return 1
-  HELM_CMD+=(--kube-context "$PROD_KUBE_CONTEXT" --wait --timeout "$HELM_TIMEOUT")
+  # --server-side=true --force-conflicts: step 2 applied the ExternalSecrets with its own field
+  # manager and the API server filled in the CRD defaults (remoteRef.conversionStrategy …), so
+  # helm's apply of the same render differs on .spec.data and conflicts unless it may take the
+  # fields over (first prod install 2026-11-18). Helm is the owner from here on.
+  HELM_CMD+=(--kube-context "$PROD_KUBE_CONTEXT" --server-side=true --force-conflicts
+    --wait --timeout "$HELM_TIMEOUT")
 }
 prereq_render_argv() {                     # <chart> <template>
   helm_command template "$1" || return 1
