@@ -160,19 +160,66 @@ def test_the_golden_is_red_when_the_requester_rule_is_removed(tmp_path):
     assert "d_cancelled_not_refunded_no_serial" not in red  # a complete ticket is untouched
 
 
-def test_missing_info_hands_over_monitor_only_and_never_names_the_reporter_as_assignee():
-    """#2178: Bước 8 «thiếu thông tin» ⇒ W1-02 chạy monitor_only (Assignee = Monitor, giữ Open)."""
+def test_missing_info_hands_w1_04_and_never_w1_02():
+    """#2260 (R-25): Bước 2.1 «thiếu thông tin» ⇒ Bước 8 = WF-W1-04 hỏi lại Requester, giữ nguyên
+    trạng thái (keep_status), câu trả lời dựng từ phần còn thiếu; WF-W1-02 không nhận kết luận
+    này (thay #2178 monitor_only). Mọi kết luận khác vẫn chỉ sang W1-02."""
     steps = _steps()
     derive = {d["as"]: d["expr"] for d in steps["s04d_ticket_text"]["params"]["derivations"]}
-    base = {"check_id": MISSING, "has_pl": 0, "pl_row": None, "assignee_row": None, "reporter": "nv.mau15"}
-    assert evaluate(derive["monitor_only"], {"col": base}) is True
-    assert evaluate(derive["handoff_assignee"], {"col": base}) in (None, "")
-    other = {**base, "check_id": "not_refunded", "has_pl": 1, "pl_row": "PL2.2", "assignee_row": "u1"}
-    assert evaluate(derive["monitor_only"], {"col": other}) is False
-    assert evaluate(derive["handoff_assignee"], {"col": other}) == "u1"
-    hand = steps["s04e_handoff"]["params"]["handoff_inputs"]
-    assert hand["monitor_only"] == "${s04d_ticket_text.rows_derived.0.monitor_only}"
-    assert "confirmed" not in hand
+    assert "monitor_only" not in derive
+    base = {"check_id": MISSING, "has_pl": 0, "pl_row": None, "assignee_row": None,
+            "reporter": "nv.mau15", "order_code": "99001000000000000001502",
+            "missing_text": "SĐT khách hàng, ảnh đính kèm"}
+    col = dict(base)
+    for name in ("handoff_assignee", "is_missing", "reply_result", "reply_cause", "reply_action"):
+        col[name] = evaluate(derive[name], {"col": col})
+    assert col["handoff_assignee"] in (None, "")
+    assert col["reply_cause"] == "Ticket chưa có: SĐT khách hàng, ảnh đính kèm."
+    assert col["reply_action"] == "Nhờ anh chị bổ sung SĐT khách hàng, ảnh đính kèm lên ticket."
+    assert "99001000000000000001502" in col["reply_result"]
+    other = {**base, "check_id": "not_refunded"}
+    other["is_missing"] = evaluate(derive["is_missing"], {"col": other})
+    for name in ("reply_result", "reply_cause", "reply_action"):
+        assert evaluate(derive[name], {"col": other}) == "", name
+
+    to_w1_02, to_w1_04 = steps["s04e_handoff"], steps["s04f_handoff"]
+    assert to_w1_02["params"]["target_workflow"] == "wf_ams_w1_02"
+    assert "monitor_only" not in to_w1_02["params"]["handoff_inputs"]
+    assert to_w1_04["params"]["target_workflow"] == "wf_ams_w1_04"
+    assert to_w1_04["params"]["allowed_targets"] == ["wf_ams_w1_04"]
+    assert to_w1_04["params"]["item_key"] == "${issue_key}:reply"
+    hand = to_w1_04["params"]["handoff_inputs"]
+    assert hand["keep_status"] is True
+    assert {k: hand[k] for k in ("result", "cause", "requester_action")} == {
+        "result": "${s04d_ticket_text.rows_derived.0.reply_result}",
+        "cause": "${s04d_ticket_text.rows_derived.0.reply_cause}",
+        "requester_action": "${s04d_ticket_text.rows_derived.0.reply_action}"}
+    from services.runtime.specs.guard import eval_guard_tristate
+
+    for check_id, w1_02, w1_04 in ((MISSING, False, True), ("not_refunded", True, False),
+                                   ("refunded", True, False)):
+        vars_ = {"s04b_conclusion": {"rows_mapped": [{"check_id": check_id}]}}
+        assert eval_guard_tristate(to_w1_02["guard"], vars_) is w1_02, check_id
+        assert eval_guard_tristate(to_w1_04["guard"], vars_) is w1_04, check_id
+
+
+def _missing_info_back_to_w1_02(steps: dict) -> None:
+    """The #2178 hand-off: every conclusion (the missing-info one too) to W1-02, no W1-04."""
+    steps["s04e_handoff"]["guard"] = "s04b_conclusion.rows_mapped.0.check_id"
+    steps["s04f_handoff"]["guard"] = "s04b_conclusion.rows_mapped.0.check_id == 'none'"
+
+
+def test_golden_is_red_when_missing_info_goes_back_to_w1_02(tmp_path):
+    """Red-on-revert (#2260): handing the missing-info conclusion to W1-02 again turns every
+    missing-info case red; a complete ticket is untouched."""
+    pack = json.loads(PACK.read_text("utf-8"))
+    wf = next(w for w in pack["workflows"] if w["id"] == WF)
+    _missing_info_back_to_w1_02({s["id"]: s for s in wf["definition"]["steps"]})
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
+                                 compile_workflows(pack, "long_chau"), tenant="long_chau")
+    assert code == 1
+    red = {c["id"] for c in scores["cases"] if not c["strict"]}
+    assert red == MISSING_CASES
 
 
 # ── #2213: template step 2.1 is a STOP — no lookup, no evidence image ─────────────────────────
@@ -192,7 +239,8 @@ def test_every_lookup_and_image_step_waits_for_the_four_items():
     for sid in LOOKUP_AND_IMAGE_STEPS:
         assert steps[sid]["guard"].startswith(OK), sid
     # the conclusion + the hand-off still run, so the requester is answered (Bước 8)
-    for sid in ("s04a_detect", "s04b_conclusion", "s04d_ticket_text", "s04e_handoff"):
+    for sid in ("s04a_detect", "s04b_conclusion", "s04d_ticket_text", "s04e_handoff",
+                "s04f_handoff"):
         assert OK not in steps[sid]["guard"], sid
     fact = steps["s04a_detect"]["inputs"]["facts"][0]
     for key in ("cancelled", "order_found", "voucher_line"):
