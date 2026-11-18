@@ -1,6 +1,7 @@
 # ams-sr-24-01 — Stage 2 done (T-7b…T-7d: workflow `wf_ams_sr_24_1`, W1 routing, golden, tests) · #2205
-> Spec `docs/specs/ams-sr-24-01.html` (bản 4.4; R-10, R-12, R-13, R-14; AD-1…AD-6) · reads `ams-sr-24-01-stage-1-done.md`
-> (hai kỹ năng đọc + mock). Nhánh `feat/2205-ams-sr-24-01`. Chưa commit, chưa push. Chạy offline (xem "Chưa kiểm").
+> Spec `docs/specs/ams-sr-24-01.html` (bản 4.8; R-10, R-12, R-13, R-14; AD-1…AD-6) · reads `ams-sr-24-01-stage-1-done.md`
+> (hai kỹ năng đọc + mock). Nhánh `feat/2205-ams-sr-24-01`, MR !609 (Draft). Đã commit và push; đã merge `origin/ci` vào nhánh
+> (commit `4bfd1a7d`, 2026-11-18). Số phiên bản và số workflow dưới đây là số **sau merge**. Chạy offline (xem "Chưa kiểm").
 > Khuôn: `wf_ams_sr_22_1` (fragment viết tay, cùng pack W2) + `docs/_handoff/ams-sr-22-3-aegis-stage-1w-done.md` (W1).
 
 ## Workflow `wf_ams_sr_24_1` 1.0.0 (tenant `long_chau`, published, chỉ đọc, 0 bước duyệt, 0 bước ghi)
@@ -22,20 +23,24 @@ Khoảng ngày (bản 4.7, theo sheet): 90 ngày trước ngày tạo ticket →
 | File | Change |
 |---|---|
 | `packs/authoring/fragments/wf_ams_sr_24_1.json` | **mới**: workflow + 2 server aegis (`lc-inventory-read`, `lc-booking-read`, L0, `token_strategy user`) + nhãn intent + tenant |
-| `packs/authoring/ams-w2-order-payment-investigation.json` | `include_workflows` + `wf_ams_sr_24_1`; `ams_w2_conclusions` 1.18.0 → **1.20.0** (+5 dòng SR-24.01; bỏ qua 1.19.0 của `origin/ci`); 1 dòng `_comment` |
+| `packs/authoring/ams-w2-order-payment-investigation.json` | `include_workflows` + `wf_ams_sr_24_1`; `ams_w2_conclusions` 1.19.0 (của `origin/ci`) → **1.20.0** (+5 dòng SR-24.01); 1 dòng `_comment` |
 | `packs/ams-w2-order-payment-investigation.json` | pack hoàn chỉnh: workflow thêm vào cuối, 2 server, bảng kết luận, `deployment.workflow_tenants`, nhãn, `_comment`. Cắt ghép từ `_finished()` (đường finish duy nhất); 20 workflow cũ giữ nguyên byte |
 | `packs/drafts/ams-w1-ticket-coordination.json` | + dòng route `SR-24.01 → wf_ams_sr_24_1` (để `derive_dispatch` / `widen_contracts` mở rộng input hand-off cho workflow, như INC-21.1) |
-| `packs/ams-w1-ticket-coordination.json` | `ams_use_case_routes` 1.9.0, `ams_use_case_keywords` 1.10.0 (6 luật TADS, không dùng từ "book" trần), `ams_use_case_fields` 1.15.0 (`TADS · SR-24.01` monitor_only), `wf_ams_w1_01` **1.45.0** (+ target; bỏ qua 1.44.0 của ci) |
+| `packs/ams-w1-ticket-coordination.json` | `ams_use_case_routes` **1.10.0**, `ams_use_case_keywords` **1.11.0** (6 luật TADS, không dùng từ "book" trần), `ams_use_case_fields` **1.16.0** (`TADS · SR-24.01` monitor_only, `monitor_ams_required: false`), `wf_ams_w1_01` **1.45.0** (+ target). Mỗi số cao hơn `origin/ci` (1.9.0 / 1.10.0 / 1.15.0 / 1.44.2) đúng một bước, vì `ci` đã dùng các số đó cho dòng khác |
 | `services/tests/fixtures/workflow_golden/wf_ams_sr_24_1{,_broken}.jsonl` | **mới**: 9 ca strict / 1 ca broken |
 | `services/tests/test_ams_2205_sr2401_pack.py` (13 test), `…_routing.py` (12 test) | **mới** |
 | `scripts/e2e/fixtures/pack_goldens.json` | + hàng `wf_ams_sr_24_1` / `long_chau` |
-| `docs/integrations/mcp-requirements.{html,xlsx}`, `mcp-tool-contracts.html` | sinh lại (80 → 81 workflow; chạy 2 lần cùng md5). Cũng gồm phần lệch của stage 1 (stage 1 chưa sinh lại) |
+| `docs/integrations/mcp-requirements.{html,xlsx}`, `mcp-tool-contracts.html` | sinh lại sau merge `ci` (82 workflow, 200 tool; chạy 2 lần cùng md5). Cũng gồm phần lệch của stage 1 (stage 1 chưa sinh lại) |
 | `docs/specs/_tools/dwf_catalog.py` | khoá `"RSA LC"` (OQ-6, stage trước) |
 | **ngoài danh sách (chỉ sửa dòng ghim, đỏ nếu không sửa):** `test_s1_w1_pack.py`, `test_ams_2054_inc031_followups.py` (W1-01 1.45.0), `test_ams_2126_sr231_pack.py`, `test_ams_2132_sr221_pack.py` (bảng W1 + W1-01), `test_s3_w2_pack.py`, `test_s3_w2_golden.py`, `test_s3_w2_inc032_pack.py` (bảng kết luận 1.20.0, số workflow 21) |
 `test_s3_w2_pack.py` còn một ghim đổi nội dung: "không dòng nào của `ams_w2_conclusions` có assignee" (#2068) thành "đúng ba dòng SR-24.01 có `105671`".
 Không dùng `dwf-tool-bindings.json`: workflow là fragment viết tay như SR-22.1 / SR-23.x (T-7a bỏ).
 
-## Kiểm bằng lệnh (offline, Python 3.14.4 trong `tmp/venv-2205`; máy không có PG / kubectl)
+Sau merge `ci`, merge sạch về chữ nhưng làm đỏ 4 test của nhánh, đã sửa: dòng `SR-24.01` trong `ams_use_case_fields` thiếu cột
+`monitor_ams_required` (`ci` thêm ở #2218); `wf_ams_sr_24_1` trong pack W2 có thứ tự `inputs` lệch bộ sinh (lấy lại từ `_finished()`);
+`test_ams_2205_sr2401_routing` không còn ghim vị trí target sau SR-22.3 (nay ở cuối `allowed_targets`) và dòng fields có thêm cột
+mới; `test_s1_w1_pack` đặt dòng SR-24.01 cuối danh sách fields.
+## Kiểm bằng lệnh, trước khi merge `ci` (offline, Python 3.12 trong `tmp/venv-2205`; máy không có PG / kubectl)
 - Golden `wf_ams_sr_24_1` (fake engine, `run_golden`): **strict 1.0, evidence 1.0, unapproved_writes 0, rc 0**; `_broken` rc 1.
 - Giá trị từng ca đã đọc bằng mắt trước khi ghim: shop 99241 → `orphan_book` (book 40 ở kho 99241010, 0 giao dịch); 99242 → `no_book`;
   99243 → `book_has_transactions` (2 giao dịch, có thể bán −70); 99249 → `read_failed` (504 cả hai); ticket đúng dạng thật TADS-67005.
@@ -44,14 +49,26 @@ Không dùng `dwf-tool-bindings.json`: workflow là fragment viết tay như SR-
   (19 failed + 4 errors, đều có sẵn: lint/golden/finisher/fixture PG), 0 đỏ mới; +75 test mới xanh.
 - `ruff` các file test đổi: sạch. `check_pack_versions --base origin/ci`: rc 0.
 
+## Kiểm bằng lệnh, sau merge `ci` (2026-11-18, offline, `--noconftest`)
+- Chạy lại các file SR-24.01, ghim W1/W2, `library-lc`, mock catalog, conformance, contract doc: 1032 passed, 8 failed. Cả 8 cũng đỏ
+  trên `origin/ci` sạch (chạy cùng lệnh); `test_mcp_tool_contracts_doc` đỏ trên `ci`, xanh trên nhánh này.
+- `pack_lint` W2 và `library-lc`: 0 finding; W1: 3 finding hand-off, giống hệt `origin/ci`. `check_pack_versions --base origin/ci`: rc 0.
+- `secret-scan.sh` trên các file đổi so với `origin/ci`: CLEAN.
+- `scripts/wf_readiness.py --workflow wf_ams_sr_24_1` (offline): 24 ok, 2 missing, 14 unknown. Hai missing là `verified_against: null` ở
+  `tools/mcp_mock/fixtures/lc-inventory-read.json` và `lc-booking-read.json` (ghi ngày sau lần gọi thật đầu tiên); 14 unknown vì không có
+  registry hay DB của cluster.
 ## Kiểm thật trên Jira (chỉ đọc, 2026-11-17)
 - TADS-67005: tiêu đề "Hỗ trợ check book MSP: 00006938. Shop: 80938", mô tả bảng wiki "Mã shop | MSP"; assignee `chuongnv16@fpt.com`.
 - JQL `assignee = 105671` khớp TADS-67005; `assignee = chuongnv16` không khớp. Username Jira của người nhận ca là `105671`.
 - Jira hiển thị tên trong kết quả tìm kiếm lúc là username, lúc là tên đầy đủ: không dùng kết quả hiển thị để đoán username.
 
 ## Chưa kiểm
-- Chạy qua AgentOS thật: W1-01 nhận diện ticket → W2 → W1-02 duyệt → Jira. Cần T-A (MR aegis khai báo hai server) và deploy EKS.
-- Aegis có chấp nhận phiên SSO của Monitor cho hai server mới không (OQ-8), và khoảng ngày ~3 năm của API book (CI mới thử gần 2 năm).
+- Chạy qua AgentOS thật: W1-01 nhận diện ticket → W2 → W1-02 duyệt → Jira. T-A đã xong (aegis !320 merge, `deliver-ci` tạo hai server
+  lúc 04:23 UTC 2026-11-18); còn thiếu merge MR !609, deploy EKS, và các mục dưới.
+- Console đã cấp `lc-inventory-read` / `lc-booking-read` cho use case AMS chưa; `AGENTOS_MCP_AEGIS_BASE_URL` có được đặt trên `ci-agentos`
+  chưa (values trong `infra/helm` không đặt; thiếu thì hai server vẫn gọi mock).
+- Aegis có chấp nhận phiên SSO của Monitor cho hai server mới không (OQ-8): chưa có lần gọi thật nào bằng token người dùng.
+- Khoảng ngày: bản 4.7 theo sheet là 90 ngày, đơn gây book cũ hơn 90 ngày sẽ bị kết luận `orphan_book` (AD-6).
 - W1-02 có gán `105671` thành công bằng `ams_w2_conclusions.assignee` không (chưa có ca E2E).
 - PL1.1 là PL đúng của SR-24.01 (OQ-15b, giả định theo SR-22.3).
 - Test PG trên EKS (`scripts/test-eks.sh`) chưa chạy.
