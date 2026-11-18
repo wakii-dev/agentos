@@ -61,6 +61,7 @@ scan_unsafe_defaults() {
 command -v helm >/dev/null || { echo "Missing helm" >&2; exit 1; }
 # shellcheck disable=SC2086  # the chart list is a word list by design
 helm_args_check $HELM_ARGS_CHARTS || exit 1
+helm_args_notes
 
 mkdir -p "$OUTPUT_DIR"
 for chart in $HELM_ARGS_CHARTS; do

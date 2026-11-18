@@ -31,7 +31,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from services.tests.test_deploy_render_helm import CHARTS, ROOT, _docs, _env, _helm_command
+from services.tests.test_deploy_render_helm import (
+    CHARTS, ROOT, WAVE_1, _docs, _env, _helm_command,
+)
 
 DEPLOY = ROOT / "scripts" / "deploy"
 PROBES = ROOT / "infra" / "helm" / "agentos-public-route" / "probes.yaml"
@@ -77,6 +79,7 @@ case "$tool" in
   helm)
     case "$1" in
       version) printf 'v4.1.4' ;;
+      status) case " ${STUB_HELM_MISSING:-} " in *" $2 "*) echo "Error: release: not found" >&2; exit 1 ;; esac ;;
       template) printf -- '---\napiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata:\n  name: x\n  namespace: agentos\nspec:\n  secretStoreRef:\n    name: vault-backend\n    kind: ClusterSecretStore\n  target:\n    name: x\n---\nspec:\n  containers:\n    - image: "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/frt/agentos/agentos-api:dev-0123456789ab"\n' ;;
     esac ;;
   crane) echo "sha256:0000000000000000000000000000000000000000000000000000000000000000" ;;
@@ -581,6 +584,70 @@ def test_probe_parser_matches_yaml() -> None:
     assert mod.live_probes(PROBES.read_text()) == _live_probes()
     with pytest.raises(ValueError):
         mod.live_probes("- path: /x\n  live_status: 200\n")
+
+
+# ---- PROD_CHARTS: one wave of charts (spec prod-devops-alignment R-11) -----------------------
+
+_WAVE_ENV = {"PROD_CHARTS": " ".join(WAVE_1), "PROD_MCP_GATEWAY_VALUES": "",
+             "PROD_MCP_EXTERNAL_GATEWAY_VALUES": "", "PROD_OIDC_JWKS_FILE": "",
+             "PROD_OTEL_ENDPOINT": "", "PROD_EGRESS_S3": "none", "PROD_EGRESS_MCP": "none"}
+
+
+def test_plan_with_prod_charts_is_only_that_wave(tmp_path: Path) -> None:
+    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", **_WAVE_ENV)
+    assert res.returncode == 0, res.stderr
+    assert calls == []
+    lines = res.stdout.splitlines()
+    assert [ln.split()[1].rstrip(":") for ln in lines if ln.startswith("  HELM ")] == list(WAVE_1)
+    assert [ln.split()[1] for ln in lines if ln.startswith("  ESO ")] == [
+        c for c in ESO_CHARTS if c in WAVE_1]
+    assert not [ln for ln in lines if "mcp" in ln and not ln.startswith("NOTE ")
+                and "MCP_GATEWAY_URL" not in ln and "mcpGateway" not in ln]
+    for needle in ("NOTE chart agentos-mcp-gateway is not in this run",
+                   "NOTE PROD_OTEL_ENDPOINT unset", "NOTE PROD_EGRESS_S3=none"):
+        assert needle in res.stdout
+
+
+@pytest.mark.parametrize("value", [
+    "agentos-api agentos-worker\nagentos-bff",       # newline-separated
+    "agentos-api,agentos-worker\tagentos-bff",       # tab-separated
+])
+def test_prod_charts_takes_any_whitespace_and_never_drops_an_entry(tmp_path: Path,
+                                                                   value: str) -> None:
+    res, _ = _run(tmp_path, "rollback-prod.sh", "--plan", FAIL_ALL="1", PROD_CHARTS=value)
+    assert res.returncode == 0, res.stderr
+    rows = [ln.split()[1].rstrip(":") for ln in res.stdout.splitlines()
+            if ln.startswith("ROLLBACK ")]
+    assert rows == ["agentos-bff", "agentos-worker", "agentos-api"]
+
+
+def test_prod_charts_glob_is_a_name_not_a_pattern(tmp_path: Path) -> None:
+    res, calls = _run(tmp_path, "rollback-prod.sh", "--plan", FAIL_ALL="1", PROD_CHARTS="*")
+    assert res.returncode != 0 and calls == []
+    assert "PROD_CHARTS: unknown chart '*'" in res.stderr
+    assert res.stderr.count("unknown chart") == 1, "the cwd must not be globbed into the message"
+
+
+def test_rollback_with_prod_charts_is_that_wave_reversed(tmp_path: Path) -> None:
+    res, _ = _run(tmp_path, "rollback-prod.sh", "--plan", FAIL_ALL="1", **_WAVE_ENV)
+    assert res.returncode == 0, res.stderr
+    rows = [ln.split()[1].rstrip(":") for ln in res.stdout.splitlines()
+            if ln.startswith("ROLLBACK ")]
+    assert rows == list(reversed(WAVE_1))
+    res, _ = _run(tmp_path, "rollback-prod.sh", "--plan", "--release", "agentos-mcp-gateway",
+                  FAIL_ALL="1", **_WAVE_ENV)
+    assert res.returncode != 0 and "unknown release 'agentos-mcp-gateway'" in res.stderr
+
+
+def test_rollback_apply_refuses_before_the_first_rollback_when_a_release_is_missing(
+        tmp_path: Path) -> None:
+    """A deploy that left charts out (PROD_CHARTS) rolled back without it must not stop half-way."""
+    res, calls = _run(tmp_path, "rollback-prod.sh", "--apply",
+                      STUB_HELM_MISSING="agentos-mcp-gateway agentos-mcp-external-gateway")
+    assert res.returncode != 0
+    assert "not installed: agentos-mcp-external-gateway agentos-mcp-gateway" in res.stderr
+    assert "PROD_CHARTS" in res.stderr
+    assert not [c for c in calls if c[:2] == ["helm", "rollback"]]
 
 
 # ---- rollback-prod.sh ----------------------------------------------------------------------

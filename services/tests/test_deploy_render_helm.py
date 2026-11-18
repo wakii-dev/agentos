@@ -284,7 +284,7 @@ def test_mcp_gateway_policy_matches_its_pods_and_callers(
 
 @pytest.mark.parametrize("key", ["PROD_ECR_PREFIX", "IMAGE_TAG", "AGENTOS_S3_EXTERNAL_URL",
                                  "AGENTOS_S3_REGION", "PROD_DB_DIRECT_HOST", "PROD_LLM_BASE_URL",
-                                 "PROD_OTEL_ENDPOINT", "PROD_EGRESS_OIDC", "PROD_EGRESS_MCP",
+                                 "PROD_EGRESS_OIDC", "PROD_EGRESS_MCP", "PROD_EGRESS_S3",
                                  "PROD_MCP_EXTERNAL_GATEWAY_VALUES", "PROD_OIDC_JWKS_FILE",
                                  "PUBLIC_ROUTE_GATEWAY_REF"])
 def test_a_missing_required_env_fails_naming_it(tmp_path: Path, key: str) -> None:
@@ -302,12 +302,93 @@ def test_a_missing_required_env_fails_naming_it(tmp_path: Path, key: str) -> Non
         ("PROD_ECR_PREFIX", "registry.example.com/agentos"),
         ("AGENTOS_S3_ADDRESSING_STYLE", "host"),
         ("PROD_MCP_GATEWAY_VALUES", "/nonexistent/values.yaml"),
+        ("PROD_OTEL_ENDPOINT", "otel-collector:4317"),
+        # `none` is only for the groups the mesh egress gateway can carry (S3 / HTTPS / MCP).
+        ("PROD_EGRESS_LLM", "none"),
+        ("PROD_EGRESS_OIDC", "none"),
+        ("PROD_EGRESS_S3", "none,10.0.0.1/32:443"),
+        ("PROD_CHARTS", "agentos-api agentos-nope"),
+        ("PROD_CHARTS", " , "),
+        # A list with no entry is not "nothing to open": that is spelled `none` (S3/HTTPS/MCP).
+        ("PROD_EGRESS_LLM", ","),
+        ("PROD_EGRESS_S3", ","),
     ],
 )
 def test_a_malformed_env_fails_naming_it(tmp_path: Path, key: str, value: str) -> None:
     result = _run(tmp_path, **{key: value})
     assert result.returncode == 1
     assert key in result.stderr
+
+
+def _egress_cidrs(docs: list[dict], chart: str) -> set[str]:
+    return {t["ipBlock"]["cidr"] for d in docs
+            if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == chart
+            for rule in d["spec"].get("egress", []) for t in rule.get("to", []) if "ipBlock" in t}
+
+
+def test_without_a_collector_tracing_is_off_and_said_so(tmp_path: Path) -> None:
+    """Prod has no OTel collector yet: an unset PROD_OTEL_ENDPOINT renders, with tracing off."""
+    result = _run(tmp_path, PROD_OTEL_ENDPOINT="")
+    assert result.returncode == 0, result.stderr
+    assert "NOTE PROD_OTEL_ENDPOINT unset — tracing off" in result.stdout
+    for chart in ("agentos-api", "agentos-worker"):
+        assert "OTEL_EXPORTER_OTLP_ENDPOINT" not in (tmp_path / "out" / f"{chart}.yaml").read_text()
+    gateway = (tmp_path / "out" / "agentos-mcp-gateway.yaml").read_text()
+    assert "tracing" not in gateway and "4317" not in gateway
+
+
+def test_with_a_collector_apps_and_gateway_export_to_it(tmp_path: Path) -> None:
+    result = _run(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "NOTE" not in result.stdout
+    api = (tmp_path / "out" / "agentos-api.yaml").read_text()
+    assert f'OTEL_EXPORTER_OTLP_ENDPOINT: "{PROD_ENV["PROD_OTEL_ENDPOINT"]}"' in api
+    config = next(yaml.safe_load(d["data"]["config.yaml"])
+                  for d in _docs(tmp_path, "agentos-mcp-gateway")
+                  if d["kind"] == "ConfigMap" and "config.yaml" in d.get("data", {}))
+    assert config["frontendPolicies"]["tracing"] == {
+        "host": "otel-collector.agentos-infra.svc.cluster.local:4317", "protocol": "grpc",
+        "randomSampling": True}
+
+
+def test_none_egress_groups_add_no_cidr_rule(tmp_path: Path) -> None:
+    """FCI S3 / public HTTPS go through the mesh egress gateway and no MCP backend exists yet."""
+    result = _run(tmp_path, PROD_EGRESS_S3="none", PROD_EGRESS_HTTPS="none", PROD_EGRESS_MCP="none")
+    assert result.returncode == 0, result.stderr
+    for group in ("S3", "HTTPS", "MCP"):
+        assert f"NOTE PROD_EGRESS_{group}=none" in result.stdout
+    assert _egress_cidrs(_docs(tmp_path, "agentos-api"), "agentos-api") == {
+        "10.206.137.95/32", "203.0.113.10/32"}
+    # The worker's policy also carries the browser pool's public-web rule; only the groups count.
+    worker = _egress_cidrs(_docs(tmp_path, "agentos-worker"), "agentos-worker")
+    assert {"10.206.137.95/32", "203.0.113.10/32"} <= worker
+    assert not worker & {"198.51.100.0/28", "160.79.104.0/23", "203.0.113.20/32", "10.20.0.0/16"}
+    assert _egress_cidrs(_docs(tmp_path, "agentos-mcp-gateway"),
+                         "agentos-mcp-gateway") == {"203.0.113.10/32"}
+
+
+WAVE_1 = ("agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway",
+          "agentos-ui-v2", "agentos-public-route")
+
+
+def test_prod_charts_renders_only_that_wave_and_needs_only_its_env(tmp_path: Path) -> None:
+    """Wave 1 leaves the MCP gateways out, so their inputs must not be demanded either."""
+    result = _run(tmp_path, PROD_CHARTS=",".join(reversed(WAVE_1)), PROD_MCP_GATEWAY_VALUES="",
+                  PROD_MCP_EXTERNAL_GATEWAY_VALUES="", PROD_OIDC_JWKS_FILE="")
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.stem for p in (tmp_path / "out").glob("*.yaml")) == sorted(WAVE_1)
+    rendered_order = [line.split("/")[-1].removesuffix(".yaml")
+                      for line in result.stdout.splitlines() if line.startswith("Rendered ")]
+    assert rendered_order == list(WAVE_1), "deploy order is the full list's, not PROD_CHARTS'"
+    for chart in ("agentos-mcp-gateway", "agentos-mcp-external-gateway"):
+        assert f"NOTE chart {chart} is not in this run (PROD_CHARTS)" in result.stdout
+
+
+def test_prod_bff_idle_window_does_not_outlive_the_realm_sso_idle(
+        rendered: dict[str, list[dict]]) -> None:
+    env = {e["name"]: e.get("value") for kind, _, spec in _pod_specs(rendered["agentos-bff"])
+           if kind.startswith("Deployment/") for c in spec["containers"] for e in c.get("env", [])}
+    assert env["AGENTOS_BFF_SESSION_IDLE_TTL_SECONDS"] == "1800"
 
 
 def test_trust_proxy_hops_reaches_api_and_bff(tmp_path: Path) -> None:
