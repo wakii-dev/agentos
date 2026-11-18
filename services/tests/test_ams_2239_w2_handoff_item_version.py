@@ -65,10 +65,20 @@ def test_every_item_keyed_handoff_passes_the_tickets_updated(source):
     assert KNOWN <= set(found), sorted(KNOWN - set(found))       # the scan is not vacuous
     for (wf, sid), step in found.items():
         version = str(step["params"].get("item_version") or "").strip()
-        assert version, f"{wf}.{sid}: item_key without item_version ⇒ reused forever"
-        assert ".updated" in version, (wf, sid, version)
+        # #2259 (spec ams-w1-02-single-card D-1): a single_card step whose workflow reads
+        # no ticket has no version; its finished hand is reused only while the
+        # business_keys agree, so a changed proposal is handed again (not "forever").
+        params = step["params"]
+        if not version and params.get("single_card") is True:
+            assert params.get("business_keys"), (wf, sid, "single_card without business_keys")
+        else:
+            assert version, f"{wf}.{sid}: item_key without item_version ⇒ reused forever"
+            assert ".updated" in version, (wf, sid, version)
         # 1.1.0 declares no item_version: the value would never reach the handoff.
-        assert step["skill_ref"] == {"skill_id": HANDOFF, "version": "1.2.0"}, (wf, sid)
+        # #2259: a step that keeps one open card (single_card, spec ams-w1-02-single-card
+        # D-1/D-5) pins 1.3.0 — the version that declares single_card + business_keys.
+        want = "1.3.0" if step["params"].get("single_card") is True else "1.2.0"
+        assert step["skill_ref"] == {"skill_id": HANDOFF, "version": want}, (wf, sid)
 
 
 @pytest.mark.parametrize(("wf", "sid"), sorted(KNOWN))
@@ -89,7 +99,9 @@ def test_the_pack_step_compiles_to_a_handoff_payload_with_the_version(wf, sid):
     from services.runtime.workforce_seed.skill_library import apply_params
 
     step = _finished_steps()[wf][sid]
-    spec = apply_params(_library(LIBRARY_WORKFLOW, HANDOFF, "1.2.0")["spec"], step["params"], sid)
+    # #2259: resolve against the version the step pins (1.3.0 once it declares single_card).
+    version = step["skill_ref"]["version"]
+    spec = apply_params(_library(LIBRARY_WORKFLOW, HANDOFF, version)["spec"], step["params"], sid)
     compiled = compile_handoff_step({"id": sid, "type": "ai_generated",
                                      "config": {"skill_spec": spec}})
     assert compiled["inputs"]["item_version"] == VERSION_EXPR
@@ -141,6 +153,6 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert {wf: finished[wf] for wf in VERSIONS} == VERSIONS
     assert {wf: overlay["workflows"][wf]["version"] for wf in VERSIONS} == VERSIONS
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.1"  # 0.4.1: #2253
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.5.0"  # 0.4.1: #2253; 0.5.0: #2219
     for comments in (_load(W2)["_comment"], overlay["pack"]["_comment"]):
         assert any(c.startswith("#2239 (spec ams-w2-handoff-item-version") for c in comments)

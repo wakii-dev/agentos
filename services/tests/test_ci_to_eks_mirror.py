@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "data"))
 mirror = importlib.import_module("ci_to_eks_mirror")
 objects = importlib.import_module("ci_to_eks_objects")
 okeys = importlib.import_module("_objects_keys")
+guard = importlib.import_module("_mirror_guard")
 copymod = importlib.import_module("_mirror_copy")
 
 SRC_ENV, DST_ENV = "MIRROR_TEST_SRC_DSN", "MIRROR_TEST_DST_DSN"
@@ -127,6 +128,10 @@ def _setup(src: str, dst: str) -> None:
 
 
 def _run(monkeypatch, src: str, dst: str, *args: str, progress: Path) -> int:
+    # --apply resolves the dev context to its cluster (kubectl config view): stand in the
+    # dev EKS cluster — the zone guard itself is covered by test_ci_to_eks_mirror_guards.
+    monkeypatch.setattr(guard, "resolve_cluster", lambda target, run=None: guard.Cluster(
+        target.context, "han1a-nonprod-agentos-eks", "https://dev.invalid"))
     monkeypatch.setenv(SRC_ENV, src)
     monkeypatch.setenv(DST_ENV, dst)
     return mirror.main(["--source-dsn-env", SRC_ENV, "--target-dsn-env", DST_ENV,

@@ -20,11 +20,12 @@ role must be a superuser (``session_replication_role``). Resumable: ``--skip-don
 skips tables a previous ``--apply`` finished (progress file under ``--state-dir``,
 default ``tmp/dev-eks/mirror/``); ``--only a.b,c.d`` limits the run to those tables.
 
-Target other than dev EKS (prod-readiness R-9): ``--target-context`` / ``--kubeconfig``
-name it; the DSN still has to be the local port-forward. Before ``--apply`` writes, the
-cluster guard resolves that context and asks for its name (``--confirm-target`` when
-non-interactive), and a target already holding user data is refused unless
-``--allow-nonempty-target`` — see ``_mirror_guard``. ``--plan`` prints both results.
+Target = the dev EKS cluster ONLY (spec prod-data-relay R-1): ``--target-context`` /
+``--kubeconfig`` other than the dev ones are refused; every mode resolves the context and
+requires its cluster to be non-prod; the source DSN must classify as non-prod
+(``_mirror_guard`` zones: listed in ``AGENTOS_ZONE_NONPROD_HOSTS``, or loopback through the
+dev context) — prod AND unknown hosts are refused. Prod data moves only as a relay bundle (relay_export.py →
+relay_import.py); this tool never holds a connection to prod.
 """
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ import psycopg  # noqa: E402
 import _mirror_catalog as cat  # noqa: E402
 import _mirror_copy as cp  # noqa: E402
 import _mirror_guard as guard  # noqa: E402
+import mirror_config as mcfg  # noqa: E402
 from mirror_config import STATE_DIR, ConfigError, dsn_from_env  # noqa: E402
 
 MB = 1024 * 1024
@@ -77,33 +79,31 @@ def _parse(argv):
     ap.add_argument("--progress-file", type=Path, default=None,
                     help="default: <state-dir>/progress.json")
     ap.add_argument("--target-context", default=None,
-                    help="kube context of the TARGET cluster (default eks-agentos-dev)")
+                    help="kube context of the TARGET — must be eks-agentos-dev (default)")
     ap.add_argument("--kubeconfig", default=None,
                     help="kubeconfig holding --target-context (default: the dev EKS one)")
-    ap.add_argument("--confirm-target", default=None, metavar="CONTEXT",
-                    help="non-interactive confirmation: must equal --target-context")
-    ap.add_argument("--allow-nonempty-target", action="store_true",
-                    help="write even though the target DB already holds user data")
     args = ap.parse_args(argv)
     args.progress_file = args.progress_file or args.state_dir / "progress.json"
     return args
 
 
-def guard_db(target: guard.Target, links: cp.Links, allow_nonempty: bool) -> None:
-    """Overwrite guard on the opened target (raises :class:`guard.GuardError`)."""
-    busy = guard.check_db_target(target, links.dst, allow_nonempty)
-    if busy:
-        print(f"WARN: target DB already holds user data ({', '.join(busy)}) — "
-              + ("dev default" if target.is_dev else "--allow-nonempty-target given")
-              + "; it is overwritten")
+def check_zones(target: guard.Target, source_dsn: str, *, run=None, table=None) -> None:
+    """Non-prod → dev only, every mode (raises :class:`guard.GuardError` before anything
+    connects): the dev context must point at a non-prod cluster, the source DSN must be
+    non-prod (a loopback source takes the zone of that context)."""
+    guard.require_dev_target(target)
+    via, cluster = guard.context_zone(target, run=run, table=table)
+    guard.require_zone(f"context {target.context} (cluster {cluster.cluster})", via,
+                       (mcfg.NONPROD,))
+    guard.require_zone("the source DB", guard.dsn_zone(source_dsn, via, table),
+                       (mcfg.NONPROD,))
 
 
-def plan_guards(target: guard.Target, links: cp.Links) -> None:
-    print(guard.describe(target))
+def report_user_data(links: cp.Links) -> None:
     busy = [t for t, has in guard.db_user_data(links.dst).items() if has]
-    verdict = ("would REFUSE without --allow-nonempty-target"
-               if busy and not target.is_dev else "ok")
-    print(f"target user data: {', '.join(busy) or 'none'} — overwrite guard {verdict}")
+    if busy:
+        print(f"WARN: dev target DB already holds user data ({', '.join(busy)}) — "
+              "--apply overwrites it (dev EKS is a disposable full clone)")
 
 
 def _only(raw: str) -> set[str] | None:
@@ -247,12 +247,11 @@ def main(argv=None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     target = guard.target_from_args(args.target_context, args.kubeconfig)
-    if args.apply:
-        try:  # cluster guard BEFORE connecting: nothing is opened for a refused target
-            guard.cluster_guard(target, args.confirm_target)
-        except guard.GuardError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
+    try:  # zone guard BEFORE connecting: nothing is opened for a refused target
+        check_zones(target, src)
+    except (guard.GuardError, ConfigError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     secrets = cp.Secrets(src, dst)
     try:
         links = cp.Links(src, dst)
@@ -262,10 +261,10 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.plan:
-            plan_guards(target, links)
+            report_user_data(links)
             return run_plan(links, only)
         if args.apply:
-            guard_db(target, links, args.allow_nonempty_target)
+            report_user_data(links)
             return run_apply(links, only, args.skip_done, args.progress_file, target)
         return run_verify(links, only)
     except guard.GuardError as exc:

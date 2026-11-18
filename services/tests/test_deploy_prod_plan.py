@@ -5,11 +5,16 @@ tools: every kubectl/helm/crane/curl on PATH is a stub, so nothing here reaches 
 registry or a host. Pinned:
 
 * ``--plan`` calls NO tool (stubs fail + log if called) and prints the steps in order: preflight
-  → promote → ExternalSecrets applied WITH the Helm ownership label/annotations → wait → helm
+  → ExternalSecrets applied WITH the Helm ownership label/annotations → wait → helm
   upgrade per chart in HELM_ARGS_CHARTS order → smoke;
 * the helm argv the plan prints (and ``--apply`` runs) is the ``lib/helm-args.sh`` argv that
   ``render-helm.sh`` renders, plus only ``--kube-context/--wait/--timeout``;
 * preflight refuses a context whose cluster is not the prod cluster, before any API call;
+  stops at an unreachable API server naming prod-jump (the prod API is private), and checks
+  that DevOps' Gateway (PUBLIC_ROUTE_GATEWAY_REF) serves PROD_HOST (spec prod-devops-alignment
+  R-3, R-5);
+* the public route binds to that Gateway and renders none; render-helm.sh prints the Secrets
+  Manager table parsed from the rendered ExternalSecrets, names only (R-2, R-3);
 * smoke compares every live probe of ``probes.yaml`` (one table, R-8) and restart counts.
 
 The fake prod env + chart fixtures are the ones of test_deploy_render_helm.py (reused).
@@ -26,11 +31,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from services.tests.test_deploy_render_helm import CHARTS, ROOT, _env, _helm_command
+from services.tests.test_deploy_render_helm import CHARTS, ROOT, _docs, _env, _helm_command
 
 DEPLOY = ROOT / "scripts" / "deploy"
 PROBES = ROOT / "infra" / "helm" / "agentos-public-route" / "probes.yaml"
 CTX = "arn:aws:eks:ap-southeast-1:123456789012:cluster/han1a-prod-agentos"
+GW_REF = "istio-system/istio-external-gateway"
 ESO_CHARTS = ("agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway",
               "agentos-mcp-external-gateway")
 #: Charts whose pre-install hook envFroms {release}-config (the migrate Job): pre-applied.
@@ -40,10 +46,12 @@ NS = {c: ("agentos-external" if c == "agentos-mcp-external-gateway" else "agento
 BASHES = sorted({b for b in (shutil.which("bash"), "/bin/bash") if b and Path(b).exists()})
 
 # One stub for every tool: logs "<tool> <argv…>" (one line, \x1f-separated), then answers from a
-# small table. FAIL_ALL=1 makes it fail every call (proves --plan calls nothing).
+# small table. FAIL_ALL=1 makes it fail every call (proves --plan calls nothing). The line is
+# written with ONE append: piped stubs (kubectl label | kubectl annotate) run concurrently.
 _STUB = r"""#!/bin/bash
 tool="$(basename "$0")"
-{ printf '%s' "$tool"; for a in "$@"; do printf '\037%s' "$a"; done; printf '\n'; } >> "$STUB_LOG"
+line="$tool"; for a in "$@"; do line="$line"$'\037'"$a"; done
+printf '%s\n' "$line" >> "$STUB_LOG"
 [ "${FAIL_ALL:-0}" = 1 ] && { echo "stub $tool must not be called" >&2; exit 97; }
 all=" $* "
 case "$tool" in
@@ -56,6 +64,11 @@ case "$tool" in
       *" get clustersecretstore "*) printf 'True' ;;
       *" get storageclass "*) printf "${STUB_SC:-true\tgp3\tebs.csi.aws.com\n}" ;;
       *" -l istio=external-gateway "*) echo pod/istio-external-gateway-1 ;;
+      *" get --raw /readyz "*) [ -z "${STUB_API_ERR:-}" ] || { printf '%s\n' "$STUB_API_ERR" >&2; exit 1; }
+        echo ok ;;
+      *" get gateway.networking.istio.io "*)
+        [ -z "${STUB_GW_ERR:-}" ] || { printf '%s\n' "$STUB_GW_ERR" >&2; exit 1; }
+        printf '%s' "${STUB_GW_HOSTS-agentos.example.com}" ;;
       *" get -f "*) echo "agentos x True SecretSynced" ;;
       *" get deployments "*) echo deployment.apps/agentos-api ;;
       *" get pods "*) printf "agentos-api-1\t${STUB_RESTARTS:-0} \n" ;;
@@ -99,7 +112,7 @@ def _run(tmp: Path, script: str, *args: str, bash: str = "bash", **over: str):
     curl_map.write_text("".join(f"{s} {p}\n" for s, p in _live_probes()))
     base = {"PROD_KUBE_CONTEXT": CTX, "STUB_LOG": str(log), "STUB_CLUSTER": CTX,
             "STUB_CURL_MAP": str(curl_map), "STUB_CURL_WRONG": "", "RUN_DIR": str(tmp / "run"),
-            "TMPDIR": str(tmp)}
+            "TMPDIR": str(tmp), "PUBLIC_ROUTE_GATEWAY_REF": GW_REF}
     env = _env(tmp, path=f"{bindir}:{os.environ['PATH']}", **{**base, **over})
     res = subprocess.run([bash, str(DEPLOY / script), *args], capture_output=True, text=True,
                          env=env)
@@ -118,13 +131,13 @@ def test_plan_calls_no_tool_and_orders_every_step(tmp_path: Path, bash: str) -> 
     res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", bash=bash, FAIL_ALL="1")
     assert res.returncode == 0, res.stderr
     assert calls == [], f"--plan called a tool: {calls}"
-    assert _step_lines(res.stdout) == ["1", "2", "3", "4", "5", "6"]
+    assert _step_lines(res.stdout) == ["1", "2", "3", "4", "5"]
     out = res.stdout
-    order = [out.index("STEP 1 preflight"), out.index("STEP 2 promote"),
-             out.index("STEP 3 eso-apply"), out.index("STEP 4 eso-wait"),
-             out.index("STEP 5 helm-upgrade"), out.index("STEP 6 smoke")]
+    order = [out.index("STEP 1 preflight"), out.index("STEP 2 eso-apply"),
+             out.index("STEP 3 eso-wait"), out.index("STEP 4 helm-upgrade"),
+             out.index("STEP 5 smoke")]
     assert order == sorted(order)
-    assert "scripts/deploy/smoke-prod.sh" in out[order[5]:]
+    assert "scripts/deploy/smoke-prod.sh" in out[order[4]:]
     assert [line.split()[1] for line in out.splitlines() if line.startswith("  ESO ")] == list(
         ESO_CHARTS)
     helm = [line.split()[1].rstrip(":") for line in out.splitlines() if line.startswith("  HELM ")]
@@ -166,7 +179,7 @@ def test_plan_preapplies_the_configmap_the_migrate_hook_reads(tmp_path: Path) ->
         assert f"meta.helm.sh/release-name={chart} " in lines[i + 2]
         assert "apply --server-side" in lines[i + 3] and f"{chart}.config.json" in lines[i + 3]
     assert lines.index(f"  HOOK-CONFIG {HOOK_CONFIG_CHARTS[0]}") < next(
-        i for i, ln in enumerate(lines) if ln.startswith("STEP 5"))
+        i for i, ln in enumerate(lines) if ln.startswith("STEP 4"))
     migrate = (ROOT / "infra/helm/agentos-api/templates/migrate-job.yaml").read_text()
     assert "pre-install" in migrate and "configMapRef" in migrate  # why it is needed
 
@@ -184,31 +197,22 @@ def test_plan_helm_argv_is_the_render_lib_argv(tmp_path: Path) -> None:
         assert "--atomic" not in printed[chart] and "--rollback-on-failure" not in printed[chart]
 
 
-def _promote_env() -> dict[str, str]:
-    from services.tests.test_deploy_render_helm import ECR
-    registry, prefix = ECR.split("/", 1)
-    return {"PROMOTE": "1", "TARGET_REGISTRY": registry, "TARGET_PREFIX": prefix}
-
-
-def test_plan_promote_refuses_a_target_other_than_the_helm_prefix(tmp_path: Path) -> None:
-    env = {**_promote_env(), "TARGET_PREFIX": "frt/other"}
-    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", **env)
-    assert res.returncode != 0 and "!= PROD_ECR_PREFIX" in res.stderr and calls == []
-
-
-def test_plan_promote_runs_and_preflight_skips_images(tmp_path: Path) -> None:
-    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", **_promote_env())
+def test_plan_has_no_promote_step_and_preflight_checks_images(tmp_path: Path) -> None:
+    """prod-data-relay R-1: images reach prod ECR by the relay, never a dev-ECR pull."""
+    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", PROMOTE="1")
     assert res.returncode == 0, res.stderr
     assert calls == []
-    assert "scripts/deploy/preflight.sh --skip-images" in res.stdout
-    assert "scripts/deploy/promote-images.sh --apply" in res.stdout
-    res, _ = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1")
-    assert "promote (skipped" in res.stdout and "--skip-images" not in res.stdout
+    assert not [ln for ln in res.stdout.splitlines() if ln.startswith("STEP ") and "promote" in ln]
+    assert "promote-images" not in res.stdout
+    assert "  run: scripts/deploy/preflight.sh\n" in res.stdout  # no --skip-images
 
 
 @pytest.mark.parametrize(("over", "needle"), [
     ({"PROD_KUBE_CONTEXT": ""}, "PROD_KUBE_CONTEXT is required"),
     ({"PROD_HOST": ""}, "Missing required env: PROD_HOST"),
+    ({"PUBLIC_ROUTE_GATEWAY_REF": ""}, "Missing required env: PUBLIC_ROUTE_GATEWAY_REF"),
+    ({"PUBLIC_ROUTE_GATEWAY_REF": "istio-external-gateway"},
+     "PUBLIC_ROUTE_GATEWAY_REF is malformed"),
 ])
 def test_plan_fails_loud_on_missing_env(tmp_path: Path, over: dict, needle: str) -> None:
     res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", **over)
@@ -303,9 +307,13 @@ def test_preflight_needs_an_explicit_context(tmp_path: Path) -> None:
 def test_preflight_passes_on_a_ready_prod_cluster(tmp_path: Path) -> None:
     res, calls = _run(tmp_path, "preflight.sh")
     assert res.returncode == 0, res.stdout + res.stderr
-    for name in ("context", "env", "tools", "namespace", "crd", "store", "storage", "istio",
-                 "images"):
+    for name in ("context", "env", "tools", "api", "namespace", "crd", "store", "storage",
+                 "istio", "gateway", "images"):
         assert f"PASS  {name}" in res.stdout, name
+    gw = [c for c in calls if c[0] == "kubectl" and "gateway.networking.istio.io" in c]
+    assert [c[3:7] for c in gw] == [["get", "gateway.networking.istio.io",
+                                     "istio-external-gateway", "-n"]]
+    assert gw[0][7] == "istio-system"
     assert "ClusterSecretStore/vault-backend Ready" in res.stdout
     assert [c for c in calls if c[0] == "crane" and c[1] == "digest"]
 
@@ -318,6 +326,226 @@ def test_preflight_fails_on_storage_class(tmp_path: Path, sc: str, needle: str) 
     res, _ = _run(tmp_path, "preflight.sh", "--skip-images", STUB_SC=sc)
     assert res.returncode == 1
     assert "FAIL  storage" in res.stdout and needle in res.stdout
+
+
+def _kube_api_calls(calls: list[list[str]]) -> list[list[str]]:
+    return [c for c in calls if c[0] == "kubectl" and c[1:3] == ["--context", CTX]]
+
+
+@pytest.mark.parametrize("err", [
+    "Unable to connect to the server: dial tcp 10.0.12.34:443: i/o timeout",
+    "Unable to connect to the server: net/http: TLS handshake timeout",
+    "error: context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
+])
+def test_preflight_names_prod_jump_when_the_api_is_unreachable(tmp_path: Path, err: str) -> None:
+    """R-5: the prod EKS API is private — one bounded probe, then stop, saying where to run."""
+    res, calls = _run(tmp_path, "preflight.sh", "--skip-images", STUB_API_ERR=err)
+    assert res.returncode == 1
+    row = next(ln for ln in res.stdout.splitlines() if ln.startswith("FAIL  api"))
+    assert "private" in row and "prod-jump" in row and err in row
+    assert " exited " not in res.stderr, "a handled probe failure must not trip the ERR trap"
+    api = _kube_api_calls(calls)
+    assert [c[3:5] for c in api] == [["get", "--raw"]], "no API call after the failed probe"
+    assert "--request-timeout=10s" in api[0]
+
+
+def test_preflight_api_error_that_is_not_network_is_printed_as_is(tmp_path: Path) -> None:
+    err = "error: You must be logged in to the server (Unauthorized)"
+    res, _ = _run(tmp_path, "preflight.sh", "--skip-images", STUB_API_ERR=err)
+    assert res.returncode == 1
+    row = next(ln for ln in res.stdout.splitlines() if ln.startswith("FAIL  api"))
+    assert err in row and "prod-jump" not in row
+
+
+@pytest.mark.parametrize("hosts", [
+    "agentos.example.com", "other.example.com agentos.example.com", "*/agentos.example.com",
+    "agentos/agentos.example.com", "*.example.com", "*",
+])
+def test_preflight_gateway_serves_the_prod_host(tmp_path: Path, hosts: str) -> None:
+    res, _ = _run(tmp_path, "preflight.sh", "--skip-images", STUB_GW_HOSTS=hosts)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert f"PASS  gateway    Gateway {GW_REF} serves agentos.example.com" in res.stdout
+
+
+@pytest.mark.parametrize(("over", "needle"), [
+    ({"STUB_GW_HOSTS": "other.example.com"}, "does not serve agentos.example.com"),
+    ({"STUB_GW_HOSTS": ""}, "(hosts: none)"),
+    ({"STUB_GW_HOSTS": "./agentos.example.com"}, "does not serve"),
+    ({"STUB_GW_HOSTS": "istio-system/agentos.example.com"}, "does not serve"),
+    ({"STUB_GW_HOSTS": "*.agentos.example.com"}, "does not serve"),
+    ({"STUB_GW_ERR": 'Error from server (NotFound): gateways.networking.istio.io '
+                     '"istio-external-gateway" not found'}, f"Gateway {GW_REF} not found"),
+    ({"STUB_GW_ERR": "Error from server (Forbidden): gateways is forbidden"},
+     "cannot read Gateway"),
+])
+def test_preflight_fails_when_the_gateway_does_not_serve_the_host(
+        tmp_path: Path, over: dict, needle: str) -> None:
+    res, _ = _run(tmp_path, "preflight.sh", "--skip-images", **over)
+    assert res.returncode == 1
+    row = next(ln for ln in res.stdout.splitlines() if ln.startswith("FAIL  gateway"))
+    assert needle in row
+    assert " exited " not in res.stderr
+
+
+# ---- public route + render-helm.sh secret table --------------------------------------------
+
+needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
+RENDER = DEPLOY / "render-helm.sh"
+TABLE_HEAD = ("SECRETS MANAGER — secret → required properties (from the rendered "
+              "ExternalSecrets; names only)")
+
+
+def _render(tmp: Path, path: str | None = None,
+            bash: str = "bash") -> subprocess.CompletedProcess[str]:
+    return subprocess.run([bash, str(RENDER), "--output", str(tmp / "out")], capture_output=True,
+                          text=True, env=_env(tmp, path=path, PUBLIC_ROUTE_GATEWAY_REF=GW_REF))
+
+
+def _table(stdout: str) -> list[str]:
+    lines = stdout.splitlines()
+    return lines[lines.index(TABLE_HEAD) + 1:]
+
+
+@needs_helm
+def test_prod_public_route_binds_to_the_devops_gateway(tmp_path: Path) -> None:
+    """R-3: DevOps owns the prod Gateway — the chart renders none, the route binds to the ref."""
+    res = _render(tmp_path)
+    assert res.returncode == 0, res.stderr
+    docs = _docs(tmp_path, "agentos-public-route")
+    assert not [d for d in docs if d["kind"] == "Gateway"]
+    (vs,) = [d for d in docs if d["kind"] == "VirtualService"]
+    assert vs["spec"]["gateways"] == [GW_REF]
+    assert vs["spec"]["hosts"] == ["agentos.example.com"]
+
+
+@needs_helm
+def test_secret_table_is_every_rendered_remote_ref(tmp_path: Path) -> None:
+    """R-2: the table equals the (key, property) pairs of the rendered ExternalSecrets —
+    whatever key layout the charts use — sorted, one row per secret."""
+    res = _render(tmp_path)
+    assert res.returncode == 0, res.stderr
+    want: dict[str, set[str]] = {}
+    for chart in CHARTS:
+        for d in _docs(tmp_path, chart):
+            if d["kind"] == "ExternalSecret":
+                for row in d["spec"].get("data", []):
+                    ref = row["remoteRef"]
+                    want.setdefault(ref["key"], set()).add(ref.get("property", "(whole value)"))
+    assert want
+    rows = [ln.split(None, 1) for ln in _table(res.stdout)]
+    assert [k for k, _ in rows] == sorted(want)
+    assert {k: set(p.split(", ")) for k, p in rows} == want
+    assert all(p.split(", ") == sorted(p.split(", ")) for _, p in rows)
+
+
+_FAKE_HELM = r"""#!/bin/bash
+[ "$1" = template ] || exit 0
+case "$2" in
+  agentos-api) cat <<'YAML'
+---
+# Source: agentos-api/templates/externalsecret.yaml
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: agentos-api-secret
+spec:
+  secretStoreRef:
+    name: aws-secretsmanager
+    kind: SecretStore
+  target:
+    template:
+      data:
+        AGENTOS_DB_URL: "postgresql://{{ .db_username }}@h/n"
+  data:
+    - secretKey: redis_url
+      remoteRef:
+        key: "/agentos/prod/agentos-api"
+        property: redis.url
+    - secretKey: db_username
+      remoteRef:
+        key: /agentos/prod/agentos-api
+        property: 'db.username'
+    - secretKey: s3_access_key
+      remoteRef:
+        key: /agentos/prod/s3/agentos-prod
+        property: access_key
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: not-a-secret
+data:
+  remoteRef: ignored
+YAML
+  ;;
+  agentos-bff) cat <<'YAML'
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: agentos-bff-secret
+spec:
+  data:
+    - secretKey: blob
+      remoteRef:
+        key: /agentos/prod/agentos-bff
+    - secretKey: db_username
+      remoteRef:
+        key: /agentos/prod/agentos-api
+        property: db.username
+YAML
+  ;;
+esac
+"""
+
+
+def _fake_helm(tmp: Path, body: str = _FAKE_HELM) -> str:
+    bindir = tmp / "fakebin"
+    bindir.mkdir()
+    (bindir / "helm").write_text(body)
+    (bindir / "helm").chmod(0o755)
+    return f"{bindir}:{os.environ['PATH']}"
+
+
+@pytest.mark.parametrize("bash", BASHES)
+def test_secret_table_shape_and_order(tmp_path: Path, bash: str) -> None:
+    """Only spec.data[].remoteRef of ExternalSecret documents, quotes stripped, keys and
+    properties sorted + unique, "(whole value)" when no property — never template data."""
+    res = _render(tmp_path, path=_fake_helm(tmp_path), bash=bash)
+    assert res.returncode == 0, res.stderr
+    assert _table(res.stdout) == [
+        "  /agentos/prod/agentos-api      db.username, redis.url",
+        "  /agentos/prod/agentos-bff      (whole value)",
+        "  /agentos/prod/s3/agentos-prod  access_key",
+    ]
+    assert "postgresql" not in res.stdout and "ignored" not in res.stdout
+
+
+def test_secret_table_says_none_when_nothing_reads_a_secret(tmp_path: Path) -> None:
+    res = _render(tmp_path, path=_fake_helm(tmp_path, "#!/bin/bash\nexit 0\n"))
+    assert res.returncode == 0, res.stderr
+    assert _table(res.stdout) == ["  (none — no ExternalSecret remoteRef in the render)"]
+
+
+def test_secret_table_fails_loud_on_a_remote_ref_without_key(tmp_path: Path) -> None:
+    body = _FAKE_HELM.replace("        key: /agentos/prod/agentos-bff\n", "        version: v1\n")
+    res = _render(tmp_path, path=_fake_helm(tmp_path, body))
+    assert res.returncode == 1
+    assert "ExternalSecret agentos-bff-secret: remoteRef without key" in res.stderr
+    assert "G4 render gate PASS" not in res.stdout
+
+
+def test_secret_table_fails_loud_on_data_from(tmp_path: Path) -> None:
+    """spec.dataFrom reads whole secrets the table cannot list: refuse, never omit."""
+    body = _FAKE_HELM.replace(
+        "  data:\n    - secretKey: blob\n",
+        "  dataFrom:\n    - extract:\n        key: /agentos/prod/agentos-bff\n"
+        "  data:\n    - secretKey: blob\n")
+    assert body != _FAKE_HELM
+    res = _render(tmp_path, path=_fake_helm(tmp_path, body))
+    assert res.returncode == 1
+    assert "ExternalSecret agentos-bff-secret: spec.dataFrom" in res.stderr
+    assert "G4 render gate PASS" not in res.stdout
 
 
 # ---- smoke-prod.sh -------------------------------------------------------------------------

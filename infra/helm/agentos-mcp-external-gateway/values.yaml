@@ -66,6 +66,14 @@ externalSecrets:
   storeName: vault-backend
   storeKind: ClusterSecretStore
   keyPrefix: kv/agentos
+  # Secret layout (spec prod-devops-alignment R-1; refs built by agentos.esRemoteRef in
+  # templates/_helpers.tpl). "" (default) = one secret per path: key <keyPrefix>/<path>,
+  # property <property>. Set (prod: the release name) = ONE secret for this service: key
+  # <keyPrefix>/<bundle>, property <path>.<property> in a nested JSON value.
+  bundle: ""
+  # path → secret name read flat (key <keyPrefix>/<name>, property <property>); wins over
+  # bundle.
+  pathOverrides: {}
   refreshInterval: 1h
 
 # ── egress proxy (T-2 AD-T2-1: agentgateway CONNECT route mode) ──

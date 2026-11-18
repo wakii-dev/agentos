@@ -717,7 +717,9 @@ class PgStore:
         """List approvals. When ``tenant_id`` is given (a non-admin reader),
         return ONLY that tenant's approvals plus legacy NULL/'' rows (runs with no
         chain — cannot be isolated), never another tenant's. ``tenant_id=None``
-        (admin or run-scoped internal call) returns all matching rows."""
+        (admin or run-scoped internal call) returns all matching rows. Newest first by
+        ``COALESCE(surfaced_at, created_at)``: a ``single_card`` hand that kept a card
+        pushes it up (#2259)."""
         sql = "SELECT * FROM approvals"
         clauses, params = [], []
         if status:
@@ -731,7 +733,7 @@ class PgStore:
             params.append(tenant_id)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY created_at DESC"
+        sql += " ORDER BY COALESCE(surfaced_at, created_at) DESC"
         with self._conn() as c:
             rows = self._fetchall(c, sql, tuple(params))
         return [self._approval_view(self._row(r, json_cols=["payload_json", "signatures_json"]))

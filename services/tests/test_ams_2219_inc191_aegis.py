@@ -39,7 +39,7 @@ STEPS = {
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
-    "s03d_handoff": ("workflow_handoff", "1.2.0"),
+    "s03d_handoff": ("workflow_handoff", "1.3.0"),  # #2259: single_card + business_keys need 1.3.0
 }
 
 
@@ -79,7 +79,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.0" and wf["status"] == "published"
+    assert wf["version"] == "2.0.1" and wf["status"] == "published"  # 2.0.1: #2259 single_card
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -175,6 +175,10 @@ def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
 def test_one_hand_off_to_w1_02_with_jira_s_issue_type_and_the_labels():
     hand = _steps()["s03d_handoff"]["params"]
     assert hand["target_workflow"] == "wf_ams_w1_02" and hand["item_key"] == "${issue_key}:conclusion"
+    # #2259 (OQ-1, conclusion branch): one open W1-02 card per ticket, compared on these inputs
+    assert hand["single_card"] is True
+    assert hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor"]
+    assert set(hand["business_keys"]) <= set(hand["handoff_inputs"])
     assert hand["handoff_inputs"]["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
     assert hand["handoff_inputs"]["labels"] == "${s03c_ticket_text.rows_derived.0.handoff_labels?}"
     assert "evidence_files" not in hand["handoff_inputs"]

@@ -409,7 +409,7 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 1. **`env.ci` là SoT** (một repo DevOps GitOps cho mỗi service) — mọi `kubectl patch`/`set env` phải có commit tương ứng, nếu không bị revert.
 2. **Direct-env thắng ConfigMap** — pipeline render `env.ci` ra **cả** ConfigMap **lẫn** một số `env:` literal trên Deployment; literal thắng `envFrom`.
 3. **Credential không bao giờ nằm trong ConfigMap / `env.ci` / chart values.** Chart ship **toàn placeholder**; render **fail** nếu `AGENTOS_DB_URL` còn `REPLACE-ME…` (vì Secret đứng sau ConfigMap trong `envFrom`, placeholder sẽ thắng và pod báo Ready trong khi mọi request DB 500).
-4. **Prod:** `--set externalSecrets.useExternalSecrets=true` ⇒ chart **không** render Secret từ values; ESO sync Vault → Secret `{release}-secret` (đúng tên pod `envFrom`). Path Vault cần tạo trước: `kv/agentos/{db,vault,keycloak,browser-worker,s3,fptchat,llm}`.
+4. **Prod:** `--set externalSecrets.useExternalSecrets=true` ⇒ chart **không** render Secret từ values; ESO sync AWS Secrets Manager (SecretStore `aws-secretsmanager`) → Secret `{release}-secret` (đúng tên pod `envFrom`). Mỗi release đọc **một** secret `/agentos/prod/<release>` (JSON lồng `{"<path>": {"<prop>": …}}`); api/worker đọc thêm `/agentos/prod/s3/agentos-prod` (phẳng, DevOps nạp). Danh sách property chính xác: bảng do `scripts/deploy/render-helm.sh` in ra (spec `prod-devops-alignment` R-1/R-2).
 5. **Local:** `cp infra/helm/<chart>/secret.yaml.example secret.yaml` (gitignored), `scripts/deploy-fast.sh --helm` tự nạp `-f secret.yaml`.
 
 ### 7.2 Secret theo service (tên biến)
@@ -489,7 +489,7 @@ Khi provision client `agentos-admin`, giá trị secret truyền qua env `KC_AGE
 - **Không** route nào đặt `timeout` (Istio 1.30 từ chối `timeout: 0s`; bỏ trống = không có trần tổng) — thay cho các annotation `proxy-*-timeout` ở trên.
 - `s3.<host>` đi thẳng MinIO (`minio.agentos-infra:9000`), CORS đặt trên VS.
 - Dev EKS (`ci-agentos.frt.vn`, 2026-11-17): Gateway của DevOps `istio-system/istio-external-gateway`; chuỗi XFF tới app = `<client>, <Cloudflare>, <ALB>` ⇒ `AGENTOS_TRUST_PROXY_HOPS` / `AGENTOS_BFF_TRUST_PROXY_HOPS` = **3**. ingress-nginx vẫn cài để rollback (`install-all.sh --public-route-rollback`) và cho harness E2E; gỡ ở T-9.
-- Prod: chart tự tạo Gateway (`values-prod.example.yaml`) trừ khi DevOps sở hữu Gateway (`PUBLIC_ROUTE_GATEWAY_REF`).
+- Prod (`oshin.frt.vn`): DevOps sở hữu Gateway `istio-system/istio-external-gateway` (bàn giao 2026-11-18), chart chỉ tạo VirtualService (`values-prod-eks.yaml`: `gateway.create: false`). `PUBLIC_ROUTE_GATEWAY_REF=istio-system/istio-external-gateway` **bắt buộc** trong env file prod (`scripts/deploy/lib/helm-args.sh`); `preflight.sh` kiểm Gateway đó có host prod (spec `prod-devops-alignment` R-3). EKS API prod chỉ có endpoint private ⇒ preflight/deploy/smoke chạy trên `prod-jump` (runbook `prod-cutover-runbook.html`).
 
 ### 8.2 Chặn `/metrics` ở edge
 

@@ -459,6 +459,10 @@
     "defaultMessage": "Tự duyệt (dưới ngưỡng)",
     "description": "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`"
   },
+  "admin.audit.event.approval-auto-rule-skipped": {
+    "defaultMessage": "Không tự duyệt lần này — người đứng tên chưa có PAT",
+    "description": "Nhãn loại sự kiện nhật ký `approval.auto_rule.skipped`"
+  },
   "admin.audit.event.approval-cancelled": {
     "defaultMessage": "Đóng phiếu vì ca làm đã kết thúc",
     "description": "Nhãn loại sự kiện nhật ký `approval.cancelled` (#2111)"
@@ -1063,9 +1067,17 @@
     "defaultMessage": "Chuyển việc sang quy trình khác",
     "description": "Nhãn loại sự kiện nhật ký `run.handoff`"
   },
+  "admin.audit.event.run-handoff-bumped": {
+    "defaultMessage": "Phiếu đang chờ được đưa lên đầu — không tạo phiếu mới",
+    "description": "Nhãn loại sự kiện nhật ký `run.handoff.bumped`"
+  },
   "admin.audit.event.run-handoff-reused": {
     "defaultMessage": "Việc này đã được chuyển trước đó — không chuyển lại",
     "description": "Nhãn loại sự kiện nhật ký `run.handoff.reused`"
+  },
+  "admin.audit.event.run-handoff-superseded": {
+    "defaultMessage": "Phiếu cũ đã huỷ, thay bằng phiếu mới",
+    "description": "Nhãn loại sự kiện nhật ký `run.handoff.superseded`"
   },
   "admin.audit.event.run-login-resolved": {
     "defaultMessage": "Đã đăng nhập / đăng ký — chạy tiếp",
@@ -21131,20 +21143,28 @@
     "defaultMessage": "{name} — cần anh/chị duyệt",
     "description": "Tiêu đề dự phòng của phiếu duyệt; {name} = tên quy trình"
   },
-  "work.approvals.actor-ready.after": {
-    "defaultMessage": "Phiếu vẫn ở «Chờ duyệt». Người đó đăng ký xong thì khung này tự tắt và nút Đồng ý duyệt mở lại. Hoặc đổi người phụ trách ở ô sửa bên dưới (nếu phiếu có) rồi duyệt.",
-    "description": "Câu cuối khung vàng: phiếu giữ ở tab Chờ duyệt, tự hết khi đăng ký PAT, hoặc đổi người ở ô sửa"
+  "work.approvals.actor-ready.after-approve": {
+    "defaultMessage": "Phiếu vẫn ở «Chờ duyệt». Đồng ý duyệt bị khoá vì duyệt sẽ ghi lên ticket đứng tên Monitor. Từ chối vẫn dùng được. Monitor đăng ký xong thì khung này tự tắt và nút Đồng ý mở lại. Hoặc đổi Monitor ở ô sửa bên dưới (nếu phiếu có) rồi duyệt.",
+    "description": "Câu cuối khung vàng khi reject_blocked=false: chỉ khoá Đồng ý, vẫn Từ chối được, tự hết khi đăng ký PAT, hoặc đổi Monitor ở ô sửa"
   },
-  "work.approvals.actor-ready.heading": {
-    "defaultMessage": "Chưa duyệt được — người phụ trách ticket chưa đăng ký PAT",
-    "description": "Tiêu đề khung vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT dùng được"
+  "work.approvals.actor-ready.after-both": {
+    "defaultMessage": "Phiếu vẫn ở «Chờ duyệt». Cả Đồng ý duyệt lẫn Từ chối đều bị khoá vì cả hai đều ghi lên ticket đứng tên Monitor. Monitor đăng ký xong thì khung này tự tắt và hai nút mở lại. Hoặc đổi Monitor ở ô sửa bên dưới (nếu phiếu có) rồi duyệt.",
+    "description": "Câu cuối khung vàng khi reject_blocked=true: phiếu giữ ở tab Chờ duyệt, khoá cả hai nút quyết định, tự hết khi đăng ký PAT, hoặc đổi Monitor ở ô sửa"
+  },
+  "work.approvals.actor-ready.heading-approve": {
+    "defaultMessage": "Chưa duyệt được — Monitor chưa đăng ký PAT",
+    "description": "Tiêu đề khung vàng khi server báo reject_blocked=false: chỉ khoá Đồng ý, vẫn Từ chối được"
+  },
+  "work.approvals.actor-ready.heading-both": {
+    "defaultMessage": "Chưa duyệt hoặc từ chối được — Monitor chưa đăng ký PAT",
+    "description": "Tiêu đề khung vàng khi server báo reject_blocked=true: khoá cả Đồng ý lẫn Từ chối"
   },
   "work.approvals.actor-ready.missing": {
-    "defaultMessage": "<b>{actor}</b> chưa có PAT {system} kèm đồng ý tự động ghi. Nhờ người đó vào <link>Kết nối của tôi</link> → {system}, đăng ký PAT và tick ô đồng ý tự động ghi.",
-    "description": "Một người còn thiếu PAT; {actor} = tên người phụ trách (in đậm qua <b>), {system} = tên hệ thống; <link> = liên kết tới trang Kết nối của tôi"
+    "defaultMessage": "Monitor <b>{actor}</b> chưa có PAT {system} kèm đồng ý tự động ghi. Nhờ người đó vào <link>Kết nối của tôi</link> → {system}, đăng ký PAT và tick ô đồng ý tự động ghi.",
+    "description": "Một Monitor còn thiếu PAT; {actor} = tên Monitor (in đậm qua <b>), {system} = tên hệ thống; <link> = liên kết tới trang Kết nối của tôi"
   },
   "work.approvals.actor-ready.unknown": {
-    "defaultMessage": "Người phụ trách của một lần ghi chưa có PAT dùng được. Nhờ họ vào <link>Kết nối của tôi</link> để đăng ký.",
+    "defaultMessage": "Monitor của một lần ghi chưa có PAT dùng được. Nhờ họ vào <link>Kết nối của tôi</link> để đăng ký.",
     "description": "Khi server báo chưa sẵn sàng nhưng không nêu được ai; <link> = liên kết tới trang Kết nối của tôi"
   },
   "work.approvals.amend.changed": {

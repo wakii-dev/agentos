@@ -989,11 +989,18 @@
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
-            "target_workflow": "wf_ams_w1_02"
+            "target_workflow": "wf_ams_w1_02",
+            "single_card": true,
+            "business_keys": [
+              "assignee",
+              "assignee_team",
+              "pl",
+              "monitor"
+            ]
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.2.0"
+            "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#5",
           "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5)",
@@ -1033,7 +1040,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   "mcp_servers": [
     {

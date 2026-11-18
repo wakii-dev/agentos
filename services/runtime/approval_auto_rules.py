@@ -109,15 +109,22 @@ def reusable_for_rule(existing: dict | None, rule: dict) -> bool:
     ``payload.on_behalf_of`` — a ``system:auto`` decision never lacks ``on_behalf_of``."""
     if not existing:
         return True
-    payload = existing.get("payload_json") or existing.get("payload") or {}
+    payload = _payload_of(existing)
+    return bool(payload.get(ON_BEHALF_KEY)) and \
+        str(payload.get(ON_BEHALF_KEY)) == str(rule.get("enabled_by"))
+
+
+def _payload_of(approval: dict | None) -> dict:
+    """An approvals row's payload as a dict (``{}`` when absent or unreadable)."""
+    payload = (approval or {}).get("payload_json") or (approval or {}).get("payload") or {}
     if isinstance(payload, str):
         import json
 
         try:
             payload = json.loads(payload)
         except ValueError:
-            return False
-    return isinstance(payload, dict) and bool(payload.get(ON_BEHALF_KEY)) and         str(payload.get(ON_BEHALF_KEY)) == str(rule.get("enabled_by"))
+            return {}
+    return payload if isinstance(payload, dict) else {}
 
 
 # ── store ────────────────────────────────────────────────────────────────────
@@ -224,11 +231,21 @@ def enabler_of(principal: Any) -> Enabler:
                    departments=tuple(getattr(principal, "departments", ()) or ()))
 
 
-def check_enabler(store: Any, conn, *, rule: dict, run: dict, definition: dict) -> str | None:
+def check_enabler(store: Any, conn, *, rule: dict, run: dict, definition: dict,
+                  planned_actions: list | None = None) -> str | None:
     """Why the enabler can NOT stand behind this run's approval (R-A6), else ``None``:
     the step is no longer eligible, the enabler started the run, no longer passes
     ``membership.may_decide`` for the run's worker, or has no live PAT for a system an
-    ``approver_pat`` write behind this approval calls."""
+    ``approver_pat`` write behind this approval calls — and (#2259 R-8) a per-item write of
+    the card (``planned_actions``) is attributed to a person with no unattended PAT
+    (:func:`item_actor_refusal`)."""
+    return (_enabler_refusal(store, conn, rule=rule, run=run, definition=definition)
+            or item_actor_refusal(conn, tenant_id=str(rule["tenant_id"]),
+                                  planned_actions=planned_actions))
+
+
+def _enabler_refusal(store: Any, conn, *, rule: dict, run: dict,
+                     definition: dict) -> str | None:
     if step_refusal(definition, str(rule["step_id"])):
         return NOT_ELIGIBLE
     return _person_refusal(store, conn, person=str(rule["enabled_by"]),
@@ -236,6 +253,42 @@ def check_enabler(store: Any, conn, *, rule: dict, run: dict, definition: dict) 
                            tenant_id=str(rule["tenant_id"]),
                            workflow_id=str(rule["workflow_id"]),
                            step_id=str(rule["step_id"]), run=run, definition=definition)
+
+
+def _item_actor_pairs(planned_actions: list | None) -> list[tuple[str, str]]:
+    """``(actor_ref, server)`` of every PAT-attributed per-item row of the card
+    (``approval_preview.describe_action`` stamps ``actor_ref`` on an ``item_actor_pat`` row
+    only), distinct, in card order. A row naming nobody is the write's own fail-closed
+    business (the API gate skips it too)."""
+    from .tools.approval_preview import ACTOR_REF_KEY
+
+    out: list[tuple[str, str]] = []
+    for row in planned_actions or ():
+        if not isinstance(row, dict):
+            continue
+        pair = (str(row.get(ACTOR_REF_KEY) or "").strip(), str(row.get("server") or "").strip())
+        if all(pair) and pair not in out:
+            out.append(pair)
+    return out
+
+
+def item_actor_refusal(conn, *, tenant_id: str, planned_actions: list | None) -> str | None:
+    """Why the card may NOT be decided unattended because of WHO its per-item writes act as
+    (#2259 R-8, spec ams-w1-02-single-card D-4), else ``None``: a person named by an
+    ``item_actor_pat`` row has no PAT usable unattended ⇒ :data:`PAT_MISSING`; the directory
+    cannot say who the reference is ⇒ :data:`DIRECTORY_UNAVAILABLE`. The reading is
+    ``mcp_person_pat.actor_can_comment`` — the same one the API decide gate and the call use,
+    so the card a human then sees shows the same yellow frame. No PAT is ever borrowed."""
+    from .keycloak_client import DirectoryUnavailableError
+    from .tools.mcp_person_pat import actor_can_comment
+
+    for ref, server in _item_actor_pairs(planned_actions):
+        try:
+            if not actor_can_comment(conn, tenant_id=tenant_id, person=ref, server_key=server):
+                return PAT_MISSING
+        except DirectoryUnavailableError:
+            return DIRECTORY_UNAVAILABLE
+    return None
 
 
 def _person_refusal(store: Any, conn, *, person: str, departments: tuple, tenant_id: str,
@@ -310,31 +363,57 @@ def _parent_rule(store: Any, conn, *, run: dict, definition: dict,
             "status": ACTIVE, "parent_run_id": parent_id}, None
 
 
-def rule_for_run(store: Any, run_id: str, step_id: str) -> dict | None:
+def _stored_card_rows(store: Any, run_id: str, step_id: str) -> list:
+    """The card rows of the step's approval already stored (an activity retry), else ``[]``."""
+    from .tools.approval_preview import PLANNED_KEY
+
+    rows = _payload_of(store.find_open_approval(run_id, step_id, include_terminal=True)
+                       ).get(PLANNED_KEY)
+    return rows if isinstance(rows, list) else []
+
+
+def rule_for_run(store: Any, run_id: str, step_id: str, *,
+                 planned_actions: list | None = None) -> dict | None:
     """The decision that auto-approves ``step_id`` of ``run_id`` now, else ``None``: the
     parent run's human approver (:data:`PARENT_FLAG`, #1831) first, else the step's ACTIVE
     rule. A live rule whose enabler fails :func:`check_enabler` is flagged
-    ``needs_attention`` (+ audit) and ``None`` is returned: the approval waits for a human."""
+    ``needs_attention`` (+ audit) and ``None`` is returned: the approval waits for a human.
+
+    ``planned_actions`` — the card rows the approval carries (``approval_preview``); ``None``
+    ⇒ those of the step's approval already stored. Either source must pass
+    :func:`item_actor_refusal` (#2259 R-8): a per-item write whose person has no unattended
+    PAT, or whom the directory cannot name now, leaves the card to a human (the yellow frame);
+    that is about this run's item, not the enabler, so the rule is NOT flagged."""
     from .tools.mcp_external_call import run_definition
 
     run = store.get_run(run_id) or {}
     tenant_id, workflow_id = str(run.get("tenant_id") or ""), str(run.get("workflow_id") or "")
     if not tenant_id or not workflow_id:
         return None
-    rule, reason = None, None
+    if planned_actions is None:
+        planned_actions = _stored_card_rows(store, run_id, step_id)
+    rule, reason, item_reason = None, None, None
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
         definition, _ = run_definition(conn, run_id)
         inherited, refusal = _parent_rule(store, conn, run={**run, "run_id": run_id},
                                           definition=definition or {}, step_id=step_id)
+        if inherited is not None:
+            refusal = item_actor_refusal(conn, tenant_id=tenant_id,
+                                         planned_actions=planned_actions)
+            inherited = None if refusal else inherited
         if inherited is None:
             live = live_rule(conn, tenant_id=tenant_id, workflow_id=workflow_id,
                              step_id=step_id)
             if live is not None and live.get("status") == ACTIVE:
                 rule = live
-                reason = check_enabler(store, conn, rule=rule, run={**run, "run_id": run_id},
-                                       definition=definition)
+                reason = _enabler_refusal(store, conn, rule=rule,
+                                          run={**run, "run_id": run_id},
+                                          definition=definition)
                 if reason and reason not in _TRANSIENT:
                     mark_attention(conn, rule_id=int(rule["id"]), reason=reason)
+                elif reason is None:
+                    item_reason = item_actor_refusal(conn, tenant_id=tenant_id,
+                                                     planned_actions=planned_actions)
     if inherited is not None:
         return inherited
     if refusal:
@@ -342,6 +421,13 @@ def rule_for_run(store: Any, run_id: str, step_id: str) -> dict | None:
                     payload={"step_id": step_id, "reason": refusal,
                              "parent_run_id": run.get("parent_run_id")})
     if rule is None:
+        return None
+    if item_reason:
+        logger.warning("auto-approve: rule %s skipped for run %s (per-item actor: %s)",
+                       rule["id"], run_id, item_reason)
+        store.audit(run_id=run_id, event_type="approval.auto_rule.skipped",
+                    payload={"rule_id": rule["id"], "step_id": step_id,
+                             "reason": item_reason, "enabled_by": rule["enabled_by"]})
         return None
     if reason in _TRANSIENT:
         logger.warning("auto-approve: rule %s skipped for run %s (%s)", rule["id"], run_id,
@@ -360,7 +446,8 @@ __all__ = [
     "NEEDS_ATTENTION", "NOT_ALLOWED", "NO_PERMISSION", "NOT_APPROVAL", "NOT_ELIGIBLE",
     "OFF", "ON_BEHALF_KEY", "PARENT_FLAG", "PARENT_RULE_PREFIX", "PAT_MISSING", "RULE_KEY",
     "Enabler", "approval_steps",
-    "check_enabler", "disable", "enable", "enabler_of", "gated_step_ids", "live_rule",
+    "check_enabler", "disable", "enable", "enabler_of", "gated_step_ids",
+    "item_actor_refusal", "live_rule",
     "live_rules", "mark_attention", "parent_approver", "reusable_for_rule", "rule_for_run",
     "step_refusal",
 ]

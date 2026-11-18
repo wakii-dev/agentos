@@ -9,7 +9,8 @@ Pinned (red when the property is broken):
     AMS run input ``pl`` — never invented — and an absent PL skips the hand-back loudly;
   * INC-10.1 / INC-15.x stay ``tested`` (Promotion lookup by SĐT has no definition yet);
   * INC-15.1 (spec ams-inc-15-1-aegis) reads four Long Châu aegis servers with the runner's
-    token, concludes once and hands EVERY conclusion to WF-W1-02 with the run's images;
+    token, concludes once and hands every conclusion to WF-W1-02 with the run's images, except
+    the missing-info one (Bước 8), which goes to WF-W1-04 (#2260);
   * INC-08.1 (spec ams-inc-08-1-aegis) is FPTShop only and reads ONE aegis server,
     ict-order-read, with the requester's token; payments[] is folded by rule_check_summary,
     laid out as the payment table + one-row totals, reconciled OMS <-> gateway and concluded
@@ -245,7 +246,11 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             continue
         elif wf["id"] in (INC15, "wf_ams_inc_15_2"):  # R-8: every conclusion hands over; PL: table
             text = "${s04d_ticket_text.rows_derived.0.handoff_pl?}"
-            assert pl == text and hand["guard"] == "s04b_conclusion.rows_mapped.0.check_id"
+            # #2260 (R-25): INC-15.1 hands its missing-info conclusion to W1-04 instead
+            guard = "s04b_conclusion.rows_mapped.0.check_id" + (
+                " and s04b_conclusion.rows_mapped.0.check_id != 'missing_requester_info'"
+                if wf["id"] == INC15 else "")
+            assert pl == text and hand["guard"] == guard
             assert hand["params"]["handoff_inputs"]["assignee"] == \
                 "${s04d_ticket_text.rows_derived.0.handoff_assignee?}"
             assert not hand.get("degrade_when_skipped")  # it runs on every conclusion
@@ -327,7 +332,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
         INC08_TOP: ("table_sort", "1.0.1"), "s03d_order_lines": derive,
         "s03e_ticket_text": derive, INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
         INC08_RESULT: ("template_columns_select", "1.0.1"),
-        INC08_HANDOFF: ("workflow_handoff", "1.0.0")}
+        INC08_HANDOFF: ("workflow_handoff", "1.3.0")}  # #2259: item_key + item_version + single_card
     # R-15 / AD-53: one read per code of the run, at most 10, a failed read does not stop it
     assert by_id[INC08_ORDER]["for_each"] == {
         "over": "${s00c_order_codes.rows_derived.0.run_codes}", "as": "order",
@@ -342,7 +347,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.7.1"  # #2024: result table step (AD-68)
+    assert _wf(pack, INC08)["version"] == "1.7.2"  # #2259: keyed single_card hand-off; #2024: result table step (AD-68)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -669,7 +674,8 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.7.1"
+    # #2259: 1.8.1 — s04e_handoff single_card + business_keys (after #2260 1.8.0)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.8.1"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -688,7 +694,8 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
         "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
         "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
         "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04a_detect",
-        "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text", "s04e_handoff"]  # s04f (→ W1-04) omitted, OQ-3; Draft 4.1 (#2035): window + 2 images
+        "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text", "s04e_handoff",
+        "s04f_handoff"]  # s04f (→ W1-04): only missing-info, #2260 R-25; Draft 4.1: window + images
     assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.1.0"  # decision: FULL ledger
     assert steps["s03e_points_rows"]["inputs"]["rows"][0]["items"].startswith("${s03b_get_point")
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
@@ -696,7 +703,9 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert {"issue_key", "order_code", "monitor"} <= required and "customer_phone" not in required
-    assert "omit" not in json.dumps(wf) and "wf_ams_w1_04" not in json.dumps(wf)
+    assert "omit" not in json.dumps(wf)
+    w1_04 = [sid for sid, s in steps.items() if "wf_ams_w1_04" in json.dumps(s)]
+    assert w1_04 == ["s04f_handoff"]  # #2260: the one W1-04 hand-off (Bước 8, missing info)
 
 
 def test_inc15_concludes_exactly_once_on_every_reachable_fact_row():

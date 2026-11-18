@@ -2,7 +2,7 @@
 #
 # Layering: values.yaml → THIS file → per-environment args from scripts/deploy/lib/helm-args.sh:
 #   * image.registry / image.repository: the prod ECR mirror of agentgateway (PROD_ECR_PREFIX;
-#     promote-images.sh copies cr.agentgateway.dev/agentgateway:v1.6.0 there);
+#     scripts/data/relay_import.py --images pushes cr.agentgateway.dev/agentgateway:v1.6.0 there);
 #   * jwtAuth.issuer / jwks.url (AGENTOS_KEYCLOAK_ISSUER / _JWKS_URL), tracing host (PROD_OTEL_ENDPOINT);
 #   * targets + mcpAuthorization.rules: PROD_MCP_GATEWAY_VALUES, a values file rendered for the
 #     prod rows of the MCP endpoint registry (environment data — prod endpoints differ from CI,

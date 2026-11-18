@@ -47,6 +47,8 @@
     "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
     "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
     "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
+    "#2260 (2026-11-18, spec ams-inc-15-1-aegis R-25, B approve 2026-11-18): wf_ams_inc_15_1 1.8.0 — Bước 2.1 thiếu thông tin (missing_requester_info) ⇒ s04f_handoff (template row 4.6, was omit: true) → WF-W1-04 (Bước 8, item_key ${issue_key}:reply, keep_status true: hỏi lại Requester, giữ nguyên trạng thái ticket; comment đứng tên Monitor của ticket như mọi lượt W1-04) with result / cause / requester_action from s04d (reply_*: phần còn thiếu của s00c.missing_text). s04e_handoff (W1-02) no longer runs for that conclusion (replaces #2178 monitor_only for it; the run does not write the chosen Monitor to Jira — B). s04d monitor_only + s04e monitor_only input dropped (always false now). Edited in the finished pack like #2253/#2239.",
+    "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1.",
     "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.0 MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định)."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -5431,6 +5433,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee_team": "${s06d_conclusion.rows_mapped.0.team?}",
                 "evidence_filename": "payment-check-${run_id}.png",
@@ -5443,11 +5450,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6.9",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.9)",
@@ -5532,7 +5542,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.1"
+      "version": "2.4.2"
     },
     {
       "data_classes": [
@@ -8174,6 +8184,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee_team": "${s06d_conclusion.rows_mapped.0.team?}",
                 "evidence_filename": "payment-check-${run_id}.png",
@@ -8186,11 +8201,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6.9",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.9)",
@@ -8267,7 +8285,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.3.1"
     },
     {
       "data_classes": [
@@ -9444,6 +9462,12 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
@@ -9457,11 +9481,12 @@
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.4",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
@@ -9500,7 +9525,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     {
       "data_classes": [
@@ -11505,6 +11530,10 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl"
+              ],
               "handoff_inputs": {
                 "assignee_team": "${s03c_conclusion_order.rows_sorted.0.team?}",
                 "evidence_filename": "payment-evidence-${run_id}.png",
@@ -11516,11 +11545,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.8",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.8)",
@@ -11559,7 +11591,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.1"
+      "version": "1.7.2"
     },
     {
       "data_classes": [
@@ -12153,17 +12185,22 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "pl": "${pl}",
                 "project_key": "${project_key}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1#5.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.2)",
@@ -12202,7 +12239,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     {
       "data_classes": [
@@ -13288,6 +13325,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
                 "issue_key": "${issue_key}",
@@ -13298,11 +13340,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "Ticket ${issue_key}: đối soát đợt thanh toán của đơn ${order_code} (phiếu khám ${s00b_ticket_facts.rows_derived.0.ticket_code}, mã thanh toán ${s01b_order_facts.rows_derived.0.payment_code}) tại thời điểm chạy lượt.\n${s02b_payment_facts.rows_derived.0.money_text}\nKết luận: ${s03b_conclusion.rows_mapped.0.reason}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#3.3",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
@@ -13341,7 +13386,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.2"
+      "version": "2.0.3"
     },
     {
       "data_classes": [
@@ -14574,6 +14619,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -14587,11 +14637,12 @@
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
             "title": "Kết luận isPayment = true → WF-W1-02 (PL1.1, team Payment, label PayNT; ghi chú + ảnh sau khi Monitor duyệt) (Bước 5)",
@@ -14659,7 +14710,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.2"
+      "version": "2.0.3"
     },
     {
       "data_classes": [
@@ -16211,6 +16262,7 @@
                   "check_id": "${s04b_conclusion.rows_mapped.0.check_id}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "missing_text": "${s00c_requester_info.rows_derived.0.missing_text?}",
                   "order_code": "${order_code}",
                   "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
                   "pl_in": "${pl?}",
@@ -16247,10 +16299,6 @@
                   "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
                 },
                 {
-                  "as": "monitor_only",
-                  "expr": "col['check_id'] == 'missing_requester_info'"
-                },
-                {
                   "as": "conclusion_sentence",
                   "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển PL ' + col['handoff_pl'] + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else '') + '.') if col['has_pl'] == 1 else '')"
                 },
@@ -16261,6 +16309,22 @@
                 {
                   "as": "evidence_files",
                   "expr": "[f for f in [{'ref': col['voucher_ref'], 'filename': col['voucher_filename']}, {'ref': col['points_ref'], 'filename': col['points_filename']}] if cell_text(f['ref']) != '']"
+                },
+                {
+                  "as": "is_missing",
+                  "expr": "1 if col['check_id'] == 'missing_requester_info' else 0"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "('AMS chưa kiểm tra được việc hoàn điểm của đơn huỷ ' + (cell_text(col['order_code']) or '(ticket chưa có số đơn)') + ' vì ticket chưa đủ thông tin.') if col['is_missing'] == 1 else ''"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "('Ticket chưa có: ' + cell_text(col['missing_text']) + '.') if col['is_missing'] == 1 else ''"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "('Nhờ anh chị bổ sung ' + cell_text(col['missing_text']) + ' lên ticket.') if col['is_missing'] == 1 else ''"
                 }
               ]
             },
@@ -16276,11 +16340,17 @@
             "depends_on": [
               "s04d_ticket_text"
             ],
-            "guard": "s04b_conclusion.rows_mapped.0.check_id",
+            "guard": "s04b_conclusion.rows_mapped.0.check_id and s04b_conclusion.rows_mapped.0.check_id != 'missing_requester_info'",
             "id": "s04e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
               ],
               "handoff_inputs": {
                 "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -16289,21 +16359,50 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "monitor": "${monitor}",
-                "monitor_only": "${s04d_ticket_text.rows_derived.0.monitor_only}",
                 "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04e_handoff"
+            ],
+            "guard": "s04b_conclusion.rows_mapped.0.check_id == 'missing_requester_info'",
+            "id": "s04f_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "handoff_inputs": {
+                "cause": "${s04d_ticket_text.rows_derived.0.reply_cause}",
+                "issue_key": "${issue_key}",
+                "keep_status": true,
+                "requester_action": "${s04d_ticket_text.rows_derived.0.reply_action}",
+                "result": "${s04d_ticket_text.rows_derived.0.reply_result}"
+              },
+              "item_key": "${issue_key}:reply",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.2.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.6",
+            "title": "Bước 2.1 thiếu thông tin → WF-W1-04 phản hồi Requester (Bước 8), giữ nguyên trạng thái ticket",
             "type": "ai_generated"
           }
         ],
@@ -16339,7 +16438,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.1"
+      "version": "1.8.1"
     },
     {
       "data_classes": [
@@ -17769,6 +17868,12 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
@@ -17782,11 +17887,12 @@
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -17825,7 +17931,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.3"
+      "version": "2.2.4"
     },
     {
       "data_classes": [
@@ -18621,17 +18727,22 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "pl": "${pl}",
                 "project_key": "${project_key}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1#6.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.2)",
@@ -18694,7 +18805,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     },
     {
       "data_classes": [
@@ -20574,6 +20685,10 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl"
+              ],
               "handoff_inputs": {
                 "assignee_team": "${s05f_ticket_text.rows_derived.0.handoff_team?}",
                 "evidence_files": "${s05f_ticket_text.rows_derived.0.evidence_files}",
@@ -20584,11 +20699,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s05f_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.8",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.8)",
@@ -20627,7 +20745,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.5.1"
     },
     {
       "data_classes": [
@@ -21955,17 +22073,22 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "pl": "${pl}",
                 "project_key": "${project_key}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#2.3",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.3)",
@@ -22038,7 +22161,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.1.3"
     },
     {
       "data_classes": [
@@ -22545,17 +22668,22 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "pl": "${pl}",
                 "project_key": "${project_key}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#2.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (2.2)",
@@ -22617,7 +22745,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     {
       "data_classes": [
@@ -23213,17 +23341,22 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "pl"
+              ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "pl": "${pl}",
                 "project_key": "${project_key}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4.2",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
@@ -23285,7 +23418,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -24650,6 +24783,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -24660,11 +24798,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#3.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.5)",
@@ -24703,7 +24844,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
       "data_classes": [
@@ -25982,6 +26123,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -25992,11 +26138,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.5",
             "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
@@ -26039,7 +26188,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "data_classes": [
@@ -27856,6 +28005,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -27866,11 +28020,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.5",
             "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
@@ -27912,7 +28069,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.3.2"
     },
     {
       "data_classes": [
@@ -29671,6 +29828,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -29681,11 +29843,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.3#3.5",
             "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
@@ -29725,7 +29890,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.1.2"
     },
     {
       "data_classes": [
@@ -31521,6 +31686,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -31531,11 +31701,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.5",
             "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
@@ -31577,7 +31750,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "data_classes": [
@@ -32878,6 +33051,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
@@ -32888,11 +33066,14 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#5",
             "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt; Bước 5 / 8)",
@@ -32934,7 +33115,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     {
       "data_classes": [
@@ -33922,11 +34103,18 @@
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
-              "target_workflow": "wf_ams_w1_02"
+              "target_workflow": "wf_ams_w1_02",
+              "single_card": true,
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ]
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5)",
@@ -33966,7 +34154,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     }
   ]
 }
