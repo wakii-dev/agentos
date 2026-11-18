@@ -107,7 +107,7 @@ def test_the_route_field_and_dispatch_rows_exist():
             "epic": "",
             "assignee": "",
             "monitor_only": True,
-            "monitor_ams_required": False,
+            "monitor_ams_required": True,  # Monitor do người chạy chọn (khuôn #2218)
         }
     ]
     wf = next(w for w in _pack()["workflows"] if w["id"] == W1_01)
