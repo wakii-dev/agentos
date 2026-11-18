@@ -1336,7 +1336,9 @@
                 "wf_ams_w1_04"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "cause": "Lỗi nằm ở phần hiển thị của trang, không phải dữ liệu sản phẩm; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
+                "issue_key": "${issue_key}",
+                "result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)"
               },
               "target_workflow": "wf_ams_w1_04"
             },
@@ -1382,7 +1384,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.2.1"
     },
     {
       "data_classes": [
