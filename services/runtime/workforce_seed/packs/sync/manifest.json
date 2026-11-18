@@ -45,7 +45,8 @@
     "library-ict-sales",
     "library-lc",
     "library-log-center",
-    "library-vac-sales"
+    "library-vac-sales",
+    "library-mkt-admin"
   ],
   "workers": [
     "ams-w1-ticket-coordination",
@@ -64,7 +65,8 @@
     "hr-h8-hr-analytics",
     "hr-leave-request",
     "ams-log-trace",
-    "hr-h9-work-assignment-decision"
+    "hr-h9-work-assignment-decision",
+    "mkt-m1-store-profile"
   ],
   "excluded": [
     "device-sample"

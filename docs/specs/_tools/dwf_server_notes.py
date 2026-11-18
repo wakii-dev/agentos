@@ -48,4 +48,5 @@ SERVER_NOTES: dict[str, str] = {
     "fptshop-web": "kênh bán của FRT — MCP do đội FPTShop cung cấp, đang lên kế hoạch",
     "facebook": "bài viết, comment — API chính thức qua MCP gateway ngoài, đang lên kế hoạch",
     "payroll": "tên hệ thống chưa nêu",
+    "mkt-admin": "hệ thống Dev Long Châu đang dựng (template MKT, sheet Hệ thống mới); 4 tool do AgentOS đề xuất cho MKT-03, chạy mock tới khi có API trên aegis",
 }

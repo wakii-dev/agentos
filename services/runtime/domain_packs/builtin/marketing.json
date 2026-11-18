@@ -52,16 +52,21 @@
     "marketing.editor",
     "marketing.planner",
     "marketing.publisher",
-    "marketing.analyst"
+    "marketing.analyst",
+    "marketing.approver"
   ],
   "permission_grants": {
-    "inbox.read": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher", "marketing.analyst"],
-    "inbox.write": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher"],
-    "sse.run": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher", "marketing.analyst"],
-    "policy.read": ["marketing.lead", "marketing.publisher", "marketing.analyst"],
+    "inbox.read": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher", "marketing.analyst", "marketing.approver"],
+    "inbox.write": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher", "marketing.approver"],
+    "sse.run": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher", "marketing.analyst", "marketing.approver"],
+    "policy.read": ["marketing.lead", "marketing.publisher", "marketing.analyst", "marketing.approver"],
     "builder.publish": ["marketing.lead"],
     "skill_type.review": ["marketing.publisher"],
     "domain_pack.review": ["marketing.publisher"],
-    "cross_domain.run": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher"]
+    "cross_domain.run": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher"],
+    "runs.read_details": ["marketing.approver"],
+    "approvals.decide": ["marketing.approver"],
+    "approvals.inbox_read": ["marketing.approver"],
+    "sse.approvals": ["marketing.approver"]
   }
 }

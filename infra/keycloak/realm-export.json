@@ -44,6 +44,7 @@
       {"name": "marketing.planner"},
       {"name": "marketing.publisher"},
       {"name": "marketing.analyst"},
+      {"name": "marketing.approver"},
       {"name": "ams.lead"},
       {"name": "ams.operator"},
       {"name": "ams.approver"},
@@ -79,6 +80,7 @@
     {"name": "marketing.planner", "realmRoles": ["marketing.planner"]},
     {"name": "marketing.publisher", "realmRoles": ["marketing.publisher"]},
     {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]},
+    {"name": "marketing.approver", "realmRoles": ["marketing.approver"]},
     {"name": "ams.lead", "realmRoles": ["ams.lead"]},
     {"name": "ams.operator", "realmRoles": ["ams.operator"]},
     {"name": "ams.approver", "realmRoles": ["ams.approver"]},
@@ -374,6 +376,28 @@
       "credentials": [{"type": "password", "value": "demo", "temporary": false}],
       "groups": ["ams.approver"],
       "realmRoles": ["ams.approver"],
+      "attributes": {"chain": ["fptshop"]}
+    },
+    {
+      "username": "marketing.lead",
+      "enabled": true,
+      "email": "marketing.lead@local",
+      "firstName": "Marketing",
+      "lastName": "Lead",
+      "credentials": [{"type": "password", "value": "demo", "temporary": false}],
+      "groups": ["marketing.lead"],
+      "realmRoles": ["marketing.lead"],
+      "attributes": {"chain": ["fptshop"]}
+    },
+    {
+      "username": "marketing.approver",
+      "enabled": true,
+      "email": "marketing.approver@local",
+      "firstName": "Marketing",
+      "lastName": "Approver",
+      "credentials": [{"type": "password", "value": "demo", "temporary": false}],
+      "groups": ["marketing.approver"],
+      "realmRoles": ["marketing.approver"],
       "attributes": {"chain": ["fptshop"]}
     }
   ]
