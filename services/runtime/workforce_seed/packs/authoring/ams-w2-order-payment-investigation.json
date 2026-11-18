@@ -10,7 +10,8 @@
     "#2171 (spec ams-inc-14-1-aegis, AMS v02): wf_ams_inc_14_1 2.0.0 — the dry-run 'bấm Thanh toán' check_order_payment (rsa-pharmacy, mock only) and rsa-by-project.get_order are gone; read-only on aegis as the ticket's Monitor (item_actor_sso): s00b reads shop / order code / error image from the ticket (sheet Bước 2.1), lc-rsa-order-read.getOrderHistory then lc-payment-read.getPaymentHistory(payment.paymentCode), one rule table missing_info → order_not_found (none / 403 / shop differs) → paid (isPayment true) → not_paid; paid ⇒ WF-W1-02 with ams_w2_conclusions 1.19.0 TADS · INC-14.1 · paid = PL1.1 · team payment (KhiemHT, ams_team_pic) · label PayNT + the isPayment evidence image; the others ⇒ WF-W1-04 reply (no SR, OQ-4). No cause diagnosis (ThanhNTQ2).",
     "#2177 fix (INC-07.1 2.0.1, test vận hành 17/11): chuyển W1-02 bằng loại ticket ĐỌC TỪ JIRA (${s00a_jira_get_issue.issuetype || issue_type}) — W1-02 chỉ nhận đúng Incident / Support Request, chữ người dùng gõ «INCIDENT» làm hỏng bước chuyển; ô PL có pattern mã ngắn không dấu ≤ 25 ký tự để chatbot không điền câu lỗi «Đơn hàng của bạn có đính kèm…» vào PL (PL nhập tay thắng PL của bảng).",
     "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24): wf_ams_inc_15_1 1.6.0 — input monitor required (ams_monitors username, x-agentos-options-from table source); new step s00m_monitor_email (jira_get_user_access, username = ${monitor}; added to the draft by hand like s00c of #2150); s00b reads the chosen Monitor's email, not the ticket's; s01b degrade sentence names the chosen Monitor; s04e passes monitor = ${monitor}.",
-    "#2177 (INC-07.1 2.0.3, test chat 18/11): + ô «Các mã đơn hàng» (order_codes, array, mỗi mã theo pattern chung, như INC-03.1 / INC-08.1) vì ô order_code của form chat chỉ nhận MỘT mã (pattern chung của bộ sinh); order_code không bắt buộc. s00b gộp mã từ order_code + order_codes + tiêu đề/mô tả ticket, giữ thứ tự, bỏ trùng, tối đa 10 — kết luận và bảng không đổi."
+    "#2177 (INC-07.1 2.0.3, test chat 18/11): + ô «Các mã đơn hàng» (order_codes, array, mỗi mã theo pattern chung, như INC-03.1 / INC-08.1) vì ô order_code của form chat chỉ nhận MỘT mã (pattern chung của bộ sinh); order_code không bắt buộc. s00b gộp mã từ order_code + order_codes + tiêu đề/mô tả ticket, giữ thứ tự, bỏ trùng, tối đa 10 — kết luận và bảng không đổi.",
+    "#2260 (spec ams-inc-15-1-aegis R-25): wf_ams_inc_15_1 1.8.0 — s04f_handoff (template row 4.6, no longer omit) hands missing_requester_info to WF-W1-04 (Bước 8, keep_status true, reply_* from s04d); s04e_handoff (W1-02) skips that conclusion. Finished pack edited like #2253."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -10835,6 +10836,7 @@
                 "reason": "${s04b_conclusion.rows_mapped.0.reason}",
                 "reporter": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}",
                 "requester_sentence": "${s00c_requester_info.rows_derived.0.requester_sentence}",
+                "missing_text": "${s00c_requester_info.rows_derived.0.missing_text?}",
                 "voucher_filename": "voucher-evidence-${run_id}.png",
                 "voucher_ref": "${s02c_voucher_evidence.report.ref?}",
                 "voucher_sentence": "${s02b_voucher_rows.rows_derived.0.voucher_sentence?}"
@@ -10871,12 +10873,28 @@
               {
                 "as": "evidence_files",
                 "expr": "[f for f in [{'ref': col['voucher_ref'], 'filename': col['voucher_filename']}, {'ref': col['points_ref'], 'filename': col['points_filename']}] if cell_text(f['ref']) != '']"
+              },
+              {
+                "as": "is_missing",
+                "expr": "1 if col['check_id'] == 'missing_requester_info' else 0"
+              },
+              {
+                "as": "reply_result",
+                "expr": "('AMS chưa kiểm tra được việc hoàn điểm của đơn huỷ ' + (cell_text(col['order_code']) or '(ticket chưa có số đơn)') + ' vì ticket chưa đủ thông tin.') if col['is_missing'] == 1 else ''"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "('Ticket chưa có: ' + cell_text(col['missing_text']) + '.') if col['is_missing'] == 1 else ''"
+              },
+              {
+                "as": "reply_action",
+                "expr": "('Nhờ anh chị bổ sung ' + cell_text(col['missing_text']) + ' lên ticket.') if col['is_missing'] == 1 else ''"
               }
             ]
           }
         },
         "s04e_handoff": {
-          "guard": "s04b_conclusion.rows_mapped.0.check_id",
+          "guard": "s04b_conclusion.rows_mapped.0.check_id and s04b_conclusion.rows_mapped.0.check_id != 'missing_requester_info'",
           "params": {
             "handoff_inputs": {
               "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -10898,7 +10916,23 @@
           }
         },
         "s04f_handoff": {
-          "omit": true
+          "guard": "s04b_conclusion.rows_mapped.0.check_id == 'missing_requester_info'",
+          "params": {
+            "handoff_inputs": {
+              "cause": "${s04d_ticket_text.rows_derived.0.reply_cause}",
+              "issue_key": "${issue_key}",
+              "keep_status": true,
+              "requester_action": "${s04d_ticket_text.rows_derived.0.reply_action}",
+              "result": "${s04d_ticket_text.rows_derived.0.reply_result}"
+            },
+            "item_key": "${issue_key}:reply",
+            "item_version": "${s00a_jira_get_issue.updated?}"
+          },
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.2.0"
+          },
+          "title": "Bước 2.1 thiếu thông tin → WF-W1-04 phản hồi Requester (Bước 8), giữ nguyên trạng thái ticket"
         },
         "s00c_requester_info": {
           "inputs": {
@@ -10955,7 +10989,7 @@
           }
         }
       },
-      "version": "1.7.1",
+      "version": "1.8.0",
       "result_steps": [
         {
           "step": "s04a_detect",
