@@ -165,13 +165,22 @@
         },
         "s08b_handoff": {
           "guard": "s08a_detect.decisions.0.check_id != 'config_ok'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s08a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s08c_handoff": {
@@ -183,7 +192,7 @@
           }
         }
       },
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "wf_ams_inc_02_2": {
       "status": "tested",
@@ -316,13 +325,22 @@
         },
         "s03b_handoff": {
           "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s03a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s03c_handoff": {
@@ -334,7 +352,7 @@
           }
         }
       },
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_02_3": {
       "status": "tested",
@@ -612,13 +630,23 @@
         },
         "s03b_handoff": {
           "guard": "s03a_detect.decisions.0.check_id and s03a_detect.decisions.0.check_id != 'data_ok'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s03a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true
           }
         },
         "s03c_handoff": {
@@ -630,7 +658,7 @@
           }
         }
       },
-      "version": "1.1.0"
+      "version": "1.1.1"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",
@@ -787,14 +815,23 @@
         },
         "s05c_handoff": {
           "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
               "labels": "${s05b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s05d_handoff": {
@@ -829,7 +866,7 @@
           "required": true
         }
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_04_2": {
       "status": "tested",
@@ -986,14 +1023,23 @@
         },
         "s05c_handoff": {
           "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
               "labels": "${s05b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s05d_handoff": {
@@ -1028,7 +1074,7 @@
           "required": true
         }
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_06_1": {
       "status": "tested",
@@ -1139,13 +1185,22 @@
         },
         "s04b_handoff": {
           "guard": "s03c_reconcile.reconciled.0._match != 'match'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s04a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s04c_handoff": {
@@ -1157,7 +1212,7 @@
           }
         }
       },
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_09_1": {
       "status": "published",
@@ -1269,17 +1324,26 @@
         },
         "s06b_handoff": {
           "guard": "s04_approval.status == 'approved'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s06a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.0.6"
+      "version": "1.0.7"
     },
     "wf_ams_inc_18_1": {
       "status": "published",
@@ -1384,13 +1448,22 @@
         },
         "s03b_handoff": {
           "guard": "s02b_compare.reconciled.0._match != 'match'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${s03a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s03c_handoff": {
@@ -1402,7 +1475,7 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.1.6"
     }
   }
 }

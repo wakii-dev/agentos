@@ -60,9 +60,14 @@ after the catch-all.
   **Measured on dev (2026-11-17, `ci-agentos.frt.vn`): hops = 3** — the app sees
   `X-Forwarded-For: <client>, <Cloudflare edge>, <ALB>` with the gateway as socket peer, so
   `DEV_EKS_TRUST_PROXY_HOPS` defaults to 3; a login with a spoofed XFF audits the real client IP.
-- **Prod** — `values-prod.example.yaml`: no Gateway exists for the external gateway yet,
-  so the chart creates one. `scripts/deploy/render-helm.sh` renders it with
-  `host=$PROD_HOST`; set `PUBLIC_ROUTE_GATEWAY_REF` if DevOps owns the Gateway (OQ-3).
+- **Prod** — `values-prod-eks.yaml`: `gateway.create=false`. DevOps owns the prod Gateway
+  `istio-system/istio-external-gateway` (handed over 2026-11-18), so the chart renders only the
+  VirtualService. `scripts/deploy/lib/helm-args.sh` passes `host=$PROD_HOST` (prod:
+  `oshin.frt.vn`) and `gateway.ref=$PUBLIC_ROUTE_GATEWAY_REF`; the env var is **required** for
+  this chart (prod value `istio-system/istio-external-gateway`). `scripts/deploy/preflight.sh`
+  (check `gateway`) fails when that Gateway is missing or none of its hosts serves `PROD_HOST`
+  for the `agentos` namespace (spec `docs/specs/prod-devops-alignment.html` R-3).
+  `values-prod.example.yaml` mirrors this.
 
 ```bash
 helm lint infra/helm/agentos-public-route --set host=agentos.example.com

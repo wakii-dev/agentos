@@ -3,7 +3,8 @@
     "SR-22.2 «Check thông tin khuyến mãi» Long Châu (spec ams-sr-22-2-lc-promotion, #2090): hand-written workflow, the LC port of wf_ams_sr_23_2 1.3.0 (same conclusions, same shared tables ams_w2_conclusions / ams_ticket_required_fields / ams_tool_error_labels / ams_oms_order_status / ams_oms_employee_steps).",
     "Order side as wf_ams_sr_22_3: every aegis read (lc-rsa-order-read, lc-promotion-read) carries the ticket Monitor's SSO (for_each.actor_from); no Monitor ⇒ the run degrades with its reason. RSA / Promotion times are VN local without offset (SR-22.3 AD-16): formatted, never dt_in_zone.",
     "Promotion side: findPromotionByCode per code (≤ 5, codes validated ^[A-Za-z0-9_-]{1,40}$ before the call — the service builds a Dynamic LINQ filter), then getPromotionConditionById for the codes that resolved to exactly one CTKM. Product conditions are the input rows whose qualifierCode means a SKU (ProductCode…, unverified on a real answer: spec T-0); other qualifiers are shown, never compared. Channel / customer group / region: shown, «không đối chiếu».",
-    "1.0.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns."
+    "1.0.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns.",
+    "1.0.3 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5)."
   ],
   "workflow": {
     "data_classes": [
@@ -1796,7 +1797,7 @@
           "id": "s03e_handoff",
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.5",
           "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
@@ -1805,6 +1806,11 @@
           "params": {
             "allowed_targets": [
               "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee",
+              "pl",
+              "monitor"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -1816,6 +1822,9 @@
               "project_key": "${project_key}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
             },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
             "target_workflow": "wf_ams_w1_02"
           }
         }
@@ -1855,7 +1864,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.2"
+    "version": "1.0.3"
   },
   "mcp_servers": [
     {

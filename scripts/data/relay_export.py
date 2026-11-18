@@ -8,7 +8,10 @@ may be read) is refused before the first connection.
 
     --plan    zone verdicts, per-table rows/size, object count, image list; writes nothing
     --apply   per table ``COPY … TO STDOUT`` into ``db/NNNN.copy`` (binary unless an
-              OID-bound type), sequences, ledger, PG major; every referenced object; every
+              OID-bound type), sequences, ledger, PG major; with ``--source-bucket-env``
+              the rows per text-like column holding a ``minio://``/``s3://`` ref to that
+              bucket (``db.refs``, same snapshot — the import into another bucket rewrites
+              them); every referenced object; every
               image as an OCI layout; the importer + its wheels; manifest + SHA256SUMS;
               then tar | gpg (AES256, passphrase typed, fed through a pipe) into
               ``<out-dir>/agentos-relay-<ts>.tar.gpg`` (0600). The plaintext work dir is
@@ -42,6 +45,7 @@ import _mirror_catalog as cat  # noqa: E402
 import _mirror_copy as cp  # noqa: E402
 import _mirror_guard as guard  # noqa: E402
 import _relay_bundle as rb  # noqa: E402
+import _relay_refs as rr  # noqa: E402
 import mirror_config as mcfg  # noqa: E402
 from mirror_config import NONPROD, PUBLIC, ConfigError, dsn_from_env, env_value  # noqa: E402
 
@@ -147,23 +151,24 @@ def _dump_one(link: cp.Link, root: Path, rel: str, tp: cat.TablePlan):
     return rows, size, sink.hexdigest
 
 
-def export_db(link: cp.Link, root: Path, only) -> dict:
+def export_db(link: cp.Link, root: Path, only, bucket: str | None = None) -> dict:
     """Every table, sequence and the ledger from ONE snapshot (REPEATABLE READ READ ONLY):
     the bundle is consistent across tables even if a write slips past the CI freeze. A
     dropped connection loses the snapshot, so there is no per-table retry — the export
-    fails loud and is re-run whole (about five minutes)."""
+    fails loud and is re-run whole (about five minutes). ``bucket`` (the source bucket):
+    the object-store refs to it are counted in the same snapshot (``refs``)."""
     with link.conn.transaction():
         link.conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        return _export_db_snapshot(link, root, only)
+        return _export_db_snapshot(link, root, only, bucket)
 
 
-def _export_db_snapshot(link: cp.Link, root: Path, only) -> dict:
+def _export_db_snapshot(link: cp.Link, root: Path, only, bucket: str | None) -> dict:
     tables = cat.load_tables(link.conn)
     plan = cat.export_plan(tables, only)
     failing = [f"{cat.label(t.key)}: {t.error}" for t in plan.tables if t.error]
     if failing:
         raise cp.MirrorError("cannot export: " + "; ".join(failing))
-    entries = []
+    entries, refs, notes = [], [], []
     for i, tp in enumerate(plan.tables, 1):
         name, rel = cat.label(tp.key), f"{rb.DB_DIR}/{i:04d}.copy"
         columns = cat.table_columns(tables[tp.key])
@@ -174,14 +179,35 @@ def _export_db_snapshot(link: cp.Link, root: Path, only) -> dict:
         entries.append({"table": name, "file": rel, "columns": columns, "rows": rows,
                         "bytes": size, "sha256": digest,
                         "format": "binary" if tp.binary else "text"})
+        text_cols = cat.text_like_columns(columns)
+        if bucket and text_cols:
+            types = dict(text_cols)
+            for column, (n_refs, n_notes) in rr.count_refs(link.conn, tp.key, text_cols,
+                                                           bucket).items():
+                if n_refs:
+                    refs.append({"table": name, "column": column, "type": types[column],
+                                 "rows": n_refs})
+                if n_notes:
+                    notes.append({"table": name, "column": column, "rows": n_notes})
         print(f"[{i}/{len(plan.tables)}] {name}: {rows} rows, {size / MB:.1f} MB, "
               f"{time.monotonic() - started:.1f}s", flush=True)
     seqs = cp.sequence_positions(link.conn, cat.load_sequences(link.conn))
-    return {"tables": entries, "only": sorted(only) if only else None,
-            "excluded": {cat.label(k): r for k, r in sorted(plan.excluded.items())},
-            "sequences": [{"sequence": cat.label(k), "next": v} for k, v in seqs.items()],
-            "pg_major": cat.server_major(link.conn),
-            "ledger_version": cat.ledger_version(link.conn)}
+    out = {"tables": entries, "only": sorted(only) if only else None,
+           "excluded": {cat.label(k): r for k, r in sorted(plan.excluded.items())},
+           "sequences": [{"sequence": cat.label(k), "next": v} for k, v in seqs.items()],
+           "pg_major": cat.server_major(link.conn),
+           "ledger_version": cat.ledger_version(link.conn)}
+    if bucket:
+        out["refs"] = {"bucket": bucket, "columns": refs, "notes": notes}
+        print(f"refs to {bucket}: {sum(r['rows'] for r in refs)} row(s) in {len(refs)} "
+              f"column(s)")
+        for n in notes:
+            print(f"  NOTE {n['table']}.{n['column']}: {n['rows']} row(s) name {bucket!r} "
+                  "outside a minio:// / s3:// ref — an import elsewhere does not rewrite them")
+    else:
+        print("refs: not counted (no --source-bucket-env) — this bundle can be imported "
+              "into the bucket of the same name only")
+    return out
 
 
 def plan_db(link: cp.Link, only) -> int:
@@ -288,9 +314,11 @@ def build(args, zones: dict, root: Path) -> dict:
                            "git_sha": git_sha()},
                 "parts": [p for p in ("db", "objects", "images") if getattr(args, p)]}
     if args.db:
+        bucket = rr.check_bucket(env_value(args.source_bucket_env, what="--source-bucket-env"),
+                                 "--source-bucket-env") if args.source_bucket_env else None
         link = cp.Link(zones["dsn"], target=False)
         try:
-            manifest["db"] = export_db(link, root, _only(args.only))
+            manifest["db"] = export_db(link, root, _only(args.only), bucket)
         finally:
             link.close()
     if args.objects:

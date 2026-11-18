@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>W1-02 single card</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W1-02: một phiếu duyệt mỗi ticket + giai đoạn, ghi Jira theo hiện trạng ticket</h1>
+  <div class="sub">Spec slug <code>ams-w1-02-single-card</code> · Issue #2259 · Born 2026-11-18</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-18</td><td>Bản nháp đầu.</td></tr>
+      <tr><td>2026-11-18</td><td>B duyệt (<code>approve spec</code>), chốt OQ-1/OQ-2 theo đề xuất. T-6 phủ cả bản <code>packs/drafts/</code> (W2/W3/W4: 31 + 30 bước).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Đã kiểm trên code nhánh <code>ci</code> và DB dev EKS (2026-11-18):</p>
+    <ul>
+      <li><b>Chống trùng giữ phiếu cũ.</b> <code>services/runtime/activities/handoff.py::live_handoff</code> dùng lại lần chuyển giao cùng <code>(tenant, đích, item_key)</code> khi run đang chạy hoặc đã thành công; chỉ so dữ liệu khi run bị từ chối. Bước <code>s07e</code>/<code>s07f</code> của W1-01 không truyền <code>item_version</code> ⇒ ticket đổi gì cũng không mở lại W1-02 (vd user gỡ Monitor sau khi phiếu đã duyệt).</li>
+      <li><b>Nhiều flow không có khoá.</b> ~30 bước chuyển giao vào <code>wf_ams_w1_02</code> sau kết luận (INC-03.1, 03.2, 08.1, 10.1, 11.1, SR-22.x, SR-23.x…) không có <code>item_key</code> ⇒ không chống trùng: mỗi lần chạy thêm một phiếu. INC-07.1/14.1/15.1/15.2 đã có <code>&lt;issue_key&gt;:conclusion</code> + <code>item_version</code>.</li>
+      <li><b>Người đứng tên chốt lúc tạo phiếu.</b> W1-02 tính <code>s04c_actor.monitor_email</code> từ input <code>monitor</code> trước phiếu; mọi bước ghi Jira (<code>actor_from: ${item.monitor_email}</code>, chiến lược <code>item_actor_pat</code>) dùng giá trị đó. TADS-67138 (run <code>run_50deb4bc5d174c56</code>): phiếu tạo 17/11 với Monitor A; từ chối 18/11 bởi người duyệt B ⇒ comment đứng tên Monitor A, sau đó mới gắn Assignee/Monitor = B. Khung vàng thiếu PAT (#2156, <code>services/api/_approval_actor_ready.py</code>) cũng đọc <code>actor_ref</code> đã lưu trong <code>payload.planned_actions</code>.</li>
+      <li><b>Phiếu thừa.</b> W1-01 <code>s07e</code> gọi W1-02 cả khi ticket có Monitor thuộc AMS và chỉ thiếu Assignee (= Monitor) — việc không cần người quyết.</li>
+    </ul>
+    <p>Ngoài phạm vi (B chốt 2026-11-18): ticket đã rời «To Do» không được quét lại; luật Monitor thuộc AMS của INC-07.1.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Mỗi <code>(tenant, flow đích, item_key)</code> có tối đa <b>một phiếu đang mở</b>, và là phiếu mới nhất. <code>item_key</code> mang giai đoạn (<code>TADS-1</code> ≠ <code>TADS-1:conclusion</code>) nên phiếu gắn trường và phiếu kết luận không thay nhau.</td><td>Test PG: hai lần chuyển giao cùng khoá ⇒ đúng một approval <code>pending</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Phiếu cũ <b>đang chờ</b>, dữ liệu nghiệp vụ <b>giống</b> ⇒ giữ phiếu, đẩy lên đầu hộp duyệt.</td><td>Không có run mới; <code>GET /approvals</code> trả phiếu đó đầu danh sách.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Phiếu cũ <b>đang chờ</b>, dữ liệu <b>khác</b> ⇒ huỷ phiếu + run cũ, tạo phiếu mới. Chỉ huỷ khi phiếu vẫn <code>pending</code> (đổi trạng thái nguyên tử); đã được quyết ⇒ theo R-4.</td><td>Approval cũ <code>cancelled</code>, run cũ <code>cancelled</code>, audit <code>run.handoff.superseded</code>; test tranh chấp quyết/huỷ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Phiếu cũ <b>đã xong</b> (thành công) ⇒ chỉ nguồn thấy ticket còn thiếu mới gọi; dữ liệu giống và ticket không cập nhật sau khi chuỗi cũ kết thúc ⇒ dùng lại, ngược lại ⇒ phiếu mới (xem Autonomous Decisions). Phần W1-02 tự ghi lên ticket nằm trong chuỗi cũ nên không mở lại phiếu.</td><td>Test: duyệt xong rồi gỡ Monitor ⇒ phiếu mới; duyệt xong, ticket đổi PL do chính W1-02 ghi ⇒ không phiếu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Các bước chuyển giao vào W1-02 sau kết luận chưa có khoá: thêm <code>item_key: ${issue_key}:conclusion</code> + <code>item_version</code>.</td><td>Test pack: mọi bước chuyển giao vào <code>wf_ams_w1_02</code> có <code>item_key</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Lúc duyệt/từ chối, W1-02 đọc lại ticket; mọi lần ghi Jira đứng tên <b>Monitor hiện tại</b> (Monitor AMS chọn trên phiếu nếu có, không thì Monitor đang có trên ticket).</td><td>Test: Monitor đổi trên ticket khi phiếu chờ ⇒ comment từ chối dùng Monitor mới. E2E tái hiện TADS-67138.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Monitor hiện tại thiếu PAT ⇒ khung vàng sẵn có ghi rõ Monitor nào, hệ thống nào, link «Kết nối của tôi»; chặn cả «Đồng ý» lẫn «Từ chối» (từ chối cũng ghi comment). Không mượn PAT người khác.</td><td>Test API 409 <code>APPROVAL_ACTOR_NOT_READY</code> cho cả hai quyết định; vitest UI.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Ticket có Monitor thuộc AMS, use case gán Assignee = Monitor, thiếu Assignee ⇒ tự gắn Assignee bằng PAT Monitor, không cần người bấm. Monitor thiếu PAT ⇒ phiếu khung vàng như R-7.</td><td>Golden W1-01/W1-02 có ca này; approval tự duyệt có audit.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng chuyển giao mới</h3>
+    <div class="diagram">
+      <div class="flabel">Bước chuyển giao (workflow_handoff)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Nguồn quyết định cần phiếu</span><span class="d">W1-01 / INC-xx đọc hiện trạng ticket</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">live_handoff</span><span class="d">tìm lần chuyển giao mới nhất theo (tenant, đích, item_key)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chính sách single_card</span><span class="d">chờ + giống ⇒ đẩy lên · chờ + khác ⇒ huỷ + tạo · xong ⇒ tạo mới</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Một phiếu đang mở</span><span class="d">mới nhất</span></div>
+      </div>
+      <div class="flabel">Lúc quyết (W1-02)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">AMS bấm Đồng ý / Từ chối</span><span class="d">cổng PAT theo Monitor hiện tại</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Đọc lại ticket</span><span class="d">bước mới sau phiếu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Người đứng tên</span><span class="d">Monitor chọn trên phiếu ‖ Monitor trên ticket</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Ghi Jira</span><span class="d">item_actor_pat</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>D-1. Chính sách khai trên bước chuyển giao (Orchestration, tầng chung)</h3>
+    <ul>
+      <li>Tham số mới của skill <code>workflow_handoff</code> (đọc trong <code>handoff_compile.py::_KEYS</code>): <code>single_card: true</code> và <code>business_keys: [...]</code> (tên input dùng để so "giống/khác"). Không khai ⇒ hành vi cũ (các đích W2, W1-04 không đổi).</li>
+      <li>Nhánh trong <code>handoff.py::start_handoff</code> khi <code>single_card</code>:
+        <ul>
+          <li>Hand cũ có approval <code>pending</code> + <code>business_keys</code> giống ⇒ cập nhật <code>approvals.surfaced_at = NOW()</code>, trả <code>reused</code>, audit <code>run.handoff.bumped</code>.</li>
+          <li>Hand cũ <code>pending</code> + khác ⇒ <code>UPDATE approvals SET status='cancelled' WHERE run_id=… AND status='pending'</code> (0 dòng ⇒ đã được quyết, xử lý như hand đã xong); đặt run cũ <code>cancelled</code> + huỷ workflow Temporal qua đường dùng chung với <code>routes_runs.cancel_run</code> (<code>lifecycle_service.cancel_durable_workflow</code>); tạo hand mới; audit <code>run.handoff.superseded</code>.</li>
+          <li>Hand cũ đã xong (thành công / từ chối / lỗi) ⇒ tạo hand mới. Nguồn chỉ gọi khi hiện trạng ticket cần phiếu (guard của <code>s07e</code>/<code>s07f</code>), nên không so với dữ liệu cũ (R-4).</li>
+        </ul>
+      </li>
+      <li>So <code>business_keys</code> sau chuẩn hoá (chuỗi trim; danh sách sắp xếp), bỏ khoá nền tảng (<code>_*</code>, <code>chain</code>) như <code>_business_inputs</code> hiện có.</li>
+    </ul>
+
+    <h3>D-2. Đẩy phiếu lên đầu</h3>
+    <p>Migration idempotent thêm cột <code>approvals.surfaced_at TIMESTAMPTZ</code> (NULL ⇒ dùng <code>created_at</code>); <code>store.list_approvals</code> sắp theo <code>COALESCE(surfaced_at, created_at) DESC</code>. API trả thêm <code>surfaced_at</code>; UI không đổi bố cục.</p>
+
+    <h3>D-3. Người đứng tên theo hiện trạng (W1-02, Security + Governance)</h3>
+    <ul>
+      <li>Thêm bước <code>s05x_jira_get_issue</code> sau <code>s05_approval</code> / <code>s05c_conclusion_approval</code> / <code>s05t_confirm_approval</code>, rồi <code>s05y_monitor_email</code> + <code>s05z_actor</code>: Monitor = giá trị AMS chọn trên phiếu (input đã sửa) ‖ Monitor đọc lại trên ticket. Mọi bước ghi sau phiếu đổi <code>for_each.over</code> sang <code>s05z_actor.rows_derived</code>.</li>
+      <li><code>s04c_actor</code> chỉ còn dùng cho khung vàng lúc phiếu mới tạo.</li>
+      <li>Cổng PAT (<code>_approval_actor_ready.refuse_if_actor_not_ready</code>): áp cho cả <code>rejected</code> khi phiếu có dòng ghi đứng tên; người kiểm = Monitor hiện tại trên ticket, đọc bằng <code>jira_get_issue</code> lúc quyết (một lần gọi, không tính ở <code>GET /approvals</code>). Danh sách vẫn hiển thị theo <code>actor_ref</code> đã lưu.</li>
+    </ul>
+
+    <h3>D-4. Tự gắn Assignee (R-8)</h3>
+    <ul>
+      <li>W1-02 thêm nhánh <code>assign_only_run</code> (input <code>assign_only: true</code> từ <code>s07e</code> khi <code>assign_pending</code> và Monitor thuộc AMS): phiếu riêng <code>s05a_assign_approval</code> <b>không có</b> <code>editable_inputs</code>, khai <code>auto_approve_allowed: true</code> (cơ chế <code>approval_auto_rules.py</code> chỉ cho tự duyệt phiếu không có ô sửa).</li>
+      <li>Ghi Assignee đứng tên Monitor; thiếu PAT ⇒ phiếu không tự duyệt, hiện khung vàng (R-7).</li>
+      <li>ADR mới: miễn người duyệt cho ghi Jira mức L3 trong nhánh này (P8.4) — lý do, rủi ro còn lại.</li>
+    </ul>
+
+    <h3>D-5. Khoá cho các flow sau kết luận (R-5)</h3>
+    <p>Thêm <code>item_key: "${issue_key}:conclusion"</code> + <code>item_version: "${&lt;bước đọc ticket&gt;.updated?}"</code> và <code>single_card: true</code> vào mọi bước chuyển giao vào <code>wf_ams_w1_02</code> chưa có, cả bản <code>packs/authoring/</code>. Test pack quét toàn bộ để chặn flow mới thiếu khoá.</p>
+
+    <h3>Bảng quyết định (sau sửa)</h3>
+    <table>
+      <tr><th>Hand cũ cùng khoá</th><th>business_keys</th><th>Kết quả</th></tr>
+      <tr><td>Không có</td><td>—</td><td>Tạo phiếu</td></tr>
+      <tr><td>Phiếu đang chờ</td><td>Giống</td><td>Giữ, đẩy lên đầu</td></tr>
+      <tr><td>Phiếu đang chờ</td><td>Khác</td><td>Huỷ cũ, tạo mới</td></tr>
+      <tr><td>Run chạy (chưa tới phiếu / sau phiếu)</td><td>—</td><td>Dùng lại (không cắt ngang lúc đang ghi Jira)</td></tr>
+      <tr><td>Đã xong (thành công, kể cả bị từ chối)</td><td>Giống, ticket không cập nhật sau khi chuỗi cũ kết thúc</td><td>Dùng lại (không ra phiếu thừa khi nguồn chạy lại)</td></tr>
+      <tr><td>Đã xong (thành công, kể cả bị từ chối)</td><td>Khác, hoặc ticket cập nhật sau chuỗi cũ</td><td>Tạo phiếu mới</td></tr>
+      <tr><td>Lỗi / huỷ</td><td>—</td><td>Tạo phiếu mới</td></tr>
+      <tr><td>Hệ thống thử lại chính bước</td><td>—</td><td>Trả run của bước (như cũ)</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>R-4 tinh chỉnh (2026-11-18):</b> hand đã xong (succeeded) được dùng lại khi <code>business_keys</code> giống VÀ <code>handoff_version.reuse_reason</code> cho phép (ticket không cập nhật sau khi chuỗi cũ kết thúc). Lý do: "luôn tạo mới" làm flow kết luận chạy lại trên ticket không đổi sinh phiếu thừa (trái yêu cầu gốc của B: "đã duyệt + giống ⇒ không tạo"). W1-01 <code>s07e</code>/<code>s07f</code> thêm <code>item_version</code> để ca gỡ Monitor sau khi duyệt vẫn ra phiếu mới.</li>
+      <li><b>Skill <code>workflow_handoff@1.3.0</code>:</b> bản mới trong <code>library-workflow.json</code> khai <code>single_card</code>, <code>business_keys</code>; các bước có <code>single_card</code> ghim 1.3.0 (1.0.0–1.2.0 giữ nguyên).</li>
+      <li><b>R-8 tự duyệt:</b> nền tảng chỉ tự duyệt thay một người đã bật «Tự duyệt bước này từ lần sau» (<code>approval_auto_rules.py</code>, egress guard đòi <code>on_behalf_of</code>). Nhánh <code>assign_only_run</code> có <code>auto_approve_allowed</code>; AMS bật một lần cho bước đó, sau đó không cần người bấm. Không mở đường ghi L3 không người đứng sau.</li>
+      <li><b>OQ-2 hiện thực:</b> amendment của phiếu không lộ ra biến của run; "Monitor chọn trên phiếu" = giá trị <code>monitor</code> khác Monitor đọc lúc tạo phiếu (<code>s02a</code>); giống ⇒ lấy Monitor hiện tại trên ticket; ticket có Monitor mà không tra được email ⇒ rỗng (fail-closed), không dùng email cũ.</li>
+      <li><b>Fragment authoring:</b> T-6 sửa thêm <code>packs/authoring/fragments/wf_ams_sr_22_*</code>, <code>wf_ams_sr_23_*</code> (nguồn generator của SR-22.x/23.x) để <code>--finish</code> không làm mất khoá.</li>
+      <li><b>Flow kết luận không đọc ticket:</b> một số bước chuyển giao W2/W3/W4 không có bước đọc Jira nên không có <code>item_version</code>. Với <code>single_card</code>, hand đã xong chỉ được dùng lại khi <code>business_keys</code> giống; đổi đề xuất ⇒ phiếu mới. Test #2239 chấp nhận "<code>item_version</code> hoặc <code>single_card</code> + <code>business_keys</code>" (review P2-3).</li>
+      <li><b><code>actor_source</code> (review P1-1/P1-4):</b> bước phiếu khai nguồn người đứng tên (input, tool đọc ticket, trường, tool đổi username → email). Tầng API dùng chung không biết tên AMS/Jira; không khai / không xác định được ⇒ quay về <code>actor_ref</code> đã lưu (giữ cổng #2156). Lệch còn lại, chấp nhận: Monitor đổi trong khoảng giữa lúc nguồn đọc ticket và lúc W1-02 đọc — API theo ticket lúc quyết, pack theo giá trị chuyển giao.</li>
+      <li><b>Tự duyệt thiếu PAT (review P1-3):</b> thiếu PAT của người đứng tên ⇒ không tự duyệt lần đó, phiếu chờ người (khung vàng), audit <code>approval.auto_rule.skipped</code>; không đặt rule <code>needs_attention</code> (lỗi thuộc Monitor của ticket đó, không thuộc người bật rule).</li>
+      <li><b>«Từ chối» (review P2-4):</b> chỉ bị chặn khi <code>on_reject_steps</code> của bước có ghi đứng tên (<code>item_actor_pat</code>); server trả <code>actor_readiness.reject_blocked</code>, UI khoá theo cờ đó.</li>
+      <li><b>INC-13.1:</b> khoá <code>${s03_jira_create_issue.issue_key}:conclusion</code> (issue key của bước là ticket vừa tạo).</li>
+      <li>Run đang chạy mà chưa tới phiếu, hoặc đang ghi Jira sau phiếu ⇒ dùng lại, không huỷ (tránh ghi dở).</li>
+      <li>Danh sách hộp duyệt vẫn tính khung vàng theo <code>actor_ref</code> đã lưu; chỉ lúc quyết mới đọc ticket (tránh gọi Jira cho mọi dòng).</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Status</th></tr>
+      <tr><td>temporalio (huỷ workflow)</td><td>bản đang khoá trong repo</td><td><span class="muted">unverified — kiểm lúc code</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Migration <code>approvals.surfaced_at</code> + sắp xếp <code>list_approvals</code> (D-2)</td><td>M</td><td>—</td><td>✅ migration chạy trên dev EKS (cột có); test PG</td></tr>
+      <tr><td>T-2</td><td><code>handoff_compile</code> + <code>handoff.py</code>: <code>single_card</code>, <code>business_keys</code>, đẩy lên / huỷ nguyên tử / tạo mới; audit (D-1)</td><td>M</td><td>T-1</td><td>✅ test_2259_handoff_single_card (PG)</td></tr>
+      <tr><td>T-3</td><td>W1-01: <code>s07e</code>/<code>s07f</code> khai <code>single_card</code> + <code>business_keys</code>; <code>assign_only</code> cho ca R-8</td><td>M</td><td>T-2</td><td>✅ test_2259_w1_pack</td></tr>
+      <tr><td>T-4</td><td>W1-02: bước đọc lại ticket + người đứng tên hiện tại (D-3); nhánh <code>assign_only_run</code> (D-4)</td><td>M</td><td>—</td><td>✅ golden W1-02 + test_2259_w1_pack</td></tr>
+      <tr><td>T-5</td><td>Cổng PAT cho cả từ chối, đọc Monitor hiện tại lúc quyết (D-3); UI khung vàng khoá cả «Từ chối» + i18n</td><td>M</td><td>—</td><td>✅ test_approval_actor_ready, test_2259_approval_order, vitest</td></tr>
+      <tr><td>T-6</td><td>~30 bước chuyển giao sau kết luận: <code>item_key</code> + <code>item_version</code> + <code>single_card</code>; test pack quét (D-5)</td><td>M</td><td>T-2</td><td>✅ test_2259_w1_02_handoff_keys</td></tr>
+      <tr><td>T-7</td><td>ADR miễn duyệt L3 cho <code>assign_only_run</code></td><td>M</td><td>—</td><td>✅ ADR-0107</td></tr>
+      <tr><td>T-8</td><td>Golden W1-01/W1-02 thêm ca; pytest PG trên EKS (branch vs merge-base); deploy + E2E dev EKS</td><td>M</td><td>T-1…T-7</td><td>🔄 pytest EKS: danh sách đỏ trùng merge-base (74/74); deploy dev EKS; E2E với ticket thật chờ người kiểm</td></tr>
+      <tr><td>T-9</td><td>Cập nhật <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> (hộp duyệt: phiếu được thay / đẩy lên, khung vàng chặn từ chối)</td><td>M</td><td>T-5</td><td>✅ user-guide VN + EN</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1…R-4: pytest PG cho từng dòng bảng quyết định, kể cả tranh chấp quyết/huỷ (approval đã quyết ⇒ không bị huỷ).</li>
+      <li>R-5: test pack — mọi bước chuyển giao vào <code>wf_ams_w1_02</code> có <code>item_key</code>.</li>
+      <li>R-6/R-7: test API decide (đồng ý + từ chối) với Monitor thiếu PAT ⇒ 409; test W1-02 Monitor đổi khi chờ ⇒ ghi đứng tên Monitor mới; vitest khung vàng.</li>
+      <li>R-8: golden W1-01/W1-02 ca thiếu Assignee ⇒ phiếu tự duyệt, ghi Assignee.</li>
+      <li>E2E dev EKS (<code>ci-agentos.frt.vn</code>) với ticket test: (1) phiếu chờ, đổi Monitor trên ticket, W1-01 quét lại ⇒ một phiếu, mới nhất; (2) từ chối ⇒ comment đứng tên Monitor hiện tại; (3) Monitor thiếu PAT ⇒ khung vàng, không bấm được.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td><code>business_keys</code> của W1-01 → W1-02: đề xuất <code>monitor, assignee, pl, epic, confirmed, monitor_only</code> (bỏ <code>ticket_note</code> vì đổi theo mỗi lần đánh giá). Của nhánh kết luận: <code>assignee, assignee_team, pl, monitor</code>.</td><td>Theo đề xuất (B duyệt cùng spec)</td><td>2026-11-18</td></tr>
+      <tr><td>OQ-2</td><td>Monitor AMS chọn trên phiếu khác Monitor trên ticket lúc quyết: ưu tiên giá trị trên phiếu (đề xuất) hay ticket?</td><td>Ưu tiên giá trị trên phiếu (B duyệt cùng spec)</td><td>2026-11-18</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue #2259; dữ liệu TADS-67138 (run <code>run_50deb4bc5d174c56</code>, <code>run_0caf382db78a4dd7</code>).</li>
+      <li><code>docs/specs/ams-w2-handoff-item-version.html</code> (#2190, <code>item_version</code>), <code>docs/specs/ams-w1-02-aegis.html</code> (#2156, khung vàng).</li>
+      <li><code>services/runtime/activities/handoff.py</code>, <code>handoff_version.py</code>, <code>handoff_compile.py</code>; <code>services/api/_approval_actor_ready.py</code>; <code>services/runtime/approval_auto_rules.py</code>; <code>services/api/routes_runs.py::cancel_run</code>.</li>
+      <li>Rules G0, G4, P1.2, P8.4.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-11-18</h3>
+    <p class="muted">Chưa review.</p>
+    <h3>Pass 1 — 2026-11-18</h3>
+    <p>Reviewer: Kiro (claude-opus-5.5, chỉ đọc). Kết quả: không sẵn sàng merge — 4 P1, 4 P2, P3.</p>
+    <ul>
+      <li>[P1-1] Cổng API và pack hiểu "Monitor hiện tại" khác nhau; username Jira vào thẳng <code>subject_of</code>. → Sửa: <code>actor_source</code> + luật chung 1–4, đổi username → email trước khi kiểm PAT.</li>
+      <li>[P1-2] <code>_approval_cross_tenant.merge</code> sắp theo <code>created_at</code>. → Sửa: <code>surfaced_at or created_at</code> + test.</li>
+      <li>[P1-3] Tự duyệt không kiểm PAT Monitor. → Sửa: <code>check_enabler</code> kiểm <code>actor_ref</code> của dòng <code>item_actor_pat</code>.</li>
+      <li>[P1-4] Hằng AMS/Jira trong module chung, mất fallback #2156. → Sửa: <code>actor_source</code> khai trên bước, fallback <code>actor_ref</code>.</li>
+      <li>[P2-1] Quyết trước khi huỷ ⇒ phiếu thứ hai khi run cũ còn chạy. → Sửa: run chưa kết thúc ⇒ dùng lại.</li>
+      <li>[P2-2] Huỷ Temporal mất khi activity thử lại. → Sửa: <code>OWN_RETRY</code> đọc lại audit <code>run.handoff.superseded</code>. Còn hở: chết giữa huỷ và tạo hand mới (ghi nhận, ngoài lần sửa này).</li>
+      <li>[P2-3] Thiếu <code>item_version</code> ở flow kết luận. → Quyết định có chủ đích (Autonomous Decisions).</li>
+      <li>[P2-4] Chặn từ chối làm kẹt phiếu. → Sửa: chỉ chặn khi <code>on_reject_steps</code> ghi đứng tên.</li>
+      <li>[P2] Khoá advisory không theo tenant. → Sửa: khoá <code>tenant:target:item</code> sau <code>tenant_instance</code>.</li>
+      <li>[P3] <code>business_keys</code> rỗng (một luật minItems 1); <code>s07e</code>/<code>s07f</code> thêm <code>assign_only</code>/<code>transition_only</code>; UI <code>surfaced_at</code>; khung vàng theo <code>reject_blocked</code>. → Đã sửa. Chưa làm: index cho <code>COALESCE(surfaced_at, created_at)</code>.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

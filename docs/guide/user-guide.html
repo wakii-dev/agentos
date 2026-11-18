@@ -814,14 +814,22 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li><b>Gửi link cho người khác:</b> tab đang chọn và các bộ lọc được lưu ngay trên địa chỉ trang (ví dụ <code>/approvals?tab=approved&amp;priority=High&amp;project=TADS&amp;from=2026-11-01</code>), nên tải lại trang hoặc gửi link là mở đúng chế độ xem đó. Phần nào của địa chỉ không hợp lệ thì bị bỏ qua.</li>
 </ul>
 
-<h3 id="approvals-actor-pat">Phiếu vàng — người phụ trách ticket chưa đăng ký PAT</h3>
-<p>Có bước ghi chạy bằng tài khoản <b>người phụ trách của từng ticket</b> (ví dụ W1-02 comment, ghi trường và chuyển trạng thái bằng PAT của <b>Monitor</b> của ticket). Nếu người đó chưa đăng ký PAT của hệ thống đó kèm ô <b>đồng ý tự động ghi</b> (hoặc PAT đã hết hạn, hoặc chỉ đăng ký PAT “dùng cho chính mình”), phiếu <b>vẫn nằm ở tab Chờ duyệt</b> và được tô vàng:</p>
+<h3 id="approvals-actor-pat">Phiếu vàng — Monitor chưa đăng ký PAT</h3>
+<p>Có bước ghi chạy bằng tài khoản <b>người phụ trách của từng ticket</b> (ví dụ W1-02 comment, ghi trường và chuyển trạng thái bằng PAT của <b>Monitor</b> của ticket). Nếu Monitor đó chưa đăng ký PAT của hệ thống đó kèm ô <b>đồng ý tự động ghi</b> (hoặc PAT đã hết hạn, hoặc chỉ đăng ký PAT “dùng cho chính mình”), phiếu <b>vẫn nằm ở tab Chờ duyệt</b> và được tô vàng:</p>
 <ul>
-  <li>Ở danh sách: dòng phiếu có viền và nền vàng, kèm huy hiệu <b>Chờ người phụ trách đăng ký PAT</b>.</li>
-  <li>Trong hộp thoại: khung vàng <b>Chưa duyệt được — người phụ trách ticket chưa đăng ký PAT</b> nêu tên người còn thiếu và hệ thống (ví dụ <i>anhhh30 (AnhHH30@fpt.com) chưa có PAT Jira kèm đồng ý tự động ghi</i>), cách làm: nhờ người đó vào <a href="#my-connections">Kết nối của tôi</a> → hệ thống đó, đăng ký PAT và tick ô đồng ý tự động ghi. Nút <kbd>Đồng ý duyệt</kbd> bị khoá; <kbd>Từ chối</kbd> vẫn bấm được.</li>
-  <li>Hệ thống <b>không ghi gì lên ticket</b> khi phiếu còn vàng: không comment, không ghi trường, không chuyển trạng thái. Nếu bấm duyệt từ nơi khác (ví dụ trang đang mở từ trước), máy chủ từ chối với lời <i>“Chưa duyệt được: người đứng tên các lần ghi chưa đăng ký PAT …”</i> và phiếu giữ nguyên.</li>
-  <li>Người phụ trách đăng ký xong thì phiếu tự hết vàng (trang tự đọc lại khoảng 15 giây một lần khi có phiếu vàng), nút <kbd>Đồng ý duyệt</kbd> mở lại và ca làm chạy tiếp bình thường sau khi duyệt.</li>
-  <li>Phiếu có ô sửa người phụ trách: đổi sang người khác thì nút <kbd>Đồng ý duyệt</kbd> mở lại. Người mới chỉ được kiểm khi ca làm chạy tiếp; nếu người mới cũng chưa có PAT, ca làm chuyển sang <b>Chờ đăng nhập</b> và việc chờ nằm ở <b>Việc chờ tôi</b> của người đó (ticket vẫn chưa bị ghi). Phiếu do quy tắc <b>Tự duyệt bước này từ lần sau</b> duyệt cũng đi đường này.</li>
+  <li>Ở danh sách: dòng phiếu có viền và nền vàng, kèm huy hiệu <b>Chờ người phụ trách đăng ký PAT</b>. Danh sách tính theo Monitor đã ghi trên phiếu lúc tạo.</li>
+  <li>Trong hộp thoại: khung vàng <b>Chưa duyệt hoặc từ chối được — Monitor chưa đăng ký PAT</b> nêu tên Monitor còn thiếu và hệ thống (ví dụ <i>Monitor anhhh30 (AnhHH30@fpt.com) chưa có PAT Jira kèm đồng ý tự động ghi</i>), cách làm: nhờ người đó vào <a href="#my-connections">Kết nối của tôi</a> → hệ thống đó, đăng ký PAT và tick ô đồng ý tự động ghi. <kbd>Đồng ý duyệt</kbd> luôn bị khoá. <kbd>Từ chối</kbd> chỉ bị khoá khi bước từ chối của phiếu cũng ghi lên ticket đứng tên Monitor (tiêu đề khung khi đó là <b>Chưa duyệt hoặc từ chối được</b>); còn lại tiêu đề là <b>Chưa duyệt được</b> và vẫn từ chối được. Lúc bấm, hệ thống kiểm Monitor <i>hiện tại</i> trên ticket (hoặc Monitor chọn trên phiếu).</li>
+  <li>Hệ thống <b>không ghi gì lên ticket</b> khi phiếu còn vàng: không comment, không ghi trường, không chuyển trạng thái. Lúc bạn bấm quyết định, máy chủ kiểm lại theo <b>Monitor hiện tại</b>: Monitor bạn chọn trên phiếu nếu có, không thì Monitor ticket đang có lúc đó (đọc lại từ Jira) — không dùng tên đã ghi từ lúc tạo phiếu. Nếu bấm từ nơi khác (ví dụ trang đang mở từ trước) và Monitor hiện tại thiếu PAT, máy chủ từ chối (cả đồng ý lẫn từ chối) với lời <i>“Chưa duyệt được: Monitor đứng tên các lần ghi chưa đăng ký PAT …”</i> hoặc <i>“Chưa từ chối được: …”</i> và phiếu giữ nguyên. Jira không trả lời lúc kiểm thì máy chủ không chặn; ca làm vẫn từ chối ghi nếu Monitor thật sự chưa có PAT.</li>
+  <li>Monitor đăng ký xong thì phiếu tự hết vàng (trang tự đọc lại khoảng 15 giây một lần khi có phiếu vàng), hai nút mở lại và ca làm chạy tiếp bình thường sau khi quyết định.</li>
+  <li>Phiếu có ô sửa Monitor: đổi sang người khác thì nút <kbd>Đồng ý duyệt</kbd> mở lại; máy chủ kiểm PAT của <b>người vừa chọn</b> khi bạn bấm và từ chối ngay nếu người đó cũng chưa có PAT. Nút <kbd>Từ chối</kbd> vẫn khoá cho đến khi khung vàng hết (từ chối không gửi giá trị sửa). Phiếu do quy tắc <b>Tự duyệt bước này từ lần sau</b> duyệt cũng đi đường này.</li>
+</ul>
+
+<h3 id="approvals-single-card">Mỗi ticket một phiếu: phiếu được thay hoặc đẩy lên đầu</h3>
+<p>Với W1-02, mỗi ticket ở mỗi giai đoạn (gắn trường, hay kết luận) chỉ có <b>một phiếu đang chờ duyệt</b>, và đó là phiếu mới nhất. Khi quy trình chuyển cùng ticket sang W1-02 lần nữa lúc phiếu cũ còn <b>Chờ duyệt</b>:</p>
+<ul>
+  <li><b>Nội dung nghiệp vụ không đổi</b> (Monitor, Assignee, PL, Epic… giống phiếu cũ): hệ thống giữ phiếu cũ và <b>đẩy lên đầu</b> danh sách Chờ duyệt, không tạo thêm phiếu.</li>
+  <li><b>Nội dung đã đổi</b> (ví dụ ticket đổi Monitor): phiếu cũ bị <b>thay</b> — huỷ, không còn ở Chờ duyệt — và một phiếu mới có nội dung hiện tại xuất hiện ở đầu danh sách. Phiếu đã có người quyết thì không bị huỷ.</li>
+  <li>Phiếu cũ đã duyệt xong thì ticket chỉ có phiếu mới khi hiện trạng ticket vẫn còn thiếu việc cần người quyết.</li>
 </ul>
 
 <h3 id="approvals-conclusion-card">Phiếu «Gắn PL theo kết luận» (lượt W1-02 có kết luận)</h3>

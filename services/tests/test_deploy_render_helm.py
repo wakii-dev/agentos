@@ -41,6 +41,7 @@ PROD_ENV = {
     "PROD_ECR_PREFIX": ECR,
     "IMAGE_TAG": "dev-0123456789ab",
     "PROD_HOST": "agentos.example.com",
+    "PUBLIC_ROUTE_GATEWAY_REF": "istio-system/istio-external-gateway",
     "AGENTOS_KEYCLOAK_ISSUER": "https://sso.example.com/realms/agentos",
     "AGENTOS_KEYCLOAK_JWKS_URL":
         "https://sso.example.com/realms/agentos/protocol/openid-connect/certs",
@@ -151,6 +152,22 @@ def test_prod_env_renders_every_chart_and_passes(tmp_path: Path) -> None:
     assert 'LLM_BASE_URL_GUARD: "http://10.206.137.95:8090/v1"' in api
 
 
+def test_prod_runs_every_llm_tier_on_the_h100(rendered: dict[str, list[dict]]) -> None:
+    # B 2026-11-18: prod uses no Anthropic for any tier (FAQ included) until B changes it.
+    for chart in ("agentos-api", "agentos-worker"):
+        (cm,) = [d for d in rendered[chart]
+                 if d["kind"] == "ConfigMap" and d["metadata"]["name"] == f"{chart}-config"]
+        env = cm["data"]
+        providers = {k: v for k, v in env.items() if k.startswith("LLM_PROVIDER_")}
+        assert providers and set(providers.values()) == {"openai_compat"}, (chart, providers)
+        for k in providers:
+            tier = k.removeprefix("LLM_PROVIDER_")
+            assert env.get(f"LLM_BASE_URL_{tier}") == "http://10.206.137.95:8090/v1", (chart, tier)
+        refs = [x["secretKey"] for d in rendered[chart] if d["kind"] == "ExternalSecret"
+                for x in d["spec"].get("data", [])]
+        assert "anthropic_api_key" not in refs, chart
+
+
 def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -> None:
     for chart, docs in rendered.items():
         kinds = {(d["kind"], d["metadata"]["name"]) for d in docs}
@@ -166,13 +183,18 @@ def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -
 
 def test_prod_secrets_come_from_the_aws_secretsmanager_store(
         rendered: dict[str, list[dict]]) -> None:
-    # B 2026-11-18 (#2251): the namespaced SecretStore DevOps created; SM names agentos/<path>.
+    # B 2026-11-18 (#2251): the namespaced SecretStore DevOps created. #2261: DevOps' IAM lets a
+    # namespace read only its own SM names, so each release reads ONE bundle
+    # /agentos/prod/<release> (+ the flat DevOps S3 secret for api/worker) and nothing else.
     for chart, docs in rendered.items():
         for es in (d for d in docs if d["kind"] == "ExternalSecret"):
             ref = es["spec"]["secretStoreRef"]
             assert (ref["kind"], ref["name"]) == ("SecretStore", "aws-secretsmanager"), chart
             keys = [x["remoteRef"]["key"] for x in es["spec"].get("data", [])]
-            assert keys and all(k.startswith("agentos/") for k in keys), (chart, keys)
+            allowed = {f"/agentos/prod/{chart}"}
+            if chart in ("agentos-api", "agentos-worker"):
+                allowed.add("/agentos/prod/s3/agentos-prod")
+            assert keys and set(keys) <= allowed, (chart, keys)
 
 
 def test_every_image_is_under_the_prod_ecr_prefix(rendered: dict[str, list[dict]]) -> None:
@@ -263,7 +285,8 @@ def test_mcp_gateway_policy_matches_its_pods_and_callers(
 @pytest.mark.parametrize("key", ["PROD_ECR_PREFIX", "IMAGE_TAG", "AGENTOS_S3_EXTERNAL_URL",
                                  "AGENTOS_S3_REGION", "PROD_DB_DIRECT_HOST", "PROD_LLM_BASE_URL",
                                  "PROD_OTEL_ENDPOINT", "PROD_EGRESS_OIDC", "PROD_EGRESS_MCP",
-                                 "PROD_MCP_EXTERNAL_GATEWAY_VALUES", "PROD_OIDC_JWKS_FILE"])
+                                 "PROD_MCP_EXTERNAL_GATEWAY_VALUES", "PROD_OIDC_JWKS_FILE",
+                                 "PUBLIC_ROUTE_GATEWAY_REF"])
 def test_a_missing_required_env_fails_naming_it(tmp_path: Path, key: str) -> None:
     result = _run(tmp_path, **{key: ""})
     assert result.returncode == 1

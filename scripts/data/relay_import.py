@@ -12,10 +12,15 @@ must EQUAL the manifest — a difference names the table/column and stops.
               objects/images present); writes nothing
     --apply   per table one transaction: session_replication_role=replica, clear
               (TRUNCATE ONLY / DELETE FROM ONLY when referenced), COPY FROM the file, row
-              count = manifest or roll back; sequences = max(manifest position, max+1);
-              ANALYZE. Objects uploaded + read back (sha256); images crane push + digest
+              count = manifest or roll back; with ``--target-bucket`` other than the
+              bundle's, in the same transaction the refs on the columns the manifest
+              lists are rewritten to it (rows changed = manifest count or roll back);
+              sequences = max(manifest position, max+1);
+              ANALYZE. Objects uploaded (to ``--target-bucket``, keys unchanged) + read
+              back (sha256); images crane push + digest
               read back. Resumable: --skip-done skips tables a previous --apply finished
-    --verify  rows per table + sequences + ledger, every object's sha256, every image
+    --verify  rows per table + sequences + ledger (+ 0 refs left to the bundle's bucket
+              on the rewritten columns), every object's sha256, every image
               digest; exit 1 on any difference
     --purge   delete the extracted bundle (+ its .tar.gpg and progress file beside it)
 
@@ -44,6 +49,7 @@ import _mirror_catalog as cat  # noqa: E402
 import _mirror_copy as cp  # noqa: E402
 import _mirror_guard as guard  # noqa: E402
 import _relay_bundle as rb  # noqa: E402
+import _relay_refs as rr  # noqa: E402
 from mirror_config import PROD, ConfigError, dsn_from_env, env_value  # noqa: E402
 
 MB = 1024 * 1024
@@ -72,7 +78,8 @@ def _parse(argv):
                     help="default: <bundle>.progress.json beside the bundle")
     ap.add_argument("--target-endpoint-env", metavar="NAME", help="env var: prod S3 endpoint")
     ap.add_argument("--target-bucket", default="",
-                    help="the prod bucket (AGENTOS_S3_BUCKET); must equal the bundle's bucket")
+                    help="the prod bucket (AGENTOS_S3_BUCKET); objects land there and, when "
+                         "it differs from the bundle's bucket, the counted refs are rewritten")
     ap.add_argument("--target-prefix", default="", help="overwrite guard scope in the bucket")
     ap.add_argument("--target-region", default=None)
     ap.add_argument("--target-addressing-style", choices=("auto", "virtual", "path"))
@@ -176,25 +183,53 @@ def _save_progress(path: Path, progress: dict) -> None:
     tmp.replace(path)
 
 
-def import_db(link, root: Path, db: dict, *, skip_done: bool, progress_path: Path) -> int:
+def _load_one(conn, root: Path, t: dict, key, cols, binary: bool, referenced: bool,
+              rewrite: rr.Rewrite | None, refs: list[dict]) -> int:
+    """One table. With refs to rewrite, COPY and the UPDATEs share ONE transaction
+    (``load_table``'s becomes a savepoint; its ``SET LOCAL session_replication_role``
+    holds to the end, so the UPDATE fires no trigger); a count other than the manifest's
+    rolls the whole table back."""
+    chunks = rb.read_chunks(rb.bundle_path(root, t["file"]))
+    if not refs:
+        return cp.load_table(conn, key, cols, binary, referenced, chunks, t["rows"])
+    with conn.transaction():
+        rows = cp.load_table(conn, key, cols, binary, referenced, chunks, t["rows"])
+        for ref in refs:
+            changed = rr.rewrite_refs(conn, key, ref["column"], ref["type"],
+                                      rewrite.source, rewrite.target)
+            if changed != ref["rows"]:
+                raise cp.MirrorError(f"{t['table']}.{ref['column']}: {changed} ref row(s) "
+                                     f"rewritten, bundle counted {ref['rows']} — table "
+                                     "rolled back")
+    return rows
+
+
+def import_db(link, root: Path, db: dict, *, skip_done: bool, progress_path: Path,
+              rewrite: rr.Rewrite | None = None) -> int:
     referenced = cat.inbound_fk_tables(link.conn)
     progress = _load_progress(progress_path) if skip_done else {"tables": {}}
     todo, done = db["tables"], 0
+    bucket = rewrite.target if rewrite else None
+    if skip_done:
+        rr.check_progress_bucket(progress, todo, bucket)
     for i, t in enumerate(todo, 1):
         name, key = t["table"], _key(t["table"])
         if skip_done and progress["tables"].get(name, {}).get("done"):
             print(f"[{i}/{len(todo)}] {name} — done earlier, skipped")
             continue
         cols, binary = [c for c, _ in t["columns"]], t["format"] == "binary"
+        refs = rewrite.columns.get(name, []) if rewrite else []
         started = time.monotonic()
-        rows = cp.with_retry(link, name, lambda t=t, key=key, cols=cols, binary=binary:
-                             cp.load_table(link.conn, key, cols, binary, key in referenced,
-                                           rb.read_chunks(rb.bundle_path(root, t["file"])), t["rows"]))
-        progress["tables"][name] = {"done": True, "rows": rows}
+        rows = cp.with_retry(link, name, lambda t=t, key=key, cols=cols, binary=binary,
+                             refs=refs: _load_one(link.conn, root, t, key, cols, binary,
+                                                  key in referenced, rewrite, refs))
+        progress["tables"][name] = {"done": True, "rows": rows,
+                                    **({"bucket": bucket} if bucket else {})}
         _save_progress(progress_path, progress)
         done += 1
         print(f"[{i}/{len(todo)}] {name}: {rows} rows, {t['bytes'] / MB:.1f} MB, "
-              f"{time.monotonic() - started:.1f}s", flush=True)
+              f"{time.monotonic() - started:.1f}s"
+              + (f", refs → {bucket} in {len(refs)} column(s)" if refs else ""), flush=True)
     positions = {_key(s["sequence"]): int(s["next"]) for s in db["sequences"]}
     for line in cp.with_retry(link, "sequences", lambda: cp.apply_sequences(
             link.conn, positions, cat.load_sequences(link.conn))):
@@ -205,12 +240,18 @@ def import_db(link, root: Path, db: dict, *, skip_done: bool, progress_path: Pat
     return 0
 
 
-def verify_db(conn, db: dict) -> list[str]:
+def verify_db(conn, db: dict, rewrite: rr.Rewrite | None = None) -> list[str]:
     bad = check_db(conn, db)
     for t in db["tables"]:
         rows, _ = cat.table_stats(conn, _key(t["table"]))
         if rows != t["rows"]:
             bad.append(f"{t['table']}: bundle {t['rows']} rows, target {rows}")
+    for name, refs in (rewrite.columns.items() if rewrite else ()):
+        for ref in refs:
+            left = rr.remaining_refs(conn, _key(name), ref["column"], rewrite.source)
+            if left:
+                bad.append(f"{name}.{ref['column']}: {left} row(s) still reference "
+                           f"bucket {rewrite.source}")
     seqs = cat.load_sequences(conn)
     have = {cat.label(k): v for k, v in cp.sequence_positions(conn, seqs).items()}
     for s in db["sequences"]:
@@ -355,24 +396,12 @@ def _overwrite_guard(args, check) -> int:
     return 0
 
 
-def check_target_bucket(args, manifest: dict) -> None:
-    """``--target-bucket`` (the prod AGENTOS_S3_BUCKET) must equal the bundle's bucket.
-
-    Rows carry ``minio://<bucket>/<key>`` refs and the app reads AGENTOS_S3_BUCKET: objects
-    under another name would be unreachable. Refused before any write — never rewritten."""
-    bucket = (manifest.get("objects") or {}).get("bucket")
-    if args.target_bucket and bucket and args.target_bucket != bucket:
-        raise ConfigError(f"--target-bucket {args.target_bucket!r} differs from the bundle's "
-                          f"bucket {bucket!r}: the imported rows reference the bundle's name "
-                          "— create the prod bucket under that name")
-
-
 def run(args, manifest: dict, zones: dict, *, ask=input, interactive=None) -> int:
     root, writes = args.bundle, args.apply
     resolve_parts(args, manifest)
     rb.check_manifest_paths(root, manifest)
     parts = set(manifest.get("parts") or [])
-    check_target_bucket(args, manifest)
+    rewrite = rr.check_target_bucket(args, manifest)
     target, cluster = zones["target"], zones["cluster"]
     print(f"target context {target.context} → cluster {cluster.cluster} ({cluster.server}): "
           "prod" + ("; --apply asks to type the context name" if writes else ""))
@@ -390,7 +419,7 @@ def run(args, manifest: dict, zones: dict, *, ask=input, interactive=None) -> in
                 raise cp.MirrorError(f"target schema differs from the bundle "
                                      f"({len(problems)} difference(s)) — nothing written")
             if args.verify:
-                bad = verify_db(link.conn, manifest["db"])
+                bad = verify_db(link.conn, manifest["db"], rewrite)
                 for line in bad:
                     print(f"  MISMATCH  {line}")
                 print(f"verify db: {len(bad)} mismatch(es)")
@@ -399,14 +428,15 @@ def run(args, manifest: dict, zones: dict, *, ask=input, interactive=None) -> in
                 rc |= _overwrite_guard(args, lambda: guard.check_db_target(
                     target, link.conn, args.allow_nonempty_target))
                 print(f"db: catalog + ledger = bundle; {len(manifest['db']['tables'])} tables")
+                rr.print_refs(manifest["db"], rewrite)
                 if writes:
                     import_db(link, root, manifest["db"], skip_done=args.skip_done,
-                              progress_path=args.progress_file)
+                              progress_path=args.progress_file, rewrite=rewrite)
         finally:
             link.close()
     if args.objects and "objects" in parts:
         objects = manifest["objects"]
-        bucket = objects["bucket"]
+        bucket = args.target_bucket or objects["bucket"]  # keys unchanged (R-4)
         client = s3_client(args, zones["endpoint"])
         if not bucket_exists(client, bucket):
             raise guard.GuardError(f"target bucket {bucket!r} does not exist — DevOps "

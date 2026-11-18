@@ -321,7 +321,8 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "order-status.enum.ts:159" not in status["description"]
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
-    assert versions == {SR231: "1.0.2", SR232: "1.3.1", SR233: "1.1.1"}  # #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect
+    # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
+    assert versions == {SR231: "1.0.3", SR232: "1.3.2", SR233: "1.1.2"}  # #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

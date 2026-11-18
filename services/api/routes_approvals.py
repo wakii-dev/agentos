@@ -17,7 +17,8 @@ from pydantic import BaseModel, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from ._approval_run_ended import refuse_if_run_ended
-from ._approval_actor_ready import refuse_if_actor_not_ready, with_actor_readiness
+from ._approval_actor_ready import (
+    refuse_card_if_actor_not_ready, refuse_if_actor_not_ready, with_actor_readiness)
 from ._approval_filters import QueryList, approval_facets, parse_filter_params
 from ._approval_visibility import only_assigned
 
@@ -251,7 +252,7 @@ def decide_refusal(store, approval_id: str, p: Principal) -> str | None:
         return _NO_DECIDE_PERMISSION
     try:
         appr = _decidable(store, approval_id, p)
-        refuse_if_actor_not_ready(store, appr, approval_id)  # #2156: the card's «Đồng ý»
+        refuse_card_if_actor_not_ready(store, appr, approval_id)  # #2156: the card's «Đồng ý»
     except AppException as exc:
         return exc.safe_detail
     except HTTPException:
@@ -306,10 +307,11 @@ async def decide(approval_id: str, body: ApprovalDecision,
     # filled (effective value + this decision's amendments) — refused (422) with
     # nothing recorded/decided. Runs BEFORE amendments are recorded.
     _assert_required_filled(store, appr, body)
-    # #2156: approving would act as a person with no usable PAT ⇒ 409, the approval stays
-    # pending and nothing below is written (no amendment, decision or signal).
-    refuse_if_actor_not_ready(store, appr, approval_id, status=body.status,
-                              amendments=body.amendments)
+    # #2156 / #2259: approving OR rejecting writes as the CURRENT Monitor; one with no usable
+    # PAT ⇒ 409, the approval stays pending and nothing below is written.
+    await refuse_if_actor_not_ready(
+        store, appr, approval_id, status=body.status, amendments=body.amendments,
+        token=getattr(creds, "credentials", None), sub=str(p.username))
     if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
         await _take_amendments(store, appr, body, p, creds)
 

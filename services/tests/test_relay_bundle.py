@@ -19,12 +19,15 @@ DATA = ROOT / "scripts" / "data"
 sys.path.insert(0, str(DATA))
 
 rb = importlib.import_module("_relay_bundle")
+rr = importlib.import_module("_relay_refs")
 
 COPY_BYTES = b"PGCOPY\n\xff\r\n\x00fake-binary-copy-stream"
 
 
-def make_bundle(tmp_path: Path, *, tables=None, ledger="dev-abc123", only=None) -> Path:
-    """An extracted bundle as relay_export writes it (db part only, no wheels)."""
+def make_bundle(tmp_path: Path, *, tables=None, ledger="dev-abc123", only=None,
+                refs=None) -> Path:
+    """An extracted bundle as relay_export writes it (db part only, no wheels); ``refs``
+    = the ``db.refs`` block of an export run with ``--source-bucket-env``."""
     root = rb.private_dir(tmp_path / "agentos-relay-20261118T100000")
     tables = tables or [("public.parent", [["id", "bigint"], ["name", "text"]], 3),
                         ("public.child", [["id", "integer"], ["parent_id", "bigint"]], 2)]
@@ -42,6 +45,8 @@ def make_bundle(tmp_path: Path, *, tables=None, ledger="dev-abc123", only=None) 
                 "db": {"tables": entries, "only": only, "excluded": {},
                        "sequences": [{"sequence": "public.parent_id_seq", "next": 500}],
                        "pg_major": 17, "ledger_version": ledger}}
+    if refs is not None:
+        manifest["db"]["refs"] = refs
     rb.copy_importer(root, DATA)
     rb.write_manifest(root, manifest)
     rb.write_sums(root)
@@ -219,3 +224,24 @@ def test_passphrase_rules():
     answers = iter([PASS, PASS + "x"])
     with pytest.raises(rb.BundleError, match="differ"):
         rb.read_passphrase(confirm=True, ask=lambda _: next(answers))
+
+
+# ── object-store refs (prod-devops-alignment R-4) ────────────────────────────
+
+def test_bucket_names_and_ref_prefixes():
+    assert rr.check_bucket("agentos-prod", "x") == "agentos-prod"
+    for bad in ("", "ab", "Prod-b", "a_b", "-ab", "ab-", "a/b", "a'b", None):
+        with pytest.raises(rb.BundleError, match="not a valid bucket name"):
+            rr.check_bucket(bad, "--target-bucket")
+    assert rr.ref_prefixes("agentos-ci") == ("minio://agentos-ci/", "s3://agentos-ci/")
+
+
+def test_bundle_bucket_comes_from_objects_or_ref_counts_and_must_agree():
+    assert rr.bundle_bucket({}) is None
+    assert rr.bundle_bucket({"objects": {"bucket": "agentos-ci"}}) == "agentos-ci"
+    assert rr.bundle_bucket({"db": {"refs": {"bucket": "agentos-ci"}}}) == "agentos-ci"
+    assert rr.bundle_bucket({"objects": {"bucket": "agentos-ci"},
+                             "db": {"refs": {"bucket": "agentos-ci"}}}) == "agentos-ci"
+    with pytest.raises(rb.BundleError, match="two source buckets: agentos-ci, other-b"):
+        rr.bundle_bucket({"objects": {"bucket": "agentos-ci"},
+                          "db": {"refs": {"bucket": "other-b"}}})

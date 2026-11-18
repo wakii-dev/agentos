@@ -41,7 +41,7 @@ STEPS = {
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
-    "s03d_handoff": ("workflow_handoff", "1.2.0"),  # #2239: item_version
+    "s03d_handoff": ("workflow_handoff", "1.3.0"),  # #2259: single_card + business_keys; #2239: item_version
 }
 
 
@@ -82,7 +82,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.3" and wf["status"] == "published"  # #2239
+    assert wf["version"] == "2.0.4" and wf["status"] == "published"  # #2259 (single_card); #2239
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}

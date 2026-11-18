@@ -1410,5 +1410,8 @@
   "admin.audit.event.people-cross-tenant-notified": "FPT Chat message about a work-unit grant/revoke",
   "admin.people.page.col-last-used": "Last used",
   "admin.people.row.used-at": "{unit}: {when}",
-  "admin.people.row.never-used": "{unit}: not used yet"
+  "admin.people.row.never-used": "{unit}: not used yet",
+  "admin.audit.event.run-handoff-bumped": "Pending card moved to the top — no new card",
+  "admin.audit.event.run-handoff-superseded": "Old card cancelled, replaced by a new one",
+  "admin.audit.event.approval-auto-rule-skipped": "Not auto-approved this time — the acting person has no PAT"
 }

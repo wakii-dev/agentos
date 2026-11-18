@@ -17,7 +17,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.4.1"  # 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252; 2.4.1: #2253 (amount rule)
+    assert wf["version"] == "2.4.2"  # 2.4.2: #2259 (s06i/s06j single_card); 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252 (amount rule); 2.4.1: #2253 (intent: INC-20.1 merged)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -71,6 +71,6 @@ def test_the_inc_20_1_chat_examples_now_propose_inc_03_1():
     assert len(intent["examples"]) == len(set(intent["examples"]))
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert overlay[INC031]["intent"] == intent
-    assert old["version"] == "1.2.7"
+    assert old["version"] == "1.2.8"  # #2259: s06b_handoff single_card (ci 1.2.7 = #2253)
     assert old["status"] == overlay["wf_ams_inc_20_1"]["status"] == "tested"
     assert "tested" in DECLARED_STATUSES

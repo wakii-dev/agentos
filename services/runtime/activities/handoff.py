@@ -13,7 +13,9 @@ that reason; a permanent refusal such as account access leaves the field blank):
 2. **idempotent** — ``spawn_key("handoff", parent_run, step, item_key)``: a retried
    activity or a replayed step returns the SAME run; across parents :func:`live_handoff`
    reuses a live / succeeded hand of the item unless the step's ``item_version`` is after
-   that hand's whole chain ended (#2190, :mod:`.handoff_version`);
+   that hand's whole chain ended (#2190, :mod:`.handoff_version`) — unless the step declares
+   ``single_card`` (#2259, :mod:`.handoff_single_card`): then ONE card stays open per item
+   (kept and pushed up when the proposal is unchanged, cancelled and re-made when it changed);
 3. **loop / depth** — the target may not already be in the parent chain
    (``runs.parent_run_id``), and the chain is at most :data:`MAX_DEPTH` handoffs deep;
 4. **target permission** — tenant, ``published``, ``may_run_as_subject`` for the
@@ -214,13 +216,17 @@ def live_handoff(store: Any, *, tenant_id: str, target_id: str, item_key: str,
 
 
 def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
-    """The activity body (store-injectable). Raises ``targets.SpawnRefused``."""
+    """The activity body (store-injectable). Raises ``targets.SpawnRefused``. A
+    ``single_card`` step decides and mints under the item's lock
+    (:func:`.handoff_single_card.lock`), keyed by the run's tenant and the RESOLVED target
+    (after :func:`tenant_instance`), so two raw spellings of one target share one lock."""
     from ..factory_metrics import record_run
     from ..intent.run_input_derive import prepare_handoff
     from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
     from ..triggers.spawn import mint_spawned_run, spawn_key
     from ..triggers.targets import (SpawnRefused, assert_target_runnable,
                                     check_declared_inputs, load_target)
+    from .handoff_single_card import decide, lock, options
 
     parent_run_id = str(payload.get("parent_run_id") or "")
     step_id = str(payload.get("step_id") or "")
@@ -235,6 +241,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
         raise SpawnRefused("item_version của bước chuyển giao phải là chuỗi",
                            code="HandoffInputInvalid")
     item_version = str(raw_version or "").strip()
+    single_card, business_keys = options(payload, item_key)
     inputs = payload.get("inputs") or {}
     if not parent_run_id or not step_id or not target_id:
         raise SpawnRefused("bước chuyển giao thiếu run cha, bước hoặc quy trình đích",
@@ -269,40 +276,62 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     # (senior review 2026-10-25).
     inputs = {k: v for k, v in inputs.items() if not str(k).startswith("_") and k != "chain"}
     own_key = spawn_key(ORIGIN, parent_run_id, step_id, item_key)
-    existing = live_handoff(store, tenant_id=tenant_id, target_id=target_id,
-                            item_key=item_key, inputs=inputs, item_version=item_version)
-    if existing is not None:
-        logger.info("handoff %s→%s item %s reuses run %s (%s, %s)", parent_run_id, target_id,
-                    item_key, existing["run_id"], existing["status"],
-                    existing.get("reuse_reason"))
-        store.audit(event_type="run.handoff.reused", run_id=parent_run_id, actor=subject,
-                    tenant_id=tenant_id,
-                    payload={"step_id": step_id, "target_workflow": target_id,
-                             "child_run_id": existing["run_id"], "item_key": item_key,
-                             "child_status": existing["status"],
-                             "item_version": item_version,
-                             "reuse_reason": existing.get("reuse_reason")})
-        out = {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
-               "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
-               "dispatched": existing["dispatched_at"] is not None, **derive_refs}
-        if existing["spawn_key"] == own_key:   # an activity retry finds this step's own hand
-            return {**out, "reused": False}
-        # #2239 R-2: the step result says the hand was folded into an existing one.
-        return {**out, "reused": True, "reuse_reason": existing.get("reuse_reason"),
-                "child_status": existing["status"]}
-    # #2190: the hand this one replaces (the item changed after its chain ended), if any.
-    superseded = (latest_hand(store, tenant_id=tenant_id, target_id=target_id,
-                              item_key=item_key) if item_key and item_version else None)
-    spawned = mint_spawned_run(
-        store, key=own_key,
-        tenant_id=tenant_id, origin=ORIGIN, source_ref=parent_run_id, item_key=item_key,
-        item_version=item_version, workflow_id=target_id,
-        inputs={**inputs, "chain": tenant_id, RUN_ACTOR_INPUT_KEY: subject,
-                "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
-                             "from_workflow": parent["workflow_id"], "item_key": item_key,
-                             "parent_started_at": _utc_text(parent.get("started_at"))}},
-        initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
-        parent_run_id=parent_run_id)
+    # #2259: the decide-and-mint of one (tenant, RESOLVED target, item) is serialised.
+    with lock(store, single_card=single_card, tenant_id=tenant_id, target_id=target_id,
+              item_key=item_key):
+        superseded_runs: tuple[str, ...] = ()
+        if single_card:   # #2259: ONE open card per (tenant, target, item_key)
+            found = latest_hand(store, tenant_id=tenant_id, target_id=target_id,
+                                item_key=item_key)
+            verdict = decide(
+                store, found=found, own_key=own_key, business_keys=business_keys,
+                old_inputs=_business_inputs(found["inputs_json"]) if found else {},
+                new_inputs=_business_inputs(inputs), tenant_id=tenant_id,
+                target_id=target_id, item_key=item_key, parent_run_id=parent_run_id,
+                step_id=step_id, actor=subject, item_version=item_version)
+            existing, superseded_runs = verdict.existing, verdict.superseded_run_ids
+        else:
+            existing = live_handoff(store, tenant_id=tenant_id, target_id=target_id,
+                                    item_key=item_key, inputs=inputs,
+                                    item_version=item_version)
+        # ``superseded_run_ids``: the async wrapper still has to cancel their durable
+        # workflows — also on an activity retry of the step that cancelled them (OWN_RETRY).
+        cancelled = {"superseded_run_ids": list(superseded_runs)} if superseded_runs else {}
+        if existing is not None:
+            logger.info("handoff %s→%s item %s reuses run %s (%s, %s)", parent_run_id,
+                        target_id, item_key, existing["run_id"], existing["status"],
+                        existing.get("reuse_reason"))
+            store.audit(event_type=existing.get("audit_event") or "run.handoff.reused",
+                        run_id=parent_run_id, actor=subject,
+                        tenant_id=tenant_id,
+                        payload={"step_id": step_id, "target_workflow": target_id,
+                                 "child_run_id": existing["run_id"], "item_key": item_key,
+                                 "child_status": existing["status"],
+                                 "item_version": item_version,
+                                 "reuse_reason": existing.get("reuse_reason")})
+            out = {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
+                   "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
+                   "dispatched": existing["dispatched_at"] is not None, **derive_refs}
+            if existing["spawn_key"] == own_key:   # an activity retry finds its own hand
+                return {**out, **cancelled, "reused": False}
+            # #2239 R-2: the step result says the hand was folded into an existing one.
+            return {**out, "reused": True, "reuse_reason": existing.get("reuse_reason"),
+                    "child_status": existing["status"]}
+        # #2190: the hand this one replaces (the item changed after its chain ended), if
+        # any; #2259: the run whose card ``single_card`` cancelled.
+        superseded = ({"run_id": superseded_runs[0]} if superseded_runs else
+                      latest_hand(store, tenant_id=tenant_id, target_id=target_id,
+                                  item_key=item_key) if item_key and item_version else None)
+        spawned = mint_spawned_run(
+            store, key=own_key,
+            tenant_id=tenant_id, origin=ORIGIN, source_ref=parent_run_id, item_key=item_key,
+            item_version=item_version, workflow_id=target_id,
+            inputs={**inputs, "chain": tenant_id, RUN_ACTOR_INPUT_KEY: subject,
+                    "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
+                                 "from_workflow": parent["workflow_id"], "item_key": item_key,
+                                 "parent_started_at": _utc_text(parent.get("started_at"))}},
+            initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
+            parent_run_id=parent_run_id)
     if spawned.created:
         record_run(worker=target.worker_id, workflow=target_id, trigger=ORIGIN,
                    outcome="started")
@@ -316,7 +345,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     # ``reused`` False also on an idempotent replay (``spawned.created`` False): the run is
     # THIS step's own hand (same spawn key), not one folded in from another item hand.
     return {**spawned.as_dispatch(), "dispatched": spawned.dispatched, **derive_refs,
-            "reused": False}
+            **cancelled, "reused": False}
 
 
 @activity.defn(name="start_handoff_run")
@@ -326,7 +355,7 @@ async def start_handoff_run(payload: dict) -> dict:
     from ..triggers.targets import SpawnRefused, application_error
 
     try:
-        return start_handoff(Store(), dict(payload or {}))
+        result = start_handoff(Store(), dict(payload or {}))
     except SpawnRefused as exc:
         logger.warning("handoff refused (%s): %s", exc.code, exc)
         from ..factory_metrics import record_run
@@ -334,6 +363,12 @@ async def start_handoff_run(payload: dict) -> dict:
         record_run(worker=None, workflow=(payload or {}).get("target_workflow"),
                    trigger=ORIGIN, outcome="refused")
         raise application_error(exc) from exc
+    superseded = result.pop("superseded_run_ids", None)
+    if superseded:   # #2259: the DB side is done; end the old runs' durable workflows too
+        from .handoff_single_card import cancel_durable
+
+        await cancel_durable(list(superseded))
+    return result
 
 
 __all__ = ["MAX_DEPTH", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",

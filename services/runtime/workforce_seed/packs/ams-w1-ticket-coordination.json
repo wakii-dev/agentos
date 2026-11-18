@@ -27,7 +27,8 @@
     "#2091 follow-up (2026-11-17, spec ams-inc-11-1-aegis OQ-16, Pass 4): ams_use_case_fields 1.15.0 — the INC-11.1 row moves TADS → VADS. The real INC-11.1 tickets (Pay_Core.0090x on RSA VAC) are in Jira project VADS (e.g. VADS-34224, VADS-34248), not TADS as OQ-16 had assumed; s07d_fields keys monitor_only by (project, use case), so a VADS ticket without a Monitor took the «no PL/Epic configuration» detour (monitor_only False) instead of Monitor-only. Data only, no logic change ⇒ W1-01 1.44.1 so the installed workflow binds the new row (#2066). Edited in the finished pack like #2054/#2065/#2171.",
     "#2250 (2026-11-18): W1-02 1.25.1 = 1.25.0 unchanged; 1.25.0 had been published once on dev EKS long_chau with a different definition (immutable) so the long_chau seed refused the whole pack",
     "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same PL1.2 / PL1.1 conclusion). ams_use_case_keywords 1.10.0 drops the four INC-20.1 rows and adds INC-03.1 «không map tiền» 1 («không đẩy đơn», «isPayment» were already INC-03.1 rows; «RSA Ecom» is not carried — a word every RSA Ecom ticket has); ams_use_case_routes 1.9.0 drops INC-20.1 → wf_ams_inc_20_1; wf_ams_w1_01 1.44.2 drops wf_ams_inc_20_1 from the allowed targets of s07c_action and binds the new tables (#2066). wf_ams_inc_20_1 itself is kept in the W2 pack (definition and version unchanged; retired on the DB by /deprecate, spec T-4). drafts/ keeps the generated INC-20.1 route row (the template still has it, and dropping it from the finish would change the widened inputs of wf_ams_inc_20_1). Edited in the finished pack like #2054/#2062/#2171.",
-    "#2205 (2026-11-17, spec ams-sr-24-01 R-12, T-7c): route SR-24.01 → wf_ams_sr_24_1 (ams_use_case_routes 1.10.0, needs_confirmation 0), ams_use_case_fields 1.16.0 (TADS · SR-24.01, monitor_only), 6 TADS keyword rows for SR-24.01 (ams_use_case_keywords 1.11.0): every row asks for a concrete phrase (giao dịch / phiếu / lệnh / chứng từ book, check book, MSP … bị book, đã đặt (book)); bare «book» is NOT a rule — INC-15.2 «điểm bị book» (Fsell) and other use cases use the word. wf_ams_w1_01 1.45.0 adds wf_ams_sr_24_1 to the allowed targets of s07c_action (it is the only reader of the 3 tables; the bump rebinds them, lesson #2066). Data only, expression unchanged. W1 hands over shop_code and sku (not sku_code); W2 reads MSP / shop from the ticket. Rebased on ci 3f30fc07 (2026-11-18): ci had taken 1.9.0 / 1.10.0 / 1.15.0 for these three tables with other rows, so ours went one minor above."
+    "#2205 (2026-11-17, spec ams-sr-24-01 R-12, T-7c): route SR-24.01 → wf_ams_sr_24_1 (ams_use_case_routes 1.10.0, needs_confirmation 0), ams_use_case_fields 1.16.0 (TADS · SR-24.01, monitor_only), 6 TADS keyword rows for SR-24.01 (ams_use_case_keywords 1.11.0): every row asks for a concrete phrase (giao dịch / phiếu / lệnh / chứng từ book, check book, MSP … bị book, đã đặt (book)); bare «book» is NOT a rule — INC-15.2 «điểm bị book» (Fsell) and other use cases use the word. wf_ams_w1_01 1.45.0 adds wf_ams_sr_24_1 to the allowed targets of s07c_action (it is the only reader of the 3 tables; the bump rebinds them, lesson #2066). Data only, expression unchanged. W1 hands over shop_code and sku (not sku_code); W2 reads MSP / shop from the ticket. Rebased on ci 3f30fc07 (2026-11-18): ci had taken 1.9.0 / 1.10.0 / 1.15.0 for these three tables with other rows, so ours went one minor above.",
+    "#2259 (2026-11-18, spec ams-w1-02-single-card T-3/T-4, B approve): W1-01 1.45.0 — s07d_fields derives assign_only (assign_pending and the ticket Monitor is in ams_monitors); s07e_fields_handoff / s07f_transition_handoff pin workflow_handoff@1.3.0 with single_card + business_keys [monitor, assignee, pl, epic, confirmed, monitor_only, assign_only] (ticket_note left out: it changes on every evaluation; s07f hands no assignee / pl / epic, so its keys are [monitor, confirmed, monitor_only, transition_only] — a key a step does not hand would compare equal forever; assign_only / transition_only are keys so an old card of the same data does not absorb a hand-off that asks for another lane) and both pass item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (same expression as s07c_action: a finished card is reused only when the data is the same AND the ticket has no update after the use-case chain ended, so «user removes the Monitor after the card was approved» opens a new card); s07e hands assign_only. W1-02 1.26.0 — after EACH card (s05_approval, s05c_conclusion_approval, s05t_confirm_approval, new s05a_assign_approval) the ticket is read again (get_issue) + the Monitor's e-mail looked up + one actor row derived: the Monitor AMS chose on the card (the run's `monitor` differs from the ticket Monitor read when the card was made, s02a) else the Monitor now on the ticket; every write after a card runs as that row (for_each.over = the lane's actor row, falling back to s04c_actor so the card-time planned rows / yellow frame keep resolving). A rejected card has its own read/lookup/derive chain (on_reject_steps: normal steps are skipped on a rejection). New branch assign_only_run: card s05a_assign_approval (no editable_inputs, auto_approve_allowed), writes ONLY Assignee as the Monitor (s06aa); every other branch guard gains «not assign_only_run». Each of the four cards (s05_approval, s05c_conclusion_approval, s05t_confirm_approval, s05a_assign_approval) declares actor_source {input monitor, item_input issue_key, read jira_get_issue(issue_key) → monitor_name, resolve jira_get_user_access(username) → email}: the data the decide-time PAT gate reads to check the person the writes after the card run as (same rule as the s05z/s05cz/s05tz/s05az actor rows: the Monitor amended on the card, else the Monitor read from the ticket now, else the handed-over Monitor). Edited in the finished pack only (overlay / draft have no counterpart steps), like #2226/#2135."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3555,6 +3556,10 @@
                   "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
                 },
                 {
+                  "as": "assign_only",
+                  "expr": "bool(col['assign_pending']) and bool(col['monitor_in_ams'])"
+                },
+                {
                   "as": "pl_hold",
                   "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
                 },
@@ -3912,11 +3917,19 @@
                 "transition_only": true
               },
               "target_workflow": "wf_ams_w1_02",
-              "item_key": "${ticket.key}"
+              "item_key": "${ticket.key}",
+              "item_version": "${ticket.updated || s01a_jira_get_issue.updated || ''}",
+              "single_card": true,
+              "business_keys": [
+                "monitor",
+                "confirmed",
+                "monitor_only",
+                "transition_only"
+              ]
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.6",
             "title": "Ticket đã có Monitor, vừa được xác nhận, còn Open/Re-Open: chuyển WF-W1-02 chỉ chuyển trạng thái «1. Confirm» (không ghi trường)",
@@ -4550,14 +4563,26 @@
                 "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
                 "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
                 "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}",
-                "ticket_note": "${s03_evaluator.verdict.reasons_text || ''}"
+                "ticket_note": "${s03_evaluator.verdict.reasons_text || ''}",
+                "assign_only": "${s07d_fields.rows_derived.0.assign_only}"
               },
               "target_workflow": "wf_ams_w1_02",
-              "item_key": "${ticket.key}"
+              "item_key": "${ticket.key}",
+              "item_version": "${ticket.updated || s01a_jira_get_issue.updated || ''}",
+              "single_card": true,
+              "business_keys": [
+                "monitor",
+                "assignee",
+                "pl",
+                "epic",
+                "confirmed",
+                "monitor_only",
+                "assign_only"
+              ]
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.5",
             "title": "Chuyển sang gắn trường (WF-W1-02): Monitor, Assignee, PL, Epic — không chờ kiểm đủ; use case cần xác nhận ⇒ chỉ chuyển «1. Confirm» khi đã xác nhận (dòng monitor_only ⇒ chỉ Monitor) · ticket đã có Monitor mà chưa có Assignee ⇒ cũng chuyển để ghi Assignee (#2140) · mang theo nội dung thiếu thông tin (ticket_note) để AMS thấy trên phiếu (#2141)",
@@ -5005,6 +5030,15 @@
             "required": false,
             "type": "boolean",
             "note": "#2062: W1-01 đặt true khi ticket đã có Monitor và vừa được xác nhận (use case cần xác nhận, ticket còn Open/Re-Open): không ghi trường, không soạn tóm tắt, không comment — chỉ chuyển 1. Confirm sau khi duyệt. Trống ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Chỉ gắn Assignee",
+            "name": "assign_only",
+            "required": false,
+            "type": "boolean",
+            "note": "#2259: W1-01 đặt true khi ticket đã có Monitor thuộc đội AMS, use case có luật Assignee = Monitor và ticket chưa có Assignee: phiếu riêng không có ô sửa (AMS có thể bật «Tự duyệt bước này từ lần sau»), chỉ ghi Assignee đứng tên Monitor hiện tại — không ghi trường khác, không comment, không chuyển trạng thái. Trống ⇒ như cũ."
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -5027,6 +5061,7 @@
                   "monitor_only": "${monitor_only?}",
                   "confirmed": "${confirmed?}",
                   "transition_only": "${transition_only?}",
+                  "assign_only": "${assign_only?}",
                   "assignee_team": "${assignee_team?}",
                   "pl_hold_cfg": "${table.ams_pl_placeholders}"
                 }
@@ -5048,6 +5083,10 @@
                   "expr": "cell_text(map_value('transition_only', col, '')) in ['True', 'true', '1']"
                 },
                 {
+                  "as": "assign_only_run",
+                  "expr": "cell_text(map_value('assign_only', col, '')) in ['True', 'true', '1'] and not col['transition_only_run']"
+                },
+                {
                   "as": "assignee_in",
                   "expr": "None if col['monitor_only_run'] else (cell_text(col['assignee']) or (cell_text(col['monitor']) if cell_text(col['assignee_from_monitor']) in ['True', 'true', '1'] else '') or None)"
                 },
@@ -5061,7 +5100,7 @@
                 },
                 {
                   "as": "fields_only_run",
-                  "expr": "cell_text(col['fields_only']) in ['True', 'true', '1'] or col['transition_only_run']"
+                  "expr": "cell_text(col['fields_only']) in ['True', 'true', '1'] or col['transition_only_run'] or col['assign_only_run']"
                 },
                 {
                   "as": "run_mode",
@@ -5097,7 +5136,7 @@
                 },
                 {
                   "as": "conclusion_run",
-                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and (bool(col['pl_list']) or bool(cell_text(map_value('assignee_team', col, ''))))"
+                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and (bool(col['pl_list']) or bool(cell_text(map_value('assignee_team', col, ''))))"
                 },
                 {
                   "as": "card_title_run",
@@ -5730,6 +5769,16 @@
             "type": "ai_generated"
           },
           {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
             "approver_role": "ams.approver",
             "depends_on": [
               "s04_narrative",
@@ -5738,7 +5787,7 @@
               "s02g_card_title",
               "s02h_ticket_state"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s05_approval",
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
@@ -5788,6 +5837,9 @@
               "ams.auditor"
             ],
             "on_reject_steps": [
+              "s05rx_jira_get_issue",
+              "s05ry_monitor_email",
+              "s05rz_actor",
               "s05r_rejecter",
               "s05r_jira_add_comment",
               "s05r_jira_update_issue"
@@ -5797,7 +5849,161 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05x_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5x",
+            "title": "Sau phiếu: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05x_jira_get_issue"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and monitor",
+            "id": "s05y_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5y",
+            "title": "Sau phiếu: đọc email tài khoản Jira của Monitor đang có trên phiếu (input đã sửa) (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05y_monitor_email",
+              "s05x_jira_get_issue"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05z_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05y_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05x_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05x_jira_get_issue.monitor_email || ''}",
+                  "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
+                  "problem": "${s02d_evidence_check.rows_derived.0.evidence_problem?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "evidence_items",
+                  "expr": "('Không đính kèm ảnh bằng chứng: ' + cell_text(col['problem'])) if cell_text(col['problem']) != '' else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5z",
+            "title": "Sau phiếu: người đứng tên mọi ghi Jira = Monitor AMS chọn trên phiếu, không thì Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_approval"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05rx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5rx",
+            "title": "AMS từ chối thẻ: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05rx_jira_get_issue"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and monitor",
+            "id": "s05ry_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5ry",
+            "title": "AMS từ chối thẻ: đọc email tài khoản Jira của Monitor đang có trên phiếu (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05ry_monitor_email",
+              "s05rx_jira_get_issue"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05rz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05ry_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05rx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05rx_jira_get_issue.monitor_email || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5rz",
+            "title": "AMS từ chối thẻ: người đứng tên comment/ghi = Monitor AMS chọn trên phiếu, không thì Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_approval"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s05r_rejecter",
             "inputs": {
               "rows": [
@@ -5841,9 +6047,10 @@
           },
           {
             "depends_on": [
-              "s05r_rejecter"
+              "s05r_rejecter",
+              "s05rz_actor"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s05r_jira_add_comment",
             "params": {
               "comment_body": "${s05r_rejecter.rows_derived.0.comment_body}",
@@ -5861,14 +6068,14 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05rz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
             "depends_on": [
               "s05r_jira_add_comment"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and s05r_rejecter.rows_derived.0.fields",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s05r_rejecter.rows_derived.0.fields",
             "id": "s05r_jira_update_issue",
             "params": {
               "fields": "${s05r_rejecter.rows_derived.0.fields}",
@@ -5886,14 +6093,14 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05rz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
             "depends_on": [
-              "s05_approval"
+              "s05z_actor"
             ],
-            "guard": "(evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "(evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s06a_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -5913,7 +6120,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 20,
               "on_item_error": "fail",
-              "over": "${s04d_evidence_items.rows_derived.0.evidence_items}"
+              "over": "${s05z_actor.rows_derived.0.evidence_items || s04d_evidence_items.rows_derived.0.evidence_items}"
             }
           },
           {
@@ -5932,24 +6139,24 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
             "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
             "degrade_when_skipped": {
               "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane"
+              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run"
             },
             "depends_on": [
               "s06b_jira_add_comment"
             ],
-            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s06c_jira_update_issue",
             "params": {
               "fields": "${s02e_transform.rows_derived.0.fields}",
@@ -5967,14 +6174,14 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5991,7 +6198,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -6023,12 +6230,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and s07b_transition.matched.0.id",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -6046,10 +6253,20 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
             "approver_role": "ams.approver",
             "auto_approve_allowed": true,
             "depends_on": [
@@ -6080,6 +6297,80 @@
               "ams.approver",
               "ams.auditor"
             ]
+          },
+          {
+            "depends_on": [
+              "s05t_confirm_approval"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s05tx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5tx",
+            "title": "Lượt chỉ chuyển trạng thái, sau phiếu: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05tx_jira_get_issue"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.transition_only_run and monitor",
+            "id": "s05ty_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5ty",
+            "title": "Lượt chỉ chuyển trạng thái, sau phiếu: đọc email tài khoản Jira của Monitor đang có trên phiếu (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05ty_monitor_email",
+              "s05tx_jira_get_issue"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s05tz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05ty_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05tx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05tx_jira_get_issue.monitor_email || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5tz",
+            "title": "Lượt chỉ chuyển trạng thái, sau phiếu: người đứng tên = Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
@@ -6137,14 +6428,15 @@
               "unless": "not s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.monitor_only_run"
             },
             "depends_on": [
-              "s07t2_transition"
+              "s07t2_transition",
+              "s05tz_actor"
             ],
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05tz_actor.rows_derived || s04c_actor.rows_derived}"
             },
             "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run and s07t2_transition.matched.0.id",
             "id": "s07t3_jira_transition",
@@ -6161,6 +6453,175 @@
             "type": "ai_generated"
           },
           {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
+            "approver_role": "ams.approver",
+            "auto_approve_allowed": true,
+            "depends_on": [
+              "s02a_jira_get_issue",
+              "s04c_actor",
+              "s02h_ticket_state"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05a_assign_approval",
+            "payload": {
+              "title": "Gắn Assignee = Monitor cho ticket ${issue_key}",
+              "approver_hint": "AMS xác nhận trên AgentOS — chỉ ghi Assignee, không ghi trường khác, không comment, không chuyển trạng thái; ghi bằng tài khoản Monitor hiện tại của ticket",
+              "summary": "Ticket ${issue_key} đã có Monitor thuộc đội AMS và chưa có Assignee: AMS xác nhận gắn Assignee = Monitor.",
+              "ticket_view": {
+                "issue_key": "${issue_key}",
+                "title": "${s02a_jira_get_issue.summary}",
+                "priority": "${s02a_jira_get_issue.priority}",
+                "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
+                "status": "${s02a_jira_get_issue.status}",
+                "monitor": "${s02a_jira_get_issue.monitor_name?}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5a",
+            "title": "AMS xác nhận gắn Assignee = Monitor (lượt chỉ gắn Assignee — không sửa trên phiếu)",
+            "type": "approval",
+            "visible_to_roles": [
+              "ams.lead",
+              "ams.operator",
+              "ams.approver",
+              "ams.auditor"
+            ]
+          },
+          {
+            "depends_on": [
+              "s05a_assign_approval"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05ax_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5ax",
+            "title": "Lượt chỉ gắn Assignee, sau phiếu: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05ax_jira_get_issue"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.assign_only_run and monitor",
+            "id": "s05ay_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5ay",
+            "title": "Lượt chỉ gắn Assignee, sau phiếu: đọc email tài khoản Jira của Monitor đang có trên phiếu (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05ay_monitor_email",
+              "s05ax_jira_get_issue"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.assign_only_run",
+            "id": "s05az_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05ay_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05ax_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05ax_jira_get_issue.monitor_email || ''}",
+                  "assignee_in": "${s00_run_inputs.rows_derived.0.assignee_in || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "cell_text(col['chosen']) if col['chosen_on_card'] else (cell_text(col['now_monitor']) or cell_text(col['chosen']))"
+                },
+                {
+                  "as": "assignee_name",
+                  "expr": "cell_text(col['monitor']) or cell_text(col['assignee_in'])"
+                },
+                {
+                  "as": "fields",
+                  "expr": "{'assignee': {'name': col['assignee_name']}} if col['assignee_name'] else {}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5az",
+            "title": "Lượt chỉ gắn Assignee, sau phiếu: người đứng tên và người được gắn = Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Không xác định được Monitor để gắn Assignee — AMS gắn trên Jira.",
+              "unless": "not s00_run_inputs.rows_derived.0.assign_only_run"
+            },
+            "depends_on": [
+              "s05az_actor"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.assign_only_run and s05az_actor.rows_derived.0.fields",
+            "id": "s06aa_jira_update_issue",
+            "params": {
+              "fields": "${s05az_actor.rows_derived.0.fields}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6a",
+            "title": "Lượt chỉ gắn Assignee: gắn Assignee = Monitor, đứng tên Monitor (6a)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05az_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
             "approver_role": "ams.approver",
             "auto_approve_allowed": true,
             "depends_on": [
@@ -6195,10 +6656,167 @@
               "ams.auditor"
             ],
             "on_reject_steps": [
+              "s05krx_jira_get_issue",
+              "s05kry_monitor_email",
+              "s05krz_actor",
               "s05kr_rejecter",
               "s05kr_jira_add_comment",
               "s05kr_jira_update_issue"
             ]
+          },
+          {
+            "depends_on": [
+              "s05c_conclusion_approval"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "id": "s05cx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5cx",
+            "title": "Lượt có kết luận, sau phiếu: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05cx_jira_get_issue"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane and monitor",
+            "id": "s05cy_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5cy",
+            "title": "Lượt có kết luận, sau phiếu: đọc email tài khoản Jira của Monitor đang có trên phiếu (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05cy_monitor_email",
+              "s05cx_jira_get_issue"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "id": "s05cz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05cy_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05cx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05cx_jira_get_issue.monitor_email || ''}",
+                  "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
+                  "problem": "${s02d_evidence_check.rows_derived.0.evidence_problem?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "evidence_items",
+                  "expr": "('Không đính kèm ảnh bằng chứng: ' + cell_text(col['problem'])) if cell_text(col['problem']) != '' else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5cz",
+            "title": "Lượt có kết luận, sau phiếu: người đứng tên mọi ghi Jira = Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_conclusion_approval"
+            ],
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "id": "s05krx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5krx",
+            "title": "AMS từ chối phiếu «Gắn PL theo kết luận»: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05krx_jira_get_issue"
+            ],
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and monitor",
+            "id": "s05kry_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5kry",
+            "title": "AMS từ chối phiếu «Gắn PL theo kết luận»: đọc email tài khoản Jira của Monitor đang có trên phiếu (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05kry_monitor_email",
+              "s05krx_jira_get_issue"
+            ],
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "id": "s05krz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05kry_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05krx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05krx_jira_get_issue.monitor_email || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5krz",
+            "title": "AMS từ chối phiếu «Gắn PL theo kết luận»: người đứng tên = Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
@@ -6248,7 +6866,8 @@
           },
           {
             "depends_on": [
-              "s05kr_rejecter"
+              "s05kr_rejecter",
+              "s05krz_actor"
             ],
             "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
             "id": "s05kr_jira_add_comment",
@@ -6268,7 +6887,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05krz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
@@ -6293,12 +6912,12 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05krz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
             "depends_on": [
-              "s05c_conclusion_approval"
+              "s05cz_actor"
             ],
             "guard": "(evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane",
             "id": "s06ka_jira_add_attachment",
@@ -6320,7 +6939,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 20,
               "on_item_error": "fail",
-              "over": "${s04d_evidence_items.rows_derived.0.evidence_items}"
+              "over": "${s05cz_actor.rows_derived.0.evidence_items || s04d_evidence_items.rows_derived.0.evidence_items}"
             }
           },
           {
@@ -6345,7 +6964,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
@@ -6374,7 +6993,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
@@ -6453,7 +7072,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           }
         ],
@@ -6494,7 +7113,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.25.1"
+      "version": "1.26.0"
     },
     {
       "data_classes": [

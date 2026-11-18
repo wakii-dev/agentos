@@ -532,7 +532,7 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
-    assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
+    assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}  # #2259
     assert early["params"]["item_key"] == "${ticket.key}"
     order = list(steps)
     assert order.index("s07e_fields_handoff") == order.index("s03_evaluator") + 1  # #2141
@@ -648,9 +648,12 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
     # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
     # gained it (a conclusion run has its own card s05c), so the write must imply it too
+    # #2259 (spec ams-w1-02-single-card D-4): and «not assign_only_run» — the assign-only run
+    # has its own card s05a, so the review card's branch carries the same exclusion
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
-        " and not s02h_ticket_state.rows_derived.0.conclusion_lane")
+        " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
+        " and not s00_run_inputs.rows_derived.0.assign_only_run")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s02g_card_title.rows_derived.0.card_title}"  # #2145: + ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
