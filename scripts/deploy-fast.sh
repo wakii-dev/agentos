@@ -10,6 +10,8 @@
 #   ./scripts/deploy-fast.sh --helm api           # helm upgrade (values/template/secret changed)
 #   FAST_NO_BUILD=1 ./scripts/deploy-fast.sh      # skip the build: point at this commit's pushed
 #                                                 # tag (must exist) + rollout restart
+#   ./scripts/deploy-fast.sh mcp-vendor-rest      # the external-zone MCP adapter: build + push
+#       only (also part of `all`); no dev chart runs it yet, prod pulls the same tag.
 #   ./scripts/deploy-fast.sh e2e                  # the in-cluster E2E RUNNER image only (build +
 #       push, no rollout; ref → tmp/dev-eks/e2e-image.ref; repo DEV_EKS_E2E_IMAGE_REPO —
 #       scripts/lib/e2e-incluster.sh). Used by `e2e-local.sh --in-cluster`.
@@ -109,7 +111,10 @@ trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null || true; wait $TIMEOUT_WATCHDOG_PID
       eks_docker_config_cleanup; true' EXIT
 
 # ─── parse args ───────────────────────────────────────────────────────────────
-ALL_TARGETS=(api ui-v2 worker bff edge-gateway)
+ALL_TARGETS=(api ui-v2 worker bff edge-gateway mcp-vendor-rest)
+# In `all` but build + push only (same tag as the apps, never rolled out here): the external MCP
+# zone is not on dev EKS yet (TD-2310); prod pulls this tag (scripts/deploy/lib/helm-args.sh).
+BUILD_ONLY_TARGETS=(mcp-vendor-rest)
 # Not in `all`: the in-cluster E2E runner image (built on purpose, never rolled out).
 EXTRA_TARGETS=(e2e)
 TARGETS=()
@@ -121,7 +126,7 @@ for arg in "$@"; do
     --target=*)  ;;
     --helm)      USE_HELM=1 ;;
     --no-build)  NO_BUILD=1 ;;
-    api|ui-v2|worker|bff|edge-gateway|e2e|all) TARGETS+=("$arg") ;;
+    api|ui-v2|worker|bff|edge-gateway|mcp-vendor-rest|e2e|all) TARGETS+=("$arg") ;;
     *) err "unknown arg: $arg (targets: ${ALL_TARGETS[*]} ${EXTRA_TARGETS[*]} all)"; exit 1 ;;
   esac
 done
@@ -186,14 +191,27 @@ preflight() {
 EKS_TAG=""
 eks_image() { echo "$(ecr_repo "${IMAGE_PREFIX}-$1"):$EKS_TAG"; }
 
+is_build_only() { [[ " ${BUILD_ONLY_TARGETS[*]} " == *" $1 "* ]]; }
+
+# Dockerfile + build context: infra/docker/<svc>.Dockerfile on the repo root, except the
+# vendor-rest adapter, whose COPY paths are relative to its own MCP repo (the template).
+MCPS_TEMPLATE="connectors/agentos-mcps-template"
+build_source() {   # build_source <svc> → "<dockerfile> <context>", repo-relative
+  case "$1" in
+    mcp-vendor-rest) echo "$MCPS_TEMPLATE/servers/vendor-rest/Dockerfile $MCPS_TEMPLATE" ;;
+    *)               echo "infra/docker/$1.Dockerfile ." ;;
+  esac
+}
+
 build_push_eks() {   # build_push_eks <svc> [<image ref>] — via eks_build_push (in-cluster)
-  local svc=$1 img="${2:-}"
-  local dockerfile="$REPO_ROOT/infra/docker/${svc}.Dockerfile"
+  local svc=$1 img="${2:-}" src
+  src="$(build_source "$svc")"
+  local dockerfile="$REPO_ROOT/${src% *}" context="$REPO_ROOT/${src#* }"
   [ -f "$dockerfile" ] || { err "missing Dockerfile: $dockerfile"; return 1; }
   [ -n "$img" ] || img="$(eks_image "$svc")"
   say "[$svc] in-cluster build linux/amd64 --push → ${img#"$ECR_REGISTRY"/}"
   local t0; t0=$(date +%s)
-  eks_build_push "$dockerfile" "$REPO_ROOT" "$img" "/tmp/agentos-build-$svc.log" || {
+  eks_build_push "$dockerfile" "${context%/.}" "$img" "/tmp/agentos-build-$svc.log" || {
     err "[$svc] build/push failed; tail of log:"
     tail -20 "/tmp/agentos-build-$svc.log" >&2
     if grep -qiE 'denied|not authorized|repository .* does not exist|name unknown' "/tmp/agentos-build-$svc.log"; then
@@ -333,6 +351,10 @@ rollout() {
 deploy_one() {
   local svc=$1
   if [ "$svc" = "e2e" ]; then build_push_e2e; return; fi
+  if is_build_only "$svc"; then
+    if [ "$NO_BUILD" -eq 1 ]; then ok "[$svc] build-only image: nothing to roll out"; return 0; fi
+    build_push_eks "$svc"; return
+  fi
   if [ "$NO_BUILD" -ne 1 ]; then
     build_push_eks "$svc" || return 1
   elif ! ecr_tag_exists "${IMAGE_PREFIX}-$svc" "$EKS_TAG"; then

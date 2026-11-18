@@ -86,6 +86,7 @@
       <tr><td>2026-11-18</td><td>Bản đầu. Lý do: DevOps không cho bất kỳ đường nào từ non-prod lên prod (B 2026-11-18, must-have). <span class="lock">B approve 2026-11-18</span> · issue #2256</td></tr>
       <tr><td>2026-11-18</td><td>T-1..T-5 implement (M): guard vùng, bundle, export/import, xoá promote-images, runbook §7/§12. Chưa commit; chờ T-6 (PG thật trên EKS, review, scan). Xem <code>docs/_handoff/prod-data-relay-done.md</code>.</td></tr>
       <tr><td>2026-11-18</td><td>Review pass 1 (11 mục): <code>--verify --images</code> fail khi tag vắng/lệch digest; <code>--objects</code> riêng; part không có trong bundle ⇒ exit 2; <code>hostaddr</code>; tool mirror đòi non-prod (từ chối unknown) ở mọi mode; in ledger; sequence tụt; đường dẫn manifest; runbook <code>$HOME</code>/<code>sha256sum -c</code>/<code>--target-bucket</code>. Xem <code>docs/_handoff/prod-data-relay-review-1-done.md</code>.</td></tr>
+      <tr><td>2026-11-18</td><td>Bucket prod là <code>agentos-prod</code> (khác bucket CI): import <code>--target-bucket agentos-prod</code> nay đổi tham chiếu <code>minio://</code>/<code>s3://</code> trong dòng DB thay vì từ chối; export phải có <code>--source-bucket-env</code>. Thay đổi và giới hạn (OQ-3) nằm ở spec <code>docs/specs/prod-devops-alignment.html</code> (R-4), issue #2261.</td></tr>
     </table>
   </section>
 
