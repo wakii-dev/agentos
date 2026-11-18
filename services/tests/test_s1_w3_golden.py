@@ -22,10 +22,11 @@ from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w3-finance-reconciliation"
 TENANT = "long_chau"  # the W3 pilot use cases are TADS/VADS (template Project)
-#: S4-close: INC-12.1 (fptshop, FADS) and INC-19.1 (long_chau) finished once Wave L
-#: defined their reads; each golden runs in the workflow's own tenant (workflow_tenants).
+#: S4-close: INC-12.1 (fptshop, FADS) finished once Wave L defined its reads; each golden runs
+#: in the workflow's own tenant (workflow_tenants). #2219: INC-19.1 moved to W2 (its golden is
+#: run by test_ams_2219_inc191_aegis).
 WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1", "wf_ams_inc_13_1",
-             "wf_ams_inc_16_1", "wf_ams_inc_16_2", "wf_ams_inc_19_1")
+             "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 
 
 def load_w3_pack() -> dict:

@@ -36,9 +36,9 @@
     },
     {
       "id": "wf_ams_inc_19_1",
-      "name": "Đơn hàng hủy cọc không chi tiền",
-      "description": "huỷ cọc, không chi tiền, AR. Đầu vào: Mã đơn hàng. Kết quả: Chưa nêu trong v01.",
-      "pack": "ams-w3-finance-reconciliation"
+      "name": "Đơn hàng huỷ cọc không chi tiền",
+      "description": "Đơn hàng huỷ cọc không chi tiền — đơn huỷ cọc, không chi tiền, không hiện hình thức chi tiền, không thấy line chi ở BCQ. Đầu vào: Mã đơn hàng. Kết quả: Bước 5: PL=PL1.1, SM KhiemHT (AR không có phiếu chi tiền); Bước 8: phản hồi Requester (đã có phiếu chi / đơn chưa huỷ / không tìm thấy đơn).",
+      "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_ams_sr_06_1",

@@ -25,10 +25,11 @@ TARGET = "wf_ams_w1_02"
 HANDOFF = "workflow_handoff"
 #: ``item_version`` is declared from workflow_handoff 1.2.0 (#2190); item_key from 1.1.0.
 MIN_SKILL = (1, 2, 0)
-#: Hand-offs into W1-02 of the finished packs at #2259 — the scan must find at least these.
+#: Hand-offs into W1-02 of the finished packs at #2259 — the scan must find at least these
+#: (#2219 moved wf_ams_inc_19_1 from W3 to W2: W2 21, W3 6).
 MIN_FINISHED = {"ams-w1-ticket-coordination.json": 2,
-                "ams-w2-order-payment-investigation.json": 20,
-                "ams-w3-finance-reconciliation.json": 7,
+                "ams-w2-order-payment-investigation.json": 21,
+                "ams-w3-finance-reconciliation.json": 6,
                 "ams-w4-channel-integration-check.json": 8}
 
 

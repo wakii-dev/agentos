@@ -161,8 +161,8 @@ def test_the_pack_lints_with_no_finding():
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
-    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1"]
-    for wf in pack["workflows"][:-5]:  # the last five are the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) fragments: no draft
+    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1"]
+    for wf in pack["workflows"][:-6]:  # the last six are the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) fragments: no draft
         src = _wf(draft, wf["id"])
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
@@ -185,7 +185,7 @@ def test_only_author_data_differs_from_the_generator_draft():
     # author scopes SR-02.1 to fptshop and gives fptshop its data (retention; 1.3.0 no flag)
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"], SR222: ["long_chau"],
-        "wf_ams_sr_22_1": ["long_chau"]},  # #2132
+        "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"]},  # #2132, #2219
         # #2132: Log Center LC keeps 7 days too — the one log line of SR-22.1 reads the same key
         "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"},
                           "long_chau": {"sr021_log_retention_days": "7"}}}
@@ -239,7 +239,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
-        if wf["id"] == "wf_ams_inc_07_1":  # 2.0.0 (#2177): PL1 / PL2.2 from the table, ranked per ticket
+        if wf["id"] in ("wf_ams_inc_07_1", "wf_ams_inc_19_1"):  # 2.0.0 (#2177 / #2219): PL from the table, ranked per ticket
             assert pl == "${s03c_ticket_text.rows_derived.0.handoff_pl?}"
             assert hand["guard"] == "s00b_ticket_facts.rows_derived.0.has_monitor == 1"
             assert not hand.get("degrade_when_skipped")  # every conclusion hands over to W1-02
@@ -266,11 +266,11 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.19.0"  # 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.20.0"  # 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
-    own = ("INC-03.1", "INC-03.2", "INC-14.1", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")
+    own = ("INC-03.1", "INC-03.2", "INC-14.1", "INC-19.1", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132); #2138 Loyalty SM
