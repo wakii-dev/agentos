@@ -5,7 +5,7 @@ tools: every kubectl/helm/crane/curl on PATH is a stub, so nothing here reaches 
 registry or a host. Pinned:
 
 * ``--plan`` calls NO tool (stubs fail + log if called) and prints the steps in order: preflight
-  → promote → ExternalSecrets applied WITH the Helm ownership label/annotations → wait → helm
+  → ExternalSecrets applied WITH the Helm ownership label/annotations → wait → helm
   upgrade per chart in HELM_ARGS_CHARTS order → smoke;
 * the helm argv the plan prints (and ``--apply`` runs) is the ``lib/helm-args.sh`` argv that
   ``render-helm.sh`` renders, plus only ``--kube-context/--wait/--timeout``;
@@ -118,13 +118,13 @@ def test_plan_calls_no_tool_and_orders_every_step(tmp_path: Path, bash: str) -> 
     res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", bash=bash, FAIL_ALL="1")
     assert res.returncode == 0, res.stderr
     assert calls == [], f"--plan called a tool: {calls}"
-    assert _step_lines(res.stdout) == ["1", "2", "3", "4", "5", "6"]
+    assert _step_lines(res.stdout) == ["1", "2", "3", "4", "5"]
     out = res.stdout
-    order = [out.index("STEP 1 preflight"), out.index("STEP 2 promote"),
-             out.index("STEP 3 eso-apply"), out.index("STEP 4 eso-wait"),
-             out.index("STEP 5 helm-upgrade"), out.index("STEP 6 smoke")]
+    order = [out.index("STEP 1 preflight"), out.index("STEP 2 eso-apply"),
+             out.index("STEP 3 eso-wait"), out.index("STEP 4 helm-upgrade"),
+             out.index("STEP 5 smoke")]
     assert order == sorted(order)
-    assert "scripts/deploy/smoke-prod.sh" in out[order[5]:]
+    assert "scripts/deploy/smoke-prod.sh" in out[order[4]:]
     assert [line.split()[1] for line in out.splitlines() if line.startswith("  ESO ")] == list(
         ESO_CHARTS)
     helm = [line.split()[1].rstrip(":") for line in out.splitlines() if line.startswith("  HELM ")]
@@ -166,7 +166,7 @@ def test_plan_preapplies_the_configmap_the_migrate_hook_reads(tmp_path: Path) ->
         assert f"meta.helm.sh/release-name={chart} " in lines[i + 2]
         assert "apply --server-side" in lines[i + 3] and f"{chart}.config.json" in lines[i + 3]
     assert lines.index(f"  HOOK-CONFIG {HOOK_CONFIG_CHARTS[0]}") < next(
-        i for i, ln in enumerate(lines) if ln.startswith("STEP 5"))
+        i for i, ln in enumerate(lines) if ln.startswith("STEP 4"))
     migrate = (ROOT / "infra/helm/agentos-api/templates/migrate-job.yaml").read_text()
     assert "pre-install" in migrate and "configMapRef" in migrate  # why it is needed
 
@@ -184,26 +184,14 @@ def test_plan_helm_argv_is_the_render_lib_argv(tmp_path: Path) -> None:
         assert "--atomic" not in printed[chart] and "--rollback-on-failure" not in printed[chart]
 
 
-def _promote_env() -> dict[str, str]:
-    from services.tests.test_deploy_render_helm import ECR
-    registry, prefix = ECR.split("/", 1)
-    return {"PROMOTE": "1", "TARGET_REGISTRY": registry, "TARGET_PREFIX": prefix}
-
-
-def test_plan_promote_refuses_a_target_other_than_the_helm_prefix(tmp_path: Path) -> None:
-    env = {**_promote_env(), "TARGET_PREFIX": "frt/other"}
-    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", **env)
-    assert res.returncode != 0 and "!= PROD_ECR_PREFIX" in res.stderr and calls == []
-
-
-def test_plan_promote_runs_and_preflight_skips_images(tmp_path: Path) -> None:
-    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", **_promote_env())
+def test_plan_has_no_promote_step_and_preflight_checks_images(tmp_path: Path) -> None:
+    """prod-data-relay R-1: images reach prod ECR by the relay, never a dev-ECR pull."""
+    res, calls = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1", PROMOTE="1")
     assert res.returncode == 0, res.stderr
     assert calls == []
-    assert "scripts/deploy/preflight.sh --skip-images" in res.stdout
-    assert "scripts/deploy/promote-images.sh --apply" in res.stdout
-    res, _ = _run(tmp_path, "deploy-prod.sh", "--plan", FAIL_ALL="1")
-    assert "promote (skipped" in res.stdout and "--skip-images" not in res.stdout
+    assert not [ln for ln in res.stdout.splitlines() if ln.startswith("STEP ") and "promote" in ln]
+    assert "promote-images" not in res.stdout
+    assert "  run: scripts/deploy/preflight.sh\n" in res.stdout  # no --skip-images
 
 
 @pytest.mark.parametrize(("over", "needle"), [

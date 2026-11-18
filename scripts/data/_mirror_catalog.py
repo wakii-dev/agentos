@@ -1,6 +1,10 @@
-"""Catalog side of the CI→EKS mirror: which tables, which columns, which sequences.
+"""Catalog side of the CI→EKS mirror and of the prod relay: tables, columns, sequences.
 
-Read-only on both databases. The TARGET schema is authoritative (it comes from the
+Relay (prod-data-relay): the export records the SOURCE catalog in the bundle and the
+import demands strict equality with the target (:func:`schema_mismatches`) — the
+column intersection below is for the non-prod mirror only.
+
+Mirror: read-only on both databases. The TARGET schema is authoritative (it comes from the
 branch's own migrations on EKS); the source only contributes rows. A table is copied
 with the column INTERSECTION; every difference is reported, never silently dropped:
 
@@ -200,3 +204,59 @@ def table_stats(conn, key: tuple[str, str]) -> tuple[int, int]:
 
 def server_major(conn) -> int:
     return int(conn.execute("SHOW server_version_num").fetchone()[0]) // 10000
+
+
+# ── relay (prod-data-relay R-2/R-6): the bundle carries the SOURCE catalog ─────────
+
+def export_plan(src_tables, only: set[str] | None = None) -> MirrorPlan:
+    """What the relay exports: every source table against ITSELF (all non-generated
+    columns, binary unless an OID-bound type) — the same pairing rules, no target."""
+    return build_plan(src_tables, src_tables, only)
+
+
+def table_columns(table: Table) -> list[list[str]]:
+    """``[[name, type], …]`` of the copied columns (attnum order; generated excluded)."""
+    return [[c.name, c.type] for c in table.columns.values() if not c.generated]
+
+
+def schema_mismatches(bundle: dict[str, list[list[str]]], dst_tables,
+                      full: bool) -> list[str]:
+    """Strict equality of the bundle catalog and the target (NO column intersection).
+
+    ``bundle`` = ``{"schema.table": [[column, type], …]}``. Every difference names the
+    table and the column. ``full`` (an export without ``--only``): a target table the
+    bundle does not carry is a difference too (excluded tables aside)."""
+    problems: list[str] = []
+    by_label = {label(k): t for k, t in dst_tables.items()}
+    for name, cols in sorted(bundle.items()):
+        table = by_label.get(name)
+        if table is None:
+            problems.append(f"{name}: table missing on the target")
+            continue
+        want = {c: t for c, t in cols}
+        have = {c: t for c, t in table_columns(table)}
+        for col in want.keys() - have.keys():
+            problems.append(f"{name}: column {col} ({want[col]}) missing on the target")
+        for col in have.keys() - want.keys():
+            problems.append(f"{name}: column {col} ({have[col]}) exists on the target only")
+        for col in sorted(want.keys() & have.keys()):
+            if want[col] != have[col]:
+                problems.append(f"{name}: column {col} type differs — bundle {want[col]}, "
+                                f"target {have[col]}")
+    if full:
+        for key in sorted(dst_tables):
+            if label(key) not in bundle and not exclusion_reason(key):
+                problems.append(f"{label(key)}: table exists on the target only")
+    return sorted(problems)
+
+
+LEDGER = ("public", "schema_migrations")
+
+
+def ledger_version(conn) -> str | None:
+    """The image tag of the latest gated migrate (``schema_migrations``) or ``None``."""
+    if conn.execute("SELECT to_regclass('public.schema_migrations')").fetchone()[0] is None:
+        return None
+    row = conn.execute("SELECT version FROM public.schema_migrations "
+                       "ORDER BY id DESC LIMIT 1").fetchone()
+    return None if row is None else str(row[0])

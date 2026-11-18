@@ -1,10 +1,21 @@
-"""Write guards of the mirror CLIs when the TARGET is not the dev EKS cluster (prod-readiness R-9).
+"""Guards of the data tools — ONE place (prod-data-relay R-1, prod-readiness R-9).
 
-The CI→EKS mirror truncates target tables and overwrites target objects. Against the
-dev EKS cluster (the default — B decision 2026-10-30, a disposable full clone) that is
-the whole point and nothing below changes today's behaviour. Against any other target
-(``--target-context`` ≠ ``eks-agentos-dev`` or a non-default ``--kubeconfig``) every
-write is gated by:
+**Zones.** Every endpoint a data tool touches is classified ``nonprod`` / ``prod`` /
+``unknown`` from the table in ``mirror_config`` (kube cluster names, operator-supplied
+host + registry lists): a kube context by the cluster it resolves to; a DSN host / S3
+endpoint by its host — loopback takes the zone of the context its port-forward runs on;
+an image registry by its host. ``unknown`` is refused (deny by default).
+
+* ``relay_export`` (Mac): every endpoint must be ``nonprod`` (upstream public registries
+  may be READ); any ``prod`` marker ⇒ refuse.
+* ``relay_import`` (prod jump): every endpoint must be ``prod``; any ``nonprod`` marker ⇒
+  refuse. No process ever holds a connection to both zones.
+* ``ci_to_eks_mirror`` / ``ci_to_eks_objects`` (non-prod → non-prod): the target must be
+  the dev EKS context (:func:`require_dev_target`) resolving to a non-prod cluster, and
+  every source DSN / endpoint must be ``nonprod`` (unknown refused, like the relay). The
+  prod-target capability of prod-readiness R-9 is gone; prod goes through the relay.
+
+**Write guards** of a non-dev target (``relay_import``):
 
 1. **Cluster guard** — the tool resolves the context in the named kubeconfig itself
    (``kubectl config view --minify``; read-only, no API call) and refuses a context that
@@ -15,24 +26,28 @@ write is gated by:
    ``--allow-nonempty-target``: DB = any row in :data:`USER_DATA_TABLES` (rows only
    users/runs create — a freshly migrated DB has none; ``tenants`` is seeded by the
    migrations and so is NOT a signal); objects = any object in the target bucket
-   (under ``--target-prefix``) that this mirror did not write (no ``mirror-sha256``
-   metadata). Objects the mirror wrote are a resumed run, not user data.
+   (under the prefix) that the relay did not write (no ``mirror-sha256`` metadata).
 
 Every function here is pure apart from the injected ``run`` / ``ask`` / client, so the
 tests drive them without a cluster, a database or S3.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import psycopg
 from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
 
+import mirror_config as mcfg
 from _mirror_catalog import ident
-from mirror_config import EKS_CONTEXT, eks_kubeconfig
+from mirror_config import EKS_CONTEXT, NONPROD, PROD, PUBLIC, UNKNOWN, eks_kubeconfig
 
 #: Tables whose rows only exist once people used the platform (identity assignments,
 #: executions, the audit trail). The migrations create them empty: their inserts into
@@ -41,8 +56,10 @@ USER_DATA_TABLES = ("public.user_domain_assignments", "public.runs", "public.aud
 #: Object metadata key this mirror stamps on every upload (``ci_to_eks_objects``).
 META_SHA256 = "mirror-sha256"
 
-NONEMPTY_HINT = ("the mirror TRUNCATEs/overwrites the target — pass --allow-nonempty-target "
-                 "only if overwriting it is intended (e.g. resuming this mirror's own run)")
+NONEMPTY_HINT = ("the import TRUNCATEs/overwrites the target — pass --allow-nonempty-target "
+                 "only if overwriting it is intended (e.g. resuming this relay's own run)")
+RELAY_HINT = ("prod data only moves as a relay bundle: scripts/data/relay_export.py on the "
+              "operator Mac, then relay_import.py on the prod jump (spec prod-data-relay)")
 
 
 class GuardError(RuntimeError):
@@ -197,3 +214,103 @@ def check_bucket_target(target: Target, client, bucket: str, prefix: str, keys,
         raise GuardError(f"target bucket {bucket}/{prefix} already holds objects this mirror "
                          "did not write — " + NONEMPTY_HINT)
     return len(foreign)
+
+
+# ── zones (prod-data-relay R-1) ──────────────────────────────────────────────
+
+LOOPBACK_NAMES = frozenset({"localhost", "localhost.localdomain"})
+
+
+def is_loopback(host: str) -> bool:
+    """``127.0.0.0/8`` / ``::1`` / ``localhost`` / a unix socket dir (``/…``)."""
+    host = host.strip().strip("[]").lower()
+    if host.startswith("/") or host in LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _match(host: str, entries) -> bool:
+    return any(host == e or (e.startswith(".") and host.endswith(e)) for e in entries)
+
+
+def host_zone(host: str, via: str = UNKNOWN, table: mcfg.ZoneTable | None = None) -> str:
+    """Zone of a remote host; loopback = ``via`` (the zone of its port-forward context)."""
+    if is_loopback(host):
+        return via
+    table = table or mcfg.zone_table()
+    host = host.strip().strip("[]").lower().rstrip(".")
+    for zone in (PROD, NONPROD):  # prod first: a prod match can never be shadowed
+        if _match(host, table.hosts[zone]):
+            return zone
+    return UNKNOWN
+
+
+def cluster_zone(cluster: Cluster, table: mcfg.ZoneTable | None = None) -> str:
+    """Zone of the cluster a context resolves to (the name after ``cluster/`` of an ARN)."""
+    table = table or mcfg.zone_table()
+    name = cluster.cluster.rsplit("/", 1)[-1]
+    for zone in (PROD, NONPROD):
+        if name in table.clusters[zone]:
+            return zone
+    return UNKNOWN
+
+
+def dsn_hosts(dsn: str) -> list[str]:
+    """Every host of a libpq connection string (``host`` may be a comma list; empty ⇒
+    the default unix socket, i.e. loopback)."""
+    try:
+        parts = conninfo_to_dict(dsn)
+    except psycopg.ProgrammingError:  # never echo the DSN
+        raise GuardError("connection string does not parse — refusing") from None
+    hosts = [h.strip() for h in str(parts.get("host") or "").split(",") if h.strip()]
+    addrs = [h.strip() for h in str(parts.get("hostaddr") or "").split(",") if h.strip()]
+    return hosts + addrs or ["/"]
+
+
+def dsn_zone(dsn: str, via: str = UNKNOWN, table: mcfg.ZoneTable | None = None) -> str:
+    """One zone for every host of ``dsn``; hosts in different zones ⇒ ``unknown``."""
+    zones = {host_zone(h, via, table) for h in dsn_hosts(dsn)}
+    return zones.pop() if len(zones) == 1 else UNKNOWN
+
+
+def endpoint_zone(url: str, via: str = UNKNOWN, table: mcfg.ZoneTable | None = None) -> str:
+    host = urlsplit(url if "://" in url else f"//{url}").hostname or ""
+    if not host:
+        raise GuardError("endpoint has no host — refusing")
+    return host_zone(host, via, table)
+
+
+def registry_zone(ref: str, table: mcfg.ZoneTable | None = None) -> str:
+    """Zone of an image reference / prefix by its registry host (first path segment)."""
+    table = table or mcfg.zone_table()
+    host = ref.split("/", 1)[0].lower()
+    for zone in (PROD, NONPROD, PUBLIC):
+        if _match(host, table.registries[zone]):
+            return zone
+    return UNKNOWN
+
+
+def context_zone(target: Target, *, run=None,
+                 table: mcfg.ZoneTable | None = None) -> tuple[str, Cluster]:
+    cluster = resolve_cluster(target, run=run)
+    return cluster_zone(cluster, table), cluster
+
+
+def require_zone(what: str, zone: str, allowed: tuple[str, ...]) -> None:
+    """Refuse unless ``zone`` is one of ``allowed`` (``unknown`` is never allowed)."""
+    if zone not in allowed or zone == UNKNOWN:
+        raise GuardError(f"{what} is {zone}, this tool only accepts "
+                         f"{' / '.join(allowed)} — refusing. " + (
+                             "Add the host/registry to the AGENTOS_ZONE_* lists if it is "
+                             "right" if zone == UNKNOWN else RELAY_HINT))
+
+
+def require_dev_target(target: Target) -> None:
+    """The CI→EKS mirror tools write ONLY into the dev EKS cluster."""
+    if not target.is_dev:
+        raise GuardError(f"target context {target.context!r} (kubeconfig "
+                         f"{target.kubeconfig}) is not the dev EKS cluster — the mirror "
+                         "writes only into dev; " + RELAY_HINT)

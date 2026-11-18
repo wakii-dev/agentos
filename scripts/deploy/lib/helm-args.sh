@@ -11,7 +11,7 @@
 #
 # Env contract (required unless marked optional; which chart needs which: _ha_required_env):
 #   PROD_ECR_PREFIX        <12-digit account>.dkr.ecr.<region>.amazonaws.com/<path> — every
-#                          image (app + mirrored agentgateway) lives under it (promote-images.sh)
+#                          image (app + mirrored agentgateway) lives under it (relay_import.py --images)
 #   IMAGE_TAG              app image tag promoted to prod (same tag for every app image)
 #   PROD_HOST              public host (Portal, /api, /bff, /edge/connect)
 #   AGENTOS_KEYCLOAK_ISSUER / AGENTOS_KEYCLOAK_JWKS_URL   company realm issuer + JWKS
@@ -218,7 +218,7 @@ helm_args() {
         || HELM_ARGS+=(--set-string "env.AGENTOS_BFF_TRUST_PROXY_HOPS=$TRUST_PROXY_HOPS") ;;
     agentos-mcp-gateway|agentos-mcp-external-gateway)
       # agentgateway-standalone takes the image as registry + repository (mirror of
-      # cr.agentgateway.dev/agentgateway, promoted by promote-images.sh).
+      # cr.agentgateway.dev/agentgateway, carried by the relay bundle: relay_import.py).
       HELM_ARGS+=(
         --set-string "agentgateway-standalone.image.registry=${PROD_ECR_PREFIX%%/*}"
         --set-string "agentgateway-standalone.image.repository=${PROD_ECR_PREFIX#*/}/agentgateway"
