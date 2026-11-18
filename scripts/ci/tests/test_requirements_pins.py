@@ -29,7 +29,7 @@ def test_httpx_is_bounded_to_its_minor() -> None:
 
 
 def test_temporalio_pinned_to_verified_release() -> None:
-    assert _spec("temporalio") == "==1.34.0"
+    assert _spec("temporalio") == "==1.36.1"
 
 
 def test_cryptography_floor_is_current() -> None:

@@ -273,7 +273,7 @@ fe-checks:
 # failure must not be discovered first at pod start.
 bff-checks:
   stage: test
-  image: node:20
+  image: node:24
   script:
     - cd services/bff
     - npm ci

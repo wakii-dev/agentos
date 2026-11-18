@@ -36,7 +36,7 @@ WORKDIR /build/services/edge-gateway
 RUN cargo build --release --locked --bin edge-gateway \
     && test -x target/release/edge-gateway
 
-FROM alpine:3.22 AS runtime
+FROM alpine:3.23 AS runtime
 ENV TZ=Asia/Ho_Chi_Minh \
     # Mirrors the defaults in services/edge-gateway/src/config.rs so the image
     # runs standalone; the chart sets them explicitly as well.
@@ -44,7 +44,10 @@ ENV TZ=Asia/Ho_Chi_Minh \
     AGENTOS_EDGE_LOG_LEVEL=info
 # alpine ships no uid-1000 account; create one so HOME/$USER resolve and the
 # chart's runAsUser: 1000 maps to a real passwd entry.
-RUN addgroup -g 1000 -S edge && adduser -u 1000 -S -G edge -H -s /sbin/nologin edge
+# `apk upgrade`: take Alpine's patched OS packages (zlib, musl, openssl) at build time
+# (spec prod-devops-alignment R-7, #2267).
+RUN apk upgrade --no-cache \
+    && addgroup -g 1000 -S edge && adduser -u 1000 -S -G edge -H -s /sbin/nologin edge
 COPY --from=build /build/services/edge-gateway/target/release/edge-gateway /usr/local/bin/edge-gateway
 
 # Statically linked binary + no runtime writes anywhere (logs go to stdout), so
