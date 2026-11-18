@@ -326,7 +326,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "vac-log-errors",
                        "lc-rsa-order-read", "lc-rsa-order-customer-read", "lc-voucher-read",
                        "lc-loyalty-point-read", "lc-rsa-order-invoice-read",
-                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read",
+                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read",
                        "vac-order-read", "lc-loyalty-exchange-read",
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-19.1 đơn huỷ cọc không chi tiền — Long Châu qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .new { font-size: 11px; font-weight: 600; color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-19.1 đơn huỷ cọc không chi tiền — RSA / Payment / phiếu chi Long Châu qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-19-1-aegis</code> · Issue GitLab #2219 · Born 2026-11-18 · Tenant <code>long_chau</code>, project TADS · aegis MR !315 (đã merge), điều kiện cấp quyền aegis #314</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>aegis MR !315 merge: server mới <code>lc-refund-read</code> (lc-debit-service, <code>getRefundByOrderCode</code>, dataClass <code>pii</code>), điều kiện cấp quyền ở aegis #314 (D1 chỉ cấp cho use case có dataClasses ≥ personal; D3 không cấp chung với tool gửi dữ liệu ra ngoài, vì <code>reasonReject</code> là chữ tự do; D7 cấp cho INC-19.1 trên Console).</td></tr>
+      <tr><td>2026-11-18</td><td>Bản nháp đầu. T-2 (thư viện) xong: skill <code>mcp_lc_refund_read_get_refund_by_order_code@1.0.0</code> trong <code>library-lc</code>, mock <code>lc-refund-read</code> (6 đơn mẫu), pod mock trên EKS, catalog DWF, tài liệu tích hợp sinh lại. <span class="gate">CHỜ <code>approve spec ams-inc-19-1-aegis</code> + AMS chốt OQ-1</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Đơn Long Châu khách thanh toán online (MoMo, ZaloPay, QR chuyển khoản) rồi bị huỷ, nhưng không sinh phiếu chi hoàn tiền tự động, hoặc màn chi tiền "không hiện chi tiền". Khoảng 12–15 ticket TADS trong 60 ngày (TADS-65872, 65695, 65523, 65206, 65205, 65186, 65185, 65180, 65148, 64818, 66650, 66660…), vẫn phát sinh tới 09/11.</p>
+    <p><b>Cách xử lý thật (đọc ticket bằng MCP Jira, chỉ đọc).</b> Ticket chuyển qua lại giữa Payment (KhiemHT, HuynhLC2, label PayNT), RSA (TrungTM7, ThienTM2) và CSKH; kết cục thường là CSKH báo kế toán (KT) chi tay, fix version <code>data_updated</code>. Nguyên nhân gốc đã gặp: sự cố Payment 10/10; đơn bị đẩy như "đơn thừa" thay vì "hoàn tất cọc" vì tiền chưa đồng bộ sang ES Payment (TADS-65872).</p>
+    <p><b>Hiện trạng trên <code>ci</code>.</b> <code>wf_ams_inc_19_1</code> 1.0.5 ở pack <code>ams-w3-finance-reconciliation</code>, sinh từ sheet, chỉ chạy mock: <code>rsa-by-project.get_order</code>, <code>fund-report.list_fund_lines</code> (BCQ), <code>ar.get_deposit_refund</code>; mã đơn là input gõ tay, PL do người chạy khai, kết luận sheet ghi "Chưa nêu trong v01". W1-01 đã có dòng nhận diện INC-19.1 (từ khoá "huỷ cọc", "không chi tiền", "AR").</p>
+    <p><b>Nguồn dữ liệu thật.</b> Phiếu chi nằm ở DebitService: <code>GET /api/debit-service/refund/by-order-code/{orderCode}</code> (<code>RefundController.cs:59-65</code>, <code>RefundDto</code>, <code>RefundStatus</code> 0 Chờ duyệt · 1 Đã duyệt · 2 Từ chối duyệt). aegis !315 mở đường này thành server <code>lc-refund-read</code>, allowlist 23 trường: trạng thái phiếu, loại chi, số tiền hoàn, tiền cọc, phương thức chi / thu cọc, mã thanh toán, đối tác, lý do từ chối, ngày và <b>mã</b> NV tạo / duyệt. Đã cắt tên, số điện thoại, mã khách và tên nhân viên. Đơn và tiền đã thu dùng lại <code>lc-rsa-order-read.getOrderHistory</code> và <code>lc-payment-read.getPaymentHistory</code> (khoá gọi đã đo ở INC-14.1 T-0: <code>paymentCode</code> = <code>paymentRequestCode</code> của đơn).</p>
+    <p><b>Harness (G0).</b> Tool (aegis LC, chỉ đọc, phiên SSO của Monitor) · Context (ticket + RSA + Payment + DebitService là nguồn sự thật) · Validation (bảng luật tất định trên trường trả về, không LLM quyết định) · Governance (đọc L0; mọi ghi Jira sau thẻ duyệt W1-02; PL / đội nhận là dữ liệu bảng) · Orchestration (W1-01 → INC-19.1 → W1-02).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Chỉ đọc.</b> Không gọi tool ghi trên RSA / Payment / DebitService; bỏ <code>rsa-by-project</code>, <code>fund-report</code>, <code>ar</code> mock.</td><td><code>pack_lint</code>: mọi tool LC của INC-19.1 là L0 đọc; golden không có lời gọi ghi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>aegis bằng phiên SSO của Monitor</b> (<code>item_actor_sso</code>), kiểm lần lượt từng đơn (<code>for_each</code>, <code>on_item_error: continue</code>) như INC-07.1. Lỗi tra một đơn ⇒ đơn đó <code>read_failed</code>, không đoán kết luận.</td><td>Golden: không Monitor ⇒ dừng, 0 lời gọi; một đơn lỗi tra không chặn đơn khác.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Mã đơn từ ô nhập và ticket.</b> Ô <code>order_code</code> / <code>order_codes</code> (nhiều đơn) và mã 23 chữ số trong tiêu đề + mô tả, tối đa 10 đơn, bỏ trùng (luật INC-07.1 2.0.3).</td><td>Golden: ticket nhiều đơn ⇒ mỗi đơn một dòng kết luận.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Kết luận tất định mỗi đơn</b> (<code>rule_table_decision</code>, dòng đầu khớp thắng):
+        <ol>
+          <li><code>read_failed</code>: lỗi tra đơn / thanh toán / phiếu chi.</li>
+          <li><code>order_not_found</code>: RSA 404 / rỗng / 403 (luật #2190 R-20).</li>
+          <li><code>not_cancelled</code>: đơn chưa huỷ ⇒ Bước 8 phản hồi requester.</li>
+          <li><code>not_paid</code>: đơn huỷ nhưng chưa thu tiền online (<code>totalRealAmount</code> = 0) ⇒ Bước 8, không có tiền để chi.</li>
+          <li><code>refund_approved</code>: phiếu chi <code>status = 1</code> ⇒ Bước 8, báo mã phiếu, số tiền, ngày duyệt.</li>
+          <li><code>refund_pending</code>: <code>status = 0</code> ⇒ chuyển KT duyệt phiếu (PL: OQ-1).</li>
+          <li><code>refund_rejected</code>: <code>status = 2</code> ⇒ chuyển KT / CSKH kèm <code>reasonReject</code> (PL: OQ-1).</li>
+          <li><code>no_refund_slip</code>: đã huỷ, đã thu, không có phiếu chi ⇒ chi tay (CSKH / KT) + Payment / RSA kiểm gốc (PL: OQ-1).</li>
+        </ol></td><td>Golden mỗi kết luận trên đơn mẫu <code>99001…1901</code>–<code>1906</code>; sửa bảng + phát hành lại ⇒ kết luận mới, không đổi code.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Định tuyến và ghi Jira sau duyệt.</b> Một lượt chuyển W1-02 cho ticket (PL theo kết luận nặng nhất, bảng <code>ams_w2_conclusions</code>), comment liệt kê từng đơn: trạng thái đơn, đã thu, mã phiếu chi, trạng thái phiếu, số tiền hoàn, lý do từ chối. Không ghi tên khách / tên NV.</td><td>Golden: đúng 1 chuyển giao mỗi lượt; comment không có trường cấm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>E2E thật</b> trên ticket <code>[AI TEST]</code>, đơn CI cọc online rồi huỷ (một có phiếu chi, một không).</td><td>≥ 2 lượt thật; AMS so với cách làm tay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Báo cáo quỹ (BCQ).</b> Không đọc khi đã có phiếu chi + lịch sử thu, trừ khi AMS yêu cầu (OQ-3).</td><td>—</td><td><span class="pill p3">Won't (chờ OQ-3)</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">INC-19.1 — chỉ đọc, phiên SSO của Monitor, từng đơn</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Đọc ticket</span><span class="d">mã đơn (ô nhập + ticket)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">getOrderHistory</span><span class="d">huỷ chưa, paymentRequestCode</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">getPaymentHistory</span><span class="d">đã thu online bao nhiêu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">getRefundByOrderCode</span><span class="d">phiếu chi: trạng thái, lý do</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Bảng luật</span><span class="d">8 kết luận / đơn</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-02</span><span class="d">thẻ duyệt → PL, đội nhận, comment</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới / dùng lại aegis</span></div>
+    </div>
+
+    <h3>Thành phần và vị trí code</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Nơi</th><th>Thay đổi</th></tr>
+      <tr><td>Thư viện LC</td><td><code>packs/library-lc.json</code></td><td>+ <code>mcp_lc_refund_read_get_refund_by_order_code@1.0.0</code> (T-2, xong).</td></tr>
+      <tr><td>Mock</td><td><code>tools/mcp_mock/fixtures/lc-refund-read.json</code>, <code>infra/eks/mcp-mocks.yaml</code></td><td>Hợp đồng 23 khoá = aegis <code>select</code>; đơn mẫu đã duyệt / chờ duyệt / từ chối / không phiếu (T-2, xong).</td></tr>
+      <tr><td>Workflow</td><td>pack W2 hoặc W3 (OQ-2) — draft + authoring overlay → pack thành phẩm</td><td><code>wf_ams_inc_19_1</code> 2.0.0 theo khuôn INC-07.1 2.0.3 (T-3).</td></tr>
+      <tr><td>Bảng kết luận</td><td><code>ams_w2_conclusions</code></td><td>Dòng TADS · INC-19.1 cho từng kết luận chuyển W1-02 (sau OQ-1).</td></tr>
+      <tr><td>Golden + test</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_19_1(.jsonl|_broken.jsonl)</code>, <code>services/tests/test_ams_2219_inc191_aegis.py</code></td><td>Mỗi kết luận + không Monitor + đơn lỗi tra + nhiều đơn.</td></tr>
+    </table>
+
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Server aegis riêng <code>lc-refund-read</code>, không mở rộng <code>lc-order-read</code></td><td>Người đang dùng <code>lc-order-read</code> giữ nguyên quyền và câu trả lời; phiếu chi có <code>reasonReject</code> chữ tự do nên cấp quyền riêng (aegis #314 D3).</td></tr>
+      <tr><td>AD-2</td><td>Không dùng <code>lc-order-read.getOrderByOrderCode</code>; trạng thái đơn và mã yêu cầu thanh toán lấy từ <code>getOrderHistory</code></td><td>INC-14.1 T-0 đo được <code>orderStatus</code> + <code>paymentRequestCode</code> đủ ở <code>getOrderHistory</code>; bớt một server phải cấp quyền.</td></tr>
+      <tr><td>AD-3</td><td>"Không có phiếu" = câu trả lời rỗng hoặc không có <code>refundCode</code></td><td>Mô tả tool aegis !315; mock <code>1904</code>–<code>1906</code> trả <code>{}</code>.</td></tr>
+      <tr><td>AD-4</td><td><code>dwf_catalog.py</code> giữ ngân sách 500 dòng: 3 server đọc LC (<code>lc-promotion-read</code>, <code>lc-refund-read</code>, <code>lc-voucher-read</code>) tách sang <code>dwf_catalog_lc_reads.py</code>, cùng vị trí và thứ tự</td><td>Pre-commit LOC budget; thứ tự catalog không đổi nên tài liệu sinh ra không lệch.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới</td><td>—</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>aegis <code>lc-refund-read</code></td><td>aegis !315 (merge 17/11)</td><td><code>unverified</code> — chưa gọi bằng token NV thật (T-0)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td><b>Cổng thăm dò.</b> !315 lên aegis CI + cấp quyền trên Console (D7); gọi thật <code>getRefundByOrderCode</code> bằng phiên SSO cho đơn CI cọc online rồi huỷ; đo mã <code>orderStatus</code> "đã huỷ"; Monitor có cần quyền IAM DebitService không.</td><td>M + aegis + AMS (đơn CI)</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>Chốt PL / đội nhận cho từng kết luận (OQ-1), BCQ (OQ-3), nơi đặt workflow (OQ-2).</td><td>M + AMS + B</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-2</td><td>Thư viện + mock + catalog + pod mock + tài liệu tích hợp; test <code>test_lc_refund_library_defs.py</code> (9).</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td><code>wf_ams_inc_19_1</code> 2.0.0, finish pack, tăng version, dòng bảng kết luận.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Golden mọi kết luận + <code>_broken</code>; <code>pack_lint</code> 0 finding.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>E2E thật trên ticket <code>[AI TEST]</code> (R-6), AMS so kết quả; video HDSD luồng chatbot.</td><td>M + AMS</td><td>T-0, T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>T-2: <code>test_lc_refund_library_defs.py</code> — outputs của skill = khoá <code>output_schema</code> của mock = khoá <code>select</code> aegis; không trường khách / tên NV; đơn mẫu đúng trạng thái.</li>
+      <li>R-1…R-5: golden <code>wf_ams_inc_19_1</code>, mỗi ca đỏ khi gỡ đúng luật.</li>
+      <li>R-6: E2E qua ingress dev EKS, chuỗi W1-01 → INC-19.1 → W1-02.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Người trả lời</th><th>Đề xuất</th></tr>
+      <tr><td>OQ-1</td><td>PL / đội nhận / label cho <code>refund_pending</code>, <code>refund_rejected</code>, <code>no_refund_slip</code>.</td><td>AMS Nhà thuốc</td><td>pending ⇒ KT; rejected ⇒ KT / CSKH kèm lý do; không phiếu ⇒ CSKH / KT chi tay + Payment (PayNT) kiểm gốc.</td></tr>
+      <tr><td>OQ-2</td><td>Đặt workflow ở W2 (cùng INC-07.1 / 14.1, đã có khuôn aegis) hay giữ W3?</td><td>Anh Đạt (B)</td><td>W2: pack W3 còn server gửi dữ liệu ra ngoài (<code>jira_create_issue</code>, mail), aegis #314 D3.</td></tr>
+      <tr><td>OQ-3</td><td>Còn cần BCQ (báo cáo quỹ) khi đã có phiếu chi + lịch sử thu?</td><td>AMS</td><td>Không.</td></tr>
+      <tr><td>OQ-4</td><td>Đơn CI cọc online rồi huỷ (có / không có phiếu chi) và ticket <code>[AI TEST]</code> cho T-0 / T-5.</td><td>AMS / M</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-07-1-aegis.html</code> (khuôn từng đơn, <code>item_actor_sso</code>, chuyển W1-02)</li>
+      <li><code>docs/specs/ams-inc-14-1-aegis.html</code> (khoá gọi <code>getOrderHistory</code> / <code>getPaymentHistory</code> đã đo)</li>
+      <li>aegis MR !315, issue aegis #314; <code>kong-routes/apis/lc-debit-service/tools.yaml</code></li>
+      <li>Ticket TADS: 65872, 65695, 65523, 65206, 65205, 65186, 65185, 65180, 65148, 64818, 66650, 66660</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Chưa review.</p>
+  </section>
+</div>
+</body>
+</html>
