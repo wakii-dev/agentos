@@ -42,7 +42,8 @@ TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the r
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
                "title", "skill_ref"}
 #: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
-TESTED: set[str] = set()
+# #2253: INC-20.1 merged into INC-03.1 (AMS 2026-11-17) — kept as evidence, never re-published
+TESTED: set[str] = {"wf_ams_inc_20_1"}
 COMMENT = ("jira-confluence", "jira_add_comment")
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell",
@@ -193,7 +194,7 @@ def test_only_author_data_differs_from_the_generator_draft():
 def test_status_published_except_the_promotion_phone_lookup_gap():
     pack = _pack()
     assert {w["id"] for w in pack["workflows"] if w["status"] == "tested"} == TESTED
-    assert {w["status"] for w in pack["workflows"]} == {"published"}
+    assert {w["status"] for w in pack["workflows"] if w["id"] not in TESTED} == {"published"}
     # S3i-gen: the phone lookups use the reviewed by-phone definition (binding `definitions`)
     # INC-15.1 / INC-15.2 (aegis) read the order's serial / loyalty exchange instead (#2055)
     refs = [s["skill_ref"]["skill_id"] for s in _wf(pack, "wf_ams_inc_10_1")["definition"]["steps"]

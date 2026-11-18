@@ -25,7 +25,8 @@
     "#2226 (2026-11-17, spec ams-w1-02-aegis R-16…R-21, B approve 2026-11-17): W1-02 1.24.0 — a run with a conclusion (handed off, a real PL or assignee_team, not monitor_only / fields_only / transition_only: s00_run_inputs.conclusion_run; plus a well-formed run Monitor and no Monitor outside AMS: s02h_ticket_state.conclusion_lane) gets its own card s05c_conclusion_approval (no editable_inputs, auto_approve_allowed ⇒ AMS may turn on «Tự duyệt bước này từ lần sau»; title «… Gắn PL theo kết luận …» via s00 card_title_run) and its own write branch s06ka/s06kb/s06kc + s07ka/s07kb/s07kc (same params and for_each as Monitor as s06*/s07*) and reject branch s05kr_* (same as s05r_*). s05_approval, s05r_*, s06*, s07* gain «not conclusion_lane» (mcp_gate: each write implies its own card's guard). Default stays a human decision; no use-case code. Edited in the finished pack only, like #2135.",
     "#2218 (2026-11-17, spec ams-inc-15-1-aegis Draft 5 R-24(d) + OQ-7, B approve 2026-11-17): W1-01 1.44.0 + ams_use_case_fields 1.14.0 (on top of #2171 1.13.0) — new column monitor_ams_required (true only on INC-15.1 rows, OQ-9). s07d_fields derives monitor_ams_required from ANY row of the routed use case (a property of the target workflow's input contract, so a ticket of a project with no fields row is still checked — senior review); monitor_reassign also holds when monitor_ams_required and the ticket's Monitor is outside ams_monitors in ANY status (was: Open group only) ⇒ monitor '' ⇒ s07e hands the ticket to W1-02 (AMS picks), s07c does not hand it to the use case, its skip reason names the outside Monitor. New handoff_monitor = the ticket Monitor's Jira username when the row requires it, None otherwise (a template `||` falls through on None only, not ''); s07c_action.monitor = handoff_monitor || (as before) email || username — INC-15.1 gets the username its required input is checked against; every other route (SR-10.1's approver_from needs the email, spec ams-w1-auto-access-monitor R-14) is unchanged. Edited in the finished pack only, like #2190.",
     "#2091 follow-up (2026-11-17, spec ams-inc-11-1-aegis OQ-16, Pass 4): ams_use_case_fields 1.15.0 — the INC-11.1 row moves TADS → VADS. The real INC-11.1 tickets (Pay_Core.0090x on RSA VAC) are in Jira project VADS (e.g. VADS-34224, VADS-34248), not TADS as OQ-16 had assumed; s07d_fields keys monitor_only by (project, use case), so a VADS ticket without a Monitor took the «no PL/Epic configuration» detour (monitor_only False) instead of Monitor-only. Data only, no logic change ⇒ W1-01 1.44.1 so the installed workflow binds the new row (#2066). Edited in the finished pack like #2054/#2065/#2171.",
-    "#2250 (2026-11-18): W1-02 1.25.1 = 1.25.0 unchanged; 1.25.0 had been published once on dev EKS long_chau with a different definition (immutable) so the long_chau seed refused the whole pack"
+    "#2250 (2026-11-18): W1-02 1.25.1 = 1.25.0 unchanged; 1.25.0 had been published once on dev EKS long_chau with a different definition (immutable) so the long_chau seed refused the whole pack",
+    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same PL1.2 / PL1.1 conclusion). ams_use_case_keywords 1.10.0 drops the four INC-20.1 rows and adds INC-03.1 «không map tiền» 1 («không đẩy đơn», «isPayment» were already INC-03.1 rows; «RSA Ecom» is not carried — a word every RSA Ecom ticket has); ams_use_case_routes 1.9.0 drops INC-20.1 → wf_ams_inc_20_1; wf_ams_w1_01 1.44.2 drops wf_ams_inc_20_1 from the allowed targets of s07c_action and binds the new tables (#2066). wf_ams_inc_20_1 itself is kept in the W2 pack (definition and version unchanged; retired on the DB by /deprecate, spec T-4). drafts/ keeps the generated INC-20.1 route row (the template still has it, and dropping it from the finish would change the widened inputs of wf_ams_inc_20_1). Edited in the finished pack like #2054/#2062/#2171."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -201,11 +202,6 @@
           "use_case": "INC-15.2",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_15_2"
-        },
-        {
-          "use_case": "INC-20.1",
-          "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_20_1"
         },
         {
           "use_case": "INC-21.1",
@@ -433,7 +429,7 @@
           "workflow_id": "wf_ams_sr_08_1"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     },
     {
       "columns": [
@@ -1219,6 +1215,14 @@
           "project": ""
         },
         {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)không\\ map\\ tiền"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)TTOL"
@@ -1454,38 +1458,6 @@
           "use_case": "INC-15.2",
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
-          ],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-20.1",
-          "all_of": [
-            "(?i)không\\ map\\ tiền"
-          ],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-20.1",
-          "all_of": [
-            "(?i)không\\ đẩy\\ đơn"
-          ],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-20.1",
-          "all_of": [
-            "(?i)isPayment"
-          ],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "INC-20.1",
-          "all_of": [
-            "(?i)RSA\\ Ecom"
           ],
           "weight": 1,
           "project": ""
@@ -2745,7 +2717,7 @@
           "project": ""
         }
       ],
-      "version": "1.9.0"
+      "version": "1.10.0"
     },
     {
       "columns": [
@@ -4663,7 +4635,6 @@
                 "wf_ams_inc_14_1",
                 "wf_ams_inc_15_1",
                 "wf_ams_inc_15_2",
-                "wf_ams_inc_20_1",
                 "wf_ams_inc_21_1",
                 "wf_ams_sr_02_1",
                 "wf_ams_sr_22_2",
@@ -4797,7 +4768,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.44.1"
+      "version": "1.44.2"
     },
     {
       "data_classes": [

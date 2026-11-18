@@ -18,7 +18,8 @@
       "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): W1-01 1.42.0 (s07d_fields: Monitor ngoài ams_monitors ở ticket nhóm Open ⇒ AMS gắn lại ở phiếu W1-02; PL giữ chỗ ⇒ PL mặc định của use case; s08k_confirm_gate, s07c_action), W1-02 1.20.0 (s00_run_inputs lọc PL giữ chỗ, s02h_ticket_state mới, guard chuyển trạng thái đọc bảng) và hai bảng mới ams_open_statuses / ams_pl_placeholders chỉ sửa ở finished pack, như #2062/#2154: overlay này chưa có s07d_fields / s08k_confirm_gate / s00_run_inputs. Đưa về template trước khi --finish lại.",
       "#2190 (2026-11-17, spec ams-inc-03-1-aegis R-19): W1-01 1.43.0 — s07c_action ghim workflow_handoff@1.2.0 và truyền item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (ticket cập nhật sau khi cả chuỗi lượt use case cũ kết thúc ⇒ chuyển lại). Sửa ở finished pack như #2154/#2160: s07c_action của overlay này cũ hơn (8 đích, chưa có s05a/s07d), version W1-01 ở đây không theo finished pack từ #2154. Đưa về template trước khi --finish lại.",
       "#2226 (2026-11-17, B approve, spec ams-w1-02-aegis R-16…R-21): W1-02 1.24.0 sửa ở finished pack (như #2135/#2157): lượt có kết luận (s00 conclusion_run + s02h conclusion_lane) có phiếu riêng s05c_conclusion_approval (không editable_inputs, auto_approve_allowed), nhánh ghi riêng s06ka/kb/kc + s07ka/kb/kc và nhánh từ chối s05kr_*; s05_approval / s05r_* / s06* / s07* thêm «not conclusion_lane». Overlay này chưa có s00_run_inputs / s02h_ticket_state của W1-02; version ở đây nâng theo để khớp finished pack.",
-      "#2241 (2026-11-17): W1-02 1.25.0 sửa ở finished pack: s04_narrative.context.due chọn cột của s02e_transform (hạn, SLA, người nhận, PL/Chuỗi, ghi chú) thay vì nguyên rows_derived — dòng đó mang edit_fields + ef (Jira editmeta ~180K ký tự) làm prompt ~98K token và worker OOM ở lớp NER; overlay này đổi theo."
+      "#2241 (2026-11-17): W1-02 1.25.0 sửa ở finished pack: s04_narrative.context.due chọn cột của s02e_transform (hạn, SLA, người nhận, PL/Chuỗi, ghi chú) thay vì nguyên rows_derived — dòng đó mang edit_fields + ef (Jira editmeta ~180K ký tự) làm prompt ~98K token và worker OOM ở lớp NER; overlay này đổi theo.",
+      "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS gộp INC-20.1 vào INC-03.1 (2026-11-17). Ở overlay này: s07a_project_key bỏ derivation kw_9 (INC-20.1) và cặp ['INC-20.1', col['kw_9']] khỏi kw_scores (không đánh số lại kw_10…), kw_0 (INC-03.1) thêm «không map tiền» («RSA Ecom» không chuyển). Finished pack: ams_use_case_keywords 1.10.0, ams_use_case_routes 1.9.0, wf_ams_w1_01 1.44.2 (bỏ wf_ams_inc_20_1 khỏi allowed_targets). Version W1-01 ở đây không theo finished pack từ #2154 nên không nâng."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -1323,7 +1324,7 @@
               },
               {
                 "as": "kw_0",
-                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment'] if regex_match(col['text'], k)])"
+                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment', '(?i)không\\\\ map\\\\ tiền'] if regex_match(col['text'], k)])"
               },
               {
                 "as": "kw_1",
@@ -1356,10 +1357,6 @@
               {
                 "as": "kw_8",
                 "expr": "sum([1 for k in ['(?i)Fsell', '(?i)điểm\\\\ bị\\\\ book', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
-              },
-              {
-                "as": "kw_9",
-                "expr": "sum([1 for k in ['(?i)không\\\\ map\\\\ tiền', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)RSA\\\\ Ecom'] if regex_match(col['text'], k)])"
               },
               {
                 "as": "kw_10",
@@ -1491,7 +1488,7 @@
               },
               {
                 "as": "kw_scores",
-                "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['INC-20.1', col['kw_9']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
+                "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
               },
               {
                 "as": "kw_top",
