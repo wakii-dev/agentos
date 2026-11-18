@@ -178,6 +178,14 @@ externalSecrets:
   storeKind: ClusterSecretStore
   # Vault KV mount + base path every remoteRef key is built from (<keyPrefix>/<path>).
   keyPrefix: kv/agentos
+  # Secret layout (spec prod-devops-alignment R-1; refs built by agentos.esRemoteRef in
+  # templates/_helpers.tpl). "" (default) = one secret per path: key <keyPrefix>/<path>,
+  # property <property>. Set (prod: the release name) = ONE secret for this service: key
+  # <keyPrefix>/<bundle>, property <path>.<property> in a nested JSON value.
+  bundle: ""
+  # path → secret name read flat (key <keyPrefix>/<name>, property <property>); wins over
+  # bundle. Prod: {s3: s3/agentos-prod} (the bucket secret DevOps owns).
+  pathOverrides: {}
   refreshInterval: 1h
   # DSN parts for AGENTOS_DB_URL / AGENTOS_DB_MIGRATE_URL (credentials from
   # <keyPrefix>/db). host/name/directHost have NO default: they are environment facts,
@@ -192,6 +200,9 @@ externalSecrets:
   #   - {env: LLM_API_KEY_STANDARD, path: llm, property: api_key_standard}
   #   - {env: AGENTOS_EMBEDDING_API_KEY, path: llm, property: embedding_api_key}
   #   - {env: AGENTOS_REDIS_CACHE_URL, path: redis, property: cache_url}
+  # ANTHROPIC_API_KEY ← <keyPrefix>/llm anthropic_api_key. false = no Anthropic tier
+  # (prod: every tier on the H100, B 2026-11-18).
+  anthropicApiKey: true
   extraData: []
 secrets:
   # ─── PLACEHOLDERS ONLY — NEVER commit a real secret value here ───────────────

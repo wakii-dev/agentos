@@ -59,13 +59,20 @@ browserWorker:
 externalSecrets:
   useExternalSecrets: true
   # Secret store (B 2026-11-18, #2251): AWS Secrets Manager via the namespaced SecretStore
-  # DevOps created in each namespace; secret name = <keyPrefix>/<path>, JSON value with one
-  # field per property (runbook §5). Local Zone has no secret service, so it lives in
+  # DevOps created in each namespace. Local Zone has no secret service, so it lives in
   # ap-southeast-1 — accepted residual risk, like the EKS control plane (Q9).
   storeKind: SecretStore
   storeName: aws-secretsmanager
-  keyPrefix: agentos
-  # Store/prefix: chart defaults (Q1). db.host / db.name: helm-args.sh.
+  # IAM per namespace allows only /agentos/prod/<release> (spec prod-devops-alignment R-1):
+  # ONE secret /agentos/prod/agentos-worker, nested JSON {"<path>": {"<property>": …}}.
+  keyPrefix: /agentos/prod
+  bundle: agentos-worker
+  anthropicApiKey: false   # every LLM tier on the H100 (B 2026-11-18)
+  # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
+  # read flat, outside the bundle.
+  pathOverrides:
+    s3: s3/agentos-prod
+  # db.host / db.name: helm-args.sh.
 
 networkPolicy:
   enabled: true
@@ -122,8 +129,9 @@ env:
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
   LLM_DECISION_ENABLED: "true"
   LLM_DECISION_TOP_LOGPROBS: "20"
-  LLM_PROVIDER_FAQ: "anthropic"
-  LLM_MODEL_FAQ: "claude-sonnet-4-6"
+  LLM_PROVIDER_FAQ: "openai_compat"
+  LLM_MODEL_FAQ: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_FAQ: '{"reasoning_effort":"none"}'
   AGENTOS_RERANK_BACKEND: "tei"
   AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
   AGENTOS_RERANK_TIMEOUT_S: "2.0"

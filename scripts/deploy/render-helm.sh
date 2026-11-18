@@ -14,12 +14,16 @@ No cluster is contacted. Secrets are not rendered: every chart runs with Externa
 Env: the contract is documented at the top of scripts/deploy/lib/helm-args.sh (PROD_HOST,
   PROD_ECR_PREFIX, IMAGE_TAG, AGENTOS_KEYCLOAK_*, AGENTOS_TEMPORAL_HOST, AGENTOS_S3_*,
   PROD_DB_*, PROD_LLM_BASE_URL, PROD_OTEL_ENDPOINT, PROD_EGRESS_*, PROD_MCP_*_VALUES,
-  PROD_OIDC_JWKS_FILE, …). A missing or malformed value fails before anything renders,
-  naming the env var. Optional: OUTPUT_DIR, TRUST_PROXY_HOPS, PUBLIC_ROUTE_GATEWAY_REF.
+  PROD_OIDC_JWKS_FILE, PUBLIC_ROUTE_GATEWAY_REF, …). A missing or malformed value fails
+  before anything renders, naming the env var. Optional: OUTPUT_DIR, TRUST_PROXY_HOPS.
 
 G4 fails (exit 1) when any rendered, non-comment line still carries a local/dev default: an
 image with pullPolicy Never or a :dev/:latest tag, a REPLACE-ME placeholder, a *.test /
 *.localhost / localhost / loopback / host.docker.internal host, or a known demo credential.
+
+On PASS it prints the secret table for whoever loads Secrets Manager: every secret the rendered
+ExternalSecrets read (spec.data[].remoteRef.key) → the properties read from it
+(remoteRef.property; "(whole value)" when none). Names only — nothing here sees a value.
 USAGE
 }
 
@@ -73,4 +77,42 @@ if grep -R "sqlite:\|sqlite3:" "$OUTPUT_DIR" | grep -i "AGENTOS_DB_URL" >/dev/nu
   exit 1
 fi
 
+# secret_table <rendered.yaml…> — the Secrets Manager table: one row per secret
+# (spec.data[].remoteRef.key of every ExternalSecret document) → its properties, both sorted
+# and unique (C locale: the same order on every machine). Parses the render and assumes no key
+# layout; a remoteRef without a key, or an ExternalSecret using spec.dataFrom (whole-secret
+# extract/find, not parsed here), fails loud (the table would silently miss a secret).
+secret_table() {
+  awk '
+    function val(s) { sub(/^[^:]*:[[:space:]]*/, "", s); gsub(/["\047]/, "", s); return s }
+    function flush() {
+      if (!inref) return
+      inref = 0
+      if (key == "") { print FILENAME ": ExternalSecret " name ": remoteRef without key" > "/dev/stderr"; bad = 1; return }
+      rows[key "\t" (prop == "" ? "(whole value)" : prop)] = 1
+    }
+    FNR == 1 { flush(); kind = ""; name = ""; indata = 0 }
+    /^---/ { flush(); kind = ""; name = ""; indata = 0; next }
+    inref { match($0, /^ */); if (RLENGTH <= ind) flush(); else if ($1 == "key:") key = val($0); else if ($1 == "property:") prop = val($0) }
+    /^kind:/ { kind = val($0) }
+    /^  name:/ && name == "" { name = val($0) }
+    /^  dataFrom:/ && kind == "ExternalSecret" { print FILENAME ": ExternalSecret " name ": spec.dataFrom is not listed in the secret table" > "/dev/stderr"; bad = 1 }
+    /^[^ #-]/ || /^  [^ #-]/ { indata = (kind == "ExternalSecret" && $0 ~ /^  data:/) }
+    indata && /^[ -]*remoteRef:/ { match($0, /^ */); ind = RLENGTH; inref = 1; key = ""; prop = "" }
+    END {
+      flush()
+      if (bad) exit 1
+      for (r in rows) print r
+    }
+  ' "$@" | LC_ALL=C sort | awk -F'\t' '
+    { if ($1 != k) { n++; keys[n] = $1; k = $1; props[n] = $2 } else props[n] = props[n] ", " $2
+      if (length($1) > w) w = length($1) }
+    END { for (i = 1; i <= n; i++) printf "  %-" w "s  %s\n", keys[i], props[i] }
+  '
+}
+
+table="$(secret_table "$OUTPUT_DIR"/*.yaml)" || exit 1
 echo "G4 render gate PASS: manifests are in $OUTPUT_DIR"
+echo
+echo "SECRETS MANAGER — secret → required properties (from the rendered ExternalSecrets; names only)"
+printf '%s\n' "${table:-  (none — no ExternalSecret remoteRef in the render)}"
