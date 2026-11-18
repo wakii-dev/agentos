@@ -35,9 +35,10 @@ def ref_prefixes(bucket: str) -> tuple[str, ...]:
     return tuple(f"{scheme}://{bucket}/" for scheme in REF_SCHEMES)
 
 
-def has_ref_sql(column: str) -> sql.Composed:
-    """``<column>::text`` contains one of :func:`ref_prefixes` — params: the prefixes."""
-    text = sql.SQL("{}::text").format(sql.Identifier(column))
+def has_ref_sql(column: str, cast: str = "text") -> sql.Composed:
+    """``<column>::<cast>`` contains one of :func:`ref_prefixes` — params: the prefixes.
+    ``cast="jsonb::text"`` reads a ``json`` value normalised (``\\/`` is ``/``)."""
+    text = sql.SQL("{}::" + cast).format(sql.Identifier(column))
     return sql.SQL("({})").format(sql.SQL(" OR ").join(
         sql.SQL("strpos({}, %s) > 0").format(text) for _ in REF_SCHEMES))
 
@@ -124,6 +125,72 @@ def remaining_refs(conn, key, column: str, bucket: str) -> int:
     query = sql.SQL("SELECT count(*) FROM ONLY {} WHERE {}").format(
         cat.ident(*key), has_ref_sql(column))
     return int(conn.execute(query, list(ref_prefixes(bucket))).fetchone()[0])
+
+
+def scan_refs(conn, db: dict, rewrite: Rewrite | None) -> list[str]:
+    """After an import into another bucket: EVERY column of every imported table, cast to
+    text (not only the text-like ones the export counted — a domain, ``json[]``, a
+    composite … can carry a ref too; ``json`` through ``jsonb``, so an escaped ``\\/``
+    is seen), must hold no ref to the bundle's bucket. One scan
+    per table; the problems name ``table.column`` and the rows. ``bytea`` cannot be read
+    as text: those columns are not scanned and are listed in a NOTE when they hold rows."""
+    if rewrite is None:
+        print("refs scan: skipped (no --target-bucket, or it is the bundle's bucket — the "
+              "refs the rows carry stay valid)")
+        return []
+    prefixes, problems, skipped = ref_prefixes(rewrite.source), [], []
+    catalog = {cat.label(k): t for k, t in cat.load_tables(conn).items()}
+    for name in sorted(t["table"] for t in db["tables"]):
+        columns = list(catalog[name].columns.values()) if name in catalog else []
+        binary = [c.name for c in columns if c.type in ("bytea", "bytea[]")]
+        scanned = [c.name for c in columns if c.name not in binary]
+        if not columns:
+            continue
+        json_cols = {c.name for c in columns if c.type == "json"}
+        parts = [sql.SQL("count(*) FILTER (WHERE {})").format(
+            has_ref_sql(c, "jsonb::text" if c in json_cols else "text")) for c in scanned]
+        parts += [sql.SQL("count({})").format(sql.Identifier(c)) for c in binary]
+        row = conn.execute(sql.SQL("SELECT {} FROM ONLY {}").format(
+            sql.SQL(", ").join(parts), cat.ident(*name.split(".", 1))),
+            [p for _ in scanned for p in prefixes]).fetchone()
+        problems += [f"{name}.{c}: {n} row(s) still reference bucket {rewrite.source}"
+                     for c, n in zip(scanned, row) if n]
+        skipped += [f"{name}.{c}" for c, n in zip(binary, row[len(scanned):]) if n]
+    print(f"refs scan: every non-bytea column of {len(db['tables'])} table(s) for "
+          f"{' '.join(prefixes)} — {len(problems)} column(s) with refs left")
+    if skipped:
+        print(f"  NOTE bytea is not scanned ({len(skipped)} column(s) holding rows): "
+              f"{', '.join(skipped)}")
+    return problems
+
+
+def scan_hosts(conn, db: dict, hosts: dict[str, str]) -> list[str]:
+    """After the import: EVERY non-bytea column (cast to text) of every imported table that
+    still names a source host (``{host: whole-token regex}``) — one scan per table, case
+    insensitive. Report only (``NOTE``): history may legitimately name the source; the
+    rows the transform rewrites are proven by its own checks. Returns the NOTE lines."""
+    if not hosts:
+        print("hosts scan: skipped (no --map-host / --source-only-host)")
+        return []
+    likes, regexes, notes = [f"%{h}%" for h in hosts], list(hosts.values()), []
+    catalog = {cat.label(k): t for k, t in cat.load_tables(conn).items()}
+    for name in sorted(t["table"] for t in db["tables"]):
+        cols = [c.name for c in (catalog[name].columns.values() if name in catalog else ())
+                if c.type not in ("bytea", "bytea[]")]
+        if not cols:
+            continue
+        parts = [sql.SQL("count(*) FILTER (WHERE {c}::text ILIKE ANY(%s) AND {c}::text "
+                         "~* ANY(%s))").format(c=sql.Identifier(c)) for c in cols]
+        row = conn.execute(sql.SQL("SELECT {} FROM ONLY {}").format(
+            sql.SQL(", ").join(parts), cat.ident(*name.split(".", 1))),
+            [p for _ in cols for p in (likes, regexes)]).fetchone()
+        notes += [f"{name}.{c}: {n} row(s)" for c, n in zip(cols, row) if n]
+    print(f"hosts scan: every non-bytea column of {len(db['tables'])} table(s) for "
+          f"{', '.join(hosts)} — {len(notes)} column(s) still name one (not rewritten: "
+          "review each, history may name the source)")
+    for line in notes:
+        print(f"  NOTE host {line}")
+    return notes
 
 
 def check_target_bucket(args, manifest: dict) -> Rewrite | None:

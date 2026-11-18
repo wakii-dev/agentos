@@ -1,0 +1,207 @@
+"""#2219 (spec ams-inc-19-1-aegis) — INC-19.1 2.0.0 «Đơn hàng huỷ cọc không chi tiền», AMS v02 INC-19.01,
+offline, no DB.
+
+* Moved from W3 (1.0.5, mock rsa-by-project / fund-report / ar) to W2 as a hand-written fragment; Long Châu
+  only, read-only; every aegis lookup (``lc-rsa-order-read``, ``lc-refund-read``) as the ticket's Monitor
+  (``item_actor_sso`` + ``for_each.actor_from``), up to 10 orders, an item error never stops the run.
+* Bước 4.1: an order is cancelled iff its ``orderStatus`` is in the step's DATA; only cancelled orders get a
+  refund-slip read. Bước 4.4: a slip ⇔ a ``refundCode`` (aegis answers ``{}`` for none); its status name is
+  the step's DATA. RSA 403 ⇒ ``order_not_found`` (#2190 R-20).
+* The rule table concludes EXACTLY once per reachable order fact; ``no_refund_line`` ⇒ Bước 5 PL1.1 ·
+  team payment · PayNT (``ams_w2_conclusions``), everything else Bước 8; one hand-off to WF-W1-02.
+* No evidence image (B 18/11: data, no image) and no ``getPaymentHistory`` read (it decides nothing).
+
+Red when reverted: each test below (the golden pins the run-level behaviour).
+"""
+from __future__ import annotations
+
+import asyncio
+import itertools
+import json
+from pathlib import Path
+
+import pandas as pd
+
+PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
+W2 = PACKS / "ams-w2-order-payment-investigation.json"
+W3 = PACKS / "ams-w3-finance-reconciliation.json"
+FRAGMENT = PACKS / "authoring" / "fragments" / "wf_ams_inc_19_1.json"
+GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
+WF = "wf_ams_inc_19_1"
+PREFIX = "99001000000000000001"
+STEPS = {
+    "s00a_jira_get_issue": ("mcp_jira_jira_get_issue", "1.0.3"),
+    "s00m_monitor_email": ("mcp_jira_jira_get_user_access", "1.0.2"),  # #2218-pattern
+    "s00b_ticket_facts": ("column_derive", "1.0.1"),
+    "s01a_get_order_history": ("mcp_lc_rsa_order_read_get_order_history", "1.0.0"),
+    "s01b_order_facts": ("column_derive", "1.0.1"),
+    "s02a_get_refund_by_order_code": ("mcp_lc_refund_read_get_refund_by_order_code", "1.0.0"),
+    "s02b_refund_facts": ("column_derive", "1.0.1"),
+    "s03a_detect": ("rule_table_decision", "1.1.0"),
+    "s03b_conclusion": ("table_lookup", "1.0.0"),
+    "s03c_ticket_text": ("column_derive", "1.0.1"),
+    "s03d_handoff": ("workflow_handoff", "1.3.0"),  # #2259: single_card + business_keys need 1.3.0
+}
+
+
+def _pack(path: Path = W2) -> dict:
+    return json.loads(path.read_text("utf-8"))
+
+
+def _wf(pack: dict | None = None) -> dict:
+    return next(w for w in (pack or _pack())["workflows"] if w["id"] == WF)
+
+
+def _steps() -> dict[str, dict]:
+    return {s["id"]: s for s in _wf()["definition"]["steps"]}
+
+
+def _derive(step_id: str, row: dict) -> dict:
+    """The step's own derivations on ONE input row (the real column_derive op)."""
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    params = _steps()[step_id]["params"]
+    out = asyncio.run(derive_column.execute(params, pd.DataFrame([row]), OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+def _fires(rules: list[dict], fact: dict) -> list[str]:
+    from services.runtime.operations._conditions_vectorised import conditions_mask
+
+    frame = pd.DataFrame([fact])
+    return [r["id"] for r in rules
+            if bool(conditions_mask(frame, r["conditions"], r.get("match") or "all").iloc[0])]
+
+
+def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
+    from services.runtime.workforce_seed import pack_v2
+
+    pack = _pack()
+    wf = _wf(pack)
+    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card
+    assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
+    assert all(w["id"] != WF for w in _pack(W3)["workflows"])
+    assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert wf["definition"]["mcp_server_strategies"] == {
+        "lc-refund-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
+    server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-refund-read")
+    assert (server["allow_tools"], server["delegation_level"], server["token_strategy"]) == (
+        ["getRefundByOrderCode"], "L0", "user")
+    steps = _steps()
+    assert {sid: (s["skill_ref"]["skill_id"], s["skill_ref"]["version"]) for sid, s in steps.items()} == STEPS
+    for sid in ("s01a_get_order_history", "s02a_get_refund_by_order_code"):
+        fe = steps[sid]["for_each"]
+        assert fe["actor_from"] == "${lookup.monitor_email}", sid
+        assert fe["max_items"] == 10 and fe["on_item_error"] == "continue", sid
+    body = json.dumps(wf, ensure_ascii=False)
+    for old in ("mcp_rsa_get_order", "fund_report", "get_deposit_refund", "getPaymentHistory",
+                "table_evidence_image", "wf_ams_w1_04"):
+        assert old not in body, old
+
+
+def test_only_cancelled_orders_get_a_slip_read_and_cancelled_is_the_step_s_data():
+    row = _steps()["s01b_order_facts"]["inputs"]["rows"][0]
+    assert row["cancelled_status"] == [2]
+    hist = [{"orderCode": f"{PREFIX}906", "orderStatus": 2, "orderStatusName": "Cancelled", "modifiedDate": "2026-11-01T03:30:00Z",
+             "modifiedBy": "NV-1", "reasonCancel": "Khách huỷ",
+             "payment": {"methods": [{"details": [{"name": "Ví MoMo", "amount": 150000}]}]}},
+            {"orderCode": f"{PREFIX}904", "orderStatus": 1, "orderStatusName": "Confirmed"}, None]
+    base = {"codes": [f"{PREFIX}906", f"{PREFIX}904", f"{PREFIX}905"], "hist": hist, "monitor_email": "m@mock.example",
+            "report": [{"status": "succeeded"}, {"status": "succeeded"},
+                       {"status": "failed", "reason": "not_permitted", "code": "upstream_forbidden"}]}
+    got = _derive("s01b_order_facts", {**base, "cancelled_status": [2]})
+    assert got["cancelled_codes"] == [f"{PREFIX}906"]
+    assert got["cancel_lookup"] == [{"order_code": f"{PREFIX}906", "monitor_email": "m@mock.example"}]
+    third = got["orders"][2]
+    assert (third["found"], third["failed"], third["refused"]) == (0, 1, 1)  # RSA 403 ⇒ refused, not a lookup error
+    assert _derive("s01b_order_facts", {**base, "cancelled_status": [1]})["cancelled_codes"] == [f"{PREFIX}904"]
+
+
+def test_a_slip_is_a_refund_code_and_its_status_name_is_the_step_s_data():
+    row = _steps()["s02b_refund_facts"]["inputs"]["rows"][0]
+    assert row["refund_status_names"] == {"0": "Chờ duyệt", "1": "Đã duyệt", "2": "Từ chối duyệt"}
+    orders = [{"order_code": c, "found": 1, "failed": 0, "refused": 0, "cancelled": 1, "status_name": "Cancelled",
+               "modified": "", "modified_by": "", "reason_cancel": "", "pay": []} for c in ("A", "B")]
+    slip = {"refundCode": "RF-1", "status": 2, "refundAmount": 150000, "paymentMethodName": "Hoàn qua ví",
+            "reasonReject": "Sai tài khoản"}
+    got = _derive("s02b_refund_facts", {**row, "orders": orders, "cancelled_codes": ["A", "B"],
+                                        "rf_items": [slip, {}], "rf_report": [{"status": "succeeded"}] * 2})
+    a, b = got["facts"]
+    assert (a["has_refund"], a["refund_status"], b["has_refund"]) == (1, 2, 0)
+    assert "Từ chối duyệt" in a["refund_text"] and "lý do từ chối: Sai tài khoản" in a["refund_text"]
+    assert got["n_no_refund"] == 1
+    failed = _derive("s02b_refund_facts", {**row, "orders": orders[:1], "cancelled_codes": ["A"],
+                                           "rf_items": [None], "rf_report": [{"status": "failed"}]})
+    assert failed["facts"][0]["read_failed"] == 1 and failed["n_no_refund"] == 0  # never "no slip" on an error
+
+
+def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
+    rules = _steps()["s03a_detect"]["params"]["rules"]
+    seen = set()
+    for failed, found, cancelled, has_refund in itertools.product((0, 1), repeat=4):
+        if (not found and (cancelled or has_refund)) or (not cancelled and has_refund):
+            continue
+        fact = {"read_failed": failed, "order_found": found, "cancelled": cancelled, "has_refund": has_refund}
+        fired = _fires(rules, fact)
+        assert len(fired) == 1, (fact, fired)
+        seen.update(fired)
+    assert seen == {r["id"] for r in rules} == {
+        "order_read_failed", "order_not_found", "not_cancelled", "refund_line", "no_refund_line"}
+    reason = {r["id"]: r["reason"] for r in rules}
+    assert reason["no_refund_line"].startswith("Bước 4.4 → Bước 5")
+    for rid in ("order_not_found", "not_cancelled", "refund_line"):
+        assert "→ Bước 8" in reason[rid], rid
+
+
+def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
+    table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
+    assert table["version"] == "1.20.0"
+    assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-19.1"] == [
+        ("no_refund_line", "PL1.1", "payment", ["PayNT"])]
+    assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["no_refund_line"]
+    mapped = [{"order_code": "A", "check_id": "refund_line", "pl": "", "reason": "Bước 8"},
+              {"order_code": "B", "check_id": "no_refund_line", "pl": "PL1.1", "team": "payment", "labels": ["PayNT"],
+               "reason": "Bước 5"}]
+    row = {"issue_key": "TADS-1", "issue_type": "Incident", "mapped": mapped, "n_orders": 2, "n_dropped": 0,
+           "facts": [], "pl_rank": ["no_refund_line"], "pl_in": None}
+    got = _derive("s03c_ticket_text", row)
+    assert (got["handoff_pl"], got["handoff_team"], got["handoff_labels"]) == ("PL1.1", "payment", ["PayNT"])
+    assert _derive("s03c_ticket_text", {**row, "pl_in": "PL2.1"})["handoff_pl"] == "PL2.1"
+    reply = _derive("s03c_ticket_text", {**row, "mapped": mapped[:1]})
+    assert reply["handoff_pl"] is None and "Bước 8" in reply["conclusion_sentence"]
+
+
+def test_one_hand_off_to_w1_02_with_jira_s_issue_type_and_the_labels():
+    hand = _steps()["s03d_handoff"]["params"]
+    assert hand["target_workflow"] == "wf_ams_w1_02" and hand["item_key"] == "${issue_key}:conclusion"
+    # #2259 (OQ-1, conclusion branch): one open W1-02 card per ticket, compared on these inputs
+    assert hand["single_card"] is True
+    assert hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor"]
+    assert set(hand["business_keys"]) <= set(hand["handoff_inputs"])
+    assert hand["handoff_inputs"]["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
+    assert hand["handoff_inputs"]["labels"] == "${s03c_ticket_text.rows_derived.0.handoff_labels?}"
+    assert "evidence_files" not in hand["handoff_inputs"]
+
+
+def test_the_golden_is_green_and_its_broken_twin_is_red(tmp_path):
+    from services.tests._golden_fake_engine import compile_workflows, run_golden
+
+    workflows = compile_workflows(_pack(), "long_chau")
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path / "ok", workflows, tenant="long_chau")
+    assert code == 0, [c["id"] for c in scores["cases"] if not c["strict"]]
+    code, _, _ = run_golden(GOLDEN / f"{WF}_broken.jsonl", tmp_path / "broken", workflows, tenant="long_chau")
+    assert code == 1
+
+
+def test_the_golden_is_red_when_cancelled_is_no_longer_the_status_2(tmp_path):
+    from services.tests._golden_fake_engine import compile_workflows, run_golden
+
+    pack = _pack()
+    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s01b_order_facts")
+    step["inputs"]["rows"][0]["cancelled_status"] = []
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, "long_chau"),
+                                 tenant="long_chau")
+    assert code == 1
+    assert {"a_no_slip", "b_approved", "f_four_orders"} <= {c["id"] for c in scores["cases"] if not c["strict"]}

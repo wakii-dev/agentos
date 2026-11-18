@@ -272,8 +272,8 @@ def test_deploy_false_drops_the_workflow_its_label_its_tools_and_narrows_tenants
     draft = _load(cli.DRAFT_DIR / "ams-w3-finance-reconciliation.json")
     assert {"ar", "pim", "rsa-ecom"} <= {s["server_key"] for s in draft["mcp_servers"]}
     w3_overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / "ams-w3-finance-reconciliation.json"))
-    for wf_id in ("wf_ams_inc_12_1", "wf_ams_inc_19_1"):  # the only users of ar/pim/rsa-ecom
-        w3_overlay["workflows"][wf_id] = {"deploy": False}
+    # INC-12.1 is the only user of pim / rsa-ecom; ar has no user since INC-19.1 left for W2 (#2219)
+    w3_overlay["workflows"]["wf_ams_inc_12_1"] = {"deploy": False}
     w3 = _finish("ams-w3-finance-reconciliation", w3_overlay, library)
     assert not {"ar", "pim", "rsa-ecom"} & {s["server_key"] for s in w3["mcp_servers"]}
 

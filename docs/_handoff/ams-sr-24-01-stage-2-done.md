@@ -72,3 +72,21 @@ mới; `test_s1_w1_pack` đặt dòng SR-24.01 cuối danh sách fields.
 - W1-02 có gán `105671` thành công bằng `ams_w2_conclusions.assignee` không (chưa có ca E2E).
 - PL1.1 là PL đúng của SR-24.01 (OQ-15b, giả định theo SR-22.3).
 - Test PG trên EKS (`scripts/test-eks.sh`) chưa chạy.
+
+## Gộp `origin/ci` 54aa1ccb (2026-11-18)
+19 file xung đột. Cách giải: lấy phía ci làm nền, thêm đúng phần của SR-24.01; pack W2 hoàn chỉnh lấy bản ci rồi ghép
+`wf_ams_sr_24_1` + 2 server + 5 dòng bảng từ đường finish duy nhất (21 workflow của ci giữ nguyên nội dung).
+| Đơn vị | ci | sau gộp | Lý do |
+|---|---|---|---|
+| `ams_w2_conclusions` | 1.20.0 (+ INC-19.1) | **1.21.0** | ci đã dùng 1.20.0 cho nội dung khác |
+| `ams_use_case_fields` | 1.19.0 | **1.20.0** | + dòng TADS · SR-24.01 sau 3 dòng mới của ci |
+| `ams_use_case_routes` / `keywords` | 1.9.0 / 1.10.0 | 1.10.0 / 1.11.0 | không đổi so với nhánh |
+| `wf_ams_w1_01` | 1.45.5 | 1.46.0 | chỉ khác ci ở `allowed_targets` + `wf_ams_sr_24_1` |
+| `library-lc` | 1.6.0 (+ refund) | 1.7.0 | hai kỹ năng SR-24.01 nối sau kỹ năng refund của ci |
+- `dwf_catalog.py`: ci tách lc-promotion-read / lc-refund-read / lc-voucher-read sang `dwf_catalog_lc_reads.py`; hai server
+  SR-24.01 vẫn nằm trên dòng lc-rsa-order-read; khoá "RSA LC" giữ nguyên; 500 dòng.
+- Tài liệu sinh lại: 71 → 73 hệ thống, 199 → 201 tool, 81 → 82 workflow (chạy 2 lần cùng md5).
+- Kiểm: 35 file test liên quan, danh sách đỏ sau gộp = danh sách đỏ trên `origin/ci` sạch (sau khi sửa ghim
+  `PREVIOUS_LAST` của `test_lc_inventory_booking_library_defs.py` sang kỹ năng refund). `pack_lint` W2 / library-lc 0 finding,
+  W1 4 finding = ci. `check_pack_versions --base origin/ci` rc 0 (chỉ cảnh báo #2068). Secret scan sạch.
+- Cột mới của ci `monitor_ams_required`: dòng SR-24.01 để `false`, giống SR-22.1 / SR-22.3 (chưa có quyết định khác).

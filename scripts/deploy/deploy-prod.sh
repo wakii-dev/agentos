@@ -13,6 +13,8 @@
 #                 `kubectl label/annotate --local` (no API call), then server-side apply. Helm
 #                 adopts them on the first install, so the migrate pre-install hook already sees
 #                 {release}-secret. All charts first: api reads the bff/edge Secrets (optional).
+#                 Every apply names the release namespace (-n): a manifest without
+#                 metadata.namespace must not fall into the kube context's namespace.
 #                 --force-conflicts: this render is exactly what helm applies next, so it must
 #                 win over helm's own field ownership from the previous release.
 #                 Same for the ConfigMap a pre-install hook envFroms (lib/prod-common.sh
@@ -23,7 +25,8 @@
 #   3 eso-wait    every applied ExternalSecret Ready=True (SecretSynced) within ESO_WAIT_TIMEOUT;
 #                 on timeout the not-Ready ones are listed with their reason.
 #   4 helm        `helm upgrade --install` per chart in HELM_ARGS_CHARTS order (api first: its
-#                 migrate hook), argv = helm_command upgrade + --kube-context --wait --timeout.
+#                 migrate hook), argv = helm_command upgrade + --kube-context --server-side=true
+#                 --force-conflicts (helm takes over the fields step 2 applied) --wait --timeout.
 #   5 smoke       scripts/deploy/smoke-prod.sh
 #
 # No --atomic / --rollback-on-failure, deliberately: (a) the api migrate Job is a pre-upgrade
@@ -77,7 +80,12 @@ q() { printf ' %q' "$@"; }                 # shell-quoted argv for the plan
 ns_of() { prod_release_namespace "$1"; }
 upgrade_argv() {                           # fills HELM_CMD with the full upgrade argv
   helm_command upgrade "$1" || return 1
-  HELM_CMD+=(--kube-context "$PROD_KUBE_CONTEXT" --wait --timeout "$HELM_TIMEOUT")
+  # --server-side=true --force-conflicts: step 2 applied the ExternalSecrets with its own field
+  # manager and the API server filled in the CRD defaults (remoteRef.conversionStrategy …), so
+  # helm's apply of the same render differs on .spec.data and conflicts unless it may take the
+  # fields over (first prod install 2026-11-18). Helm is the owner from here on.
+  HELM_CMD+=(--kube-context "$PROD_KUBE_CONTEXT" --server-side=true --force-conflicts
+    --wait --timeout "$HELM_TIMEOUT")
 }
 prereq_render_argv() {                     # <chart> <template>
   helm_command template "$1" || return 1
@@ -91,6 +99,7 @@ owner_annotate_argv() {
 # ---- --plan: text only ---------------------------------------------------------------------
 if [ "$MODE" = plan ]; then
   echo "# deploy-prod plan — context $PROD_KUBE_CONTEXT, tag $IMAGE_TAG (no cluster/registry/helm call made)"
+  helm_args_notes
   echo "STEP 1 preflight"
   echo "  run: scripts/deploy/preflight.sh"
   echo "STEP 2 eso-apply"
@@ -99,7 +108,7 @@ if [ "$MODE" = plan ]; then
     echo "  $1 $2"
     echo "    render:$(q helm "${HELM_CMD[@]}") > $RUN_DIR/eso/$4.yaml"
     echo "    owner: kubectl --context $PROD_KUBE_CONTEXT $(owner_label_argv) | kubectl --context $PROD_KUBE_CONTEXT $(owner_annotate_argv "$2") > $RUN_DIR/eso/$4.json"
-    echo "    apply: kubectl --context $PROD_KUBE_CONTEXT apply --server-side --force-conflicts --field-manager=$PROD_ESO_FIELD_MANAGER -f $RUN_DIR/eso/$4.json"
+    echo "    apply: kubectl --context $PROD_KUBE_CONTEXT apply -n $(ns_of "$2") --server-side --force-conflicts --field-manager=$PROD_ESO_FIELD_MANAGER -f $RUN_DIR/eso/$4.json"
   }
   for c in $ESO_CHARTS; do plan_prereq ESO "$c" "$PROD_ESO_TEMPLATE" "$c"; done
   for c in $HOOK_CONFIG_CHARTS; do plan_prereq HOOK-CONFIG "$c" "$PROD_HOOK_CONFIG_TEMPLATE" "$c.config"; done
@@ -120,6 +129,7 @@ command -v kubectl >/dev/null 2>&1 || die "kubectl not on PATH"
 command -v helm >/dev/null 2>&1 || die "helm not on PATH"
 mkdir -p "$RUN_DIR/eso"
 say "run dir: $RUN_DIR"
+helm_args_notes | tee "$RUN_DIR/notes.log"
 
 say "STEP 1 preflight"
 "$ROOT/scripts/deploy/preflight.sh" 2>&1 | tee "$RUN_DIR/preflight.log"
@@ -139,17 +149,21 @@ for c in $HOOK_CONFIG_CHARTS; do stamp_prereq "$c" "$PROD_HOOK_CONFIG_TEMPLATE" 
 ESO_EXPECTED="$(for c in $ESO_CHARTS; do cat "$RUN_DIR/eso/$c.json"; done \
   | grep -c '"kind": "ExternalSecret"' || true)"
 [ "$ESO_EXPECTED" -gt 0 ] || die "no ExternalSecret rendered at all"
-for f in $ESO_CHARTS $(for c in $HOOK_CONFIG_CHARTS; do echo "$c.config"; done); do
-  kube apply --server-side --force-conflicts --field-manager="$PROD_ESO_FIELD_MANAGER" -f "$RUN_DIR/eso/$f.json" \
-    2>&1 | tee -a "$RUN_DIR/eso-apply.log"
-done
+# -n <release namespace>, always: a rendered manifest without metadata.namespace (the chart's
+# ConfigMap) would otherwise land in the kube context's namespace, where the hook never sees it.
+apply_prereq() {                           # <chart> <file stem>
+  kube apply -n "$(ns_of "$1")" --server-side --force-conflicts \
+    --field-manager="$PROD_ESO_FIELD_MANAGER" -f "$RUN_DIR/eso/$2.json" 2>&1 | tee -a "$RUN_DIR/eso-apply.log"
+}
+for c in $ESO_CHARTS; do apply_prereq "$c" "$c"; done
+for c in $HOOK_CONFIG_CHARTS; do apply_prereq "$c" "$c.config"; done
 
 say "STEP 3 eso-wait (${ESO_WAIT_TIMEOUT}s)"
 deadline=$(( $(date +%s) + ESO_WAIT_TIMEOUT ))
 while :; do
   : > "$RUN_DIR/eso-status"
   for c in $ESO_CHARTS; do
-    kube get -f "$RUN_DIR/eso/$c.json" --no-headers \
+    kube get -f "$RUN_DIR/eso/$c.json" -n "$(ns_of "$c")" --no-headers \
       -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,REASON:.status.conditions[?(@.type=="Ready")].reason' \
       >> "$RUN_DIR/eso-status" 2>>"$RUN_DIR/eso-wait.log" || true
   done

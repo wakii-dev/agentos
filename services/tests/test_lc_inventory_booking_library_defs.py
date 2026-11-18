@@ -33,7 +33,7 @@ from services.runtime.workforce_seed import load_pack
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tools" / "mcp_mock" / "fixtures"
 PACK_ID = "library-lc"
-PREVIOUS_LAST = ("mcp_lc_promotion_read_get_promotion_condition_by_id", "1.0.0")
+PREVIOUS_LAST = ("mcp_lc_refund_read_get_refund_by_order_code", "1.0.0")  # ci #2219 appended lc-refund-read before SR-24.01
 
 INV_SERVER, INV_TOOL = "lc-inventory-read", "getInventoryItemsShops"
 INV_SID = "mcp_lc_inventory_read_get_inventory_items_shops"

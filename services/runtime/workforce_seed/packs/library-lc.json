@@ -17,6 +17,7 @@
     "1.5.0 (spec ams-sr-22-3-aegis bản sửa 2 R-10 / AD-12, T-8; aegis lc-rsa-ecom-api MR !223): one NEW definition mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer (server lc-rsa-order-invoice-buyer-read, tool getOrderInvoiceBuyer: the buyer block of RSA's 'Thông tin xuất hóa đơn' popup on the same API as getOrderInvoice — custCode, taxCode, custBuy (tên người mua hàng), custName (tên đơn vị mua hàng; = custBuy for a person, OQ-8), phone, email, address, poCode, budgetUnitCode, idNumber, passportNumber; all strings, all optional). PII high (CCCD, hộ chiếu, SĐT, email, địa chỉ; a 12-digit taxCode is a personal tax code = CCCD number) ⇒ its own server, granted to the AMS use case only; buyer values never go into a ticket text (R-14). An unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (AD-9). Every 1.0.0 … 1.3.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_buyer_library_defs.py.",
     "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py.",
     "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): mcp_lc_payment_read_get_payment_history@1.1.1 APPENDED beside 1.1.0 (kept byte-identical, as 1.0.0): the same outputs and op, the mission says the confirmed / collected flags (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) are boolean or the number 0/1 — the real upstream answered transfers[].isConfirm 0 and the contract's boolean refused the whole read (run_8f4c7097716f4da6). The contract types live in tools/mcp_mock/fixtures/lc-payment-read.json (boolean | integer | null for every such flag); I/O unchanged ⇒ a patch (versioning.infer_bump). pack_version stays 1.6.0. Contract tests: services/tests/test_lc_library_defs.py, services/tests/test_ams_2231_payment_history_types.py.",
+    "#2219 (INC-19.1, aegis MR !315 MERGED 17/11, điều kiện aegis #314): + mcp_lc_refund_read_get_refund_by_order_code@1.0.0 on the new server lc-refund-read (longchau/debitservice GET /api/debit-service/refund/by-order-code/{orderCode}, RefundDto allowlist: status 0/1/2, amounts, payment methods/codes, partner, reasonReject, employee CODES; no customer field). Mock fixture tools/mcp_mock/fixtures/lc-refund-read.json.",
     "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR pending, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of one or a few skus at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py."
   ],
   "deployment": {
@@ -985,6 +986,153 @@
           "library_key": "mcp:lc-promotion-read.getPromotionConditionById"
         }
       }
+    },
+    {
+        "skill_id": "mcp_lc_refund_read_get_refund_by_order_code",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-refund-read",
+        "tools": [
+            "getRefundByOrderCode"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "order_code",
+                "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_refund_read_get_refund_by_order_code",
+            "name": "Phiếu chi tiền của đơn Long Châu theo mã đơn (aegis)",
+            "skill_type": "fetch",
+            "mission": "Đọc phiếu chi tiền (hoàn tiền / chi huỷ cọc) của một đơn Long Châu theo mã đơn qua aegis (lc-refund-read, như màn chi tiền của AR / DebitService): refundCode (mã phiếu), status (0 Chờ duyệt, 1 Đã duyệt, 2 Từ chối duyệt), loại chi (refundType / refundTypeName), refundAmount (tiền hoàn), depositAmount (tiền khách đã cọc), phương thức + mã thanh toán của lần chi (paymentMethodName, paymentCode) và của lần thu cọc (depositPaymentMethodName, depositPaymentCode), đối tác thu tiền (partnerName), lý do từ chối (reasonReject, chữ tự do), ngày và MÃ NV tạo / duyệt (chỉ mã, không tên) — chỉ đọc; không có phiếu chi ⇒ câu trả lời rỗng ({}), không phải lỗi; lỗi 4xx/5xx ⇒ chưa đọc được phiếu chi.",
+            "inputs": [
+                {
+                    "name": "order_code",
+                    "type": "string",
+                    "required": true,
+                    "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "refundCode",
+                    "type": "string"
+                },
+                {
+                    "name": "status",
+                    "type": "integer"
+                },
+                {
+                    "name": "refundType",
+                    "type": "integer"
+                },
+                {
+                    "name": "refundTypeName",
+                    "type": "string"
+                },
+                {
+                    "name": "orderCode",
+                    "type": "string"
+                },
+                {
+                    "name": "shopCode",
+                    "type": "string"
+                },
+                {
+                    "name": "transactionCodeReference",
+                    "type": "string"
+                },
+                {
+                    "name": "refundAmount",
+                    "type": "number"
+                },
+                {
+                    "name": "depositAmount",
+                    "type": "number"
+                },
+                {
+                    "name": "paymentMethodId",
+                    "type": "integer"
+                },
+                {
+                    "name": "paymentMethodName",
+                    "type": "string"
+                },
+                {
+                    "name": "paymentCode",
+                    "type": "string"
+                },
+                {
+                    "name": "depositPaymentMethodId",
+                    "type": "integer"
+                },
+                {
+                    "name": "depositPaymentMethodName",
+                    "type": "string"
+                },
+                {
+                    "name": "depositPaymentCode",
+                    "type": "string"
+                },
+                {
+                    "name": "partnerId",
+                    "type": "integer"
+                },
+                {
+                    "name": "partnerName",
+                    "type": "string"
+                },
+                {
+                    "name": "reasonReject",
+                    "type": "string"
+                },
+                {
+                    "name": "createdDate",
+                    "type": "string"
+                },
+                {
+                    "name": "createdBy",
+                    "type": "string"
+                },
+                {
+                    "name": "modifiedDate",
+                    "type": "string"
+                },
+                {
+                    "name": "approvalOrRejectDate",
+                    "type": "string"
+                },
+                {
+                    "name": "approvalOrRejectBy",
+                    "type": "string"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_refund_by_order_code",
+                    "kind": "fetch",
+                    "description": "Đọc phiếu chi tiền (hoàn tiền / chi huỷ cọc) của một đơn Long Châu theo mã đơn qua aegis (lc-refund-read, như màn chi tiền của AR / DebitService): refundCode (mã phiếu), status (0 Chờ duyệt, 1 Đã duyệt, 2 Từ chối duyệt), loại chi (refundType / refundTypeName), refundAmount (tiền hoàn), depositAmount (tiền khách đã cọc), phương thức + mã thanh toán của lần chi (paymentMethodName, paymentCode) và của lần thu cọc (depositPaymentMethodName, depositPaymentCode), đối tác thu tiền (partnerName), lý do từ chối (reasonReject, chữ tự do), ngày và MÃ NV tạo / duyệt (chỉ mã, không tên) — chỉ đọc; không có phiếu chi ⇒ câu trả lời rỗng ({}), không phải lỗi; lỗi 4xx/5xx ⇒ chưa đọc được phiếu chi.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-refund-read",
+                        "tool": "getRefundByOrderCode",
+                        "idempotency": "none",
+                        "arguments": {
+                            "orderCode": "${order_code}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-refund-read.getRefundByOrderCode"
+            }
+        }
     },
     {
       "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
