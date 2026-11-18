@@ -31,7 +31,8 @@
     "#2090 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.16.0 — TADS · SR-22.2 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_sr_22_2 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.1 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
     "#2262 (2026-11-18, spec ams-w1-02-single-card): W1-01 1.45.2 (binds #2090 ams_use_case_fields 1.16.0 past the unpublished 1.45.1), W1-02 1.28.0 — same definitions as #2259; the dev seed had already published 1.45.0 / 1.26.0 (and a manual 1.27.0) with an earlier draft, and published versions are immutable.",
     "#2263 (2026-11-18): ams_use_case_fields 1.17.0 adds VADS · SR-05.1 monitor_only = true — an SR-05.1 ticket without a Monitor (e.g. VADS-34387) had applies = 0 in s07d_fields, skipped W1-02 and went straight to SR-05.1. Data only ⇒ W1-01 1.45.3 so the installed workflow binds the new row (#2066). Edited in the finished pack like #2091/#2171.",
-    "#2177 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.18.0 — TADS · INC-07.1 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_inc_07_1 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.4 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218."
+    "#2177 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.18.0 — TADS · INC-07.1 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_inc_07_1 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.4 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
+    "#2219 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.19.0 — TADS · INC-19.1 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_inc_19_1 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.5 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2848,6 +2849,15 @@
         },
         {
           "project": "TADS",
+          "use_case": "INC-19.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": true
+        },
+        {
+          "project": "TADS",
           "use_case": "INC-07.1",
           "pl": "",
           "epic": "",
@@ -2955,7 +2965,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.18.0"
+      "version": "1.19.0"
     },
     {
       "columns": [
@@ -4815,7 +4825,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.45.4"
+      "version": "1.45.5"
     },
     {
       "data_classes": [

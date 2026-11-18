@@ -208,13 +208,18 @@
           "type": "date"
         },
         {
-          "advanced": true,
-          "handoff_only": true,
           "label": "Monitor (AMS)",
           "name": "monitor",
-          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-          "required": false,
-          "type": "string"
+          "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+          "pattern": "^[A-Za-z0-9._-]{2,64}$",
+          "required": true,
+          "type": "string",
+          "x-agentos-options-from": {
+            "label": "label",
+            "table": "ams_monitors",
+            "value": "username"
+          },
+          "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
         },
         {
           "advanced": true,
@@ -509,13 +514,29 @@
           "depends_on": [
             "s00a_jira_get_issue"
           ],
+          "id": "s00m_monitor_email",
+          "params": {
+            "username": "${monitor}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_jira_jira_get_user_access",
+            "version": "1.0.2"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#0.1m",
+          "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00m_monitor_email"
+          ],
           "id": "s00b_ticket_facts",
           "inputs": {
             "rows": [
               {
                 "description": "${s00a_jira_get_issue.description?}",
                 "max_orders": 10,
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "monitor_email": "${s00m_monitor_email.email?}",
                 "order_code": "${order_code?}",
                 "order_codes_in": "${order_codes?}",
                 "summary": "${s00a_jira_get_issue.summary?}"
@@ -572,7 +593,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#2.1",
-          "title": "Dữ kiện ticket (2.1): danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), Monitor của ticket (phiên SSO tra aegis)",
+          "title": "Dữ kiện ticket (2.1): danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), Monitor do người chạy chọn (phiên SSO tra aegis, #2218)",
           "type": "ai_generated"
         },
         {
@@ -602,11 +623,11 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "Ticket chưa có Monitor — INC-19.1 tra RSA và phiếu chi AR bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-19.1 tra RSA và phiếu chi AR bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
                 "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
               }
             ],
-            "reason": "Ticket chưa có Monitor — INC-19.1 tra RSA và phiếu chi AR bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+            "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-19.1 tra RSA và phiếu chi AR bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
           },
           "depends_on": [
             "s01a_get_order_history"
@@ -982,7 +1003,7 @@
               "issue_key": "${issue_key}",
               "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
               "labels": "${s03c_ticket_text.rows_derived.0.handoff_labels?}",
-              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "monitor": "${monitor}",
               "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
@@ -1040,7 +1061,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.1"
+    "version": "2.1.0"
   },
   "mcp_servers": [
     {

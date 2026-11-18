@@ -31,7 +31,7 @@ PACK_ID = "library-lc"
 SERVER = "lc-refund-read"
 TOOL = "getRefundByOrderCode"
 SID = "mcp_lc_refund_read_get_refund_by_order_code"
-O = "99001000000000000001"
+PREFIX = "99001000000000000001"
 
 #: aegis ``response.select`` keys, in order (the boundary contract, restated on purpose).
 SELECT = ["refundCode", "status", "refundType", "refundTypeName", "orderCode", "shopCode",
@@ -146,8 +146,8 @@ def test_the_golden_slips(mock):
     def slip(code):
         return mock.resolve_output(SERVER, TOOL, {"orderCode": code})
 
-    assert (slip(O + "901")["status"], slip(O + "902")["status"], slip(O + "903")["status"]) == (1, 0, 2)
-    assert slip(O + "903")["reasonReject"] and slip(O + "901")["reasonReject"] is None
-    assert slip(O + "902")["approvalOrRejectDate"] is None
+    assert (slip(PREFIX + "901")["status"], slip(PREFIX + "902")["status"], slip(PREFIX + "903")["status"]) == (1, 0, 2)
+    assert slip(PREFIX + "903")["reasonReject"] and slip(PREFIX + "901")["reasonReject"] is None
+    assert slip(PREFIX + "902")["approvalOrRejectDate"] is None
     for none in ("904", "905", "906"):
-        assert slip(O + none) == {}
+        assert slip(PREFIX + none) == {}

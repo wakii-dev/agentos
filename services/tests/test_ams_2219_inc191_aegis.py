@@ -28,9 +28,10 @@ W3 = PACKS / "ams-w3-finance-reconciliation.json"
 FRAGMENT = PACKS / "authoring" / "fragments" / "wf_ams_inc_19_1.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF = "wf_ams_inc_19_1"
-O = "99001000000000000001"
+PREFIX = "99001000000000000001"
 STEPS = {
     "s00a_jira_get_issue": ("mcp_jira_jira_get_issue", "1.0.3"),
+    "s00m_monitor_email": ("mcp_jira_jira_get_user_access", "1.0.2"),  # #2218-pattern
     "s00b_ticket_facts": ("column_derive", "1.0.1"),
     "s01a_get_order_history": ("mcp_lc_rsa_order_read_get_order_history", "1.0.0"),
     "s01b_order_facts": ("column_derive", "1.0.1"),
@@ -79,7 +80,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.1" and wf["status"] == "published"  # 2.0.1: #2259 single_card
+    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -103,19 +104,19 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 def test_only_cancelled_orders_get_a_slip_read_and_cancelled_is_the_step_s_data():
     row = _steps()["s01b_order_facts"]["inputs"]["rows"][0]
     assert row["cancelled_status"] == [2]
-    hist = [{"orderCode": f"{O}906", "orderStatus": 2, "orderStatusName": "Cancelled", "modifiedDate": "2026-11-01T03:30:00Z",
+    hist = [{"orderCode": f"{PREFIX}906", "orderStatus": 2, "orderStatusName": "Cancelled", "modifiedDate": "2026-11-01T03:30:00Z",
              "modifiedBy": "NV-1", "reasonCancel": "Khách huỷ",
              "payment": {"methods": [{"details": [{"name": "Ví MoMo", "amount": 150000}]}]}},
-            {"orderCode": f"{O}904", "orderStatus": 1, "orderStatusName": "Confirmed"}, None]
-    base = {"codes": [f"{O}906", f"{O}904", f"{O}905"], "hist": hist, "monitor_email": "m@mock.example",
+            {"orderCode": f"{PREFIX}904", "orderStatus": 1, "orderStatusName": "Confirmed"}, None]
+    base = {"codes": [f"{PREFIX}906", f"{PREFIX}904", f"{PREFIX}905"], "hist": hist, "monitor_email": "m@mock.example",
             "report": [{"status": "succeeded"}, {"status": "succeeded"},
                        {"status": "failed", "reason": "not_permitted", "code": "upstream_forbidden"}]}
     got = _derive("s01b_order_facts", {**base, "cancelled_status": [2]})
-    assert got["cancelled_codes"] == [f"{O}906"]
-    assert got["cancel_lookup"] == [{"order_code": f"{O}906", "monitor_email": "m@mock.example"}]
+    assert got["cancelled_codes"] == [f"{PREFIX}906"]
+    assert got["cancel_lookup"] == [{"order_code": f"{PREFIX}906", "monitor_email": "m@mock.example"}]
     third = got["orders"][2]
     assert (third["found"], third["failed"], third["refused"]) == (0, 1, 1)  # RSA 403 ⇒ refused, not a lookup error
-    assert _derive("s01b_order_facts", {**base, "cancelled_status": [1]})["cancelled_codes"] == [f"{O}904"]
+    assert _derive("s01b_order_facts", {**base, "cancelled_status": [1]})["cancelled_codes"] == [f"{PREFIX}904"]
 
 
 def test_a_slip_is_a_refund_code_and_its_status_name_is_the_step_s_data():
