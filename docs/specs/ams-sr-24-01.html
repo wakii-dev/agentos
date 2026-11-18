@@ -399,6 +399,17 @@
           <td>Bản 4.7 (baobtg: "convert về 90 ngày, làm theo sheet"). AD-6 trở về 90 ngày trước ngày tạo ticket → cuối
             năm tạo ticket (golden: from_date 2026-08-17 cho ticket tạo 2026-11-15). Bản 4.6 (730 ngày) bị thay.</td>
         </tr>
+        <tr>
+          <td>2026-11-18</td>
+          <td>Bản 4.8 (baobtg: team aegis bảo tự thêm tool vào <code>kong-routes</code>; aegis#318). Lint của aegis buộc
+            trường mảng trong body phải <code>wrap: array</code>, nên tool <code>getInventoryItemsShops</code> nhận
+            <b>một</b> mã sản phẩm. Đổi đầu vào kỹ năng tồn kho từ <code>sku_codes</code> (mảng, 1 đến 20) thành
+            <code>sku</code> (một chuỗi), gửi tới tool là đối số <code>sku</code>. Workflow vốn chỉ truyền một MSP nên
+            hành vi không đổi. Đổi ở: <code>library-lc.json</code> (kỹ năng 1.0.0 chưa merge vào <code>ci</code>),
+            fixture
+            mock, <code>s00b_ticket_facts</code> / <code>s01a_get_inventory</code>, catalog, test.
+          </td>
+        </tr>
       </table>
     </section>
 
@@ -451,7 +462,8 @@
           <td>Kỹ năng đọc tồn kho LC theo shop và MSP qua aegis (dùng cho bước "xem tồn kho" và "check lại tồn kho").
           </td>
           <td>Định nghĩa mới <code>mcp_lc_inventory_read_get_inventory_items_shops@1.0.0</code> trong
-            <code>library-lc.json</code>; input <code>shop_code</code>, <code>sku_codes</code>; output gồm các dòng tồn
+            <code>library-lc.json</code>; input <code>shop_code</code>, <code>sku</code> (một MSP, bản 4.8); output gồm
+            các dòng tồn
             theo kho với <code>quantityUnits[]</code> (quantity, quantityOrder, quantityAvailable, slHangDiDuong, đơn
             vị). Test hợp đồng xanh.
           </td>
@@ -629,7 +641,8 @@
             (<code>src/modules/ims-inventory/ims-inventory.controller.ts</code>, DTO
             <code>RsaGetInventoryItemsShopsDto</code>)
           </td>
-          <td><code>shopCode</code> (bắt buộc), <code>skuCodes[]</code> (bắt buộc), <code>whsCodes[]</code> (bỏ trống ⇒
+          <td><code>shopCode</code> (bắt buộc), <code>skuCodes[]</code> (bắt buộc; qua aegis tool nhận một
+            <code>sku</code>, bản 4.8), <code>whsCodes[]</code> (bỏ trống ⇒
             mọi kho, dòng toàn 0 bị lọc)</td>
           <td>L0 đọc</td>
         </tr>

@@ -27,7 +27,7 @@ Không chạm (để sang spec workflow): `dwf-tool-bindings.json` (khoá `<Work
 
 | skill_id | server · tool | input → argument |
 |---|---|---|
-| `mcp_lc_inventory_read_get_inventory_items_shops` | `lc-inventory-read` · `getInventoryItemsShops` | `shop_code` → `shopCode`, `sku_codes` (array) → `skuCodes` |
+| `mcp_lc_inventory_read_get_inventory_items_shops` | `lc-inventory-read` · `getInventoryItemsShops` | `shop_code` → `shopCode`, `sku` → `sku` (bản 4.8: một MSP, aegis#318; trước đó `sku_codes` mảng → `skuCodes`) |
 | `mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code` | `lc-booking-read` · `getBookingTransactionBySkuWhsCode` | `sku`, `shop_code` → `shopCode`, `from_date` → `fromDate`, `to_date` → `toDate`, `page_number` (int) → `pageNumber`, `page_size` (int) → `pageSize` |
 
 Output của cả hai = `items` (array). Khoá item (thứ tự upstream, CI 2026-11-17):

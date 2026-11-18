@@ -929,8 +929,8 @@
           "required": true
         },
         {
-          "name": "sku_codes",
-          "description": "Mã sản phẩm (MSP), tối đa 20",
+          "name": "sku",
+          "description": "Mã sản phẩm (MSP), ví dụ 00006938",
           "required": true
         }
       ],
@@ -938,7 +938,7 @@
         "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
         "name": "Xem tồn kho sản phẩm tại shop Long Châu theo kho (aegis)",
         "skill_type": "fetch",
-        "mission": "Đọc tồn kho của một hoặc vài sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+        "mission": "Đọc tồn kho của MỘT sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
         "inputs": [
           {
             "name": "shop_code",
@@ -947,10 +947,10 @@
             "description": "Mã shop Long Châu, 5 chữ số"
           },
           {
-            "name": "sku_codes",
-            "type": "array",
+            "name": "sku",
+            "type": "string",
             "required": true,
-            "description": "Mã sản phẩm (MSP), tối đa 20"
+            "description": "Mã sản phẩm (MSP), ví dụ 00006938"
           }
         ],
         "outputs": [
@@ -963,7 +963,7 @@
           {
             "id": "call_get_inventory_items_shops",
             "kind": "fetch",
-            "description": "Đọc tồn kho của một hoặc vài sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+            "description": "Đọc tồn kho của MỘT sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
             "params": {
               "source": "mcp",
               "server": "lc-inventory-read",
@@ -971,7 +971,7 @@
               "idempotency": "none",
               "arguments": {
                 "shopCode": "${shop_code}",
-                "skuCodes": "${sku_codes}"
+                "sku": "${sku}"
               }
             }
           }

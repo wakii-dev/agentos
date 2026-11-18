@@ -62,9 +62,9 @@ ORPHAN, EMPTY, NEGATIVE, ERROR, OTHER = "99241", "99242", "99243", "99249", "992
 
 CASES = [
     (INV_SID, INV_SERVER, INV_TOOL,
-     [("shop_code", "string", True), ("sku_codes", "array", True)],
-     {"shopCode": "${shop_code}", "skuCodes": "${sku_codes}"},
-     ["shopCode", "skuCodes"]),
+     [("shop_code", "string", True), ("sku", "string", True)],
+     {"shopCode": "${shop_code}", "sku": "${sku}"},
+     ["shopCode", "sku"]),
     (BK_SID, BK_SERVER, BK_TOOL,
      [("sku", "string", True), ("shop_code", "string", True), ("from_date", "string", True),
       ("to_date", "string", True), ("page_number", "integer", True),
@@ -262,7 +262,7 @@ def _call(mock, server: str, tool: str, arguments: dict):
 
 
 def _stock(mock, shop: str):
-    return _call(mock, INV_SERVER, INV_TOOL, {"shopCode": shop, "skuCodes": ["MOCK-SKU"]})
+    return _call(mock, INV_SERVER, INV_TOOL, {"shopCode": shop, "sku": "MOCK-SKU"})
 
 
 def _booking(mock, shop: str):

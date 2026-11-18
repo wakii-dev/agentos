@@ -32758,7 +32758,7 @@
                 },
                 {
                   "as": "lookup",
-                  "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'sku_codes': [col['sku']], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['ticket_unread'] == 0 else []"
+                  "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['ticket_unread'] == 0 else []"
                 }
               ]
             },
@@ -32784,7 +32784,7 @@
             "id": "s01a_get_inventory",
             "params": {
               "shop_code": "${lookup.shop}",
-              "sku_codes": "${lookup.sku_codes}"
+              "sku": "${lookup.sku}"
             },
             "skill_ref": {
               "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
