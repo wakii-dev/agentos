@@ -4,7 +4,8 @@
     "1.0.6 (#2121): Bước 4.1 patterns read the CONTENT of a field (ams_ticket_required_fields 1.2.0); one «đơn đã hoàn tất» definition from the table ams_oms_order_status (shared with SR-23.2): the completion text no longer disagrees with `completed` for the two return statuses.",
     "1.0.7 (review !530 F-1 / F-2): s00b_ticket_facts normalises the ticket text ONCE (`ticket_raw` → `ticket_lines` → `text`: wiki / markdown / table marks → space; one line break after «label:» joined when the next line is not another label), the same three derivations as SR-23.2; `key` (patterns, invoice number / date) reads it.",
     "1.1.0 (#2126, SR-23.1 MR-B; D-9 / T-5, review !530 Δ-F2): same substitute completion time as wf_ams_sr_23_1 / 23_2 (ams_oms_employee_steps.finish_substitute, no constant in an expression); the closing-courtesy branch of the ticket text joins only when the WHOLE next line is a courtesy.",
-    "1.1.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns."
+    "1.1.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns.",
+    "1.1.2 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5)."
   ],
   "workflow": {
     "data_classes": [
@@ -1760,7 +1761,7 @@
           "id": "s03e_handoff",
           "skill_ref": {
             "skill_id": "workflow_handoff",
-            "version": "1.1.0"
+            "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.3#3.5",
           "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
@@ -1769,6 +1770,11 @@
           "params": {
             "allowed_targets": [
               "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee",
+              "pl",
+              "monitor"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -1780,6 +1786,9 @@
               "project_key": "${project_key}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
             },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
             "target_workflow": "wf_ams_w1_02"
           }
         }
@@ -1817,7 +1826,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.1"
+    "version": "1.1.2"
   },
   "mcp_servers": [
     {

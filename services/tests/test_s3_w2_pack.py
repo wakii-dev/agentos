@@ -327,7 +327,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
         INC08_TOP: ("table_sort", "1.0.1"), "s03d_order_lines": derive,
         "s03e_ticket_text": derive, INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
         INC08_RESULT: ("template_columns_select", "1.0.1"),
-        INC08_HANDOFF: ("workflow_handoff", "1.0.0")}
+        INC08_HANDOFF: ("workflow_handoff", "1.3.0")}  # #2259: item_key + item_version + single_card
     # R-15 / AD-53: one read per code of the run, at most 10, a failed read does not stop it
     assert by_id[INC08_ORDER]["for_each"] == {
         "over": "${s00c_order_codes.rows_derived.0.run_codes}", "as": "order",
@@ -342,7 +342,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.7.1"  # #2024: result table step (AD-68)
+    assert _wf(pack, INC08)["version"] == "1.7.2"  # #2259: keyed single_card hand-off; #2024: result table step (AD-68)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -669,7 +669,8 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.7.1"
+    # #2259: 1.7.2 — s04e_handoff single_card + business_keys
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.7.2"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]

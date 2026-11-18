@@ -11,8 +11,11 @@ from services.tests.test_s1_w1_pack import GOLDEN, PACK_PATH, TENANT, _pack, _ta
 
 #: Every Jira write W1-02 can make, in the order AD-35 requires after the approval.
 W1_02_WRITES = ("jira_add_attachment", "jira_add_comment", "jira_update_issue", "jira_transition")
-W1_02_FINISHED_STEPS = ["s05_approval", "s06a_jira_add_attachment", "s06b_jira_add_comment",
+W1_02_FINISHED_STEPS = ["s05z_actor", "s06a_jira_add_attachment", "s06b_jira_add_comment",
                         "s06c_jira_update_issue", "s07a_jira_get_transitions"]
+#: #2259 (spec ams-w1-02-single-card D-3): after the card W1-02 reads the ticket again and
+#: names the actor (the Monitor now) before the first write.
+W1_02_REREAD_CHAIN = ["s05_approval", "s05x_jira_get_issue", "s05y_monitor_email"]
 W1_02_NARRATIVE = "s04_narrative"
 EVIDENCE_REF = "minio://agentos-artifacts/tenants/long_chau/runs/r1/s/payment-evidence-r1.png"
 EVIDENCE_FILE = "payment-evidence-r1.png"
@@ -214,6 +217,9 @@ def test_the_attachment_step_chain_is_declared_in_that_order():
     steps = {s["id"]: s for s in wf["definition"]["steps"]}
     for before, after in zip(W1_02_FINISHED_STEPS, W1_02_FINISHED_STEPS[1:], strict=False):
         assert steps[after]["depends_on"] == [before]
+    for before, after in zip(W1_02_REREAD_CHAIN, W1_02_REREAD_CHAIN[1:], strict=False):
+        assert steps[after]["depends_on"] == [before]
+    assert set(steps["s05z_actor"]["depends_on"]) == {"s05y_monitor_email", "s05x_jira_get_issue"}
 
 
 def test_an_attachment_failure_stops_every_other_write(definitions, tmp_path, monkeypatch):
@@ -468,7 +474,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.25.1"  # #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.26.0"  # #2259: ticket re-read after each card + assign_only_run; #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

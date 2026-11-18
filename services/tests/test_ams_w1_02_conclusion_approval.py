@@ -50,7 +50,12 @@ NEW_WRITES = ("s06ka_jira_add_attachment", "s06kb_jira_add_comment", "s06kc_jira
 #: old step id → new step id, for the references the copied branch makes
 RENAME = {"s07a_jira_get_transitions": "s07ka_jira_get_transitions",
           "s07b_transition": "s07kb_transition", "s05r_rejecter": "s05kr_rejecter",
-          "s05_approval": CARD}
+          "s05_approval": CARD,
+          # #2259 (spec ams-w1-02-single-card D-3): each card has its own re-read + actor chain
+          "s05z_actor": "s05cz_actor", "s05rz_actor": "s05krz_actor"}
+#: #2259: the re-read chain each card's ``on_reject_steps`` lists before its reject steps
+OLD_REJECT_READ = ("s05rx_jira_get_issue", "s05ry_monitor_email", "s05rz_actor")
+NEW_REJECT_READ = ("s05krx_jira_get_issue", "s05kry_monitor_email", "s05krz_actor")
 
 
 def _pack() -> dict:
@@ -184,7 +189,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.25.1"  # #2241
+    assert _wf()["version"] == "1.26.0"  # #2259: ticket re-read after each card + assign_only_run; #2241
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == ("[AUTO ASSIGN][" + KEY + "] Gắn PL theo kết luận và "
                                      "chuyển team dự án (bước 5)")
@@ -280,7 +285,8 @@ def test_conclusion_lane_writes_mirror_the_review_lane():
         assert a["skill_ref"] == b["skill_ref"], new
         assert _renamed(a.get("params")) == b.get("params"), new
         assert _renamed(a.get("inputs")) == b.get("inputs"), new
-        assert a.get("for_each") == b.get("for_each"), new
+        # #2259: same for_each up to the actor chain of the lane's own card (s05z → s05cz)
+        assert _renamed(a.get("for_each")) == b.get("for_each"), new
     assert steps["s07kb_transition"]["inputs"]["name"] == "1. Confirm"
     for old, new in (("s06c_jira_update_issue", "s06kc_jira_update_issue"),
                      ("s07c_jira_transition", "s07kc_jira_transition")):
@@ -330,8 +336,9 @@ def test_conclusion_reject_steps_are_valid():
 
     steps = _steps()
     assert validate_reject_steps(list(steps.values())) == []
-    assert steps[CARD]["on_reject_steps"] == list(NEW_REJECT)
-    assert steps[OLD_CARD]["on_reject_steps"] == list(OLD_REJECT)
+    # #2259: each card first reads the ticket again (R-6), then its own reject steps
+    assert steps[CARD]["on_reject_steps"] == [*NEW_REJECT_READ, *NEW_REJECT]
+    assert steps[OLD_CARD]["on_reject_steps"] == [*OLD_REJECT_READ, *OLD_REJECT]
     assert (steps["s05kr_rejecter"]["params"]["derivations"]
             == steps["s05r_rejecter"]["params"]["derivations"])
 

@@ -30,7 +30,7 @@ import { Badge, Button, ErrorNote } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
 import { ApprovalActorReadiness } from "@/components/approvals/ApprovalActorReadiness";
-import { isWaitingForActor } from "@/lib/approvalActorReadiness";
+import { isRejectBlocked, isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
 import { AutoApproveToggle } from "@/components/approvals/AutoApproveControls";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
@@ -41,7 +41,7 @@ import {
   amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, unpickedTermError,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
-import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, type Approval } from "@/lib/approvalsApi";
+import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime, fmtNumber } from "@/lib/format";
 import { deciderLabel, isApprovalSettled } from "@/lib/approvalDecider";
 
@@ -102,9 +102,11 @@ export function ApprovalDecisionDialog({
   const risk = riskLabel(approval.payload?.risk);
   const editable = editableInputsOf(approval);
   const amendmentProblem = amendmentProblemOf(approval);
-  // #2156: người phụ trách chưa có PAT ⇒ khoá Đồng ý, trừ khi đã sửa ô (người mới — AD-W2-14).
-  const actorBlocked = isWaitingForActor(approval)
-    && Object.keys(changedAmendments(editable, edits)).length === 0;
+  // #2156/#2259: Monitor chưa có PAT ⇒ Đồng ý khoá tới khi đã sửa ô; Từ chối khoá ĐÚNG theo
+  // quyết định server (`reject_blocked`: bước từ chối có ghi đứng tên người đó — P2-4).
+  const waitingActor = isWaitingForActor(approval);
+  const rejectBlocked = isRejectBlocked(approval);
+  const actorBlocked = waitingActor && Object.keys(changedAmendments(editable, edits)).length === 0;
 
   function decide(status: "approved" | "rejected") {
     if (deciding || readOnly) return;
@@ -146,7 +148,7 @@ export function ApprovalDecisionDialog({
         // Hai nút quyết định ở chân hộp (ngoài vùng cuộn) ⇒ luôn thấy ở 1280×720 / 1440×900 (#1729).
         settled || readOnly ? undefined : (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
+            <Button variant="danger" disabled={deciding || rejectBlocked} onClick={() => decide("rejected")}>
               {t(M.reject)}
             </Button>
             <Button disabled={deciding || actorBlocked} onClick={() => decide("approved")}>
@@ -163,7 +165,7 @@ export function ApprovalDecisionDialog({
           {approval.escalated && <EscalatedBadge />}
           <QuorumProgress approvals={approval.approvals} required={approval.required} />
           <span>{t(M.run, { id: approval.run_id })}</span>
-          <span>{t(M.createdAt, { time: fmtDateTime(approval.created_at) })}</span>
+          <span>{t(M.createdAt, { time: fmtDateTime(shownAtOf(approval)) })}</span>
           {approval.amount != null && (
             <span>
               {tNode(M.amount, {

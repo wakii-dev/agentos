@@ -100,7 +100,10 @@ def _gate_vars(use_case: str, facts: tuple[str, str] | None, status: str = "0. O
              "s07d_fields": {"rows_derived": [{"applies": 1, "monitor": monitor,
                                                "monitor_only": False, "pl": "", "epic": "",
                                                "assignee": monitor,
-                                               "assignee_from_monitor": True}]},
+                                               "assignee_from_monitor": True,
+                                               # #2259: s07d derives assign_only (R-8) and
+                                               # s07e hands it; no Monitor ⇒ False
+                                               "assign_only": False}]},
              "s08c_confirm_facts": ({"skipped": True, "guard": "x"} if facts is None
                                     else _confirm_facts(*facts))}
     step = _steps(W1_01)["s08k_confirm_gate"]
