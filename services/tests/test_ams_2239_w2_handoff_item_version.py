@@ -141,6 +141,6 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert {wf: finished[wf] for wf in VERSIONS} == VERSIONS
     assert {wf: overlay["workflows"][wf]["version"] for wf in VERSIONS} == VERSIONS
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.1"  # 0.4.1: #2253
     for comments in (_load(W2)["_comment"], overlay["pack"]["_comment"]):
-        assert comments[-1].startswith("#2239 (spec ams-w2-handoff-item-version")
+        assert any(c.startswith("#2239 (spec ams-w2-handoff-item-version") for c in comments)

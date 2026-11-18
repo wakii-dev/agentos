@@ -463,11 +463,11 @@ def test_the_overlay_and_the_finished_pack_carry_the_same_change(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.4.0", "2.3.0")
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.4.1", "2.3.0")  # 2.4.1: #2253 intent
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.4.0", "2.3.0")
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.4.1", "2.3.0")
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.1"  # 0.4.1: #2253
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
         assert "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23" in text, path.name

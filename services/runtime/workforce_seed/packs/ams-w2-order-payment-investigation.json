@@ -45,7 +45,8 @@
     "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17).",
     "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
     "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
-    "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0."
+    "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
+    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -404,7 +405,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.4.0",
+  "pack_version": "0.4.1",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -5477,7 +5478,15 @@
           "khách gửi ảnh chuyển khoản thành công, đơn web vẫn treo",
           "RSA Ecom chưa ghi nhận tiền của đơn khách đã thanh toán online",
           "đơn app chuyển khoản xong không thấy đẩy xuống cửa hàng",
-          "tra giúp đơn TTOL này đã ghi nhận thanh toán chưa"
+          "tra giúp đơn TTOL này đã ghi nhận thanh toán chưa",
+          "đơn RSA Ecom không map tiền, không đẩy đơn",
+          "lỗi không map được tiền thanh toán vào đơn ecom",
+          "tiền khách trả không map vào đơn trên RSA Ecom",
+          "đơn ecom chưa map tiền nên không đẩy đơn được",
+          "kiểm tra isPayment đơn RSA Ecom bị lỗi không map tiền",
+          "khách đã thanh toán nhưng hệ thống không map tiền vào đơn",
+          "đơn không map tiền trên RSA ECOM, khách có ảnh chuyển khoản",
+          "map tiền lỗi làm đơn không đẩy về shop"
         ],
         "negative_examples": [
           "đơn chuyển khoản có dùng voucher nhưng không đẩy đơn",
@@ -5494,7 +5503,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.4.1"
     },
     {
       "data_classes": [
@@ -18650,13 +18659,13 @@
       },
       "name": "Lỗi không map tiền, không đẩy đơn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1",
-      "status": "published",
+      "status": "tested",
       "triggers": [
         {
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [

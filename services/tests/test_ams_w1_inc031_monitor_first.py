@@ -5,6 +5,8 @@ Data gaps, no code change (offline, no DB):
 
 * ``ams_use_case_keywords`` — "[RSA Ecom] Lỗi thanh toán … chưa đẩy shop" scored INC-20.1 = 1
   (rule "RSA Ecom") and INC-03.1 = 0; the new INC-03.1 rule (weight 2) makes INC-03.1 win.
+  #2253 (AMS 2026-11-17): INC-20.1 is merged into INC-03.1 — its keyword rows and its route
+  are gone, its «không map tiền» is an INC-03.1 row («RSA Ecom» is not carried).
 * ``ams_use_case_fields`` — W1-01 ``s07d_fields`` only blocks "no Monitor" for a use case that
   has a row there (before: TADS · SR-10.1 only); TADS · INC-03.1 now has one (blank PL / Epic).
 * ``s03_evaluator`` check ``missing_payment_image`` (B 2026-11-13): an INC-03.1 ticket with
@@ -82,15 +84,31 @@ def _guard(expr: str, vars_: dict) -> bool | None:
     return eval_guard_tristate(expr, vars_)
 
 
-def test_paid_but_not_pushed_ticket_routes_to_inc_03_1_not_inc_20_1():
+def test_paid_but_not_pushed_ticket_routes_to_inc_03_1():
     got = _route(TITLE)
     assert got["use_case"] == "INC-03.1"
     assert got["scores"]["INC-03.1"] == 2
     assert all(v < 2 for u, v in got["scores"].items() if u != "INC-03.1")
-    # without the new rule the "RSA Ecom" word alone wins (the bug)
-    old = _route(TITLE, [r for r in _table("ams_use_case_keywords")["rows"]
-                         if not _is_new_rule(r)])
-    assert old["use_case"] == "INC-20.1"
+    # #2253: INC-20.1 is merged into INC-03.1 — no keyword row scores it any more
+    assert "INC-20.1" not in got["scores"]
+    assert not [r for r in _table("ams_use_case_keywords")["rows"] if r["use_case"] == "INC-20.1"]
+
+
+def test_a_not_mapped_money_ticket_routes_to_inc_03_1():
+    """#2253 (AMS 2026-11-17): the INC-20.1 wording «không map tiền» is an INC-03.1 row; the
+    route table and the dispatcher no longer name INC-20.1 / wf_ams_inc_20_1."""
+    got = _route("[RSA Ecom] Đơn không map tiền, không đẩy đơn")
+    assert got["use_case"] == "INC-03.1"
+    assert got["scores"]["INC-03.1"] == max(got["scores"].values())
+    assert [u for u, v in got["scores"].items() if v == got["scores"]["INC-03.1"]] == ["INC-03.1"]
+    rows = [r for r in _table("ams_use_case_keywords")["rows"] if r["use_case"] == "INC-03.1"]
+    assert {"use_case": "INC-03.1", "all_of": ["(?i)không\\ map\\ tiền"], "weight": 1,
+            "project": ""} in rows
+    assert not [r for r in rows if "RSA" in json.dumps(r["all_of"])]  # «RSA Ecom» not carried
+    routes = _table("ams_use_case_routes")["rows"]
+    assert not [r for r in routes if r["use_case"] == "INC-20.1"
+                or r["workflow_id"] == "wf_ams_inc_20_1"]
+    assert "wf_ams_inc_20_1" not in _steps()["s07c_action"]["params"]["allowed_targets"]
 
 
 @pytest.mark.parametrize("text,fires", [
