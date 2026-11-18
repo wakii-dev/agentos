@@ -468,7 +468,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.25.0"  # #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.25.1"  # #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
