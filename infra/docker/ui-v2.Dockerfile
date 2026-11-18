@@ -26,6 +26,9 @@ COPY apps/living-enterprise/ ./
 RUN npm run build -- --mode portal
 
 FROM ${BASE_REGISTRY}/nginx:1.28-alpine
+# OS packages of the base tag lag behind Alpine's security fixes (curl, openssl, zlib, brotli …);
+# take the patched ones at build time (spec prod-devops-alignment R-7, #2267).
+RUN apk upgrade --no-cache
 COPY --from=build /repo/services/ui-v2/dist /usr/share/nginx/html
 COPY --from=build-living-enterprise /repo/apps/living-enterprise/dist /usr/share/nginx/html/living-enterprise
 COPY infra/docker/ui-v2-nginx.conf /etc/nginx/conf.d/default.conf
