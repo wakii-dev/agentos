@@ -14,6 +14,13 @@ environment: prod
 
 externalSecrets:
   useExternalSecrets: true
+  # Secret store (B 2026-11-18, #2251): AWS Secrets Manager via the namespaced SecretStore
+  # DevOps created in each namespace; secret name = <keyPrefix>/<path>, JSON value with one
+  # field per property (runbook §5). Local Zone has no secret service, so it lives in
+  # ap-southeast-1 — accepted residual risk, like the EKS control plane (Q9).
+  storeKind: SecretStore
+  storeName: aws-secretsmanager
+  keyPrefix: agentos
 
 nodeSelector:
   karpenter.sh/nodepool: eks-agentos

@@ -164,6 +164,17 @@ def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -
         assert any(d["kind"] == "ExternalSecret" for d in rendered[chart]), chart
 
 
+def test_prod_secrets_come_from_the_aws_secretsmanager_store(
+        rendered: dict[str, list[dict]]) -> None:
+    # B 2026-11-18 (#2251): the namespaced SecretStore DevOps created; SM names agentos/<path>.
+    for chart, docs in rendered.items():
+        for es in (d for d in docs if d["kind"] == "ExternalSecret"):
+            ref = es["spec"]["secretStoreRef"]
+            assert (ref["kind"], ref["name"]) == ("SecretStore", "aws-secretsmanager"), chart
+            keys = [x["remoteRef"]["key"] for x in es["spec"].get("data", [])]
+            assert keys and all(k.startswith("agentos/") for k in keys), (chart, keys)
+
+
 def test_every_image_is_under_the_prod_ecr_prefix(rendered: dict[str, list[dict]]) -> None:
     seen = 0
     for chart, docs in rendered.items():

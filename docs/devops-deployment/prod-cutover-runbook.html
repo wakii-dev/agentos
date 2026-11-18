@@ -87,7 +87,7 @@
   <div class="flabel">Thứ tự lớn</div>
   <div class="flow">
     <div class="fnode"><span class="t">Điều kiện vào</span><span class="d">§2 checklist</span></div><div class="farrow">→</div>
-    <div class="fnode"><span class="t">Chuẩn bị</span><span class="d">env · DB · Vault · Keycloak</span></div><div class="farrow">→</div>
+    <div class="fnode"><span class="t">Chuẩn bị</span><span class="d">env · DB · Secrets Manager · Keycloak</span></div><div class="farrow">→</div>
     <div class="fnode act"><span class="t">Deploy DB rỗng</span><span class="d">promote → deploy → smoke</span></div><div class="farrow">→</div>
     <div class="fnode act"><span class="t">Dry-run migrate</span><span class="d">--plan, đo thời gian</span></div><div class="farrow">→</div>
     <div class="fnode good"><span class="t">Cutover</span><span class="d">freeze CI → migrate → nghiệm thu</span></div>
@@ -157,8 +157,8 @@ scripts/deploy/render-helm.sh --output "$TMPDIR/agentos-rendered"   # kiểm env
 </section>
 
 <section class="card">
-<h2>5. Secret nạp vào Vault prod</h2>
-<p>Đường dẫn tính từ <code>externalSecrets.keyPrefix</code> (mặc định <code>kv/agentos</code>, store <code>vault-backend</code> kiểu <code>ClusterSecretStore</code>; đổi theo Q1 bằng value). Bảng lấy từ <code>infra/helm/agentos-*/templates/externalsecret.yaml</code>. Property thiếu ⇒ ExternalSecret không sync, deploy dừng ở bước <code>eso-wait</code>.</p>
+<h2>5. Secret nạp vào AWS Secrets Manager (prod)</h2>
+<p><b>Store (B 2026-11-18, #2251):</b> AWS Secrets Manager qua <code>SecretStore</code> tên <code>aws-secretsmanager</code> ở từng namespace (<code>agentos</code>, <code>agentos-external</code>). Mỗi dòng bảng dưới là một secret SM tên <code>agentos/&lt;path&gt;</code> (vd <code>agentos/db</code>), giá trị là JSON có một trường cho mỗi property (vd <code>{"username":"…","password":"…"}</code>). Region ap-southeast-1: Local Zone không có dịch vụ secret — rủi ro tồn dư đã chấp nhận, như control plane (Q9). Bảng lấy từ <code>infra/helm/agentos-*/templates/externalsecret.yaml</code>. Property thiếu ⇒ ExternalSecret không sync, deploy dừng ở bước <code>eso-wait</code>.</p>
 <table>
 <tr><th>Đường (dưới prefix)</th><th>Property</th><th>Env trong pod</th><th>Chart</th></tr>
 <tr><td><code>db</code></td><td><code>username</code>, <code>password</code></td><td><code>AGENTOS_DB_URL</code> (+ <code>AGENTOS_DB_MIGRATE_URL</code> ở api)</td><td>api, worker</td></tr>
