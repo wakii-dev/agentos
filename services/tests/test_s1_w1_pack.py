@@ -225,12 +225,12 @@ def test_pl_chain_monitor_are_written_only_with_allowed_values(ctx):
     """WF-W1-02 s02c: a mapped chain + a matching PL + a username ⇒ all three fields, as
     option ids from jira_get_edit_fields; anything unmatched is left out with its reason."""
     full = _custom_fields(ctx, chain="LC", monitor="90001")
-    assert full["fields"] == {"duedate": "2026-10-28", "customfield_10530": [{"id": "41001"}],
+    assert full["fields"] == {"duedate": "2026-10-29", "customfield_10530": [{"id": "41001"}],
                               "customfield_11408": [{"id": "42001"}],
                               "customfield_11114": {"name": "90001"}}
     assert full["skip_note"] == ""
     bad = _custom_fields(ctx, chain="ICT", monitor="", pl="PL9.9")
-    assert bad["fields"] == {"duedate": "2026-10-28"}
+    assert bad["fields"] == {"duedate": "2026-10-29"}
     assert bad["skip_note"].split(" · ") == [
         "PL PL9.9 không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó",
         "chưa có ánh xạ Project+PL → Chuỗi cho TADS/PL9.9 (chờ AMS) — không ghi Chuỗi",

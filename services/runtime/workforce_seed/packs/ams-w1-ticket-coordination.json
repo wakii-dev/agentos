@@ -33,7 +33,8 @@
     "#2263 (2026-11-18): ams_use_case_fields 1.17.0 adds VADS · SR-05.1 monitor_only = true — an SR-05.1 ticket without a Monitor (e.g. VADS-34387) had applies = 0 in s07d_fields, skipped W1-02 and went straight to SR-05.1. Data only ⇒ W1-01 1.45.3 so the installed workflow binds the new row (#2066). Edited in the finished pack like #2091/#2171.",
     "#2177 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.18.0 — TADS · INC-07.1 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_inc_07_1 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.4 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
     "#2219 (khuôn #2218 R-24(d), B chốt 18/11): ams_use_case_fields 1.19.0 — TADS · INC-19.1 monitor_only + monitor_ams_required = true ⇒ W1-01 chỉ chuyển wf_ams_inc_19_1 khi Monitor của ticket thuộc ams_monitors và truyền username (ngoài danh sách / chưa có ⇒ W1-02 để AMS chọn); W1-01 1.45.5 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
-    "#2275 (2026-11-18, spec ams-w1-intake-skills T-5): W1-01 1.46.0 sửa ở finished pack — s02_detect / s07a_project_key / s07d_fields / s05a_ask_text bind library-ams-intake (ams_use_case_detect / ams_use_case_route / ams_ticket_fields_plan / ams_requester_ask_text @1.0.0), logic giữ nguyên byte-for-byte (một nguồn với khối tiếp nhận)."
+    "#2275 (2026-11-18, spec ams-w1-intake-skills T-5): W1-01 1.46.0 sửa ở finished pack — s02_detect / s07a_project_key / s07d_fields / s05a_ask_text bind library-ams-intake (ams_use_case_detect / ams_use_case_route / ams_ticket_fields_plan / ams_requester_ask_text @1.0.0), logic giữ nguyên byte-for-byte (một nguồn với khối tiếp nhận).",
+    "#2284 (2026-11-18, AMS chốt): W1-02 1.29.0 — Due date dời tới Thứ 5 ngay sau tàu Thứ 4: sla_days giữ nguyên (High +7 / Medium +14 / Low +20), train_days = (4 - dt_weekday(base_date)) % 7 cho High/Medium/Low (ngày gốc đã là Thứ 5 thì giữ nguyên, trước đây dời tới Thứ 4 kế tiếp, trùng Thứ 4 thì +1); Critical vẫn = ngày tạo (train_days 0). duedate_override, due_write và monitor_only không đổi. Chỉ đổi biểu thức s02e_transform.train_days nên version của workflow khác không đổi; bản 1.28.0 đã seed, bất biến theo version."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4967,7 +4968,7 @@
                 },
                 {
                   "as": "train_days",
-                  "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
+                  "expr": "((4 - dt_weekday(col['base_date'])) % 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
                 },
                 {
                   "as": "due_date_rule",
@@ -6703,7 +6704,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.28.0"
+      "version": "1.29.0"
     },
     {
       "data_classes": [
