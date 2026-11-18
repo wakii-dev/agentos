@@ -197,7 +197,8 @@ def test_plan_helm_argv_is_the_render_lib_argv(tmp_path: Path) -> None:
     for chart in CHARTS:
         n = len(upgrade[chart])
         assert printed[chart][:n] == upgrade[chart], chart
-        assert printed[chart][n:] == ["--kube-context", CTX, "--wait", "--timeout", "10m"], chart
+        assert printed[chart][n:] == ["--kube-context", CTX, "--server-side=true",
+                                     "--force-conflicts", "--wait", "--timeout", "10m"], chart
         assert "--atomic" not in printed[chart] and "--rollback-on-failure" not in printed[chart]
 
 
@@ -279,7 +280,8 @@ def test_apply_runs_the_steps_in_order_with_ownership(tmp_path: Path) -> None:
     upgrade = _helm_command(tmp_path, "upgrade")
     ups = [c[1:] for c in calls if is_upgrade(c)]
     for chart, argv in zip(CHARTS, ups):
-        assert argv == [*upgrade[chart], "--kube-context", CTX, "--wait", "--timeout", "10m"]
+        assert argv == [*upgrade[chart], "--kube-context", CTX, "--server-side=true",
+                        "--force-conflicts", "--wait", "--timeout", "10m"]
     assert (tmp_path / "run" / "helm-agentos-api.log").exists()
 
 
