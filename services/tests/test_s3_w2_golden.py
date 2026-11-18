@@ -79,11 +79,14 @@ def _cases(workflow: str) -> dict[str, dict]:
 
 
 def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
-    """ams-inc-03-1-aegis R-10/R-14: unknown code ⇒ needs_requester ⇒ W1-04, never W1-02."""
-    case = _cases(INC031)["txn_mismatch_needs_requester"]
+    """ams-inc-03-1-aegis R-10/R-14: a picture that does not match ⇒ needs_requester ⇒ W1-04,
+    never W1-02. #2252: the mismatch is the AMOUNT (the code no longer decides; the case was
+    txn_mismatch_needs_requester)."""
+    case = _cases(INC031)["amount_mismatch_needs_requester"]
     assert case["trigger"]["inputs"]["pl"]
     decisions = case["expect"]["decisions"]
     assert decisions["outputs.s06a_detect.decisions.0.check_id"] == "image_mismatch"
+    assert decisions["outputs.s06a_detect.decisions.0.mismatch_field"] == "số tiền"
     assert decisions["outputs.s06c_ticket_decision.decisions.0.check_id"] == "needs_requester"
     assert (decisions["steps.s06i_handoff.status"], decisions["steps.s06j_handoff.status"]) == (
         "skipped", "succeeded")

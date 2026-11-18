@@ -175,7 +175,7 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.3.1", "wf_ams_inc_03_2": "2.2.1",
+    want = {"wf_ams_inc_03_1": "2.4.0", "wf_ams_inc_03_2": "2.3.0",  # #2252
             "wf_ams_inc_11_1": "2.0.2", "wf_ams_inc_14_1": "2.0.2"}  # 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
@@ -283,7 +283,9 @@ def test_the_lookup_error_is_red_when_the_rule_is_removed(wf):
     assert H_FAILED in facts["expr"]
     facts["expr"] = facts["expr"].replace(H_FAILED, "")
     failed = [{"index": 0, "status": "failed", "error": HUB_504}]
-    assert _chain(wf, [None], failed, steps=steps)["fact"]["state"] == "txn_missing"
+    # #2252 (amount rule): with the clause gone the failed read is swallowed even worse — the
+    # picture's 410.000 đ equals the order's total, so the order silently reads as matched
+    assert _chain(wf, [None], failed, steps=steps)["fact"]["state"] == "ok"
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)

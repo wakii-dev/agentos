@@ -14,7 +14,11 @@ through ``specs.guard``. Both workflows share the step frame, so every test runs
 3. Every WF-W1-04 hand-off keeps the ticket's status (``keep_status``); W1-04 then skips the
    three transition rounds.
 4. The order code on the image (R-8 rule, 23 digits): a code on no ticket order ⇒
-   ``code_mismatch``, digits that are not 23 ⇒ ``code_invalid``, no code ⇒ no error.
+   ``code_mismatch``, no code ⇒ no error. #2252 (B chốt 2026-11-18, reverses #2158 here):
+   digits that are not 23 are NO code (``code_state`` none) — the shop's screen with its 8-digit
+   web code (TADS-67150) is used like any picture; ``code_invalid`` is gone. A wrong-length
+   code on the TICKET is the new ticket rule ``order_code_invalid``
+   (``test_ams_2252_amount_rule.py``).
 
 Red when reverted: each test below. The #2190 ticket-level routing of the 403 lives in
 ``test_ams_2190_handoff_version_rsa_403.py``.
@@ -123,8 +127,9 @@ def _image(wf: str, order_code) -> dict:
     (None, "", "none"), ("", "", "none"), ("không có", "", "none"),
     ("99001000000000000000331", "99001000000000000000331", "valid"),
     ("Mã đơn: 9900 1000 0000 0000 0000 331", "99001000000000000000331", "valid"),
-    ("9900100000000000000033", "", "invalid"),             # 22 digits (B: an error)
-    ("990010000000000000003310", "", "invalid"),           # 24 digits
+    ("9900100000000000000033", "", "none"),                # 22 digits: #2252 no code
+    ("990010000000000000003310", "", "none"),              # 24 digits: #2252 no code
+    ("82492925", "", "none"),                              # the web code (TADS-67150)
 ])
 def test_the_image_order_code_follows_the_23_digit_rule(wf, raw, code, state):
     got = _image(wf, raw)
@@ -161,20 +166,25 @@ def test_an_image_coded_for_no_ticket_order_is_a_code_mismatch(wf):
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_digits_that_are_not_23_are_a_code_invalid(wf):
-    fact = _facts(wf, [{"orderCode": LC1}], [_img("9900100000000000000033", "invalid")])[0]
-    assert (fact["state"], fact["mismatch_field"]) == ("code_invalid", "mã đơn")
+def test_digits_that_are_not_23_are_no_code_and_never_block_the_order(wf):
+    """#2252 (B chốt 2026-11-18) reverses #2158's ``code_invalid``: the image is the order's."""
+    assert _image(wf, "9900100000000000000033")["code_state"] == "none"
+    fact = _facts(wf, [{"orderCode": LC1}], [_img()])[0]
+    assert (fact["state"], fact["mismatch_field"], fact["image_order_codes"]) == (
+        "ok", None, None)
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_an_image_without_a_code_or_with_the_orders_code_is_never_an_error(wf):
     assert _facts(wf, [{"orderCode": LC1}], [_img()])[0]["state"] == "ok"
     assert _facts(wf, [{"orderCode": LC1}], [_img(LC1, "valid")])[0]["state"] == "ok"
-    # a matching image still wins over a foreign / invalid one (OQ-16)
-    both = [_img(OTHER, "valid", file="b.png"), _img("123", "invalid", file="c.png"), _img()]
+    # a matching image still wins over a foreign one (OQ-16)
+    both = [_img(OTHER, "valid", file="b.png"), _img("123", "none", file="c.png"), _img()]
     assert _facts(wf, [{"orderCode": LC1}], both)[0]["state"] == "ok"
-    # an image with no usable match and no code keeps the old states (TADS-67046's image)
-    assert _facts(wf, [{"orderCode": LC1}], [_img(ref="TX-9")])[0]["state"] == "txn_missing"
+    # #2252: a code RSA does not hold no longer decides — the amount does (was txn_missing)
+    assert _facts(wf, [{"orderCode": LC1}], [_img(ref="TX-9")])[0]["state"] == "ok"
+    off = {**_img(ref="TX-9"), "amount": 200000}
+    assert _facts(wf, [{"orderCode": LC1}], [off])[0]["state"] == "amount_mismatch"
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -201,14 +211,15 @@ def test_the_new_order_states_have_their_own_conclusion(wf):
     rules = _steps(W2, wf)["s06a_detect"]["params"]["rules"]
     fact = {"pay_flag": "yes", "voucher_state": "not_checked"}
     assert {s: _fires(rules, {**fact, "state": s}) for s in (
-        "not_found", "code_mismatch", "code_invalid")} == {
-        "not_found": ["order_not_found"], "code_mismatch": ["order_code_mismatch"],
-        "code_invalid": ["order_code_invalid"]}
+        "not_found", "code_mismatch")} == {
+        "not_found": ["order_not_found"], "code_mismatch": ["order_code_mismatch"]}
+    # #2252: the image's code_invalid state and its order rule are gone
+    assert "order_code_invalid" not in {r["id"] for r in rules}
     text = json.dumps(_steps(W2, wf), ensure_ascii=False)
     assert "permission_denied" not in text and "unviewable" not in text   # #2190
     problem = next(d["expr"] for d in _steps(W2, wf)["s06b_ticket_facts"]["params"][
         "derivations"] if d["as"] == "n_problem")
-    assert "'order_code_mismatch', 'order_code_invalid'" in problem
+    assert "'image_mismatch', 'order_code_mismatch']" in problem
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -238,10 +249,9 @@ def test_a_code_problem_asks_the_requester_with_the_code_named(wf):
     assert mismatch["requester_line"] == (
         f"Đơn LC-1: mã đơn trên ảnh ({OTHER}) không trùng khớp với mã đơn của ticket")
     assert mismatch["requester_field"] == "mã đơn"
-    invalid = _derive(step, {**base, "check_id": "order_code_invalid",
-                             "image_order_codes": "123"})
-    assert invalid["requester_line"] == (
-        "Đơn LC-1: mã đơn trên ảnh (123) không hợp lệ, không đủ 23 chữ số")
+    # #2252: no order line 'mã đơn trên ảnh không hợp lệ' any more
+    gone = _derive(step, {**base, "check_id": "order_code_invalid", "image_order_codes": "123"})
+    assert (gone["requester_line"], gone["requester_field"]) == ("", "")
 
 
 # ── 3. W1-04 keeps the status when asked ──────────────────────────────────────
@@ -293,7 +303,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.3.1", "2.2.1")  # #2231
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.4.0", "2.3.0")  # #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

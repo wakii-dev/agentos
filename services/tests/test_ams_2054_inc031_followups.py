@@ -570,9 +570,10 @@ def _order_state(**kw) -> str:
 def test_the_order_state_names_the_failed_download():
     assert _order_state(fetch_failed_count=1) == "fetch_failed"
     assert _order_state(fetch_failed_count=1, unusable_count=1) == "fetch_failed"
-    wrong = [{"file": "a.png", "txn_ref": "TX-9", "amount": 100000}]
+    # #2252: a picture that matches no amount of the order (the code alone no longer decides)
+    wrong = [{"file": "a.png", "txn_ref": "TX-9", "amount": 200000}]
     assert _order_state(usable=wrong, fetch_failed_count=1) == "fetch_failed"
-    assert _order_state(usable=wrong) == "txn_missing"                    # unchanged
+    assert _order_state(usable=wrong) == "amount_mismatch"                # was txn_missing
     assert _order_state(unusable_count=1) == "unreadable"                 # unchanged
     good = [{"file": "a.png", "txn_ref": "TX-1", "amount": 100000}]
     assert _order_state(usable=good, fetch_failed_count=1) == "ok"        # a match stands
@@ -596,7 +597,7 @@ def test_fetch_failed_is_its_own_conclusion_and_never_reaches_the_requester():
     assert "image_fetch_failed" not in facts["n_problem"]
     j = steps["s06j_handoff"]
     assert j["guard"] == ("s06c_ticket_decision.decisions.0.check_id in "
-                          "['needs_requester', 'no_order_code'] "
+                          "['needs_requester', 'no_order_code', 'order_code_invalid'] "
                           "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
     assert "'fetch_failed'" in j["degrade_when_skipped"]["cases"][0]["when"]
 
@@ -612,7 +613,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.3.1"  # 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.4.0"  # 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
 
