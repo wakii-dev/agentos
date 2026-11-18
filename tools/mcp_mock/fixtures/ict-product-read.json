@@ -33,6 +33,14 @@
             "minLength": 1,
             "maxLength": 300,
             "description": "Slug sản phẩm, có tiền tố danh mục (slug UPC hoặc slug SKU ?sku=)"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web"
+            ],
+            "default": "web",
+            "description": "Kênh hiển thị; hiện chỉ có web (FPT Shop)"
           }
         }
       },
@@ -194,6 +202,14 @@
             "minLength": 1,
             "maxLength": 300,
             "description": "Slug sản phẩm, có tiền tố danh mục (slug UPC hoặc slug SKU ?sku=)"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web"
+            ],
+            "default": "web",
+            "description": "Kênh hiển thị; hiện chỉ có web (FPT Shop)"
           }
         }
       },
@@ -453,6 +469,14 @@
             "minLength": 1,
             "maxLength": 300,
             "description": "Slug sản phẩm, có tiền tố danh mục (slug UPC hoặc slug SKU ?sku=)"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web"
+            ],
+            "default": "web",
+            "description": "Kênh hiển thị; hiện chỉ có web (FPT Shop)"
           }
         }
       },
