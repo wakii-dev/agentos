@@ -288,7 +288,7 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.46.0"  # #2205 (+ wf_ams_sr_24_1 target, above ci 1.45.1); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.46.0"  # #2205 (+ wf_ams_sr_24_1 target, above ci 1.45.2); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
     assert _w1_table("ams_use_case_keywords")["version"] == "1.11.0"  # #2205: + SR-24.01 keyword rows (ci 1.10.0); #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge

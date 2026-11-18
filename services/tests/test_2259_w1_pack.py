@@ -505,7 +505,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
 
 def test_versions_and_overlay_follow():
     wf01 = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert (wf01["version"], _wf()["version"]) == ("1.45.0", "1.26.0")
+    assert (wf01["version"], _wf()["version"]) == ("1.46.0", "1.28.0")  # #2205: W1-01 1.46.0 (+ wf_ams_sr_24_1 target), above ci 1.45.2
     overlay = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
     assert overlay["version"] == _wf()["version"]
 
