@@ -11,9 +11,17 @@ Renders the five app charts with ``helm template`` (no cluster contacted):
   the chart generates randomly and the worker's dropped dead placeholder.
 
 Removing one mapping from a template turns ``test_each_key_is_mapped_exactly_once`` red.
+
+Spec ``prod-devops-alignment`` R-1 (layout of the remote secrets, ``agentos.esRemoteRef``):
+
+* ``externalSecrets.bundle`` empty (dev) — the ESO render is byte-identical to ``HEAD``;
+* ``bundle`` set (prod overlay) — every row reads ``<keyPrefix>/<bundle>`` with property
+  ``<path>.<property>`` (nested JSON, gjson), ``pathOverrides`` paths read flat from their own
+  secret (prod: ``s3`` → ``/agentos/prod/s3/agentos-prod``).
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -288,3 +296,155 @@ def test_default_render_is_unchanged_from_head(tmp_path: Path, chart: str) -> No
     assert before.returncode == 0, before.stderr
     assert after.returncode == 0, after.stderr
     assert _normalise(after.stdout) == _normalise(before.stdout)
+
+
+# ── Remote layout: bundle + pathOverrides (spec prod-devops-alignment R-1) ──────
+
+PROD_PREFIX = "/agentos/prod"
+_OVERLAYS = ("values-local.yaml", "values-dev-eks.yaml", "values-perf.yaml")
+_FLAT_IN_PROD = {"s3": "s3/agentos-prod"}  # api + worker pathOverrides
+
+
+def _remote_refs(es: dict) -> dict[str, dict]:
+    return {d["secretKey"]: d["remoteRef"] for d in es["spec"]["data"]}
+
+
+def _prod(chart: str, *extra: str) -> dict[str, dict]:
+    args = ESO_ARGS[chart][len(ESO):]  # the overlay turns ESO on itself
+    (es,) = _external_secrets(_render_ok(
+        chart, "-f", str(HELM / chart / "values-prod-eks.yaml"), *args, *extra))
+    return _remote_refs(es)
+
+
+@pytest.mark.parametrize(("chart", "overlay"), [
+    (c, o) for c in sorted(EXPECTED) for o in (None, *_OVERLAYS)
+    if o is None or (HELM / c / o).exists()
+])
+def test_eso_render_without_bundle_is_unchanged_from_head(
+        tmp_path: Path, chart: str, overlay: str | None) -> None:
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        pytest.skip("needs the git checkout to read HEAD")
+    head = _head_chart(tmp_path, chart)
+
+    def render(chart_dir: Path) -> subprocess.CompletedProcess[str]:
+        f = ("-f", str(chart_dir / overlay)) if overlay else ()
+        return _helm(chart_dir, chart, *f, *ESO_ARGS[chart])
+
+    before, after = render(head), render(HELM / chart)
+    # values-local.yaml under ESO fails the env-collision guard on api/worker: same failure
+    # (the template line in the message moves with the header comment, so it is dropped).
+    def where(err: str) -> str:
+        return re.sub(r"\.yaml:\d+:\d+\)", ".yaml)", err)
+
+    assert (after.returncode, after.stdout, where(after.stderr)) == (
+        before.returncode, before.stdout, where(before.stderr))
+
+
+def test_external_gateway_eso_render_without_bundle_is_unchanged_from_head(
+        tmp_path: Path) -> None:
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        pytest.skip("needs the git checkout to read HEAD")
+    head = _head_chart(tmp_path, MCP)
+    extra = (*ESO, "--set", "adapter.appCredentials.sampleValues=null",
+             "--set-string", "adapter.appCredentials.existingSecret=ext-app-creds",
+             "--set", "adapter.appCredentials.clientIdServers={tiktok-shop}")
+    before = _helm(head, MCP, *_mcp_args(tmp_path, head, *extra))
+    after = _helm(HELM / MCP, MCP, *_mcp_args(tmp_path, HELM / MCP, *extra))
+    assert before.returncode == 0, before.stderr
+    assert after.stdout == before.stdout
+
+
+@pytest.mark.parametrize("chart", sorted(EXPECTED))
+def test_prod_overlay_reads_one_bundle_per_release(chart: str) -> None:
+    overlay = yaml.safe_load((HELM / chart / "values-prod-eks.yaml").read_text())
+    # helm-args.sh installs every chart as release = chart name; IAM allows that name only.
+    assert overlay["externalSecrets"]["bundle"] == chart
+    assert overlay["externalSecrets"]["keyPrefix"] == PROD_PREFIX
+    remote = _prod(chart)
+    flat = _FLAT_IN_PROD if chart in ("agentos-api", "agentos-worker") else {}
+    expected = {
+        env.lower(): (
+            {"key": f"{PROD_PREFIX}/{flat[ref[0]]}", "property": ref[1]} if ref[0] in flat
+            else {"key": f"{PROD_PREFIX}/{chart}", "property": f"{ref[0]}.{ref[1]}"})
+        for env, ref in EXPECTED[chart].items()
+        # prod has no Anthropic tier (B 2026-11-18): the overlay drops that row.
+        if ref is not None and env != "ANTHROPIC_API_KEY"
+    }
+    if chart in ("agentos-api", "agentos-worker"):
+        expected |= {f"db_{p}": {"key": f"{PROD_PREFIX}/{chart}", "property": f"db.{p}"}
+                     for p in ("username", "password")}
+    assert remote == expected
+
+
+def test_prod_overlay_samples_read_the_exact_secret_and_property() -> None:
+    api, worker = _prod("agentos-api"), _prod("agentos-worker")
+    assert api["db_password"] == {"key": "/agentos/prod/agentos-api", "property": "db.password"}
+    assert api["agentos_keycloak_admin_client_secret"] == {
+        "key": "/agentos/prod/agentos-api", "property": "keycloak.admin_client_secret"}
+    for refs in (api, worker):
+        assert refs["agentos_s3_secret_key"] == {"key": "/agentos/prod/s3/agentos-prod",
+                                                 "property": "secret_key"}
+    assert worker["agentos_keycloak_client_secret_long_chau"] == {
+        "key": "/agentos/prod/agentos-worker", "property": "keycloak.client_secret_long_chau"}
+    assert worker["db_username"] == {"key": "/agentos/prod/agentos-worker",
+                                     "property": "db.username"}
+    assert _prod("agentos-bff")["agentos_bff_oidc_client_secret"] == {
+        "key": "/agentos/prod/agentos-bff", "property": "bff.oidc_client_secret"}
+    assert _prod("agentos-edge-gateway")["agentos_edge_signing_pubkey"] == {
+        "key": "/agentos/prod/agentos-edge-gateway", "property": "edge-signing.public_key"}
+
+
+def test_external_gateway_prod_overlay_nests_servers_under_mcp_external(
+        tmp_path: Path) -> None:
+    chart = HELM / MCP
+    args = _mcp_args(tmp_path, chart, "-f", str(chart / "values-prod-eks.yaml"),
+                     "--set", "adapter.appCredentials.sampleValues=null",
+                     "--set", "adapter.appCredentials.clientIdServers={zalo-oa}")
+    by_target = {es["spec"]["target"]["name"]: _remote_refs(es)
+                 for es in _external_secrets(_render_ok(MCP, *args))}
+    key = "/agentos/prod/agentos-mcp-external-gateway"
+    assert by_target["agentos-mcp-ext-adapter-key"] == {
+        "key": {"key": key, "property": "mcp-external.adapter_key"}}
+    servers = yaml.safe_load((chart / "values-local.yaml").read_text())["adapter"][
+        "appCredentials"]["servers"]
+    assert by_target["agentos-mcp-ext-app-credentials"] == {
+        **{f"{s}.{p}": {"key": key, "property": f"mcp-external.{s}.{p}"}
+           for s in servers for p in ("app_key", "app_secret")},
+        "zalo-oa.client_id": {"key": key, "property": "mcp-external.zalo-oa.client_id"},
+    }
+
+
+def test_path_override_reads_flat_and_wins_over_bundle() -> None:
+    def refs(*extra: str) -> dict[str, dict]:
+        (es,) = _external_secrets(_render_ok("agentos-bff", *ESO_ARGS["agentos-bff"], *extra))
+        return _remote_refs(es)
+
+    over = ("--set-string", "externalSecrets.pathOverrides.bff=team/bff-keys")
+    flat = {"key": "kv/agentos/team/bff-keys", "property": "cookie_secret"}
+    assert refs(*over)["agentos_bff_cookie_secret"] == flat
+    assert refs(*over, "--set-string", "externalSecrets.bundle=agentos-bff")[
+        "agentos_bff_cookie_secret"] == flat
+    assert refs("--set-string", "externalSecrets.bundle=agentos-bff")[
+        "agentos_bff_cookie_secret"] == {"key": "kv/agentos/agentos-bff",
+                                         "property": "bff.cookie_secret"}
+
+
+@pytest.mark.parametrize(("field", "value"), [("path", "llm.v2"), ("property", "api*key")])
+def test_bundle_refuses_a_name_gjson_would_misread(field: str, value: str) -> None:
+    row = {"env": "LLM_API_KEY_STANDARD", "path": "llm", "property": "api_key_standard"}
+    row[field] = value
+    res = _helm(HELM / "agentos-api", "agentos-api", *ESO_ARGS["agentos-api"],
+                "--set-string", "externalSecrets.bundle=agentos-api",
+                "--set-json", f"externalSecrets.extraData=[{json.dumps(row)}]")
+    assert res.returncode != 0
+    assert "cannot be a gjson path" in res.stderr
+
+
+def test_remote_ref_builder_is_the_same_in_every_chart() -> None:
+    def body(chart: str) -> str:
+        text = (HELM / chart / "templates" / "_helpers.tpl").read_text()
+        start = text.index("{{/* remoteRef body (key + property) of ONE ExternalSecret row")
+        return text[start:]
+
+    bodies = {c: body(c) for c in (*sorted(EXPECTED), MCP)}
+    assert len(set(bodies.values())) == 1, sorted(bodies)

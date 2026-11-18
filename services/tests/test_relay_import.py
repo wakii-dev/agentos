@@ -27,6 +27,7 @@ cat = importlib.import_module("_mirror_catalog")
 cp = importlib.import_module("_mirror_copy")
 guard = importlib.import_module("_mirror_guard")
 rb = importlib.import_module("_relay_bundle")
+rr = importlib.import_module("_relay_refs")
 
 CLUSTER = guard.Cluster("ctx", "han1a-prod-agentos", "https://prod.invalid")
 TARGET = guard.Target("ctx", "/k/prod.yaml")
@@ -221,15 +222,197 @@ def test_objects_upload_read_back_and_are_idempotent(tmp_path):
     assert imp.verify_objects(s3, "agentos-ci", objects) == 2
 
 
-def test_a_target_bucket_other_than_the_bundles_is_refused_before_any_write(tmp_path):
+REFS = {"bucket": "agentos-ci",
+        "columns": [{"table": "public.parent", "column": "name", "type": "text", "rows": 3}],
+        "notes": [{"table": "public.child", "column": "id", "rows": 1}]}
+
+
+def _manifest(objects=None, refs=REFS, parts=("db", "objects")):
+    db = {"tables": [{"table": "public.parent", "columns": [["id", "bigint"],
+                                                             ["name", "text"]]}]}
+    if refs is not None:
+        db["refs"] = refs
+    return {"parts": list(parts), "objects": objects, "db": db}
+
+
+def _bucket_args(target, *parts):
+    args = imp._parse(["--plan", *parts, "--target-bucket", target] if target else
+                      ["--plan", *parts])
+    imp.resolve_parts(args, {"parts": ["db", "objects"]})
+    return args
+
+
+def test_a_target_bucket_other_than_the_bundles_is_a_rewrite_of_the_counted_refs():
+    objects = {"bucket": "agentos-ci", "items": []}
+    rw = rr.check_target_bucket(_bucket_args("agentos-prod"), _manifest(objects))
+    assert (rw.source, rw.target, rw.rows) == ("agentos-ci", "agentos-prod", 3)
+    assert rw.columns == {"public.parent": [{"column": "name", "type": "text", "rows": 3}]}
+    for same in ("agentos-ci", ""):  # same name or none ⇒ no rewrite, as before
+        assert rr.check_target_bucket(_bucket_args(same), _manifest(objects)) is None
+    # db-only bundle: the bucket comes from the ref counts
+    rw = rr.check_target_bucket(_bucket_args("agentos-prod"), _manifest(parts=("db",)))
+    assert rw.source == "agentos-ci" and rw.rows == 3
+    # objects only in this run: objects go to the target, no row is touched
+    rw = rr.check_target_bucket(_bucket_args("agentos-prod", "--objects"), _manifest(objects))
+    assert rw.columns == {}
+
+
+@pytest.mark.parametrize("objects", [{"bucket": "agentos-ci", "items": []}, None])
+def test_a_db_import_into_another_bucket_needs_the_ref_counts(objects):
+    with pytest.raises(imp.ConfigError, match="carries no ref counts"):
+        rr.check_target_bucket(_bucket_args("agentos-prod"), _manifest(objects, refs=None))
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    (lambda r: r["columns"][0].update(column="nope"), "public.parent.nope does not match"),
+    (lambda r: r["columns"][0].update(type="jsonb"), "public.parent.name does not match"),
+    (lambda r: r["columns"][0].update(table="public.child"), "public.child.name does not"),
+    (lambda r: r["columns"][0].update(rows=0), "does not match"),
+    (lambda r: r["columns"][0].update(rows=True), "does not match"),
+    (lambda r: r["columns"].append({"table": "public.parent", "column": "id",
+                                    "type": "bigint", "rows": 1}), "public.parent.id"),
+    (lambda r: r.update(bucket="other-b"), "two source buckets"),
+])
+def test_a_malformed_refs_block_is_refused(change, error):
+    refs = json.loads(json.dumps(REFS))
+    change(refs)
+    with pytest.raises(rb.BundleError, match=error):
+        rr.check_target_bucket(_bucket_args("agentos-prod"),
+                               _manifest({"bucket": "agentos-ci", "items": []}, refs))
+
+
+def test_an_invalid_target_bucket_name_is_refused():
+    with pytest.raises(rb.BundleError, match="not a valid bucket name"):
+        rr.check_target_bucket(_bucket_args("Prod'; --"), _manifest())
+
+
+def test_plan_shows_the_rewrite_and_the_notes_and_writes_nothing(tmp_path, db, capsys):
+    root = make_bundle(tmp_path, refs=REFS)
+    assert _run(root, "--target-bucket", "agentos-prod", mode="--plan") == 0
+    out = capsys.readouterr().out
+    assert db.loads == []
+    assert ("refs: rewrite minio://agentos-ci/ s3://agentos-ci/ → bucket agentos-prod on "
+            "1 column(s), 3 row(s)") in out
+    assert "REWRITE public.parent.name (text): 3 row(s)" in out
+    assert "NOTE public.child.id: 1 row(s) name 'agentos-ci' outside" in out
+    assert _run(root, "--target-bucket", "agentos-ci", mode="--plan") == 0
+    out = capsys.readouterr().out
+    assert "REWRITE" not in out and "NOTE public.child.id" in out
+
+
+class TxConn:
+    """Records BEGIN/COMMIT/ROLLBACK and each UPDATE; ``rowcount`` = ``changed``."""
+
+    def __init__(self, changed):
+        self.log, self.changed = [], changed
+
+    def transaction(self):
+        conn = self
+
+        class Tx:
+            def __enter__(self):
+                conn.log.append("BEGIN")
+
+            def __exit__(self, exc_type, *_):
+                conn.log.append("ROLLBACK" if exc_type else "COMMIT")
+                return False
+        return Tx()
+
+    def execute(self, query, params):
+        self.log.append(("UPDATE", query.as_string(None), params))
+        return SimpleNamespace(rowcount=self.changed)
+
+
+@pytest.mark.parametrize(("changed", "ok"), [(3, True), (2, False), (4, False)])
+def test_the_rewrite_shares_the_tables_transaction_and_must_match_the_count(
+        tmp_path, monkeypatch, changed, ok):
+    root = make_bundle(tmp_path)
+    t = rb.verify(root)["db"]["tables"][0]  # public.parent
+    monkeypatch.setattr(cp, "load_table", lambda conn, *a: conn.log.append("COPY") or 3)
+    conn = TxConn(changed)
+    rw = rr.Rewrite("agentos-ci", "agentos-prod", {})
+    refs = [{"column": "name", "type": "jsonb", "rows": 3}]
+    call = lambda: imp._load_one(conn, root, t, ("public", "parent"), ["id", "name"],  # noqa: E731
+                                 True, True, rw, refs)
+    if ok:
+        assert call() == 3
+    else:
+        with pytest.raises(cp.MirrorError, match=f"public.parent.name: {changed} ref row"
+                           r"\(s\) rewritten, bundle counted 3 — table rolled back"):
+            call()
+    assert [e if isinstance(e, str) else e[0] for e in conn.log] == \
+        ["BEGIN", "COPY", "UPDATE", "COMMIT" if ok else "ROLLBACK"]
+    _, query, params = conn.log[2]
+    assert query.startswith('UPDATE ONLY "public"."parent" SET "name" = (replace(replace(')
+    assert ")::jsonb WHERE" in query and "agentos" not in query
+    assert params == ["minio://agentos-ci/", "minio://agentos-prod/", "s3://agentos-ci/",
+                      "s3://agentos-prod/", "minio://agentos-ci/", "s3://agentos-ci/"]
+
+
+def test_no_refs_to_rewrite_keeps_the_single_load_table_transaction(tmp_path, monkeypatch):
+    root = make_bundle(tmp_path)
+    t = rb.verify(root)["db"]["tables"][0]
+    monkeypatch.setattr(cp, "load_table", lambda conn, *a: 3)
+    assert imp._load_one(object(), root, t, ("public", "parent"), ["id"], True, True,
+                         None, []) == 3  # object(): no transaction() would be opened
+
+
+@pytest.mark.parametrize(("typ", "cast"), [
+    ("text", ")) WHERE"), ("character varying(64)", ")) WHERE"), ("json", ")::json WHERE"),
+    ("jsonb", ")::jsonb WHERE"), ("text[]", ")::text[] WHERE"),
+    ("character varying(20)[]", ")::text[] WHERE")])
+def test_rewrite_casts_back_by_column_type(typ, cast):
+    conn = TxConn(1)
+    rr.rewrite_refs(conn, ("public", "t"), "c", typ, "agentos-ci", "agentos-prod")
+    assert cast in conn.log[0][1]
+
+
+def test_resume_refuses_tables_done_with_refs_to_another_bucket(tmp_path, db):
+    root = make_bundle(tmp_path, refs=REFS)
+    args = _args(root)
+    args.progress_file.write_text(json.dumps({"tables": {"public.parent": {"done": True}}}))
+    with pytest.raises(imp.ConfigError, match="public.parent was imported earlier with refs "
+                       "to the bundle bucket, this run points them at agentos-prod"):
+        _run(root, "--skip-done", "--allow-nonempty-target", "--target-bucket", "agentos-prod")
+    assert db.loads == []
+    args.progress_file.write_text(json.dumps(
+        {"tables": {"public.parent": {"done": True, "bucket": "agentos-prod"}}}))
+    with pytest.raises(imp.ConfigError, match="refs to agentos-prod, this run points them "
+                       "at the bundle bucket"):
+        _run(root, "--skip-done", "--allow-nonempty-target")
+    assert db.loads == []
+
+
+def test_resume_with_the_same_target_bucket_skips_and_records_it(tmp_path, db, monkeypatch):
+    monkeypatch.setattr(imp, "_load_one", lambda conn, root, t, *a: db.loads.append(t) or
+                        t["rows"])
+    root = make_bundle(tmp_path, refs=REFS)
+    args = _args(root)
+    args.progress_file.write_text(json.dumps(
+        {"tables": {"public.parent": {"done": True, "bucket": "agentos-prod"}}}))
+    assert _run(root, "--skip-done", "--allow-nonempty-target",
+                "--target-bucket", "agentos-prod") == 0
+    assert [t["table"] for t in db.loads] == ["public.child"]
+    progress = json.loads(args.progress_file.read_text())
+    assert progress["tables"]["public.child"] == {"done": True, "rows": 2,
+                                                  "bucket": "agentos-prod"}
+
+
+def test_objects_go_to_the_target_bucket_with_keys_unchanged(tmp_path, monkeypatch, capsys):
     root, objects = _objects_bundle(tmp_path)
-    args = imp._parse(["--apply", "--bundle", str(root), "--target-bucket", "agentos-prod"])
-    manifest = {"parts": ["db", "objects"], "objects": objects}
-    zones = {"target": TARGET, "cluster": CLUSTER}
-    with pytest.raises(imp.ConfigError, match="differs from the bundle's bucket 'agentos-ci'"):
-        imp.run(args, manifest, zones, ask=lambda _: pytest.fail("asked"), interactive=False)
-    args = imp._parse(["--plan", "--bundle", str(root), "--target-bucket", "agentos-ci"])
-    imp.check_target_bucket(args, manifest)  # equal name: accepted
+    s3 = FakeS3(buckets={"agentos-prod"})
+    monkeypatch.setattr(imp, "s3_client", lambda args, endpoint: s3)
+    manifest = {"parts": ["objects"], "objects": objects}
+    zones = {"target": TARGET, "cluster": CLUSTER, "endpoint": "https://s3.invalid"}
+    args = imp._parse(["--apply", "--bundle", str(root), "--target-bucket", "agentos-prod",
+                       "--confirm-target", "ctx"])
+    assert imp.run(args, manifest, zones, interactive=False) == 0
+    assert sorted(s3.store) == [("agentos-prod", "kb/a.pdf"), ("agentos-prod", "runs/r.xlsx")]
+    args = imp._parse(["--verify", "--bundle", str(root), "--target-bucket", "agentos-prod"])
+    assert imp.run(args, manifest, zones, interactive=False) == 0
+    s3.buckets.discard("agentos-prod")
+    with pytest.raises(guard.GuardError, match="target bucket 'agentos-prod' does not exist"):
+        imp.run(args, manifest, zones, interactive=False)
 
 
 def test_object_corrupted_on_upload_fails(tmp_path):

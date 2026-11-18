@@ -7,6 +7,9 @@
 #              refusal stops here.
 #   env        the helm-args.sh env contract (the validation the render and the deploy use).
 #   tools      kubectl, helm >= 4 (rollback uses --force-conflicts), crane unless --skip-images.
+#   api        the API server answers (/readyz, bounded). The prod EKS API endpoint is private:
+#              unreachable ⇒ stop here, naming prod-jump as the place to run preflight /
+#              deploy-prod / smoke-prod (instead of every later call timing out on its own).
 #   namespace  every release namespace (agentos, agentos-external) exists.
 #   crd        externalsecrets.external-secrets.io is installed.
 #   store      every SecretStore/ClusterSecretStore the rendered ExternalSecrets reference is Ready
@@ -14,6 +17,8 @@
 #   storage    exactly one default StorageClass, not the in-tree gp2 (kubernetes.io/aws-ebs).
 #   istio      external gateway pods Running (istio-system, istio=external-gateway — the selector
 #              the charts' NetworkPolicy admits in values-prod-eks.yaml).
+#   gateway    the Gateway the public route binds to (PUBLIC_ROUTE_GATEWAY_REF, owned by DevOps;
+#              the chart renders none in prod) exists and its servers' hosts serve PROD_HOST.
 #   images     every image of the rendered manifests exists in the prod ECR: `crane digest`
 #              (read-only; needs a crane login to the prod ECR). --skip-images skips it (images reach
 #              prod ECR through relay_import.py --images, which verifies every digest).
@@ -80,7 +85,24 @@ fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/agentos-preflight.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-# 4. namespaces
+# 4. API server reachable — the first API call, bounded. /readyz is readable by any
+# authenticated identity (system:public-info-viewer). A network-level failure means this host
+# is outside the prod VPC; any other error (auth, RBAC) is printed as is.
+PREFLIGHT_API_TIMEOUT=10s
+if kube get --raw /readyz --request-timeout="$PREFLIGHT_API_TIMEOUT" >/dev/null 2>"$WORK/api.err"; then
+  check api PASS "API server answers /readyz"
+else
+  api_err="$(cat "$WORK/api.err")"
+  case "$api_err" in
+    *"Unable to connect"*|*"dial tcp"*|*"i/o timeout"*|*"no such host"*|*"deadline exceeded"*|\
+    *"Client.Timeout"*|*"TLS handshake timeout"*|*"connection refused"*|*"network is unreachable"*)
+      check api FAIL "API server unreachable within $PREFLIGHT_API_TIMEOUT — the prod EKS API is private: run preflight / deploy-prod / smoke-prod on prod-jump ($(printf '%s' "$api_err" | head -n 1))" ;;
+    *) check api FAIL "API server error: $(printf '%s' "$api_err" | tr '\n' ' ')" ;;
+  esac
+  report
+fi
+
+# 5. namespaces
 for ns in $(prod_namespaces); do
   if kube get namespace "$ns" -o name >/dev/null 2>&1; then
     check namespace PASS "$ns"
@@ -89,14 +111,14 @@ for ns in $(prod_namespaces); do
   fi
 done
 
-# 5. ESO CRD
+# 6. ESO CRD
 if kube get crd externalsecrets.external-secrets.io -o name >/dev/null 2>&1; then
   check crd PASS "externalsecrets.external-secrets.io"
 else
   check crd FAIL "externalsecrets.external-secrets.io missing — install External Secrets Operator"
 fi
 
-# 6. secret stores referenced by the rendered ExternalSecrets (render is local helm template)
+# 7. secret stores referenced by the rendered ExternalSecrets (render is local helm template)
 eso_files=""
 for c in $(prod_eso_charts); do
   if prod_render_eso "$c" "$WORK/$c.eso.yaml" 2>"$WORK/$c.eso.err"; then
@@ -123,7 +145,7 @@ if [ -n "$eso_files" ]; then
   done < "$WORK/stores"
 fi
 
-# 7. default StorageClass, not in-tree gp2
+# 8. default StorageClass, not in-tree gp2
 sc="$(kube get storageclass -o jsonpath='{range .items[*]}{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}{"\t"}{.metadata.name}{"\t"}{.provisioner}{"\n"}{end}' 2>/dev/null || true)"
 default_sc="$(printf '%s\n' "$sc" | awk -F'\t' '$1 == "true" { print $2 " " $3 }')"
 case "$(printf '%s' "$default_sc" | grep -c . || true)" in
@@ -135,13 +157,50 @@ case "$(printf '%s' "$default_sc" | grep -c . || true)" in
   *) check storage FAIL "more than one default StorageClass: $(printf '%s' "$default_sc" | tr '\n' ';')" ;;
 esac
 
-# 8. istio external gateway
+# 9. istio external gateway
 gw="$(kube get pods -n istio-system -l istio=external-gateway \
   --field-selector=status.phase=Running -o name 2>/dev/null | grep -c . || true)"
 if [ "${gw:-0}" -gt 0 ]; then check istio PASS "$gw external-gateway pod(s) Running"
 else check istio FAIL "no Running pod istio=external-gateway in istio-system"; fi
 
-# 9. images in prod ECR (read-only)
+# 10. the Gateway the public route binds to. Istio server host = [<namespace>/]<dnsName>: the
+# namespace part must admit the route's namespace ("*" or that namespace; "." and any other
+# namespace do not), the dnsName is PROD_HOST, "*" or a "*.<suffix>" PROD_HOST ends with.
+gateway_serves_host() {  # <route-namespace> <host> <server host…>
+  local ns="$1" host="$2" h pfx
+  shift 2
+  for h in "$@"; do
+    case "$h" in
+      */*) pfx="${h%%/*}"; h="${h#*/}"
+           [ "$pfx" = "*" ] || [ "$pfx" = "$ns" ] || continue ;;
+    esac
+    case "$h" in
+      "*"|"$host") return 0 ;;
+      "*."*) case "$host" in *".${h#\*.}") return 0 ;; esac ;;
+    esac
+  done
+  return 1
+}
+gw_ref="$PUBLIC_ROUTE_GATEWAY_REF"
+route_ns="$(prod_release_namespace agentos-public-route)"
+if kube get gateway.networking.istio.io "${gw_ref#*/}" -n "${gw_ref%%/*}" \
+  -o jsonpath='{.spec.servers[*].hosts[*]}' >"$WORK/gateway.hosts" 2>"$WORK/gateway.err"; then
+  gw_hosts="$(cat "$WORK/gateway.hosts")"
+  set -f  # server hosts may be "*" — never glob them
+  # shellcheck disable=SC2086  # the jsonpath output is a space-separated host list
+  if gateway_serves_host "$route_ns" "$PROD_HOST" $gw_hosts; then
+    check gateway PASS "Gateway $gw_ref serves $PROD_HOST"
+  else
+    check gateway FAIL "Gateway $gw_ref does not serve $PROD_HOST for namespace $route_ns (hosts: ${gw_hosts:-none}) — ask DevOps to add the host"
+  fi
+  set +f
+elif grep -q NotFound "$WORK/gateway.err"; then
+  check gateway FAIL "Gateway $gw_ref not found (PUBLIC_ROUTE_GATEWAY_REF) — the public route has nothing to bind to"
+else
+  check gateway FAIL "cannot read Gateway $gw_ref: $(tr '\n' ' ' < "$WORK/gateway.err")"
+fi
+
+# 11. images in prod ECR (read-only)
 if [ "$SKIP_IMAGES" = 1 ]; then
   check images PASS "skipped (--skip-images)"
 elif command -v crane >/dev/null 2>&1; then

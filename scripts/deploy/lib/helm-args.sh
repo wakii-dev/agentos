@@ -31,8 +31,9 @@
 #   PROD_MCP_GATEWAY_VALUES           values file: internal gateway targets + RBAC rules (prod)
 #   PROD_MCP_EXTERNAL_GATEWAY_VALUES  values file: render_external_gateway_values.py --env prod
 #   PROD_OIDC_JWKS_FILE    realm JWKS JSON (public keys) for the external gateway
+#   PUBLIC_ROUTE_GATEWAY_REF  <namespace>/<name> of the Gateway DevOps owns (prod:
+#                          istio-system/istio-external-gateway); the public route binds to it
 #   TRUST_PROXY_HOPS       optional 0..99 — trusted proxies in front of api + BFF
-#   PUBLIC_ROUTE_GATEWAY_REF  optional <namespace>/<name> — bind to a Gateway DevOps owns
 #
 # API (bash 3.2 + 5, set -u safe; functions return non-zero, never exit):
 #   HELM_ARGS_CHARTS            the charts in deploy order
@@ -60,7 +61,7 @@ _ha_required_env() {
     agentos-edge-gateway|agentos-ui-v2) echo "$_HA_IMAGE_ENV" ;;
     agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_OTEL_ENDPOINT PROD_MCP_GATEWAY_VALUES PROD_EGRESS_OIDC PROD_EGRESS_MCP" ;;
     agentos-mcp-external-gateway) echo "$_HA_IMAGE_ENV AGENTOS_KEYCLOAK_ISSUER PROD_OIDC_JWKS_FILE PROD_MCP_EXTERNAL_GATEWAY_VALUES" ;;
-    agentos-public-route) echo "PROD_HOST" ;;
+    agentos-public-route) echo "PROD_HOST PUBLIC_ROUTE_GATEWAY_REF" ;;
     *) return 1 ;;
   esac
 }
@@ -108,6 +109,7 @@ _ha_check_one() {
     PROD_OTEL_ENDPOINT) re="$_HA_HOSTPORT_URL_RE" ;;
     AGENTOS_KEYCLOAK_ISSUER|AGENTOS_KEYCLOAK_JWKS_URL|AGENTOS_S3_ENDPOINT|AGENTOS_S3_EXTERNAL_URL|PROD_LLM_BASE_URL)
       re="$_HA_URL_RE" ;;
+    PUBLIC_ROUTE_GATEWAY_REF) re='^[a-z0-9-]+/[a-z0-9.-]+$' ;;
     AGENTOS_S3_BUCKET) re='^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$' ;;
     AGENTOS_S3_REGION) re='^[a-z0-9][a-z0-9-]*$' ;;
     AGENTOS_S3_ADDRESSING_STYLE) re='^(auto|virtual|path)$' ;;
@@ -139,9 +141,6 @@ helm_args_check() {
   done
   if [ -n "${TRUST_PROXY_HOPS:-}" ] && ! [[ "$TRUST_PROXY_HOPS" =~ ^[0-9]{1,2}$ ]]; then
     echo "TRUST_PROXY_HOPS must be an integer 0..99" >&2; rc=1
-  fi
-  if [ -n "${PUBLIC_ROUTE_GATEWAY_REF:-}" ] && ! [[ "$PUBLIC_ROUTE_GATEWAY_REF" =~ ^[a-z0-9-]+/[a-z0-9.-]+$ ]]; then
-    echo "PUBLIC_ROUTE_GATEWAY_REF must be <namespace>/<name>" >&2; rc=1
   fi
   return "$rc"
 }
@@ -185,7 +184,7 @@ helm_args() {
         --set-string "env.AGENTOS_FPTCHAT_ESCALATION_GROUP=$PROD_FPTCHAT_ESCALATION_GROUP"
         --set-string "env.AGENTOS_FPTCHAT_ESCALATION_EMAIL=$PROD_FPTCHAT_ESCALATION_EMAIL"
         --set-string "env.AGENTOS_LOG_CENTER_INDEX=$PROD_LOG_CENTER_INDEX_PREFIX-${chart#agentos-}-{yyyy.MM.dd}")
-      for s in LIGHT STANDARD VISION GUARD HEAVY DECISION; do
+      for s in LIGHT STANDARD VISION GUARD HEAVY DECISION FAQ; do
         HELM_ARGS+=(--set-string "env.LLM_BASE_URL_$s=$llm/v1")
       done ;;
   esac
@@ -238,9 +237,8 @@ helm_args() {
           --set-file "gatewayJwks=$PROD_OIDC_JWKS_FILE")
       fi ;;
     agentos-public-route)
-      HELM_ARGS+=(--set-string "host=$PROD_HOST")
-      [ -z "${PUBLIC_ROUTE_GATEWAY_REF:-}" ] \
-        || HELM_ARGS+=(--set gateway.create=false --set-string "gateway.ref=$PUBLIC_ROUTE_GATEWAY_REF") ;;
+      # gateway.create=false is the overlay's (values-prod-eks.yaml): DevOps owns the Gateway.
+      HELM_ARGS+=(--set-string "host=$PROD_HOST" --set-string "gateway.ref=$PUBLIC_ROUTE_GATEWAY_REF") ;;
   esac
 }
 

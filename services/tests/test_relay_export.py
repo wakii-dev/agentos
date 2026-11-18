@@ -23,6 +23,7 @@ export = importlib.import_module("relay_export")
 cat = importlib.import_module("_mirror_catalog")
 cp = importlib.import_module("_mirror_copy")
 rb = importlib.import_module("_relay_bundle")
+rr = importlib.import_module("_relay_refs")
 
 
 @pytest.fixture
@@ -141,3 +142,61 @@ def test_duplicate_image_names_are_refused():
                            image_list="redis:1 docker.io/library/redis:7")
     with pytest.raises(rb.ImageError, match="same name: redis"):
         export.image_list(args)
+
+
+# ── object-store refs (prod-devops-alignment R-4) ────────────────────────────
+
+@pytest.mark.parametrize(("counts", "columns", "notes"), [
+    ((2, 1), [{"table": "public.parent", "column": "name", "type": "text", "rows": 2}],
+     [{"table": "public.parent", "column": "name", "rows": 1}]),
+    ((0, 0), [], []),
+])
+def test_export_counts_refs_inside_the_snapshot(tmp_path, source, monkeypatch, counts,
+                                                columns, notes):
+    link, seen = FakeLink(), []
+
+    def count(conn, key, cols, bucket):
+        conn.log.append(f"COUNT {cat.label(key)}")
+        seen.append((key, cols, bucket))
+        return {c: counts for c, _ in cols}
+    monkeypatch.setattr(rr, "count_refs", count)
+    db = export.export_db(link, tmp_path, None, "agentos-ci")
+    assert link.conn.log == ["BEGIN", "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, "
+                             "READ ONLY", "COUNT public.parent", "COMMIT"]
+    assert seen == [(("public", "parent"), [["name", "text"]], "agentos-ci")]  # child: none
+    assert db["refs"] == {"bucket": "agentos-ci", "columns": columns, "notes": notes}
+
+
+def test_export_without_a_source_bucket_records_no_ref_counts(tmp_path, source, monkeypatch,
+                                                              capsys):
+    monkeypatch.setattr(rr, "count_refs", lambda *a: pytest.fail("counted"))
+    assert "refs" not in export.export_db(FakeLink(), tmp_path, None)
+    assert "refs: not counted (no --source-bucket-env)" in capsys.readouterr().out
+
+
+def test_count_refs_is_one_parameterized_scan_per_table():
+    seen = {}
+
+    class Conn:
+        def execute(self, query, params):
+            seen["sql"], seen["params"] = query.as_string(None), params
+            return SimpleNamespace(fetchone=lambda: (3, 0, 0, 2))
+
+    out = rr.count_refs(Conn(), ("public", "doc s"), [["path", "text"],
+                                                      ["meta", "jsonb"]], "agentos-ci")
+    assert out == {"path": (3, 0), "meta": (0, 2)}
+    assert seen["sql"].count("count(*) FILTER") == 4 and 'FROM ONLY "public"."doc s"' in seen["sql"]
+    assert "agentos-ci" not in seen["sql"]  # values are parameters only
+    p = ["minio://agentos-ci/", "s3://agentos-ci/"]
+    assert seen["params"] == [*p, *p, "agentos-ci"] * 2
+
+
+@pytest.mark.parametrize(("typ", "ok"), [
+    ("text", True), ("character varying", True), ("character varying(64)", True),
+    ("character(10)", True), ("json", True), ("jsonb", True), ("text[]", True),
+    ("character varying(20)[]", True), ("jsonb[]", False), ("bytea", False),
+    ("integer", False), ("\"char\"", False), ("vector(3)", False), ("mood", False),
+])
+def test_text_like_types(typ, ok):
+    assert cat.is_text_like(typ) is ok
+    assert cat.text_like_columns([["c", typ]]) == ([["c", typ]] if ok else [])

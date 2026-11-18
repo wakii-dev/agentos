@@ -219,6 +219,24 @@ def table_columns(table: Table) -> list[list[str]]:
     return [[c.name, c.type] for c in table.columns.values() if not c.generated]
 
 
+#: ``format_type`` spellings whose ``::text`` can carry an object-store ref (R-4 of spec
+#: prod-devops-alignment); arrays only of the string types.
+_TEXT_LIKE = ("text", "character varying", "character", "bpchar", "json", "jsonb")
+_TEXT_LIKE_ARRAY = ("text", "character varying", "character", "bpchar")
+
+
+def is_text_like(type_: str) -> bool:
+    """``text`` / ``varchar(n)`` / ``char(n)`` / ``json`` / ``jsonb`` / their string arrays."""
+    array = type_.endswith("[]")
+    base = (type_[:-2] if array else type_).split("(", 1)[0]
+    return base in (_TEXT_LIKE_ARRAY if array else _TEXT_LIKE)
+
+
+def text_like_columns(columns: list[list[str]]) -> list[list[str]]:
+    """The ``[name, type]`` entries of :func:`table_columns` that :func:`is_text_like`."""
+    return [[name, typ] for name, typ in columns if is_text_like(typ)]
+
+
 def schema_mismatches(bundle: dict[str, list[list[str]]], dst_tables,
                       full: bool) -> list[str]:
     """Strict equality of the bundle catalog and the target (NO column intersection).
