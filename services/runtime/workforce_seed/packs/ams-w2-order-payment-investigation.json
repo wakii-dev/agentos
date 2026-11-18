@@ -48,7 +48,8 @@
     "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
     "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
     "#2260 (2026-11-18, spec ams-inc-15-1-aegis R-25, B approve 2026-11-18): wf_ams_inc_15_1 1.8.0 — Bước 2.1 thiếu thông tin (missing_requester_info) ⇒ s04f_handoff (template row 4.6, was omit: true) → WF-W1-04 (Bước 8, item_key ${issue_key}:reply, keep_status true: hỏi lại Requester, giữ nguyên trạng thái ticket; comment đứng tên Monitor của ticket như mọi lượt W1-04) with result / cause / requester_action from s04d (reply_*: phần còn thiếu của s00c.missing_text). s04e_handoff (W1-02) no longer runs for that conclusion (replaces #2178 monitor_only for it; the run does not write the chosen Monitor to Jira — B). s04d monitor_only + s04e monitor_only input dropped (always false now). Edited in the finished pack like #2253/#2239.",
-    "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1."
+    "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1.",
+    "#2090 (khuôn #2218 R-24, B chốt 18/11): wf_ams_sr_22_2 1.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03e_handoff chuyển W1-02 monitor = ${monitor}."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -30294,13 +30295,18 @@
             "type": "string"
           },
           {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
+            "label": "Monitor (AMS)",
             "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
           },
           {
             "advanced": true,
@@ -30399,12 +30405,28 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#0.1",
-            "title": "Đọc ticket Jira: thông tin requester cung cấp + Monitor của ticket (Bước 2.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 2.1; Monitor do người chạy chọn, #2218) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s00a_jira_get_issue"
+            ],
+            "id": "s00m_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00m_monitor_email"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
@@ -30413,7 +30435,7 @@
                   "description": "${s00a_jira_get_issue.description?}",
                   "expected": "${expected_promotion_code?}",
                   "goal": "${requester_goal?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor_email": "${s00m_monitor_email.email?}",
                   "order_code": "${order_code?}",
                   "required": "${table.ams_ticket_required_fields}",
                   "summary": "${s00a_jira_get_issue.summary?}",
@@ -30541,15 +30563,15 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor của ticket — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor, nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
                   "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
                 },
                 {
-                  "reason": "Ticket chưa có Monitor — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
                   "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
                 }
               ],
-              "reason": "Ticket chưa có Monitor — chưa tra đơn, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
             },
             "depends_on": [
               "s01a_get_order_history"
@@ -31667,7 +31689,7 @@
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
@@ -31721,7 +31743,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.1.0"
     },
     {
       "data_classes": [
