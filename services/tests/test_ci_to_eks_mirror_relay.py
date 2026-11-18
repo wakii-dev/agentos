@@ -122,7 +122,7 @@ def test_round_trip_rows_sequences_and_verify(pair, tmp_path, capsys):
 def test_catalog_difference_stops_before_any_row_changes(pair, tmp_path, capsys):
     src, dst = pair
     root = _bundle(src, tmp_path)
-    _exec(dst, "ALTER TABLE child ADD COLUMN extra TEXT")
+    _exec(dst, "ALTER TABLE child ADD COLUMN extra TEXT NOT NULL")  # no default: not additive
     with pytest.raises(cp.MirrorError, match="nothing written"):
         _import(root, dst)
     assert "public.child: column extra (text) exists on the target only" in \

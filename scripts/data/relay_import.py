@@ -5,10 +5,12 @@ Runs from the extracted bundle alone (``<bundle>/importer/relay_import.py``) wit
 stdlib and the bundled wheels (psycopg, boto3): no ``services.*`` import, no network but
 the prod endpoints. Every endpoint must classify as ``prod`` (``_mirror_guard`` zones);
 any non-prod or unknown marker is refused. Before the first write: every checksum of
-``SHA256SUMS``, then the target catalog (columns + types per table) and migration ledger
-must EQUAL the manifest — a difference names the table/column and stops.
+``SHA256SUMS``, then the target catalog (columns + types per table) must EQUAL the
+manifest — a difference names the table/column and stops. One class is tolerated and
+printed (``ADDITIVE``): a target-only column that is nullable or defaulted. The catalog
+is the gate; a migration ledger that differs (or an empty one) is a ``NOTE`` line.
 
-    --plan    checks only (checksums, zones, cluster, catalog, ledger, overwrite guard,
+    --plan    checks only (checksums, zones, cluster, catalog, overwrite guard,
               objects/images present); writes nothing
     --apply   per table one transaction: session_replication_role=replica, clear
               (TRUNCATE ONLY / DELETE FROM ONLY when referenced), COPY FROM the file, row
@@ -16,12 +18,17 @@ must EQUAL the manifest — a difference names the table/column and stops.
               bundle's, in the same transaction the refs on the columns the manifest
               lists are rewritten to it (rows changed = manifest count or roll back);
               sequences = max(manifest position, max+1);
-              ANALYZE. Objects uploaded (to ``--target-bucket``, keys unchanged) + read
+              ANALYZE; then the transform phase (``_relay_transform``: unreferenced
+              expired sessions, ``--map-host`` / ``--source-only-host``, in-flight runs,
+              schedules) and, into another bucket, a scan of every column for refs left.
+              Objects uploaded (to ``--target-bucket``, keys unchanged) + read
               back (sha256); images crane push + digest
               read back. Resumable: --skip-done skips tables a previous --apply finished
-    --verify  rows per table + sequences + ledger (+ 0 refs left to the bundle's bucket
-              on the rewritten columns), every object's sha256, every image
-              digest; exit 1 on any difference
+    --verify  rows per table (+ the rows the transform phase deleted, from its record)
+              + the transform re-counted on the target (every rule's WHERE and check
+              must match 0 rows; pass the same --map-host / --source-only-host) +
+              sequences (+ 0 refs left to the bundle's bucket in ANY column), every
+              object's sha256, every image digest; exit 1 on any difference
     --purge   delete the extracted bundle (+ its .tar.gpg and progress file beside it)
 
 Parts: ``--db`` ``--objects`` ``--images`` (default: the parts the bundle carries; a part
@@ -34,7 +41,6 @@ loopback); the cluster guard resolves that context and asks for its name (or
 from __future__ import annotations
 
 import argparse
-import json
 import shutil
 import sys
 import time
@@ -49,11 +55,18 @@ import _mirror_catalog as cat  # noqa: E402
 import _mirror_copy as cp  # noqa: E402
 import _mirror_guard as guard  # noqa: E402
 import _relay_bundle as rb  # noqa: E402
+import _relay_phase as ph  # noqa: E402
 import _relay_refs as rr  # noqa: E402
+import _relay_transform as tf  # noqa: E402
+from _relay_objects import (  # noqa: E402
+    bucket_exists,
+    import_objects,
+    s3_client,
+    verify_objects,
+)
 from mirror_config import PROD, ConfigError, dsn_from_env, env_value  # noqa: E402
 
 MB = 1024 * 1024
-META_SHA256 = guard.META_SHA256
 
 
 def _parse(argv):
@@ -87,6 +100,7 @@ def _parse(argv):
     ap.add_argument("--target-secret-key-env", metavar="NAME")
     ap.add_argument("--target-ecr-prefix", default="", help="PROD_ECR_PREFIX: <host>/<path>")
     ap.add_argument("--target-profile", default="agentos-prod", help="AWS profile, prod ECR")
+    tf.add_arguments(ap)
     args = ap.parse_args(argv)
     args.bundle = args.bundle.resolve()
     args.progress_file = args.progress_file or args.bundle.with_name(
@@ -153,34 +167,24 @@ def _key(name: str) -> tuple[str, str]:
 
 
 def check_db(conn, db: dict) -> list[str]:
-    """Strict catalog + ledger equality; the problems (empty = ok). Read-only."""
+    """Catalog equality (additive target columns aside, each printed); the problems
+    (empty = ok). The migration ledger is printed, not compared. Read-only."""
     bundle = {t["table"]: t["columns"] for t in db["tables"]}
-    problems = cat.schema_mismatches(bundle, cat.load_tables(conn), full=db.get("only") is None)
-    have = cat.ledger_version(conn)
-    print(f"ledger (latest schema_migrations.version): bundle "
-          f"{db.get('ledger_version') or 'NONE'}, target {have or 'NONE'}")
-    if have != db.get("ledger_version"):
-        problems.append(f"migration ledger: target {have or 'NONE'}, bundle "
-                        f"{db.get('ledger_version') or 'NONE'} — deploy the same IMAGE_TAG "
-                        "as the source and migrate before importing")
+    tables = cat.load_tables(conn)
+    problems = cat.schema_mismatches(bundle, tables, full=db.get("only") is None)
+    for column, fill in sorted(cat.additive_fills(bundle, tables).items()):
+        print(f"  ADDITIVE {column} — target only; the target fills {fill}")
+    want, have = db.get("ledger_version"), cat.ledger_version(conn)
+    if have == want:
+        print(f"ledger (latest schema_migrations.version): bundle {want or 'NONE'}, "
+              f"target {have or 'NONE'}")
+    else:  # environments tag their images differently: informative, never a refusal
+        print(f"  NOTE ledger: source {want or 'empty'} / target {have or 'empty'} — "
+              "catalog comparison is the gate")
     major = cat.server_major(conn)
     if major != db.get("pg_major"):
         print(f"WARN: bundle PG {db.get('pg_major')} ≠ target PG {major}")
     return problems
-
-
-def _load_progress(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {"tables": {}}
-
-
-def _save_progress(path: Path, progress: dict) -> None:
-    tmp = path.with_suffix(".tmp")
-    with rb.open_private(tmp) as fh:
-        fh.write(json.dumps(progress, indent=1, sort_keys=True).encode("utf-8"))
-    tmp.replace(path)
 
 
 def _load_one(conn, root: Path, t: dict, key, cols, binary: bool, referenced: bool,
@@ -207,7 +211,7 @@ def _load_one(conn, root: Path, t: dict, key, cols, binary: bool, referenced: bo
 def import_db(link, root: Path, db: dict, *, skip_done: bool, progress_path: Path,
               rewrite: rr.Rewrite | None = None) -> int:
     referenced = cat.inbound_fk_tables(link.conn)
-    progress = _load_progress(progress_path) if skip_done else {"tables": {}}
+    progress = ph.load_progress(progress_path) if skip_done else {"tables": {}}
     todo, done = db["tables"], 0
     bucket = rewrite.target if rewrite else None
     if skip_done:
@@ -225,7 +229,7 @@ def import_db(link, root: Path, db: dict, *, skip_done: bool, progress_path: Pat
                                                   key in referenced, rewrite, refs))
         progress["tables"][name] = {"done": True, "rows": rows,
                                     **({"bucket": bucket} if bucket else {})}
-        _save_progress(progress_path, progress)
+        ph.save_progress(progress_path, progress)
         done += 1
         print(f"[{i}/{len(todo)}] {name}: {rows} rows, {t['bytes'] / MB:.1f} MB, "
               f"{time.monotonic() - started:.1f}s"
@@ -240,18 +244,34 @@ def import_db(link, root: Path, db: dict, *, skip_done: bool, progress_path: Pat
     return 0
 
 
-def verify_db(conn, db: dict, rewrite: rr.Rewrite | None = None) -> list[str]:
+def _hosts(opts: tf.Options) -> dict[str, str]:
+    return {h: tf.host_token(h) for h in tf.source_hosts(opts)}
+
+
+def verify_db(conn, db: dict, rewrite: rr.Rewrite | None = None,
+              progress: dict | None = None, opts: tf.Options | None = None) -> list[str]:
+    """Rows (+ the rows the transform phase deleted, from its record — a pending record
+    is settled by ``pg_xact_status``), the transform's effect re-counted on the target,
+    refs, sequences."""
     bad = check_db(conn, db)
+    record = ph.resolve(conn, progress or {})
+    deleted = ph.deleted_rows(record)
     for t in db["tables"]:
         rows, _ = cat.table_stats(conn, _key(t["table"]))
-        if rows != t["rows"]:
-            bad.append(f"{t['table']}: bundle {t['rows']} rows, target {rows}")
+        gone = deleted.get(t["table"], 0)
+        if rows + gone != t["rows"]:
+            bad.append(f"{t['table']}: bundle {t['rows']} rows, target {rows}"
+                       + (f" (+ {gone} deleted by the transform phase)" if gone else ""))
     for name, refs in (rewrite.columns.items() if rewrite else ()):
         for ref in refs:
             left = rr.remaining_refs(conn, _key(name), ref["column"], rewrite.source)
             if left:
                 bad.append(f"{name}.{ref['column']}: {left} row(s) still reference "
                            f"bucket {rewrite.source}")
+    bad += [line for line in rr.scan_refs(conn, db, rewrite) if line not in bad]
+    opts = opts or tf.Options()
+    bad += ph.check_target(conn, tf.build(conn, db, opts), db, opts, record)
+    rr.scan_hosts(conn, db, _hosts(opts))  # NOTE lines only
     seqs = cat.load_sequences(conn)
     have = {cat.label(k): v for k, v in cp.sequence_positions(conn, seqs).items()}
     for s in db["sequences"]:
@@ -261,85 +281,6 @@ def verify_db(conn, db: dict, rewrite: rr.Rewrite | None = None) -> list[str]:
         elif have[name] < want:
             bad.append(f"{name}: next value {have[name]} < bundle {want}")
     return bad + cp.check_sequences(conn, seqs)
-
-
-# ── objects ──────────────────────────────────────────────────────────────────
-
-def s3_client(args, endpoint: str):
-    """boto3 directly (the bundle has no ``services.infra.s3_client``); same portable
-    checksum settings as that gateway."""
-    import boto3
-    from botocore.config import Config
-
-    extra = {"s3": {"addressing_style": args.target_addressing_style}} \
-        if args.target_addressing_style else {}
-    return boto3.client(
-        "s3", endpoint_url=endpoint, region_name=args.target_region,
-        aws_access_key_id=env_value(args.target_access_key_env, what="--target-access-key-env"),
-        aws_secret_access_key=env_value(args.target_secret_key_env,
-                                        what="--target-secret-key-env"),
-        config=Config(request_checksum_calculation="when_required",
-                      response_checksum_validation="when_required",
-                      retries={"max_attempts": 5, "mode": "standard"}, **extra))
-
-
-def _code(exc: BaseException) -> str:
-    return str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
-
-
-def _head(client, bucket: str, key: str):
-    try:
-        return client.head_object(Bucket=bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001 — only "absent" is an answer, else re-raised
-        if _code(exc) in ("404", "NoSuchKey", "NotFound"):
-            return None
-        raise
-
-
-def read_back(client, bucket: str, key: str) -> str:
-    sink = rb.HashingWriter()
-    client.download_fileobj(bucket, key, sink)
-    return sink.hexdigest
-
-
-def bucket_exists(client, bucket: str) -> bool:
-    try:
-        client.head_bucket(Bucket=bucket)
-        return True
-    except Exception as exc:  # noqa: BLE001 — only "absent" is an answer, else re-raised
-        if _code(exc) in ("404", "NoSuchBucket", "NotFound"):
-            return False
-        raise
-
-
-def import_objects(client, bucket: str, root: Path, objects: dict, *, apply: bool) -> int:
-    """Upload what is missing/different; read back sha256. Returns #objects pending."""
-    pending = 0
-    for i, it in enumerate(objects["items"], 1):
-        head = _head(client, bucket, it["key"])
-        meta = (head or {}).get("Metadata") or {}
-        if head and head.get("ContentLength") == it["size"] and \
-                meta.get(META_SHA256) == it["sha256"]:
-            continue
-        pending += 1
-        if not apply:
-            continue
-        with rb.bundle_path(root, it["file"]).open("rb") as fh:
-            client.upload_fileobj(fh, bucket, it["key"],
-                                  ExtraArgs={"Metadata": {META_SHA256: it["sha256"]}})
-        if read_back(client, bucket, it["key"]) != it["sha256"]:
-            raise rb.BundleError(f"object {i}/{len(objects['items'])}: checksum mismatch "
-                                 "after upload")
-    return pending
-
-
-def verify_objects(client, bucket: str, objects: dict) -> int:
-    bad = 0
-    for it in objects["items"]:
-        if _head(client, bucket, it["key"]) is None or \
-                read_back(client, bucket, it["key"]) != it["sha256"]:
-            bad += 1
-    return bad
 
 
 # ── images ───────────────────────────────────────────────────────────────────
@@ -402,6 +343,10 @@ def run(args, manifest: dict, zones: dict, *, ask=input, interactive=None) -> in
     rb.check_manifest_paths(root, manifest)
     parts = set(manifest.get("parts") or [])
     rewrite = rr.check_target_bucket(args, manifest)
+    opts = tf.options(args)
+    if writes and args.skip_done:  # before the first write, not after the tables load
+        ph.check_resume(args.progress_file, opts, (manifest.get("db") or {}).get("tables")
+                        if args.db and "db" in parts else [])
     target, cluster = zones["target"], zones["cluster"]
     print(f"target context {target.context} → cluster {cluster.cluster} ({cluster.server}): "
           "prod" + ("; --apply asks to type the context name" if writes else ""))
@@ -419,7 +364,8 @@ def run(args, manifest: dict, zones: dict, *, ask=input, interactive=None) -> in
                 raise cp.MirrorError(f"target schema differs from the bundle "
                                      f"({len(problems)} difference(s)) — nothing written")
             if args.verify:
-                bad = verify_db(link.conn, manifest["db"], rewrite)
+                bad = verify_db(link.conn, manifest["db"], rewrite,
+                                ph.load_progress(args.progress_file), opts)
                 for line in bad:
                     print(f"  MISMATCH  {line}")
                 print(f"verify db: {len(bad)} mismatch(es)")
@@ -427,11 +373,21 @@ def run(args, manifest: dict, zones: dict, *, ask=input, interactive=None) -> in
             else:
                 rc |= _overwrite_guard(args, lambda: guard.check_db_target(
                     target, link.conn, args.allow_nonempty_target))
-                print(f"db: catalog + ledger = bundle; {len(manifest['db']['tables'])} tables")
+                print(f"db: catalog = bundle; {len(manifest['db']['tables'])} tables")
                 rr.print_refs(manifest["db"], rewrite)
+                rules = tf.build(link.conn, manifest["db"], opts)
+                ph.print_plan(rules, manifest["db"], opts)
                 if writes:
                     import_db(link, root, manifest["db"], skip_done=args.skip_done,
                               progress_path=args.progress_file, rewrite=rewrite)
+                    cp.with_retry(link, "transform", lambda: ph.run_phase(
+                        link.conn, rules, manifest["db"], opts, args.progress_file,
+                        skip_done=args.skip_done))
+                    left = rr.scan_refs(link.conn, manifest["db"], rewrite)
+                    for line in left:
+                        print(f"  MISMATCH  {line}")
+                    rc |= bool(left)
+                    rr.scan_hosts(link.conn, manifest["db"], _hosts(opts))
         finally:
             link.close()
     if args.objects and "objects" in parts:
