@@ -162,7 +162,7 @@ def test_plan_applies_every_externalsecret_with_helm_ownership(tmp_path: Path) -
         assert f"meta.helm.sh/release-name={chart} " in owner
         assert f"meta.helm.sh/release-namespace={NS[chart]} " in owner
         assert f"--context {CTX}" in owner
-        assert f"kubectl --context {CTX} apply --server-side" in apply
+        assert f"kubectl --context {CTX} apply -n {NS[chart]} --server-side" in apply
         assert f"{chart}.json" in apply
 
 
@@ -180,7 +180,8 @@ def test_plan_preapplies_the_configmap_the_migrate_hook_reads(tmp_path: Path) ->
         argv = shlex.split(lines[i + 1].split("render:", 1)[1].rsplit(" > ", 1)[0])
         assert argv == ["helm", *template[chart], "--show-only", "templates/configmap.yaml"]
         assert f"meta.helm.sh/release-name={chart} " in lines[i + 2]
-        assert "apply --server-side" in lines[i + 3] and f"{chart}.config.json" in lines[i + 3]
+        assert f"apply -n {NS[chart]} --server-side" in lines[i + 3]
+        assert f"{chart}.config.json" in lines[i + 3]
     assert lines.index(f"  HOOK-CONFIG {HOOK_CONFIG_CHARTS[0]}") < next(
         i for i, ln in enumerate(lines) if ln.startswith("STEP 4"))
     migrate = (ROOT / "infra/helm/agentos-api/templates/migrate-job.yaml").read_text()
@@ -260,6 +261,12 @@ def test_apply_runs_the_steps_in_order_with_ownership(tmp_path: Path) -> None:
     assert [(a[a.index("--local") + 3], a[a.index("--local") + 4]) for a in annos] == [
         (f"meta.helm.sh/release-name={c}", f"meta.helm.sh/release-namespace={NS[c]}")
         for c in (*ESO_CHARTS, *HOOK_CONFIG_CHARTS)]
+    # Prod 2026-11-18: the ConfigMap render carries no namespace and the apply had no -n, so it
+    # landed in the context's namespace and the migrate hook never found it.
+    assert [c[c.index("-n") + 1] for c in calls if is_apply(c)] == [
+        NS[c] for c in (*ESO_CHARTS, *HOOK_CONFIG_CHARTS)]
+    assert {(Path(c[c.index("-f") + 1]).stem, c[c.index("-n") + 1])
+            for c in calls if is_wait(c)} == {(c, NS[c]) for c in ESO_CHARTS}
     applied = [c[c.index("-f") + 1] for c in calls if is_apply(c)]
     assert [Path(a).name for a in applied] == [
         *(f"{c}.json" for c in ESO_CHARTS), *(f"{c}.config.json" for c in HOOK_CONFIG_CHARTS)]
