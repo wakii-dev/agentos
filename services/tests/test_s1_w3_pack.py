@@ -28,9 +28,10 @@ PACK_ID = "ams-w3-finance-reconciliation"
 TENANT = "long_chau"  # every W3 pilot use case is TADS/VADS (template Project)
 OWNER = "finance.lead"
 MAINTAINER = "maint.sub-w3"
-#: S4-close: finished once Wave L defined their reads (PIM, AR, RSA Ecom).
+#: S4-close: finished once Wave L defined their reads (PIM, RSA Ecom). #2219: INC-19.1 (the only
+#: AR reader) moved to W2, so W3 no longer carries the server ar.
 FINISHED = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1", "wf_ams_inc_13_1",
-            "wf_ams_inc_16_1", "wf_ams_inc_16_2", "wf_ams_inc_19_1")
+            "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 #: Workflows of the long_chau instance (INC-12.1 is fptshop's, template Project FADS).
 LONG_CHAU = tuple(w for w in FINISHED if w != "wf_ams_inc_12_1")
 LIBRARIES = ("library-rsa", "library-fund-report", "library-bravo", "library-jira-confluence",
@@ -75,7 +76,7 @@ def test_the_pack_only_fills_the_generated_draft():
         assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence", "mail",
-                            "rsa-ecom", "pim", "ar"}  # + INC-12.1 / INC-19.1 reads (S4)
+                            "rsa-ecom", "pim"}  # + INC-12.1 reads (S4); ar left with INC-19.1 (#2219)
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])

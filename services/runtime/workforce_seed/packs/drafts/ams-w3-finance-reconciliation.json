@@ -2,7 +2,8 @@
   "_comment": [
     "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
     "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
-    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
+    "#2219: wf_ams_inc_19_1 (1.0.5, mock rsa-by-project / fund-report / ar) removed — INC-19.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-refund-read; spec ams-inc-19-1-aegis)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -29,9 +30,6 @@
       ],
       "wf_ams_inc_16_2": [
         "long_chau"
-      ],
-      "wf_ams_inc_19_1": [
-        "long_chau"
       ]
     }
   },
@@ -41,8 +39,7 @@
     "workflow:wf_ams_inc_12_1",
     "workflow:wf_ams_inc_13_1",
     "workflow:wf_ams_inc_16_1",
-    "workflow:wf_ams_inc_16_2",
-    "workflow:wf_ams_inc_19_1"
+    "workflow:wf_ams_inc_16_2"
   ],
   "mcp_servers": [
     {
@@ -138,7 +135,7 @@
     }
   ],
   "pack_id": "ams-w3-finance-reconciliation",
-  "pack_version": "0.1.0",
+  "pack_version": "0.2.0",
   "requested_by": "TODO_AUTHOR",
   "schema": 2,
   "tables": [
@@ -1586,168 +1583,6 @@
       "id": "wf_ams_inc_16_2",
       "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2",
-      "status": "tested",
-      "triggers": [
-        {
-          "kind": "chat"
-        }
-      ],
-      "version": "1.0.0"
-    },
-    {
-      "data_classes": [],
-      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
-      "definition": {
-        "domain": "ams",
-        "inputs": [
-          {
-            "label": "Mã ticket Jira",
-            "name": "issue_key",
-            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
-            "required": true,
-            "type": "string",
-            "x-agentos-derive": {
-              "from_url": {
-                "hosts_config": "jira",
-                "path": [
-                  "/browse/{value}"
-                ]
-              }
-            },
-            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
-          },
-          {
-            "label": "Project Jira",
-            "name": "project_key",
-            "required": true,
-            "type": "string",
-            "x-agentos-derive": {
-              "from_slot": {
-                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
-                "slot": "issue_key"
-              }
-            }
-          },
-          {
-            "label": "Loại ticket",
-            "name": "issue_type",
-            "required": true,
-            "type": "string",
-            "x-agentos-derive": {
-              "from_tool": [
-                {
-                  "args": {
-                    "issue_key": "{slot.issue_key}"
-                  },
-                  "server": "jira-requester-read",
-                  "take": "/issuetype",
-                  "tool": "jira_get_issue"
-                }
-              ]
-            }
-          },
-          {
-            "label": "Mã đơn hàng",
-            "name": "order_code",
-            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
-            "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
-          }
-        ],
-        "name": "Đơn hàng hủy cọc không chi tiền",
-        "steps": [
-          {
-            "depends_on": [],
-            "id": "s01a_get_order",
-            "params": {
-              "order_code": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#1.1",
-            "title": "Tra RSA: Trạng thái đơn; PTTT; BCQ (1.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01a_get_order"
-            ],
-            "id": "s01b_list_fund_lines",
-            "params": {
-              "order_code": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_fund_report_list_fund_lines",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#1.2",
-            "title": "Tra RSA: Trạng thái đơn; PTTT; BCQ (1.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01b_list_fund_lines"
-            ],
-            "id": "s02_get_deposit_refund",
-            "params": {
-              "order_code": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_ar_get_deposit_refund",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#2",
-            "title": "Tra AR: Đơn hàng trên AR (chi tiền huỷ cọc)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02_get_deposit_refund"
-            ],
-            "id": "s03a_detect",
-            "params": {
-              "rules": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#3.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03a_detect"
-            ],
-            "id": "s03b_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "handoff_inputs": "TODO_AUTHOR",
-              "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
-            "type": "ai_generated"
-          }
-        ],
-        "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_19_1"
-      },
-      "description": "huỷ cọc, không chi tiền, AR. Đầu vào: Mã đơn hàng. Kết quả: Chưa nêu trong v01.",
-      "domain": "ams",
-      "id": "wf_ams_inc_19_1",
-      "name": "Đơn hàng hủy cọc không chi tiền",
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1",
       "status": "tested",
       "triggers": [
         {

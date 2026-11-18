@@ -46,7 +46,8 @@
     "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
     "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
     "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
-    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1."
+    "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
+    "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.0 MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -89,6 +90,9 @@
         "long_chau"
       ],
       "wf_ams_inc_15_2": [
+        "long_chau"
+      ],
+      "wf_ams_inc_19_1": [
         "long_chau"
       ],
       "wf_ams_inc_20_1": [
@@ -143,7 +147,8 @@
     "workflow:wf_ams_sr_23_2",
     "workflow:wf_ams_sr_23_3",
     "workflow:wf_ams_sr_22_2",
-    "workflow:wf_ams_sr_22_1"
+    "workflow:wf_ams_sr_22_1",
+    "workflow:wf_ams_inc_19_1"
   ],
   "mcp_servers": [
     {
@@ -402,10 +407,21 @@
       "server_key": "lc-promotion-read",
       "token_strategy": "user",
       "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getRefundByOrderCode"
+      ],
+      "base_url": "http://mcp-mock-lc-refund-read.agentos.svc.cluster.local:8000/mcp/lc-refund-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — phiếu chi tiền của đơn (AR)",
+      "server_key": "lc-refund-read",
+      "token_strategy": "user",
+      "transport": "aegis"
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.4.1",
+  "pack_version": "0.5.0",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -947,9 +963,22 @@
           "project": "TADS",
           "team": "payment",
           "use_case": "INC-14.1"
+        },
+        {
+          "assignee": null,
+          "conclusion": "no_refund_line",
+          "in_masterdata": true,
+          "labels": [
+            "PayNT"
+          ],
+          "pl": "PL1.1",
+          "priority": null,
+          "project": "TADS",
+          "team": "payment",
+          "use_case": "INC-19.1"
         }
       ],
-      "version": "1.19.0"
+      "version": "1.20.0"
     },
     {
       "columns": [
@@ -32906,6 +32935,1038 @@
         }
       ],
       "version": "1.0.1"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "order",
+        "payment",
+        "employee_identifier"
+      ],
+      "data_purpose": "Kiểm lần lượt từng đơn trên ticket «Đơn hàng huỷ cọc không chi tiền»: đọc đơn RSA Thuốc (trạng thái huỷ, thanh toán trên đơn, thời gian / mã NV huỷ) và phiếu chi tiền của đơn trên AR (DebitService: trạng thái phiếu, số tiền hoàn, phương thức chi, lý do từ chối, mã NV duyệt) qua aegis bằng phiên của Monitor để kết luận Bước 5 PL1.1 (không có phiếu chi) hoặc Bước 8; chỉ đọc, không ghi hệ thống nào. Không tên / SĐT khách, không tên nhân viên.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Một mã đơn Long Châu (23 chữ số). Nhiều đơn: điền ô «Các mã đơn hàng». Để trống cả hai thì em đọc mã đơn trong tiêu đề + mô tả ticket; kiểm lần lượt từng đơn (tối đa 10).",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
+          },
+          {
+            "items": {
+              "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
+              "type": "string"
+            },
+            "label": "Các mã đơn hàng",
+            "name": "order_codes",
+            "note": "Mọi mã đơn của ticket, mỗi dòng một mã (tối đa 10). Bỏ trống thì em đọc mã đơn từ ô «Mã đơn hàng» và tiêu đề + mô tả ticket.",
+            "required": false,
+            "type": "array",
+            "x-agentos-pattern-reason": "Mỗi mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
+          },
+          {
+            "label": "PL (AMS chọn tay)",
+            "name": "pl",
+            "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .:_-]{0,24}$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Chỉ nhập mã PL ngắn, không dấu, tối đa 25 ký tự (ví dụ PL2.2, PL1.1, ICT1); để trống để em tự lấy PL theo kết luận."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "mcp_server_strategies": {
+          "lc-refund-read": "item_actor_sso",
+          "lc-rsa-order-read": "item_actor_sso"
+        },
+        "name": "Đơn hàng huỷ cọc không chi tiền",
+        "result_steps": [
+          {
+            "columns": [
+              "order_code",
+              "check_id",
+              "reason",
+              "status_name",
+              "refund_text"
+            ],
+            "columns_only": true,
+            "headline": "reason",
+            "key_columns": [
+              "order_code",
+              "check_id"
+            ],
+            "labels": {
+              "check_id": "Kết quả kiểm",
+              "order_code": "Mã đơn",
+              "reason": "Lý do",
+              "refund_text": "Phiếu chi AR",
+              "status_name": "Trạng thái đơn"
+            },
+            "step": "s03a_detect",
+            "value_labels": {
+              "check_id": {
+                "no_refund_line": "Chưa có phiếu chi",
+                "not_cancelled": "Đơn chưa huỷ",
+                "order_not_found": "Không tìm thấy đơn",
+                "order_read_failed": "Chưa đọc được",
+                "refund_line": "Đã có phiếu chi"
+              }
+            }
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#2.1",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "max_orders": 10,
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "order_code": "${order_code?}",
+                  "order_codes_in": "${order_codes?}",
+                  "summary": "${s00a_jira_get_issue.summary?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "raw",
+                  "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
+                },
+                {
+                  "as": "tokens",
+                  "expr": "[t for t in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['raw'], '\\n', ' '), '\\t', ' '), ',', ' '), ';', ' '), '/', ' '), ':', ' '), '|', ' '), '*', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '{', ' '), '}', ' '), '.', ' '), '–', ' '), '—', ' '), '+', ' '), '#', ' '), ' ') if t != '']"
+                },
+                {
+                  "as": "all_codes",
+                  "expr": "[t for t in col['tokens'] if regex_match(t, '^(\\\\d{23})$')]"
+                },
+                {
+                  "as": "unique_codes",
+                  "expr": "[c for i, c in enumerate(col['all_codes']) if c not in col['all_codes'][:i]]"
+                },
+                {
+                  "as": "order_codes",
+                  "expr": "col['unique_codes'][:int(col['max_orders'])]"
+                },
+                {
+                  "as": "n_orders",
+                  "expr": "len(col['order_codes'])"
+                },
+                {
+                  "as": "n_dropped",
+                  "expr": "len(col['unique_codes']) - col['n_orders']"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'order_code': c, 'monitor_email': col['monitor_email']} for c in col['order_codes']] if col['has_monitor'] == 1 else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#2.1",
+            "title": "Dữ kiện ticket (2.1): danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), Monitor của ticket (phiên SSO tra aegis)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${lookup.monitor_email}",
+              "as": "lookup",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "id": "s01a_get_order_history",
+            "params": {
+              "order_code": "${lookup.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.1",
+            "title": "Tra RSA Thuốc lần lượt từng đơn: trạng thái đơn, phương thức thanh toán, thời gian / user huỷ — bằng phiên SSO của Monitor (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket chưa có Monitor — INC-19.1 tra RSA và phiếu chi AR bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
+                }
+              ],
+              "reason": "Ticket chưa có Monitor — INC-19.1 tra RSA và phiếu chi AR bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+            },
+            "depends_on": [
+              "s01a_get_order_history"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+            "id": "s01b_order_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "cancelled_status": [
+                    2
+                  ],
+                  "codes": "${s00b_ticket_facts.rows_derived.0.order_codes}",
+                  "hist": "${s01a_get_order_history.items?}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "report": "${s01a_get_order_history.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "orders",
+                  "expr": "[{'order_code': c, 'failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'refused': 1 if cell_text(map_value('status', rep)) == 'failed' and cell_text(map_value('reason', rep)) == 'not_permitted' and cell_text(map_value('code', rep)) == 'upstream_forbidden' else 0, 'found': 1 if not_null(h) and cell_text(map_value('orderCode', h)) != '' else 0, 'status': map_value('orderStatus', h) if not_null(h) else None, 'status_name': cell_text(map_value('orderStatusName', h)) if not_null(h) else '', 'cancelled': 1 if not_null(h) and cell_text(map_value('orderCode', h)) != '' and map_value('orderStatus', h) in (col['cancelled_status'] or []) else 0, 'modified': text_replace(cell_text(map_value('modifiedDate', h))[:16], 'T', ' ') if not_null(h) else '', 'modified_by': cell_text(map_value('modifiedBy', h)) if not_null(h) else '', 'reason_cancel': cell_text(map_value('reasonCancel', h)) if not_null(h) else '', 'pay': [{'name': cell_text(map_value('name', x, '')) or 'Thanh toán', 'amount': map_value('amount', x, None)} for m in ((map_value('methods', map_value('payment', h), []) or []) if not_null(h) and not_null(map_value('payment', h)) else []) if m for x in (map_value('details', m, []) or []) if x]} for i, c in enumerate(col['codes'] or []) for h in [(col['hist'] or [])[i] if i < len(col['hist'] or []) else None] for rep in [(col['report'] or [])[i] if i < len(col['report'] or []) else None]]"
+                },
+                {
+                  "as": "cancel_lookup",
+                  "expr": "[{'order_code': o['order_code'], 'monitor_email': cell_text(col['monitor_email'])} for o in col['orders'] if o['cancelled'] == 1]"
+                },
+                {
+                  "as": "cancelled_codes",
+                  "expr": "[o['order_code'] for o in col['orders'] if o['cancelled'] == 1]"
+                },
+                {
+                  "as": "n_cancelled",
+                  "expr": "len(col['cancelled_codes'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.1",
+            "title": "Dữ kiện từng đơn (4.1): tìm thấy / lỗi tra cứu / trạng thái / đã huỷ cọc chưa, thanh toán trên đơn; danh sách đơn đã huỷ để tra phiếu chi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_order_facts"
+            ],
+            "for_each": {
+              "actor_from": "${lookup.monitor_email}",
+              "as": "lookup",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s01b_order_facts.rows_derived.0.cancel_lookup}"
+            },
+            "guard": "s01b_order_facts.rows_derived.0.n_cancelled",
+            "id": "s02a_get_refund_by_order_code",
+            "params": {
+              "order_code": "${lookup.order_code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_refund_read_get_refund_by_order_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
+            "title": "Tra phiếu chi tiền (hoàn tiền / chi huỷ cọc) của từng đơn đã huỷ trên AR — aegis lc-refund-read, theo mã đơn, bằng phiên đăng nhập của Monitor (4.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_refund_by_order_code"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+            "id": "s02b_refund_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "cancelled_codes": "${s01b_order_facts.rows_derived.0.cancelled_codes}",
+                  "orders": "${s01b_order_facts.rows_derived.0.orders}",
+                  "project": "${project_key}",
+                  "refund_status_names": {
+                    "0": "Chờ duyệt",
+                    "1": "Đã duyệt",
+                    "2": "Từ chối duyệt"
+                  },
+                  "rf_items": "${s02a_get_refund_by_order_code.items?}",
+                  "rf_report": "${s02a_get_refund_by_order_code.report?}",
+                  "use_case": "INC-19.1"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rmap",
+                  "expr": "[{'order_code': c, 'r_failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'slip': a} for j, c in enumerate(col['cancelled_codes'] or []) for a in [(col['rf_items'] or [])[j] if j < len(col['rf_items'] or []) else None] for rep in [(col['rf_report'] or [])[j] if j < len(col['rf_report'] or []) else None]]"
+                },
+                {
+                  "as": "facts",
+                  "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'order_found': o['found'], 'read_failed': 1 if (o['failed'] == 1 and o['refused'] == 0) or len([r for r in col['rmap'] if r['order_code'] == o['order_code'] and r['r_failed'] == 1]) > 0 else 0, 'cancelled': o['cancelled'], 'status_name': (o['status_name'] if o['status_name'] != '' else 'chưa có tên trạng thái') if o['found'] == 1 else '', 'cancel_text': ('huỷ / sửa lần cuối ' + o['modified'] + ((' bởi ' + o['modified_by']) if o['modified_by'] != '' else '') + ((', lý do huỷ: ' + o['reason_cancel']) if o['reason_cancel'] != '' else '')) if o['cancelled'] == 1 else '', 'pay_text': join_text([p['name'] + ((' ' + cell_text(int(num(p['amount']))) + 'đ') if not_null(p['amount']) else '') for p in (o['pay'] or [])], ', ') or 'chưa có', 'has_refund': 1 if (s is not None and cell_text(map_value('refundCode', s)) != '') else 0, 'refund_code': cell_text(map_value('refundCode', s)) if (s is not None and cell_text(map_value('refundCode', s)) != '') else '', 'refund_status': map_value('status', s) if (s is not None and cell_text(map_value('refundCode', s)) != '') else None, 'refund_text': (cell_text(map_value('refundCode', s)) + ' — ' + (cell_text(map_value(cell_text(map_value('status', s)), col['refund_status_names'])) or ('trạng thái ' + cell_text(map_value('status', s)))) + ((', hoàn ' + cell_text(int(num(map_value('refundAmount', s)))) + 'đ') if not_null(map_value('refundAmount', s)) else '') + ((', chi qua ' + cell_text(map_value('paymentMethodName', s))) if cell_text(map_value('paymentMethodName', s)) != '' else ', chưa nhập phương thức chi') + ((', đối tác ' + cell_text(map_value('partnerName', s))) if cell_text(map_value('partnerName', s)) != '' else '') + ((', duyệt / từ chối lúc ' + text_replace(cell_text(map_value('approvalOrRejectDate', s))[:16], 'T', ' ') + ((' bởi ' + cell_text(map_value('approvalOrRejectBy', s))) if cell_text(map_value('approvalOrRejectBy', s)) != '' else '')) if cell_text(map_value('approvalOrRejectDate', s)) != '' else '') + ((', lý do từ chối: ' + cell_text(map_value('reasonReject', s))) if cell_text(map_value('reasonReject', s)) != '' else '')) if (s is not None and cell_text(map_value('refundCode', s)) != '') else ''} for o in (col['orders'] or []) for s in [([r['slip'] for r in col['rmap'] if r['order_code'] == o['order_code'] and r['r_failed'] == 0] or [None])[0]]]"
+                },
+                {
+                  "as": "n_orders",
+                  "expr": "len(col['facts'])"
+                },
+                {
+                  "as": "n_no_refund",
+                  "expr": "len([f for f in col['facts'] if f['cancelled'] == 1 and f['read_failed'] == 0 and f['has_refund'] == 0])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
+            "title": "Dữ kiện phiếu chi từng đơn (4.4): có phiếu chi trên AR chưa, trạng thái phiếu (chờ duyệt / đã duyệt / từ chối — tên trạng thái là dữ liệu của bước), số tiền hoàn, phương thức chi, lý do từ chối; một dòng dữ kiện cho mỗi đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_refund_facts"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+            "id": "s03a_detect",
+            "inputs": {
+              "facts": "${s02b_refund_facts.rows_derived.0.facts}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "order_read_failed",
+                  "reason": "Chưa đọc được đơn hoặc phiếu chi (lỗi tra cứu / không được xem) — chưa kết luận đơn này; AMS kiểm tra lại quyền xem của Monitor rồi chạy lại",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "order_not_found",
+                  "reason": "Bước 4.1 → Bước 8: RSA không trả đơn (không có đơn hoặc khách đã ẩn đơn) — nhờ Requester kiểm tra lại mã đơn",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "cancelled",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "not_cancelled",
+                  "reason": "Bước 4.1 → Bước 8: đơn chưa ở trạng thái huỷ — nhờ Requester kiểm tra lại trạng thái đơn",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "cancelled",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "has_refund",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "refund_line",
+                  "reason": "Bước 4.4 → Bước 8: AR đã có phiếu chi tiền của đơn — phản hồi Requester trạng thái phiếu",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "cancelled",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "has_refund",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "no_refund_line",
+                  "reason": "Bước 4.4 → Bước 5: đơn đã huỷ nhưng AR không có phiếu chi tiền — chuyển PL theo bảng kết luận (team Payment)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
+            "title": "Kết luận từng đơn (Bước 5 PL / Bước 8) — mỗi đơn đúng một luật (4.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_detect"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s03a_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#5",
+            "title": "Tra PL + người phụ trách theo kết luận từng đơn (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+            "id": "s03c_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "facts": "${s02b_refund_facts.rows_derived.0.facts?}",
+                  "issue_key": "${issue_key}",
+                  "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "mapped": "${s03b_conclusion.rows_mapped?}",
+                  "n_dropped": "${s00b_ticket_facts.rows_derived.0.n_dropped}",
+                  "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}",
+                  "pl_in": "${pl?}",
+                  "pl_rank": [
+                    "no_refund_line"
+                  ]
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rows",
+                  "expr": "[m for m in (col['mapped'] or []) if m]"
+                },
+                {
+                  "as": "ranked",
+                  "expr": "[m for r in (col['pl_rank'] or []) for m in col['rows'] if cell_text(map_value('check_id', m)) == r and cell_text(map_value('pl', m)) != '']"
+                },
+                {
+                  "as": "has_pl",
+                  "expr": "1 if len(col['ranked']) > 0 else 0"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "(cell_text(col['pl_in']) or cell_text(map_value('pl', col['ranked'][0]))) if col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "handoff_assignee",
+                  "expr": "cell_text(map_value('assignee', col['ranked'][0])) if col['has_pl'] == 1 and cell_text(map_value('assignee', col['ranked'][0])) != '' else None"
+                },
+                {
+                  "as": "handoff_team",
+                  "expr": "cell_text(map_value('team', col['ranked'][0])) if col['has_pl'] == 1 and cell_text(map_value('team', col['ranked'][0])) != '' else None"
+                },
+                {
+                  "as": "handoff_labels",
+                  "expr": "(map_value('labels', col['ranked'][0]) or []) if col['has_pl'] == 1 else []"
+                },
+                {
+                  "as": "ticket_sentence",
+                  "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': đơn huỷ cọc không chi tiền — ' + (('kiểm lần lượt ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + '.') if (num(col['n_orders']) or 0) > 0 else 'ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.')"
+                },
+                {
+                  "as": "order_lines",
+                  "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value('status_name', f)) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + ((' (chuyển ' + cell_text(map_value('pl', m)) + ')') if cell_text(map_value('pl', m)) != '' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                },
+                {
+                  "as": "conclusion_sentence",
+                  "expr": "('Kết luận ticket: chuyển ' + col['handoff_pl'] + ((', team ' + col['handoff_team']) if cell_text(col['handoff_team']) != '' else '') + ((', label ' + join_text(col['handoff_labels'], ', ')) if len(col['handoff_labels'] or []) > 0 else '') + ' — đơn huỷ chưa có phiếu chi tiền trên AR (Bước 4.4 → Bước 5).') if col['has_pl'] == 1 else ('Kết luận ticket: Bước 8 — hỏi lại Requester mã đơn Long Châu (23 chữ số) bị huỷ cọc không chi tiền.' if (num(col['n_orders']) or 0) == 0 else ('Kết luận ticket: còn đơn chưa đọc được — AMS kiểm tra quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else 'Kết luận ticket: Bước 8 — phản hồi Requester theo từng đơn ở trên (không có đơn nào cần chuyển PL).'))"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#5",
+            "title": "Kết luận ticket (PL theo thứ hạng là dữ liệu của bước), ghi chú ticket mỗi đơn một dòng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_ticket_text"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+            "id": "s03d_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "labels": "${s03c_ticket_text.rows_derived.0.handoff_labels?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_19_1"
+      },
+      "description": "Đơn hàng huỷ cọc không chi tiền — đơn huỷ cọc, không chi tiền, không hiện hình thức chi tiền, không thấy line chi ở BCQ. Đầu vào: Mã đơn hàng. Kết quả: Bước 5: PL=PL1.1, SM KhiemHT (AR không có phiếu chi tiền); Bước 8: phản hồi Requester (đã có phiếu chi / đơn chưa huỷ / không tìm thấy đơn).",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_19_1.jsonl",
+      "id": "wf_ams_inc_19_1",
+      "intent": {
+        "examples": [
+          "đơn hàng hủy cọc nhưng không chi tiền cho khách",
+          "khách hủy cọc mà chưa được hoàn tiền cọc",
+          "kiểm tra giúp đơn hủy cọc đã chi tiền trên AR chưa",
+          "đơn đặt cọc đã hủy nhưng AR chưa chi tiền",
+          "tiền cọc của đơn đã hủy chưa trả lại khách",
+          "đơn hủy cọc không thấy phiếu chi hoàn cọc",
+          "tra trạng thái hoàn cọc trên AR của đơn đã hủy",
+          "khách báo hủy cọc lâu rồi vẫn chưa nhận tiền"
+        ],
+        "negative_examples": [
+          "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả",
+          "đơn trả hàng bị double phiếu chi sang Bravo",
+          "phiếu chi của đơn không đẩy qua Bravo",
+          "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
+        ]
+      },
+      "name": "Đơn hàng huỷ cọc không chi tiền",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "2.0.0"
     }
   ]
 }
