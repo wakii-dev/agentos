@@ -192,7 +192,7 @@ def _advance(store: Any, cursor: dict[str, Any], watermark: str | None) -> None:
 
 async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> dict:
     """The activity body, store-injectable for tests. Raises :class:`SpawnRefused`."""
-    from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
+    from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, TRIGGER_INPUT_KEY
 
     cursor = _cursor(store, tenant_id, key)
     if cursor is None or cursor["status"] != "active":
@@ -242,7 +242,7 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
             item_version=it.version, workflow_id=target.id,
             inputs={**ticket_inputs, "chain": tenant_id,
                     RUN_ACTOR_INPUT_KEY: target.owner_sub,
-                    "_trigger": {"kind": ORIGIN, "trigger_key": key}},
+                    TRIGGER_INPUT_KEY: {"kind": ORIGIN, "trigger_key": key}},
             initiator=INITIATOR, workspace=workspace)
         if spawned.created:
             record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,

@@ -25,6 +25,7 @@ from .slot_derive_spec import (
     Derive, DeriveSpecError, FromSlot, ToolStep, ask_reason, decode_url, failure_kind,
     not_derived, note_fault, parse, slot_based, step_values, taken,
 )
+from .slot_derive_into import fill_into
 from .slot_options import REASONS_KEY, _run, workflow_worker
 from .slot_values import extract
 from .slots import (
@@ -319,11 +320,10 @@ def prepare(
                       principal_sub=principal_sub, declarations=declarations)
     if worker_id is not None:
         reads._cache["worker"] = worker_id
-    if "://" not in (text or ""):
-        return Derived(values, reads=reads)  # no link: no read, no DB call
-    links = [str(f.value) for f in extract(text, today=tenant_today(tenant_id)).urls]
-    if not links:
-        return Derived(values, reads=reads)
+    links = ([str(f.value) for f in extract(text, today=tenant_today(tenant_id)).urls]
+             if "://" in (text or "") else [])
+    if not links and not any(isinstance(v, Mapping) for v in values.values()):
+        return Derived(values, reads=reads)  # no link, no object (#2201): no read, no DB call
     try:
         declarations = reads.declarations()
     except Exception:  # a DB fault: nothing is derived, the turn goes on (metered)
@@ -335,9 +335,8 @@ def prepare(
     if hosts_of is None:
         from .config import derive_hosts as hosts_of
     call = reads
-
-    derived: list[str] = []
-    reasons: dict[str, str] = {}
+    derived, reasons = fill_into(specs, declarations, values, links, reads=reads,  # #2201
+                                 tenant_id=tenant_id, one_slot=_one_slot, hosts_of=hosts_of)
     for spec in specs:
         raw = declarations.get(spec.name)
         if raw is None or spec.name in values or spec.kind not in _KINDS:
