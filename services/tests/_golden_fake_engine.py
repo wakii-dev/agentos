@@ -123,6 +123,13 @@ def compile_workflows(pack: dict, tenant: str | None = None, *,
 
     view = pack_v2.instance_view(pack, tenant) if shared else pack
     rows = {str(t["name"]): t["rows"] for t in pack_tables(pack)}
+    # install binds ``${table.X}`` BY NAME (``skill_library._bind_step_tables``): a table
+    # another worker pack on disk ships is bound too (#2275 AD-2); the pack's own wins
+    for other in sorted(PACKS.glob("*.json")):
+        doc = json.loads(other.read_text(encoding="utf-8"))
+        if doc.get("pack_id") != pack.get("pack_id") and doc.get("tables"):
+            for t in pack_tables(doc):
+                rows.setdefault(str(t["name"]), t["rows"])
     out: dict[str, Compiled] = {}
     for wf in pack_v2.pack_workflows(view):
         steps, findings = resolve_usages(wf, ctx, wf["id"])

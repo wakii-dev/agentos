@@ -6,10 +6,7 @@ values merged in, deterministically (factory S1d). The overlay
 an id, a skill) goes to the generator. Shape::
 
     {"_comment": [...],
-     "include_workflows": ["<fragment>", …] (hand-written workflows appended to the pack:
-                          ``packs/authoring/fragments/<fragment>.json`` = {"workflow",
-                          "tables", "mcp_servers", "intent_labels", "tenants"} —
-                          ``_pack_from_template_include``),
+     "include_workflows": ["<fragment>", …] (appended workflows: ``_pack_from_template_include``),
      "pack": {"pack_version", "requested_by", "_comment",
               "worker": {"owner_sub", "display_name", "description",
                          "org_unit" (department slug, resolved by the loader)},
@@ -35,6 +32,7 @@ an id, a skill) goes to the generator. Shape::
                                             "labels", "value_labels", and on the first
                                             item "headline" + "key_columns"}),
                             "approver_role" (of the generated notice approvals),
+                            "include_blocks" (reusable steps: ``_pack_from_template_blocks``),
                             "inputs": [{"name", …attrs}],          # merged by name
                                        (a file input may carry "provenance" / "owner")
                             "steps": {"<step id>": {"params" (merged by key),
@@ -87,7 +85,7 @@ WORKER_KEYS = {"owner_sub", "display_name", "description", "org_unit"}
 #: Authored worker values that must be non-empty text (spec hr-bhxh-worker-consolidation R-6).
 WORKER_TEXT_KEYS = {"display_name", "description", "org_unit"}
 WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent", "golden",
-           "triggers", "inputs", "steps", "version", "next_steps", "result_steps",
+           "triggers", "inputs", "steps", "version", "next_steps", "result_steps", "include_blocks",
            "declared_gaps", "tenants", "option_exclusions", NOTICE.APPROVER_ROLE}
 #: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
 #: compiler owns them: ``next_steps`` = the chips the chat offers after a confirm,
@@ -296,9 +294,9 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     """The finished pack of one overlay (module doc). Pure over the repo's catalog,
     generator config and fragment files (``fragments``: their directory, default
     ``packs/authoring/fragments``)."""
+    import _pack_from_template_blocks as BLOCKS
     import _pack_from_template_include as INCLUDE
-    from _pack_from_template_source import CATALOG as catalog
-    from _pack_from_template_source import load_config
+    from _pack_from_template_source import CATALOG as catalog, load_config
 
     cfg = load_config()
     _unknown(overlay, {"_comment", "pack", "workflows", INCLUDE.INCLUDE_KEY}, stem)
@@ -329,7 +327,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     missing = sorted(set(authored) - known)
     if missing:
         raise FinishError(f"{stem}: workflow(s) {missing} are not in the draft")
-    kept, scopes = [], {}
+    kept, scopes, inserted = [], {}, []
     for wf in pack["workflows"]:
         values = authored.get(wf["id"]) or {}
         where = f"{stem}.workflows.{wf['id']}"
@@ -350,8 +348,9 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
                 wf["name"] = wf["definition"]["name"] = value
             elif key == "tenants":  # → deployment.workflow_tenants (INCLUDE.scope_tenants)
                 scopes[wf["id"]] = copy.deepcopy(value)
-            elif key != "deploy":
+            elif key not in ("deploy", BLOCKS.BLOCKS_KEY):
                 wf[key] = copy.deepcopy(value)
+        inserted += BLOCKS.insert_blocks(pack, wf, values.get(BLOCKS.BLOCKS_KEY, []), where)
         NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
         kept.append(wf)
     pack["workflows"] = kept
@@ -361,6 +360,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     read_servers = (cfg.get("workflow_inputs") or {}).get("read_servers") or {}
     pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of, read_servers),
                                           top.get("mcp_servers") or {}, stem)
+    BLOCKS.check_servers(pack, inserted, library)
     scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, known, stem))
     if not pack["workflows"]:  # the included fragments count (spec hr-07a AD-1)
         raise FinishError(f"{stem}: no workflow is deployed")

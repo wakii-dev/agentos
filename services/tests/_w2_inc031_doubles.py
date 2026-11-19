@@ -125,8 +125,19 @@ def _inc031_model(vars_: dict, step: dict, spec: dict) -> dict:
     return {"extraction": {"data": {n: got.get(n) for n in names}}}
 
 
+def intake_model(vars_: dict, step: dict, spec: dict) -> dict:
+    """Offline stand-in of ``ams_use_case_detect`` (op ``extract``): the model reads no
+    explicit use-case code, so the deterministic keyword table decides the route."""
+    kinds = {op.get("kind") for op in spec.get("operations") or []}
+    assert kinds == {"extract"}, (step["id"], kinds)
+    return {"extraction": {"data": {"use_case": "", "target_user": ""}, "evidence": {},
+                           "validation": {}}}
+
+
 def doubles(monkeypatch, workflow: str) -> dict:
     """The offline doubles a workflow's golden needs (only INC-03.1 reads images)."""
+    if workflow == "wf_ams_inc_15_1":  # #2275: the intake block's use-case detector
+        return {"model": intake_model}
     if workflow != INC031:
         return {}
     from services.runtime.operations import _ref_document

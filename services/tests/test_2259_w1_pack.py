@@ -24,6 +24,7 @@ import json
 
 import pytest
 
+from services.tests._pack_step_params import effective_steps
 from services.tests.test_ams_w1_02_conclusion_approval import (
     CARD,
     CONFIRM_CARD,
@@ -98,7 +99,7 @@ RUNS = {
 
 def _w1_01_steps() -> dict[str, dict]:
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    return {s["id"]: s for s in wf["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(wf["definition"]["steps"])}
 
 
 def _vars(lane: str, **extra) -> dict:
@@ -505,7 +506,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
 
 def test_versions_and_overlay_follow():
     wf01 = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert (wf01["version"], _wf()["version"]) == ("1.45.5", "1.28.0")  # #2219: W1-01 1.45.5 (fields 1.19.0)
+    assert (wf01["version"], _wf()["version"]) == ("1.46.0", "1.28.0")  # #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
     overlay = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
     assert overlay["version"] == _wf()["version"]
 

@@ -32,7 +32,8 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     seed_cli, set_header_names, workflow_row,
 )
-from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
+from services.tests._dwf_finish_support import (block_step_ids, finished_text, omitted_steps,
+                                                without_block_steps, without_notice_gates)
 
 PACK_ID = "ams-w2-order-payment-investigation"
 PACK_FILE = f"{PACK_ID}.json"
@@ -130,7 +131,6 @@ def test_the_finished_pack_is_the_draft_plus_the_overlay():
     widen_contracts(done)
     check_markers(done)
     # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
-    from services.tests._dwf_finish_support import finished_text
 
     assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
@@ -167,7 +167,7 @@ def test_only_author_data_differs_from_the_generator_draft():
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
             assert wf[key] == authored.get(wf["id"], {}).get(key, src[key]), (wf["id"], key)
-        got = without_notice_gates(wf["definition"]["steps"])
+        got = without_block_steps(without_notice_gates(wf["definition"]["steps"]))  # #2275
         dropped = omitted_steps(PACK_ID).get(wf["id"], set())  # the author's `omit: true`
         gen = [s for s in src["definition"]["steps"] if s["id"] not in dropped]
         assert [s["id"] for s in got] == [s["id"] for s in gen]
@@ -237,7 +237,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
     for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_14_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171)
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
-                    and "wf_ams_w1_02" in s["params"]["allowed_targets"])
+                    and s["id"][:3] != "ib_" and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
         if wf["id"] in ("wf_ams_inc_07_1", "wf_ams_inc_19_1"):  # 2.0.0 (#2177 / #2219): PL from the table, ranked per ticket
             assert pl == "${s03c_ticket_text.rows_derived.0.handoff_pl?}"
@@ -674,8 +674,8 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    # #2259: 1.8.1 — s04e_handoff single_card + business_keys (after #2260 1.8.0)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.8.1"
+    # #2259: 1.8.1 — s04e_handoff single_card + business_keys (after #2260 1.8.0); #2275: 1.9.0
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.9.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -689,7 +689,8 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts", "s00c_requester_info",
+        "s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts",
+        *block_step_ids("ams_ticket_intake"), "s00c_requester_info",
         "s01a_get_order_history", "s01b_order_facts", "s02a_get_voucher_by_series_code",
         "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
         "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
