@@ -132,6 +132,9 @@ class ReportArtifact:
     # Immutable, branch-specific provenance snapshot. ``None`` preserves the exact
     # legacy export path; only the xlsx materializer consumes this sidecar.
     column_lineage: Any | None = None
+    # Grouped image deliverable (#2297): ``{group_by, groups, max_groups, over_cap, values}`` of
+    # the first ``split_by`` deliverable; ``None`` (absent from the public form) otherwise.
+    split: dict[str, Any] | None = None
 
     def public_dict(self) -> dict[str, Any]:
         """The artifact's PUBLIC dict form — the ONE projection every boundary uses.
@@ -157,7 +160,8 @@ class ReportArtifact:
         }
         # The file a later step takes (``${<step>.report.ref}``); absent for every other report.
         ref = next((d.ref for d in self.deliveries if getattr(d, "ref", None)), None)
-        return {**public, "ref": ref} if ref else public
+        public = {**public, "ref": ref} if ref else public
+        return {**public, "split": dict(self.split)} if self.split is not None else public
 
 
 #: ``(params, data, ctx) -> awaitable output``.

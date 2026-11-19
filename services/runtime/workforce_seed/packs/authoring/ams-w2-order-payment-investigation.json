@@ -17,7 +17,9 @@
     "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
     "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ.",
     "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
-    "#2172 (spec ams-sr-13-1 R-1…R-9): wf_ams_sr_13_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the new body, scripts/_pack_from_template_include.py): project scope from ams_w2_conclusions, input check (phone + date), window ±2h / whole day, list_messages 1.1.0, decision by message count, PL2.3 + VietHQ3 for TADS and VADS from ams_w2_conclusions 1.22.0 (2 rows; 1.20.0 is INC-19.1 #2219, 1.21.0 INC-13.1 #2293), W1-04 gets the message list as `result`. The run input `pl` is gone."
+    "#2172 (spec ams-sr-13-1 R-1…R-9): wf_ams_sr_13_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the new body, scripts/_pack_from_template_include.py): project scope from ams_w2_conclusions, input check (phone + date), window ±2h / whole day, list_messages 1.1.0, decision by message count, PL2.3 + VietHQ3 for TADS and VADS from ams_w2_conclusions 1.22.0 (2 rows; 1.20.0 is INC-19.1 #2219, 1.21.0 INC-13.1 #2293), W1-04 gets the message list as `result`. The run input `pl` is gone.",
+    "#2297 (spec ams-inc-15-1-aegis, stage 1): wf_ams_inc_15_1 1.11.0 — order_code optional (label / note authored here, the draft's pattern removed with null); new step s00n_order_codes (in the draft, values here) reads the typed code(s) else the 20-25 digit codes of summary + description + comments, cap 5; s00b lookup, s00c (has_order = s00n found a code), every ${order_code} reads s00n first_code; s04d is_reply + reply_* for the four comment-only conclusions, s04e guard excludes them, s04f guard takes them (WF-W1-04, keep_status true). Edited in the finished pack like #2260.",
+    "#2297 D2 (spec ams-inc-15-1-aegis, stage 2): wf_ams_inc_15_1 1.11.0 stays the one bump — the lookups loop over EVERY extracted order code (cap 5): s00b lookup per code, s01a for_each max 5 (a refused read = that order not found), s01b_order_list / _facts per-order rows, s01c_order_plan, s02a/b/c voucher rows + one image per order (table_evidence_image 1.2.0 group_by), s03a / s03b_ledger_items / s03b / s03c_orders per-order SĐT + ledger, s03c_points_ledger one merged ledger, s03d marks (+ own_code, gap), s03e_orders / _points_rows per-order facts, s03f sort by row_offset, s03g table_row_window 1.1.0 group_by order_code, s03h per-order STT, s04a_facts one row per order → s04a_detect / s04b per order, s04c one image per order, s04d_order_text + s04d_ticket_text ONE merged note listing every order and the ticket-level route: WORST WINS (any order with PL / images → s04e W1-02, only all-comment-only → s04f W1-04). Edited in the finished pack like #2260."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -10863,6 +10865,14 @@
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_15_1.jsonl",
       "inputs": [
         {
+          "name": "order_code",
+          "label": "Mã đơn hàng (nhập tay, tuỳ chọn)",
+          "required": false,
+          "note": "Tuỳ chọn: trống ⇒ đọc mã đơn (20–25 chữ số) trong tiêu đề, mô tả và comment ticket. Nhập tay (một hoặc nhiều mã, cách nhau dấu phẩy, khoảng trắng hoặc xuống dòng) thì thắng việc đọc ticket. Tối đa 5 mã; nhiều hơn thì chỉ đọc 5 mã đầu và ghi rõ trên ticket. Mỗi mã đơn được tra và kết luận riêng; ghi chú ticket gộp mọi đơn.",
+          "pattern": null,
+          "x-agentos-pattern-reason": null
+        },
+        {
           "name": "customer_phone",
           "label": "SĐT khách hàng",
           "required": false,
@@ -10902,13 +10912,115 @@
             "username": "${monitor}"
           }
         },
+        "s00n_order_codes": {
+          "inputs": {
+            "rows": [
+              {
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "max_codes": 5,
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "typed": "${order_code?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "code_pattern",
+                "expr": "'\\\\b[0-9]{20,25}\\\\b'"
+              },
+              {
+                "as": "shape_pattern",
+                "expr": "'^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$'"
+              },
+              {
+                "as": "typed_text",
+                "expr": "cell_text(col['typed'])"
+              },
+              {
+                "as": "typed_tokens",
+                "expr": "[t for t in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(col['typed_text'], '\\n', ' '), '\\r', ' '), '\\t', ' '), ',', ' '), ';', ' '), ' ') if t != '']"
+              },
+              {
+                "as": "typed_ok",
+                "expr": "[t for i, t in enumerate(col['typed_tokens']) if regex_match(t, col['shape_pattern']) and t not in col['typed_tokens'][:i]]"
+              },
+              {
+                "as": "typed_bad",
+                "expr": "[t for i, t in enumerate(col['typed_tokens']) if not regex_match(t, col['shape_pattern']) and t not in col['typed_tokens'][:i]]"
+              },
+              {
+                "as": "segments",
+                "expr": "[cell_text(col['summary']), cell_text(col['description'])] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c]"
+              },
+              {
+                "as": "scanned",
+                "expr": "[s for s in col['segments'] if len(s) <= 10000]"
+              },
+              {
+                "as": "skipped_long",
+                "expr": "len(col['segments']) - len(col['scanned'])"
+              },
+              {
+                "as": "found",
+                "expr": "[c for s in col['scanned'] for c in regex_findall(s, col['code_pattern'])]"
+              },
+              {
+                "as": "ticket_codes",
+                "expr": "[c for i, c in enumerate(col['found']) if c not in col['found'][:i]]"
+              },
+              {
+                "as": "source",
+                "expr": "'typed' if col['typed_text'] != '' else 'ticket'"
+              },
+              {
+                "as": "all_codes",
+                "expr": "col['typed_ok'] if col['typed_text'] != '' else col['ticket_codes']"
+              },
+              {
+                "as": "n_found",
+                "expr": "len(col['all_codes'])"
+              },
+              {
+                "as": "codes",
+                "expr": "col['all_codes'][:int(col['max_codes'])]"
+              },
+              {
+                "as": "n_codes",
+                "expr": "len(col['codes'])"
+              },
+              {
+                "as": "n_dropped",
+                "expr": "col['n_found'] - col['n_codes']"
+              },
+              {
+                "as": "first_code",
+                "expr": "col['codes'][0] if col['n_codes'] > 0 else ''"
+              },
+              {
+                "as": "codes_text",
+                "expr": "join_text(col['codes'], ', ')"
+              },
+              {
+                "as": "dropped_text",
+                "expr": "join_text(col['all_codes'][int(col['max_codes']):], ', ')"
+              },
+              {
+                "as": "scope_note",
+                "expr": "join_text([x for x in [('Ticket có ' + cell_text(col['n_found']) + ' mã đơn; chỉ đọc ' + cell_text(col['max_codes']) + ' mã đầu, bỏ qua ' + col['dropped_text'] + ' — AMS kiểm tay các mã này.') if col['n_dropped'] > 0 else '', ('Mã đơn nhập tay không đúng dạng nên không đọc: ' + join_text(col['typed_bad'], ', ') + '.') if len(col['typed_bad']) > 0 else '', ('Có ' + cell_text(col['skipped_long']) + ' đoạn ticket quá dài (trên 10000 ký tự) nên chưa đọc mã đơn trong đó.') if col['skipped_long'] > 0 else ''] if x != ''], ' ')"
+              }
+            ]
+          }
+        },
         "s00b_ticket_facts": {
           "inputs": {
             "rows": [
               {
+                "codes": "${s00n_order_codes.rows_derived.0.codes}",
                 "monitor": "${monitor}",
-                "monitor_email": "${s00m_monitor_email.email?}",
-                "order_code": "${order_code}"
+                "monitor_email": "${s00m_monitor_email.email?}"
               }
             ]
           },
@@ -10925,46 +11037,55 @@
               },
               {
                 "as": "lookup",
-                "expr": "[{'order_code': cell_text(col['order_code']), 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 else []"
+                "expr": "[{'order_code': c, 'monitor_email': col['monitor_email']} for c in (col['codes'] or [])] if col['has_monitor'] == 1 else []"
               }
             ]
-          }
+          },
+          "title": "Monitor được chọn khi chạy (không lấy Monitor của ticket): người đứng tên mọi lời tra cứu aegis (phiên SSO theo email Jira của Monitor, #2065 / #2218); mỗi mã đơn của ticket một dòng tra cứu (#2297)"
         },
         "s01a_get_order_history": {
           "for_each": {
-            "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
+            "actor_from": "${lookup.monitor_email}",
             "as": "lookup",
-            "max_items": 1,
-            "actor_from": "${lookup.monitor_email}"
+            "max_items": 5,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
           },
           "params": {
             "order_code": "${lookup.order_code}"
-          }
+          },
+          "title": "Tra RSA Thuốc từng đơn của ticket: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ (1.1)"
         },
         "s01b_order_facts": {
           "inputs": {
-            "rows": [
-              {
-                "order_code": "${order_code}",
-                "found_code": "${s01a_get_order_history.items.0.orderCode?}",
-                "status": "${s01a_get_order_history.items.0.orderStatus?}",
-                "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
-                "total_voucher": "${s01a_get_order_history.items.0.totalVoucher?}",
-                "serials": "${s01a_get_order_history.items.0.voucherSerials?}",
-                "timeline": "${s01a_get_order_history.items.0.timeline?}",
-                "modified": "${s01a_get_order_history.items.0.modifiedDate?}",
-                "reason_cancel": "${s01a_get_order_history.items.0.reasonCancel?}",
-                "source": "Đọc từ RSA (đơn) và Promotion (lc-voucher-integration) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình",
-                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}"
-              }
-            ]
+            "rows": "${s01b_order_list.rows_derived.0.orders}"
           },
           "params": {
             "column_formats": {},
             "derivations": [
               {
+                "as": "read_failed",
+                "expr": "1 if cell_text(col['item_status']) != 'succeeded' else 0"
+              },
+              {
+                "as": "rsa_refused",
+                "expr": "1 if col['read_failed'] == 1 and cell_text(col['item_reason']) == 'not_permitted' and cell_text(col['item_code']) == 'upstream_forbidden' else 0"
+              },
+              {
+                "as": "lookup_failed",
+                "expr": "1 if col['read_failed'] == 1 and col['rsa_refused'] == 0 else 0"
+              },
+              {
+                "as": "failure_text",
+                "expr": "('hết thời gian chờ' if cell_text(col['item_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['item_reason']) == 'http' else ('bị từ chối' if cell_text(col['item_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['lookup_failed'] == 1 else ''"
+              },
+              {
+                "as": "failed_line",
+                "expr": "(col['order_code'] + ' (' + col['failure_text'] + ')') if col['lookup_failed'] == 1 else None"
+              },
+              {
                 "as": "order_found",
-                "expr": "1 if cell_text(col['found_code']) != '' else 0"
+                "expr": "1 if col['read_failed'] == 0 and cell_text(col['found_code']) != '' else 0"
               },
               {
                 "as": "cancelled",
@@ -10996,7 +11117,7 @@
               },
               {
                 "as": "run_serial_items",
-                "expr": "[{'serial': s, 'monitor_email': cell_text(col['monitor_email'])} for s in col['run_serials']]"
+                "expr": "[{'serial': s, 'monitor_email': cell_text(col['monitor_email']), 'order_code': col['order_code']} for s in col['run_serials']]"
               },
               {
                 "as": "cancel_steps",
@@ -11036,7 +11157,19 @@
               },
               {
                 "as": "order_sentence",
-                "expr": "('Đơn ' + col['order_code'] + ': RSA trả về đơn rỗng — chưa kiểm được trạng thái huỷ và thanh toán voucher.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA: trạng thái ' + col['status_text'] + col['cancel_part'] + '; ' + col['voucher_part'] + '.')"
+                "expr": "('Đơn ' + col['order_code'] + ': không tìm thấy đơn trên RSA (RSA trả mã 403: đơn không tồn tại hoặc đã bị ẩn) — chưa kiểm được trạng thái huỷ và thanh toán voucher.') if col['rsa_refused'] == 1 else (('Đơn ' + col['order_code'] + ': RSA trả về đơn rỗng — chưa kiểm được trạng thái huỷ và thanh toán voucher.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA: trạng thái ' + col['status_text'] + col['cancel_part'] + '; ' + col['voucher_part'] + '.'))"
+              },
+              {
+                "as": "no_serial_item",
+                "expr": "{'order_code': col['order_code'], 'voucher_text': col['voucher_text']} if col['check_vouchers'] == 1 and col['serial_count'] == 0 else None"
+              },
+              {
+                "as": "ledger_item",
+                "expr": "{'order_code': col['order_code'], 'monitor_email': cell_text(col['monitor_email']), 'created': col['created'], 'cancel_time': col['cancel_time_raw']} if col['check_vouchers'] == 1 else None"
+              },
+              {
+                "as": "fact_item",
+                "expr": "{'order_code': col['order_code'], 'order_found': col['order_found'], 'cancelled': col['cancelled'], 'voucher_line': col['voucher_line'], 'order_sentence': col['order_sentence']}"
               }
             ]
           },
@@ -11044,35 +11177,37 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1",
-                "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-15.1 tra RSA, voucher và lịch sử điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
+                "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-15.1 tra RSA, voucher và lịch sử điểm bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00n_order_codes.rows_derived.0.codes_text}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
+                "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
               }
             ],
-            "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
-          }
+            "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại.",
+            "unless": "(s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00c_requester_info.rows_derived.0.requester_ok == 0)"
+          },
+          "title": "Dữ kiện của từng đơn: đã huỷ chưa, có dòng thanh toán voucher không, thời điểm huỷ, các serial voucher (mỗi đơn một dòng)"
         },
         "s02a_get_voucher_by_series_code": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and s01b_order_facts.rows_derived.0.serial_count > 0",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01c_order_plan.rows_derived.0.n_serials > 0",
           "for_each": {
-            "over": "${s01b_order_facts.rows_derived.0.run_serial_items}",
+            "actor_from": "${serial.monitor_email}",
             "as": "serial",
-            "max_items": 20,
+            "max_items": 50,
             "on_item_error": "continue",
-            "actor_from": "${serial.monitor_email}"
+            "over": "${s01c_order_plan.rows_derived.0.serial_items}"
           },
           "params": {
             "series_code": "${serial.serial}"
           }
         },
         "s02b_voucher_rows": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01c_order_plan.rows_derived.0.n_ledger > 0",
           "inputs": {
             "rows": [
               {
-                "serials": "${s01b_order_facts.rows_derived.0.run_serials}",
-                "results": "${s02a_get_voucher_by_series_code.items?}",
+                "notes": "${s01c_order_plan.rows_derived.0.note_items}",
                 "report": "${s02a_get_voucher_by_series_code.report?}",
-                "total_voucher_text": "${s01b_order_facts.rows_derived.0.voucher_text}"
+                "results": "${s02a_get_voucher_by_series_code.items?}",
+                "serials": "${s01c_order_plan.rows_derived.0.serial_items}"
               }
             ]
           },
@@ -11089,35 +11224,34 @@
               },
               {
                 "as": "vrows",
-                "expr": "[{'voucher_code': None, 'voucher_name': None, 'Serial': None, 'status': None, 'used_at': None, 'used_order': None, 'note': 'RSA không trả serial voucher của đơn (đơn có thanh toán voucher ' + col['total_voucher_text'] + ' đ) — chưa tra được trạng thái voucher trên Promotion'}] if len(col['serials'] or []) == 0 else [row for i, s in enumerate(col['serials']) for r in [col['results_list'][i] if i < len(col['results_list']) else None] for e in [cell_text(map_value('error', col['report_list'][i], '')) if i < len(col['report_list']) else ''] for row in ([{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Chưa tra được serial trên Promotion' + ((' (' + e[:200] + ')') if e != '' else '')}] if r == None else ([{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': 'không tìm thấy', 'used_at': None, 'used_order': None, 'note': 'Promotion không có serial này — không coi là đã huỷ'}] if map_value('found', r) == False else ([{'voucher_code': map_value('code', v), 'voucher_name': map_value('name', v), 'Serial': s, 'status': map_value('statusName', z), 'used_at': (((regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 3) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 2) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 1) + ' ' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 4) + ':' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 5) + (' UTC' if regex_match(cell_text(u), '(Z|\\\\+00:00)$') else '')) if regex_match(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})') else cell_text(u))) if not_null(u) else None, 'used_order': o, 'note': '–'} for v in (map_value('items', r) or []) if v for z in [([x for x in (map_value('series', v) or []) if x and cell_text(map_value('seriesCode', x, '')) == s] or (map_value('series', v) or []) or [None])[0]] for u in [([map_value('usedDate', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]] for o in [([map_value('orderCode', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]]] or [{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Promotion trả về rỗng cho serial này'}])))]"
+                "expr": "[row for i, sd in enumerate(col['serials'] or []) for s in [sd['serial']] for r in [col['results_list'][i] if i < len(col['results_list']) else None] for e in [cell_text(map_value('error', col['report_list'][i], '')) if i < len(col['report_list']) else ''] for row in ([{'order_code': sd['order_code'], 'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Chưa tra được serial trên Promotion' + ((' (' + e[:200] + ')') if e != '' else '')}] if r == None else ([{'order_code': sd['order_code'], 'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': 'không tìm thấy', 'used_at': None, 'used_order': None, 'note': 'Promotion không có serial này — không coi là đã huỷ'}] if map_value('found', r) == False else ([{'order_code': sd['order_code'], 'voucher_code': map_value('code', v), 'voucher_name': map_value('name', v), 'Serial': s, 'status': map_value('statusName', z), 'used_at': (((regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 3) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 2) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 1) + ' ' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 4) + ':' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 5) + (' UTC' if regex_match(cell_text(u), '(Z|\\\\+00:00)$') else '')) if regex_match(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})') else cell_text(u))) if not_null(u) else None, 'used_order': o, 'note': '–'} for v in (map_value('items', r) or []) if v for z in [([x for x in (map_value('series', v) or []) if x and cell_text(map_value('seriesCode', x, '')) == s] or (map_value('series', v) or []) or [None])[0]] for u in [([map_value('usedDate', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]] for o in [([map_value('orderCode', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]]] or [{'order_code': sd['order_code'], 'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Promotion trả về rỗng cho serial này'}])))] + [{'order_code': n['order_code'], 'voucher_code': None, 'voucher_name': None, 'Serial': None, 'status': None, 'used_at': None, 'used_order': None, 'note': 'RSA không trả serial voucher của đơn (đơn có thanh toán bằng voucher ' + cell_text(n['voucher_text']) + ' đ) — chưa tra được trạng thái voucher trên Promotion'} for n in (col['notes'] or [])]"
               },
               {
-                "as": "voucher_sentence",
-                "expr": "('Voucher trên Promotion: RSA không trả serial voucher của đơn nên chưa tra được trạng thái voucher; ảnh voucher ghi rõ điều này.') if len(col['serials'] or []) == 0 else ('Voucher trên Promotion: ' + join_text([cell_text(x['Serial']) + ' ' + (cell_text(x['status']) if cell_text(x['status']) != '' else 'chưa tra được') + ((', dùng lúc ' + x['used_at']) if cell_text(x['used_at']) != '' else '') for x in col['vrows']], '; ') + '.')"
+                "as": "vorders",
+                "expr": "[x for i, x in enumerate([r['order_code'] for r in col['vrows']]) if x not in [r['order_code'] for r in col['vrows']][:i]]"
+              },
+              {
+                "as": "voucher_by_order",
+                "expr": "[{'order_code': oc, 'sentence': ('Voucher trên Promotion: ' + join_text([cell_text(x['Serial']) + ' ' + (cell_text(x['status']) if cell_text(x['status']) != '' else 'chưa tra được') + ((', dùng lúc ' + x['used_at']) if cell_text(x['used_at']) != '' else '') for x in col['vrows'] if x['order_code'] == oc and cell_text(x['Serial']) != ''], '; ') + '.') if len([x for x in col['vrows'] if x['order_code'] == oc and cell_text(x['Serial']) != '']) > 0 else 'Voucher trên Promotion: RSA không trả serial voucher của đơn nên chưa tra được trạng thái voucher; ảnh voucher ghi rõ điều này.'} for oc in col['vorders']]"
               }
             ]
           }
         },
         "s02c_voucher_evidence": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01c_order_plan.rows_derived.0.n_ledger > 0",
           "inputs": {
+            "filename": "voucher-evidence-${run_id}-{Mã đơn}.png",
+            "header": "${s01b_order_facts.rows_derived}",
             "rows": "${s02b_voucher_rows.rows_derived.0.vrows}",
-            "title": "Voucher của đơn ${order_code}",
-            "source_note": "${s01b_order_facts.rows_derived.0.source}.",
-            "filename": "voucher-evidence-${run_id}.png",
-            "header": "${s01b_order_facts.rows_derived}"
+            "source_note": "Đọc từ RSA (đơn) và Promotion (lc-voucher-integration) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình.",
+            "title": "Voucher của đơn {Mã đơn}"
           },
           "params": {
-            "columns": [
-              "Mã voucher",
-              "Tên voucher",
-              "Serial",
-              "Trạng thái voucher",
-              "Thời gian sử dụng",
-              "Mã đơn sử dụng",
-              "Ghi chú"
-            ],
             "column_map": [
+              {
+                "as": "Mã đơn",
+                "from": "order_code"
+              },
               {
                 "as": "Mã voucher",
                 "from": "voucher_code"
@@ -11143,88 +11277,91 @@
                 "from": "note"
               }
             ],
+            "columns": [
+              "Mã đơn",
+              "Mã voucher",
+              "Tên voucher",
+              "Serial",
+              "Trạng thái voucher",
+              "Thời gian sử dụng",
+              "Mã đơn sử dụng",
+              "Ghi chú"
+            ],
+            "group_by": "Mã đơn",
+            "header_key": "order_code",
             "info": [
               {
-                "label": "Mã đơn",
-                "from": "order_code"
+                "from": "order_code",
+                "label": "Mã đơn"
               },
               {
-                "label": "Trạng thái đơn",
-                "from": "status_text"
+                "from": "status_text",
+                "label": "Trạng thái đơn"
               },
               {
-                "label": "Thời gian huỷ",
-                "from": "cancel_time_label"
+                "from": "cancel_time_label",
+                "label": "Thời gian huỷ"
               }
-            ]
-          }
+            ],
+            "max_groups": 5
+          },
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.2.0"
+          },
+          "title": "Tạo ảnh bằng chứng voucher từ dữ liệu của lượt — mỗi đơn có voucher một ảnh"
         },
         "s03a_get_order_customer": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and not customer_phone",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01c_order_plan.rows_derived.0.n_ledger > 0 and not customer_phone",
           "params": {
             "order_code": "${lookup.order_code}"
           },
           "for_each": {
-            "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
+            "actor_from": "${lookup.monitor_email}",
             "as": "lookup",
-            "max_items": 1,
-            "actor_from": "${lookup.monitor_email}"
+            "max_items": 5,
+            "over": "${s01c_order_plan.rows_derived.0.ledger_orders}"
           }
         },
         "s03b_get_point_transactions_by_phone": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
           "params": {
-            "customer_phone": "${customer_phone || s03a_get_order_customer.items.0.phone}",
+            "customer_phone": "${lookup.phone}",
             "max_result_count": 1000
           },
-          "degrade_when_skipped": {
-            "cases": [
-              {
-                "when": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and not customer_phone and not s03a_get_order_customer.items.0.phone",
-                "reason": "Không có SĐT khách: người chạy không nhập và RSA không trả SĐT của đơn ${order_code} — chưa tra lịch sử điểm, chưa kết luận đã hoàn điểm hay chưa. AMS lấy SĐT khách trên ticket hoặc hệ thống rồi kiểm lịch sử điểm thủ công (hoặc chạy lại có SĐT)."
-              }
-            ],
-            "reason": "Không có SĐT khách — chưa tra lịch sử điểm; AMS kiểm lịch sử điểm thủ công.",
-            "unless": "s01b_order_facts.rows_derived.0.check_vouchers != 1"
-          },
           "for_each": {
-            "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
+            "actor_from": "${lookup.monitor_email}",
             "as": "lookup",
-            "max_items": 1,
-            "actor_from": "${lookup.monitor_email}"
+            "max_items": 5,
+            "over": "${s03b_ledger_items.rows_derived.0.read_items}"
           }
         },
         "s03c_points_ledger": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
           "inputs": {
-            "rows": [
-              {
-                "order_code": "${order_code}",
-                "items": "${s03b_get_point_transactions_by_phone.items.0.items}",
-                "created": "${s01a_get_order_history.items.0.createdDate?}",
-                "cancel_time": "${s01b_order_facts.rows_derived.0.cancel_time_raw?}"
-              }
-            ]
+            "rows": "${s03c_orders.rows_derived.0.orders}"
           },
           "params": {
-            "column": "items",
             "carry": [
               "order_code",
               "created",
-              "cancel_time"
-            ]
-          }
+              "cancel_time",
+              "row_offset"
+            ],
+            "column": "items"
+          },
+          "title": "Trải lịch sử điểm đã đọc thành bảng gộp (mỗi giao dịch một dòng, kèm mã đơn, giờ tạo và giờ huỷ của đơn)"
         },
         "s03d_points_marks": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
           "inputs": {
             "rows": "${s03c_points_ledger.rows_unnested}"
           },
           "params": {
             "column_formats": {
-              "transactionDate": "ISO8601",
+              "cancel_time": "ISO8601",
               "created": "ISO8601",
-              "cancel_time": "ISO8601"
+              "transactionDate": "ISO8601"
             },
             "derivations": [
               {
@@ -11238,24 +11375,26 @@
               {
                 "as": "shop_text",
                 "expr": "cell_text(col['shopCode']) if cell_text(col['shopCode']) != '' else '–'"
+              },
+              {
+                "as": "own_code",
+                "expr": "cell_text(col['transactionCode']) if cell_text(col['transactionCode']) == cell_text(col['order_code']) else ''"
+              },
+              {
+                "as": "gap",
+                "expr": "abs(dt_seconds_between(col['cancel_time'], col['transactionDate'])) if not_null(col['transactionDate']) and not_null(col['cancel_time']) else None"
+              },
+              {
+                "as": "order_newer_key",
+                "expr": "cell_text(col['order_code']) + '|' + col['newer']"
               }
             ]
           }
         },
         "s03e_points_rows": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
           "inputs": {
-            "rows": [
-              {
-                "order_code": "${order_code}",
-                "items": "${s03b_get_point_transactions_by_phone.items.0.items?}",
-                "total": "${s03b_get_point_transactions_by_phone.items.0.totalCount?}",
-                "newer_marks": "${s03d_points_marks.rows_derived.*.newer?}",
-                "created": "${s01a_get_order_history.items.0.createdDate?}",
-                "phone": "${customer_phone || s03a_get_order_customer.items.0.phone}",
-                "name": "${s03a_get_order_customer.items.0.custName?}"
-              }
-            ]
+            "rows": "${s03e_orders.rows_derived.0.orders}"
           },
           "params": {
             "column_formats": {},
@@ -11297,10 +11436,6 @@
                 "expr": "1 if len(col['order_rows']) == 0 and not_null(col['total']) and col['total'] > col['read_count'] and (col['read_count'] == 0 or col['created_known'] == 0 or col['all_newer'] == 1) else 0"
               },
               {
-                "as": "grid_note",
-                "expr": "('Lưới: các giao dịch của đơn ' + col['order_code'] + ' (tô vàng, cột Dòng chính = x) và tối đa 10 giao dịch quanh, xếp theo ngày giao dịch mới nhất trước.') if len(col['order_rows']) > 0 else ('Lưới: không có giao dịch nào của đơn ' + col['order_code'] + '; tối đa 11 giao dịch quanh thời điểm huỷ, xếp theo ngày giao dịch mới nhất trước.')"
-              },
-              {
                 "as": "customer_text",
                 "expr": "(('khách ' + cell_text(col['name'])) if cell_text(col['name']) != '' else 'tên khách chưa có (SĐT do người chạy nhập)') + ' · SĐT ' + cell_text(col['phone'])"
               },
@@ -11315,17 +11450,25 @@
               {
                 "as": "points_sentence",
                 "expr": "'Lịch sử điểm (' + col['customer_text'] + ', đã đọc ' + cell_text(col['read_count']) + ' / ' + cell_text(col['total']) + ' giao dịch mới nhất): ' + (('đã có dòng hoàn điểm voucher của đơn huỷ — ' + col['refund_text'] + '.') if col['refunded'] == 1 else (('không có dòng nào của đơn và mọi giao dịch đã đọc đều mới hơn giờ tạo đơn (' + col['created_text'] + ') — chưa đọc đủ lịch sử để kết luận.') if col['history_short'] == 1 else ('không có dòng hoàn điểm voucher của đơn ' + col['order_code'] + ((' (đơn có ' + cell_text(len(col['order_rows'])) + ' dòng khác)') if len(col['order_rows']) > 0 else '') + '.')))"
+              },
+              {
+                "as": "point_item",
+                "expr": "{'order_code': col['order_code'], 'points_read': col['points_read'], 'refunded': col['refunded'], 'history_short': col['history_short'], 'customer_name': col['name'], 'customer_phone': col['phone'], 'points_sentence': col['points_sentence'], 'read_line': col['read_line'], 'grid_line': col['grid_line']}"
               }
             ]
           }
         },
         "s03f_points_sorted": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
           "inputs": {
             "rows": "${s03d_points_marks.rows_derived}"
           },
           "params": {
             "by": [
+              {
+                "field": "row_offset",
+                "order": "asc"
+              },
               {
                 "field": "transactionDate",
                 "order": "desc"
@@ -11334,43 +11477,33 @@
           }
         },
         "s03g_points_window": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
           "inputs": {
-            "rows": "${s03f_points_sorted.rows_sorted}",
-            "match_value": "${order_code}",
-            "nearest_value": "${s01b_order_facts.rows_derived.0.cancel_time_raw}"
+            "match_value": "${s00n_order_codes.rows_derived.0.codes_text}",
+            "nearest_value": "0",
+            "rows": "${s03f_points_sorted.rows_sorted}"
           },
           "params": {
-            "match_column": "transactionCode",
-            "before": 5,
             "after": 5,
+            "before": 5,
             "fill_other_side": true,
             "flag_column": "Dòng chính",
             "flag_value": "x",
-            "row_number_column": "row_no",
+            "group_by": "order_code",
+            "match_column": "own_code",
+            "nearest_column": "gap",
             "on_no_match": "nearest",
-            "nearest_column": "transactionDate"
-          }
+            "row_number_column": "row_no"
+          },
+          "skill_ref": {
+            "skill_id": "table_row_window",
+            "version": "1.1.0"
+          },
+          "title": "Mỗi đơn giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); đơn không có dòng nào thì quanh thời điểm huỷ của đơn đó (cột gap = khoảng cách giây tới giờ huỷ)"
         },
         "s04a_detect": {
           "inputs": {
-            "facts": [
-              {
-                "use_case": "INC-15.1",
-                "project": "${project_key}",
-                "order_code": "${order_code}",
-                "order_found": "${s01b_order_facts.rows_derived.0.order_found}",
-                "cancelled": "${s01b_order_facts.rows_derived.0.cancelled}",
-                "voucher_line": "${s01b_order_facts.rows_derived.0.voucher_line}",
-                "points_read": "${s03e_points_rows.rows_derived.0.points_read || 0}",
-                "refunded": "${s03e_points_rows.rows_derived.0.refunded || 0}",
-                "history_short": "${s03e_points_rows.rows_derived.0.history_short || 0}",
-                "customer_phone": "${s03e_points_rows.rows_derived.0.phone?}",
-                "customer_name": "${s03e_points_rows.rows_derived.0.name?}",
-                "source": "Đọc từ lịch sử điểm (Helpdesk loyalty) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình",
-                "requester_ok": "${s00c_requester_info.rows_derived.0.requester_ok}"
-              }
-            ]
+            "facts": "${s04a_facts.rows_derived.0.fact_rows}"
           },
           "params": {
             "rules": [
@@ -11562,7 +11695,7 @@
               }
             ]
           },
-          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1"
+          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1 and (s00c_requester_info.rows_derived.0.requester_ok == 0 or s01c_order_plan.rows_derived.0.n_lookup_failed == 0)"
         },
         "s04b_conclusion": {
           "inputs": {
@@ -11581,34 +11714,26 @@
               "conclusion"
             ]
           },
-          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1"
+          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1 and (s00c_requester_info.rows_derived.0.requester_ok == 0 or s01c_order_plan.rows_derived.0.n_lookup_failed == 0)"
         },
         "s04c_points_evidence": {
-          "guard": "s01b_order_facts.rows_derived.0.check_vouchers == 1 and (customer_phone or s03a_get_order_customer.items.0.phone)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0 and s01c_order_plan.rows_derived.0.n_lookup_failed == 0",
           "inputs": {
-            "rows": "${s03g_points_window.rows_window}",
+            "filename": "points-evidence-${run_id}-{Mã đơn}.png",
             "header": "${s04b_conclusion.rows_mapped}",
-            "title": "Lịch sử tích / tiêu điểm của khách — đơn ${order_code}",
-            "source_note": "Đã đọc ${s03e_points_rows.rows_derived.0.read_count} / ${s03e_points_rows.rows_derived.0.total} giao dịch mới nhất. ${s03e_points_rows.rows_derived.0.grid_note}",
-            "filename": "points-evidence-${run_id}.png"
+            "rows": "${s03h_points_stt.rows_derived}",
+            "source_note": "Xếp theo ngày giao dịch mới nhất trước; mỗi ảnh là lịch sử điểm của một đơn.",
+            "title": "Lịch sử tích / tiêu điểm của khách — đơn {Mã đơn}"
           },
           "params": {
-            "columns": [
-              "STT",
-              "Ngày giao dịch",
-              "Mô tả",
-              "Mã giao dịch / mã đơn",
-              "Hệ thống",
-              "Số tiền",
-              "Điểm giao dịch",
-              "Điểm thực",
-              "Nhà thuốc",
-              "Dòng chính"
-            ],
             "column_map": [
               {
+                "as": "Mã đơn",
+                "from": "order_code"
+              },
+              {
                 "as": "STT",
-                "from": "row_no"
+                "from": "order_row_no"
               },
               {
                 "as": "Ngày giao dịch",
@@ -11653,57 +11778,85 @@
                 }
               }
             ],
-            "info": [
-              {
-                "label": "Mã đơn",
-                "from": "order_code"
-              },
-              {
-                "label": "SĐT khách",
-                "from": "customer_phone"
-              },
-              {
-                "label": "Tên khách hàng",
-                "from": "customer_name"
-              },
-              {
-                "label": "Kết luận",
-                "from": "reason"
-              },
-              {
-                "label": "Nguồn",
-                "from": "source"
-              }
+            "columns": [
+              "Mã đơn",
+              "STT",
+              "Ngày giao dịch",
+              "Mô tả",
+              "Mã giao dịch / mã đơn",
+              "Hệ thống",
+              "Số tiền",
+              "Điểm giao dịch",
+              "Điểm thực",
+              "Nhà thuốc",
+              "Dòng chính"
             ],
+            "group_by": "Mã đơn",
+            "header_key": "order_code",
             "highlight": {
               "column": "Dòng chính",
               "equals": "x"
-            }
-          }
+            },
+            "info": [
+              {
+                "from": "order_code",
+                "label": "Mã đơn"
+              },
+              {
+                "from": "customer_phone",
+                "label": "SĐT khách"
+              },
+              {
+                "from": "customer_name",
+                "label": "Tên khách hàng"
+              },
+              {
+                "from": "reason",
+                "label": "Kết luận"
+              },
+              {
+                "from": "read_line",
+                "label": "Đã đọc"
+              },
+              {
+                "from": "grid_line",
+                "label": "Cách xem"
+              },
+              {
+                "from": "source",
+                "label": "Nguồn"
+              }
+            ],
+            "max_groups": 5
+          },
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.2.0"
+          },
+          "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm — mỗi đơn đã đọc lịch sử điểm một ảnh: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng"
         },
         "s04d_ticket_text": {
           "guard": "s04b_conclusion.rows_mapped.0.check_id",
           "inputs": {
             "rows": [
               {
-                "assignee_row": "${s04b_conclusion.rows_mapped.0.assignee?}",
-                "check_id": "${s04b_conclusion.rows_mapped.0.check_id}",
+                "assignees": "${s04d_order_text.rows_derived.*.action_assignee?}",
+                "blocks": "${s04d_order_text.rows_derived.*.block}",
+                "checks": "${s04d_order_text.rows_derived.*.check_id}",
+                "codes_text": "${s00n_order_codes.rows_derived.0.codes_text}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype?}",
-                "order_code": "${order_code}",
-                "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence}",
-                "pl_in": "${pl?}",
-                "pl_row": "${s04b_conclusion.rows_mapped.0.pl?}",
-                "points_filename": "points-evidence-${run_id}.png",
-                "points_ref": "${s04c_points_evidence.report.ref?}",
-                "points_sentence": "${s03e_points_rows.rows_derived.0.points_sentence?}",
-                "reason": "${s04b_conclusion.rows_mapped.0.reason}",
-                "reporter": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}",
-                "requester_sentence": "${s00c_requester_info.rows_derived.0.requester_sentence}",
+                "keeps": "${s04d_order_text.rows_derived.*.keeps_w1_02}",
                 "missing_text": "${s00c_requester_info.rows_derived.0.missing_text?}",
-                "voucher_filename": "voucher-evidence-${run_id}.png",
-                "voucher_ref": "${s02c_voucher_evidence.report.ref?}",
-                "voucher_sentence": "${s02b_voucher_rows.rows_derived.0.voucher_sentence?}"
+                "pls": "${s04d_order_text.rows_derived.*.action_pl?}",
+                "points_files": "${s04c_points_evidence.report.deliverables?}",
+                "reply_actions": "${s04d_order_text.rows_derived.*.reply_action_line?}",
+                "reply_causes": "${s04d_order_text.rows_derived.*.reply_cause_line?}",
+                "reply_results": "${s04d_order_text.rows_derived.*.reply_result_line?}",
+                "requester_sentence": "${s00c_requester_info.rows_derived.0.requester_sentence}",
+                "scope_note": "${s00n_order_codes.rows_derived.0.scope_note}",
+                "teams": "${s04d_order_text.rows_derived.*.action_team?}",
+                "voucher_files": "${s02c_voucher_evidence.report.deliverables?}"
               }
             ]
           },
@@ -11711,58 +11864,75 @@
             "column_formats": {},
             "derivations": [
               {
-                "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm việc hoàn điểm của đơn huỷ ' + col['order_code'] + '.'"
+                "as": "codes",
+                "expr": "cell_text(col['codes_text'])"
               },
               {
-                "as": "has_pl",
-                "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+                "as": "ticket_sentence",
+                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm việc hoàn điểm của đơn huỷ ' + (col['codes'] or '(ticket chưa có số đơn)') + '.'"
+              },
+              {
+                "as": "route",
+                "expr": "'w1_02' if 1 in (col['keeps'] or []) else 'w1_04'"
               },
               {
                 "as": "handoff_pl",
-                "expr": "(cell_text(col['pl_in']) or col['pl_row']) if col['has_pl'] == 1 else None"
+                "expr": "col['pls'][0] if col['pls'] else None"
               },
               {
                 "as": "handoff_assignee",
-                "expr": "(cell_text(col['reporter']) or None) if col['check_id'] == 'missing_requester_info' else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None)"
+                "expr": "col['assignees'][0] if col['assignees'] else None"
               },
               {
-                "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển PL ' + col['handoff_pl'] + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else '') + '.') if col['has_pl'] == 1 else '')"
+                "as": "handoff_team",
+                "expr": "col['teams'][0] if col['teams'] else None"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['requester_sentence'], col['order_sentence'], col['voucher_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], col['scope_note'], col['requester_sentence'], join_text(col['blocks'] or [], '\\n\\n')] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
-                "expr": "[f for f in [{'ref': col['voucher_ref'], 'filename': col['voucher_filename']}, {'ref': col['points_ref'], 'filename': col['points_filename']}] if cell_text(f['ref']) != '']"
+                "expr": "[{'ref': d['ref'], 'filename': d['filename']} for d in (col['voucher_files'] or []) + (col['points_files'] or []) if d and cell_text(d['ref']) != '']"
               },
               {
                 "as": "is_missing",
-                "expr": "1 if col['check_id'] == 'missing_requester_info' else 0"
+                "expr": "1 if 'missing_requester_info' in (col['checks'] or []) else 0"
+              },
+              {
+                "as": "is_reply",
+                "expr": "1 if col['route'] == 'w1_04' else 0"
               },
               {
                 "as": "reply_result",
-                "expr": "('AMS chưa kiểm tra được việc hoàn điểm của đơn huỷ ' + (cell_text(col['order_code']) or '(ticket chưa có số đơn)') + ' vì ticket chưa đủ thông tin.') if col['is_missing'] == 1 else ''"
+                "expr": "join_text([x for x in (col['reply_results'] or []) + [cell_text(col['scope_note'])] if cell_text(x) != ''], ' ') if col['is_reply'] == 1 else ''"
               },
               {
                 "as": "reply_cause",
-                "expr": "('Ticket chưa có: ' + cell_text(col['missing_text']) + '.') if col['is_missing'] == 1 else ''"
+                "expr": "(('Ticket chưa có: ' + cell_text(col['missing_text']) + '.') if col['is_missing'] == 1 else join_text(col['reply_causes'] or [], ' ')) if col['is_reply'] == 1 else ''"
               },
               {
                 "as": "reply_action",
-                "expr": "('Nhờ anh chị bổ sung ' + cell_text(col['missing_text']) + ' lên ticket.') if col['is_missing'] == 1 else ''"
+                "expr": "(('Nhờ anh chị bổ sung ' + cell_text(col['missing_text']) + ' lên ticket.') if col['is_missing'] == 1 else join_text(col['reply_actions'] or [], ' ')) if col['is_reply'] == 1 else ''"
               }
             ]
           }
         },
         "s04e_handoff": {
-          "guard": "s04b_conclusion.rows_mapped.0.check_id and s04b_conclusion.rows_mapped.0.check_id != 'missing_requester_info'",
+          "guard": "s04b_conclusion.rows_mapped.0.check_id and s04d_ticket_text.rows_derived.0.route == 'w1_02'",
           "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee",
+              "assignee_team",
+              "pl",
+              "monitor"
+            ],
             "handoff_inputs": {
               "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
-              "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
+              "assignee_team": "${s04d_ticket_text.rows_derived.0.handoff_team?}",
               "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
@@ -11774,12 +11944,7 @@
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
             "single_card": true,
-            "business_keys": [
-              "assignee",
-              "assignee_team",
-              "pl",
-              "monitor"
-            ]
+            "target_workflow": "wf_ams_w1_02"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
@@ -11787,7 +11952,7 @@
           }
         },
         "s04f_handoff": {
-          "guard": "s04b_conclusion.rows_mapped.0.check_id == 'missing_requester_info'",
+          "guard": "s04b_conclusion.rows_mapped.0.check_id and s04d_ticket_text.rows_derived.0.route == 'w1_04'",
           "params": {
             "handoff_inputs": {
               "cause": "${s04d_ticket_text.rows_derived.0.reply_cause}",
@@ -11803,16 +11968,16 @@
             "skill_id": "workflow_handoff",
             "version": "1.2.0"
           },
-          "title": "Bước 2.1 thiếu thông tin → WF-W1-04 phản hồi Requester (Bước 8), giữ nguyên trạng thái ticket"
+          "title": "Kết luận chỉ comment, không ảnh bằng chứng (thiếu thông tin Bước 2.1, không tìm thấy đơn, đơn chưa huỷ, đơn huỷ không dùng voucher) → WF-W1-04 phản hồi Requester (Bước 8), giữ nguyên trạng thái ticket"
         },
         "s00c_requester_info": {
           "inputs": {
             "rows": [
               {
-                "complete": "${ib_gate.rows_derived.0.complete}",
                 "missing_list": "${ib_gate.rows_derived.0.missing_list}",
+                "missing_sentence": "${ib_gate.rows_derived.0.missing_sentence}",
                 "missing_text": "${ib_gate.rows_derived.0.missing_text}",
-                "missing_sentence": "${ib_gate.rows_derived.0.missing_sentence}"
+                "n_codes": "${s00n_order_codes.rows_derived.0.n_codes}"
               }
             ]
           },
@@ -11820,27 +11985,312 @@
             "column_formats": {},
             "derivations": [
               {
-                "as": "requester_ok",
-                "expr": "1 if col['complete'] == 1 else 0"
+                "as": "order_label",
+                "expr": "'mã đơn hàng'"
+              },
+              {
+                "as": "order_given",
+                "expr": "1 if col['n_codes'] > 0 else 0"
               },
               {
                 "as": "missing_list",
-                "expr": "col['missing_list'] or []"
+                "expr": "([col['order_label']] if col['order_given'] == 0 else []) + [x for x in (col['missing_list'] or []) if x != col['order_label']]"
               },
               {
                 "as": "missing_text",
-                "expr": "cell_text(col['missing_text'])"
+                "expr": "join_text(col['missing_list'], ', ')"
+              },
+              {
+                "as": "requester_ok",
+                "expr": "1 if len(col['missing_list']) == 0 else 0"
               },
               {
                 "as": "requester_sentence",
-                "expr": "cell_text(col['missing_sentence'])"
+                "expr": "('Requester chưa cung cấp đủ thông tin trên ticket, còn thiếu: ' + col['missing_text'] + '.') if col['requester_ok'] == 0 else ''"
               }
             ]
           },
-          "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — đọc kết quả kiểm đủ của khối tiếp nhận (bảng ams_ticket_required_fields, #2275); thiếu thì Bước 8 (#2150)"
+          "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — đọc kết quả kiểm đủ của khối tiếp nhận (bảng ams_ticket_required_fields, #2275); mã đơn hàng = mã nhập tay hoặc mã đọc từ ticket (s00n, #2297); thiếu thì Bước 8 (#2150)"
+        },
+        "s01b_order_list": {
+          "inputs": {
+            "rows": [
+              {
+                "items": "${s01a_get_order_history.items?}",
+                "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                "report": "${s01a_get_order_history.report?}",
+                "source": "Đọc từ RSA (đơn) và Promotion (lc-voucher-integration) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "orders",
+                "expr": "[{'order_code': l['order_code'], 'monitor_email': l['monitor_email'], 'found_code': cell_text(map_value('orderCode', it, '')), 'created': map_value('createdDate', it, None), 'modified': map_value('modifiedDate', it, None), 'reason_cancel': map_value('reasonCancel', it, None), 'serials': map_value('voucherSerials', it, None), 'status': map_value('orderStatus', it, None), 'status_name': map_value('orderStatusName', it, None), 'timeline': map_value('timeline', it, None), 'total_voucher': map_value('totalVoucher', it, None), 'read_error': cell_text(map_value('error', rep, '')), 'item_status': cell_text(map_value('status', rep, '')), 'item_reason': cell_text(map_value('reason', rep, '')), 'item_code': cell_text(map_value('code', rep, '')), 'source': col['source']} for i, l in enumerate(col['lookup'] or []) for it in [col['items'][i] if col['items'] and i < len(col['items']) else None] for rep in [col['report'][i] if col['report'] and i < len(col['report']) else None]]"
+              }
+            ]
+          },
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1"
+        },
+        "s01c_order_plan": {
+          "inputs": {
+            "rows": [
+              {
+                "failed_lines": "${s01b_order_facts.rows_derived.*.failed_line?}",
+                "ledger": "${s01b_order_facts.rows_derived.*.ledger_item?}",
+                "notes": "${s01b_order_facts.rows_derived.*.no_serial_item?}",
+                "serial_lists": "${s01b_order_facts.rows_derived.*.run_serial_items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "serial_items",
+                "expr": "[x for l in (col['serial_lists'] or []) for x in (l or [])]"
+              },
+              {
+                "as": "note_items",
+                "expr": "col['notes'] or []"
+              },
+              {
+                "as": "ledger_orders",
+                "expr": "col['ledger'] or []"
+              },
+              {
+                "as": "n_serials",
+                "expr": "len(col['serial_items'])"
+              },
+              {
+                "as": "n_ledger",
+                "expr": "len(col['ledger_orders'])"
+              },
+              {
+                "as": "failed_codes",
+                "expr": "[x for x in (col['failed_lines'] or []) if x]"
+              },
+              {
+                "as": "n_lookup_failed",
+                "expr": "len(col['failed_codes'])"
+              },
+              {
+                "as": "failed_text",
+                "expr": "join_text(col['failed_codes'], ', ')"
+              }
+            ]
+          },
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1"
+        },
+        "s03b_ledger_items": {
+          "inputs": {
+            "rows": [
+              {
+                "customers": "${s03a_get_order_customer.items?}",
+                "orders": "${s01c_order_plan.rows_derived.0.ledger_orders}",
+                "typed_phone": "${customer_phone?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "typed",
+                "expr": "cell_text(col['typed_phone'])"
+              },
+              {
+                "as": "ledger_items",
+                "expr": "[{'order_code': o['order_code'], 'monitor_email': o['monitor_email'], 'created': o['created'], 'cancel_time': o['cancel_time'], 'phone': ph, 'name': nm} for i, o in enumerate(col['orders'] or []) for c in [col['customers'][i] if col['customers'] and i < len(col['customers']) else None] for ph in [col['typed'] if col['typed'] != '' else cell_text(map_value('phone', c, ''))] for nm in [cell_text(map_value('custName', c, '')) or None]]"
+              },
+              {
+                "as": "read_items",
+                "expr": "[x for x in col['ledger_items'] if x['phone'] != '']"
+              },
+              {
+                "as": "n_read",
+                "expr": "len(col['read_items'])"
+              }
+            ]
+          },
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s01c_order_plan.rows_derived.0.n_ledger > 0"
+        },
+        "s03c_orders": {
+          "inputs": {
+            "rows": [
+              {
+                "read_items": "${s03b_ledger_items.rows_derived.0.read_items}",
+                "reads": "${s03b_get_point_transactions_by_phone.items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "orders",
+                "expr": "[{'order_code': o['order_code'], 'created': o['created'], 'cancel_time': o['cancel_time'], 'name': o['name'], 'phone': o['phone'], 'items': its, 'total': map_value('totalCount', r, None), 'row_offset': sum([len(map_value('items', x, []) or []) for x in col['reads'][:j]]), 'read_line': 'Đã đọc ' + cell_text(len(its)) + ' / ' + cell_text(map_value('totalCount', r, None)) + ' giao dịch mới nhất', 'grid_line': ('Lưới: các giao dịch của đơn ' + o['order_code'] + ' (tô vàng, cột Dòng chính = x) và tối đa 10 giao dịch quanh, xếp theo ngày giao dịch mới nhất trước.') if len([i for i in its if i and cell_text(map_value('transactionCode', i, '')) == o['order_code']]) > 0 else ('Lưới: không có giao dịch nào của đơn ' + o['order_code'] + '; tối đa 11 giao dịch quanh thời điểm huỷ, xếp theo ngày giao dịch mới nhất trước.')} for j, o in enumerate(col['read_items'] or []) for r in [col['reads'][j] if col['reads'] and j < len(col['reads']) else None] for its in [map_value('items', r, []) or []]]"
+              }
+            ]
+          },
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "reason": "Không có SĐT khách: người chạy không nhập và RSA không trả SĐT của đơn ${s00n_order_codes.rows_derived.0.codes_text} — chưa tra lịch sử điểm, chưa kết luận đã hoàn điểm hay chưa. AMS lấy SĐT khách trên ticket hoặc hệ thống rồi kiểm lịch sử điểm thủ công (hoặc chạy lại có SĐT).",
+                "when": "s01c_order_plan.rows_derived.0.n_ledger > 0 and s03b_ledger_items.rows_derived.0.n_read == 0"
+              }
+            ],
+            "reason": "Không có SĐT khách — chưa tra lịch sử điểm; AMS kiểm lịch sử điểm thủ công.",
+            "unless": "s00c_requester_info.rows_derived.0.requester_ok != 1 or s00b_ticket_facts.rows_derived.0.has_monitor != 1 or s01c_order_plan.rows_derived.0.n_ledger == 0"
+          }
+        },
+        "s03e_orders": {
+          "inputs": {
+            "rows": [
+              {
+                "keys": "${s03d_points_marks.rows_derived.*.order_newer_key?}",
+                "orders": "${s03c_orders.rows_derived.0.orders}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "orders",
+                "expr": "[{'order_code': o['order_code'], 'created': o['created'], 'items': o['items'], 'total': o['total'], 'name': o['name'], 'phone': o['phone'], 'read_line': o['read_line'], 'grid_line': o['grid_line'], 'newer_marks': [k[len(o['order_code']) + 1:] for k in (col['keys'] or []) if k[:len(o['order_code']) + 1] == o['order_code'] + '|']} for o in (col['orders'] or [])]"
+              }
+            ]
+          },
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0"
+        },
+        "s03h_points_stt": {
+          "inputs": {
+            "rows": "${s03g_points_window.rows_window}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "order_row_no",
+                "expr": "col['row_no'] - col['row_offset']"
+              }
+            ]
+          },
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s03b_ledger_items.rows_derived.0.n_read > 0"
+        },
+        "s04a_facts": {
+          "inputs": {
+            "rows": [
+              {
+                "codes_text": "${s00n_order_codes.rows_derived.0.codes_text}",
+                "fact_items": "${s01b_order_facts.rows_derived.*.fact_item?}",
+                "pl_in": "${pl?}",
+                "points": "${s03e_points_rows.rows_derived.*.point_item?}",
+                "project": "${project_key}",
+                "requester_ok": "${s00c_requester_info.rows_derived.0.requester_ok}",
+                "source": "Đọc từ lịch sử điểm (Helpdesk loyalty) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình",
+                "vsents": "${s02b_voucher_rows.rows_derived.0.voucher_by_order?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "fact_rows",
+                "expr": "[{'order_code': f['order_code'], 'order_found': f['order_found'], 'cancelled': f['cancelled'], 'voucher_line': f['voucher_line'], 'order_sentence': f['order_sentence'], 'voucher_sentence': ([v['sentence'] for v in (col['vsents'] or []) if v['order_code'] == f['order_code']] or [''])[0], 'points_read': 0 if p == None else p['points_read'], 'refunded': 0 if p == None else p['refunded'], 'history_short': 0 if p == None else p['history_short'], 'customer_name': None if p == None else p['customer_name'], 'customer_phone': None if p == None else p['customer_phone'], 'points_sentence': '' if p == None else p['points_sentence'], 'read_line': '' if p == None else p['read_line'], 'grid_line': '' if p == None else p['grid_line'], 'requester_ok': col['requester_ok'], 'project': col['project'], 'use_case': 'INC-15.1', 'source': col['source'], 'pl_in': col['pl_in'], 'n_orders': len(col['fact_items'])} for f in (col['fact_items'] or []) for p in [([x for x in (col['points'] or []) if x['order_code'] == f['order_code']] or [None])[0]]] if col['requester_ok'] == 1 and len(col['fact_items'] or []) > 0 else [{'order_code': col['codes_text'], 'order_found': None, 'cancelled': None, 'voucher_line': None, 'order_sentence': '', 'voucher_sentence': '', 'points_read': 0, 'refunded': 0, 'history_short': 0, 'customer_name': None, 'customer_phone': None, 'points_sentence': '', 'read_line': '', 'grid_line': '', 'requester_ok': col['requester_ok'], 'project': col['project'], 'use_case': 'INC-15.1', 'source': col['source'], 'pl_in': col['pl_in'], 'n_orders': 1}]"
+              }
+            ]
+          },
+          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1 and (s00c_requester_info.rows_derived.0.requester_ok == 0 or s01c_order_plan.rows_derived.0.n_lookup_failed == 0)",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "reason": "Chưa tra được đơn ${s01c_order_plan.rows_derived.0.failed_text} trên RSA — chưa kết luận, chưa chuyển WF-W1-02 / WF-W1-04; chạy lại sau.",
+                "when": "s01c_order_plan.rows_derived.0.n_lookup_failed > 0"
+              }
+            ],
+            "reason": "Chưa tra được đơn trên RSA — chưa kết luận; chạy lại sau.",
+            "unless": "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
+          }
+        },
+        "s04d_order_text": {
+          "inputs": {
+            "rows": "${s04b_conclusion.rows_mapped}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "multi",
+                "expr": "1 if col['n_orders'] > 1 else 0"
+              },
+              {
+                "as": "has_pl",
+                "expr": "1 if cell_text(col['pl']) != '' else 0"
+              },
+              {
+                "as": "handoff_pl",
+                "expr": "(cell_text(col['pl_in']) or col['pl']) if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "handoff_assignee",
+                "expr": "col['assignee'] if col['has_pl'] == 1 and cell_text(col['assignee']) != '' else None"
+              },
+              {
+                "as": "handoff_team",
+                "expr": "col['team'] if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "conclusion_sentence",
+                "expr": "'Kết luận' + ((' đơn ' + col['order_code']) if col['multi'] == 1 else '') + ': ' + cell_text(col['reason']) + '.' + ((' Chuyển PL ' + col['handoff_pl'] + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else '') + '.') if col['has_pl'] == 1 else '')"
+              },
+              {
+                "as": "block",
+                "expr": "join_text([x for x in [col['order_sentence'], col['voucher_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+              },
+              {
+                "as": "keeps_w1_02",
+                "expr": "1 if col['check_id'] in ['refunded', 'history_incomplete', 'not_refunded', 'no_phone'] else 0"
+              },
+              {
+                "as": "action_pl",
+                "expr": "col['handoff_pl'] if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "action_assignee",
+                "expr": "col['handoff_assignee'] if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "action_team",
+                "expr": "col['handoff_team'] if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "code_text",
+                "expr": "(cell_text(col['order_code']) or '(ticket chưa có số đơn)')"
+              },
+              {
+                "as": "reply_result_line",
+                "expr": "('AMS chưa kiểm tra được việc hoàn điểm của đơn huỷ ' + col['code_text'] + ' vì ticket chưa đủ thông tin.') if col['check_id'] == 'missing_requester_info' else (('AMS chưa tra được đơn ' + col['code_text'] + ' trên hệ thống (RSA không trả về đơn) nên chưa kiểm được việc hoàn điểm.') if col['check_id'] == 'order_not_found' else (('Đơn ' + col['code_text'] + ' chưa ở trạng thái huỷ nên không có điểm cần hoàn.') if col['check_id'] == 'order_not_cancelled' else (('Đơn ' + col['code_text'] + ' đã huỷ nhưng không thanh toán bằng voucher nên không có điểm voucher cần hoàn.') if col['check_id'] == 'no_voucher_line' else '')))"
+              },
+              {
+                "as": "reply_cause_line",
+                "expr": "('Đơn ' + col['code_text'] + ': RSA trả về đơn rỗng — chưa kiểm được trạng thái huỷ và thanh toán voucher.') if col['check_id'] == 'order_not_found' else (cell_text(col['order_sentence']) if col['check_id'] in ['order_not_cancelled', 'no_voucher_line'] else '')"
+              },
+              {
+                "as": "reply_action_line",
+                "expr": "'Nhờ anh chị kiểm tra lại mã đơn ' + col['code_text'] + ' và cập nhật lên ticket.' if col['check_id'] == 'order_not_found' else ''"
+              }
+            ]
+          },
+          "guard": "s04b_conclusion.rows_mapped.0.check_id"
         }
       },
-      "version": "1.10.1",
+      "version": "1.11.0",
       "include_blocks": [
         {
           "block": "ams_ticket_intake",
@@ -11848,7 +12298,7 @@
             "use_case": "INC-15.1",
             "workflow_id": "wf_ams_inc_15_1",
             "provided": {
-              "order_code": "${order_code}",
+              "order_code": "${order_code?}",
               "customer_phone": "${customer_phone?}"
             }
           },

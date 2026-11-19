@@ -96,29 +96,35 @@ def test_the_monitor_is_the_chosen_monitor_read_on_the_owner_credential():
     email read from Jira on the owner credential (``s00m``); the ticket's Monitor is unused."""
     steps = _steps()
     facts = steps["s00b_ticket_facts"]
-    assert facts["depends_on"] == ["s00m_monitor_email"]
+    assert facts["depends_on"] == ["s00m_monitor_email", "s00n_order_codes"]  # #2297
     assert facts["inputs"]["rows"][0]["monitor_email"] == "${s00m_monitor_email.email?}"
     assert steps["s00m_monitor_email"]["params"] == {"username": "${monitor}"}
     lookup = {d["as"]: d["expr"] for d in facts["params"]["derivations"]}["lookup"]
-    assert "if col['has_monitor'] == 1 else []" in lookup
-    one = "${s00b_ticket_facts.rows_derived.0.lookup}"
-    for sid in ("s01a_get_order_history", "s03a_get_order_customer",
-                "s03b_get_point_transactions_by_phone"):
-        assert (steps[sid]["for_each"]["over"], steps[sid]["for_each"]["max_items"]) == (one, 1)
+    assert "for c in (col['codes'] or [])]" in lookup and "if col['has_monitor'] == 1 else []" in lookup  # #2297
+    # #2297: every order of the ticket is read as the Monitor, each loop over its own per-order list
+    over = {"s01a_get_order_history": "${s00b_ticket_facts.rows_derived.0.lookup}",
+            "s03a_get_order_customer": "${s01c_order_plan.rows_derived.0.ledger_orders}",
+            "s03b_get_point_transactions_by_phone": "${s03b_ledger_items.rows_derived.0.read_items}"}
+    for sid, expected in over.items():
+        assert (steps[sid]["for_each"]["over"], steps[sid]["for_each"]["max_items"]) == (expected, 5)
+        assert steps[sid]["for_each"]["actor_from"] == "${lookup.monitor_email}"
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["over"] == \
-        "${s01b_order_facts.rows_derived.0.run_serial_items}"
+        "${s01c_order_plan.rows_derived.0.serial_items}"
 
 
 def test_no_monitor_degrades_and_never_concludes_on_empty_facts():
     steps = _steps()
+    # #2297 review: the conclusion also waits until no order lookup failed (s01c n_lookup_failed)
+    held = ("(s00c_requester_info.rows_derived.0.requester_ok == 0 or "
+            "s01c_order_plan.rows_derived.0.n_lookup_failed == 0)")
     for sid in ("s04a_detect", "s04b_conclusion"):
-        assert steps[sid]["guard"] == HAS, sid
+        assert steps[sid]["guard"] == f"{HAS} and {held}", sid
     # #2213: the order facts also wait for the requester's four items (Bước 2.1 stop)
     assert steps["s01b_order_facts"]["guard"] == \
         f"s00c_requester_info.rows_derived.0.requester_ok == 1 and {HAS}"
     case = steps["s01b_order_facts"]["degrade_when_skipped"]["cases"][0]
     assert case["when"] == "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
-    assert "${monitor}" in case["reason"] and "${order_code}" in case["reason"]  # #2218
+    assert "${monitor}" in case["reason"] and "${s00n_order_codes.rows_derived.0.codes_text}" in case["reason"]  # #2218, #2297
     assert "không có email" in case["reason"]
 
 

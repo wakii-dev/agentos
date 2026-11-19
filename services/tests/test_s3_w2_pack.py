@@ -246,10 +246,8 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             continue
         elif wf["id"] in (INC15, "wf_ams_inc_15_2"):  # R-8: every conclusion hands over; PL: table
             text = "${s04d_ticket_text.rows_derived.0.handoff_pl?}"
-            # #2260 (R-25): INC-15.1 hands its missing-info conclusion to W1-04 instead
             guard = "s04b_conclusion.rows_mapped.0.check_id" + (
-                " and s04b_conclusion.rows_mapped.0.check_id != 'missing_requester_info'"
-                if wf["id"] == INC15 else "")
+                " and s04d_ticket_text.rows_derived.0.route == 'w1_02'" if wf["id"] == INC15 else "")
             assert pl == text and hand["guard"] == guard
             assert hand["params"]["handoff_inputs"]["assignee"] == \
                 "${s04d_ticket_text.rows_derived.0.handoff_assignee?}"
@@ -674,8 +672,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    # #2259: 1.8.1 — s04e single_card (after #2260 1.8.0); #2275: 1.9.0; #2287: 1.10.1
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.10.1"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -689,24 +686,27 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts",
+        "s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes", "s00b_ticket_facts",
         *block_step_ids("ams_ticket_intake"), "s00c_requester_info",
-        "s01a_get_order_history", "s01b_order_facts", "s02a_get_voucher_by_series_code",
-        "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
-        "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
-        "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04a_detect",
-        "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text", "s04e_handoff",
-        "s04f_handoff"]  # s04f (→ W1-04): only missing-info, #2260 R-25; Draft 4.1: window + images
-    assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.1.0"  # decision: FULL ledger
-    assert steps["s03e_points_rows"]["inputs"]["rows"][0]["items"].startswith("${s03b_get_point")
+        "s01a_get_order_history", "s01b_order_list", "s01b_order_facts", "s01c_order_plan",
+        "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
+        "s03a_get_order_customer", "s03b_ledger_items", "s03b_get_point_transactions_by_phone",
+        "s03c_orders", "s03c_points_ledger", "s03d_points_marks", "s03e_orders", "s03e_points_rows",
+        "s03f_points_sorted", "s03g_points_window", "s03h_points_stt", "s04a_facts", "s04a_detect",
+        "s04b_conclusion", "s04c_points_evidence", "s04d_order_text", "s04d_ticket_text",
+        "s04e_handoff", "s04f_handoff"]  # s04f (→ W1-04): the comment-only conclusions (#2260 R-25, #2297); Draft 4.1: window + images
+    assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.2.0"  # decision: FULL ledger; #2297 one image per order
+    assert steps["s03c_orders"]["inputs"]["rows"][0]["reads"].startswith("${s03b_get_point")
+    assert steps["s03e_points_rows"]["inputs"]["rows"] == "${s03e_orders.rows_derived.0.orders}"
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
     assert steps["s03a_get_order_customer"]["guard"].endswith("and not customer_phone")
+    assert steps["s03a_get_order_customer"]["for_each"]["max_items"] == 5   # #2297: one read per order
     assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
-    assert {"issue_key", "order_code", "monitor"} <= required and "customer_phone" not in required
+    assert {"issue_key", "monitor"} <= required and not {"order_code", "customer_phone"} & required
     assert "omit" not in json.dumps(wf)
     w1_04 = [sid for sid, s in steps.items() if "wf_ams_w1_04" in json.dumps(s)]
-    assert w1_04 == ["s04f_handoff"]  # #2260: the one W1-04 hand-off (Bước 8, missing info)
+    assert w1_04 == ["s04f_handoff"]  # #2260: the one W1-04 hand-off (#2297: every comment-only conclusion)
 
 
 def test_inc15_concludes_exactly_once_on_every_reachable_fact_row():

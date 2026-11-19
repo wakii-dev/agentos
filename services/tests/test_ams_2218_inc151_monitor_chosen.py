@@ -94,7 +94,8 @@ def test_the_lookups_sign_as_the_chosen_monitor_never_the_ticket_monitor():
 
     def derive(email):
         col = _resolve(facts["inputs"]["rows"][0], {
-            "monitor": AMS_USER, "order_code": "99001",
+            "monitor": AMS_USER,
+            "s00n_order_codes": {"rows_derived": [{"codes": ["99001"]}]},          # #2297
             "s00m_monitor_email": {"email": email} if email is not None else {}})
         for d in facts["params"]["derivations"]:
             col[d["as"]] = evaluate(d["expr"], {"col": col})
@@ -111,7 +112,8 @@ def test_no_email_degrades_with_a_sentence_naming_the_chosen_monitor():
     s01b = _steps()["s01b_order_facts"]["degrade_when_skipped"]
     case = s01b["cases"][0]
     assert case["when"] == "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
-    assert _resolve(case["reason"], {"monitor": AMS_USER, "order_code": "99001"}).startswith(
+    assert _resolve(case["reason"], {
+        "monitor": AMS_USER, "s00n_order_codes": {"rows_derived": [{"codes_text": "99001"}]}}).startswith(
         f"Monitor {AMS_USER} đã chọn không có email")
     # #2213's Bước-8 stop is kept
     assert s01b["unless"] == ("(s00b_ticket_facts.rows_derived.0.has_monitor == 1 and "

@@ -322,5 +322,34 @@ def missing_form(
     return card if card["fields"] else None
 
 
-__all__ = ["MAX_FIELDS", "derived_from_asked", "form_from_definition", "missing_form", "required_with_open",
-           "value_problems"]
+#: Title/submit copy of the "Sửa" form on a confirm card.
+EDIT_SUBMIT_LABEL = "Cập nhật"
+
+
+def edit_form(
+    definition: Mapping[str, Any] | None, plan: Any, *, title: str, today: date,
+    text: str = "",
+) -> dict[str, Any] | None:
+    """The confirm card's "Sửa" form: EVERY input of the workflow, pre-filled with the
+    parked plan's own values (``shown_params`` — a loaded choice as its label, the same
+    display the confirm rows use). ``None`` = nothing to edit (no definition inputs).
+
+    Display only: the plan and its hash are untouched. A submit re-enters the normal
+    planner turn (``ChatBody.form`` → gateway → ``park_confirmation``), so the values
+    are re-validated and a NEW plan_hash is minted; nothing here is trusted by confirm.
+    """
+    from services.runtime.intent.slot_options import shown_params, with_choices
+
+    if not (definition or {}).get("inputs"):
+        return None
+    card = form_from_definition(
+        with_choices(definition, plan), form_id=str(getattr(plan, "target", "")),
+        turn_id=str(getattr(plan, "turn_id", "")),
+        plan_hash=str(getattr(plan, "plan_hash", "")), title=title,
+        params=shown_params(plan), text=text, today=today,
+        submit_label=EDIT_SUBMIT_LABEL)
+    return card if card["fields"] or card["advanced"] else None
+
+
+__all__ = ["EDIT_SUBMIT_LABEL", "MAX_FIELDS", "derived_from_asked", "edit_form",
+           "form_from_definition", "missing_form", "required_with_open", "value_problems"]

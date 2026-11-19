@@ -131,7 +131,7 @@
         {
           "if": { "properties": { "type": { "const": "window" } } },
           "then": {
-            "description": "Rows around the rows a row filter matches (operations/_window_rows.py), input order kept (sort first): the same conditions[]+match or predicate as keep_rows; before rows above the first matched row, after rows below the last, everything between kept; fill_other_side tops up a short side from the other; flag_column = flag_value (default \"x\") on matched rows, \"\" elsewhere; row_number_column = 1-based position before the cut. No match: on_no_match none (no rows, default) | all | nearest (same window around the row whose nearest_column is closest to nearest_value, not flagged). Negative counts, an existing new-column name or an absent nearest_column fail closed at run time.",
+            "description": "Rows around the rows a row filter matches (operations/_window_rows.py), input order kept (sort first): the same conditions[]+match or predicate as keep_rows; before rows above the first matched row, after rows below the last, everything between kept; fill_other_side tops up a short side from the other; flag_column = flag_value (default \"x\") on matched rows, \"\" elsewhere; row_number_column = 1-based position before the cut. group_by = a column: the window is computed per value of it (groups in first-appearance order, group column kept). No match: on_no_match none (no rows, default) | all | nearest (same window around the row whose nearest_column is closest to nearest_value, not flagged). Negative counts, an existing new-column name or an absent nearest_column fail closed at run time.",
             "allOf": [{ "$ref": "#/$defs/rowFilterRule" }],
             "required": ["before", "after"],
             "properties": {
@@ -143,7 +143,8 @@
               "row_number_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
               "on_no_match": { "anyOf": [{ "enum": ["none", "all", "nearest"] }, { "const": "" }, { "type": "null" }] },
               "nearest_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
-              "nearest_value": {}
+              "nearest_value": {},
+              "group_by": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] }
             }
           }
         },
@@ -474,7 +475,9 @@
               "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
               "filename": { "type": "string" },
               "split_by": { "type": "string", "minLength": 1, "description": "download only: one file per distinct value of this table column, in first-seen order (`operations/report.py`, cap REPORT_SPLIT_MAX_FILES = 500). `filename` must hold a `{column}` placeholder, filled per group with the value reduced to a safe base name." },
-              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table." },
+              "max_groups": { "type": "integer", "minimum": 1, "maximum": 500, "description": "with split_by (#2297): at most this many files; more groups ⇒ no file and `split.over_cap` = true on the report output, never a silent cut. Ignored while split_by is unset." },
+              "header_key": { "type": "string", "minLength": 1, "description": "png with split_by (#2297): the `header_table` column that holds the group value — each file reads the ONE header row of its group (none / several ⇒ fail loud)." },
+              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table; with split_by a `{column}` is filled with the group's value (title and source_note)." },
               "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
               "info": {
                 "type": "array",
