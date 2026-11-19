@@ -9,12 +9,13 @@
  *
  * 👍 gửi ngay, không hỏi gì (lý do là tuỳ chọn ở backend và không cần thiết ở đây).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { kbApi } from "@/lib/kbApi";
 import { cn } from "@/lib/format";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
+import { CONVERSATION_KEY_ROOT } from "@/components/kb/useKbChat";
 import { FEEDBACK_REASONS } from "@/lib/kbFeedbackTypes";
 import type { KbFeedbackReason } from "@/lib/kbTypes";
 import { Button, TextInput } from "@/components/ui";
@@ -43,6 +44,13 @@ export function FeedbackButtons({
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<number | null>(value);
   const [error, setError] = useState("");
+  const qc = useQueryClient();
+  // The server's vote is the source of truth (#2300): the bubble of a turn that just ended is
+  // replaced by its transcript row, which mounts with the `feedback` of the transcript read
+  // before the click — so a vote must reach the transcript, and a newer value from it wins.
+  useEffect(() => {
+    if (value !== null) setSent(value);
+  }, [value]);
 
   const mutation = useMutation({
     mutationFn: (vars: { v: 1 | -1; reason: KbFeedbackReason | null; note: string }) =>
@@ -50,6 +58,8 @@ export function FeedbackButtons({
     onMutate: () => setError(""),
     onSuccess: (_data, vars) => {
       setSent(vars.v);
+      // option-level onSuccess: still runs when the live bubble unmounted while the POST was in flight
+      void qc.invalidateQueries({ queryKey: CONVERSATION_KEY_ROOT });
       setPending(null);
       setReason(null);
       setNote("");
