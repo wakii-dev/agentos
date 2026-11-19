@@ -203,7 +203,7 @@
           },
           {
             "as": "confirmed",
-            "expr": "1 if col['matched'] == 1 and cell_text(col['needs_confirmation']) not in ['1', 'True', 'true'] else 0"
+            "expr": "col['matched'] == 1 and cell_text(col['needs_confirmation']) not in ['1', 'True', 'true']"
           }
         ]
       }
