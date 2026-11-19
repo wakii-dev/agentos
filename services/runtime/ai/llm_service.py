@@ -366,6 +366,7 @@ class LLMService:
         metadata: dict | None = None,
         max_tokens: int = 4096, temperature: float | None = None,  # None = endpoint default
         json_schema_output: bool = False,
+        images: list[str] | None = None,
     ) -> LLMResponse:
         """Complete with forced tool_use — returns parsed tool input in LLMResponse.tool_input.
 
@@ -377,12 +378,16 @@ class LLMService:
         ADR-0092: ``json_schema_output=True`` (caller opt-in) on a tier whose endpoint
         enforces JSON schemas sends the single tool's schema as ``response_format`` instead
         (``llm_structured_fallback.complete_json_schema``); any other tier is unchanged.
+        ``images`` (a structured read of an image, document-image-read R-1) go with the
+        call AND with its recovery retry — a retry without the image would answer blind.
         """
         from .llm_structured_fallback import complete_json_schema, tool_path_input
 
         call = dict(feature=feature, system_prompt=system_prompt, user_prompt=user_prompt,
                     model_tier=model_tier, cache_static=cache_static, metadata=metadata,
                     max_tokens=max_tokens)
+        if images:
+            call["images"] = list(images)
         if json_schema_output:
             constrained = complete_json_schema(self, tools=tools, temperature=temperature, **call)
             if constrained is not None:

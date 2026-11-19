@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from services.runtime.ai.extraction_contract import validate_raw_result
+from services.runtime.ai.extraction_contract import ENUM_TYPE, validate_raw_result
 
-from .grounding import ground_value_in_source, verify_span
+from .grounding import cross_check_span, ground_value_in_source, verify_span
 
 
 #: Field confidence is DETERMINISTIC (factory S2a, spec digital-worker-factory R-8): a value
@@ -39,8 +39,11 @@ def review_fields(evidence: dict[str, dict[str, Any]], review: dict[str, Any]) -
 def validate_extraction_result(
     source_text: str,
     result: Any,
-    fields: list[dict[str, str]],
+    fields: list[dict[str, Any]],
     review: dict[str, Any] | None = None,
+    *,
+    cross_text: str | None = None,
+    image_input: bool = False,
 ) -> dict[str, Any]:
     """Validate, ground and assemble one canonical extraction result.
 
@@ -49,8 +52,17 @@ def validate_extraction_result(
     best-effort display provenance after restoration. With ``review`` (the op's
     optional param) the result also carries per-field ``confidence`` and the
     ``review`` routing (:func:`review_fields`).
+
+    Spec document-image-read: an ``enum`` field is verified by membership in its
+    ``options`` (R-2); a ``cross_check`` field only when :func:`cross_check_span` finds
+    its value in ``cross_text``, an independent read of the same document (R-3) — a
+    mismatch keeps the value read in ``evidence.read_value`` for a person, reason
+    ``cross_check``. ``image_input``: the values were read on an image, so
+    ``source_text`` is the independent text (``cross_text`` or empty) for every other
+    field.
     """
-    validated = validate_raw_result(result, fields, source_text=source_text)
+    validated = validate_raw_result(result, fields, source_text=source_text,
+                                    image_input=image_input)
     data = validated["data"]
     raw_evidence = validated["evidence"]
     output_data: dict[str, Any] = {}
@@ -66,8 +78,17 @@ def validate_extraction_result(
             output_evidence[name] = {"status": "empty", "source_span": None}
             continue
 
-        verdict = verify_span(source_text, value, source_span, field["type"])
-        if verdict["status"] != "verified":
+        if field["type"] == ENUM_TYPE:
+            verdict = ({"status": "verified", "reason": ""} if value in field["options"]
+                       else {"status": "unverified", "reason": "enum"})
+            source_span = None  # a label is proved by its options, never by a quote
+        elif field.get("cross_check"):
+            source_span = cross_check_span(cross_text, value, field["type"])
+            verdict = ({"status": "verified", "reason": ""} if source_span is not None
+                       else {"status": "unverified", "reason": "cross_check"})
+        else:
+            verdict = verify_span(source_text, value, source_span, field["type"])
+        if verdict["status"] != "verified" and verdict["reason"] not in ("enum", "cross_check"):
             # R-6: the model's quote failed, but the value may be in the source verbatim;
             # ground it there (never trust the quote). Absent value ⇒ stays unverified.
             recovered = ground_value_in_source(source_text, value, field["type"])
@@ -82,13 +103,16 @@ def validate_extraction_result(
             continue
 
         output_data[name] = None
+        offered = raw_evidence[name]["source_span"]
         output_evidence[name] = {
             "status": "unverified",
             "source_span": None,
             "offered_value": value,
-            "offered_quote": source_span["quote"],
+            "offered_quote": offered.get("quote") if isinstance(offered, dict) else None,
             "reason": verdict["reason"],
         }
+        if verdict["reason"] == "cross_check":
+            output_evidence[name]["read_value"] = value
         unverified_fields.append(name)
 
     out = {

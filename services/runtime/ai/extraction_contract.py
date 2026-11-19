@@ -14,7 +14,11 @@ from services.runtime.text_utils import slugify_vi
 
 logger = logging.getLogger("agentos.runtime.ai.extraction_contract")
 
-FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date"})
+FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date", "enum", "code"})
+#: ``enum``: one label out of the field's ``options`` (a classification the document does
+#: not write verbatim — checked by membership, not by quote). ``code``: an identifier
+#: compared without spaces / line breaks / ``.`` / ``-`` (spec document-image-read R-2).
+ENUM_TYPE, CODE_TYPE = "enum", "code"
 _FIELD_NAME = re.compile(r"^[^\W\s][\w]*$", re.UNICODE)
 
 
@@ -41,12 +45,12 @@ def _error(message: str):
     return OperationError(message, kind="extract")
 
 
-def validate_field_config(fields: Any, *, limits: Any) -> list[dict[str, str]]:
+def validate_field_config(fields: Any, *, limits: Any) -> list[dict[str, Any]]:
     if not isinstance(fields, list) or not fields:
         raise _error("Cần cấu hình ít nhất một trường cần trích xuất.")
     if len(fields) > int(limits.extract_max_fields):
         raise _error(f"Số trường trích xuất vượt giới hạn ({len(fields)}/{limits.extract_max_fields}).")
-    cleaned: list[dict[str, str]] = []
+    cleaned: list[dict[str, Any]] = []
     seen: set[str] = set()
     for index, raw in enumerate(fields):
         if not isinstance(raw, dict):
@@ -69,19 +73,51 @@ def validate_field_config(fields: Any, *, limits: Any) -> list[dict[str, str]]:
         if len(instruction) > int(limits.extract_max_instruction_chars):
             raise _error(f"Hướng dẫn của trường {name!r} quá dài.")
         seen.add(name)
-        cleaned.append({"name": name, "label": label, "type": field_type, "instruction": instruction})
+        field: dict[str, Any] = {"name": name, "label": label, "type": field_type,
+                                 "instruction": instruction}
+        field.update(_field_checks(name, field_type, raw))
+        cleaned.append(field)
     return cleaned
 
 
-def build_tool(fields: list[dict[str, str]]) -> dict[str, Any]:
+def _field_checks(name: str, field_type: str, raw: dict) -> dict[str, Any]:
+    """``options`` (an ``enum`` field, required there and only there) and ``cross_check``
+    (``True`` only) of one configured field — a key the field does not carry stays absent,
+    so a field without them is byte-identical to before. A wrong value fails loud: a typo
+    would silently disable the check it names."""
+    out: dict[str, Any] = {}
+    options = raw.get("options")
+    if field_type == ENUM_TYPE:
+        if (not isinstance(options, list) or not options
+                or not all(isinstance(o, str) and o.strip() for o in options)):
+            raise _error(f"Trường {name!r} kiểu enum cần options: danh sách chuỗi không rỗng.")
+        if len(set(options)) != len(options):
+            raise _error(f"Trường {name!r} có options bị trùng.")
+        out["options"] = list(options)
+    elif options is not None:
+        raise _error(f"Trường {name!r}: options chỉ dùng cho kiểu enum.")
+    cross_check = raw.get("cross_check")
+    if cross_check is not None and not isinstance(cross_check, bool):
+        raise _error(f"Trường {name!r}: cross_check phải là true/false.")
+    if cross_check and field_type == ENUM_TYPE:
+        # AD-2: a label is never written verbatim, so there is nothing to read twice.
+        raise _error(f"Trường {name!r} kiểu enum không đọc kép (cross_check).")
+    if cross_check:
+        out["cross_check"] = True
+    return out
+
+
+def build_tool(fields: list[dict[str, Any]]) -> dict[str, Any]:
     value_properties: dict[str, Any] = {}
     evidence_properties: dict[str, Any] = {}
     for field in fields:
         name, field_type = field["name"], field["type"]
-        json_type = "string" if field_type == "date" else field_type
+        json_type = "string" if field_type in {"date", ENUM_TYPE, CODE_TYPE} else field_type
         value_schema: dict[str, Any] = {"type": [json_type, "null"]}
         if field_type == "date":
             value_schema["format"] = "date"
+        if field_type == ENUM_TYPE:
+            value_schema["enum"] = [*field["options"], None]
         label = field.get("label") or name
         instruction = field["instruction"]
         value_schema["description"] = (
@@ -142,13 +178,16 @@ def count_request_tokens(*, system_prompt: str, user_prompt: str, tools: list[di
     return max(1, math.ceil(payload_bytes / _APPROX_BYTES_PER_TOKEN) + 64)
 
 
-def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
-                        source_text: str | None = None) -> dict[str, Any]:
+def validate_raw_result(result: Any, fields: list[dict[str, Any]], *,
+                        source_text: str | None = None,
+                        image_input: bool = False) -> dict[str, Any]:
     """Validate the raw LLM extraction envelope without publishing it.
 
     This is the single structural source of truth shared by Phase B's public
     wrapper and Phase C's grounding verifier.  It deliberately does not inspect
-    source text or claim correctness.
+    source text or claim correctness. ``image_input``: the values were read on an
+    image, so a missing quote does not demote them (Phase C checks them against the
+    independent text instead).
     """
     if not isinstance(result, dict) or set(result) != {"data", "evidence"}:
         raise _error("AI trả kết quả extraction sai cấu trúc data/evidence.")
@@ -202,7 +241,16 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
         if value is None:
             ev["source_span"] = None  # no value: a leftover span proves nothing (#1717)
             continue
-        if not _has_quote(span) and source_text:
+        field_type = by_name[name]["type"]
+        if field_type == CODE_TYPE and isinstance(value, int) and not isinstance(value, bool):
+            # The self-hosted tier does not enforce the schema and answers a digit-only code
+            # as a JSON number. Same characters, as text; the checks below still apply.
+            value = data[name] = str(value)
+        # A quote is the proof of a value read from TEXT. An ``enum`` label is proved by
+        # membership in its options and a value read on an IMAGE by the independent text
+        # (Phase C, document-image-read R-2/R-3): no quote does not demote them here.
+        needs_quote = field_type != ENUM_TYPE and not image_input
+        if needs_quote and not _has_quote(span) and source_text:
             # R-6 (ams-w1): no quote, but the value itself may sit verbatim in the source
             # (``User: 39668``). The span is taken from the SOURCE, never from the model,
             # and Phase C still verifies it; a value absent from the source stays demoted.
@@ -212,7 +260,9 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
             if recovered is not None:
                 span = ev["source_span"] = recovered
                 EXTRACTION_SPAN_RECOVERED.labels("missing_span").inc()
-        if not _has_quote(span):
+        if not _has_quote(span) and not needs_quote:
+            ev["source_span"] = None  # no usable quote; Phase C judges the value itself
+        elif not _has_quote(span):
             # G0 inv. 4 / G8: a value with no evidence is unverified, so it is demoted to
             # null and the field reads as missing. One unproved field must not stop the
             # run: the ticket would lose its approval and nobody would be told (#1717).
@@ -220,14 +270,18 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
             EXTRACTION_DEMOTED.labels("missing_span").inc()
             logger.warning("extraction field %s demoted: value without evidence", name)
             continue
-        if by_name[name]["type"] == "date":
+        if field_type == ENUM_TYPE:
+            # Any answer outside ``options`` (another label, a number) is Phase C's
+            # "unverified", never a failed run — the value is not trusted either way.
+            continue
+        if field_type == "date":
             # The self-hosted tier does not enforce ``format: date`` and copies the
             # document's own writing (E2E-4b, gemma-4 on kind: ``"05/10/2026"`` failed
             # every HR-08 run). The SAME date, read by the platform's one document-date
             # reader, is normalised to ISO; anything else (two dates, prose, an impossible
             # day) still fails loud below. Phase C still grounds it against the quote.
             value = data[name] = _normalise_date(value)
-        _validate_value(name, value, by_name[name]["type"])
+        _validate_value(name, value, field_type)
     return {
         "data": {name: data[name] for name in names},
         "evidence": {name: evidence[name] for name in names},
@@ -256,7 +310,7 @@ def _normalise_date(value: Any) -> Any:
 
 def _validate_value(name: str, value: Any, field_type: str) -> None:
     ok = False
-    if field_type == "string":
+    if field_type in ("string", CODE_TYPE):
         ok = isinstance(value, str)
     elif field_type == "date":
         try:

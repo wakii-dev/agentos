@@ -323,6 +323,107 @@
           "match": "operations/0/params/max_files"
         }
       ]
+    },
+    {
+      "skill_id": "document_image_extract",
+      "version": "1.0.0",
+      "params": {
+        "fields": [
+          {
+            "name": "doc_type",
+            "type": "enum",
+            "options": [
+              "chuyển khoản",
+              "chi tiết đơn",
+              "khác"
+            ],
+            "instruction": "Loại ảnh"
+          },
+          {
+            "name": "order_code",
+            "type": "code",
+            "cross_check": true,
+            "instruction": "Mã đơn hàng ghi trên ảnh"
+          },
+          {
+            "name": "amount",
+            "type": "number",
+            "cross_check": true,
+            "instruction": "Số tiền ghi trên ảnh"
+          }
+        ]
+      },
+      "objects": {
+        "minio://mock/tenants/trial/mcp/jira-files/TADS-MOCK-0001/transfer-receipt.png": {
+          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        }
+      },
+      "inputs": {
+        "image": {
+          "ref": "minio://mock/tenants/trial/mcp/jira-files/TADS-MOCK-0001/transfer-receipt.png",
+          "mime": "image/png"
+        },
+        "cross_text": "Chuyển khoản (mẫu) ORD-MOCK-0001 số tiền 184,000 đ"
+      },
+      "expect": {
+        "extraction": {
+          "data": {
+            "doc_type": null,
+            "order_code": null,
+            "amount": null
+          },
+          "evidence": {
+            "doc_type": {
+              "status": "empty",
+              "source_span": null
+            },
+            "order_code": {
+              "status": "empty",
+              "source_span": null
+            },
+            "amount": {
+              "status": "empty",
+              "source_span": null
+            }
+          },
+          "validation": {
+            "outcome": "pass"
+          },
+          "image": {
+            "width": 1,
+            "height": 1
+          }
+        }
+      },
+      "simulated": [
+        "read_image_fields"
+      ],
+      "refuse": [
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "doc_type",
+                "type": "enum",
+                "instruction": "Loại ảnh"
+              }
+            ]
+          },
+          "match": "operations/0/params/fields/0"
+        },
+        {
+          "params": {
+            "fields": [
+              {
+                "name": "x",
+                "type": "money",
+                "instruction": "y"
+              }
+            ]
+          },
+          "match": "operations/0/params/fields/0/type"
+        }
+      ]
     }
   ]
 }

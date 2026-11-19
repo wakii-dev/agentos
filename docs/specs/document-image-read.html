@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Đọc ảnh chứng từ có cấu trúc + đọc kép</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Đọc ảnh chứng từ có cấu trúc + đọc kép</h1>
+  <div class="sub">Spec slug <code>document-image-read</code> · Issue #2305 · Born 2026-11-19</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-19</td><td>Bản đầu (#2305). B duyệt hướng trong phiên ("ok làm đi"), sau E2E TADS-67272 / 67273 / 67274. </td></tr>
+      <tr><td>2026-11-19</td><td><b>B duyệt spec</b> trong phiên ("okk", sau giải thích R-4 / OQ-1): OQ-1 = A (Monitor), ngưỡng ảnh kém = cạnh dài &lt; 800 px hoặc OCR không ra chữ; R-4, R-6 viết lại theo đó.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Quy trình kiểm chứng từ bằng ảnh (đầu tiên là AMS INC-03.1 / INC-03.2: ảnh chuyển khoản + ảnh chi tiết đơn RSA) hiện đọc ảnh qua <b>hai lần model nối tiếp</b>: <code>document_text_extract</code> (vision tự host) đổi cả ảnh thành chữ, rồi <code>document_field_extract</code> (LLM chữ) trích trường từ chữ đó, kiểm bằng grounding "giá trị phải nằm nguyên văn trong câu trích".</p>
+    <p><b>Lỗi đo được trên E2E 2026-11-19 (INC-03.1 2.6.0):</b></p>
+    <table>
+      <tr><th>Ticket</th><th>Ảnh</th><th>Bot nói</th><th>Đúng ra</th><th>Gốc</th></tr>
+      <tr><td>TADS-67272</td><td>Ảnh chi tiết rõ, góc trái 8 số khác đuôi mã</td><td>"ảnh chưa rõ nét"</td><td>Lệch mã đơn trên ảnh chi tiết</td><td>Lần trích thứ hai (LLM chữ) bỏ trống số đơn dù số nằm đầu chữ OCR; lượt trước cùng ảnh lại trích ra — không ổn định.</td></tr>
+      <tr><td>TADS-67273</td><td>Ảnh chi tiết 480×229 px</td><td>"chưa rõ nét" + "thiếu ảnh chi tiết"</td><td>Chỉ "ảnh chưa rõ, gửi lại"</td><td>Ảnh kém thật; câu trùng.</td></tr>
+      <tr><td>TADS-67274</td><td>Ảnh chi tiết 1919×916, rõ, góc trái đúng 7 số cuối</td><td>"ảnh chưa rõ nét"</td><td>Đạt, so tiền, kết luận</td><td>OCR đọc số đơn thành "123456đ"; đọc qua chữ mất vị trí "góc trái".</td></tr>
+    </table>
+    <p><b>Gốc chung:</b> (1) đọc qua chữ trung gian làm mất vị trí và cộng dồn sai; (2) không có cách phân loại ảnh có căn cứ (#2266 grounding bỏ nhãn; #2304 bắt từ khoá — chữa cháy); (3) mọi lần đọc trượt đều quy về "ảnh chưa rõ", lẫn ảnh kém thật với máy đọc sai.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td><b>Đọc thẳng trên ảnh, có cấu trúc.</b> Thao tác <code>extract</code> nhận thêm đầu vào ảnh (ref ảnh đã tải): model <b>vision tự host</b> (tier <code>vision</code>, cùng chốt "chỉ tự host" của OCR hiện có) nhìn ảnh và trả bản ghi theo danh sách trường khai báo (cùng tool schema của <code>extract</code>). Không có ảnh ⇒ hành vi chữ như cũ.</td><td>Test op: ảnh + trường ⇒ gọi LLMService tier vision với <code>images</code>; tier vision không tự host ⇒ lỗi rõ (fail-closed); đầu vào chữ không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Trường chọn trong danh sách (<code>enum</code>).</b> Kiểu trường mới <code>enum</code> + <code>options</code> trong hợp đồng trích (<code>extraction_contract</code>): tool schema ép giá trị ∈ <code>options</code>; kiểm tất định: ngoài danh sách ⇒ null + "unverified". Không đòi nguyên văn (nhãn phân loại không có trong ảnh).</td><td>Test contract: enum hợp lệ / ngoài danh sách / thiếu options ⇒ lỗi cấu hình.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Đọc kép cho trường then chốt.</b> Trường khai <code>cross_check: true</code> chỉ "verified" khi giá trị đọc trên ảnh <b>có trong chữ OCR độc lập</b> của cùng ảnh, so sau chuẩn hoá theo kiểu: <code>code</code> (kiểu mới: bỏ khoảng trắng / xuống dòng / . / -), <code>number</code> (theo số), <code>string</code> (không phân biệt hoa thường, gộp khoảng trắng). Lệch / không có ⇒ "unverified" (giá trị đọc được vẫn ghi lại để người xem). Dùng lại <code>grounding</code> (một chỗ kiểm).</td><td>Test: "99001000000000 001234567" khớp mã 23 số liền; "123456đ" không khớp "1234567" ⇒ unverified; số tiền "184,000 đ" = 184000.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Chất lượng ảnh đo bằng số.</b> Bước tải ảnh trả thêm kích thước pixel (rộng × cao) đọc từ header ảnh (PNG/JPEG); quy trình đặt ngưỡng là dữ liệu: <b>cạnh dài &lt; 800 px</b> (<code>min_long_edge</code>) <b>hoặc</b> OCR không ra chữ nào (rỗng / chỉ "Trống…") ⇒ "ảnh kém chất lượng". Đọc ra chữ mà thiếu trường cần thì KHÔNG phải ảnh kém (xem R-6).</td><td>Test: PNG 480×229 ⇒ <code>width=480,height=229</code>; ảnh hỏng ⇒ null, không lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>INC-03.1 / INC-03.2 dùng bước mới.</b> Mỗi ảnh: OCR (giữ) + đọc trên ảnh với trường <code>doc_type</code> (enum: chuyển khoản / chi tiết đơn / khác), <code>order_code</code> (code, cross_check), <code>order_number</code> (code, cross_check — "số ở góc trên bên trái màn chi tiết đơn"), <code>amount</code> (number, cross_check), <code>paid_at</code>, <code>transaction_ref</code>. Bỏ bắt từ khoá (#2304 R-30) và trường <code>order_suffix</code> kiểu cũ. Luật nghiệp vụ R-24…R-27 của <code>ams-inc-03-1-aegis</code> <b>giữ nguyên</b> (mã trên mô tả; ảnh CK có mã 23 số; ảnh chi tiết có 7 số cuối; so tiền).</td><td>Golden mỗi ca dưới; test chạy biểu thức thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Mỗi nguyên nhân một câu, đúng đối tượng.</b> Mã nguyên nhân cấp ảnh/đơn: <code>missing</code> (thiếu ảnh) · <code>mismatch</code> (lệch mã / lệch tiền) · <code>low_quality</code> (R-4) ⇒ hỏi reporter, một câu mỗi nguyên nhân, không câu trùng; <code>unconfirmed_read</code> (ảnh không kém, đúng loại, nhưng trường then chốt đọc kép lệch hoặc thiếu) ⇒ <b>Monitor xem ảnh và xác nhận</b> (comment cho Monitor nêu giá trị hai lần đọc), không bảo reporter ảnh mờ. Ảnh đọc ra chữ nhưng không phải chuyển khoản / chi tiết đơn ⇒ tính như thiếu ảnh loại đó (<code>missing</code>).</td><td>3 ticket E2E ra 3 kết quả khác nhau như bảng Verification.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Ba lớp</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Đọc</span><span class="d">vision đọc thẳng ảnh → bản ghi; OCR chữ độc lập</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Kiểm (tất định)</span><span class="d">enum · định dạng · đọc kép · pixel</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Quyết định</span><span class="d">bảng luật nghiệp vụ của quy trình (giữ)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Báo</span><span class="d">1 mã nguyên nhân = 1 câu, đúng người</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div>
+    </div>
+    <h3>Vị trí code (G4.1)</h3>
+    <table>
+      <tr><th>Thành phần (G0)</th><th>File</th><th>Đổi</th></tr>
+      <tr><td>Tool</td><td><code>services/runtime/operations/extract.py</code></td><td>Đầu vào ảnh ⇒ <code>LLMService.complete_with_tool(..., images=[...])</code> tier <code>vision</code>; chốt tự host dùng chung với <code>_ref_document._require_self_hosted_vision</code>.</td></tr>
+      <tr><td>Validation</td><td><code>services/runtime/ai/extraction_contract.py</code>, <code>services/runtime/ai/eval/grounding.py</code>, <code>extraction_validation.py</code></td><td>Kiểu <code>enum</code>, <code>code</code>; cờ <code>cross_check</code> + nguồn so là chữ OCR (tham số <code>cross_text</code>).</td></tr>
+      <tr><td>Context</td><td>bước tải ảnh Jira (đường MCP <code>jira_get_attachment</code> hiện có) hoặc <code>_ref_document</code></td><td>Trả <code>width</code>, <code>height</code> từ header ảnh (không thư viện mới nếu Pillow đã có — kiểm G3).</td></tr>
+      <tr><td>Skill library</td><td><code>packs/library-text.json</code></td><td>Skill mới <code>document_image_extract</code> 1.0.0 (cùng op <code>extract</code>, đầu vào ảnh + <code>cross_text</code>).</td></tr>
+      <tr><td>Pack</td><td>overlay + finished <code>ams-w2-order-payment-investigation</code></td><td>INC-03.1 2.7.0, INC-03.2 2.6.0: <code>s02d</code> dùng skill mới; <code>s02e</code> phân loại từ <code>doc_type</code> đã kiểm, pixel, đọc kép; bỏ <code>detail_pattern</code>/<code>transfer_pattern</code>; <code>s04i</code>/<code>s06*</code> mã nguyên nhân R-6; <code>unconfirmed_read</code> vào nhánh Monitor có sẵn (W1-04 comment cho Monitor).</td></tr>
+    </table>
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Giữ OCR chữ làm lần đọc thứ hai (không gọi vision 2 lần).</td><td>Hai cách đọc khác nhau ⇒ độc lập hơn; OCR đã có, không thêm chi phí.</td></tr>
+      <tr><td>AD-2</td><td><code>doc_type</code> không cross_check (nhãn); chỉ kiểm enum.</td><td>Nhãn không có nguyên văn; sai loại sẽ lộ ra ở đọc kép các trường còn lại (vd không có mã / số đơn khớp).</td></tr>
+      <tr><td>AD-3</td><td>Ngưỡng pixel là dữ liệu pack: cạnh dài &lt; 800 px (B chốt).</td><td>Chữ đọc được cần cao ~10–12 px: màn máy tính giữ nguyên ~1900 px qua; màn bị thu nhỏ 480 px (67273) trượt; ảnh điện thoại ≥ 1280 px qua.</td></tr>
+    </table>
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Pillow (đọc kích thước ảnh)</td><td>theo lockfile hiện có</td><td>kiểm khi code (G3)</td><td>không dùng — header PNG/JPEG đọc bằng <code>struct</code> (<code>_image_meta.py</code>), không thêm dependency</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Dep</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Stage 1 — nền tảng: R-1…R-4 (<code>extract</code> nhận ảnh, kiểu <code>enum</code> / <code>code</code>, <code>cross_check</code>, pixel), skill <code>document_image_extract</code>, test đơn vị. Ngoài danh sách file ban đầu, đổi cả hai phía hợp đồng: <code>specs/schemas/operation_kinds.schema.json</code> + <code>skill_types/extractor_skill_type.py</code> (kiểu <code>enum</code>/<code>code</code>, <code>options</code>, <code>cross_check</code>, <code>cross_text</code>), <code>ai/llm_service.py</code> + <code>ai/llm_structured_fallback.py</code> (ảnh đi cùng lần gọi tool và lần thử lại), <code>packs/trials/library-text.json</code>. Không thêm dependency (đọc header PNG/JPEG bằng <code>operations/_image_meta.py</code>).</td><td>Kiro</td><td>approve</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Stage 2 — pack INC-03.1 / 03.2: R-5, R-6; doubles, golden, test chạy grounding/cross-check thật. INC-03.1 2.7.0, INC-03.2 2.6.0; kết luận mới <code>image_read_unconfirmed</code> (state <code>read_unconfirmed</code>) đi nhánh Monitor. Finished pack W2 ghép 3-way phần chênh.</td><td>Kiro + Claude</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Test EKS so baseline <code>ci</code>; senior review; MR; sau merge chạy lại 3 ticket E2E. <b>2026-11-19:</b> 1946 pass trên EKS (bộ INC-03 + extract/grounding/library); 0 đỏ mới — đỏ còn lại đều đỏ sẵn trên <code>ci</code> cùng bộ. E2E chưa (sau merge).</td><td>Claude</td><td>T-2</td><td>🔄 (test ✅, E2E ⬜)</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ticket</th><th>Kỳ vọng sau khi sửa</th></tr>
+      <tr><td>TADS-67272</td><td>Ảnh chi tiết: <code>order_number</code> đọc kép khớp (8 số), không là đuôi mã ⇒ "Mã đơn trên ảnh chi tiết đơn (…) không khớp mã đơn trên ticket" + lệch tiền hai ảnh ⇒ hỏi reporter.</td></tr>
+      <tr><td>TADS-67273</td><td>Ảnh 480×229 (cạnh dài 480 &lt; 800) ⇒ <code>low_quality</code> ⇒ một câu "Ảnh … chưa rõ nét — nhờ gửi lại ảnh rõ hơn"; không câu "thiếu ảnh chi tiết".</td></tr>
+      <tr><td>TADS-67274</td><td>Vision đọc 1234567, OCR có "1234567" ⇒ đạt; nếu OCR vẫn "123456đ" ⇒ <code>unconfirmed_read</code> ⇒ Monitor kiểm tay; không câu "ảnh chưa rõ" cho reporter.</td></tr>
+    </table>
+    <ul><li>Test đơn vị R-1…R-4 (đỏ khi gỡ), golden INC-03.x các ca trên (dữ liệu synthetic), test EKS 0 đỏ mới so <code>ci</code>.</li></ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Default</th><th>Answer</th></tr>
+      <tr><td>OQ-1</td><td>Đọc kép lệch (<code>unconfirmed_read</code>): chuyển Monitor kiểm tay (mặc định) hay hỏi reporter?</td><td>Monitor</td><td>A — Monitor (B 2026-11-19)</td></tr>
+      <tr><td>OQ-2</td><td>Ngưỡng ảnh kém?</td><td>—</td><td>Cạnh dài &lt; 800 px hoặc OCR không ra chữ (B 2026-11-19)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-03-1-aegis.html</code> R-24…R-32 (#2266, #2304), <code>ams-inc-03-2-aegis.html</code>.</li>
+      <li>Issue #2305; MR !626, !642.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-19</h3>
+    <p>Chưa review (spec mới).</p>
+  </section>
+
+</body>
+</html>

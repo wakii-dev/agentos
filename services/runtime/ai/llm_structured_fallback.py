@@ -150,6 +150,7 @@ def recover_tool_input(
     max_tokens: int,
     first_text: str,
     temperature: float | None = 0,
+    images: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Two-stage recovery when a forced-tool call returned no ``tool_input``.
 
@@ -168,6 +169,7 @@ def recover_tool_input(
         return obj
 
     # Stage 2 — one retry WITHOUT tools, the schema inlined, asking for JSON only.
+    # An image read retries WITH its image (the answer is about the image).
     try:
         resp = svc.complete(
             feature=feature,
@@ -178,6 +180,7 @@ def recover_tool_input(
             metadata=metadata,
             max_tokens=max_tokens,
             temperature=temperature,
+            **({"images": images} if images else {}),
         )
     except (LLMUnavailableError, BreakerOpenError):
         # The recovery is best-effort; a failed retry must degrade to the SAME
@@ -273,6 +276,7 @@ def complete_json_schema(
     svc: Any, *, feature: str, system_prompt: str, user_prompt: str,
     tools: list[dict[str, Any]], model_tier: str, cache_static: bool,
     metadata: dict | None, max_tokens: int, temperature: float | None,
+    images: list[str] | None = None,
 ) -> Any:
     """Serve a forced single-tool call as ``response_format: json_schema`` (ADR-0092).
 
@@ -305,7 +309,8 @@ def complete_json_schema(
         feature=feature, system_prompt=system_prompt,
         user_prompt=user_prompt + _schema_prompt_suffix([{"input_schema": _wire_schema(schema)}]),
         model_tier=model_tier, cache_static=cache_static, metadata=metadata,
-        max_tokens=max_tokens, temperature=temperature, response_format=fmt)
+        max_tokens=max_tokens, temperature=temperature, response_format=fmt,
+        **({"images": images} if images else {}))
     obj = extract_json_object(resp.text)
     problems: list[str] = []
     if obj is None:

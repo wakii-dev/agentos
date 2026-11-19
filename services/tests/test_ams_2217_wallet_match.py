@@ -76,13 +76,15 @@ def _chain(wf: str, picture: dict, history: dict) -> dict:
     """s02e → s04b → s04i on ONE ticket order with the pack's own expressions (one order: the
     pair steps s04c–s04h do not run). #2266: the ticket also holds the order's detail image
     (its 7-digit suffix, the same amount as the picture), so only the transfer is under test.
-    #2304 (R-30): the kind comes from the OCR text, so each picture carries its screen text."""
+    #2304 (R-30): the kind comes from the OCR text, so each picture carries its screen text.
+    #2305 (document-image-read R-5): the kind is the read ``doc_type``."""
     steps = _steps(W2, wf)
-    detail = {"order_suffix": LC1[-7:], "amount": picture.get("amount")}
+    detail = {"order_number": LC1[-7:], "amount": picture.get("amount")}
     s02e = _derive(steps["s02e_image_rows"], {
         "read": [{"file": "p0.png", "text": transfer_screen(picture)},
                  {"file": "d0.png", "text": detail_screen(detail)}],
-        "ex": [{"extraction": {"data": picture}}, {"extraction": {"data": detail}}],
+        "ex": [{"extraction": {"data": {"doc_type": "transfer", **picture}}},
+               {"extraction": {"data": {"doc_type": "order_detail", **detail}}}],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     s04b = _derive(steps["s04b_match_sides"], {
         "orders": [_order()], "hist": [history], "usable": s02e["usable"], "n_codes": 1,
@@ -139,10 +141,10 @@ def test_the_amount_alone_still_tells_a_mismatch(wf):
 def test_the_ocr_still_reads_the_wallet_name_as_shown_data(wf):
     for path in (W2, W2_OVERLAY):
         fields = _wf_steps(path, wf)["s02d_image_fields"]["params"]["fields"]
-        # #2266 (R-26): + order_suffix; #2304 (R-30): image_kind gone (the kind is a rule on
-        # the OCR text)
+        # #2266 (R-26): + order_suffix; #2304 (R-30): image_kind gone; #2305 (document-image-read
+        # R-5): read on the image — + doc_type (enum), order_suffix → order_number (code)
         assert [f["name"] for f in fields] == [
-            "order_code", "order_suffix", "amount", "paid_at", "transaction_ref",
+            "doc_type", "order_code", "order_number", "amount", "paid_at", "transaction_ref",
             "wallet"], path.name
     got = _chain(wf, _picture(wallet="Mo Mo", transaction_ref=None), {})
     (image,) = [i for i in got["s02e"]["images"] if i["file"] == "p0.png"]
