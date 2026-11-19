@@ -574,7 +574,7 @@ def _order_state(**kw) -> str:
              "created_at": "", "payment_code": "P1", "order_is_payment": True,
              "order_txns": [{"code": "TX-1", "amounts": [100000]}], "h": None}
     row = {"orders": [order], "usable": [], "details": [DETAIL], "confirmed_codes": [],
-           "suffix_len": 7, "unusable_count": 0, "fetch_failed_count": 0, "multi": 0,
+           "unusable_count": 0, "fetch_failed_count": 0, "multi": 0,
            "tolerance": 5000, "use_case": "INC-03.1", "project": "TADS"}
     row.update(kw)
     return _derive(step, row)["facts"][0]["state"]
@@ -634,7 +634,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.5.0"  # 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.6.0"  # 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.6.0: + INC-13.1 (#2293); 0.5.0: + INC-19.1 (#2219)
 
@@ -653,9 +653,8 @@ def test_inc031_reply_fields_say_what_the_requester_must_do():
     """TADS-66931 (c): the reply said 'chờ đội dự án' when the requester had to send an
     image. #2266 (R-29): one comment greets the reporter, lists each order's problem and asks
     without tagging again."""
-    missing = ("Đơn LC-1: chưa có ảnh chi tiết đơn trên hệ thống (ảnh màn chi tiết đơn, thấy mã "
-               "đơn ở góc trái).")
-    ask = "gửi ảnh chi tiết đơn trên hệ thống (màn chi tiết đơn, thấy mã đơn ở góc trái)"
+    missing = "Đơn LC-1: Thiếu ảnh chi tiết đơn hàng."     # #2304 (R-32): the cause, named
+    ask = "gửi ảnh chi tiết đơn hàng trên hệ thống"
     got = _ticket_text("needs_requester", lines=[missing], asks=[ask])
     assert got["reply_greeting"] == "Dear anh/chị [~nv.mau],"
     assert got["reply_result"] == "Chưa xác nhận được thanh toán của đơn LC-1."

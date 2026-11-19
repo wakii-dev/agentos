@@ -4,8 +4,8 @@ WF-W1-04 1.10.0; specs ams-inc-03-1-aegis R-24…R-29 + AD-21, ams-inc-03-2-aegi
 
 1. ``s00b``: the order code is read in the ticket DESCRIPTION only (a comment is no source);
    ``confirmed_codes`` = the 23-digit codes in the REPORTER's comments, at any time.
-2. ``s02e``: ``image_kind`` transfer / order_detail / other; the detail image's ``order_suffix``
-   is normalised (spaces . - removed) and must be exactly ``suffix_len`` (7) digits; a picture
+2. ``s02e``: transfer / order_detail by the deterministic rule on the OCR text (#2304 R-30
+   moved the kind and the suffix length to ``test_ams_2304_image_kind_rule.py``); a picture
    that is not clear enough asks for a clearer one (never "không đọc được").
 3. ``s04i``: per order a transfer (its 23-digit code, or confirmed by the reporter — a
    confirmation only counts for the order whose code it names) and a detail image (last 7
@@ -26,6 +26,7 @@ import copy
 
 import pytest
 
+from services.tests._w2_inc031_doubles import OTHER_SCREEN, detail_screen, transfer_screen
 from services.tests.test_ams_2158_inc03_unviewable_order_code import (
     W1,
     W2,
@@ -96,58 +97,38 @@ def test_the_description_rule_is_red_when_comments_are_read_again(wf):
     assert got["codes"] == [A]                     # the #2252 behaviour the rule removed
 
 
-# ── 2. s02e: the kind, the 7-digit suffix, unclear pictures ──────────────────────────
+# ── 2. s02e: unclear pictures (the kind + the suffix: test_ams_2304_image_kind_rule.py) ──
 
-def _rows(wf: str, *datas: dict, step: dict | None = None) -> dict:
-    files = [f"p{k}.png" for k in range(len(datas))]
+def _rows(wf: str, *pics: tuple[str, dict], step: dict | None = None) -> dict:
+    """``s02e_image_rows`` on pictures given as (OCR text, extracted fields)."""
+    files = [f"p{k}.png" for k in range(len(pics))]
     return _derive(step or _steps(W2, wf)["s02e_image_rows"], {
-        "read": [{"file": f, "text": "x"} for f in files],
-        "ex": [{"extraction": {"data": d}} for d in datas],
+        "read": [{"file": f, "text": t} for f, (t, _d) in zip(files, pics)],
+        "ex": [{"extraction": {"data": d}} for _t, d in pics],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
 
 
-def _detail(suffix, amount="700.000 đ") -> dict:
-    return {"image_kind": "order_detail", "order_suffix": suffix, "amount": amount}
+def _transfer(**data) -> tuple[str, dict]:
+    return transfer_screen(data), data
 
 
-@pytest.mark.parametrize("wf", WORKFLOWS)
-@pytest.mark.parametrize(("raw", "kind"), [
-    ("transfer", "transfer"), (" Transfer ", "transfer"), ("order_detail", "order_detail"),
-    ("Order detail", "order_detail"), ("order-detail", "order_detail"), ("other", "other"),
-    ("", "other"), (None, "other"), ("receipt", "other")])
-def test_the_image_kind_is_one_of_three_unknown_is_other(wf, raw, kind):
-    (image,) = _rows(wf, {"image_kind": raw, "amount": "1.000 đ"})["images"]
-    assert image["kind"] == kind
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-@pytest.mark.parametrize(("raw", "suffix"), [
-    ("6875008", "6875008"), ("687 5008", "6875008"), ("687.500-8", "6875008"),
-    ("687500", ""), ("68750088", ""), ("ĐH6875008", ""), (None, "")])
-def test_the_detail_suffix_is_exactly_seven_digits(wf, raw, suffix):
-    got = _rows(wf, _detail(raw))
-    assert got["images"][0]["suffix"] == suffix
-    assert got["details_count"] == (1 if suffix else 0)
-    if not suffix:     # 6 / 8 digits: not clear enough ⇒ asked again, never "không đọc được"
-        assert got["unusable_text"] == "gửi lại ảnh p0.png rõ nét hơn (JPG/PNG, dưới 3 MB)"
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_the_seven_digit_rule_is_red_when_the_length_check_is_removed(wf):
-    step = _with(W2, wf, "s02e_image_rows", "images", " and len(sx) == col['suffix_len']", "")
-    assert _rows(wf, _detail("68750088"), step=step)["images"][0]["suffix"] == "68750088"
+def _detail(suffix, amount="700.000 đ") -> tuple[str, dict]:
+    data = {"order_suffix": suffix, "amount": amount}
+    return detail_screen(data), data
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_each_kind_counts_once_and_unclear_pictures_are_asked_again(wf):
-    got = _rows(wf, {"image_kind": "transfer", "amount": "700.000 đ"}, _detail("6875008"),
-                {"image_kind": "other"}, {"image_kind": "transfer", "amount": ""},
-                _detail("6875008", amount=""))
+    got = _rows(wf, _transfer(amount="700.000 đ"), _detail("4321007"), (OTHER_SCREEN, {}),
+                _transfer(amount=""), _detail("4321007", amount=""))
     assert [i["file"] for i in got["usable"]] == ["p0.png"]
     assert [i["file"] for i in got["details"]] == ["p1.png"]
-    assert (got["others_text"], got["unusable_count"]) == ("p2.png", 2)
+    # #2304 (R-30): a picture matching no pattern is unclear (asked again), no «other» list
+    assert "others_text" not in got and got["unusable_count"] == 3
+    assert [u["kind"] for u in got["unusable"]] == ["unclear", "transfer", "order_detail"]
     assert "không đọc được" not in got["unusable_text"]
-    assert got["unusable_text"] == ("gửi lại ảnh p3.png rõ nét hơn (JPG/PNG, dưới 3 MB); "
+    assert got["unusable_text"] == ("gửi lại ảnh p2.png rõ nét hơn (JPG/PNG, dưới 3 MB); "
+                                    "gửi lại ảnh p3.png rõ nét hơn (JPG/PNG, dưới 3 MB); "
                                     "gửi lại ảnh p4.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
 
 
@@ -183,22 +164,21 @@ def test_every_problem_of_an_order_is_listed_the_first_is_its_state(wf):
     assert fact["problems"] == ["code_mismatch", "unclear", "detail_missing"]
     assert fact["state"] == "code_mismatch" and fact["mismatch_field"] == "mã đơn"
     assert fact["problem_text"] == (
-        f"mã đơn trên ảnh chuyển khoản a.png ({OTHER7}) không trùng với mã đơn nào của ticket; "
-        "có ảnh chưa rõ nét nên chưa đủ bằng chứng của đơn; chưa có ảnh chi tiết đơn trên hệ "
-        "thống (ảnh màn chi tiết đơn, thấy mã đơn ở góc trái).")
+        f"Mã đơn trên ảnh chuyển khoản ({OTHER7}) không khớp mã đơn trên ticket. Có ảnh chưa "
+        "rõ nét — nhờ gửi lại ảnh rõ hơn. Thiếu ảnh chi tiết đơn hàng.")
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-@pytest.mark.parametrize(("detail", "state"), [
-    (105000, "ok"), (95000, "ok"),                          # 5.000 đ off: inclusive
-    (105001, "detail_amount_mismatch"), (94999, "detail_amount_mismatch")])
-def test_the_two_pictures_agree_within_the_tolerance(wf, detail, state):
+@pytest.mark.parametrize(("detail", "state", "shown"), [
+    (105000, "ok", ""), (95000, "ok", ""),                  # 5.000 đ off: inclusive
+    (105001, "detail_amount_mismatch", "105.001đ"), (94999, "detail_amount_mismatch", "94.999đ")])
+def test_the_two_pictures_agree_within_the_tolerance(wf, detail, state, shown):
     fact = _state(wf, [_img(A, "valid")], [_d(A, detail)])[A]
     assert fact["state"] == state
     if state != "ok":
         assert fact["mismatch_field"] == "số tiền"
-        assert fact["problem_text"] == (f"số tiền trên ảnh chi tiết đơn ({detail}đ) khác ảnh "
-                                        "chuyển khoản (100000đ).")
+        assert fact["problem_text"] == (f"Số tiền trên ảnh chi tiết đơn ({shown}) khác ảnh "
+                                        "chuyển khoản (100.000đ).")   # #2304: 184.000đ form
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -218,7 +198,9 @@ def test_a_confirmation_only_assigns_to_the_order_it_names(wf):
     got = _state(wf, pics, details, confirmed=(A,), orders=orders)
     assert (got[A]["state"], got[A]["image_files"]) == ("ok", "a.png")
     assert got[B]["state"] == "transfer_unconfirmed"
-    assert got[B]["problem_text"] == "ảnh chuyển khoản b.png chưa có mã đơn."
+    assert got[B]["problem_text"] == (
+        "Ảnh chuyển khoản b.png chưa có mã đơn hàng — nhờ gửi ảnh có mã đơn, hoặc comment ghi "
+        "đúng mã đơn 23 số để xác nhận.")
     both = _state(wf, pics, details, confirmed=(A, B), orders=orders)
     assert {c: f["state"] for c, f in both.items()} == {A: "ok", B: "ok"}
 
@@ -230,8 +212,9 @@ def test_a_confirmed_order_with_two_uncoded_transfers_of_its_amount_is_asked_aga
     got = _state(wf, pics, [_d(A), _d(B, 300000, "d2.png")], confirmed=(A,), orders=orders)
     assert got[A]["state"] == "transfer_unconfirmed"
     assert got[A]["problem_text"] == (
-        "ảnh chuyển khoản a.png, c.png chưa có mã đơn, đã có comment xác nhận nhưng chưa xác "
-        "định được ảnh nào là của đơn này.")
+        "Ảnh chuyển khoản a.png, c.png chưa có mã đơn hàng, đã có comment xác nhận nhưng chưa "
+        "xác định được ảnh nào là của đơn này — nhờ gửi ảnh có mã đơn, hoặc comment ghi đúng "
+        "mã đơn 23 số để xác nhận.")
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -256,7 +239,7 @@ def test_the_confirmation_is_red_when_it_is_no_longer_read(wf):
                        "order_is_payment": True, "h": None, "found": 1, "not_found": 0,
                        "serials": [], "total_voucher": 0,
                        "order_txns": [{"code": "TX-1", "amounts": [100000]}]}],
-           "usable": [_img()], "details": [_d(A)], "confirmed_codes": [A], "suffix_len": 7,
+           "usable": [_img()], "details": [_d(A)], "confirmed_codes": [A],
            "unusable_count": 0, "fetch_failed_count": 0, "multi": 0, "tolerance": 5000,
            "use_case": "x", "project": "TADS", "monitor": "m@mock.example"}
     assert _derive(step, row)["facts"][0]["state"] == "transfer_unconfirmed"
@@ -267,10 +250,9 @@ def test_the_confirmation_is_red_when_it_is_no_longer_read(wf):
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_reporter_is_greeted_once_and_each_order_has_its_line(wf):
-    lines = [f"Đơn {A}: chưa có ảnh chi tiết đơn trên hệ thống (ảnh màn chi tiết đơn, thấy mã "
-             "đơn ở góc trái).", f"Đơn {B}: ảnh chuyển khoản b.png chưa có mã đơn."]
-    asks = ["gửi ảnh chi tiết đơn trên hệ thống (màn chi tiết đơn, thấy mã đơn ở góc trái)",
-            "gửi ảnh chuyển khoản có mã đơn"]
+    lines = [f"Đơn {A}: Thiếu ảnh chi tiết đơn hàng.",
+             f"Đơn {B}: Ảnh chuyển khoản b.png chưa có mã đơn hàng."]
+    asks = ["gửi ảnh chi tiết đơn hàng trên hệ thống", "gửi ảnh chuyển khoản có mã đơn"]
     got = _ticket_text(wf, "needs_requester", requester_lines=lines + [""], asks=asks,
                        codes_phrase=f"đơn {A}, {B}",
                        unusable_text="gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
@@ -279,8 +261,7 @@ def test_the_reporter_is_greeted_once_and_each_order_has_its_line(wf):
     assert got["reply_cause"] == ("Còn thiếu hoặc lệch bằng chứng của từng đơn:\n- "
                                   + lines[0] + "\n- " + lines[1])
     assert got["reply_action"] == (
-        "Nhờ anh/chị gửi ảnh chi tiết đơn trên hệ thống (màn chi tiết đơn, thấy mã đơn ở góc "
-        "trái); gửi ảnh chuyển khoản có mã đơn.\n"
+        "Nhờ anh/chị gửi ảnh chi tiết đơn hàng trên hệ thống; gửi ảnh chuyển khoản có mã đơn.\n"
         "Nhờ anh/chị gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB).")
     assert "[~" not in got["reply_action"] and "không đọc được" not in got["reply_action"]
 
@@ -348,4 +329,4 @@ def test_w1_04_declares_the_greeting_as_an_optional_hand_off_input():
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "greeting")
     assert (item.get("type", "string"), item["required"], item["handoff_only"]) == (
         "string", False, True)
-    assert wf["version"] == "1.10.0"
+    assert wf["version"] == "1.10.1"  # #2266 1.10.0 → #2285 1.10.1 (greeting kept)

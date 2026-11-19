@@ -361,7 +361,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of, read_servers),
                                           top.get("mcp_servers") or {}, stem)
     BLOCKS.check_servers(pack, inserted, library)
-    scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, known, stem))
+    scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, ids, stem))  # ids = deployed drafts: a `deploy: false` draft may be replaced (#2172) / nháp `deploy: false` được thay
     if not pack["workflows"]:  # the included fragments count (spec hr-07a AD-1)
         raise FinishError(f"{stem}: no workflow is deployed")
     INCLUDE.scope_tenants(pack, scopes, stem)

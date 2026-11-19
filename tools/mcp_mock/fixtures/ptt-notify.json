@@ -1,11 +1,11 @@
 {
   "server_key": "ptt-notify",
   "display_name": "PTT / Notify (SMS, ZNS, OTP) (mock)",
-  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders. Contract 2026-11-18 (spec ams-sr-13-1 R-5): from/to accept a date or a date-time (the window); each message carries from_sys (FROMSYS, the sending system). Modes: default (1 msg), __several__ (6 msgs, two sources), __none__ (no msg), __error__ (PTT refused the key).",
   "tools": [
     {
       "name": "list_messages",
-      "description": "Tin SMS / ZNS / OTP đã gửi tới một SĐT trong khoảng ngày.",
+      "description": "Tin SMS / ZNS / OTP đã gửi tới một SĐT trong một khung thời gian (ngày hoặc ngày giờ), kèm nguồn gửi (FROMSYS).",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -31,11 +31,13 @@
           },
           "from": {
             "type": "string",
-            "format": "date"
+            "description": "Đầu khung: ngày YYYY-MM-DD (cả ngày) hoặc ngày giờ ISO 8601 (giờ VN nếu không ghi múi giờ).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?([+-]\\d{2}:\\d{2}|Z)?)?$"
           },
           "to": {
             "type": "string",
-            "format": "date"
+            "description": "Cuối khung: ngày YYYY-MM-DD (cả ngày) hoặc ngày giờ ISO 8601 (giờ VN nếu không ghi múi giờ).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?([+-]\\d{2}:\\d{2}|Z)?)?$"
           },
           "channel": {
             "enum": [
@@ -60,7 +62,7 @@
               "required": [
                 "at",
                 "channel",
-                "template",
+                "from_sys",
                 "status"
               ],
               "additionalProperties": false,
@@ -76,8 +78,10 @@
                     "otp"
                   ]
                 },
-                "template": {
-                  "type": "string"
+                "from_sys": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
                 },
                 "status": {
                   "enum": [
@@ -85,6 +89,9 @@
                     "delivered",
                     "failed"
                   ]
+                },
+                "template": {
+                  "type": "string"
                 }
               }
             }
@@ -98,12 +105,56 @@
               "at": "2026-10-19T08:00:00+07:00",
               "channel": "zns",
               "template": "nhac_lich_tiem",
-              "status": "delivered"
+              "status": "delivered",
+              "from_sys": "WebVaccine"
             }
           ]
         },
         "__none__": {
           "messages": []
+        },
+        "__several__": {
+          "messages": [
+            {
+              "at": "2026-10-19T09:08:00+07:00",
+              "channel": "zns",
+              "from_sys": "WebVaccine",
+              "status": "delivered"
+            },
+            {
+              "at": "2026-10-19T09:15:00+07:00",
+              "channel": "sms",
+              "from_sys": "WEBKHICT",
+              "status": "delivered"
+            },
+            {
+              "at": "2026-10-19T09:21:00+07:00",
+              "channel": "zns",
+              "from_sys": "WebVaccine",
+              "status": "delivered"
+            },
+            {
+              "at": "2026-10-19T09:30:00+07:00",
+              "channel": "sms",
+              "from_sys": "WEBKHICT",
+              "status": "delivered"
+            },
+            {
+              "at": "2026-10-19T09:38:00+07:00",
+              "channel": "sms",
+              "from_sys": "WEBKHICT",
+              "status": "sent"
+            },
+            {
+              "at": "2026-10-19T09:45:00+07:00",
+              "channel": "zns",
+              "from_sys": "WebVaccine",
+              "status": "delivered"
+            }
+          ]
+        },
+        "__error__": {
+          "$tool_error": "call failed, status: 401, response: {\"message\":\"Mock: PTT API key invalid or expired\"}"
         }
       },
       "fixture_by_argument": null,

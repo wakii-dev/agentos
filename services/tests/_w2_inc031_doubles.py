@@ -6,11 +6,16 @@ from __future__ import annotations
 #: extractor (op ``extract``) have no offline stand-in in the fake engine, so the test supplies
 #: both, keyed by the golden's image FILE NAME (synthetic); an unlisted file is unreadable (no
 #: text: an image too blurred to read). A file without ``order_code`` is an image that prints
-#: no order code (#2158: never an error). #2266 (R-24 / R-26): every image names its
-#: ``image_kind`` — ``transfer`` (the customer's transfer / QR / wallet screen), ``order_detail``
-#: (the RSA Ecom «Chi tiết đơn hàng» screen: ``order_suffix`` = the order number top-left = the
-#: last 7 digits of the 23-digit code, ``amount`` = «Tổng cộng») or ``other``. The 23-digit
-#: codes are the mock's aliases of the LC-MOCK orders (tools/mcp_mock/fixtures/
+#: no order code (#2158: never an error).
+#:
+#: #2304 (R-30 / AD-22): the OCR double returns the TEXT of the screen in the layout the real
+#: screens have (the E2E tickets TADS-67272…67274, synthetic values): ``screen`` = ``transfer``
+#: (a bank / wallet «Chi Tiết Giao Dịch» screen), ``detail`` (the RSA Ecom «Chi tiết đơn hàng»
+#: screen: the order number first, «Giao hàng», «Kho», «Tổng cộng»), ``blank`` (the OCR reads
+#: only «Trống») or ``other``. ``screen`` only picks the layout — it is no field: the workflow
+#: classifies the picture from the text (s02e). The extractor double answers only values that
+#: pass the real grounding (``grounding.verify_span``) on that text; an unverified one is null.
+#: The 23-digit codes are the mock's aliases of the LC-MOCK orders (tools/mcp_mock/fixtures/
 #: lc-rsa-order-read.json): …0330 = LC-MOCK-0300 · …0331 = 0301 · …0334 = 0304 · …0335 = 0305 ·
 #: …0336 = 0306.
 INC031 = "wf_ams_inc_03_1"
@@ -18,105 +23,146 @@ C0300, C0301, C0304 = ("99001000000000000000330", "99001000000000000000331",
                        "99001000000000000000334")
 C0305, C0306 = "99001000000000000000335", "99001000000000000000336"
 INC031_IMAGES: dict[str, dict[str, str | None]] = {
-    "ck-thanh-cong-0301.png": {"image_kind": "transfer", "amount": "400.000 đ",
+    "ck-thanh-cong-0301.png": {"screen": "transfer", "amount": "400.000 đ",
                                "paid_at": "10:04 04/11/2026",
                                "transaction_ref": "TF-MOCK-0301-2"},
-    "qr-thanh-toan-0304.png": {"image_kind": "transfer", "amount": "198.000đ",
+    "qr-thanh-toan-0304.png": {"screen": "transfer", "amount": "198.000đ",
                                "paid_at": "12:06 01/11/2026",
                                "transaction_ref": "QR-MOCK-0304-1"},
-    "ck-don-0300.png": {"image_kind": "transfer", "amount": "700.000 đ",
+    "ck-don-0300.png": {"screen": "transfer", "amount": "700.000 đ",
                         "paid_at": "09:04 04/11/2026", "transaction_ref": "TF-MOCK-0300-1"},
-    "ck-don-0303.png": {"image_kind": "transfer", "amount": "350.000 đ",
+    "ck-don-0303.png": {"screen": "transfer", "amount": "350.000 đ",
                         "paid_at": "08:00 05/11/2026", "transaction_ref": "TF-MOCK-0303-1"},
     # #2266: transfers that print the order's own 23-digit code (R-25: no confirmation needed)
-    "ck-ma-don-0330.png": {"image_kind": "transfer", "order_code": C0300,
+    "ck-ma-don-0330.png": {"screen": "transfer", "order_code": C0300,
                            "amount": "700.000 đ", "paid_at": "09:04 04/11/2026",
                            "transaction_ref": "TF-MOCK-0300-1"},
-    "qr-ma-don-0334.png": {"image_kind": "transfer", "order_code": C0304,
+    "qr-ma-don-0334.png": {"screen": "transfer", "order_code": C0304,
                            "amount": "198.000đ", "paid_at": "12:06 01/11/2026",
                            "transaction_ref": "QR-MOCK-0304-1"},
     # R-7 kept: 4.999 đ off the order (and off its detail image) still matches; 5.001 does not
-    "qr-lech-4999-0334.png": {"image_kind": "transfer", "order_code": C0304,
+    "qr-lech-4999-0334.png": {"screen": "transfer", "order_code": C0304,
                               "amount": "202.999 đ", "paid_at": "12:06 01/11/2026",
                               "transaction_ref": "QR-MOCK-0304-1"},
-    "qr-lech-5001-0334.png": {"image_kind": "transfer", "order_code": C0304,
+    "qr-lech-5001-0334.png": {"screen": "transfer", "order_code": C0304,
                               "amount": "203.001 đ", "paid_at": "12:06 01/11/2026",
                               "transaction_ref": "QR-MOCK-0304-1"},
     # #2252 (amount rule): a transaction code on no order of RSA, 700.000 đ = the order's total
-    "ck-sai-ma-0330.png": {"image_kind": "transfer", "order_code": C0300,
+    "ck-sai-ma-0330.png": {"screen": "transfer", "order_code": C0300,
                            "amount": "700.000 đ", "paid_at": "09:04 04/11/2026",
                            "transaction_ref": "TF-MOCK-9999-1"},
     # #2252: the code TF-MOCK-0301-2 is the order's but 410.000 đ is 10.000 off every amount of
     # LC-MOCK-0301 (700.000 / 300.000 / 400.000) ⇒ amount_mismatch (its detail image agrees)
-    "ck-lech-tien-0331.png": {"image_kind": "transfer", "order_code": C0301,
+    "ck-lech-tien-0331.png": {"screen": "transfer", "order_code": C0301,
                               "amount": "410.000 đ", "paid_at": "10:04 04/11/2026",
                               "transaction_ref": "TF-MOCK-0301-2"},
     # #2158 (R-18) + #2266 (R-27): LC-MOCK-0301 paid by two transfers (300.000 + 400.000), each
     # picture printing the order's code; together they equal the detail image's «Tổng cộng»
-    "ck-ma-don-0331-lan-1.png": {"image_kind": "transfer", "order_code": C0301,
+    "ck-ma-don-0331-lan-1.png": {"screen": "transfer", "order_code": C0301,
                                  "amount": "300.000 đ", "paid_at": "10:03 04/11/2026",
                                  "transaction_ref": "TF-MOCK-0301-1"},
-    "ck-ma-don-dung-0331.png": {"image_kind": "transfer", "order_code": C0301,
+    "ck-ma-don-dung-0331.png": {"screen": "transfer", "order_code": C0301,
                                 "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
                                 "transaction_ref": "TF-MOCK-0301-2"},
-    "ck-ma-don-khac-0301.png": {"image_kind": "transfer",
+    "ck-ma-don-khac-0301.png": {"screen": "transfer",
                                 "order_code": "99001000000000000000999",
                                 "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
                                 "transaction_ref": "TF-MOCK-0301-2"},
     # #2175 (TADS-67115): an order paid by a wallet — the picture shows the wallet's own
     # transaction code (getPaymentHistory eWalletsOnline[].transactionId); a picture whose
     # "code" is the wallet's NAME (transactionVendor) is never a matched code
-    "momo-ma-giao-dich-0305.png": {"image_kind": "transfer", "order_code": C0305,
+    "momo-ma-giao-dich-0305.png": {"screen": "transfer", "order_code": C0305,
                                    "amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
                                    "transaction_ref": "EW-MOCK-0305-1"},
-    "momo-ten-vi-0305.png": {"image_kind": "transfer", "order_code": C0305,
+    "momo-ten-vi-0305.png": {"screen": "transfer", "order_code": C0305,
                              "amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
                              "transaction_ref": "MoMo"},
     # #2217 → #2252 (TADS-67126 / TADS-67115): the picture's code is the wallet's own (the
     # payment gateway keeps none of it) and the OCR reads the wallet as «Ví MoMo» (the gateway
     # says «MoMo»): matched by AMOUNT alone (184.000 đ = total of LC-MOCK-0305); no wallet rule
-    "momo-vi-khop-0305.png": {"image_kind": "transfer", "order_code": C0305, "wallet": "Ví MoMo",
+    "momo-vi-khop-0305.png": {"screen": "transfer", "order_code": C0305, "wallet": "Ví MoMo",
                               "amount": "184.000 đ", "paid_at": "10:06 06/11/2026",
                               "transaction_ref": "MOMO-MOCK-0305-A"},
     # #2266 (R-27): 190.000 đ is 6.000 off the detail image (184.000 đ) and off RSA
-    "momo-lech-tien-0305.png": {"image_kind": "transfer", "order_code": C0305, "wallet": "MoMo",
+    "momo-lech-tien-0305.png": {"screen": "transfer", "order_code": C0305, "wallet": "MoMo",
                                 "amount": "190.000 đ", "paid_at": "10:06 06/11/2026",
                                 "transaction_ref": "MOMO-MOCK-0305-D"},
     # #2231 (TADS-67150): a bank transfer whose code lives only on getPaymentHistory
     # transfers[] — PC-MOCK-0306 answers isConfirm 0 (a number) and must still be read; the
     # order (537.000 đ) is paid by that transfer (337.000 đ) + a QR (200.000 đ). PC-MOCK-0307's
     # history read fails (aegis 504) ⇒ the order is not looked up, never a mismatch
-    "ck-isconfirm-0-0306.png": {"image_kind": "transfer", "order_code": C0306,
+    "ck-isconfirm-0-0306.png": {"screen": "transfer", "order_code": C0306,
                                 "amount": "337.000 đ", "paid_at": "09:03 07/11/2026",
                                 "transaction_ref": "FT-MOCK-0306-1"},
-    "qr-isconfirm-0306.png": {"image_kind": "transfer", "order_code": C0306,
+    "qr-isconfirm-0306.png": {"screen": "transfer", "order_code": C0306,
                               "amount": "200.000 đ", "paid_at": "09:04 07/11/2026",
                               "transaction_ref": "QR-MOCK-0306-1"},
-    "ck-lich-su-loi-0307.png": {"image_kind": "transfer", "amount": "410.000 đ",
+    "ck-lich-su-loi-0307.png": {"screen": "transfer", "amount": "410.000 đ",
                                 "paid_at": "11:03 07/11/2026",
                                 "transaction_ref": "FT-MOCK-0307-1"},
-    # #2266 (R-26): the RSA Ecom «Chi tiết đơn hàng» screens — the order number top-left (the
-    # last 7 digits of the order code) and «Tổng cộng»
-    "chi-tiet-don-0330.png": {"image_kind": "order_detail", "order_suffix": "0000330",
+    # #2266 (R-26) / #2304 (R-31): the RSA Ecom «Chi tiết đơn hàng» screens — the order number
+    # at the head of the screen (6–9 digits that END the order code) and «Tổng cộng»
+    "chi-tiet-don-0330.png": {"screen": "detail", "order_suffix": "0000330",
                               "amount": "700.000 đ"},
-    "chi-tiet-don-0331.png": {"image_kind": "order_detail", "order_suffix": "0000331",
+    "chi-tiet-don-0331.png": {"screen": "detail", "order_suffix": "0000331",
                               "amount": "700.000 đ"},
-    "chi-tiet-lech-tien-0331.png": {"image_kind": "order_detail", "order_suffix": "0000331",
+    "chi-tiet-lech-tien-0331.png": {"screen": "detail", "order_suffix": "0000331",
                                     "amount": "410.000 đ"},
-    "chi-tiet-don-0334.png": {"image_kind": "order_detail", "order_suffix": "0000334",
+    "chi-tiet-don-0334.png": {"screen": "detail", "order_suffix": "0000334",
                               "amount": "198.000 đ"},
-    "chi-tiet-don-0335.png": {"image_kind": "order_detail", "order_suffix": "0000335",
+    "chi-tiet-don-0335.png": {"screen": "detail", "order_suffix": "0000335",
                               "amount": "184.000 đ"},
-    "chi-tiet-don-0336.png": {"image_kind": "order_detail", "order_suffix": "0000336",
+    "chi-tiet-don-0336.png": {"screen": "detail", "order_suffix": "0000336",
                               "amount": "537.000 đ"},
-    "chi-tiet-lech-5000-0330.png": {"image_kind": "order_detail", "order_suffix": "000 0330",
+    "chi-tiet-lech-5000-0330.png": {"screen": "detail", "order_suffix": "000 0330",
                                     "amount": "705.000 đ"},   # 5.000 đ off: still ok
-    "chi-tiet-sai-so-0330.png": {"image_kind": "order_detail", "order_suffix": "0000999",
-                                 "amount": "700.000 đ"},      # 7 digits of no ticket order
-    "chi-tiet-6-so-0330.png": {"image_kind": "order_detail", "order_suffix": "000330",
-                               "amount": "700.000 đ"},        # 6 digits: not clear enough
-    "anh-khac-0330.png": {"image_kind": "other"},              # neither kind: never counted
+    "chi-tiet-sai-so-0330.png": {"screen": "detail", "order_suffix": "0000999",
+                                 "amount": "700.000 đ"},      # ends no ticket order code
+    "chi-tiet-5-so-0330.png": {"screen": "detail", "order_suffix": "00330",
+                               "amount": "700.000 đ"},        # #2304: 5 digits < suffix_min
+    "anh-khac-0330.png": {"screen": "other"},     # #2304: no pattern ⇒ unclear (was «other»)
+    # #2304 — the three E2E tickets (TADS-67272 / 67273 / 67274, synthetic values): the
+    # transfer screen prints the order code split over two lines (14 + 9 digits); its code is
+    # a transaction of LC-MOCK-0305, so only the detail picture decides these cases
+    "e2e-ck-0305.png": {"screen": "transfer", "order_code": "99001000000000 000000335",
+                        "content": "9900100000000 0000000335", "amount": "184.000đ",
+                        "paid_at": "12:23 - 27/10/2026", "transaction_ref": "EW-MOCK-0305-1"},
+    # 67272: the order number has 8 digits and ends no ticket code, «Tổng cộng» differs
+    "e2e-chi-tiet-8-so-0305.png": {"screen": "detail", "order_suffix": "51730264",
+                                   "amount": "245,000 đ"},
+    # 67274: the OCR misreads the order number as «000033đ» (a digit lost, «đ» added)
+    "e2e-chi-tiet-doc-nham-0305.png": {"screen": "detail", "order_suffix": "000033đ",
+                                       "amount": "184,000 đ", "status": "Hoàn tất cọc"},
+    # 67273: the second picture reads only «Trống»
+    "e2e-trong-0305.png": {"screen": "blank"},
 }
+
+
+def transfer_screen(f: dict) -> str:
+    """The OCR text of a bank / wallet «Chi Tiết Giao Dịch» screen (layout of the E2E ticket
+    TADS-67272's transfer, synthetic shop / bank names)."""
+    return ("12:31 Chi Tiết Giao Dịch THANH TOÁN NHÀ THUỐC MẪU "
+            f"-{f.get('amount') or ''} Trạng thái: Thành công "
+            f"Thời gian: {f.get('paid_at') or ''} Quá trình giao dịch "
+            + (f"Mã giao dịch: {f['transaction_ref']} " if f.get("transaction_ref") else "")
+            + "Tài khoản/thẻ: Ngân hàng Mẫu"
+            + (f" Nội dung: {f['content']}" if f.get("content") else "")
+            + (f" Mã đơn hàng: {f['order_code']}" if f.get("order_code") else "")
+            + (f" Ví: {f['wallet']}" if f.get("wallet") else ""))
+
+
+def detail_screen(f: dict) -> str:
+    """The OCR text of the RSA Ecom «Chi tiết đơn hàng» screen (layout of the E2E tickets
+    TADS-67272 / 67274): the order number first, beside the order status."""
+    return (f"| {f.get('order_suffix') or ''} | {f.get('status') or 'Đang xử lý (đã đẩy đơn)'} "
+            "| Giao hàng: Đã xác nhận | Đặt hàng thành công 17/11/2026 11:04:45 AM | "
+            "Tên sản phẩm | Số lượng | Đơn giá | Thành tiền | Kho | Dự án | "
+            f"Tổng cộng | {f.get('amount') or ''} | Tổng tiền ban đầu | {f.get('amount') or ''} "
+            "| Kênh bán hàng | Web NT Mẫu | Phương thức thanh toán | Ví Mẫu")
+
+
+BLANK_SCREEN = "Trống"
+OTHER_SCREEN = "Ảnh chụp màn hình khác (mẫu)"
 
 
 def _inc031_ocr_text(name: str) -> str | None:
@@ -128,15 +174,35 @@ def ocr_text(images: dict[str, dict[str, str | None]], name: str) -> str | None:
     f = images.get(name)
     if f is None:
         return None
-    if f.get("image_kind") == "order_detail":
-        return (f"Chi tiết đơn hàng\n{f.get('order_suffix') or ''}\n"
-                f"Tổng cộng: {f.get('amount') or ''}")
-    if f.get("image_kind") != "transfer":
-        return "Ảnh chụp màn hình khác (mẫu)"
-    return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}"
-            + (f"\nMã đơn hàng: {f['order_code']}" if f.get("order_code") else "")
-            + (f"\nMã giao dịch: {f['transaction_ref']}" if f.get("transaction_ref") else "")
-            + (f"\nVí: {f['wallet']}" if f.get("wallet") else ""))
+    screen = f.get("screen")
+    if screen == "transfer":
+        return transfer_screen(f)
+    if screen == "detail":
+        return detail_screen(f)
+    return BLANK_SCREEN if screen == "blank" else OTHER_SCREEN
+
+
+def grounded_fields(images: dict[str, dict[str, str | None]], vars_: dict, spec: dict) -> dict:
+    """The grounded extractor of ``s02d_image_fields`` for one image: each declared field's
+    value of that image, kept only when the REAL grounding (``grounding.verify_span``, the
+    span quoted from the image's OCR text) verifies it — an unverified value is null, as the
+    ``extract`` op demotes it (#2304 AD-22: a label such as ``image_kind`` never passes)."""
+    from services.runtime.ai.eval.grounding import verify_span
+
+    op = next(o for o in spec["operations"] if o["kind"] == "extract")
+    fields = op["params"]["fields"]
+    names = [f["name"] for f in fields]
+    assert "image_kind" not in names, names     # #2304: the kind is a rule on the text (s02e)
+    img = vars_.get("img") or {}
+    got = images.get(str(img.get("file")), {})
+    text = str(img.get("text") or "")
+    data = {}
+    for f in fields:
+        value = got.get(f["name"])
+        ok = value is not None and verify_span(text, value, {"quote": value},
+                                               f.get("type", "string"))["status"] == "verified"
+        data[f["name"]] = value if ok else None
+    return {"extraction": {"data": data}}
 
 
 #: #2054 (4b): an image whose OCR SERVICE fails (vision tier model_failed) — synthetic name.
@@ -168,16 +234,12 @@ def _inc031_read_document(data, params, ctx) -> dict:
 
 def _inc031_model(vars_: dict, step: dict, spec: dict) -> dict:
     """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
-    fields of that image (seven since #2266: + ``image_kind`` / ``order_suffix``; #2217 added
-    ``wallet``, #2252 keeps it as shown data), nothing else; a field the image does not carry
-    is None."""
+    fields of that image (six since #2304: the kind is no field), each through the real
+    grounding (:func:`grounded_fields`); a field the image does not carry is None."""
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))
-    op = next(o for o in spec["operations"] if o["kind"] == "extract")
-    names = [f["name"] for f in op["params"]["fields"]]
-    got = INC031_IMAGES.get(str((vars_.get("img") or {}).get("file")), {})
-    return {"extraction": {"data": {n: got.get(n) for n in names}}}
+    return grounded_fields(INC031_IMAGES, vars_, spec)
 
 
 def intake_model(vars_: dict, step: dict, spec: dict) -> dict:
