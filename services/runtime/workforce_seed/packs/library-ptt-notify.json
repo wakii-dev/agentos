@@ -1,11 +1,12 @@
 {
   "pack_id": "library-ptt-notify",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory T-0c).",
     "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
-    "Contract test: services/tests/test_dwf_library_defs.py."
+    "Contract test: services/tests/test_dwf_library_defs.py.",
+    "1.1.0 (spec ams-sr-13-1 R-5): mcp_ptt_notify_list_messages@1.1.0 keeps the 1.0.0 inputs (date_from / date_to, now also an ISO 8601 date-time = the window edges) and the messages carry from_sys — same I/O contract, so not a breaking change (R-20); 1.0.0 unchanged (immutable)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -78,6 +79,89 @@
             "id": "call_list_messages",
             "kind": "fetch",
             "description": "Đọc tin SMS/ZNS/OTP đã gửi tới một số điện thoại trong khoảng ngày qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ptt-notify",
+              "tool": "list_messages",
+              "idempotency": "none",
+              "arguments": {
+                "phone": "${phone}",
+                "from": "${date_from}",
+                "to": "${date_to}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ptt-notify.list_messages"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ptt_notify_list_messages",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "ptt-notify",
+      "tools": [
+        "list_messages"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phone",
+          "description": "Số điện thoại",
+          "required": true
+        },
+        {
+          "name": "date_from",
+          "description": "Đầu khung tra (ngày giờ ISO 8601, giờ VN)",
+          "required": true
+        },
+        {
+          "name": "date_to",
+          "description": "Cuối khung tra (ngày giờ ISO 8601, giờ VN)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ptt_notify_list_messages",
+        "name": "Đọc tin nhắn đã gửi khách",
+        "skill_type": "fetch",
+        "mission": "Đọc mọi tin SMS/ZNS/OTP đã gửi tới một số điện thoại trong một khung giờ qua MCP, kèm giờ, kênh, nguồn gửi (FROMSYS), trạng thái — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "phone",
+            "type": "string",
+            "required": true,
+            "description": "Số điện thoại"
+          },
+          {
+            "name": "date_from",
+            "type": "string",
+            "required": true,
+            "description": "Đầu khung tra (ngày giờ ISO 8601, giờ VN)"
+          },
+          {
+            "name": "date_to",
+            "type": "string",
+            "required": true,
+            "description": "Cuối khung tra (ngày giờ ISO 8601, giờ VN)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "messages",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_messages",
+            "kind": "fetch",
+            "description": "Đọc mọi tin SMS/ZNS/OTP đã gửi tới một số điện thoại trong một khung giờ qua MCP, kèm giờ, kênh, nguồn gửi (FROMSYS), trạng thái — chỉ đọc.",
             "params": {
               "source": "mcp",
               "server": "ptt-notify",

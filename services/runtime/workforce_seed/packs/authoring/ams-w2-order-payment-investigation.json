@@ -16,7 +16,8 @@
     "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.1 (2.0.0 + #2259 single_card handoff) MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
     "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
     "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ.",
-    "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card)."
+    "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
+    "#2172 (spec ams-sr-13-1 R-1…R-9): wf_ams_sr_13_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the new body, scripts/_pack_from_template_include.py): project scope from ams_w2_conclusions, input check (phone + date), window ±2h / whole day, list_messages 1.1.0, decision by message count, PL2.3 + VietHQ3 for TADS and VADS from ams_w2_conclusions 1.22.0 (2 rows; 1.20.0 is INC-19.1 #2219, 1.21.0 INC-13.1 #2293), W1-04 gets the message list as `result`. The run input `pl` is gone."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -25,7 +26,8 @@
     "wf_ams_sr_22_2",
     "wf_ams_sr_22_1",
     "wf_ams_inc_19_1",
-    "wf_ams_inc_13_1"
+    "wf_ams_inc_13_1",
+    "wf_ams_sr_13_1"
   ],
   "pack": {
     "_comment": [
@@ -180,7 +182,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.21.0",
+        "version": "1.22.0",
         "columns": [
           {
             "name": "team",
@@ -723,6 +725,28 @@
             "team": null,
             "priority": null,
             "assignee": null
+          },
+          {
+            "use_case": "SR-13.1",
+            "project": "TADS",
+            "conclusion": "not_sent",
+            "pl": "PL2.3",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "VietHQ3"
+          },
+          {
+            "use_case": "SR-13.1",
+            "project": "VADS",
+            "conclusion": "not_sent",
+            "pl": "PL2.3",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "VietHQ3"
           }
         ]
       },
@@ -14882,187 +14906,7 @@
       "version": "1.1.6"
     },
     "wf_ams_sr_13_1": {
-      "data_classes": [
-        "customer_personal_data",
-        "ticket"
-      ],
-      "data_purpose": "Tra log tin SMS/ZNS/OTP PTT gửi tới SĐT khách trong ngày khách báo để biết hệ thống có gửi tin không; chỉ đọc, comment Jira chỉ hỏi bổ sung thông tin (không chứa SĐT).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_13_1.jsonl",
-      "inputs": [
-        {
-          "label": "SĐT khách hàng",
-          "name": "customer_phone",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "label": "Ngày nhận tin",
-          "name": "message_date",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
-          "required": false,
-          "type": "date"
-        },
-        {
-          "label": "Kênh nhận tin",
-          "name": "channel",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
-          "required": false,
-          "type": "enum",
-          "values": [
-            "sms",
-            "zns",
-            "otp"
-          ]
-        },
-        {
-          "label": "Nội dung tin",
-          "name": "message_text",
-          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
-          "required": false,
-          "type": "string"
-        },
-        {
-          "advanced": true,
-          "label": "PL do AMS kết luận",
-          "name": "pl",
-          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
-          "required": false,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "khách không nhận được tin nhắn SMS",
-          "khách không nhận được mã OTP",
-          "kiểm tra tin ZNS gửi khách có tới không",
-          "hệ thống có gửi SMS cho số điện thoại này không",
-          "tin nhắn OTP đăng nhập không về máy khách",
-          "khách nhận tin lạ, tin đến từ thao tác nào",
-          "check log gửi tin PTT của khách",
-          "khách báo không nhận được ZNS xác nhận đơn"
-        ],
-        "negative_examples": [
-          "khách không nhận được voucher ORCA",
-          "đơn huỷ nhưng điểm không hoàn",
-          "kiểm tra thông tin khuyến mãi trên đơn"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_jira_add_comment": {
-          "guard": "not message_date",
-          "params": {
-            "comment_body": "AMS cần thêm thông tin để kiểm tra tin nhắn: ngày giờ nhận tin, kênh nhận tin (SMS/ZNS/OTP) và nội dung tin. Anh/chị bổ sung vào ticket giúp AMS.",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02_list_messages": {
-          "degrade_when_skipped": {
-            "reason": "Bước 4.1: chưa có ngày nhận tin — đã hỏi Requester bổ sung, chưa tra được log PTT."
-          },
-          "guard": "message_date",
-          "params": {
-            "date_from": "${message_date}",
-            "date_to": "${message_date}",
-            "phone": "${customer_phone}"
-          }
-        },
-        "s03_detect": {
-          "guard": "message_date",
-          "inputs": {
-            "facts": [
-              {
-                "message_status": "${s02_list_messages.messages.0.status || 'none'}",
-                "template": "${s02_list_messages.messages.0.template || ''}"
-              }
-            ]
-          },
-          "params": {
-            "rules": [
-              {
-                "conditions": [
-                  {
-                    "column": "message_status",
-                    "op": "!=",
-                    "value": "none"
-                  }
-                ],
-                "id": "system_sent",
-                "reason": "Bước 4.3: hệ thống có gửi tin → Bước 8: báo user tin đến từ thao tác nào (theo template tin)",
-                "severity": "info"
-              },
-              {
-                "conditions": [
-                  {
-                    "column": "message_status",
-                    "op": "==",
-                    "value": "none"
-                  }
-                ],
-                "id": "not_sent",
-                "reason": "Bước 4.3: hệ thống không gửi tin → Bước 5: chuyển dự án kiểm tra",
-                "severity": "info"
-              }
-            ]
-          }
-        },
-        "s04a_detect": {
-          "guard": "message_date",
-          "inputs": {
-            "facts": "${s03_detect.decisions}"
-          },
-          "params": {
-            "rules": [
-              {
-                "conditions": [
-                  {
-                    "column": "check_id",
-                    "op": "==",
-                    "value": "not_sent"
-                  }
-                ],
-                "id": "route_project",
-                "reason": "Bước 5: chuyển dự án kiểm tra — template chưa nêu PL, AMS khai PL",
-                "severity": "info"
-              }
-            ]
-          }
-        },
-        "s04b_handoff": {
-          "degrade_when_skipped": {
-            "reason": "Hệ thống có gửi tin ⇒ AMS báo user tin đến từ thao tác nào (Bước 8); không gửi ⇒ chuyển dự án cần PL mà template chưa nêu — AMS khai PL."
-          },
-          "guard": "pl and s04a_detect.decisions.0.check_id == 'route_project'",
-          "skill_ref": {
-            "skill_id": "workflow_handoff",
-            "version": "1.3.0"
-          },
-          "params": {
-            "business_keys": [
-              "pl"
-            ],
-            "item_key": "${issue_key}:conclusion",
-            "single_card": true,
-            "handoff_inputs": {
-              "issue_key": "${issue_key}",
-              "issue_type": "${issue_type}",
-              "pl": "${pl}",
-              "project_key": "${project_key}"
-            }
-          }
-        },
-        "s04c_handoff": {
-          "guard": "s03_detect.decisions.0.check_id == 'system_sent'",
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7",
-      "approver_role": "ams.approver"
+      "deploy": false
     },
     "wf_ams_sr_22_3": {
       "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin xuất hóa đơn điện tử",

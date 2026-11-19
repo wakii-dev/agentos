@@ -517,6 +517,23 @@ def test_a_fragment_is_refused_loud(library, tmp_path, mutate, match):
         _finish_with(overlay, library, tmp_path)
 
 
+def test_a_fragment_replaces_a_draft_workflow_only_when_the_overlay_held_it_back(
+        library, tmp_path):
+    """#2172 (spec ams-sr-13-1): a hand-written body may take over the id of a draft workflow,
+    but ONLY one the overlay un-deployed (``deploy: false``): the id is then free, never two
+    workflows under one id / Thay workflow nháp chỉ khi overlay đã `deploy: false`."""
+    _write(tmp_path, frag_a=_fragment("wf_hr_08"))
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    with pytest.raises(fin.FinishError, match="already a workflow"):  # still deployed
+        _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}
+    pack = _finish_with(overlay, library, tmp_path)
+    got = [w for w in pack["workflows"] if w["id"] == "wf_hr_08"]
+    assert len(got) == 1 and got[0]["name"] == "Synthetic fragment"
+    assert pack["intent_labels"].count("workflow:wf_hr_08") == 1
+
+
 @pytest.mark.parametrize(("include", "match"), [
     (["missing"], "no fragment file"),
     (["../frag_a"], "file stem"),

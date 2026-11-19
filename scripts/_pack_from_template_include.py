@@ -12,8 +12,9 @@ nor ``load_overlays`` takes it for a pack or an overlay)::
 
 The generator never sees a fragment, so it is appended as written and checked like the
 rest (all fail loud, ``FinishError``): an unknown key, a name that is not a plain file
-stem, a missing file, a left author marker; a workflow id that is a draft workflow (even
-one not deployed) or another fragment's; a table / server already in the pack that
+stem, a missing file, a left author marker; a workflow id that is a deployed draft workflow
+or another fragment's (a draft the overlay holds back with ``deploy: false`` may be REPLACED
+by the fragment of the same id, spec ams-sr-13-1); a table / server already in the pack that
 DIFFERS (an identical one is shared, e.g. two fragments reading the same table); a
 ``${table.<name>}`` binding (``data_flow.table_refs``) or a server/tool its steps call
 (their library ``mcp_server``/``tools`` — the index ``_servers`` cuts the generated
@@ -136,6 +137,8 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
     for name, frag in fragments:
         where = f"{stem}.{INCLUDE_KEY}.{name}"
         wf = copy.deepcopy(frag["workflow"])
+        # A draft id is free only when the overlay un-deployed it (``deploy: false``): the
+        # fragment then REPLACES that draft workflow / Chỉ id nháp đã `deploy: false` mới được thay
         if wf["id"] in draft_ids or wf["id"] in {w["id"] for w in pack["workflows"]}:
             raise FinishError(f"{where}: workflow {wf['id']!r} is already a workflow of the "
                               "pack")
