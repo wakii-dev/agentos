@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 PACK = (
     Path(__file__).resolve().parents[1]
     / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
@@ -38,7 +40,7 @@ def _route(key: str, text: str) -> str:
     from services.runtime.specs.expr_engine import ExprEngine
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == W1_01)
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s07a_project_key")
+    step = next(s for s in effective_steps(wf["definition"]["steps"]) if s["id"] == "s07a_project_key")
     row = {
         "key": key,
         "text": text,

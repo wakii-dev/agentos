@@ -23,6 +23,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from services.tests._pack_step_params import effective_steps
+
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
@@ -41,7 +43,7 @@ def _wf(pack: dict, wf_id: str) -> dict:
 
 
 def _steps() -> dict[str, dict]:
-    return {s["id"]: s for s in _wf(_load(W2), WF)["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(_wf(_load(W2), WF)["definition"]["steps"])}
 
 
 def _server(step: dict) -> str:

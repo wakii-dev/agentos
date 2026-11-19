@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 PACK = (Path(__file__).resolve().parents[1]
         / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
 W1_01, SR223, SR021 = "wf_ams_w1_01", "wf_ams_sr_22_3", "wf_ams_sr_02_1"
@@ -35,7 +37,7 @@ def _table(name: str, pack: dict | None = None) -> dict:
 
 def _steps(pack: dict | None = None) -> dict[str, dict]:
     wf = next(w for w in (pack or _pack())["workflows"] if w["id"] == W1_01)
-    return {s["id"]: s for s in wf["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(wf["definition"]["steps"])}
 
 
 def _derived(key: str, text: str, rules: list[dict] | None = None,

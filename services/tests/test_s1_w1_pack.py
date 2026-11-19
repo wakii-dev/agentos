@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_step, effective_steps
+
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden"
@@ -119,7 +121,8 @@ def _missing_info(ctx, facts: list[dict]) -> dict:
 
 
 EXTRACTION_FIELDS = tuple(
-    f["name"] for f in _step(_pack(), "wf_ams_w1_01", "s02_detect")["params"]["fields"])
+    f["name"]
+    for f in effective_step(_step(_pack(), "wf_ams_w1_01", "s02_detect"))["params"]["fields"])
 FACT_COLUMNS = tuple(_step(_pack(), "wf_ams_w1_01", "s03_evaluator")["inputs"]["facts"][0])
 #: not found ⇒ null (one empty-cell rule); s03 also reads the route + the access confirmation
 BLANK = {f: None for f in (*EXTRACTION_FIELDS, *FACT_COLUMNS)}
@@ -510,7 +513,7 @@ def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
     assert "pick_stable" not in json.dumps(wf, ensure_ascii=False)
     readers = [s["id"] for s in wf["steps"] if "ams_monitors" in json.dumps(s, ensure_ascii=False)]
     assert readers == ["s07d_fields"]
-    step = next(s for s in wf["steps"] if s["id"] == "s07d_fields")
+    step = effective_step(next(s for s in wf["steps"] if s["id"] == "s07d_fields"))
     row = step["inputs"]["rows"][0]
     assert row["ams_team"] == "${table.ams_monitors}"
     rest = {**step, "inputs": {"rows": [{k: v for k, v in row.items() if k != "ams_team"}]}}
@@ -612,7 +615,7 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     assert wf["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
-    steps = {s["id"]: s for s in wf["steps"]}
+    steps = {s["id"]: s for s in effective_steps(wf["steps"])}
     assert "s07f_jira_get_user_access" not in steps  # R-19
     cmt = steps["s05_jira_add_comment"]
     assert cmt["for_each"]["actor_from"] == "${item.monitor_email}"
@@ -681,8 +684,11 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
                 check_declared_inputs(w2, {k: (sample.get(declared[k].get("type"), "x")
                                                if isinstance(v, str) else v)
                                            for k, v in handed.items()})
-                users += [wf["id"]] if "fields_only" in handed else []
-    assert users == ["wf_ams_w1_01"]
+                users += [(wf["id"], step["id"])] if "fields_only" in handed else []
+    # #2275 (spec ams-w1-intake-skills R-7): besides W1-01, only the shared intake block's
+    # early hand-off (a manual / KB-chat run of a use-case workflow) asks for fields only
+    assert ("wf_ams_w1_01", "s07e_fields_handoff") in users
+    assert all(w == "wf_ams_w1_01" or s == "ib_fields_handoff" for w, s in users), users
 
 
 # ── spec ams-inc-21-1-aegis R-15: W1-01 routes "không in được boom" tickets to INC-21.1 ──────
@@ -708,7 +714,7 @@ def _w1_01_route(text: str, rules: list) -> str:
     from services.runtime.specs.expr_engine import ExprEngine
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
-    step = next(st for st in wf["steps"] if st["id"] == "s07a_project_key")
+    step = effective_step(next(st for st in wf["steps"] if st["id"] == "s07a_project_key"))
     row = {"key": "FADS-1", "text": text, "use_case_code": "", "target_user": "",
            "comments": None, "attachments": None, "kw_rules": rules}
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),

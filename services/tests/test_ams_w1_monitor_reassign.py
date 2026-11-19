@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 PACK = (Path(__file__).resolve().parents[1]
         / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
 W1_01, W1_02 = "wf_ams_w1_01", "wf_ams_w1_02"
@@ -60,7 +62,7 @@ def _wf(wf_id: str) -> dict:
 
 
 def _steps(wf_id: str) -> dict[str, dict]:
-    return {s["id"]: s for s in _wf(wf_id)["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(_wf(wf_id)["definition"]["steps"])}
 
 
 def _tables() -> dict[str, list]:
