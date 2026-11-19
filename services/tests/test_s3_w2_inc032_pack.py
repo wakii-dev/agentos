@@ -72,7 +72,11 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         # #2266 (R-20): a transfer without the order's detail image asks the requester, the
         # voucher is never read (the evidence decides before the voucher)
         "transfer_only_asks_for_the_detail_image_no_voucher_read": (
-            "needs_requester", None, "succeeded")}
+            "needs_requester", None, "succeeded"),
+        # #2305 (document-image-read R-6): the detail number read on the image and by the OCR
+        # disagree ⇒ the Monitor looks at the picture (degraded for AMS), no voucher is read
+        "detail_number_read_twice_differs_goes_to_the_monitor_no_voucher_read": (
+            "read_unconfirmed", None, "degraded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -91,7 +95,8 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "ewallet_amount_over_tolerance_needs_requester",
         "payment_history_read_failed_is_not_looked_up_no_voucher_read",
         "ticket_order_code_24_digits_asks_requester",
-        "transfer_only_asks_for_the_detail_image_no_voucher_read"}
+        "transfer_only_asks_for_the_detail_image_no_voucher_read",
+        "detail_number_read_twice_differs_goes_to_the_monitor_no_voucher_read"}
 
 
 def _workflow() -> dict:
@@ -100,7 +105,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.5.0"  # 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
+    assert wf["version"] == "2.6.0"  # 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -217,8 +222,10 @@ def _order_fact(state: str, pay_flag: str, voucher_state: str) -> dict:
 def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
     rules = _steps(INC032)["s06a_detect"]["params"]["rules"]
     # #2190: no unviewable; #2252: no txn_missing, no code_invalid; #2266 (R-24…R-28): the
-    # evidence states replace no_image / unreadable
-    states = ("lookup_error", "fetch_failed", "not_found", "unclear", "transfer_missing",
+    # evidence states replace no_image / unreadable; #2305 (document-image-read R-6): a key field
+    # whose double read disagrees is read_unconfirmed (to the Monitor)
+    states = ("lookup_error", "fetch_failed", "not_found", "read_unconfirmed", "unclear",
+              "transfer_missing",
               "transfer_unconfirmed", "detail_missing", "detail_code_mismatch",
               "detail_amount_mismatch", "amount_mismatch", "code_mismatch", "ok")
     seen: set[str] = set()
@@ -248,19 +255,21 @@ def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
 def _ticket(**counts: int) -> dict:
     fact = {"n_codes": 1, "text_too_long": 0, "codes_over": 0, "n_images": 1, "images_over": 0,
             "has_monitor": 1, "ready": 1, "n_lookup": 0, "n_fetch": 0, "n_bad_codes": 0,
-            "n_problem": 0, "n_no_voucher": 0, "n_used": 0, "n_unused": 0, "n_not_paid": 0}
+            "n_problem": 0, "n_no_voucher": 0, "n_used": 0, "n_unused": 0, "n_not_paid": 0,
+            "n_unconfirmed": 0}
     fact.update(counts)
     kinds = [fact["n_used"], fact["n_unused"], fact["n_not_paid"]]
     fact["n_kinds"] = sum(1 for n in kinds if n > 0)
     fact["n_orders"] = sum(fact[k] for k in ("n_lookup", "n_fetch", "n_problem",
-                                              "n_no_voucher", "n_used", "n_unused", "n_not_paid"))
+                                              "n_no_voucher", "n_used", "n_unused", "n_not_paid",
+                                              "n_unconfirmed"))
     return fact
 
 
 def test_inc032_ticket_rules_conclude_exactly_once_and_route_as_the_owner_decided():
     rules = _steps(INC032)["s06c_ticket_decision"]["params"]["rules"]
     names = ("n_lookup", "n_fetch", "n_problem", "n_no_voucher", "n_used",
-             "n_unused", "n_not_paid")   # #2190: n_unviewable is gone
+             "n_unused", "n_not_paid", "n_unconfirmed")   # #2190: n_unviewable is gone; #2305
     seen: set[str] = set()
     for values in itertools.product((0, 1), repeat=len(names)):
         fired = _fires(rules, _ticket(**dict(zip(names, values, strict=True))))
@@ -283,6 +292,8 @@ def test_inc032_ticket_rules_conclude_exactly_once_and_route_as_the_owner_decide
         "mixed": _ticket(n_used=1, n_unused=1),
         "needs_requester": _ticket(n_used=1, n_problem=1),  # an image problem beats the rest
         "no_voucher": _ticket(n_used=1, n_no_voucher=1),    # degrade for AMS, no PL guessed
-        "lookup_error": _ticket(n_used=1, n_lookup=1)}      # voucher_unknown counts as a lookup
+        "lookup_error": _ticket(n_used=1, n_lookup=1),      # voucher_unknown counts as a lookup
+        # #2305: a picture read twice that disagrees goes to the Monitor before the requester
+        "read_unconfirmed": _ticket(n_used=1, n_problem=1, n_unconfirmed=1)}
     assert {name: _fires(rules, fact) for name, fact in route.items()} == {
         name: [name] for name in route}

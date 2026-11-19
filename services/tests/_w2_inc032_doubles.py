@@ -1,11 +1,11 @@
 """Offline doubles for the INC-03.2 golden (spec ams-inc-03-2-aegis, wf 2.0.0): the same two
 stand-ins as INC-03.1 (``_w2_inc031_doubles``) — the OCR (``read_ref`` document mode) and the
-grounded extractor (op ``extract``) have no offline stand-in in the fake engine — with the
-INC-03.2 images (synthetic file names, keyed by the golden's attachment file name). Used by
+image read (op ``extract``) have no offline stand-in in the fake engine — with the INC-03.2
+images (synthetic file names, keyed by the golden's attachment file name). Used by
 test_s3_w2_golden."""
 from __future__ import annotations
 
-from services.tests._w2_inc031_doubles import INC031, grounded_fields, ocr_text
+from services.tests._w2_inc031_doubles import INC031, image_model, ocr_text
 from services.tests._w2_inc031_doubles import doubles as _doubles031
 
 __all__ = ["INC031", "INC032", "doubles"]  # INC031 re-exported: test_s3_w2_golden's one import
@@ -17,13 +17,13 @@ C0321, C0322, C0323, C0324 = ("99001000000000000000351", "9900100000000000000035
                               "99001000000000000000353", "99001000000000000000354")
 C0325, C0326, C0327, C0328 = ("99001000000000000000355", "99001000000000000000356",
                               "99001000000000000000357", "99001000000000000000358")
-#: file name → the allowlisted fields the OCR + extractor read from that image (the
-#: orders of tools/mcp_mock/fixtures/lc-rsa-order-read.json LC-MOCK-0321…0329); an unlisted
-#: file is unreadable. #2266 (R-24 / R-26): a transfer prints the order's 23-digit code (R-25),
-#: a detail image (RSA Ecom «Chi tiết đơn hàng») the last 7 digits of it (``order_suffix``)
-#: and «Tổng cộng» (``amount``). #2304 (R-30): ``screen`` only picks the OCR text layout
-#: (``_w2_inc031_doubles.ocr_text``); the workflow classifies the picture from that text.
-INC032_IMAGES: dict[str, dict[str, str | None]] = {
+#: file name → what the vision read answers on that picture (the orders of
+#: tools/mcp_mock/fixtures/lc-rsa-order-read.json LC-MOCK-0321…0329); an unlisted file is
+#: unreadable. #2266 (R-24 / R-26): a transfer prints the order's 23-digit code (R-25), a detail
+#: image (RSA Ecom «Chi tiết đơn hàng») the last 7 digits of it (``order_number``) and «Tổng
+#: cộng» (``amount``). ``screen`` picks the OCR text layout and the kind the vision read
+#: answers; ``ocr`` overrides what the OCR text shows (``_w2_inc031_doubles``, #2305).
+INC032_IMAGES: dict[str, dict] = {
     "ck-voucher-used-0321.png": {"screen": "transfer", "order_code": C0321,
                                  "amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
                                  "transaction_ref": "TF-MOCK-0321-1"},
@@ -86,24 +86,28 @@ INC032_IMAGES: dict[str, dict[str, str | None]] = {
                                         "paid_at": "12:03 07/11/2026",
                                         "transaction_ref": "FT-MOCK-0329-1"},
     # #2266 (R-26): the detail images (order number = the last 7 digits, «Tổng cộng»)
-    "chi-tiet-don-0351.png": {"screen": "detail", "order_suffix": "0000351",
+    "chi-tiet-don-0351.png": {"screen": "detail", "order_number": "0000351",
                               "amount": "500.000 đ"},
-    "chi-tiet-lech-tien-0351.png": {"screen": "detail", "order_suffix": "0000351",
+    "chi-tiet-lech-tien-0351.png": {"screen": "detail", "order_number": "0000351",
                                     "amount": "510.000 đ"},
-    "chi-tiet-don-0352.png": {"screen": "detail", "order_suffix": "0000352",
+    "chi-tiet-don-0352.png": {"screen": "detail", "order_number": "0000352",
                               "amount": "450.000 đ"},
-    "chi-tiet-don-0353.png": {"screen": "detail", "order_suffix": "0000353",
+    "chi-tiet-don-0353.png": {"screen": "detail", "order_number": "0000353",
                               "amount": "300.000 đ"},
-    "chi-tiet-don-0354.png": {"screen": "detail", "order_suffix": "0000354",
+    "chi-tiet-don-0354.png": {"screen": "detail", "order_number": "0000354",
                               "amount": "400.000 đ"},
-    "chi-tiet-don-0355.png": {"screen": "detail", "order_suffix": "0000355",
+    "chi-tiet-don-0355.png": {"screen": "detail", "order_number": "0000355",
                               "amount": "350.000 đ"},
-    "chi-tiet-don-0356.png": {"screen": "detail", "order_suffix": "0000356",
+    "chi-tiet-don-0356.png": {"screen": "detail", "order_number": "0000356",
                               "amount": "600.000 đ"},
-    "chi-tiet-don-0357.png": {"screen": "detail", "order_suffix": "0000357",
+    "chi-tiet-don-0357.png": {"screen": "detail", "order_number": "0000357",
                               "amount": "250.000 đ"},
-    "chi-tiet-don-0358.png": {"screen": "detail", "order_suffix": "0000358",
+    "chi-tiet-don-0358.png": {"screen": "detail", "order_number": "0000358",
                               "amount": "480.000 đ"},
+    # #2305 (TADS-67274 shape): the image read says 0000351, the OCR text «000035đ» ⇒ the two
+    # reads disagree ⇒ the Monitor looks at the picture, no voucher is read
+    "chi-tiet-doc-nham-0351.png": {"screen": "detail", "order_number": "0000351",
+                                   "amount": "500.000 đ", "ocr": {"order_number": "000035đ"}},
 }
 
 
@@ -131,13 +135,11 @@ def _read_document(data, params, ctx) -> dict:
 
 
 def _model(vars_: dict, step: dict, spec: dict) -> dict:
-    """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
-    fields of that image (six since #2304: the kind is no field), each through the real
-    grounding (``_w2_inc031_doubles.grounded_fields``), nothing else."""
+    """The image read of ``s02d_image_fields`` (one picture per item) on the INC-03.2 pictures,
+    through the real checks of the extract op (``_w2_inc031_doubles.image_model``)."""
     kinds = {op["kind"] for op in spec["operations"]}
-    assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
-        step["id"], sorted(kinds))
-    return grounded_fields(INC032_IMAGES, vars_, spec)
+    assert "extract" in kinds, (step["id"], sorted(kinds))
+    return image_model(INC032_IMAGES)(vars_, step, spec)
 
 
 def doubles(monkeypatch, workflow: str) -> dict:
