@@ -26,6 +26,7 @@ from .config import (
     get_temporal_namespace,
     settings,
 )
+from .config_environments import api_docs_kwargs
 from ._app_bootstrap import (
     bootstrap_store,
     include_v3_routers,
@@ -53,14 +54,10 @@ if not _db_target:
     raise SystemExit("AGENTOS_DB_URL must be set. Format: postgresql://<user>:<password>@<host>:5432/<database>")
 
 
-# Boot the Store with bounded, jittered backoff on a TRANSIENT PG outage — ONE helper shared
-# with the worker (P1-C); passing ``Store`` keeps the api on its resolved-DSN constructor.
+# Bounded, jittered backoff on a TRANSIENT PG outage — ONE helper shared with the worker (P1-C).
 _store = store_with_retry(_db_target, store_factory=Store)
 
-# Lazy migrations + SoT / usecase-team / domain-pack seeds (extracted to
-# ``_app_bootstrap`` in P7a — same import-time execution, same fail-loud migrations
-# / fail-safe seeds semantics).
-bootstrap_store(_store)
+bootstrap_store(_store)  # migrations (fail-loud) + SoT / team / pack seeds (fail-safe)
 
 _executor = Executor(_store, WORKSPACE_DIR)
 _temporal_client = None
@@ -274,6 +271,9 @@ async def _lifespan(_app: "FastAPI"):
     from .sse_bus import start_sse_bridge, stop_sse_bridge
     with boot_step("lifespan.sse_bridge"):
         await start_sse_bridge(logger)
+    from ..runtime.ai.redactor_ner import prewarm as _ner_prewarm  # #2327 H-28: not on turn 1
+    with boot_step("lifespan.ner_prewarm"):
+        await asyncio.to_thread(_ner_prewarm)
     try:
         yield
     finally:
@@ -295,7 +295,7 @@ async def _lifespan(_app: "FastAPI"):
             logger.warning("DB pool shutdown cleanup failed: %s", exc)
 
 
-app = FastAPI(title="HO AgentOS API", version="0.1.0", lifespan=_lifespan)
+app = FastAPI(title="HO AgentOS API", version="0.1.0", lifespan=_lifespan, **api_docs_kwargs())
 
 from .error_handlers import register_error_handlers  # noqa: E402
 

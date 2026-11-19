@@ -208,6 +208,22 @@ def awaiting_login_message(
     )
 
 
+def awaiting_login_log_message(*, source_system: str | None, target_url: str | None) -> str:
+    """The NAME-FREE text ``str(AwaitingLoginError)`` carries (#2327 H-27).
+
+    Temporal logs that string and ships it across the activity boundary, so it names only
+    the system and the address; the person is reached through the inbox task the park
+    wrote (the log line carries the run / task ids). The person's own words, name included,
+    stay :func:`awaiting_login_message` / the caller's ``message``.
+    """
+    where = source_system or "hệ thống nguồn"
+    at = f" ({target_url})" if target_url else ""
+    return (
+        f"Cần người chạy quy trình thao tác trên {where}{at} (đăng nhập lại hoặc đăng ký "
+        f"khoá truy cập) rồi ca làm chạy tiếp — việc cần làm đã gửi vào Hộp việc của người đó."
+    )
+
+
 def raise_awaiting_login(
     *, on_behalf_of: str | None, source_system: str | None = None,
     target_url: str | None = None, worker_id: str | None = None,
@@ -242,15 +258,16 @@ def raise_awaiting_login(
     from services.runtime.operations.base import AwaitingLoginError
 
     exc = AwaitingLoginError(
-        message or awaiting_login_message(on_behalf_of=on_behalf_of,
-                                          source_system=source_system,
-                                          target_url=target_url),
+        awaiting_login_log_message(source_system=source_system, target_url=target_url),
+        user_message=message or awaiting_login_message(on_behalf_of=on_behalf_of,
+                                                       source_system=source_system,
+                                                       target_url=target_url),
         op_id=op_id, worker_id=worker_id, recording_id=recording_id,
+        on_behalf_of=on_behalf_of,
     )
     exc.code = AWAITING_LOGIN_CODE
     exc.source_system = source_system
     exc.target_url = target_url
-    exc.on_behalf_of = on_behalf_of
     exc.session_key = session_key
     raise exc
 
@@ -270,6 +287,7 @@ __all__ = [
     "awaiting_login_detail",
     "awaiting_login_message",
     "is_awaiting_login",
+    "awaiting_login_log_message",
     "raise_awaiting_login",
     "resolve_run_actor",
     "schedule_run_actor",

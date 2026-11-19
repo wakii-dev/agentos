@@ -98,7 +98,7 @@ from .workflow_step_policy import (  # noqa: E402,F401
     _CQT_FETCH_ACTIVITIES,
     _FETCH_ACTIVITIES,
     _PRICE_CRAWLER_ACTIVITIES,
-    _describe_failure,
+    _describe_failure, step_error_text,
     _is_fetch_step,
     _retry_policy_for,
 )
@@ -1018,7 +1018,7 @@ async def run_skill_spec(payload: dict) -> dict:
     except Exception as exc:
         if sid is not None:
             try:
-                store.step_finished(sid, "failed", error=str(exc))
+                store.step_finished(sid, "failed", error=step_error_text(exc))
             except Exception as exc2:  # noqa: BLE001 - the raise is authoritative
                 logger.warning("step_finished(failed) write failed (sid=%s): %s", sid, exc2)
         # Surface as a TYPED failure carrying the inner error class so the workflow

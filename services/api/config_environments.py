@@ -95,3 +95,19 @@ def resolve_dev_auth(requested: bool, environment: str | None = None) -> bool:
     Only ever turns dev auth OFF; it can never enable it.
     """
     return bool(requested) and dev_auth_allowed(environment)
+
+
+#: FastAPI's schema + viewer routes. Swagger UI / ReDoc / ``openapi.json`` are a full map of
+#: every route (``/internal/*`` included), so production serves none of them (#2327 H-4).
+API_DOCS_OFF: dict[str, None] = {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+def api_docs_kwargs(environment: str | None = None) -> dict[str, None]:
+    """``FastAPI(...)`` keyword arguments for the docs routes in this environment.
+
+    Production ⇒ :data:`API_DOCS_OFF` (the routes do not exist: 404); every other tier ⇒ ``{}``
+    (FastAPI's defaults). The public route also refuses the paths on the edge
+    (``infra/helm/agentos-public-route``), so a misclassified environment still does not
+    publish the schema through the public host.
+    """
+    return dict(API_DOCS_OFF) if is_production_environment(environment) else {}

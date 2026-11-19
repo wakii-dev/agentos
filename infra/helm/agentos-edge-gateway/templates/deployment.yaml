@@ -31,6 +31,23 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # Own ServiceAccount, no API token in the pod (#2327 H-19).
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      # Spread replicas across zones, then nodes (soft, same shape as agentos-api; #2327 H-16).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ .Release.Name }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ .Release.Name }}
       securityContext:
         runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}
         runAsUser: {{ .Values.securityContext.runAsUser }}
@@ -70,6 +87,11 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 2
             failureThreshold: 3
+          # Let the gateway drop this endpoint before the server stops accepting (#2327 H-17).
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.preStopSleepSeconds }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
@@ -77,7 +99,7 @@ spec:
             allowPrivilegeEscalation: {{ .Values.securityContext.allowPrivilegeEscalation }}
             capabilities:
               {{- toYaml .Values.securityContext.capabilities | nindent 14 }}
-      # Must exceed AGENTOS_EDGE_SHUTDOWN_GRACE_SECS (25) so the bounded drain in
+      # Must exceed preStopSleepSeconds (5) + AGENTOS_EDGE_SHUTDOWN_GRACE_SECS (25) so the bounded drain in
       # services/edge-gateway/src/server.rs completes and logs a clean exit before
       # the kubelet escalates to SIGKILL.
       terminationGracePeriodSeconds: 40

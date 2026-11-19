@@ -92,6 +92,10 @@ resources:
     memory: 192Mi
 
 # Static binary, no runtime writes at all — not even /tmp.
+# Seconds the pod keeps serving after it is marked Terminating, so the gateway drops the
+# endpoint first (#2327 H-17). Below terminationGracePeriodSeconds.
+preStopSleepSeconds: 5
+
 securityContext:
   runAsNonRoot: true
   runAsUser: 1000

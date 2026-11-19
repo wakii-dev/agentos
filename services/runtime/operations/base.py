@@ -81,7 +81,20 @@ class AwaitingLoginError(SessionNotBoundError):
     ``_is_deterministic_spec_error`` still marks it ``non_retryable`` (surface in
     seconds, no retry storm — the wait is the workflow's job, not the retry policy's),
     and the run page still classifies it as a SESSION failure with a login CTA.
+
+    #2327 H-27: ``str(exc)`` is what Temporal logs (traceback, Log Center) and carries across
+    the activity boundary, so the raiser passes a NAME-FREE ``message``
+    (``session_runner_gate.awaiting_login_log_message``) and the words the person reads —
+    their name included — as :attr:`user_message` (inbox task, ``awaiting_login`` status and
+    the step's error row, see ``workflow_step_policy.step_error_text``). Logs identify the
+    person by the opaque run / task ids they already carry.
     """
+
+    def __init__(self, message: str, *, user_message: str | None = None,
+                 on_behalf_of: str | None = None, **kw: Any) -> None:
+        self.user_message = user_message or message
+        self.on_behalf_of = on_behalf_of
+        super().__init__(message, **kw)
 
 
 class UnknownOperationKind(OperationError):

@@ -228,6 +228,18 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
     )
 
 
+def step_error_text(exc: BaseException) -> str:
+    """The text a failed step's row shows: the exception's ``user_message`` when it carries
+    one, else ``str(exc)``.
+
+    #2327 H-27: ``AwaitingLoginError`` keeps ``str(exc)`` (what Temporal logs) name-free and
+    the person's own words in ``user_message``; the step row is DB data the run page reads,
+    so it keeps the name exactly as before. Pure — safe beside ``_describe_failure``.
+    """
+    text = getattr(exc, "user_message", None)
+    return text if isinstance(text, str) and text else str(exc)
+
+
 __all__ = ["MCP_CALL_CODES", "MCP_CALL_REASONS", "_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES",
            "_FETCH_ACTIVITIES", "_PRICE_CRAWLER_ACTIVITIES", "_describe_failure",
-           "_is_fetch_step", "_retry_policy_for", "item_error_fields"]
+           "_is_fetch_step", "_retry_policy_for", "item_error_fields", "step_error_text"]

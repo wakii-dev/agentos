@@ -35,6 +35,14 @@ spec:
       # (AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S, code default 300s) so the Temporal
       # drain is what finishes the work — the SIGKILL is only the backstop.
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds | default 30 }}
+      # Own ServiceAccount, no API token in the pod: the worker never calls the Kubernetes API
+      # (the code-gen sandbox client is off, settings.codegen_sandbox_enabled) — #2327 H-19.
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      # Pod baseline, same as agentos-api: non-root uid 1000 (the image's pooluser) + seccomp
+      # (#2327 H-2). Container hardening + the /tmp emptyDir are on the worker container below.
+      securityContext:
+        {{- toYaml .Values.securityContext.pod | nindent 8 }}
       # Multi-AZ spread + anti-colocation (spec enterprise-scale-25k R-15 / T-9).
       # BOTH constraints are SOFT (preferred / ScheduleAnyway) so a single-node kind
       # cluster still schedules every replica; on a real multi-node, multi-AZ cluster
@@ -103,6 +111,10 @@ spec:
                 - ALL
             seccompProfile:
               type: RuntimeDefault
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 20m
@@ -120,6 +132,9 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["python", "-m", "services.runtime.worker"]
+          # Read-only root (#2327 H-2): the only writable path is the /tmp emptyDir below.
+          securityContext:
+            {{- toYaml .Values.securityContext.container | nindent 12 }}
           ports:
             - containerPort: 9100
               name: metrics
@@ -193,3 +208,12 @@ spec:
             failureThreshold: 10
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Spills, downloads, parquet temp files and the run workspaces. sizeLimit stays below
+        # resources.limits.ephemeral-storage (it counts against it); #2327 H-2 / H-17.
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.tmpSizeLimit }}

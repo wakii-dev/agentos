@@ -32,7 +32,7 @@ import pytest
 import yaml
 
 from services.tests.test_deploy_render_helm import (
-    CHARTS, ROOT, WAVE_1, _docs, _env, _helm_command,
+    CHARTS, ECR, ROOT, WAVE_1, _docs, _env, _helm_command,
 )
 
 DEPLOY = ROOT / "scripts" / "deploy"
@@ -83,8 +83,14 @@ case "$tool" in
       template) printf -- '---\napiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata:\n  name: x\n  namespace: agentos\nspec:\n  secretStoreRef:\n    name: vault-backend\n    kind: ClusterSecretStore\n  target:\n    name: x\n---\nspec:\n  containers:\n    - image: "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/frt/agentos/agentos-api:dev-0123456789ab"\n' ;;
     esac ;;
   crane) echo "sha256:0000000000000000000000000000000000000000000000000000000000000000" ;;
+  aws) [ -z "${STUB_SCAN_ERR:-}" ] || { printf '%s\n' "$STUB_SCAN_ERR" >&2; exit 254; }
+    printf '%s' "${STUB_SCAN-COMPLETE	None}" ;;
   curl)
     url="${*: -1}"; path="${url#https://agentos.example.com}"
+    case "$all" in *" -D - "*)
+      for h in ${STUB_HEADERS-X-Content-Type-Options X-Frame-Options Referrer-Policy Permissions-Policy Content-Security-Policy-Report-Only}; do
+        printf '%s: v\r\n' "$h"; done
+      exit 0 ;; esac
     code="$(awk -v p="$path" '$2 == p { print $1; exit }' "$STUB_CURL_MAP")"
     case " $STUB_CURL_WRONG " in *" $path "*) code=599 ;; esac
     printf '%s' "${code:-000}" ;;
@@ -277,7 +283,18 @@ def test_apply_runs_the_steps_in_order_with_ownership(tmp_path: Path) -> None:
     assert all(c[1:3] == ["--context", CTX] or c[1:6] == ["config", "view", "--minify",
                                                           "--context", CTX]
                for c in calls if c[0] == "kubectl"), flat
-    upgrade = _helm_command(tmp_path, "upgrade")
+    # #2327 H-12: --apply reads each app image's digest once (crane), then every upgrade
+    # renders <image>:<tag>@<digest> — the render lib argv with PROD_IMAGE_DIGESTS set.
+    zero = "sha256:" + "0" * 64
+    apps = ("agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway",
+            "agentos-ui-v2", "agentos-mcp-vendor-rest")
+    pins = [c[2] for c in calls if c[0] == "crane" and c[1] == "digest" and "@" not in c[2]
+            and c[2].endswith(":dev-0123456789ab")]
+    # Pinned FIRST (before preflight, which scans those digests): the first crane reads.
+    assert pins[:len(apps)] == [f"{ECR}/{a}:dev-0123456789ab" for a in apps]
+    assert last(lambda c: c[0] == "crane") < first(is_apply)
+    upgrade = _helm_command(tmp_path, "upgrade",
+                            PROD_IMAGE_DIGESTS=",".join(f"{a}={zero}" for a in apps))
     ups = [c[1:] for c in calls if is_upgrade(c)]
     for chart, argv in zip(CHARTS, ups):
         assert argv == [*upgrade[chart], "--kube-context", CTX, "--server-side=true",
@@ -565,9 +582,14 @@ def test_secret_table_fails_loud_on_data_from(tmp_path: Path) -> None:
 def test_smoke_checks_every_live_probe_from_the_shared_table(tmp_path: Path) -> None:
     res, calls = _run(tmp_path, "smoke-prod.sh")
     assert res.returncode == 0, res.stdout + res.stderr
-    curls = [c for c in calls if c[0] == "curl"]
+    curls = [c for c in calls if c[0] == "curl" and "-D" not in c]
     assert [c[-1] for c in curls] == [f"https://agentos.example.com{p}" for _, p in _live_probes()]
     assert all("--path-as-is" in c for c in curls)
+    # #2327 H-8: the security headers are checked on the Portal, on the api and on a path the
+    # gateway answers itself (directResponse) — the deny routes carry them too.
+    heads = [c[-1] for c in calls if c[0] == "curl" and "-D" in c]
+    assert heads == [f"https://agentos.example.com{p}" for p in ("/", "/api/healthz", "/api/metrics")]
+    assert sum(line.startswith("header ") for line in res.stdout.splitlines()) == 15
     assert "rollout  agentos/agentos-api" in res.stdout
 
 
@@ -697,3 +719,15 @@ def test_rollback_apply_refuses_a_dev_context(tmp_path: Path) -> None:
                       STUB_CLUSTER="arn:aws:eks:ap-southeast-1:1:cluster/eks-agentos-dev")
     assert res.returncode != 0 and "REFUSED" in res.stderr
     assert not [c for c in calls if c[0] == "helm"]
+
+
+def test_header_parser_matches_yaml() -> None:
+    spec = importlib.util.spec_from_file_location("probes", DEPLOY / "lib" / "probes.py")
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    values = ROOT / "infra" / "helm" / "agentos-public-route" / "values.yaml"
+    want = list(yaml.safe_load(values.read_text())["securityHeaders"])
+    assert mod.security_headers(values.read_text()) == want and len(want) == 5
+    with pytest.raises(ValueError):
+        mod.security_headers("host: x\n")
