@@ -112,6 +112,9 @@ class LLMResponse:
     #: provider-aware: a self-hosted call's authoritative cost is 0.0 (ADR-0057),
     #: and recomputing it without the provider would mis-price it at Sonnet rates.
     provider: str = ""
+    #: The tier's tool-use capability (``config_llm._llm_tool_choice``: forced | auto), so
+    #: the structured-output recovery reads what THIS call ran with (#2306).
+    tool_mode: str = "forced"
 
 
 _MAX_RETRIES = 3  # ── retry logic
@@ -203,10 +206,8 @@ class LLMService:
             kwargs["temperature"] = temperature
         resp = self._client().messages.create(**kwargs)
 
-        text = ""
-        content = getattr(resp, "content", [])
-        if content:
-            text = getattr(content[0], "text", "") or ""
+        from .llm_anthropic_tools import response_text
+        text = response_text(resp)
         usage_obj = getattr(resp, "usage", None)
         usage = {
             "input_tokens": getattr(usage_obj, "input_tokens", 0),
@@ -291,9 +292,12 @@ class LLMService:
                             images=images, response_format=response_format,
                         )
                     else:
+                        from .llm_anthropic_tools import anthropic_tool_request
+                        a_system, a_choice = anthropic_tool_request(
+                            tier_cfg, system_prompt, tool_choice)  # #2306: tier capability
                         text, usage, raw = self._invoke_anthropic(
-                            model=model, system_prompt=system_prompt, user_prompt=user_prompt,
-                            tools=tools, tool_choice=tool_choice, cache_static=cache_static,
+                            model=model, system_prompt=a_system, user_prompt=user_prompt,
+                            tools=tools, tool_choice=a_choice, cache_static=cache_static,
                             history=history, max_tokens=max_tokens, temperature=temperature,
                             images=images,
                         )
@@ -319,7 +323,7 @@ class LLMService:
                         fallback=False,
                         raw_response=raw,
                         cost_usd=cost_usd,
-                        provider=provider,
+                        provider=provider, tool_mode=tier_cfg.get("tool_choice") or "forced",
                     )
                 except Exception as exc:
                     last_exc = exc
@@ -368,7 +372,8 @@ class LLMService:
         TD-0310: on openai_compat a forced tool_choice is best-effort (a large schema
         often returns an empty turn), so for that provider an empty ``tool_input`` is
         recovered deterministically — JSON from the content, then one schema-in-prompt
-        retry — WITHOUT routing to Anthropic (ADR-0057). anthropic always emits the tool.
+        retry — WITHOUT routing to Anthropic (ADR-0057). An anthropic ``forced`` tier always
+        emits the tool; an ``auto`` tier (#2306) gets the same recovery, then fails loud.
         ADR-0092: ``json_schema_output=True`` (caller opt-in) on a tier whose endpoint
         enforces JSON schemas sends the single tool's schema as ``response_format`` instead
         (``llm_structured_fallback.complete_json_schema``); any other tier is unchanged.
@@ -385,7 +390,8 @@ class LLMService:
             from .llm_openai_compat import inline_tool_refs
             tools = inline_tool_refs(tools)  # opt-in callers' model reads the fields (rc1)
         resp = self.complete(tools=tools, tool_choice=tool_choice, temperature=temperature, **call)
-        return replace(resp, tool_input=tool_path_input(self, resp, tools=tools, **call))
+        return replace(resp, tool_input=tool_path_input(
+            self, resp, tools=tools, temperature=temperature, **call))
 
     def complete_stream(
         self,

@@ -152,20 +152,30 @@ def test_prod_env_renders_every_chart_and_passes(tmp_path: Path) -> None:
     assert 'LLM_BASE_URL_GUARD: "http://10.206.137.95:8090/v1"' in api
 
 
-def test_prod_runs_every_llm_tier_on_the_h100(rendered: dict[str, list[dict]]) -> None:
-    # B 2026-11-18: prod uses no Anthropic for any tier (FAQ included) until B changes it.
+def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]]) -> None:
+    # B 2026-11-19 (#2306, ADR-0084): FAQ tier = Anthropic claude-opus-5-5 (the key from the
+    # release's Secrets Manager bundle); every other tier stays on the H100.
     for chart in ("agentos-api", "agentos-worker"):
         (cm,) = [d for d in rendered[chart]
                  if d["kind"] == "ConfigMap" and d["metadata"]["name"] == f"{chart}-config"]
         env = cm["data"]
-        providers = {k: v for k, v in env.items() if k.startswith("LLM_PROVIDER_")}
+        providers = {k.removeprefix("LLM_PROVIDER_"): v for k, v in env.items()
+                     if k.startswith("LLM_PROVIDER_")}
+        assert providers.pop("FAQ", None) == "anthropic", chart
+        assert env.get("LLM_MODEL_FAQ") == "claude-opus-5-5", chart
+        assert "LLM_EXTRA_BODY_FAQ" not in env, chart  # refused for anthropic (config_llm)
+        assert env.get("LLM_TOOL_CHOICE_FAQ") == "auto", chart  # no forced tool on Opus 5.5
+        assert [k for k in env if k.startswith("LLM_TOOL_CHOICE_")] == ["LLM_TOOL_CHOICE_FAQ"]
         assert providers and set(providers.values()) == {"openai_compat"}, (chart, providers)
-        for k in providers:
-            tier = k.removeprefix("LLM_PROVIDER_")
+        for tier in providers:
             assert env.get(f"LLM_BASE_URL_{tier}") == "http://10.206.137.95:8090/v1", (chart, tier)
-        refs = [x["secretKey"] for d in rendered[chart] if d["kind"] == "ExternalSecret"
-                for x in d["spec"].get("data", [])]
-        assert "anthropic_api_key" not in refs, chart
+        (es,) = [d for d in rendered[chart] if d["kind"] == "ExternalSecret"
+                 and d["metadata"]["name"] == f"{chart}-secret"]
+        refs = {x["secretKey"]: x["remoteRef"] for x in es["spec"]["data"]}
+        assert refs.get("anthropic_api_key") == {
+            "key": f"/agentos/prod/{chart}", "property": "llm.anthropic_api_key"}, chart
+        tmpl = es["spec"]["target"]["template"]["data"]
+        assert tmpl.get("ANTHROPIC_API_KEY") == "{{ .anthropic_api_key }}", chart
 
 
 def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -> None:
