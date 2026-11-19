@@ -119,6 +119,12 @@
       "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng)."
     },
     {
+      "id": "wf_hr_12f",
+      "pack": "hr-h6-social-insurance",
+      "name": "HR-12f - Giảm BHXH nghỉ ốm / không lương",
+      "description": "Giảm BHXH do nghỉ ốm dài ngày hoặc nghỉ không lương trên 14 ngày (mẫu D02-LT, phương án OF / KL): lấy danh sách nhân viên nghỉ ốm (ODS) hoặc nghỉ không lương (OKL) của tháng chạy từ Inside (aegis lc-inside-hr, theo tháng và năm), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng (ngày bắt đầu nghỉ, tháng kỳ chạy, phương án OF / KL theo loại nghỉ), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú AJ, gồm kiểm CCCD đủ 12 số), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay, chọn tháng và năm."
+    },
+    {
       "id": "wf_hr_16",
       "pack": "hr-h9-work-assignment-decision",
       "name": "HR-16 - Quyết định phân công công việc TTTC",
