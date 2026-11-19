@@ -807,7 +807,79 @@ helm --kube-context <ctx> rollback agentos-api <REVISION> -n agentos      # khi 
 
 ## P9. ROOT áp vào AgentOS (G14 — B 2026-11-19: "apply hiến pháp ROOT vào dự án để không drift ra khỏi yêu cầu")
 
-> Tên 8 mục dưới đây là tên ổn định của "Cổng tuân thủ" trong hiến pháp kit dc (`docs/constitution.md` của repo kit); thẻ ROOT và mô tả MR dùng đúng các tên này.
+> **Bản ROOT có hiệu lực ở repo này = hiến pháp kit dc bản mới nhất** (`docs/constitution.md` của repo `kiro-crew`, nhánh `ci`, commit `5eac4f29`, #815, 2026-11-18: "ROOT áp cho mọi thay đổi, sửa lỗi lẫn việc mới"), chép nguyên văn ở P9.1. G14 phía trên là bản global 2026-11-13, CŨ hơn (chưa có "bản giả đúng hành vi thật", "một chốt cho dữ liệu không tin cậy", tên 8 cổng); khi hai bản lệch, **P9.1 thắng** (file repo thắng global). Kit sửa hiến pháp ⇒ chép lại P9.1 nguyên khối trong cùng MR với thay đổi kéo theo.
+
+### P9.1 Hiến pháp ROOT (chép nguyên văn từ kit, #815)
+
+#### Cách làm ra ba mục tiêu: ROOT
+
+ROOT áp cho mọi thay đổi, sửa lỗi hay việc mới. Bước nào khác nhau giữa hai loại thì nói rõ; không loại nào được bỏ
+bước.
+
+**R: Reproduce, tái hiện hiện trạng ở môi trường thật trước.** Môi trường như thật, đúng image, binary và phiên bản,
+đúng đầu vào thật (repo thật, ticket thật). Có hiện trạng đo trên hệ thật kèm bằng chứng nguyên văn, và mong muốn, rồi
+mới làm. Sửa lỗi: hiện trạng là lỗi nguyên văn và gốc lỗi. Việc mới: hiện trạng là hành vi hiện tại (chưa có, hoặc
+khác mong muốn), đo được trên hệ thật. Bản mô phỏng khác thật (vd sandbox tự dựng thay cho sandbox thật) không phải là
+tái hiện. Không bao giờ ship một thay đổi dựa trên giả thuyết thay cho bằng chứng. Luật này áp cả cho test: bản giả
+của một hệ thống bên ngoài (engine, forge, pod, model) được dựng theo hành vi đã đo hoặc đọc từ mã thật, kể cả hành vi
+xấu (bỏ qua tham số lạ, trả rỗng, trả lỗi, trả dữ liệu độc). Bản giả dễ dãi hơn thật không phải là bằng chứng.
+
+**O: One source, một nguồn, nêu trước.** Mọi brief hay thiết kế (của người hay của agent) nêu bất biến trước khi bắt
+đầu: một nguồn cho mỗi sự thật (không khoá, cờ hay bảng thứ hai cho cùng một điều), đường chuẩn phải dùng lại, file
+không được đụng, thế nào là xong và đo bằng gì. Brief mơ hồ là lỗi của người viết brief. Dữ liệu không tin cậy (từ
+engine, forge, pod, người ngoài) đi tới prompt, sổ hay trang qua đúng một chốt cố định ở nơi nó ra, có bất biến kiểm
+mọi chuỗi; không lọc rải rác ở từng đường vào.
+
+**O: One root fix, giải ở gốc một lần.** Giải cả lớp vấn đề ở tầng chung, một lần, qua đường chuẩn, kèm mọi chỗ bị
+ảnh hưởng. Sửa lỗi: lớp là mọi chỗ mang cùng gốc lỗi. Việc mới: lớp là mọi chỗ cần cùng hành vi. Mỗi thay đổi có hành
+vi (mỗi nhóm lỗi, mỗi đường mới) có test đỏ khi gỡ thay đổi đó. Mọi ca đã tái hiện thành bộ hồi quy. Cổng tất định chỉ
+chặn khi có bằng chứng chắc chắn; chỗ nào còn ngờ thành ghi chú nhìn thấy được (không bao giờ cho qua im lặng, không
+bao giờ chặn nhầm). Không `if` cho từng ca, không bảng ca đặc biệt phình dần, không đường thứ hai, không nới test hay
+ngưỡng.
+
+**T: Two-step, rà hai bước và đúng thứ tự.** Việc không tầm thường: rà thiết kế ngắn (≤10 dòng: hiện trạng và bằng
+chứng; cách làm; test) trước khi làm (đổi code, cấu hình, prompt); rà độc lập phần thay đổi trước khi merge. Sửa lỗi:
+thiết kế nêu cả gốc lỗi. Việc mới: thiết kế nêu hành vi hiện tại và mong muốn. Mọi commit thêm sau lượt rà (sửa thêm,
+giải xung đột) được rà riêng phần chênh trước khi merge. Thay đổi cùng file đi tuần tự theo luồng (bước hỏng sớm nhất
+trước), không xếp chồng mù.
+
+**Làm lại.** Cùng một chỗ làm lại hai lần mà vẫn hỏng hay vẫn chưa đạt ⇒ dừng, tái hiện lại hiện trạng (R), viết lại
+phân tích, đổi cách làm; lần thứ ba ⇒ hỏi chủ dự án. Một MR qua hai lượt rà mà lượt sau vẫn lộ lỗi P0–P2 mới ở chỗ
+khác ⇒ dừng xin rà: tác giả bổ sung bộ tự kiểm còn thiếu cho lớp lỗi đó (vào bảng tự rà, cho mọi MR sau) hoặc thu hẹp
+MR, rồi mới xin rà tiếp.
+
+#### Chặn (không bao giờ làm)
+
+- Làm (đổi code, cấu hình, prompt) trước khi tái hiện hiện trạng (sửa lỗi hay việc mới); ship một phỏng đoán "để xem
+  có chạy không" lên một lượt chạy thật tốn tiền.
+- Brief để người làm tự chọn nguồn chuẩn.
+- Cổng heuristic chặn vì nghi ngờ.
+- Commit thêm sau lượt rà được merge mà chưa rà.
+- Nhiều MR đổi cùng file song song mà không có thứ tự đã chốt.
+
+#### Cổng tuân thủ (mỗi MR)
+
+Áp cho mọi MR, sửa lỗi hay việc mới. Mỗi mục có một tên ổn định in đậm ở đầu dòng, theo định dạng `N. **Tên**:`;
+định dạng này là hợp đồng (`tests/test_constitution.py` đọc nó). Đây là nguồn duy nhất của tên các mục ROOT cho tiêu đề
+mục ROOT trong mô tả MR (#808) và `rootrules` (#809). Đổi tên là đổi hiến pháp. Mọi mục đều được trả lời; mục không hợp
+với thay đổi (hay gặp ở 5, 7, 8 khi việc mới không thêm cổng, không có bản giả, không nhận dữ liệu không tin cậy) ghi
+"không áp dụng" kèm lý do một dòng, không bỏ mục, không để trống.
+
+1. **Hiện trạng và bằng chứng**: hiện trạng đã tái hiện ở môi trường thật, có bằng chứng nguyên văn, và mong muốn đã
+   nêu? Sửa lỗi: lỗi nguyên văn và gốc lỗi. Việc mới: hành vi hiện tại (chưa có hoặc khác mong muốn) đo trên hệ thật.
+2. **Bất biến của brief**: brief đã nêu bất biến (một nguồn, đường chuẩn, file không đụng, đo thế nào)?
+3. **Lớp vấn đề và mọi chỗ bị ảnh hưởng**: một thay đổi cho cả lớp ở tầng chung, phủ mọi chỗ cùng lớp, không `if`
+   theo ca, không đường thứ hai?
+4. **Đỏ khi gỡ**: mỗi thay đổi có hành vi có test đỏ khi gỡ thay đổi đó, và ca đã tái hiện vào bộ hồi quy?
+5. **Cổng chỉ chặn khi chắc**: cổng thêm hay sửa chỉ chặn khi có bằng chứng chắc chắn, chỗ còn ngờ thành ghi chú nhìn
+   thấy được?
+6. **Rà hai bước**: thiết kế được rà trước khi làm; thay đổi và mọi phần chênh về sau được rà trước khi merge; thay
+   đổi cùng file đi tuần tự?
+7. **Bản giả đúng hành vi thật**: bản giả trong test đúng hành vi thật, kể cả hành vi xấu?
+8. **Một chốt cho dữ liệu không tin cậy**: dữ liệu không tin cậy qua một chốt có bất biến?
+
+### P9.2 Cách áp ở AgentOS
+
 
 - **Phạm vi = mọi việc không tầm thường**, gồm cả **hành động trên môi trường** không đổi một dòng code nào: deploy, migrate/relay dữ liệu, tạo tài khoản/role, chạy E2E hay golden trên môi trường thật, đổi cấu hình cluster. Việc tầm thường (một file < ~20 dòng, chỉ tài liệu) được miễn thẻ, không miễn R.
 - **Thẻ ROOT trước khi làm:** 8 mục — 1 **Hiện trạng và bằng chứng** · 2 **Bất biến của brief** · 3 **Lớp vấn đề và mọi chỗ bị ảnh hưởng** · 4 **Đỏ khi gỡ** · 5 **Cổng chỉ chặn khi chắc** · 6 **Rà hai bước** (có dòng `Rà thiết kế: ĐẠT` sau lượt rà độc lập) · 7 **Bản giả đúng hành vi thật** · 8 **Một chốt cho dữ liệu không tin cậy**; mục không hợp ghi "không áp dụng: <lý do>". Thẻ có host/IP nội bộ thì để ngoài repo (`tmp/<topic>/root-card-*.md`, P7). Lane Kiro: `kiro-lane.sh` + hook `root-card-guard.py` từ chối brief viết code thiếu dòng `ROOT-CARD:`.
