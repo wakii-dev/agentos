@@ -1182,6 +1182,10 @@
                 {
                   "as": "cms",
                   "expr": "'yes' if col['found'] == 'yes' and col['published'] == True else 'no'"
+                },
+                {
+                  "as": "lookup_blocked",
+                  "expr": "cell_text(col['variant_error']) == 'sso_relogin' or cell_text(col['variant_error']) == 'sso_required'"
                 }
               ]
             },
@@ -1194,10 +1198,22 @@
             "type": "ai_generated"
           },
           {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Hệ thống công ty chưa nhận phiên đăng nhập SSO (tài khoản công ty) của anh chị khi đọc trang sản phẩm ${product_ref}, nên chưa kết luận (không phải sản phẩm không có trên web). Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
+                  "recheck": true,
+                  "when": "s02b_facts.rows_derived.0.lookup_blocked"
+                }
+              ],
+              "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop vì phiên đăng nhập SSO (tài khoản công ty) chưa dùng được nên chưa kết luận. Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty, sau đó chạy lại.",
+              "recheck": true,
+              "unless": "not s00b_media_check.rows_derived.0.has_media"
+            },
             "depends_on": [
               "s02b_facts"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media",
+            "guard": "s00b_media_check.rows_derived.0.has_media and not s02b_facts.rows_derived.0.lookup_blocked",
             "id": "s03a_detect",
             "inputs": {
               "facts": [
@@ -1384,7 +1400,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.3.2"
     },
     {
       "data_classes": [
