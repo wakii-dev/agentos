@@ -602,8 +602,14 @@ def test_worker_writes_only_to_tmp(rendered: dict[str, list[dict]]) -> None:
               if d["kind"] == "Deployment" and d["metadata"]["name"] == "agentos-worker"]
     spec = dep["spec"]["template"]["spec"]
     (c,) = spec["containers"]
-    env = {e["name"]: e.get("value") for e in c["env"]}
-    assert env["HOME"] == "/tmp" and env["AGENTOS_DATA_DIR"] == "/tmp/agentos"
+    # One path for the worker's env, like the api: values.env → ConfigMap (no literal env:
+    # in the template that would shadow an overlay / env.ci key of the same name).
+    (cm,) = [d for d in rendered["agentos-worker"]
+             if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "agentos-worker-config"]
+    assert cm["data"]["HOME"] == "/tmp" and cm["data"]["AGENTOS_DATA_DIR"] == "/tmp/agentos"
+    literal = {e["name"] for e in c.get("env") or []}
+    assert not literal & {"HOME", "AGENTOS_DATA_DIR"}
+    assert {"configMapRef": {"name": "agentos-worker-config"}} in c["envFrom"]
     (vol,) = [v for v in spec["volumes"] if v["name"] == "tmp"]
     assert vol["emptyDir"] == {"sizeLimit": "4Gi"}
 

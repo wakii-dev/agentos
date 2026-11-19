@@ -6,10 +6,11 @@
 #                 istio, images, ECR scan). Images reach the prod ECR BEFORE this script, by the
 #                 relay (scripts/data/relay_import.py --images on the prod jump, spec
 #                 prod-data-relay) — prod never reads the dev ECR; preflight checks them.
-#                 Then the image pin (#2327 H-12): unless PROD_IMAGE_DIGESTS is given, `crane
-#                 digest` of every app image at IMAGE_TAG (lib/helm-args.sh
-#                 helm_args_resolve_digests), read ONCE; every helm call below renders
-#                 <image>:<tag>@<digest>, so a re-pushed tag cannot change what runs.
+#                 Before it, the image pin (#2327 H-12): unless PROD_IMAGE_DIGESTS is given,
+#                 `crane digest` of every app image at IMAGE_TAG (lib/helm-args.sh
+#                 helm_args_resolve_digests), read ONCE; preflight scans those digests and every
+#                 helm call below renders <image>:<tag>@<digest>, so a re-pushed tag cannot
+#                 change what runs.
 #   2 eso-apply   for every chart with templates/externalsecret.yaml: render it with the SAME
 #                 argv as the helm upgrade (lib/helm-args.sh helm_command template + --show-only),
 #                 stamp the Helm ownership label/annotations (app.kubernetes.io/managed-by=Helm,
@@ -105,7 +106,6 @@ if [ "$MODE" = plan ]; then
   echo "# deploy-prod plan — context $PROD_KUBE_CONTEXT, tag $IMAGE_TAG (no cluster/registry/helm call made)"
   helm_args_notes
   echo "STEP 1 preflight"
-  echo "  run: scripts/deploy/preflight.sh"
   if [ -n "${PROD_IMAGE_DIGESTS:-}" ]; then
     echo "  pin: PROD_IMAGE_DIGESTS as given ($PROD_IMAGE_DIGESTS)"
   else
@@ -113,6 +113,7 @@ if [ "$MODE" = plan ]; then
       echo "  pin: crane digest $PROD_ECR_PREFIX/$img:$IMAGE_TAG → PROD_IMAGE_DIGESTS ($img=<digest>)"
     done
   fi
+  echo "  run: scripts/deploy/preflight.sh"
   echo "STEP 2 eso-apply"
   plan_prereq() {                          # <label> <chart> <template> <file stem>
     prereq_render_argv "$2" "$3"
@@ -143,13 +144,14 @@ say "run dir: $RUN_DIR"
 helm_args_notes | tee "$RUN_DIR/notes.log"
 
 say "STEP 1 preflight"
-"$ROOT/scripts/deploy/preflight.sh" 2>&1 | tee "$RUN_DIR/preflight.log"
+# Pin first, so preflight scans the very digests every helm call below renders (#2327 H-12).
 if [ -z "${PROD_IMAGE_DIGESTS:-}" ]; then
   helm_args_resolve_digests || die "image pin failed — nothing was applied"
 fi
 # shellcheck disable=SC2086  # the chart list is a word list by design
 helm_args_check $HELM_ARGS_CHARTS || die "image pin incomplete (see above) — nothing was applied"
 say "images pinned: $PROD_IMAGE_DIGESTS" | tee "$RUN_DIR/image-pin.log"
+"$ROOT/scripts/deploy/preflight.sh" 2>&1 | tee "$RUN_DIR/preflight.log"
 
 say "STEP 2 eso-apply"
 stamp_prereq() {                           # <chart> <template> <file stem>

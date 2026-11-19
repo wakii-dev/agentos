@@ -64,17 +64,20 @@ prod_require_tools() {
   problems="$(prod_tools_check "$@")" || die "$(printf '%s' "$problems" | tr '\n' ';')"
 }
 
-# prod_ecr_scan_counts <image> — "<scan status>\t<CRITICAL count>" of
-# <PROD_ECR_PREFIX>/<image>:<IMAGE_TAG> from ECR basic scanning (read-only
-# describe-image-scan-findings; PROD_AWS_PROFILE optional). Returns 1 with the reason on stderr
-# when the result cannot be read (no permission, never scanned, no aws CLI).
+# prod_ecr_scan_counts <image> <digest> — "<scan status>\t<CRITICAL count>" of
+# <PROD_ECR_PREFIX>/<image>@<digest> (read-only describe-image-scan-findings; PROD_AWS_PROFILE
+# optional). By DIGEST, the one deploy-prod pins, so a tag re-pushed between the scan and the
+# rollout cannot swap the image (#2327 H-12). Status is COMPLETE (basic scanning) or ACTIVE
+# (enhanced scanning keeps re-scanning) — both carry findings. Returns 1 with the reason on
+# stderr when the result cannot be read (no permission, never scanned, no aws CLI).
 prod_ecr_scan_counts() {
   local host="${PROD_ECR_PREFIX%%/*}" path="${PROD_ECR_PREFIX#*/}" region out
   region="$(printf '%s' "$host" | sed -nE 's/^[0-9]{12}\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com$/\1/p')"
   [ -n "$region" ] || { echo "PROD_ECR_PREFIX has no ECR region" >&2; return 1; }
+  [ -n "${2:-}" ] || { echo "no resolved digest for $1" >&2; return 1; }
   command -v aws >/dev/null 2>&1 || { echo "aws CLI not on PATH" >&2; return 1; }
   out="$(aws ecr describe-image-scan-findings ${PROD_AWS_PROFILE:+--profile "$PROD_AWS_PROFILE"} \
-    --region "$region" --repository-name "$path/$1" --image-id "imageTag=$IMAGE_TAG" \
+    --region "$region" --repository-name "$path/$1" --image-id "imageDigest=$2" \
     --query '[imageScanStatus.status, imageScanFindings.findingSeverityCounts.CRITICAL]' \
     --output text 2>&1)" || { printf '%s\n' "$out" | head -n 1 >&2; return 1; }
   printf '%s' "$out" | head -n 1

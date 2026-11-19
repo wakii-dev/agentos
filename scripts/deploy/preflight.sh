@@ -23,10 +23,12 @@
 #   images     every image of the rendered manifests exists in the prod ECR: `crane digest`
 #              (read-only; needs a crane login to the prod ECR). --skip-images skips it (images reach
 #              prod ECR through relay_import.py --images, which verifies every digest).
-#   scan       every app image of the run (helm_args_images) at IMAGE_TAG has 0 CRITICAL in the
-#              prod ECR scan (describe-image-scan-findings, PROD_AWS_PROFILE optional): FAIL on any
-#              CRITICAL; WARN (does not block) when the result cannot be read or is not COMPLETE —
-#              a gate only blocks on a result it actually read (#2327 H-12).
+#   scan       every app image of the run (helm_args_images) has 0 CRITICAL in the prod ECR scan
+#              of its DIGEST (describe-image-scan-findings, PROD_AWS_PROFILE optional) — the digest
+#              of PROD_IMAGE_DIGESTS (deploy-prod.sh --apply resolves it before preflight), else
+#              `crane digest` of IMAGE_TAG: FAIL on any CRITICAL; WARN (does not block) when the
+#              digest or the result cannot be read or the status is neither COMPLETE (basic) nor
+#              ACTIVE (enhanced) — a gate only blocks on a result it actually read (#2327 H-12).
 #
 # Usage: scripts/deploy/preflight.sh [--skip-images]
 # Env:   PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME (default han1a-prod-agentos),
@@ -222,17 +224,21 @@ fi
 
 # 12. CRITICAL findings of the ECR scan (read-only). Blocks only on a result it read.
 for img in $(helm_args_images); do
-  if scan="$(prod_ecr_scan_counts "$img" 2>"$WORK/scan.err")"; then
+  digest="$(_ha_digest_of "$img")"
+  if [ -z "$digest" ] && [ "$SKIP_IMAGES" != 1 ] && command -v crane >/dev/null 2>&1; then
+    digest="$(crane digest "$PROD_ECR_PREFIX/$img:$IMAGE_TAG" 2>/dev/null || true)"
+  fi
+  if scan="$(prod_ecr_scan_counts "$img" "$digest" 2>"$WORK/scan.err")"; then
     status="${scan%%$'\t'*}"; crit="${scan#*$'\t'}"
     case "$crit" in None|"") crit=0 ;; esac
-    if [ "$status" != COMPLETE ]; then
+    if [ "$status" != COMPLETE ] && [ "$status" != ACTIVE ]; then
       check scan WARN "$img:$IMAGE_TAG scan status ${status:-unknown} — not gated"
     elif ! [[ "$crit" =~ ^[0-9]+$ ]]; then
       check scan WARN "$img:$IMAGE_TAG unreadable CRITICAL count '$crit' — not gated"
     elif [ "$crit" -gt 0 ]; then
-      check scan FAIL "$img:$IMAGE_TAG has $crit CRITICAL finding(s) in the ECR scan"
+      check scan FAIL "$img:$IMAGE_TAG@$digest has $crit CRITICAL finding(s) in the ECR scan"
     else
-      check scan PASS "$img:$IMAGE_TAG 0 CRITICAL"
+      check scan PASS "$img:$IMAGE_TAG@$digest 0 CRITICAL ($status)"
     fi
   else
     check scan WARN "$img:$IMAGE_TAG scan not readable ($(tr '\n' ' ' < "$WORK/scan.err")) — not gated"

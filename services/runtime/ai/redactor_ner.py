@@ -184,12 +184,24 @@ def prewarm() -> bool:
 
     #2327 H-28: the spaCy pipeline costs 3–8 s; built lazily it landed on the first chat turn
     of every new pod (each HPA scale-up). Called from the api lifespan and the worker's import
-    prewarm, both inside the startupProbe window. Never raises: an unavailable layer is latched
-    by :func:`_engine` exactly as on the lazy path and reported here."""
+    prewarm, both inside the startupProbe window. NEVER raises, so a broken NLP install can't
+    crash-loop the process: an unavailable layer is latched by :func:`_engine` exactly as on
+    the lazy path; any other fault is logged at ERROR, counted
+    (``agentos_ner_prewarm_total{outcome="error"}``) and left to the lazy path, which retries
+    on first use as before."""
     import time
 
+    from .metrics import NER_PREWARM
+
     t0 = time.perf_counter()
-    ready = _engine() is not None
+    try:
+        ready = _engine() is not None
+    except Exception as exc:  # noqa: BLE001 - see docstring: degrade to the lazy path
+        NER_PREWARM.labels(outcome="error").inc()
+        logger.error("NER engine prewarm failed (lazy build on first use): %s: %s",
+                     type(exc).__name__, exc)
+        return False
+    NER_PREWARM.labels(outcome="ready" if ready else "unavailable").inc()
     logger.info("NER engine prewarm: %s in %.1fs",
                 "ready" if ready else f"unavailable ({_disabled_reason})",
                 time.perf_counter() - t0)

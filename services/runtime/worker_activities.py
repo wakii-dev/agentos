@@ -466,8 +466,10 @@ def all_activities(name_filter=None, *, store=None) -> list:
                     return jsonsafe_outputs(result, run_id=run_id, step_id=task_id)
                 except Exception as exc:
                     if sid is not None:
+                        from .workflow_step_policy import step_error_text  # #2327 H-27
                         try:
-                            _store_singleton.step_finished(sid, "failed", error=str(exc))
+                            _store_singleton.step_finished(sid, "failed",
+                                                           error=step_error_text(exc))
                         except Exception as exc2:
                             logger.warning("step_finished(failed) failed (sid=%s): %s", sid, exc2)
                     raise

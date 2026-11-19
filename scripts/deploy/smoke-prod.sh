@@ -5,8 +5,9 @@
 #            render test also replays) with live_status != null: GET https://$PROD_HOST<path>
 #            (--path-as-is, so //api and %2F reach the gateway as written) must return exactly
 #            live_status.
-#   headers  GET https://$PROD_HOST/ and /api/healthz carry every header of the public route's
-#            `securityHeaders` (infra/helm/agentos-public-route/values.yaml, #2327 H-8).
+#   headers  GET https://$PROD_HOST/, /api/healthz and one denied path (/api/metrics, a gateway
+#            directResponse) carry every header of the public route's `securityHeaders`
+#            (infra/helm/agentos-public-route/values.yaml, #2327 H-8).
 #   rollout  `kubectl rollout status` of every Deployment in each release namespace.
 #   restarts every pod in those namespaces has restartCount 0 on all containers.
 # Prints a table and exits 1 on any mismatch. Read-only (GET + kubectl get/rollout status).
@@ -33,7 +34,7 @@ done
 
 PROBES_FILE="$ROOT/infra/helm/agentos-public-route/probes.yaml"
 ROUTE_VALUES="$ROOT/infra/helm/agentos-public-route/values.yaml"
-HEADER_PATHS="/ /api/healthz"
+HEADER_PATHS="/ /api/healthz /api/metrics"
 ROLLOUT_TIMEOUT="${SMOKE_ROLLOUT_TIMEOUT:-120s}"
 CURL_TIMEOUT="${SMOKE_CURL_TIMEOUT:-15}"
 [ -n "${PROD_HOST:-}" ] || die "Missing required env: PROD_HOST"

@@ -91,9 +91,8 @@ def test_raise_awaiting_login_is_deterministic_and_actionable():
     # The person reads their name, the system and the address — the whole point of resolvable.
     assert _BOB in exc.user_message and _PORTAL in exc.user_message
     assert _LOGIN_URL in exc.user_message
-    # #2327 H-27: str(exc) is what Temporal logs — the person only as an opaque handle.
-    from services.runtime.operations.base import opaque_person
-    assert _BOB not in str(exc) and opaque_person(_BOB) in str(exc)
+    # #2327 H-27: str(exc) is what Temporal logs — it names nobody.
+    assert _BOB not in str(exc) and "user#" not in str(exc)
     assert _PORTAL in str(exc) and _LOGIN_URL in str(exc)
     # Subclassing SessionNotBoundError is what makes the run fail FAST: workflow.py's
     # _is_deterministic_spec_error marks OperationError non_retryable.

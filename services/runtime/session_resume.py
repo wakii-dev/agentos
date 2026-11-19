@@ -176,10 +176,9 @@ async def park_login_wait(
                     payload={"task_id": task_id, "step_id": step_id,
                              "on_behalf_of": on_behalf_of,
                              "source_system": source_system})
-        from .operations.base import opaque_person  # #2327 H-27: no username in the log
-        logger.info("run %s parked awaiting_login (step=%s who=%s system=%s task=%s)",
-                    run_id, step_id, opaque_person(on_behalf_of) if on_behalf_of else None,
-                    source_system, task_id)
+        # #2327 H-27: no username in the log — the task id names the person's inbox item.
+        logger.info("run %s parked awaiting_login (step=%s system=%s task=%s)",
+                    run_id, step_id, source_system, task_id)
         return task_id
     except Exception as exc:  # noqa: BLE001 — see docstring: degrade to today's hard fail
         logger.warning("could not park run %s awaiting_login: %s", run_id, exc)

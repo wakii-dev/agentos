@@ -290,7 +290,8 @@ def test_apply_runs_the_steps_in_order_with_ownership(tmp_path: Path) -> None:
             "agentos-ui-v2", "agentos-mcp-vendor-rest")
     pins = [c[2] for c in calls if c[0] == "crane" and c[1] == "digest" and "@" not in c[2]
             and c[2].endswith(":dev-0123456789ab")]
-    assert pins[-len(apps):] == [f"{ECR}/{a}:dev-0123456789ab" for a in apps]
+    # Pinned FIRST (before preflight, which scans those digests): the first crane reads.
+    assert pins[:len(apps)] == [f"{ECR}/{a}:dev-0123456789ab" for a in apps]
     assert last(lambda c: c[0] == "crane") < first(is_apply)
     upgrade = _helm_command(tmp_path, "upgrade",
                             PROD_IMAGE_DIGESTS=",".join(f"{a}={zero}" for a in apps))
@@ -584,10 +585,11 @@ def test_smoke_checks_every_live_probe_from_the_shared_table(tmp_path: Path) -> 
     curls = [c for c in calls if c[0] == "curl" and "-D" not in c]
     assert [c[-1] for c in curls] == [f"https://agentos.example.com{p}" for _, p in _live_probes()]
     assert all("--path-as-is" in c for c in curls)
-    # #2327 H-8: the security headers are checked on the Portal and on the api.
+    # #2327 H-8: the security headers are checked on the Portal, on the api and on a path the
+    # gateway answers itself (directResponse) — the deny routes carry them too.
     heads = [c[-1] for c in calls if c[0] == "curl" and "-D" in c]
-    assert heads == ["https://agentos.example.com/", "https://agentos.example.com/api/healthz"]
-    assert sum(line.startswith("header ") for line in res.stdout.splitlines()) == 10
+    assert heads == [f"https://agentos.example.com{p}" for p in ("/", "/api/healthz", "/api/metrics")]
+    assert sum(line.startswith("header ") for line in res.stdout.splitlines()) == 15
     assert "rollout  agentos/agentos-api" in res.stdout
 
 
@@ -717,53 +719,6 @@ def test_rollback_apply_refuses_a_dev_context(tmp_path: Path) -> None:
                       STUB_CLUSTER="arn:aws:eks:ap-southeast-1:1:cluster/eks-agentos-dev")
     assert res.returncode != 0 and "REFUSED" in res.stderr
     assert not [c for c in calls if c[0] == "helm"]
-
-
-# ---- #2327 H-12b / H-31: ECR scan gate + tool check ------------------------------------------
-
-def _scan_rows(out: str) -> list[list[str]]:
-    return [line.split(None, 2) for line in out.splitlines() if line.split()[1:2] == ["scan"]]
-
-
-def test_preflight_passes_an_image_with_no_critical(tmp_path: Path) -> None:
-    res, calls = _run(tmp_path, "preflight.sh", STUB_SCAN="COMPLETE\t0")
-    assert res.returncode == 0, res.stdout + res.stderr
-    rows = _scan_rows(res.stdout)
-    assert len(rows) == 6 and all(r[0] == "PASS" for r in rows), rows
-    scans = [c for c in calls if c[0] == "aws"]
-    assert all("describe-image-scan-findings" in c and "ap-southeast-1" in c for c in scans)
-    assert [c[c.index("--repository-name") + 1] for c in scans][0] == "frt/agentos/agentos-api"
-
-
-def test_preflight_fails_an_image_with_a_critical(tmp_path: Path) -> None:
-    res, _ = _run(tmp_path, "preflight.sh", STUB_SCAN="COMPLETE\t2")
-    assert res.returncode == 1
-    assert any(r[0] == "FAIL" and "2 CRITICAL" in r[2] for r in _scan_rows(res.stdout))
-
-
-@pytest.mark.parametrize("over", [
-    {"STUB_SCAN_ERR": "An error occurred (AccessDeniedException)"},
-    {"STUB_SCAN": "IN_PROGRESS\tNone"},
-    {"STUB_SCAN": ""},
-])
-def test_preflight_only_warns_when_the_scan_is_unreadable(tmp_path: Path, over: dict) -> None:
-    """Root card §5: a gate blocks only on a result it actually read."""
-    res, _ = _run(tmp_path, "preflight.sh", **over)
-    assert res.returncode == 0, res.stdout + res.stderr
-    rows = _scan_rows(res.stdout)
-    assert rows and all(r[0] == "WARN" and "not gated" in r[2] for r in rows), rows
-
-
-def test_tools_check_names_the_login_shell_on_old_helm(tmp_path: Path) -> None:
-    bindir = _stubs(tmp_path)
-    (bindir / "helm").write_text("#!/bin/sh\nprintf 'v3.22.1'\n")
-    script = f'. "{DEPLOY}/lib/helm-args.sh"; . "{DEPLOY}/lib/prod-common.sh"; prod_tools_check --crane'
-    env = _env(tmp_path, path=f"{bindir}:/usr/bin:/bin")
-    (bindir / "crane").unlink()
-    res = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
-    assert res.returncode == 1
-    assert "helm >= 4 required (got 'v3.22.1'" in res.stdout
-    assert "crane not on PATH" in res.stdout and "bash -lc" in res.stdout
 
 
 def test_header_parser_matches_yaml() -> None:

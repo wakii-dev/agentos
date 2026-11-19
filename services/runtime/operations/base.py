@@ -82,28 +82,19 @@ class AwaitingLoginError(SessionNotBoundError):
     seconds, no retry storm — the wait is the workflow's job, not the retry policy's),
     and the run page still classifies it as a SESSION failure with a login CTA.
 
-    #2327 H-27: ``str(exc)`` is what Temporal logs (traceback) and carries across the activity
-    boundary, so it names the person only as :func:`opaque_person` — a username in a log line is
-    PII (G5). The words the person reads keep the name: :attr:`user_message` (the inbox task and
-    the ``awaiting_login`` run status are written from it before the raise).
+    #2327 H-27: ``str(exc)`` is what Temporal logs (traceback, Log Center) and carries across
+    the activity boundary, so the raiser passes a NAME-FREE ``message``
+    (``session_runner_gate.awaiting_login_log_message``) and the words the person reads —
+    their name included — as :attr:`user_message` (inbox task, ``awaiting_login`` status and
+    the step's error row, see ``workflow_step_policy.step_error_text``). Logs identify the
+    person by the opaque run / task ids they already carry.
     """
 
-    def __init__(self, message: str, *, on_behalf_of: str | None = None, **kw: Any) -> None:
-        self.user_message = message
+    def __init__(self, message: str, *, user_message: str | None = None,
+                 on_behalf_of: str | None = None, **kw: Any) -> None:
+        self.user_message = user_message or message
         self.on_behalf_of = on_behalf_of
-        if on_behalf_of:
-            message = message.replace(on_behalf_of, opaque_person(on_behalf_of))
         super().__init__(message, **kw)
-
-
-def opaque_person(person: str) -> str:
-    """A stable, non-reversible handle for ``person`` in logs: ``user#<12 hex of sha256>``.
-
-    Same person ⇒ same handle, so an operator can still correlate log lines with the user list
-    (hash the username to compare) without the log carrying it."""
-    import hashlib
-
-    return "user#" + hashlib.sha256(person.encode("utf-8")).hexdigest()[:12]
 
 
 class UnknownOperationKind(OperationError):

@@ -146,14 +146,6 @@ spec:
             - secretRef:
                 name: {{ .Release.Name }}-secret
           env:
-            # The root filesystem is read-only (#2327 H-2), so everything the worker writes goes
-            # to the /tmp emptyDir: HOME covers libraries that write under ~ (Chromium profile,
-            # fontconfig/matplotlib caches); AGENTOS_DATA_DIR is the uploads/workspaces root
-            # (services/api/config.py DATA_DIR, which defaults to ~/.agentos) — same as the api.
-            - name: HOME
-              value: /tmp
-            - name: AGENTOS_DATA_DIR
-              value: /tmp/agentos
             # #2207 (spec item-actor-sso-token-refresh, option A): an item_actor_sso step
             # refreshes the named person's SSO token with the client that issued it — the
             # BFF's (a refresh token only works with its own client). The client ID is
