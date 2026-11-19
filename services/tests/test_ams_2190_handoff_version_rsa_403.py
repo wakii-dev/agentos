@@ -83,7 +83,7 @@ def test_w1_01_hands_the_use_case_the_tickets_version():
     assert act["params"]["item_key"] == "${ticket.key}"
     assert act["params"]["item_version"] == VERSION_EXPR
     assert {"wf_ams_inc_03_1", "wf_ams_inc_03_2"} <= set(act["params"]["allowed_targets"])
-    assert wf["version"] == "1.46.0"  # #2275 intake steps bind library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen (fields 1.16.0); #2259 (s07e/s07f single_card); #2253 1.44.2 (INC-20.1 merged); #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
+    assert wf["version"] == "1.46.1"  # #2293 route INC-13.1; #2275 intake steps bind library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen (fields 1.16.0); #2259 (s07e/s07f single_card); #2253 1.44.2 (INC-20.1 merged); #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
 
 
 @pytest.mark.parametrize(("vars_", "want"), [
@@ -158,7 +158,7 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
             overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.5.0", "2.4.0")  # #2266; #2259; #2253; #2252
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.5.0"  # OQ-22; #2253 0.4.1; #2219 0.5.0
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
     assert _load(W1)["pack_version"] == "0.1.0"
     w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"
     for path in (W1, W2, W2_OVERLAY, LIBRARY, w1_overlay):

@@ -68,8 +68,8 @@ GENERIC_KEYS = {
     "workflow_handoff": ["action:chuyển sang workflow use"],
 }
 PILOT = {"ams-w1-ticket-coordination": None,
-         "ams-w3-finance-reconciliation": ("INC-01.1", "INC-05.1", "INC-13.1", "INC-16.1",
-                                           "INC-16.2"),
+         # #2293: INC-13.1 left the W3 draft (hand-written W2 fragment)
+         "ams-w3-finance-reconciliation": ("INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2"),
          "ams-w6-access-config-admin": ("SR-09.1",),
          "ams-w7-data-export": ("SR-06.1", "SR-07.1")}
 #: declared exceptions: keys no library definition serves. ``notify`` is the platform
@@ -249,7 +249,7 @@ def test_the_pilot_workflows_need_no_new_definition():
             todo = (s.get("params") or {}).get("TODO_NEW_SKILL")
             if todo and not set(todo["definition_keys"]) <= PILOT_EXCEPTIONS:
                 new.append((code, s["id"], todo["definition_keys"]))
-    assert len(seen) == 12 and new == []
+    assert len(seen) == 11 and new == []
 
 
 def test_every_key_a_partial_pilot_step_still_needs_has_a_definition():

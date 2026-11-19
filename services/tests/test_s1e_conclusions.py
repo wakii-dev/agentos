@@ -122,11 +122,6 @@ def test_inc05_hands_back_the_data_labels_as_a_list(monkeypatch, tmp_path):
     assert ("PL1", ()) in _pl_labels(seen)
 
 
-def test_inc13_hands_back_the_payment_label_from_the_table(monkeypatch, tmp_path):
-    seen = _handed_back(monkeypatch, tmp_path, "wf_ams_inc_13_1")
-    assert _pl_labels(seen) == {("label_payment", ("Payment",))}
-
-
 def test_inc16_hands_back_the_template_pl_text_not_a_rule_id(monkeypatch, tmp_path):
     seen = _handed_back(monkeypatch, tmp_path, "wf_ams_inc_16_1")
     assert {pl for pl, _ in _pl_labels(seen)} == {"PL1 : Payment", "Data", "1 Payment"}

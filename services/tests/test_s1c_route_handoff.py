@@ -213,7 +213,9 @@ def test_w1_hands_off_to_the_callers_instance_of_another_worker(db, vault, tempo
 
 def test_the_allowlist_is_enforced_on_the_dev_executor(db, vault, temporal, started, tmp_path):
     """Before the shared payload, the in-process engine dropped ``allowed_targets``."""
-    target, pack_id = "wf_ams_inc_13_1", PACKS[1]
+    # #2293: INC-13.1 (W3, no route) moved to W2 and is now a route — the W6 grant child is
+    # the shipped workflow W1-01 never lists
+    target, pack_id = "wf_ams_access_grant", PACKS[2]
     make_runnable(db, vault, workflow_id=f"{target}.{TENANT}", tenant=TENANT,
                   owner=_owner(pack_id))
     parent = _run(db, tmp_path, _parent(db), use_case=target,

@@ -157,7 +157,7 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
 
 def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.20.0"
+    assert table["version"] == "1.21.0"  # 1.21.0: + INC-13.1 (#2293)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-19.1"] == [
         ("no_refund_line", "PL1.1", "payment", ["PayNT"])]
     assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["no_refund_line"]
