@@ -36,6 +36,7 @@ import pytest
 
 from services.runtime.specs.expr_engine import evaluate
 from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
+from services.runtime.triggers.targets import check_declared_inputs
 from services.tests._w2_inc031_doubles import intake_model
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,7 +136,7 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.9.0" and "ticket_content" in wf["data_classes"]
+    assert wf["version"] == "1.10.1" and "ticket_content" in wf["data_classes"]
     ids = [s["id"] for s in wf["definition"]["steps"]]
     assert ids[:3] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts"]
     assert ids[3:3 + len(IB)] == IB and ids[3 + len(IB)] == "s00c_requester_info"
@@ -250,7 +251,11 @@ def test_the_use_case_check_and_its_card_text(use_case, route, rules, code, mism
                          "không ghi mã use case và không có từ khoá nào chỉ ra quy trình"})
     assert (got["matched"], got["mismatch"]) == (1 - mismatch, mismatch)
     assert (got["card_text"] == "") is (not mismatch)
-    assert got["confirmed"] == 1 - mismatch      # review F-5: only a matched run confirms
+    assert got["confirmed"] is (not mismatch)    # review F-5: only a matched run confirms
+    # #2287 (E2E TADS-67248): the value reaches W1-02 through the ADR-0093 type check
+    w1_02 = _wf(_w1(), "wf_ams_w1_02")["definition"]
+    check_declared_inputs(w1_02, {"issue_key": "TADS-1", "project_key": "TADS",
+                                  "issue_type": "Incident", "confirmed": got["confirmed"]})
     for text in says or []:
         assert text in got["card_text"], (text, got["card_text"])
     approval = _steps()["ib_use_case_approval"]
