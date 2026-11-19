@@ -392,7 +392,7 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
             overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.7.1", "2.6.1")
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
         assert "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23" in text, path.name
