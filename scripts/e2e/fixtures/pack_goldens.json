@@ -72,6 +72,12 @@
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
       "tenant": "long_chau",
       "ref": "spec ams-inc-11-1-aegis R-8 (#2091): INC-11.1 (TADS, Long Châu) 2.0.1 (#2097: paymentStatus 1 open / 2 canceled / 4 paid, VAC-MOCK-1112) on the aegis jira-requester-read + vac-order-read + lc-payment-read mocks, the order and the payment read as the ticket's Monitor"
+    },
+    {
+      "workflow_id": "wf_ams_sr_24_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-24-01 R-13 (#2205): SR-24.01 (TADS, Long Châu) on the aegis jira + lc-inventory-read + lc-booking-read mocks, stock and booking read as the ticket's Monitor"
     }
   ]
 }

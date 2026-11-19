@@ -83,7 +83,9 @@ def _names(node):
 def test_the_pack_appends_the_refund_read_and_keeps_every_earlier_entry():
     pack = load_pack(PACK_ID)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
-    assert keys[-1] == (SID, "1.0.0")
+    assert (SID, "1.0.0") in keys and keys.count((SID, "1.0.0")) == 1
+    # #2205 (SR-24.01) appends its two reads after this one
+    assert all(k[0].startswith("mcp_lc_") for k in keys[keys.index((SID, "1.0.0")) + 1:])
     assert len(set(keys)) == len(keys)
 
 

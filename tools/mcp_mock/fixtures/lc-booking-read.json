@@ -1,0 +1,359 @@
+{
+  "server_key": "lc-booking-read",
+  "display_name": "Long Châu — giao dịch đang book của sản phẩm (aegis lc-booking-read)",
+  "_comment": [
+    "aegis lc-booking-read (spec ams-sr-24-01 R-2 / R-5, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): ONE tool, getBookingTransactionBySkuWhsCode(sku, shopCode, fromDate, toDate, pageNumber, pageSize), upstream be-rsa-v2-service POST /api/ims-booking/get-booking-transaction-by-sku-whscode (src/modules/ims-booking/, forwards to IMS api/IMSBookingAPI/get-booking-transaction-by-sku-whscode). whsCode is NOT exposed: absent ⇒ every warehouse of the shop (CI 2026-11-17: same answer as a given warehouse; the Swagger 'required' is not enforced). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). output_schema = the aegis response.select (MR !320) (data → items, upstream order as answered by CI on 2026-11-17) WITHOUT createdByName (a person's name, not needed — cut at aegis); confirmed by the aegis MR !320 review. verified_against stays null until the first real answer through AgentOS.",
+    "Meaning (CI 2026-11-17): the open booking transactions of ONE sku at one shop in [fromDate, toDate], newest first; transType 1 = Bán hàng đơn hàng, 5 = LCNB (transName says it); quantity = smallest unit, quantityTrans + unitName = as booked. There is NO systemBook and NO status field: the order status is read from lc-order-read. Paging: pageNumber from 1; the answer carries no total ⇒ read until a page is shorter than pageSize; a page past the end is []. items [] = no open booking transaction in the window — with a book on lc-inventory-read that is the orphan book (spec Context: Redis counter drift). On CI the sale transNum was a 36-char UUID; the ticket order codes are 23 digits (OQ-1) — the fixture carries both shapes.",
+    "SYNTHETIC. Keyed on shopCode (fixture_by_argument), the shops of lc-inventory-read.json: 99241 = items [] (the orphan book of that fixture); 99242 = items [] (after a clear); 99243 = two open transactions (a sale transType 1 with a 23-digit order code 99243… and an LCNB transType 5 with a TR-MOCK-… code); 99249 = upstream 504 tool error; any other shop answers the default 99240 (every key present — the contract trial)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-booking-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getBookingTransactionBySkuWhsCode",
+      "description": "Đọc các giao dịch đang book của MỘT sản phẩm tại một shop Long Châu trong khoảng ngày, như tab Giao dịch đang book: loại giao dịch (transType, transName), mã giao dịch (transNum), số lượng book, đơn vị, ngày, kho, mã người tạo. Mới nhất trước, phân trang từ 1, không có tổng số. Không có trạng thái giao dịch. Danh sách rỗng ⇒ không có giao dịch đang book trong khoảng ngày. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "sku",
+          "shopCode",
+          "fromDate",
+          "toDate",
+          "pageNumber",
+          "pageSize"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sku": {
+            "type": "string",
+            "description": "Mã sản phẩm (MSP)"
+          },
+          "shopCode": {
+            "type": "string",
+            "description": "Mã shop Long Châu, 5 chữ số"
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "Từ thời điểm, ISO 8601 (vd 2025-01-01T00:00:00.000Z)"
+          },
+          "toDate": {
+            "type": "string",
+            "description": "Đến thời điểm, ISO 8601"
+          },
+          "pageNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Số trang, từ 1"
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Số dòng một trang (tối đa 200)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch đang book, mới nhất trước (rỗng = không có trong khoảng ngày)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Khoá dòng giao dịch"
+                },
+                "transNum": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch (với đơn bán có thể là mã đơn 23 chữ số hoặc mã nội bộ)"
+                },
+                "transName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên loại giao dịch"
+                },
+                "transType": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã loại giao dịch: 1 = Bán hàng đơn hàng, 5 = LCNB"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ tạo giao dịch (ISO 8601, UTC)"
+                },
+                "sku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã sản phẩm"
+                },
+                "whsCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã kho"
+                },
+                "whsName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên kho"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng book theo đơn vị nhỏ nhất"
+                },
+                "quantityTrans": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng book theo đơn vị của giao dịch"
+                },
+                "unitCode": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã đơn vị của giao dịch"
+                },
+                "unitName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên đơn vị của giao dịch"
+                },
+                "unitCodeMinLevel": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã đơn vị nhỏ nhất"
+                },
+                "unitNameMinLevel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên đơn vị nhỏ nhất"
+                },
+                "createdBy": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã người tạo giao dịch (mã nhân viên hoặc mã hệ thống)"
+                },
+                "quantityUnits": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "description": "Số lượng book tách theo đơn vị",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "unitCode": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "description": "Mã đơn vị"
+                      },
+                      "unitName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Tên đơn vị"
+                      },
+                      "unitLevel": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "description": "Cấp đơn vị (1 = lớn nhất)"
+                      },
+                      "quantityExchange": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Tỉ lệ đổi ra đơn vị nhỏ nhất"
+                      },
+                      "quantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Số lượng book theo đơn vị này"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": [
+            {
+              "id": "99240000000000000002400_1_1",
+              "transNum": "99240000000000000002400",
+              "transName": "Bán hàng đơn hàng",
+              "transType": 1,
+              "createdDate": "2026-11-10T03:15:00.000+00:00",
+              "sku": "MOCK-SKU-2400",
+              "whsCode": "99240010",
+              "whsName": "L240-Kho hàng thường",
+              "quantity": 20,
+              "quantityTrans": 1,
+              "unitCode": 1,
+              "unitName": "Hộp",
+              "unitCodeMinLevel": 8,
+              "unitNameMinLevel": "Viên",
+              "createdBy": "MOCK01",
+              "quantityUnits": [
+                {
+                  "unitCode": 8,
+                  "unitName": "Viên",
+                  "unitLevel": 3,
+                  "quantityExchange": 1,
+                  "quantity": 0
+                },
+                {
+                  "unitCode": 1,
+                  "unitName": "Hộp",
+                  "unitLevel": 1,
+                  "quantityExchange": 20,
+                  "quantity": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "shopCode",
+      "fixture_overrides": {
+        "99241": {
+          "items": []
+        },
+        "99242": {
+          "items": []
+        },
+        "99243": {
+          "items": [
+            {
+              "id": "99243000000000000002403_1_1",
+              "transNum": "99243000000000000002403",
+              "transName": "Bán hàng đơn hàng",
+              "transType": 1,
+              "createdDate": "2026-06-18T03:41:07.000+00:00",
+              "sku": "MOCK-SKU-2403",
+              "whsCode": "99243010",
+              "whsName": "L243-Kho hàng thường",
+              "quantity": 300,
+              "quantityTrans": 3,
+              "unitCode": 1,
+              "unitName": "Hộp",
+              "unitCodeMinLevel": 8,
+              "unitNameMinLevel": "Viên",
+              "createdBy": "MOCK02",
+              "quantityUnits": [
+                {
+                  "unitCode": 8,
+                  "unitName": "Viên",
+                  "unitLevel": 3,
+                  "quantityExchange": 1,
+                  "quantity": 0
+                },
+                {
+                  "unitCode": 1,
+                  "unitName": "Hộp",
+                  "unitLevel": 1,
+                  "quantityExchange": 100,
+                  "quantity": 3
+                }
+              ]
+            },
+            {
+              "id": "TR-MOCK-2403-LCNB_5_5",
+              "transNum": "TR-MOCK-2403-LCNB",
+              "transName": "LCNB",
+              "transType": 5,
+              "createdDate": "2026-04-15T09:09:41.000+00:00",
+              "sku": "MOCK-SKU-2403",
+              "whsCode": "99243010",
+              "whsName": "L243-Kho hàng thường",
+              "quantity": 15,
+              "quantityTrans": 15,
+              "unitCode": 8,
+              "unitName": "Viên",
+              "unitCodeMinLevel": 8,
+              "unitNameMinLevel": "Viên",
+              "createdBy": "MOCK03",
+              "quantityUnits": [
+                {
+                  "unitCode": 8,
+                  "unitName": "Viên",
+                  "unitLevel": 3,
+                  "quantityExchange": 1,
+                  "quantity": 15
+                }
+              ]
+            }
+          ]
+        },
+        "99249": {
+          "$tool_error": "call failed, status: 504, response: {\"status\":504,\"error\":{\"code\":\"UPSTREAM_TIMEOUT\",\"message\":\"Hệ thống booking không phản hồi (mock)\"}}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
