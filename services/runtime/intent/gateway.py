@@ -32,7 +32,7 @@ from typing import Any, Mapping, Sequence
 from . import config as intent_config
 from . import decision as t1
 from . import router, slot_derive, slot_options, slots, stage_a, stage_a_decide, stage_b
-from .context import AllowedLabels, allowed_labels
+from .context import AllowedLabels, admits, allowed_labels
 from .gate import GateDecision, effect_and_level, policy_gate
 from .labels import FALLBACK_LABEL, is_effectful_prefix, kind_of, split
 from .metrics import (
@@ -60,9 +60,7 @@ WANTS_ACTION_AT = 0.5
 
 # What a turn carries besides text (an attachment) — its own module (size budget).
 from .turn_context import (  # noqa: E402 - re-exported names of this module
-    ContextCandidate,
-    TurnContext,
-    _asks_something_else,
+    ContextCandidate, TurnContext, _asks_something_else,
 )
 
 
@@ -249,6 +247,15 @@ def gateway_turn(
                 OUTCOME_CLARIFY, reason="context_empty", turn_id=turn,
                 decision="clarify"), tenant_id=tenant_id, principal_sub=sub,
                 surface=surface, text=redacted, audit=audit)
+    # RBAC: a pinned label, or a WORKFLOW the turn's context offers (#2201), must be allowed.
+    gated = chosen_label or (offered.label if offered is not None
+                             and offered.label.startswith("workflow:") else "")
+    if gated and not admits(conn, principal, allowed, gated, tenant_id=tenant_id):
+        INTENT_BLOCKED.labels(source="rbac").inc()
+        return _finish(conn, GatewayOutcome(
+            OUTCOME_BLOCKED, reason="target_not_allowed", turn_id=turn,
+            label=gated, decision="blocked"), tenant_id=tenant_id,
+            principal_sub=sub, surface=surface, text=redacted, audit=audit)
     if offered is not None:
         allowed = allowed.with_label(offered.label, offered.title)
         top = (router.Candidate(offered.label, 1.0),)
@@ -257,12 +264,6 @@ def gateway_turn(
         label_source = "context"
         inputs = dict(offered.inputs)
     elif chosen_label:
-        if chosen_label not in allowed:
-            INTENT_BLOCKED.labels(source="rbac").inc()
-            return _finish(conn, GatewayOutcome(
-                OUTCOME_BLOCKED, reason="target_not_allowed", turn_id=turn,
-                label=chosen_label, decision="blocked"), tenant_id=tenant_id,
-                principal_sub=sub, surface=surface, text=redacted, audit=audit)
         top = (router.Candidate(chosen_label, 1.0),)
         verdict_t0 = router.RouterDecision(router.DECISION_ROUTE, chosen_label,
                                           1.0, 1.0, top)
