@@ -44,6 +44,7 @@ TENANTS = ("fptshop", "long_chau")
 WF_A, WF_B = "wf_hr_12a", "wf_hr_12b"  # R-13 ids
 WF_C, WF_D = "wf_hr_12c", "wf_hr_12d"  # new fragments of pack 1.3.0 (no old row to retire)
 WF_E = "wf_hr_12e"  # new fragment of pack 1.4.0 (no old row to retire)
+WF_F = "wf_hr_12f"  # new fragment of pack 1.5.0 (no old row to retire)
 OLD_A, OLD_B = "wf_hr_bhxh_decrease", "wf_hr_bhxh_decrease_maternity"  # ids of the retired pack
 OLD_PACKS = ROOT / "services" / "tests" / "fixtures" / "retired_packs"
 LIBRARIES = ("library-ssc", "library-inside", "library-text", "library-table",
@@ -172,13 +173,13 @@ def test_one_pass_consolidates_the_old_state(before):
     assert rows["wf_hr_08.fptshop"][1] != "archived"
     assert rows["wf_hr_12.fptshop"][1] == "archived"  # R-8b: H6 no longer installs it
     assert rows[f"{OLD_A}.fptshop"][1] == "archived"  # R-8a: the old worker's own
-    for wf in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E):
+    for wf in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E, WF_F):
         worker, status = rows[f"{wf}.long_chau"]
         assert (worker, status != "archived") == (f"{NEW_WORKER}.long_chau", True), wf
     for wf in ("wf_hr_12", OLD_A, OLD_B):  # R-13: held / renamed ⇒ archived, never deleted
         assert rows[f"{wf}.long_chau"][1] == "archived", wf
     assert {i for i, (_, s) in rows.items() if s != "archived"} == {
-        "wf_hr_08.fptshop", *(f"{w}.long_chau" for w in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E))}
+        "wf_hr_08.fptshop", *(f"{w}.long_chau" for w in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E, WF_F))}
     versions = {r["id"]: r["version"] for r in _fetch(
         store, "SELECT w.id, v.version FROM workflows w JOIN workflow_versions v "
                "ON v.id = w.current_version_id WHERE w.id = ANY(%s)",
