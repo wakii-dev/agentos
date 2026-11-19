@@ -194,6 +194,39 @@ def test_prod_log_center_ships_to_the_production_ingest(
         assert refs == [{"key": f"/agentos/prod/{chart}", "property": "log-center.auth"}], chart
 
 
+def test_prod_sizing_follows_the_measured_use(rendered: dict[str, list[dict]]) -> None:
+    # #2322 (prod measurement 2026-11-19, tmp report infra-optimise-2026-11-19): api request =
+    # warm size so the memory HPA stops pinning max; worker CPU request covers its periodic
+    # bursts and a 120 s scaleUp window ignores them; scaleDown shaping stays from values.yaml.
+    want = {
+        "agentos-api": ({"cpu": "500m", "memory": "1280Mi"}, {"cpu": "1500m", "memory": "3Gi"},
+                        (2, 4, 70, 90)),
+        "agentos-worker": ({"cpu": "500m", "memory": "2Gi"}, {"cpu": "2", "memory": "8Gi"},
+                           (2, 5, 70, 80)),
+    }
+    for chart, (requests, limits, (lo, hi, cpu, mem)) in want.items():
+        (deploy,) = [d for d in rendered[chart]
+                     if d["kind"] == "Deployment" and d["metadata"]["name"] == chart]
+        (main,) = [c for c in deploy["spec"]["template"]["spec"]["containers"]
+                   if c["name"] == chart.removeprefix("agentos-")]
+        assert main["resources"] == {"requests": requests, "limits": limits}, chart
+        (hpa,) = [d for d in rendered[chart] if d["kind"] == "HorizontalPodAutoscaler"]
+        spec = hpa["spec"]
+        assert (spec["minReplicas"], spec["maxReplicas"]) == (lo, hi), chart
+        targets = {m["resource"]["name"]: m["resource"]["target"]["averageUtilization"]
+                   for m in spec["metrics"]}
+        assert targets == {"cpu": cpu, "memory": mem}, chart
+    (worker_hpa,) = [d for d in rendered["agentos-worker"]
+                     if d["kind"] == "HorizontalPodAutoscaler"]
+    assert worker_hpa["spec"]["behavior"] == {
+        "scaleUp": {"stabilizationWindowSeconds": 120},
+        "scaleDown": {"stabilizationWindowSeconds": 600,
+                      "policies": [{"type": "Pods", "value": 1, "periodSeconds": 300}]},
+    }
+    (api_hpa,) = [d for d in rendered["agentos-api"] if d["kind"] == "HorizontalPodAutoscaler"]
+    assert "behavior" not in api_hpa["spec"]
+
+
 def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -> None:
     for chart, docs in rendered.items():
         kinds = {(d["kind"], d["metadata"]["name"]) for d in docs}
