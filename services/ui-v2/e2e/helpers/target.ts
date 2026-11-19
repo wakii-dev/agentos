@@ -82,8 +82,32 @@ export function ssoAccount(name: string): Account | undefined {
 /** The ONE sandbox context (scripts/lib/sandbox-targets.sh); `e2e-local.sh` exports E2E_KCTX. */
 const SANDBOX_KCTX = "eks-agentos-dev";
 
-/** The target's kube context — dev EKS only (the kind sandbox was removed, GitLab #1588). */
+export type Target = "eks" | "preprod";
+
+/**
+ * Where the lanes run — the same `E2E_TARGET` the shell + Python twins read: `eks` (default) or
+ * `preprod` (GitLab #2292: the prod cluster before go-live, explicit only — `E2E_CONFIRM_TARGET`
+ * must equal `E2E_HOST`, exactly as the twins refuse).
+ */
+export function target(): Target {
+  const t = process.env.E2E_TARGET || "eks";  // not trimmed: same as the shell + Python twins
+  if (t !== "eks" && t !== "preprod") throw new Error(`E2E_TARGET must be eks or preprod, got "${t}"`);
+  if (t === "preprod") {
+    const host = (process.env.E2E_HOST ?? "").trim();
+    if (!host || (process.env.E2E_CONFIRM_TARGET ?? "").trim() !== host) {
+      throw new Error("E2E_TARGET=preprod is the prod cluster: E2E_HOST and E2E_CONFIRM_TARGET must name the same host");
+    }
+  }
+  return t;
+}
+
+/** The target's kube context — dev EKS only (the kind sandbox was removed, GitLab #1588). The
+ *  pre-prod target (`E2E_TARGET=preprod`, GitLab #2292) has NO kube access from the runner:
+ *  a step that needs the cluster throws instead of passing without it. */
 export function kubeContext(): string {
+  if (target() === "preprod") {
+    throw new Error("E2E_TARGET=preprod has no kube context from the runner (run that check on the jump)");
+  }
   const ctx = (process.env.E2E_KCTX ?? "").trim() || SANDBOX_KCTX;
   if (ctx !== SANDBOX_KCTX) throw new Error(`E2E_KCTX ${ctx} is not the v3 sandbox ${SANDBOX_KCTX}`);
   return ctx;
@@ -104,6 +128,7 @@ export type DialMode = "public" | "nginx";
 export function dialMode(): DialMode {
   const mode = (process.env.E2E_DIAL ?? "").trim() || "public";
   if (mode !== "public" && mode !== "nginx") throw new Error(`E2E_DIAL must be public or nginx, got "${mode}"`);
+  if (target() === "preprod" && mode !== "public") throw new Error(`E2E_TARGET=preprod dials public only, got E2E_DIAL="${mode}"`);
   return mode;
 }
 
