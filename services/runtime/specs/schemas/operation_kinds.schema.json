@@ -357,6 +357,7 @@
       "required": ["group_by", "aggregations"],
       "properties": {
         "group_by": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "sort_groups": { "type": "boolean", "default": true, "description": "false = groups stay in first-seen order instead of sorted by key" },
         "aggregations": {
           "type": "array",
           "minItems": 1,
@@ -365,7 +366,7 @@
             "required": ["field", "func", "as"],
             "properties": {
               "field": { "$ref": "#/$defs/fieldName" },
-              "func": { "type": "string", "enum": ["sum", "count", "mean", "min", "max", "nunique", "first", "last"] },
+              "func": { "type": "string", "enum": ["sum", "count", "mean", "min", "max", "nunique", "first", "last", "join_unique"] },
               "as": { "$ref": "#/$defs/fieldName" }
             },
             "additionalProperties": false
