@@ -87,6 +87,7 @@
     <table>
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-19</td><td>Bản đầu (#2305). B duyệt hướng trong phiên ("ok làm đi"), sau E2E TADS-67272 / 67273 / 67274. </td></tr>
+      <tr><td>2026-11-19</td><td><b>#2323 (lỗi E2E TADS-67302):</b> mọi trường đọc kép ra unverified dù hai lần đọc giống nhau. Gốc: skill <code>document_image_extract</code> 1.0.0 khai <code>cross_text</code> <code>source: skill</code>; <code>specs/interpreter.py</code> chỉ thay <code></code> cho đầu vào <code>source: user</code> ⇒ op nhận chuỗi <code>""</code>. Test #2305 gọi thẳng op, không qua interpreter. Sửa: skill 1.1.0 (<code>cross_text</code> source user), op <code>extract</code> fail-loud khi <code>cross_text</code> còn là token chưa thay; INC-03.1 2.7.1, INC-03.2 2.6.1; test đi qua interpreter thật.</td></tr>
       <tr><td>2026-11-19</td><td><b>B duyệt spec</b> trong phiên ("okk", sau giải thích R-4 / OQ-1): OQ-1 = A (Monitor), ngưỡng ảnh kém = cạnh dài &lt; 800 px hoặc OCR không ra chữ; R-4, R-6 viết lại theo đó.</td></tr>
     </table>
   </section>

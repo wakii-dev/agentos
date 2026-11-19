@@ -329,7 +329,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.7.0", "2.6.0")  # #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.7.1", "2.6.1")  # #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────
