@@ -218,7 +218,6 @@ export async function pageAs(browser: Browser, storageState: string): Promise<Pa
   return page;
 }
 
-const KCTX = kubeContext();
 
 /**
  * Chạy tay MỘT lượt job ngày (D-8) trên Temporal của cụm dev EKS, với ngày nghiệp vụ `day`
@@ -228,7 +227,7 @@ const KCTX = kubeContext();
  */
 export function runDailyJob(day: string): Record<string, unknown> {
   const out = execFileSync("kubectl", [
-    "--context", KCTX, "exec", "-n", "agentos-infra", "deploy/temporal-admintools", "--",
+    "--context", kubeContext(), "exec", "-n", "agentos-infra", "deploy/temporal-admintools", "--",
     "temporal", "workflow", "execute", "--namespace", "default",
     "--type", "KbLifecycleDailyWorkflow", "--task-queue", "agentos-default",
     "--workflow-id", `kb-lifecycle-e2e-${day}-${Date.now()}`,

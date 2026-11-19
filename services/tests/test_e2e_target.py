@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import ssl
 import subprocess
@@ -27,7 +28,8 @@ ISSUER = "https://realm.example.test/realms/dev"
 def _load(monkeypatch, **env: str):
     for key in ("E2E_TARGET", "E2E_DIAL", "E2E_HOST", "E2E_PORT", "E2E_DIAL_PORT",
                 "E2E_S3_DIAL_PORT",
-                "E2E_KCTX", "E2E_PASSWORD_FILE", "E2E_OIDC_ISSUER", "E2E_OIDC_CLIENT_FILE"):
+                "E2E_KCTX", "E2E_PASSWORD_FILE", "E2E_OIDC_ISSUER", "E2E_OIDC_CLIENT_FILE",
+                "E2E_CONFIRM_TARGET", "E2E_PREPROD_HOST", "E2E_PREPROD_OIDC_ISSUER", "KUBECONFIG"):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
@@ -277,3 +279,73 @@ def test_shell_twin_refuses_reserved_ports():
          'E2E_PASSWORD_FILE="$0" E2E_TARGET=eks; . "$0"; e2e_target_init', str(SHELL_LIB)],
         capture_output=True, text=True)
     assert proc.returncode != 0 and "must not be" in proc.stderr
+
+
+# ── GitLab #2292: the pre-prod target (the prod cluster before go-live) ──────────────────────
+
+_PREPROD = {"E2E_TARGET": "preprod", "E2E_HOST": "preprod.example.vn"}
+
+
+def test_preprod_is_refused_without_the_confirming_host(monkeypatch):
+    with pytest.raises(SystemExit, match="E2E_CONFIRM_TARGET must name the same host"):
+        _load(monkeypatch, **_PREPROD)
+    with pytest.raises(SystemExit, match="E2E_CONFIRM_TARGET must name the same host"):
+        _load(monkeypatch, **_PREPROD, E2E_CONFIRM_TARGET="other.example.vn")
+
+
+def test_preprod_dials_public_and_has_no_kube_context(monkeypatch):
+    t = _load(monkeypatch, **_PREPROD, E2E_CONFIRM_TARGET="preprod.example.vn",
+              KUBECONFIG="/somewhere/else.yaml")
+    assert (t.TARGET, t.PREPROD, t.DIAL_MODE) == ("preprod", True, "public")
+    # a lane that still builds `kubectl --context <KCTX>` names a context no kubeconfig has
+    # ("does not exist"), never "" (= the current-context of whatever KUBECONFIG points at)
+    assert t.KCTX == t.NO_KUBE_KCTX and t.KCTX not in ("", t.SANDBOX_KCTX)
+    assert os.environ["KUBECONFIG"] == "/dev/null"     # a bare kubectl has no cluster either
+    assert t.DIAL == t.ORIGIN == "https://preprod.example.vn"
+    t.assert_sandbox()
+    with pytest.raises(SystemExit, match="has no kube context"):
+        t.require_kube("a check")
+    with pytest.raises(SystemExit, match="has no kube context"):
+        t.pg_exec("psql", "-c", "select 1")
+
+
+def test_preprod_refuses_the_nginx_dial_and_a_kube_context(monkeypatch):
+    confirmed = {**_PREPROD, "E2E_CONFIRM_TARGET": "preprod.example.vn"}
+    with pytest.raises(SystemExit, match="dials public only"):
+        _load(monkeypatch, **confirmed, E2E_DIAL="nginx")
+    with pytest.raises(SystemExit, match="unset E2E_KCTX"):
+        _load(monkeypatch, **confirmed, E2E_KCTX="eks-agentos-dev")
+    t = _load(monkeypatch, **confirmed, E2E_KCTX="preprod-no-kube-context")  # what the shell exports
+    assert t.KCTX == t.NO_KUBE_KCTX
+
+
+def test_eks_keeps_its_context_for_kube_steps(monkeypatch):
+    t = _load(monkeypatch, E2E_HOST="dev-agentos.example.vn")
+    assert t.require_kube("a check") == "eks-agentos-dev"
+    assert t.pg_exec("psql")[:3] == ["kubectl", "--context", "eks-agentos-dev"]
+
+
+def _shell_preprod(extra: str) -> subprocess.CompletedProcess:
+    script = (f'set -u; export E2E_PASSWORD_FILE="$0"; E2E_TARGET=preprod; {extra} . "$0"; '
+              'e2e_target_init; printf "%s\\n" "$E2E_ORIGIN" "$E2E_KCTX" "$KUBECONFIG" "$E2E_DIAL" '
+              '"$E2E_OIDC_ISSUER"; e2e_has_kube && echo kube || echo no-kube')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("E2E_", "KUBECONFIG"))}
+    return subprocess.run(["bash", "-c", script, str(SHELL_LIB)], capture_output=True, text=True,
+                          env=env)
+
+
+def test_shell_twin_preprod_needs_the_confirming_host():
+    for extra in ("", "E2E_CONFIRM_TARGET=other.example.vn;"):
+        proc = _shell_preprod(extra)
+        assert proc.returncode != 0 and "set E2E_CONFIRM_TARGET=oshin.frt.vn" in proc.stderr
+
+
+def test_shell_twin_preprod_is_public_with_no_kubeconfig():
+    proc = _shell_preprod("E2E_CONFIRM_TARGET=oshin.frt.vn;")
+    assert proc.returncode == 0, proc.stderr
+    origin, kctx, kubeconfig, dial, issuer, kube = proc.stdout.split("\n")[:6]
+    assert (origin, kctx, kubeconfig, dial, kube) == (
+        "https://oshin.frt.vn", "preprod-no-kube-context", "/dev/null", "public", "no-kube")
+    assert issuer == "https://keycloak.frt.vn/realms/ain-prod"
+    proc = _shell_preprod("E2E_CONFIRM_TARGET=oshin.frt.vn; E2E_DIAL=nginx;")
+    assert proc.returncode != 0 and "dials public only" in proc.stderr
