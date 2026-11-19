@@ -38,6 +38,8 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from .llm_anthropic_tools import TOOL_CHOICE_AUTO
+
 logger = logging.getLogger(__name__)
 
 #: ``mode`` label values of ``agentos_llm_structured_output_total`` (metrics.STRUCTURED_OUTPUT).
@@ -147,11 +149,13 @@ def recover_tool_input(
     metadata: dict | None,
     max_tokens: int,
     first_text: str,
+    temperature: float | None = 0,
 ) -> dict[str, Any] | None:
     """Two-stage recovery when a forced-tool call returned no ``tool_input``.
 
-    Call ONLY for the openai_compat provider (anthropic always emits the tool).
-    Returns the recovered dict, or ``None`` (caller keeps ``None`` — never worse
+    Called for openai_compat, and for an anthropic ``auto`` tier (#2306) that did not
+    call the tool. ``temperature`` of the retry: 0 on openai_compat (TD-0310); the caller's
+    own value on anthropic (a model may refuse sampling params). Returns the recovered dict, or ``None`` (caller keeps ``None`` — never worse
     than before). ``svc`` is the :class:`LLMService` (passed in to avoid an import
     cycle); the retry goes back through its audited ``complete`` so the extra call
     is still measured + redacted like any other."""
@@ -173,7 +177,7 @@ def recover_tool_input(
             cache_static=cache_static,
             metadata=metadata,
             max_tokens=max_tokens,
-            temperature=0,
+            temperature=temperature,
         )
     except (LLMUnavailableError, BreakerOpenError):
         # The recovery is best-effort; a failed retry must degrade to the SAME
@@ -188,19 +192,53 @@ def recover_tool_input(
     return None
 
 
-def tool_path_input(svc: Any, resp: Any, **call: Any) -> dict[str, Any] | None:
-    """``tool_input`` of a forced-tool response: the tool call itself, else (openai_compat
-    only) the TD-0310 recovery. ``call`` = the original call's ``feature, system_prompt,
-    user_prompt, tools, model_tier, cache_static, metadata, max_tokens``. Counted as
+def tool_path_input(svc: Any, resp: Any, *, temperature: float | None = None,
+                    **call: Any) -> dict[str, Any] | None:
+    """``tool_input`` of a forced-tool response: the tool call itself, else the TD-0310
+    recovery (openai_compat, and an anthropic ``auto`` tier — :func:`_anthropic_auto_input`).
+    ``call`` = the original call's ``feature, system_prompt, user_prompt, tools, model_tier,
+    cache_static, metadata, max_tokens``; ``temperature`` = the caller's. Counted as
     ``mode=tool`` so it compares with ``mode=json_schema`` (ADR-0092)."""
     tool_input = extract_tool_input(resp.raw_response)
     if resp.provider != _OPENAI_COMPAT:
-        return tool_input  # anthropic always emits the tool
+        if getattr(resp, "tool_mode", "") != TOOL_CHOICE_AUTO:
+            return tool_input  # a forced anthropic tier always emits the tool (unchanged)
+        if tool_input:
+            _record(call["feature"], MODE_TOOL, "ok")
+            return tool_input  # ``{}`` on an auto tier (no strict) counts as no call
+        return _anthropic_auto_input(svc, resp, temperature=temperature, **call)
     if tool_input:
         _record(call["feature"], MODE_TOOL, "ok")
         return tool_input
     tool_input = recover_tool_input(svc, first_text=resp.text, **call)
     _record(call["feature"], MODE_TOOL, "recovered" if tool_input else "failed")
+    return tool_input
+
+
+#: Anthropic ``stop_reason`` values a retry with the same budget/prompt cannot fix.
+_FINAL_STOPS = {"refusal": "refusal", "max_tokens": "truncated",
+                "model_context_window_exceeded": "truncated"}
+
+
+def _anthropic_auto_input(svc: Any, resp: Any, *, temperature: float | None,
+                          **call: Any) -> dict[str, Any] | None:
+    """An ``auto`` anthropic tier (#2306) replied without the tool (or with ``{}``):
+    refusal / ``max_tokens`` / a full context window raise at once (a retry with the same prompt and budget cannot
+    fix them); otherwise the shared recovery; a terminal miss raises — never a silent
+    empty result."""
+    from .llm_errors import StructuredOutputMissingError
+
+    feature = call["feature"]
+    stop = str(getattr(resp.raw_response, "stop_reason", "") or "")
+    if stop in _FINAL_STOPS:
+        _record(feature, MODE_TOOL, _FINAL_STOPS[stop])
+        raise StructuredOutputMissingError(
+            f"{feature}: {resp.model} returned no tool call (stop_reason={stop})")
+    tool_input = recover_tool_input(svc, first_text=resp.text, temperature=temperature, **call)
+    _record(feature, MODE_TOOL, "recovered" if tool_input else "failed")
+    if tool_input is None:
+        raise StructuredOutputMissingError(
+            f"{feature}: {resp.model} returned no tool call and no JSON (stop_reason={stop})")
     return tool_input
 
 

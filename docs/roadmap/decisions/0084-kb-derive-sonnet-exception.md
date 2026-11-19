@@ -45,6 +45,7 @@ FAQ generation (LLM feature `kb_derive`, which covers `faq_gen` and the `faq_rev
 - **Model id.** The model is `claude-sonnet-4-6`, and it is set only in the deploy values.
   - This is the Sonnet id the repo already knows (`config_llm._LLM_ANTHROPIC_MODEL`, `llm_cost`), and the claude-api reference (cached 2026-10-06) still lists it at $3/$15.
   - The newer Sonnet 5.5 is NOT a drop-in replacement: it rejects the forced `tool_choice: {type: "tool"}` that `LLMService.complete_with_tool` sends, with HTTP 400.
+  - **Prod (B 2026-11-19, #2306): `claude-opus-5-5`, which also rejects forced tool use and sampling params.** The tier declares `LLM_TOOL_CHOICE_FAQ=auto`: the gateway sends `tool_choice: auto` plus a line naming the tool, without `strict` (the FAQ schema's `minItems`/`maxItems` and missing `additionalProperties: false` would 400), and without `temperature`. A reply without the tool goes through the shared recovery (`llm_structured_fallback`); a refusal, a cut at `max_tokens`, or a terminal miss raises `StructuredOutputMissingError` for that section, with no fallback to another model. Effort stays at the model default (`medium`). `llm_cost` prices it at $4 / $20 per 1M tokens.
 - **`reasoning_effort`.** `kb.faq.reasoning_effort` is a per-call `extra_body` for openai_compat only, and it is never sent to Anthropic: the gateway override hooks `_invoke_openai_compat` only. Setting `LLM_EXTRA_BODY_FAQ` while the provider is `anthropic` is refused as a misconfiguration.
 
 ## Consequences

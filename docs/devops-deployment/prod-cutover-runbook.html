@@ -190,7 +190,8 @@ scripts/deploy/render-helm.sh --output "$TMPDIR/agentos-rendered"   # kiểm env
 <tr><td><code>fptchat.bot_token</code></td><td><code>AGENTOS_FPTCHAT_BOT_TOKEN</code></td><td>api, worker</td><td>Operator</td></tr>
 <tr><td><code>edge-signing.private_key</code> ⚠️</td><td><code>AGENTOS_EDGE_SIGNING_KEY</code></td><td>api, worker</td><td>Operator (chép từ CI)</td></tr>
 <tr><td><code>edge-signing.public_key</code> ⚠️</td><td><code>AGENTOS_EDGE_SIGNING_PUBKEY</code></td><td>edge-gateway</td><td>Operator (chép từ CI)</td></tr>
-<tr><td><code>llm.rerank_api_key</code> (không có <code>llm.anthropic_api_key</code>: mọi tier LLM của prod, kể cả FAQ, chạy trên H100 — B 2026-11-18; overlay đặt <code>externalSecrets.anthropicApiKey=false</code>)</td><td><code>AGENTOS_RERANK_API_KEY</code></td><td>api, worker</td><td>Operator</td></tr>
+<tr><td><code>llm.anthropic_api_key</code> (chỉ tier FAQ, ADR-0084, #2306)</td><td><code>ANTHROPIC_API_KEY</code></td><td>api, worker</td><td>B</td></tr>
+<tr><td><code>llm.rerank_api_key</code></td><td><code>AGENTOS_RERANK_API_KEY</code></td><td>api, worker</td><td>Operator</td></tr>
 <tr><td><code>log-center.auth</code></td><td><code>AGENTOS_LOG_CENTER_AUTH</code></td><td>api, worker</td><td>Operator</td></tr>
 <tr><td><code>bff.cookie_secret</code>, <code>bff.internal_token</code>, <code>bff.redis_url</code></td><td><code>AGENTOS_BFF_COOKIE_SECRET</code>, <code>_INTERNAL_TOKEN</code>, <code>_REDIS_URL</code></td><td>bff (api đọc <code>internal_token</code> qua Secret của bff)</td><td>Operator</td></tr>
 <tr><td><code>bff.oidc_client_secret</code></td><td><code>AGENTOS_BFF_OIDC_CLIENT_SECRET</code></td><td>bff</td><td>DevOps (client <code>agentos-bff</code>)</td></tr>
