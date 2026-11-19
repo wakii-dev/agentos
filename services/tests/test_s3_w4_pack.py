@@ -118,10 +118,8 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
         device = [s for s in compiled["steps"] if s.get("activity") == "edge_dispatch"
                   and not s["inputs"].get("recording_id")]
         assert wf["status"] == ("published" if wf_id == "wf_ams_inc_09_1" else "tested"), wf_id
-        if wf_id == "wf_ams_inc_02_3":
-            # spec ams-inc-02-3-aegis AD-12: it reads the aegis servers only (no planned server, no
-            # device step) and the pack still keeps it 'tested' on purpose: publishing it from the pack
-            # would add it to the W1 dispatcher routes and widen the inputs of every published target
+        if wf_id in ("wf_ams_inc_02_1", "wf_ams_inc_02_3"):
+            # spec ams-inc-02-3-aegis AD-12 & ams-inc-02-1-aegis AD-5: aegis-only workflows kept 'tested' until CI delivery
             assert not planned and not device
             continue
         assert bool(planned or device) == (wf["status"] == "tested"), wf_id
@@ -132,8 +130,9 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
 
     pack = _pack()
     assert {s["server_key"] for s in pack["mcp_servers"]} == {
-        "cms", "facebook", "fptshop-web", "ict-product-read", "ict-product-search",
-        "jira-requester-read", "omni", "pos", "promotion", "rsa-by-project", "rsa-ict"}
+        "cms", "facebook", "fptshop-web", "ict-order-read", "ict-payment-read",
+        "ict-product-read", "ict-product-search", "ict-promotion-read",
+        "jira-requester-read", "omni", "pos", "rsa-by-project", "rsa-ict"}
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]

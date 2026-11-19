@@ -26,19 +26,54 @@
         "base_url": "http://mcp-mock-ict-product-search.agentos.svc.cluster.local:8000/mcp/ict-product-search",
         "token_strategy": "user",
         "transport": "aegis"
+      },
+      "ict-promotion-read": {
+        "base_url": "http://mcp-mock-ict-promotion-read.agentos.svc.cluster.local:8000/mcp/ict-promotion-read",
+        "token_strategy": "user",
+        "transport": "aegis"
+      },
+      "ict-order-read": {
+        "base_url": "http://mcp-mock-ict-order-read.agentos.svc.cluster.local:8000/mcp/ict-order-read",
+        "token_strategy": "user",
+        "transport": "aegis"
+      },
+      "ict-payment-read": {
+        "base_url": "http://mcp-mock-ict-payment-read.agentos.svc.cluster.local:8000/mcp/ict-payment-read",
+        "token_strategy": "user",
+        "transport": "aegis"
       }
     }
   },
   "workflows": {
     "wf_ams_inc_02_1": {
       "status": "tested",
+      "version": "1.1.0",
       "data_classes": [
         "ticket",
+        "ticket_attachment",
         "sales_data"
       ],
-      "data_purpose": "Tái hiện lỗi giỏ hàng/thanh toán trên Web/App FPTShop như khách (chạy thử, không tạo đơn) và đối chiếu khuyến mãi hiển thị với cơ cấu trên Promotion để kết luận ticket (đúng cấu hình → AMS phản hồi Requester; lỗi tái hiện / KM không hiển thị → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop do đội FPTShop cung cấp chưa có (planned).",
+      "data_purpose": "Đọc ticket FADS (kiểm bắt buộc ảnh/clip lỗi bằng PAT người chạy), đọc thông tin sản phẩm và khuyến mãi hiển thị trên Web/App FPTShop (ict-product-search, ict-product-read), đọc cấu hình và quy tắc CTKM trên Portal Promotion (ict-promotion-read), và đọc trạng thái đơn/giao dịch thanh toán (ict-order-read, ict-payment-read) thay cho bước tạo đơn thật; chỉ đọc (writes: 0). Giữ 'tested' tới khi aegis deliver tool getProductPromotions.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_1.jsonl",
       "inputs": [
+        {
+          "label": "Link/mã sản phẩm",
+          "name": "product_ref",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Tên/mã cơ cấu KM",
+          "name": "promotion_code",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "Mã đơn / mã giao dịch (nếu có)",
+          "name": "order_or_payment_code",
+          "required": false,
+          "type": "string"
+        },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
@@ -67,132 +102,590 @@
         ]
       },
       "steps": {
-        "s01_get_product_page": {
+        "s00a_jira_get_issue": {
           "params": {
-            "product_ref": "${product_ref}"
+            "issue_key": "${issue_key}"
           }
         },
-        "s02_approval": {
-          "approver_role": "ams.approver"
-        },
-        "s03_reproduce_purchase_flow": {
+        "s00b_media_check": {
+          "inputs": {
+            "rows": [
+              {
+                "ticket_attachments": "${s00a_jira_get_issue.attachments?}"
+              }
+            ]
+          },
           "params": {
-            "product_ref": "${product_ref}",
-            "steps": "${repro_steps}"
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "has_media",
+                "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['ticket_attachments'] or []) if a])"
+              },
+              {
+                "as": "ticket_attachments",
+                "expr": "None"
+              }
+            ]
           }
         },
-        "s04_get_product_page": {
+        "s00c_inputs_extract": {
+          "inputs": {
+            "rows": [
+              {
+                "ref": "${product_ref?}",
+                "promo": "${promotion_code?}",
+                "log_code": "${order_or_payment_code?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "description": "${s00a_jira_get_issue.description?}"
+              }
+            ]
+          },
           "params": {
-            "product_ref": "${product_ref}"
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "max_text_chars",
+                "expr": "10000"
+              },
+              {
+                "as": "text_too_long",
+                "expr": "len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars']"
+              },
+              {
+                "as": "ref_text",
+                "expr": "cell_text(col['ref']) or ('' if col['text_too_long'] else regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s]+|\\\\b[0-9]{8}\\\\b)', 1))"
+              },
+              {
+                "as": "link_slug",
+                "expr": "regex_extract(col['ref_text'], '(?i)^https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/([^?#\\\\s]+?)/?(?:[?#]|$)', 1)"
+              },
+              {
+                "as": "slug",
+                "expr": "col['link_slug'] if col['link_slug'] != '' else None"
+              },
+              {
+                "as": "link_sku",
+                "expr": "regex_extract(col['ref_text'], '[?&]sku=([0-9]+)', 1)"
+              },
+              {
+                "as": "plain_sku",
+                "expr": "col['ref_text'] if regex_match(col['ref_text'], '^[0-9]{6,12}$') else ''"
+              },
+              {
+                "as": "sku",
+                "expr": "col['link_sku'] if col['link_sku'] != '' else col['plain_sku']"
+              },
+              {
+                "as": "need_lookup",
+                "expr": "col['link_slug'] == '' and col['sku'] != ''"
+              },
+              {
+                "as": "has_product",
+                "expr": "col['ref_text'] != ''"
+              },
+              {
+                "as": "promotion_code",
+                "expr": "upper_text(cell_text(col['promo']) or ('' if col['text_too_long'] else regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)\\\\b(KM-[A-Z0-9-]+|CTKM-[A-Z0-9-]+)\\\\b', 1)))"
+              },
+              {
+                "as": "order_or_payment_code",
+                "expr": "cell_text(col['log_code']) or ('' if col['text_too_long'] else regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?i)\\\\b(ICT-[A-Z0-9-]+|TXN-[A-Z0-9-]+|[0-9]{20,25})\\\\b', 1))"
+              },
+              {
+                "as": "has_promo",
+                "expr": "col['promotion_code'] != ''"
+              },
+              {
+                "as": "has_any_input",
+                "expr": "col['has_product'] or col['has_promo']"
+              },
+              {
+                "as": "txn_code_extracted",
+                "expr": "regex_extract(col['order_or_payment_code'], '^(TXN-[A-Z0-9-]+)$', 1)"
+              },
+              {
+                "as": "order_code_extracted",
+                "expr": "'' if col['txn_code_extracted'] != '' else col['order_or_payment_code']"
+              },
+              {
+                "as": "has_order_code",
+                "expr": "col['order_code_extracted'] != ''"
+              },
+              {
+                "as": "has_txn_code",
+                "expr": "col['txn_code_extracted'] != ''"
+              },
+              {
+                "as": "summary",
+                "expr": "None"
+              },
+              {
+                "as": "description",
+                "expr": "None"
+              }
+            ]
           }
         },
-        "s05_get_product_page": {
+        "s04a_get_products_by_skus": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and s00c_inputs_extract.rows_derived.0.need_lookup",
           "params": {
-            "product_ref": "${product_ref}"
+            "sku": "${s00c_inputs_extract.rows_derived.0.sku}"
           }
         },
-        "s06_get_promotion": {
+        "s04b_get_product_variant": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and (s00c_inputs_extract.rows_derived.0.link_slug != '' or (s04a_get_products_by_skus.items.0.slug or '') != '')",
           "params": {
-            "promotion_code": "${promotion_code}"
+            "slug": "${s00c_inputs_extract.rows_derived.0.slug || s04a_get_products_by_skus.items.0.slug}"
           }
         },
-        "s07_get_product_page": {
+        "s05_get_product_promotions": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and s00c_inputs_extract.rows_derived.0.has_promo",
           "params": {
-            "product_ref": "${product_ref}"
+            "code": "${s00c_inputs_extract.rows_derived.0.promotion_code}"
+          }
+        },
+        "s06a_get_promotion_by_code": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and s00c_inputs_extract.rows_derived.0.has_promo",
+          "params": {
+            "promotion_code": "${s00c_inputs_extract.rows_derived.0.promotion_code}"
+          }
+        },
+        "s06b_get_promotion_rules_by_code": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and s00c_inputs_extract.rows_derived.0.has_promo",
+          "params": {
+            "promotion_code": "${s00c_inputs_extract.rows_derived.0.promotion_code}"
+          }
+        },
+        "s07a_get_order": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and s00c_inputs_extract.rows_derived.0.has_order_code",
+          "params": {
+            "order_code": "${s00c_inputs_extract.rows_derived.0.order_code_extracted}"
+          }
+        },
+        "s07b_get_payment": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and s00c_inputs_extract.rows_derived.0.has_txn_code",
+          "params": {
+            "partner_id": 3,
+            "payment_trans_code": "${s00c_inputs_extract.rows_derived.0.txn_code_extracted}"
+          }
+        },
+        "s07c_facts": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input",
+          "inputs": {
+            "rows": [
+              {
+                "variant_code": "${s04b_get_product_variant.code?}",
+                "variant_error": "${s04b_get_product_variant.tool_error?}",
+                "target_sku": "${s00c_inputs_extract.rows_derived.0.sku || s04b_get_product_variant.skus.0.code?}",
+                "web_promo_code": "${s05_get_product_promotions.promotionCode?}",
+                "web_promo_item": "${s05_get_product_promotions.itemCode?}",
+                "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
+                "target_promo": "${s00c_inputs_extract.rows_derived.0.promotion_code}",
+                "promo_code_portal": "${s06a_get_promotion_by_code.code?}",
+                "promo_status": "${s06a_get_promotion_by_code.status?}",
+                "promo_from_date": "${s06a_get_promotion_by_code.fromDate?}",
+                "promo_to_date": "${s06a_get_promotion_by_code.toDate?}",
+                "promo_item_excludes": "${s06a_get_promotion_by_code.itemInputExcludes?}",
+                "promo_rules_code": "${s06b_get_promotion_rules_by_code.code?}",
+                "promo_excludes": "${s06b_get_promotion_rules_by_code.promotionExcludes?}",
+                "promo_outputs": "${s06b_get_promotion_rules_by_code.outputs?}",
+                "order_status": "${s07a_get_order.orderStatus?}",
+                "payment_status": "${s07b_get_payment.status?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "lookup_blocked",
+                "expr": "cell_text(col['variant_error']) in ['sso_relogin', 'sso_required']"
+              },
+              {
+                "as": "product_found",
+                "expr": "not_null(col['variant_code']) and cell_text(col['variant_code']) != ''"
+              },
+              {
+                "as": "promo_found",
+                "expr": "not_null(col['promo_code_portal']) and cell_text(col['promo_code_portal']) != ''"
+              },
+              {
+                "as": "promo_loaded_on_web",
+                "expr": "(not_null(col['web_promo_code']) and upper_text(cell_text(col['web_promo_code'])) == upper_text(cell_text(col['target_promo']))) if col['has_promo'] else False"
+              },
+              {
+                "as": "promo_condition_ok",
+                "expr": "(col['promo_found'] and (col['promo_status'] != 0) and (cell_text(col['promo_to_date']) == '' or cell_text(col['promo_to_date']) >= '2026-11-19') and (cell_text(col['target_sku']) not in [cell_text(x) for x in (col['promo_item_excludes'] or [])])) if col['has_promo'] else False"
+              },
+              {
+                "as": "payment_error_found",
+                "expr": "col['payment_status'] == 3 or cell_text(col['order_status']) == '5'"
+              },
+              {
+                "as": "check_item",
+                "expr": "'Sản phẩm / CTKM / Thanh toán'"
+              },
+              {
+                "as": "status_label",
+                "expr": "'Có lỗi thanh toán' if col['payment_error_found'] else ('Không xác định sản phẩm' if not col['product_found'] else ('Không tìm thấy CTKM' if (col['has_promo'] and not col['promo_found']) else ('KM không load trên Web' if (col['has_promo'] and not col['promo_loaded_on_web']) else ('CTKM không đạt điều kiện' if (col['has_promo'] and not col['promo_condition_ok']) else 'Đúng cấu hình'))))"
+              },
+              {
+                "as": "detail",
+                "expr": "'SKU ' + (cell_text(col['target_sku']) or 'trống') + ' | CTKM ' + (cell_text(col['target_promo']) or 'không có') + ' | Rules: ' + str(len(col['promo_outputs'] or [])) + ' output, ' + str(len(col['promo_excludes'] or [])) + ' loại trừ (kênh/vùng/PTTT không đối chiếu khi thiếu đơn)'"
+              }
+            ]
           }
         },
         "s08a_detect": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and not s07c_facts.rows_derived.0.lookup_blocked",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "not s00b_media_check.rows_derived.0.has_media",
+                "reason": "Ticket chưa có ảnh hoặc clip lỗi đính kèm (jpg, jpeg, png, heic, webp, mp4, mov). Anh chị bổ sung ảnh chụp lỗi vào ticket rồi chạy lại."
+              },
+              {
+                "when": "s00b_media_check.rows_derived.0.has_media and not s00c_inputs_extract.rows_derived.0.has_any_input",
+                "reason": "Ticket thiếu cả link/mã sản phẩm lẫn mã cơ cấu khuyến mãi — chưa đủ thông tin đối chiếu. Anh chị bổ sung thông tin rồi chạy lại."
+              },
+              {
+                "when": "s07c_facts.rows_derived.0.lookup_blocked",
+                "reason": "Hệ thống công ty chưa nhận phiên đăng nhập SSO của anh chị khi đọc trang sản phẩm nên chưa kết luận. Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty và chạy lại.",
+                "recheck": true
+              }
+            ],
+            "reason": "Chưa đủ điều kiện đọc dữ liệu (thiếu ảnh lỗi, thiếu thông tin sản phẩm/CTKM, hoặc phiên SSO chưa sẵn sàng) nên chưa kết luận.",
+            "recheck": true
+          },
           "inputs": {
             "facts": [
               {
-                "error_message": "${s03_reproduce_purchase_flow.error_message || ''}",
-                "promotion_shown": "${s05_get_product_page.promotions_displayed.0.promotion_code || 'none'}",
-                "promotion_code": "${promotion_code}",
-                "promotion_valid_to": "${s06_get_promotion.valid_to}"
+                "product_found": "${s07c_facts.rows_derived.0.product_found}",
+                "has_promo": "${s00c_inputs_extract.rows_derived.0.has_promo}",
+                "promo_found": "${s07c_facts.rows_derived.0.promo_found}",
+                "promo_loaded_on_web": "${s07c_facts.rows_derived.0.promo_loaded_on_web}",
+                "promo_condition_ok": "${s07c_facts.rows_derived.0.promo_condition_ok}",
+                "payment_error_found": "${s07c_facts.rows_derived.0.payment_error_found}"
               }
             ]
           },
           "params": {
             "rules": [
               {
-                "id": "checkout_error",
+                "id": "payment_error_logged",
+                "severity": "info",
                 "conditions": [
                   {
-                    "column": "error_message",
-                    "op": "!=",
-                    "value": ""
+                    "column": "payment_error_found",
+                    "op": "==",
+                    "value": true
                   }
                 ],
-                "reason": "Bước 4.3/4.4: luồng mua tái hiện được lỗi → Bước 5: gán PL (PL chưa nêu — AMS chọn ở WF-W1-02)",
-                "severity": "info"
+                "reason": "Bước 4.2: Ghi nhận lỗi thanh toán trên đơn/giao dịch → Bước 5: gán PL xử lý lỗi thanh toán (AMS chọn PL)"
               },
               {
-                "id": "promotion_not_shown",
+                "id": "input_unresolved",
+                "severity": "info",
                 "conditions": [
                   {
-                    "column": "error_message",
+                    "column": "payment_error_found",
                     "op": "==",
-                    "value": ""
+                    "value": false
                   },
                   {
-                    "column": "promotion_shown",
+                    "column": "product_found",
                     "op": "==",
-                    "value": "none"
+                    "value": false
                   }
                 ],
-                "reason": "Bước 4.1: KM không load trên giao diện như Requester báo → Bước 5: gán PL (KM sai cấu hình — AMS chọn PL)",
-                "severity": "info"
+                "reason": "Chưa xác định được sản phẩm trên Web/App FPTShop (cần link hoặc mã SKU hợp lệ) → Bước 5: gán PL để AMS xử lý"
+              },
+              {
+                "id": "promo_not_found",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "payment_error_found",
+                    "op": "==",
+                    "value": false
+                  },
+                  {
+                    "column": "product_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "has_promo",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "reason": "Bước 4.1.3: Không tìm thấy mã cơ cấu KM trên Portal Promotion → Bước 5: gán PL (AMS chọn PL)"
+              },
+              {
+                "id": "promo_not_loaded_on_web",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "payment_error_found",
+                    "op": "==",
+                    "value": false
+                  },
+                  {
+                    "column": "product_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "has_promo",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_loaded_on_web",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "reason": "Bước 4.1.2 (No): KM không load trên giao diện Web/App cho mã này → Bước 5: gán PL xử lý hiển thị/cấu hình KM (AMS chọn PL)"
+              },
+              {
+                "id": "promo_condition_mismatch",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "payment_error_found",
+                    "op": "==",
+                    "value": false
+                  },
+                  {
+                    "column": "product_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "has_promo",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_loaded_on_web",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_condition_ok",
+                    "op": "==",
+                    "value": false
+                  }
+                ],
+                "reason": "Bước 4.1.3: CTKM trên Portal Promotion hết hiệu lực hoặc không khớp điều kiện áp dụng → Bước 5: gán PL (AMS chọn PL)"
               },
               {
                 "id": "config_ok",
+                "severity": "info",
                 "conditions": [
                   {
-                    "column": "error_message",
+                    "column": "payment_error_found",
                     "op": "==",
-                    "value": ""
+                    "value": false
                   },
                   {
-                    "column": "promotion_shown",
-                    "op": "!=",
-                    "value": "none"
+                    "column": "product_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "has_promo",
+                    "op": "==",
+                    "value": false
                   }
                 ],
-                "reason": "Bước 4.2: KM hiển thị và luồng mua chạy đúng cấu hình → Bước 8: phản hồi Requester (KM đúng cấu hình)",
-                "severity": "info"
+                "reason": "Sản phẩm hợp lệ và không ghi nhận lỗi thanh toán (không nêu mã CTKM để đối chiếu) → Bước 8: phản hồi Requester"
+              },
+              {
+                "id": "config_ok",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "payment_error_found",
+                    "op": "==",
+                    "value": false
+                  },
+                  {
+                    "column": "product_found",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "has_promo",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_loaded_on_web",
+                    "op": "==",
+                    "value": true
+                  },
+                  {
+                    "column": "promo_condition_ok",
+                    "op": "==",
+                    "value": true
+                  }
+                ],
+                "reason": "Bước 4.1.3: KM hiển thị trên Web/App và cấu hình Promotion hợp lệ, không thấy lỗi thanh toán → Bước 8: phản hồi Requester"
               }
             ]
           }
         },
-        "s08b_handoff": {
-          "guard": "s08a_detect.decisions.0.check_id != 'config_ok'",
-          "skill_ref": {
-            "skill_id": "workflow_handoff",
-            "version": "1.3.0"
+        "s08b_result": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and not s07c_facts.rows_derived.0.lookup_blocked",
+          "inputs": {
+            "rows": "${s07c_facts.rows_derived}"
           },
           "params": {
+            "columns": [
+              {
+                "as": "Hạng mục",
+                "field": "check_item"
+              },
+              {
+                "as": "Kết quả",
+                "field": "status_label"
+              },
+              {
+                "as": "Chi tiết",
+                "field": "detail"
+              }
+            ]
+          }
+        },
+        "s08c_evidence": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and not s07c_facts.rows_derived.0.lookup_blocked",
+          "inputs": {
+            "filename": "inc-02-1-evidence-${run_id}.png",
+            "header": "${s07c_facts.rows_derived}",
+            "rows": "${s08b_result.rows_templated}",
+            "source_note": "Đọc qua aegis lúc chạy (${run_id}: ict-product-search, ict-product-read, ict-promotion-read, ict-order-read, ict-payment-read), không phải ảnh chụp màn hình.",
+            "title": "Kiểm tra khuyến mãi & thanh toán — ${issue_key}"
+          },
+          "params": {
+            "columns": [
+              "Hạng mục",
+              "Kết quả",
+              "Chi tiết"
+            ],
+            "info": [
+              {
+                "label": "SKU",
+                "from": "target_sku"
+              },
+              {
+                "label": "CTKM",
+                "from": "target_promo"
+              },
+              {
+                "label": "Kết luận",
+                "from": "status_label"
+              }
+            ]
+          }
+        },
+        "s08d_ticket_note": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and not s07c_facts.rows_derived.0.lookup_blocked",
+          "inputs": {
+            "rows": [
+              {
+                "reason": "${s08a_detect.decisions.0.reason?}",
+                "detail": "${s07c_facts.rows_derived.0.detail?}",
+                "evidence_ref": "${s08c_evidence.report.ref?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "ticket_note",
+                "expr": "cell_text(col['reason'])"
+              },
+              {
+                "as": "cause_note",
+                "expr": "cell_text(col['detail'])"
+              },
+              {
+                "as": "evidence_ref",
+                "expr": "cell_text(col['evidence_ref'])"
+              }
+            ]
+          }
+        },
+        "s08e_handoff": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and not s07c_facts.rows_derived.0.lookup_blocked and s08a_detect.decisions.0.check_id and s08a_detect.decisions.0.check_id != 'config_ok'",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
             "business_keys": [
               "pl"
             ],
             "handoff_inputs": {
+              "evidence_filename": "inc-02-1-evidence-${run_id}.png",
+              "evidence_ref": "${s08d_ticket_note.rows_derived.0.evidence_ref}",
               "issue_key": "${issue_key}",
-              "project_key": "${project_key}",
               "issue_type": "${issue_type}",
-              "pl": "${pl || s08a_detect.decisions.0.check_id}"
+              "pl": "${pl || s08a_detect.decisions.0.check_id}",
+              "project_key": "${project_key}",
+              "ticket_note": "${s08d_ticket_note.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
-            "single_card": true
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
           }
         },
-        "s08c_handoff": {
-          "guard": "s08a_detect.decisions.0.check_id == 'config_ok'",
+        "s08f_handoff": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_inputs_extract.rows_derived.0.has_any_input and not s07c_facts.rows_derived.0.lookup_blocked and s08a_detect.decisions.0.check_id == 'config_ok'",
           "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
+            "business_keys": [
+              "issue_key"
+            ],
             "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
+              "cause": "${s08d_ticket_note.rows_derived.0.cause_note}",
+              "issue_key": "${issue_key}",
+              "result": "${s08d_ticket_note.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:reply",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_04"
           }
         }
       },
-      "version": "1.0.4"
+      "result_steps": [
+        "s08a_detect",
+        "s08c_evidence",
+        "s08d_ticket_note"
+      ]
     },
     "wf_ams_inc_02_2": {
       "status": "tested",

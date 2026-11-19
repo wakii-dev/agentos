@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-02.1 đọc khuyến mãi Web/App FPTShop, cấu hình Promotion và log lỗi qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-02.1 đọc khuyến mãi Web/App FPTShop, cấu hình Promotion và log lỗi qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-02-1-aegis</code> · Owner <code>toaind1@fpt.com</code> · Born 2026-11-19 · Issue GitLab #2321 · Nối tiếp <code>ams-inc-02-3-aegis</code> &amp; <code>ams-sr-23-ict-order-checks</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-19</td><td>Bản nháp 2 (đã duyệt &amp; sửa sau G8 Senior Review). Chuyển <code>ict-product-read.getProductPromotions</code> sang <code>GET /api/bff-before-order/v1/public/promotion/get-promotion-by-code</code> (lọc theo mã CTKM thay vì endpoint bỏ qua <code>skus</code>), dùng <code>ict-order-read</code> + <code>ict-payment-read</code> cho Bước 4.2, sửa <code>tool_error</code> SSO (<code>lookup_blocked</code>), sửa <code>s08f_handoff</code> (<code>result</code>/<code>cause</code>) và <code>item_version</code> ISO-8601. <span class="gate">APPROVED: approve spec ams-inc-02-1-aegis</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Use case.</strong> INC-02.1 (nhóm Incident, project FADS): Web/App FPTShop lỗi giao diện/thao tác ở giỏ hàng / thanh toán (sai số tiền màn hình thanh toán, không add được KM, lỗi thanh toán). Đầu vào theo sheet AMS-Top20-v02: link/mã sản phẩm, luồng thao tác tái hiện, tên/mã cơ cấu KM, ảnh chụp lỗi. Quyền chỉ đọc, mức delegation "đề xuất, AMS xác nhận".</p>
+    <p><strong>Hiện trạng (đã đọc code 2026-11-19).</strong> Workflow <code>wf_ams_inc_02_1</code> v1.0.4 trong <code>services/runtime/workforce_seed/packs/ams-w4-channel-integration-check.json</code> (worker <code>wk_ams_w4</code>, tenant <code>fptshop</code>, status <code>tested</code>) đang gọi 2 server mock: <code>fptshop-web</code> (<code>get_product_page</code>, <code>reproduce_purchase_flow</code> — mô phỏng thao tác ghi) và <code>promotion</code> (<code>get_promotion</code>). Chưa có cổng đầu vào đọc ticket Jira + kiểm ảnh đính kèm, chưa có <code>table_evidence_image</code> và <code>ticket_note</code>.</p>
+
+    <h3>So với use case đã ship cùng chain ICT</h3>
+    <table>
+      <tr><th>Use case</th><th>Điểm giống dùng lại</th><th>Điểm khác của INC-02.1</th></tr>
+      <tr><td><code>INC-02.3</code> (#2053)</td><td>Cổng đầu vào Jira (<code>jira-requester-read</code>), bắt buộc ảnh/clip (R-7), tra SKU/slug qua <code>ict-product-search</code> + <code>ict-product-read</code></td><td>Không kiểm ảnh CMS; cần kiểm danh sách KM hiển thị cho SKU trên Web/App (<code>ict-product-read.getProductPromotions</code>)</td></tr>
+      <tr><td><code>SR-02.1</code> / <code>SR-23.2</code> (#2084)</td><td>Đọc cấu hình hiện tại &amp; quy tắc CTKM từ <code>ict-promotion-read</code> (<code>getPromotionByCode</code>, <code>getPromotionRulesByCode</code>)</td><td>INC-02.1 là ticket lỗi giỏ hàng/thanh toán chưa chắc đã có mã đơn; kết hợp đọc log lỗi (<code>ict-log-read</code> / <code>ict-log-errors</code>) thay cho bước tái hiện tạo đơn</td></tr>
+      <tr><td><code>INC-09.1</code> (#2061)</td><td>Cấm phát lại bước ghi; <code>writes: 0</code>; <code>table_evidence_image</code> 1.1.0 + <code>ticket_note</code> + <code>workflow_handoff</code> 1.3.0</td><td>Nhánh <code>config_ok</code> có thể chuyển <code>wf_ams_w1_04</code> (phản hồi Requester)</td></tr>
+    </table>
+
+    <h3>Bảng Bước người dùng → Nguồn dữ liệu của workflow</h3>
+    <table>
+      <tr><th>Bước v01</th><th>Người dùng làm</th><th>Workflow lấy từ (chỉ đọc qua aegis)</th><th>Ghi?</th></tr>
+      <tr><td>0 (mới)</td><td>Đọc ticket FADS, lấy ảnh lỗi, link/SKU sản phẩm, mã CTKM, mã đơn/giao dịch (nếu có)</td><td><code>jira-requester-read.jira_get_issue</code> (PAT người chạy) + <code>column_derive</code></td><td>Không</td></tr>
+      <tr><td>4.1</td><td><strong>Tạo đơn hàng trên Web/App FPTShop</strong></td><td><strong>Không phát lại.</strong> Đọc log luồng giỏ hàng / đơn online / thanh toán (nếu có mã đơn/giao dịch) qua <code>ict-log-read</code> / <code>ict-log-errors</code></td><td>Không (bản gốc: <strong>ghi</strong>)</td></tr>
+      <tr><td>4.1.1</td><td>Mở chi tiết sản phẩm → Mua ngay</td><td><code>ict-product-search.getProductsBySkus</code> + <code>ict-product-read.getProductVariant</code></td><td>Không</td></tr>
+      <tr><td>4.1.2</td><td>Check các KM được load trên giao diện cho chọn</td><td><code>ict-product-read.getProductPromotions</code> (<code>GET /api/bff-before-order/v1/public/promotion</code>)</td><td>Không</td></tr>
+      <tr><td>4.1.3</td><td>Vào Portal Promotion kiểm cơ cấu KM (kênh, input, output, hiệu lực)</td><td><code>ict-promotion-read.getPromotionByCode</code> + <code>getPromotionRulesByCode</code></td><td>Không</td></tr>
+      <tr><td>4.2</td><td>Chọn PTTT xem có lỗi thanh toán như Requester báo</td><td><code>ict-log-read</code> / <code>ict-log-errors</code> (<code>rsa-ecom</code>, <code>payment-gateway</code>) khi ticket có mã đơn/giao dịch</td><td>Không</td></tr>
+      <tr><td>8 / 5</td><td>Phản hồi Requester hoặc gán PL + đính ảnh bằng chứng</td><td><code>rule_table_decision</code> → <code>table_evidence_image</code> 1.1.0 → <code>wf_ams_w1_04</code> / <code>wf_ams_w1_02</code></td><td>Ghi Jira qua W1 sau duyệt</td></tr>
+    </table>
+
+    <h3>Harness (G0)</h3>
+    <p>Tool (tái sử dụng <code>jira-requester-read</code>, <code>ict-product-search</code>, <code>ict-promotion-read</code>, <code>ict-log-read</code>/<code>ict-log-errors</code>; mở thêm 1 tool đọc <code>getProductPromotions</code> trên <code>ict-product-read</code>), Security (allowlist <code>response.select</code> ở biên aegis, không lưu PII/nội dung ticket vào output, <code>writes: 0</code>), Validation (kết luận tất định bằng <code>rule_table_decision</code>), Governance (L0 chỉ đọc, PAT người chạy, chuyển <code>wf_ams_w1_02</code> / <code>wf_ams_w1_04</code> để AMS xác nhận).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Cổng đầu vào (<code>s00a_jira_get_issue</code> → <code>s00b_media_check</code> → <code>s00c_inputs_extract</code>): đọc ticket bằng PAT người chạy; bắt buộc có ít nhất 1 ảnh/clip (<code>jpg/jpeg/png/heic/webp/mp4/mov</code>); chuẩn hoá link/SKU sản phẩm, mã CTKM, mã đơn/giao dịch (nếu có); xoá text ticket khỏi output.</td><td>Thiếu ảnh/clip hoặc thiếu cả sản phẩm lẫn mã CTKM ⇒ <code>degraded</code> kèm đúng 1 lý do Bước 8, 0 lời gọi tool nghiệp vụ, 0 ghi. Golden có case thiếu ảnh, chỉ pdf, <code>$present: false</code> cho text ticket.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Không phát lại thao tác ghi Bước 4.1 (tạo đơn trên Web/App FPTShop), bỏ hoàn toàn <code>fptshop-web.reproduce_purchase_flow</code> và <code>promotion.get_promotion</code> mock.</td><td>Mọi case golden <code>writes: 0</code>; không còn step nào gọi <code>fptshop-web</code> hoặc <code>promotion</code> cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Đọc sản phẩm &amp; KM hiển thị trên Web/App qua aegis: <code>ict-product-search.getProductsBySkus</code>, <code>ict-product-read.getProductVariant</code>, và tool mới <code>ict-product-read.getProductPromotions</code> (<code>GET /api/bff-before-order/v1/public/promotion</code>).</td><td>Server trong pack dùng <code>transport: aegis</code>; allowlist khớp DTO thật của <code>ict-bff-online-service</code> (<code>GetPromotionResponse</code>); contract test library &amp; mock xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Đọc cấu hình &amp; quy tắc CTKM trên Portal Promotion qua <code>ict-promotion-read.getPromotionByCode</code> và <code>getPromotionRulesByCode</code> (khi có mã CTKM).</td><td>Đối chiếu được ngày/giờ hiệu lực, kênh, <code>itemInputs</code>/<code>itemInputExcludes</code>, <code>paymentConditions</code>, <code>installmentConditions</code>, <code>promotionExcludes</code>, <code>outputs</code>; trường không đủ dữ liệu đối chiếu ghi "không đối chiếu".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Đọc log lỗi giỏ hàng / đơn online / cổng thanh toán qua <code>ict-log-read</code> / <code>ict-log-errors</code> khi ticket có mã đơn hoặc mã giao dịch thanh toán; không có mã đơn ⇒ bỏ qua bước log, không lỗi.</td><td>Guard chạy log chỉ bật khi có mã đơn/giao dịch; dữ liệu log đã qua mặt nạ theo chuẩn <code>ict-log-center</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Kết luận tất định bằng <code>rule_table_decision</code> theo thứ tự loại trừ nhau: <code>input_unresolved</code> / <code>promo_not_found</code> / <code>promo_not_loaded_on_web</code> / <code>promo_condition_mismatch</code> / <code>payment_error_logged</code> / <code>config_ok</code>. Nhánh lỗi hoặc không load KM (kể cả Step 4.1.2 "No") ⇒ chuyển <code>wf_ams_w1_02</code> (gán PL); <code>config_ok</code> ⇒ chuyển <code>wf_ams_w1_04</code>.</td><td>Golden phủ đủ các kết luận; bản <code>_broken</code> thoát mã 1; guard của <code>s08b_handoff</code> và <code>s08c_handoff</code> loại trừ nhau và không chạy khi <code>degraded</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Đuôi bằng chứng &amp; ghi chú: <code>template_columns_select</code> → <code>table_evidence_image</code> 1.1.0 (dòng nguồn "đọc qua aegis lúc chạy, không phải ảnh chụp màn hình", 0 PII) → <code>column_derive</code> (<code>ticket_note</code>, <code>evidence_files</code>) → <code>workflow_handoff</code> 1.3.0 (<code>single_card</code>, <code>business_keys</code>, <code>item_key</code>, <code>item_version</code>).</td><td>Golden kiểm đúng 1 tệp bằng chứng khi chuyển giao, <code>evidence: 1.0</code>, <code>pii: 0</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Sinh pack bằng quy trình chuẩn (<code>dwf-tool-bindings.json</code> → <code>sim_rows.py</code> → overlay script → <code>finish_one.py</code>); giữ workflow khác trong <code>ams-w4</code> nguyên trạng và giữ <code>wf_ams_inc_02_1</code> ở <code>tested</code> tới khi aegis deliver CI.</td><td><code>pack_lint.py</code> 0 finding; <code>check_pack_versions.py --base origin/ci</code> = 0; 0 test đỏ mới so với <code>origin/ci</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng xử lý chỉ-đọc qua aegis</h3>
+    <div class="diagram">
+      <div class="flabel">Cổng đầu vào &amp; đọc dữ liệu</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">s00a–s00c Cổng vào</span><span class="d">jira-requester-read, check ảnh, tách SKU/CTKM/đơn</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s01–s02 Sản phẩm &amp; KM Web</span><span class="d">ict-product-search + ict-product-read (Variant + Promotions)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s03 Portal Promotion</span><span class="d">ict-promotion-read (ByCode + RulesByCode)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s04 Log lỗi (nếu có mã)</span><span class="d">ict-log-read / ict-log-errors</span></div>
+      </div>
+      <div class="flabel">Kết luận &amp; chuyển giao</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s05–s08a Kết luận</span><span class="d">facts + rule_table_decision + table_evidence_image</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">config_ok</span><span class="d">s08c → wf_ams_w1_04 (phản hồi Requester)</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode bad"><span class="t">Lỗi / KM không load / sai</span><span class="d">s08b → wf_ams_w1_02 (AMS chọn PL)</span></div>
+      </div>
+    </div>
+
+    <h3>Điểm thay đổi</h3>
+    <table>
+      <tr><th>Phần</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>API thật trên aegis</td><td><code>aegis/kong-routes/apis/ict-bff-before-order/tools.yaml</code> &amp; <code>openapi.yaml</code> (repo aegis)</td><td>Thêm tool <code>getProductPromotions</code> (<code>GET /api/bff-before-order/v1/public/promotion</code>) vào server <code>ict-product-read</code> (giữ header <code>channel</code> enum <code>[web]</code>).</td></tr>
+      <tr><td>Library &amp; Mock</td><td><code>packs/library-ict-product.json</code> (tăng version), <code>tools/mcp_mock/fixtures/ict-product-read.json</code></td><td>Thêm skill <code>mcp_ict_product_read_get_product_promotions@1.0.0</code> + fixture mock khớp <code>GetPromotionResponse</code>.</td></tr>
+      <tr><td>Binding &amp; Pack</td><td><code>docs/specs/_tools/dwf-tool-bindings.json</code>, <code>packs/authoring/ams-w4-channel-integration-check.json</code>, <code>packs/ams-w4-channel-integration-check.json</code></td><td>Thêm <code>INC-02.1#0</code>, đánh dấu <code>no_step</code> cho bước ghi 4.1, ánh xạ tool aegis, sinh lại chỉ <code>wf_ams_inc_02_1</code> bằng <code>finish_one.py</code>.</td></tr>
+      <tr><td>Golden &amp; Test</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_02_1*.jsonl</code>, <code>services/tests/test_s3_w4_inc02_1.py</code></td><td>Golden đủ các nhánh + ca thiếu ảnh + <code>_broken.jsonl</code>; test đột biến guard &amp; contract.</td></tr>
+    </table>
+
+    <h3>Bảng trường allowlist đề xuất cho <code>ict-product-read.getProductPromotions</code></h3>
+    <p class="muted">Nguồn DTO: <code>dx-ict-projects/ict-bff-online-service</code> (<code>GetPromotionDto</code>, <code>GetPromotionResponse</code> qua RAI).</p>
+    <table>
+      <tr><th>Trường</th><th>Kiểu</th><th>Dùng để</th></tr>
+      <tr><td><code>promotionCode</code>, <code>promotionName</code>, <code>promotionDisplayName</code>, <code>programType</code>, <code>promotionType</code></td><td>string | null</td><td>Đối chiếu mã/tên KM đang hiển thị trên Web/App với ticket</td></tr>
+      <tr><td><code>itemCode</code>, <code>itemName</code>, <code>price</code>, <code>discountPrice</code>, <code>finalPrice</code></td><td>string / number | null</td><td>Kiểm tra SKU và số tiền sau giảm trên giao diện</td></tr>
+      <tr><td><code>fromDate</code>, <code>toDate</code>, <code>fromHour</code>, <code>toHour</code>, <code>status</code>, <code>channels</code>, <code>totalQuota</code></td><td>string / number / array | null</td><td>Kiểm tra hiệu lực, kênh và hạn mức hiển thị trên Web/App</td></tr>
+    </table>
+
+    <h3>Technology verification (G3)</h3>
+    <p>Không thêm thư viện bên ngoài. Dùng đúng các primitive sẵn có: <code>transport: aegis</code>, <code>rule_table_decision@1.1.0</code>, <code>table_evidence_image@1.1.0</code>, <code>workflow_handoff@1.3.0</code>.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Mở thêm <code>getProductPromotions</code> (<code>GET /api/bff-before-order/v1/public/promotion</code>) trong server <code>ict-product-read</code> thay vì tạo server mới.</td><td>Cùng upstream <code>ict-bff-before-order</code> và cùng auth/channel header (<code>order-channel</code>) như 3 tool của INC-02.3; giữ <code>ict-product-read</code> trong 1 thư mục API.</td></tr>
+      <tr><td>AD-2</td><td>Bắt buộc ticket có ít nhất 1 ảnh/clip lỗi đính kèm mới chạy (giống INC-02.3 R-7).</td><td>Sheet AMS-Top20 ghi đầu vào gồm "ảnh chụp lỗi"; chốt với B ngày 2026-11-19.</td></tr>
+      <tr><td>AD-3</td><td>Nhánh Step 4.1.2 "No" (KM không load trên giao diện) chuyển <code>wf_ams_w1_02</code> (gán PL) thay vì <code>wf_ams_w1_04</code>.</td><td>KM không hiển thị trên giao diện là lỗi cấu hình/đồng bộ cần xử lý hoặc gán PL; chốt với B ngày 2026-11-19.</td></tr>
+      <tr><td>AD-4</td><td>Không phát lại bước ghi 4.1 (tạo đơn trên Web/App); thay bằng đọc log <code>ict-log-read</code> / <code>ict-log-errors</code> nếu ticket có mã đơn/giao dịch.</td><td>Quy định <code>writes: 0</code> cho workflow aegis; tránh tạo đơn thật trên PROD.</td></tr>
+      <tr><td>AD-5</td><td><code>wf_ams_inc_02_1</code> giữ trạng thái <code>tested</code> trong pack tới khi MR aegis cho <code>getProductPromotions</code> được merge và deliver lên CI.</td><td>Theo AD-12 của <code>ams-inc-02-3-aegis</code>, tránh widen contract khi publish sớm trong pack.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Phân tích use case, chốt OQ-1..OQ-4, tạo issue #2321 và viết spec <code>ams-inc-02-1-aegis</code></td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Cập nhật <code>library-ict-product.json</code> + mock <code>ict-product-read.json</code> cho <code>getProductPromotions</code></td><td>M</td><td>B approve spec</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Cập nhật <code>dwf-tool-bindings.json</code> + overlay script + <code>sim_rows.py</code> + <code>finish_one.py</code> cho <code>wf_ams_inc_02_1</code>; chạy <code>pack_lint.py</code> &amp; <code>check_pack_versions.py</code></td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Viết golden <code>wf_ams_inc_02_1.jsonl</code> + <code>_broken.jsonl</code> + test đột biến <code>test_s3_w4_inc02_1.py</code></td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Tạo nhánh &amp; thay đổi <code>getProductPromotions</code> trong <code>aegis/kong-routes/apis/ict-bff-before-order/</code> (worktree <code>aegis-wt-inc021</code>, chờ mở MR)</td><td>M + B</td><td>B approve spec</td><td>🔄</td></tr>
+      <tr><td>T-6</td><td>Senior review (G8), <code>secret-scan.sh</code> (G9), chạy test offline &amp; báo cáo EKS (<code>scripts/test-eks.sh</code>)</td><td>M</td><td>T-4</td><td>✅ offline (EKS PG chưa chạy)</td></tr>
+      <tr><td>T-7</td><td>Đồng bộ issue #2321, spec §Tasks và commit theo xác nhận của B</td><td>M</td><td>T-6</td><td>⬜ chờ B xác nhận</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><code>score_golden.py</code> trên <code>wf_ams_inc_02_1.jsonl</code>: exit 0, strict 1.0, evidence 1.0, writes 0, pii 0; <code>_broken.jsonl</code> exit 1.</li>
+      <li><code>pack_lint.py</code> = 0 finding; <code>check_pack_versions.py --base origin/ci</code> = 0; <code>compare_tests.sh</code> = 0 đỏ mới.</li>
+      <li>Test PG chạy qua <code>scripts/test-eks.sh</code>; sau khi aegis deliver CI, chạy golden thật qua ingress EKS.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Bước 4.1.1–4.1.2 mở thêm <code>GET /api/bff-before-order/v1/public/promotion</code> trên aegis hay chỉ dùng <code>ict-promotion-read</code>?</td><td>Mở thêm trên aegis (server <code>ict-product-read</code>) + kết hợp <code>ict-promotion-read</code> &amp; <code>ict-log-read</code> (AD-1).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-2</td><td>Có bắt buộc ảnh/clip lỗi trên ticket FADS như INC-02.3 R-7 không?</td><td>Có, bắt buộc có ảnh/clip; thiếu thì <code>degraded</code> (AD-2).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-3</td><td>Nhánh Step 4.1.2 "No" (KM không load trên giao diện) chuyển W1-02 hay W1-04?</td><td>Chuyển <code>wf_ams_w1_02</code> gán PL (AD-3).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-4</td><td>Issue GitLab cho INC-02.1?</td><td>Đã tạo issue #2321 và claim cho spec <code>ams-inc-02-1-aegis</code>.</td><td>2026-11-19</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>docs/specs/ams-inc-02-3-aegis.html</code> (#2053), <code>docs/specs/ams-sr-23-ict-order-checks.html</code> (#2084), <code>docs/specs/ams-inc-08-1-aegis.html</code>.</li>
+      <li><code>services/runtime/workforce_seed/packs/ams-w4-channel-integration-check.json</code>, <code>library-ict-product.json</code>.</li>
+      <li><code>aegis/kong-routes/apis/ict-bff-before-order/tools.yaml</code>, <code>aegis/kong-routes/apis/ict-promotion-service/tools.yaml</code>.</li>
+      <li>Issue GitLab #2321.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-19</h3>
+    <p>Senior Architect Review (G8): phát hiện 3 P0 (<code>s08f_handoff</code> thiếu <code>result</code>/<code>cause</code>, endpoint <code>/public/promotion</code> bỏ qua <code>skus</code> → đổi sang <code>/public/promotion/get-promotion-by-code</code>, <code>lookup_blocked</code> đọc <code>.tool_error.reason?</code> trên chuỗi) và 6 P1 (test CI, <code>repro_steps</code>, cổng thiếu cả SP lẫn CTKM, nhánh <code>has_promo == false</code>, <code>item_version</code> ISO-8601, <code>table_evidence_image</code> <code>info</code>). Đã sửa toàn bộ và kiểm tra lại xanh 100% offline.</p>
+  </section>
+</div>
+</body>
+</html>
