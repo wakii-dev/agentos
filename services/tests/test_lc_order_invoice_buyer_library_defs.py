@@ -85,7 +85,7 @@ def _is_error(answer) -> bool:
 
 def test_the_pack_appends_the_buyer_read_and_keeps_every_earlier_entry():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.7.0"  # 1.4.0 = INC-15.2's exchange read (#2055); 1.6.0 = SR-22.2; 1.7.0 = SR-24.01
+    assert pack["pack_version"] == "1.8.0"  # 1.8.0 = INC-06.1 (#2025); 1.4.0 = INC-15.2's exchange read (#2055); 1.6.0 = SR-22.2; 1.7.0 = SR-24.01
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     at = keys.index((INVOICE_SKILL, "1.0.0"))
     assert keys[at:at + 3] == [(INVOICE_SKILL, "1.0.0"), (EXCHANGE_SKILL, "1.0.0"), (SKILL_ID, "1.0.0")]

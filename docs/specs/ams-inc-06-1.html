@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-06.1 lệch trạng thái giao hàng ĐH ↔ NVC</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-06.1 lệch trạng thái giao hàng ĐH ↔ NVC — chạy E2E thật</h1>
+  <div class="sub">Spec slug <code>ams-inc-06-1</code> · Owner <code>chiennd22</code> · Born 2026-11-12 · Tenant <code>long_chau</code>, project <code>TADS</code> · Issue <code>#2025</code></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-19</td><td><b>Làm lại trên <code>ci</code> mới theo aegis MR !347 (merge 19/11, duyệt có điều kiện aegis #350).</b> Nhánh mới <code>feat/2025-ams-inc-06-1-aegis</code> (MR !469 cũ hơn ci 454 commit, hợp đồng tool đã đổi). Nguồn: RSA <code>lc-rsa-order-read.getOrderHistory</code> (shipment thêm <code>carrierCode</code>, <code>statusCodeCurrent</code>, <code>deliveryId</code>, <code>planningId</code>) → shipment <code>lc-shipment-read.getShipmentBooking(planningId)</code>; bỏ <code>getOrderShipment</code> (không có trên aegis). Nguồn NVC Long Châu Delivery <code>lc-delivery-read</code> để TẮT (API chỉ trả cho SM / tài xế nhận đơn; chờ chủ aegis + team LCD chốt cách đọc) ⇒ bản 2.0.0 so RSA ↔ shipment, RSA khớp shipment thì kết luận «chưa kiểm được NVC». Bước 1: library-lc 1.8.0 + mock <code>lc-shipment-read</code>.</td></tr>
+      <tr><td>2026-11-13</td><td><b>Bảng mã shipment chính thức</b> (Shipment-CI <code>FRT-ShipmentExecution.dbo.Status</code>): created, confirmed, picking, <code>inDelivered</code> (Đang giao hàng), delivered, <code>inReturn</code> (Giao hàng thất bại), return, canceled. Shipment map mã LCD theo tên: picking→picking, inDelivery→<b>inDelivered</b>, delivered→delivered, failed→<b>inReturn</b>, return→return, cancelled→canceled ⇒ OQ-4 đóng. Sửa bảng cặp s03d (inDelivered|inDelivery, inDelivered|atHome, inReturn|failed, …) + golden 0610 (đang giao ⇒ khớp).</td></tr>
+      <tr><td>2026-11-13</td><td><b>Code so 3 nguồn xong (local).</b> Thêm aegis <code>lc-delivery-read.getLcdDelivery</code> (mock + library-lc + catalog PLANNED + manifest mock k8s); WF: <code>s01_get_order_shipment → s03a_get_shipment_booking → s03b_get_lcd_delivery</code> (chỉ khi NVC = LCD) <code>→ s03c_reconcile</code> (RSA ↔ shipment) <code>→ s03d_carrier_pair</code> (tra bảng cặp "shipment|NVC" → match / ignored) <code>→ s04a_detect</code> 5 kết luận loại trừ nhau: <code>rsa_shipment_mismatch</code> (→ W1-02, đề xuất OMS/RSA), <code>carrier_shipment_mismatch</code> (→ W1-02, đề xuất Shipment), <code>all_match</code> (→ W1-04), <code>carrier_unverified</code> / <code>carrier_status_ignored</code> (không chuyển). Golden 9 case (5 case LCD theo dữ liệu thật …7248) + case broken. Bảng cặp khớp nằm ở overlay, mã shipment cho inDelivery/delivered/failed/return chưa xác minh (OQ-4).</td></tr>
+      <tr><td>2026-11-13</td><td>Bảng mã trạng thái NVC trong DB Shipment-CI (<code>CarrierStatusCode</code> → tên): <code>return</code> Đã trả hàng về shop · <code>inDelivery</code> Đang giao hàng · <code>cancelled</code> Hủy giao hàng · <code>delivered</code> Giao hàng thành công · <code>picking</code> Nhà vận chuyển đang lấy hàng · <code>failed</code> Giao hàng thất bại. Shipment giải thích: đây là bảng mã <b>LCD bắn sang</b>; shipment sub sự kiện của LCD rồi map sang status shipment (luồng LCD → shipment là topic, không phải webhook HTTP). Mã LCD không có trong bảng (<code>processing</code>, <code>atHome</code>, <code>reDelivery</code>, <code>completed</code>) coi như không làm đổi status shipment. Còn xin: bảng/code map <code>CarrierStatusCode</code> → <code>statusCode</code>/<code>enumStatus</code> shipment. Test thật đơn …7248: tạo đơn ⇒ RSA/shipment <code>confirmed</code>(2) ↔ LCD <code>processing</code>; nhận đơn ⇒ cả 3 <code>picking</code>(3), LCD → shipment trễ ~2s. Nút "Hủy vận đơn" app LCD chỉ SM thấy (mục Đơn của shop), chỉ khi processing/picking; shipper đang giao chỉ có Giao thất bại.</td></tr>
+      <tr><td>2026-11-13</td><td><b>Gọi thật LCD trên CI</b> (token SSO RSA, 2 đơn LCD của T-0): <code>GET {ci-app-delivery-service}/api/long-chau-delivery-detail/{deliveryId}</code> → 200. <code>shipmentInfo.deliveryId</code> phía RSA = <code>deliveryOrderId</code> LCD; <code>deliveryOrderCode</code>/<code>merchantOrderCode</code> LCD = mã đơn RSA. Đơn …4114: RSA <code>confirmed</code> ↔ LCD <code>processing</code>; đơn …4264: RSA <code>canceled</code> ↔ LCD <code>cancelled</code> (<code>cancelNote</code>, <code>lastStatusDate</code> có) ⇒ cần bảng map mã LCD → mã shipment. Sếp duyệt so 3 nguồn (RSA ↔ shipment ↔ NVC).</td></tr>
+      <tr><td>2026-11-13</td><td>Shipment trả lời tiếp: (1) trễ topic shipment → OMS khoảng 1s (ước lượng) ⇒ không cần ngưỡng chờ: ticket do người báo nên đơn đã lệch lâu hơn nhiều; (2) bảng mapping mã OMS ↔ shipment phải hỏi team OMS, shipment chỉ gửi bảng mã của shipment (T-0 thấy 2 nguồn cùng bộ mã shipment LC ⇒ WF hiện tại so thẳng được, chờ OMS xác nhận); (3) API đọc trạng thái (kể cả hỏi thẳng NVC realtime) <b>chưa mở cho hệ thống khác gọi</b> ⇒ shipment phải làm thêm integration. <b>Chốt hướng:</b> Giai đoạn 1 = so RSA ↔ shipment (bắt lỗi khâu topic), làm được ngay; Giai đoạn 2 = thêm nguồn NVC (bắt lỗi khâu webhook) sau khi shipment mở API — cần ticket cho team Shipment.</td></tr>
+      <tr><td>2026-11-13</td><td>Shipment trả lời: LCD <code>long-chau-delivery-detail/{id}</code> gọi được bằng <b>token SSO</b> như RSA, <code>id</code> = id đơn Long Châu Delivery (<code>deliveryOrderId</code>); có bảng mã trạng thái (chờ gửi). LCD trả <code>statusCode</code> dạng chuỗi (<code>cancelled</code>, <code>inDelivery</code>, <code>delivered</code>, <code>completed</code>, <code>picking</code>, <code>return</code>, <code>failed</code>…) ⇒ cần bảng mapping sang mã shipment. Còn chờ verify: <code>deliveryId</code> phía RSA/booking có = <code>deliveryOrderId</code> LCD không.</td></tr>
+      <tr><td>2026-11-13</td><td>Team Shipment xác nhận: <code>order/history</code> (<code>rsa-api-service</code> OMSOrderController) và <code>shipment/booking</code> (ShipmentController → shipment core) đọc <b>khác nguồn</b>: shipment bắn topic trạng thái, OMS sub topic để đồng bộ ⇒ so RSA ↔ shipment bắt được lỗi ở khâu topic (shipment bắn / OMS nhận). Cần ngưỡng trễ đồng bộ để không báo lệch giả (dựa <code>statusLasttime</code>). Lỗi webhook NVC → shipment vẫn cần nguồn thứ 3 (NVC) — OQ-1 còn mở phần này.</td></tr>
+      <tr><td>2026-11-12</td><td><b>T-2 + T-3 xong (local, chưa commit).</b> library-lc 1.1.0 (+2 skill lc-shipment-read), mock <code>tools/mcp_mock/fixtures/lc-shipment-read.json</code>, catalog (<code>lc-shipment-read</code> vào <code>PLANNED</code> tới T-4), bindings INC-06.1#1/#2/#3.1/#3.2, draft + overlay W4 ⇒ INC-06.1 1.1.0: <code>s01_get_order_shipment</code> → <code>s03a_get_shipment_booking</code> (guard planningId, degrade có lý do) → <code>s03c_reconcile</code> (deliveryOrderCode, statusCode) → <code>s04a_detect</code> → W1-02 / W1-04; bỏ bước replay portal. Sửa lỗi có sẵn: guard chuyển giao cũ <code>_match != 'match'</code> đúng khi không có kết quả đối chiếu ⇒ chuyển W1-02 nhầm; nay guard theo <code>s04a_detect.decisions.0.check_id</code>. Golden 4 ca + broken pass; pytest (--noconftest, không Postgres) 551 passed — 3 đỏ còn lại có sẵn trên <code>ci</code> (baseline). pack_lint 0 finding; wf_readiness còn gap đều chờ T-4.</td></tr>
+      <tr><td>2026-11-12</td><td><b>T-0 xong</b> (CI, shop 80006, 6 đơn LCD/GRAB/GHN/VIETTELPOST, token SSO account test): <code>order/history</code> trả <code>shipmentInfo</code> đủ trường; <code>GET {rsa-web}/api/v1/shipment/booking?planningId=</code> đi qua gateway RSA cùng token ⇒ nguồn phía shipment không cần URL nội bộ (OQ-1 gần đóng). Hai nguồn cùng bộ mã trạng thái shipment LC ⇒ R-4 (bảng chuẩn hoá theo NVC) hạ xuống Could cho bản đầu.</td></tr>
+      <tr><td>2026-11-12</td><td><span class="lock">APPROVED</span> Leader duyệt spec (qua chiennd22). Kiểm thêm: aegis <code>lc-order-read.getOrderByOrderCode</code> chỉ trả số nguyên <code>shipment</code>, không có NVC / mã vận đơn / trạng thái giao ⇒ OQ-3: cần tool đọc mới theo mẫu INC-03.1 (library-lc + mock khớp aegis select; server thật trên aegis ở T-4).</td></tr>
+      <tr><td>2026-11-12</td><td>Bổ sung nguồn trạng thái shipment-execution <code>searchbooking</code> + LCD <code>long-chau-delivery-detail</code> (OQ-1 có ứng viên).</td></tr>
+      <tr><td>2026-11-12</td><td>Bản nháp đầu, từ pack <code>ams-w4-channel-integration-check</code> (v1.0.2), handoff stage-3-w4 / stage-3i-gen, ticket mẫu TADS-63823, và kiểm code các hệ thống liên quan (lc-cart, rsa-web-2, shipment-webhook-api, shipment-execution-api). <span class="muted">(gate cũ, đã duyệt)</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CONTEXT
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> INC-06.1: shop báo đơn RSA Thuốc lệch trạng thái giao hàng với nhà vận chuyển (NVC) — điển hình "đã huỷ vận đơn nhưng RSA vẫn Đang lấy hàng / Đang giao". AMS làm tay: tra đơn trên RSA (trạng thái đơn + thanh tiến trình giao hàng) → mở portal NVC tra vận đơn → so trạng thái → khớp: phản hồi Requester (Bước 8); lệch: gán PL chuyển team dự án (Bước 5, PL chưa nêu).</p>
+    <p><b>Hiện trạng trên <code>ci</code>.</b> <code>wf_ams_inc_06_1</code> (pack <code>ams-w4-channel-integration-check</code>, v1.0.2) ở trạng thái <code>tested</code>, không publish được:</p>
+    <ul>
+      <li><code>s01</code>/<code>s02</code> dùng <code>mcp_rsa_get_order</code> → tool <code>rsa-by-project.get_order</code>; target <code>rsa-by-project</code> trên CI trỏ <code>mcp-mock</code> (<code>tools/mcp_mock/fixtures/rsa-by-project.json</code>, SYNTHETIC), fixture chưa có <code>verified_against</code>. Hai bước đọc cùng một đơn (trùng lặp).</li>
+      <li><code>s03a</code> là <code>edge_dispatch replay_web</code> (channel <code>carrier-portals</code>, <code>recording.required</code>) — chưa có bản ghi thao tác thật cho portal NVC nào (AM-16) ⇒ lý do giữ <code>tested</code>. Liên quan #1180 (TD-2020).</li>
+      <li>Nhánh lệch → <code>wf_ams_w1_02</code> (PL do AMS chọn ở thẻ duyệt, OQ-W4-2); nhánh khớp → <code>wf_ams_w1_04</code>.</li>
+    </ul>
+    <p><b>Đã kiểm (2026-11-12, chỉ đọc code / Jira).</b></p>
+    <ul>
+      <li><b>Nguồn RSA:</b> API chi tiết đơn <code>GET {rsa-web}/api/v1/oms/order/history/{orderCode}</code> (lc-cart <code>HistoryOrderOfflineServices.fetchOderHistoryDetail</code>; rsa-web-2 đọc <code>historyOrdersDetails.shipmentInfo</code>) trả khối <code>shipmentInfo</code>: <code>statusCurrent</code>, <code>statusCodeCurrent</code>, <code>statusName</code>, <code>carrierName</code>, <code>carrierCode</code>, <code>deliveryOrderCode</code>, <code>urlTracking</code>, <code>cancelChanel</code>, <code>cancelNote</code>, <code>timeLine[]</code>. Auth: Bearer SSO nhân viên. <i>Chưa gọi thật.</i></li>
+      <li><b>Nguồn trạng thái vận đơn phía shipment (đã tìm thấy):</b> <code>shipment-execution</code> có <code>GET /api/searchbooking?keyword={orderCode}</code> → <code>orderCode</code>, <code>statusCode</code>, <code>enumStatus</code> (6 = Delivered), <code>deliveryId</code>, <code>carrierName</code> (dùng bởi marketplace-order-processor, be-rsa-ecom-v2-service); <code>GET /api/booking/details/by-orderCode</code> (lịch sử booking theo mã đơn); <code>GET /api/searchbookingdetail</code>. Qua gateway RSA, lc-cart đã gọi <code>GET {rsa-web}/api/v1/shipment/booking?planningId=</code>. Base URL nội bộ <code>SHIPMENT_EXECUTION_URL</code> chưa biết.</li>
+      <li><b>LCD (NVC nội bộ):</b> app long-chau-delivery gọi <code>GET {app-delivery-service}/api/long-chau-delivery-detail/{deliveryOrderId}</code> (ci <code>https://ci-gateway.frt.vn/gateway/ci-app-delivery-service/api</code>, uat <code>https://uat-gateway.frt.vn/gateway/uat-app-delivery-service/api</code>) → <code>statusCode</code>/<code>statusName</code> (returned, cancelled, inDelivery, delivered, atHome, reDelivery, completed, picking, failed), <code>groupStatusCode</code>, <code>deliveryOrderCode</code>, <code>merchantOrderCode</code>, <code>cancelNote</code>, <code>lastStatusDate</code>. <code>deliveryOrderId</code> lấy từ <code>shipmentInfo.deliveryId</code> của RSA.</li>
+      <li><b>Nguồn NVC (nội bộ):</b> NVC đẩy trạng thái về LC qua <code>shipment-webhook-api</code> (<code>api/shipmentwebhookapi/{ahamove|grab|ghn|viettel-post|vn-post|gsm|longchau-delivery-status…}/…tracking</code>); <code>shipment-execution-api</code> lưu bảng tracking theo NVC (vd <code>TrackingViettelPost</code>: <code>OrderNumber</code>, <code>OrderStatus</code>, <code>StatusName</code>, <code>OrderStatusDate</code>). Chưa thấy endpoint <b>đọc</b> các bảng này (OQ-1).</li>
+      <li><b>Ticket mẫu TADS-63823</b> (CLOSED): "ĐH … đã huỷ vận đơn nhưng trạng thái NVC Đang lấy hàng". Kết luận team dự án: <i>NVC đã cancel thật, nhưng sync lên ES không thành công</i> ⇒ RSA (đọc ES) sai, NVC đúng. Mô tả ticket có bảng <code>Mã shop</code> / <code>SO</code> (mã đơn 23 số) / <code>Mô tả lỗi</code>; ảnh chụp trong comment.</li>
+      <li>Ticket khác: Epic TADS-63383 (OPEN); Incident CLOSED TADS-63638, 63376, 62111, 61383, 61233 (gồm case Grab/Xanh SM giao xong nhưng vẫn book được vận đơn LCD).</li>
+    </ul>
+    <p><b><code>wf_readiness.py --workflow wf_ams_inc_06_1</code> (2026-11-12, offline):</b> 3 thiếu · 8 chưa rõ · 18 ok. Thiếu: <code>e2e_lane</code> (chưa có lane E2E), <code>recording</code> của <code>s03a</code>, <code>status=tested</code>. Chưa rõ: endpoint / server / credential <code>rsa-by-project</code> trên CI, <code>verified_against</code> của fixture, <code>AGENTOS_MCP_AEGIS_BASE_URL</code> (cần <code>--endpoints</code> / <code>--db</code>). Kỹ năng 7/7 ok.</p>
+    <p><b>Kết quả T-0 (2026-11-12, CI <code>ci-gateway.frt.vn/gateway/ci-rsa-web</code>, chỉ đọc).</b></p>
+    <table>
+      <tr><th>Nguồn</th><th>Endpoint</th><th>Trường đọc được</th></tr>
+      <tr><td>RSA (đơn)</td><td><code>GET /api/v1/oms/order/history/{orderCode}</code></td><td><code>orderData.orderStatus/orderStatusName</code>; <code>shipmentInfo.statusCurrent</code> (int), <code>statusCodeCurrent</code>, <code>statusName</code>, <code>carrierName</code>, <code>carrierCode</code> (1 GRAB · 3 VIETTELPOST · 5 GHN · 6 LCD), <code>deliveryId</code> (mã phía NVC), <code>deliveryOrderCode</code> (mã LC), <code>cancelChanel/cancelChanelName/cancelNote</code>, <code>timeLine[]</code> (<code>planningId</code>, <code>statusCode</code>, <code>enumStatus</code>, <code>statusDate</code>); <code>urlTracking</code> rỗng trên CI.</td></tr>
+      <tr><td>Shipment (vận đơn)</td><td><code>GET /api/v1/shipment/booking?planningId={planningId}</code></td><td>mảng booking: <code>deliveryOrderCode</code>, <code>deliveryId</code>, <code>carrierName/carrierCode</code>, <code>statusCode</code>, <code>statusName</code>, <code>enumStatus</code>, <code>statusLasttime</code>, <code>timeLine[]</code>; kèm dữ liệu cá nhân người gửi/nhận ⇒ phải cắt ở biên tool.</td></tr>
+    </table>
+    <p>Mã thấy được: <code>created</code>=1, <code>confirmed</code>=2, <code>canceled</code>=4 (be-rsa-ecom-v2 <code>EnumStatusShipment</code>: Created, Confirmed, Picking, Canceled, InDelivered, Delivered=6, InReturn, Return — giá trị còn lại chờ OQ-4). CI: nhiều đơn <code>Completed</code> nhưng vận đơn vẫn <code>confirmed</code> (NVC test không đẩy trạng thái) ⇒ trên CI hầu hết đơn "lệch"; golden dùng mock. <b>Rủi ro chính:</b> nếu <code>shipmentInfo</code> và <code>booking</code> cùng đọc một kho (ES) thì không phát hiện được case sync ES lỗi (TADS-63823) — cần team Shipment xác nhận nguồn mỗi API (OQ-1).</p>
+    <p><b>Harness (G0).</b> Tool (đọc RSA + đọc trạng thái NVC, mỗi skill một tool) · Context (ticket + RSA + nguồn NVC làm nguồn sự thật) · Validation (so khớp tất định theo bảng ánh xạ trạng thái — dữ liệu pack) · Governance (đọc L0; mọi ghi Jira qua W1-02 / W1-04 có thẻ duyệt) · Orchestration (W1-01 → INC-06.1 → W1-02 / W1-04). Không LLM trong quyết định.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REQUIREMENTS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nguồn RSA thật.</b> Đọc đơn Long Châu (trạng thái đơn + <code>shipmentInfo</code>) từ hệ thống thật, không còn <code>mcp-mock</code> cho bước này.</td><td>Một bước đọc duy nhất (bỏ đọc trùng s01/s02); tool trả tối thiểu <code>status</code>, <code>delivery_status</code>, <code>carrier_code</code>, <code>tracking_no</code>, <code>delivery_status_at</code>; golden trên mock cùng hợp đồng; ≥ 1 lượt thật trên CI với một ticket mẫu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Nguồn trạng thái NVC không cần portal (ưu tiên).</b> Đọc trạng thái mới nhất NVC đã đẩy về LC (webhook/tracking) theo mã vận đơn.</td><td>Có tool đọc (OQ-1) trả <code>carrier_status</code>, <code>carrier_status_at</code>, nguồn; nếu không có tool ⇒ giữ <code>replay_web</code> (R-3) cho NVC đó, ghi rõ trong pack.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Fallback portal NVC.</b> NVC không có nguồn nội bộ ⇒ đọc bằng bản ghi thao tác trên máy AMS (giữ <code>s03a</code>).</td><td>Danh sách NVC dùng fallback là dữ liệu pack; NVC không có bản ghi ⇒ lượt kết thúc <code>not_checked</code> có lý do "chưa có bản ghi thao tác cho NVC &lt;tên&gt;", 0 ghi Jira, không đoán.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-4</td><td><b>Ánh xạ trạng thái là dữ liệu.</b> Trạng thái RSA và trạng thái từng NVC quy về một tập chuẩn (<code>pending / picking / shipping / delivered / cancelled / failed</code>) bằng bảng tra.</td><td>Bảng tra trong pack (NVC · mã trạng thái gốc → trạng thái chuẩn); mã chưa có trong bảng ⇒ <code>unknown</code>, kết luận <code>not_checked</code>; sửa bảng + phát hành lại ⇒ kết quả đổi (golden).</td><td><span class="pill p3">Could</span> (bản đầu so <code>statusCode</code> chung)</td></tr>
+      <tr><td>R-5</td><td><b>So khớp tất định.</b> So trạng thái chuẩn RSA với NVC theo mã vận đơn.</td><td>Khớp ⇒ <code>match</code>; khác ⇒ <code>mismatch</code> kèm cặp trạng thái; mã vận đơn ticket ≠ mã vận đơn RSA ⇒ <code>tracking_mismatch</code>. Golden ≥ 4 ca: khớp, huỷ NVC/RSA đang giao (TADS-63823), giao xong NVC/RSA đang giao, sai mã vận đơn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Định tuyến.</b> <code>match</code> ⇒ W1-04 (phản hồi Requester, Bước 8); <code>mismatch</code> ⇒ W1-02 (gán PL, Bước 5); <code>not_checked</code> / <code>tracking_mismatch</code> ⇒ W1-04 xin bổ sung thông tin.</td><td>Mỗi kết luận đúng 1 handoff; PL khi lệch theo bảng (OQ-2), chưa có ⇒ AMS chọn ở thẻ duyệt (hiện trạng).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Trích đầu vào từ ticket.</b> Mã đơn (23 số, mục <code>SO</code>), mã shop; mã vận đơn / NVC lấy từ <code>shipmentInfo</code> nếu ticket không ghi.</td><td>Luật tất định (regex là dữ liệu pack); không tìm được mã đơn ⇒ W1-04 xin mã đơn.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><b>Thiếu quyền / hết phiên báo rõ.</b></td><td>RSA hoặc nguồn NVC từ chối ⇒ lượt <code>failed</code> lý do rõ (tài khoản nào, thiếu quyền gì), 0 ghi Jira, không đổi danh tính.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       DESIGN
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <div class="flow">
+      <div class="fnode"><span class="t">Đọc ticket</span><span class="d">mã đơn, shop (R-7)</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Đọc RSA</span><span class="d">đơn + shipmentInfo (R-1)</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Đọc NVC</span><span class="d">nội bộ (R-2) / portal (R-3)</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Chuẩn hoá + so khớp</span><span class="d">bảng tra (R-4, R-5)</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">W1-04 / W1-02</span><span class="d">R-6</span></div>
+    </div>
+    <h3>Thay đổi pack <code>ams-w4-channel-integration-check</code></h3>
+    <ul>
+      <li>Gộp <code>s01_get_order</code> + <code>s02_get_order</code> thành một bước đọc (R-1).</li>
+      <li>Thêm bước đọc trạng thái NVC qua tool nội bộ (R-2); <code>s03a</code> chỉ chạy cho NVC trong danh sách fallback (R-3) — điều kiện <code>guard</code> theo <code>carrier_code</code>.</li>
+      <li>Thêm bảng <code>carrier_status_map</code> (R-4); <code>s03c_reconcile</code> so trên trạng thái chuẩn; <code>s04a</code> thêm luật <code>tracking_mismatch</code> / <code>not_checked</code>.</li>
+      <li>Hợp đồng tool <code>rsa-by-project.get_order</code> thêm trường giao hàng (<code>carrier_code</code>, <code>tracking_no</code>, <code>delivery_status_at</code>) — cập nhật <code>tools/mcp_mock/fixtures/rsa-by-project.json</code> (+ <code>verified_against</code> sau T-0) và <code>docs/integrations/mcp-tool-contracts.html</code> (contract-first).</li>
+      <li>Pack sinh từ template: mọi sửa đổi đi qua overlay <code>services/runtime/workforce_seed/packs/authoring/ams-w4-channel-integration-check.json</code>, không sửa tay file pack/draft.</li>
+      <li>Thêm <code>wf_ams_inc_06_1</code> vào một lane <code>scripts/e2e/*.py</code> (readiness: thiếu <code>e2e_lane</code>).</li>
+    </ul>
+    <h3>Server thật</h3>
+    <p>Phụ thuộc OQ-3: dùng lại aegis (như INC-03.1, <code>lc-order-read</code>) nếu đã trả <code>shipmentInfo</code>, hoặc server mới thay <code>rsa-by-project</code> (mock) bọc API <code>order/history/{orderCode}</code>; nguồn NVC theo OQ-1.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TASKS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Exit gate</th></tr>
+      <tr><td>T-0</td><td>Gọi thật <code>order/history/{orderCode}</code> trên UAT với đơn của ticket mẫu, ghi lại <code>shipmentInfo</code> (che dữ liệu cá nhân).</td><td>chiennd22</td><td>Mẫu response đính vào issue; trả lời OQ-4.</td></tr>
+      <tr><td>T-1</td><td>Hỏi team Shipment: endpoint đọc trạng thái NVC theo mã vận đơn (OQ-1).</td><td>chiennd22</td><td>Có endpoint + auth, hoặc kết luận "không có" ⇒ R-3.</td></tr>
+      <tr><td>T-2</td><td>Hợp đồng tool + fixture mock + golden 4 ca (R-1, R-4, R-5).</td><td>chiennd22</td><td><code>pack_lint</code> + golden xanh trên <code>scripts/test-eks.sh</code>.</td></tr>
+      <tr><td>T-3</td><td>Sửa pack theo §Design, tăng version.</td><td>chiennd22</td><td><code>wf_readiness.py --workflow wf_ams_inc_06_1</code> không còn gap <code>missing</code> phía tool/skill.</td></tr>
+      <tr><td>T-4</td><td>Nối server thật (OQ-3) + 1 lượt thật trên CI.</td><td>chiennd22 + owner server</td><td>Run trên CI với ticket mẫu, kết luận đúng như ticket đã đóng.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       VERIFICATION
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Gate</th><th>Lệnh / bằng chứng</th></tr>
+      <tr><td>Pack</td><td><code>python scripts/pack_lint.py</code>; <code>python scripts/wf_readiness.py --workflow wf_ams_inc_06_1</code></td></tr>
+      <tr><td>Golden</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_06_1*.jsonl</code> qua <code>scripts/test-eks.sh</code></td></tr>
+      <tr><td>E2E</td><td>1 run thật trên <code>ci-agentos.frt.vn</code> với ticket mẫu (T-4)</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       OPEN QUESTIONS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Hỏi ai</th></tr>
+      <tr><td>OQ-1</td><td><b>2026-11-13: Shipment xác nhận 2 API khác nguồn.</b> Còn mở: nguồn trạng thái NVC trực tiếp. <i>Đã có ứng viên:</i> <code>shipment-execution /api/searchbooking?keyword={orderCode}</code> (mọi NVC) và LCD <code>long-chau-delivery-detail/{id}</code>. Còn hỏi: base URL + auth cho AgentOS; bảng tracking webhook có phản ánh trạng thái NVC thật khi sync ES lỗi (case TADS-63823) không; bảng mã <code>enumStatus</code> đầy đủ.</td><td>Team Shipment / LCD</td></tr>
+      <tr><td>OQ-2</td><td>PL nhận ticket khi lệch (AMS-Top20 "chưa nêu") — có bảng PL theo loại lệch không?</td><td>AMS</td></tr>
+      <tr><td>OQ-3</td><td>Server thật cho RSA Thuốc: aegis <code>lc-order-read</code> có trả <code>shipmentInfo</code> không, hay dựng tool mới?</td><td>Owner aegis / leader</td></tr>
+      <tr><td>OQ-4</td><td>Giá trị thật của <code>statusCurrent</code> / <code>statusCodeCurrent</code> (bảng mã trạng thái giao hàng RSA).</td><td>T-0 / team OMS</td></tr>
+      <tr><td>OQ-5</td><td>Đợt đầu hỗ trợ những NVC nào (LCD, Ahamove, Grab, Viettel Post, Xanh SM…)?</td><td>AMS / leader</td></tr>
+      <tr><td>OQ-6</td><td>Tài khoản thực thi gọi RSA: phiên SSO của Monitor (như INC-03.1, <code>item_actor_sso</code>) hay service account?</td><td>Leader</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REFERENCES
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Pack: <code>services/runtime/workforce_seed/packs/ams-w4-channel-integration-check.json</code> (<code>wf_ams_inc_06_1</code>)</li>
+      <li>Handoff: <code>docs/_handoff/digital-worker-factory-stage-3-w4.md</code>, <code>docs/_handoff/digital-worker-factory-stage-3i-gen.md</code></li>
+      <li>Hợp đồng tool: <code>docs/integrations/mcp-tool-contracts.html</code>; mock: <code>tools/mcp_mock/fixtures/rsa-by-project.json</code></li>
+      <li>Spec mẫu cùng loại: <code>docs/specs/ams-inc-03-1-aegis.html</code></li>
+      <li>Issue: #2025; liên quan #1180 (TD-2020), #2000 (INC-03.1)</li>
+      <li>Jira: TADS-63383 (Epic), TADS-63823, TADS-63638, TADS-63376, TADS-62111, TADS-61383, TADS-61233</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REVIEWER LOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Chưa review.</p>
+  </section>
+</div>
+</body>
+</html>
