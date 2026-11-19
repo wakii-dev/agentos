@@ -155,7 +155,7 @@ def _facts(wf: str, orders: list[dict], usable: list[dict], details: list[dict] 
                                   if i.get("code") == o["orderCode"]) or o["total_bill"]}
                    for k, o in enumerate(rows)]
     row = {"orders": rows, "usable": usable, "details": details,
-           "confirmed_codes": list(confirmed), "suffix_len": 7, "unusable_count": 0,
+           "confirmed_codes": list(confirmed), "unusable_count": 0,
            "fetch_failed_count": 0, "multi": 1 if len(orders) > 1 else 0, "tolerance": 5000,
            "use_case": "x", "project": "TADS", "monitor": "m@mock.example"}
     row.update(kw)
@@ -267,9 +267,9 @@ def test_a_code_problem_asks_the_requester_with_the_code_named(wf):
     # #2266: the order line is the fact's own problem text (s04i → s06e), the file + code named
     fact = _facts(wf, [{"orderCode": LC1}], [_img(OTHER, "valid")])[0]
     mismatch = _derive(step, {**fact, "check_id": "order_code_mismatch", "voucher_text": None})
+    # #2304 R-32: the cause named straight, the code read on the image in brackets
     assert mismatch["requester_line"] == (
-        f"Đơn {LC1}: mã đơn trên ảnh chuyển khoản a.png ({OTHER}) không trùng với mã đơn nào "
-        "của ticket.")
+        f"Đơn {LC1}: Mã đơn trên ảnh chuyển khoản ({OTHER}) không khớp mã đơn trên ticket.")
     assert mismatch["requester_field"] == "mã đơn"
     assert mismatch["requester_ask"] == "kiểm tra lại mã đơn trên ảnh chuyển khoản"
     # #2252: no order line 'mã đơn trên ảnh không hợp lệ' any more
@@ -329,7 +329,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.5.0", "2.4.0")  # #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.6.0", "2.5.0")  # #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

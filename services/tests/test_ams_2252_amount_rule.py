@@ -37,6 +37,7 @@ import pytest
 
 from services.runtime.workforce_seed import pack_v2
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+from services.tests._w2_inc031_doubles import transfer_screen
 from services.tests._w2_inc032_doubles import doubles as _doubles
 from services.tests.test_ams_2158_inc03_unviewable_order_code import (
     W2,
@@ -88,7 +89,7 @@ def _order(code: str, total: int | None, created: str = "2026-11-04T09:00:00", p
 def _pic(file: str, amount: str, paid_at: str = "09:04 04/11/2026", ref: str | None = None,
          code: str | None = None) -> dict:
     """The ``s02d_image_fields`` answer of one TRANSFER picture (+ its file name)."""
-    return {"file": file, "image_kind": "transfer", "order_code": code, "amount": amount,
+    return {"file": file, "order_code": code, "amount": amount,
             "paid_at": paid_at, "transaction_ref": ref, "wallet": None}
 
 
@@ -96,10 +97,11 @@ def _run(wf: str, orders: list[dict], pictures: list[dict], hists: list[dict],
          steps: dict | None = None) -> dict:
     """s02e → s04b → s04i, the pack's own expressions; ``hists`` = the payment history of each
     order, in order; ``steps`` = a modified copy. #2266: the reporter confirmed every order and
-    each order has a clear detail image whose amount is its transfers' (else its total)."""
+    each order has a clear detail image whose amount is its transfers' (else its total).
+    #2304 (R-30): each picture's OCR text is a transfer screen, the kind is read from it."""
     steps = steps or _steps(W2, wf)
     s02e = _derive(steps["s02e_image_rows"], {
-        "read": [{"file": p["file"], "text": "x"} for p in pictures],
+        "read": [{"file": p["file"], "text": transfer_screen(p)} for p in pictures],
         "ex": [{"extraction": {"data": {k: v for k, v in p.items() if k != "file"}}}
                for p in pictures],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
@@ -113,7 +115,7 @@ def _run(wf: str, orders: list[dict], pictures: list[dict], hists: list[dict],
                 "amount": paid or o["total_bill"] or 0} for k, o in enumerate(orders)]
     s04i = _derive(steps["s04i_order_facts"], {
         "orders": s04b["orders_full"], "usable": s02e["usable"], "details": details,
-        "confirmed_codes": [o["orderCode"] for o in orders], "suffix_len": s02e["suffix_len"],
+        "confirmed_codes": [o["orderCode"] for o in orders], "unusable": s02e["unusable"],
         "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0,
         "multi": s04b["multi"], "tolerance": s04b["tolerance"], "monitor": MONITOR,
         "use_case": "x", "project": "TADS"})
@@ -379,12 +381,12 @@ def test_the_overlay_and_the_finished_pack_carry_the_same_change(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    # #2266: 2.5.0 / 2.4.0 (evidence per order); #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card;
-    # 2.4.1 = #2253 intent (INC-20.1 merged) on ci
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.5.0", "2.4.0")
+    # #2304: 2.6.0 / 2.5.0 (image kind by rule); #2266: 2.5.0 / 2.4.0 (evidence per order);
+    # #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card; 2.4.1 = #2253 intent (INC-20.1 merged) on ci
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.6.0", "2.5.0")
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.5.0", "2.4.0")
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.6.0", "2.5.0")
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
