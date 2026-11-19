@@ -7,7 +7,7 @@ inclusion: always
 ## Cách dùng (đọc trước)
 
 - **Đây là file rule DUY NHẤT của repo.** `inclusion: always` → nạp mỗi session; `CLAUDE.md` import nó ở dòng 1 (`@.kiro/steering/rules.md`). `CLAUDE.md` chỉ giữ sơ đồ repo + lệnh, không chép rule.
-- **Cấu trúc theo khung global** (`~/.kiro/steering/rules.md`, mục "How to adopt in a repo"): **G0–G13 chép NGUYÊN VĂN từ global (tiếng Anh)** — không sửa tại đây; global đổi thì chép lại nguyên khối (kiểm bằng `diff` dải `## G0.` → `# PROJECT SECTIONS`). **P1–P8 (tiếng Việt)** là luật riêng của repo này: tọa độ, lệnh, ngưỡng, quyết định của B.
+- **Cấu trúc theo khung global** (`~/.kiro/steering/rules.md`, mục "How to adopt in a repo"): **G0–G14 chép NGUYÊN VĂN từ global (tiếng Anh; G14 = ROOT, chép từ bản đầy đủ `~/.kiro/steering-detail/rules-full.md`)** — không sửa tại đây; global đổi thì chép lại nguyên khối (kiểm bằng `diff` dải `## G0.` → `# PROJECT SECTIONS`). **P1–P9 (tiếng Việt)** là luật riêng của repo này: tọa độ, lệnh, ngưỡng, quyết định của B.
 - **Ưu tiên:** file repo này thắng global khi xung đột; trong file, **G0 là north-star**, P-section là cách áp G vào AgentOS. Feature được duyệt KHÔNG override invariant kiến trúc. **Nghi ngờ → hỏi B (Builder), đừng đoán.**
 - **Rule cá nhân / máy riêng** (identity, sở thích, credential) sống NGOÀI repo (`~/.kiro`, `~/.claude`). File dùng chung: **không tên người, không email cá nhân, không tên model hardcode** ("model mạnh nhất đang có").
 - **Placeholder của G-section trong repo này:** `<spec-dir>` = `docs/specs` (template `docs/specs/_template.html`) · `<handoff-dir>` = `docs/_handoff` · `<integration-branch>` = `ci` · `<ledger-file>` = `docs/techdebt/TECHDEBT.md` (chỉ còn là lịch sử, xem P8) · công cụ tra doc của G3 = **Context7** (`resolve-library-id` + `query-docs`).
@@ -413,9 +413,60 @@ DO NOT: add features/refactors beyond scope; change public API signatures.
 
 ---
 
+## G14. ROOT — GIGO · Velocity · Value per token (owner's constitution, not relaxable)
+
+> **Owner decision (2026-11-13):** "garbage in garbage out … sửa root cause, không vá để rồi rác tạo ra rác, refactor,
+> rework gây vừa chậm vừa phí token" — made a main rule for every project, Claude and Kiro alike. When the owner says
+> **"ROOT"**, apply this section literally.
+
+**The three goals (what every change is judged by).**
+- **GIGO — garbage in ⇒ garbage out.** Every step's output is the next step's input (requirement → plan → verify →
+  issue → code → MR). Quality is made and checked at each step; fix the earliest broken step first; a later step
+  never absorbs or hides a bad input; a gate that blocks correct work is itself a garbage source.
+- **Velocity.** Measured as rounds to a merged, correct result. No rework: right the first time; independent work in
+  parallel lanes; work on the same files in flow order; no waiting on what can run alongside.
+- **Value per token.** Measured as cost per correct result. Cheap deterministic checks before expensive runs (agent
+  turns, real burns, CI); stop early on a known failure (red baseline, missing config, missing access) before paying
+  for an agent; never pay twice for the same mistake (a found failure becomes a check).
+
+ROOT below is the method that delivers the three goals.
+
+**Why.** Measured on a real pilot: a fix done by guessing took 4 rounds (three guesses, each discovered only by an
+expensive real run); a vague brief produced a duplicate config key that had to be reworked; a heuristic gate blocked
+correct work and became a garbage source itself. The same fixes done the ROOT way converged in one grounded round,
+with a regression set that keeps them fixed.
+
+- **R — Reproduce in the real environment first.** Prod-like environment (G13), the exact image/binary/version, the
+  real input (real repo, real ticket). Capture the verbatim error and the root cause with evidence before writing a
+  fix. A simulation that differs from reality (e.g. a hand-made sandbox instead of the real one) is not a
+  reproduction. A hypothesis is never shipped as a fix.
+- **O — One source, stated up front.** Every brief/design (yours or a sub-agent's) names the invariants before work
+  starts: one source per fact (no second key/flag/table for the same truth), the canonical path to reuse, the files
+  not to touch, what done looks like and how it is measured. Ambiguity in the brief is the author's bug.
+- **O — One root fix.** Fix the whole class at the generic tier, once, with a test red when reverted for each
+  failure group; turn every reproduced case into a regression set. Deterministic gates **block only on proof**;
+  anything uncertain becomes a visible note (never a silent pass, never a false block). No per-case `if`, no growing
+  table of special cases, no second path, no loosening a test or threshold.
+- **T — Two-step review and order.** Non-trivial work: a short design review (direction in ≤10 lines: root cause +
+  evidence + fix + tests) before code; then an independent code review before merge. Any commit added after a review
+  (fix-ups, merge resolutions) is reviewed as a delta before merge. Changes touching the same files are sequenced in
+  flow order (earliest broken step first), not stacked blind.
+- **Rework rule.** Same spot reworked twice and still failing ⇒ stop, re-measure (R), rewrite the analysis, change the
+  approach; third time ⇒ ask the owner (G4).
+
+**Anti-pattern (BLOCK):** fixing before reproducing; shipping a guess "to see if it works" on an expensive real run;
+a brief that leaves the canonical source to the implementer's taste; a heuristic gate that blocks on suspicion; a
+fix-up commit merged unreviewed; parallel MRs editing the same file without an agreed order.
+
+**Conformance gate:** (1) root cause reproduced in the real env, verbatim evidence attached? (2) brief listed the
+invariants? (3) one fix for the whole class, regression set red when reverted, gates block only on proof? (4) design
+reviewed before code, code + every later delta reviewed before merge, same-file changes sequenced?
+
+---
+
 # PROJECT SECTIONS — AgentOS v3 (luật riêng của repo, tiếng Việt)
 
-> P1–P8 là cách repo này áp G0–G13: tọa độ thật (đã grep trên code), lệnh, ngưỡng, quyết định của B. Luật chung đã có ở G-section thì KHÔNG nhắc lại ở đây.
+> P1–P9 là cách repo này áp G0–G14: tọa độ thật (đã grep trên code), lệnh, ngưỡng, quyết định của B. Luật chung đã có ở G-section thì KHÔNG nhắc lại ở đây.
 
 ## P1. Kiến trúc nền tảng & canonical path
 
@@ -751,3 +802,17 @@ helm --kube-context <ctx> rollback agentos-api <REVISION> -n agentos      # khi 
 
 - **Delegation enforced:** `services/runtime/workers/delegation_hint.py::requires_human_approval` = `True` khi `get_delegation_level(type_id) >= L3`; type lạ ⇒ cần duyệt. Enum `DelegationLevel` (`services/runtime/skill_types/__init__.py`) L0–L5. L0–L2: review MR chuẩn; **L3+: A duyệt trước merge + Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`, AIMS-RAI-001, 10 mục, validate `services/runtime/ai/responsible_ai_check.py::validate_checklist`). Miễn RAI: B miễn tường minh + ADR ghi workflow, lý do, rủi ro còn lại.
 - **Deploy gate (D):** `scripts/casan-assess.py --floor 3.5` PASS (avg ≥ target 4.0 và mọi trục ≥ 3.5; rubric `scripts/casan_assess_rubric.yaml`) + RAI (L3+); soak ~30 phút sau deploy. KPI ≥ 60% task AI-first: `scripts/measure-bmad-kpi.py` (rolling 30 ngày). Operating model: `docs/governance/bmad-operating-model.md`.
+
+---
+
+## P9. ROOT áp vào AgentOS (G14 — B 2026-11-19: "apply hiến pháp ROOT vào dự án để không drift ra khỏi yêu cầu")
+
+> Tên 8 mục dưới đây là tên ổn định của "Cổng tuân thủ" trong hiến pháp kit dc (`docs/constitution.md` của repo kit); thẻ ROOT và mô tả MR dùng đúng các tên này.
+
+- **Phạm vi = mọi việc không tầm thường**, gồm cả **hành động trên môi trường** không đổi một dòng code nào: deploy, migrate/relay dữ liệu, tạo tài khoản/role, chạy E2E hay golden trên môi trường thật, đổi cấu hình cluster. Việc tầm thường (một file < ~20 dòng, chỉ tài liệu) được miễn thẻ, không miễn R.
+- **Thẻ ROOT trước khi làm:** 8 mục — 1 **Hiện trạng và bằng chứng** · 2 **Bất biến của brief** · 3 **Lớp vấn đề và mọi chỗ bị ảnh hưởng** · 4 **Đỏ khi gỡ** · 5 **Cổng chỉ chặn khi chắc** · 6 **Rà hai bước** (có dòng `Rà thiết kế: ĐẠT` sau lượt rà độc lập) · 7 **Bản giả đúng hành vi thật** · 8 **Một chốt cho dữ liệu không tin cậy**; mục không hợp ghi "không áp dụng: <lý do>". Thẻ có host/IP nội bộ thì để ngoài repo (`tmp/<topic>/root-card-*.md`, P7). Lane Kiro: `kiro-lane.sh` + hook `root-card-guard.py` từ chối brief viết code thiếu dòng `ROOT-CARD:`.
+- **Mô tả MR trả lời đủ 8 mục** (ngắn, có bằng chứng); thiếu mục = MR chưa sẵn sàng.
+- **Nguồn sự thật về môi trường = P3 của file này, không phải memory/handoff cũ.** Trước lần đọc hoặc ghi đầu tiên vào một môi trường, ghi nguồn và đích kèm định danh đã kiểm (context/cluster, host DB, bucket) và đối chiếu với P3; lệch ⇒ dừng. *(Đã trả giá 2026-11-18: relay dữ liệu lên prod đọc nhầm DB của cluster CI trên FCI đã dẹp, phải chạy lại.)*
+- **"Xong" của deploy / migrate = một hành trình người dùng thật trên mỗi bề mặt bị chạm**, qua lối vào thật (đăng nhập, một câu hỏi KB có trích dẫn, một lượt chạy quy trình), không chỉ probe health. *(2026-11-19: smoke 18/18 probe đạt nhưng KB prod không trả lời, chủ dự án phát hiện.)*
+- **Bản giả trong test script hạ tầng mô phỏng hành vi thật** của công cụ: namespace mặc định của kubectl khi manifest không ghi namespace, quyền field của server-side apply, mã lỗi thật. *(2026-11-18: hai lỗi `deploy-prod.sh` chỉ lộ trên prod vì stub kubectl/helm dễ dãi hơn thật.)*
+- **Chống drift khỏi yêu cầu:** brief liệt kê yêu cầu (R-x / mệnh lệnh của B, trích nguyên văn); báo cáo cuối có bảng **yêu cầu → bằng chứng**; việc phát sinh ngoài danh sách thành ghi chú hoặc issue, không tự làm, trừ khi là bước bắt buộc để đạt chính yêu cầu đó và được ghi rõ lý do.

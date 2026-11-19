@@ -2,10 +2,10 @@
 
 # CLAUDE.md — AgentOS v3 (`frt-public-projects/aix-bo/agentos`)
 
-> **All working rules live in `.kiro/steering/rules.md`** (imported on line 1): **G0–G13** are the
-> global baseline, copied verbatim (English) — harness north-star, lifecycle, DAG, freshness, change
+> **All working rules live in `.kiro/steering/rules.md`** (imported on line 1): **G0–G14** are the
+> global baseline, copied verbatim (English; G14 = ROOT) — harness north-star, lifecycle, DAG, freshness, change
 > discipline, code health, LLM, eval, review, security, issue tracking, roles, verify-before-claim,
-> the one AWS EKS entry point. **P1–P8** (Vietnamese) are this repo's own rules: architecture +
+> the one AWS EKS entry point, ROOT. **P1–P9** (Vietnamese) are this repo's own rules: architecture +
 > canonical paths, commands, environments, frontend, LLM routing/guard, eval thresholds, security
 > identifiers, branch/MR/GitLab tracker/BMAD. This file is **repo map + key commands only** — do not
 > duplicate rules here. Keep it current on big moves; trust the code over this list.
