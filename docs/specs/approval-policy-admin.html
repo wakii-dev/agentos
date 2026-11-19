@@ -78,6 +78,7 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-18</td><td>Bản đầu theo quyết định của owner trong #2285 (ghi nguyên ở §Context). Chỉ spec, chưa code.</td></tr>
       <tr><td>2026-11-18</td><td>Owner đã duyệt spec. OQ-1, 2, 3, 4, 6, 7 lấy phương án đề xuất (AD-5..AD-10); OQ-5 còn mở. Bắt đầu hiện thực T-1..T-6 (phần docs của T-6; deploy/E2E chạy sau).</td></tr>
+      <tr><td>2026-11-19</td><td>OQ-5 chốt: owner duyệt RAI cho MR (A ký + checklist). Rebase lên ci (#2275, #2284, #2266): W1-04 lên 1.10.1 trên 1.10.0 của #2266 (bản 1.9.1 đã seed trên dev bỏ, không dùng).</td></tr>
     </table>
   </section>
 
@@ -469,7 +470,7 @@ decisions: { "at", "tenant_id", "flow_key", "workflow_id", "run_id",
       <tr><td>OQ-2</td><td>Bước không phải <code>approver_pat</code>: có từ chối khi chính admin đặt luật là người khởi chạy run, hoặc tài khoản admin đã bị khoá?</td><td>Không kiểm (đúng quyết định 1); run vẫn ghi <code>on_behalf_of</code> = admin.</td><td>Theo đề xuất (AD-6)</td></tr>
       <tr><td>OQ-3</td><td><code>inherit_parent</code>: cha có người duyệt nhưng người đó không đạt (vd bước <code>approver_pat</code> mà người đó hết PAT): về người duyệt hay áp fallback?</td><td>Về người duyệt (không áp fallback <code>auto</code>), audit <code>approval.parent_approver.refused</code> như hôm nay.</td><td>Theo đề xuất (AD-7)</td></tr>
       <tr><td>OQ-4</td><td>Có cần đánh dấu "cần xem lại" ngay lúc publish (hook vào đường publish) thay vì lúc đọc catalog + lúc run?</td><td>Không (AD-3); hiệu lực đã là <code>require</code> ngay khi lệch.</td><td>Theo đề xuất (AD-8)</td></tr>
-      <tr><td>OQ-5</td><td>MR này cần A ký + RAI checklist (P8.4) hay B miễn bằng ADR? W1-04 đổi version lần này chỉ bỏ cờ.</td><td>A ký + RAI.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>MR này cần A ký + RAI checklist (P8.4) hay B miễn bằng ADR? W1-04 đổi version lần này chỉ bỏ cờ.</td><td>A ký + RAI.</td><td>Chốt 2026-11-19: owner duyệt RAI (A ký + Responsible AI Checklist) cho MR này, không cần ADR miễn.</td></tr>
       <tr><td>OQ-6</td><td>Bảng <code>approval_auto_rules</code>: giữ làm lịch sử hay xoá ở MR sau?</td><td>Giữ; quyết định cũ vẫn hiện ở nhật ký (nguồn "luật cũ").</td><td>Theo đề xuất (AD-9)</td></tr>
       <tr><td>OQ-7</td><td>Lưu với một số tenant đã tick: tenant không tick giữ nguyên hay về <code>require</code>?</td><td>Giữ nguyên (AD-4).</td><td>Theo đề xuất (AD-10)</td></tr>
     </table>
