@@ -14,7 +14,8 @@ manifest nor ``load_overlays`` takes it for a pack or an overlay)::
      "mcp_servers"?: [<server entries it calls, merged like a fragment's>]}
 
 An overlay workflow names it: ``workflows.<id>.include_blocks: [{"block": "<name>",
-"params": {…}, "before": "<host step id>"}]``. On the workflow AFTER the overlay steps are
+"params": {…}, "before": "<host step id>"}]``; a hand-written fragment the same way at its
+top level (``include_blocks``, #2303 — ``_pack_from_template_include``). On the workflow AFTER the overlay steps are
 applied (so before the notice gate, ``derive_dispatch`` and every pack check): each
 ``{{param}}`` in a string of the block steps is replaced (a whole-string token takes the
 value as-is, an embedded one its text), the steps go right before ``before`` and
