@@ -274,7 +274,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132; SR-13.1: #2172, test_ams_2172_sr131_pack.py); #2138 Loyalty SM
-    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")} | {("SR-24.01", "TADS", c, "105671") for c in ("read_failed", "orphan_book", "book_has_transactions")}  # #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
+    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")} | {("SR-24.01", "TADS", c, "105671") for c in ("read_failed", "orphan_book")}  # #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment", "not_paid": "payment"}
     assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == [] for r in table["rows"] if r["use_case"] == "INC-08.1")

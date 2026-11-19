@@ -7,8 +7,8 @@ Pinned (red when the property is broken):
     ``mcp:<server>.<tool>``, read L0, credential required, snake_case inputs → camelCase
     arguments; both definitions pass the contract trial on the mock; they are appended last and
     every earlier entry stays;
-  * the boundary contract: the item keys of each fixture ``output_schema`` == the PROPOSED aegis
-    ``response.select`` restated below (upstream order as answered by CI on 2026-11-17), same
+  * the boundary contract: the item keys of each fixture ``output_schema`` == the aegis
+    ``response.select`` (aegis MR !320, merged) restated below (upstream order as answered by CI on 2026-11-17), same
     non-null type; ``whsCode`` / ``whsCodes`` are not exposed (absent ⇒ every warehouse);
   * no person name reaches AgentOS (``createdByName`` is cut at aegis);
   * R-3 in the wording the model reads: a missing line is stock 0, never an error;
@@ -40,7 +40,7 @@ INV_SID = "mcp_lc_inventory_read_get_inventory_items_shops"
 BK_SERVER, BK_TOOL = "lc-booking-read", "getBookingTransactionBySkuWhsCode"
 BK_SID = "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code"
 
-#: Proposed aegis ``response.select`` (data → items), restated on purpose: item keys in order,
+#: The aegis ``response.select`` (MR !320) (data → items), restated on purpose: item keys in order,
 #: with the non-null type; then the keys of ``quantityUnits[]``.
 INV_ITEM = [("sku", "string"), ("skuName", "string"), ("shopCode", "string"),
             ("whsCode", "string"), ("whsName", "string"), ("quantity", "number"),

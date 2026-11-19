@@ -185,7 +185,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.22.0",
+        "version": "1.23.0",
         "columns": [
           {
             "name": "team",
@@ -516,12 +516,12 @@
             "use_case": "SR-24.01",
             "project": "TADS",
             "conclusion": "book_has_transactions",
-            "pl": "PL1.1",
+            "pl": "",
             "in_masterdata": true,
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "105671"
+            "assignee": ""
           },
           {
             "use_case": "SR-23.2",

@@ -1122,11 +1122,11 @@
           "use_case": "SR-24.01"
         },
         {
-          "assignee": "105671",
+          "assignee": "",
           "conclusion": "book_has_transactions",
           "in_masterdata": true,
           "labels": [],
-          "pl": "PL1.1",
+          "pl": "",
           "priority": null,
           "project": "TADS",
           "team": "",
@@ -36809,12 +36809,20 @@
                   "expr": "1 if len(col['lookup'] or []) > 0 else 0"
                 },
                 {
+                  "as": "inv_bad",
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) == 'succeeded' and (is_null(col['inv_items']) or len([i for i in col['inv_items'] if i and not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]) > 0) else 0"
+                },
+                {
+                  "as": "bk_bad",
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) == 'succeeded' and is_null(col['bk_items']) else 0"
+                },
+                {
                   "as": "inv_failed",
-                  "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) != 'succeeded' else 0"
+                  "expr": "1 if col['looked'] == 1 and (cell_text(col['inv_status']) != 'succeeded' or col['inv_bad'] == 1) else 0"
                 },
                 {
                   "as": "bk_failed",
-                  "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) != 'succeeded' else 0"
+                  "expr": "1 if col['looked'] == 1 and (cell_text(col['bk_status']) != 'succeeded' or col['bk_bad'] == 1) else 0"
                 },
                 {
                   "as": "read_failed",
@@ -36822,11 +36830,11 @@
                 },
                 {
                   "as": "inv_why",
-                  "expr": "('hết thời gian chờ' if cell_text(col['inv_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['inv_reason']) == 'http' else ('bị từ chối' if cell_text(col['inv_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['inv_failed'] == 1 else ''"
+                  "expr": "(('trả lời sai dạng (thiếu số đã đặt hoặc danh sách)' if col['inv_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['inv_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['inv_reason']) == 'http' else ('bị từ chối' if cell_text(col['inv_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['inv_failed'] == 1 else '')"
                 },
                 {
                   "as": "bk_why",
-                  "expr": "('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['bk_failed'] == 1 else ''"
+                  "expr": "(('trả lời sai dạng (thiếu số đã đặt hoặc danh sách)' if col['bk_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['bk_failed'] == 1 else '')"
                 },
                 {
                   "as": "failure_text",
@@ -36842,7 +36850,7 @@
                 },
                 {
                   "as": "has_book",
-                  "expr": "1 if col['looked'] == 1 and col['read_failed'] == 0 and col['book_total'] > 0 else 0"
+                  "expr": "1 if col['looked'] == 1 and col['read_failed'] == 0 and len([i for i in col['inv_rows'] if num(map_value('quantityOrder', i, 0)) != 0]) > 0 else 0"
                 },
                 {
                   "as": "stock_lines",
@@ -36979,7 +36987,7 @@
                     }
                   ],
                   "id": "orphan_book",
-                  "reason": "Tồn kho còn book nhưng không có giao dịch book nào trong khoảng ngày đã quét — nghi book mồ côi; chuyển người xử lý clear thủ công (query số book đúng rồi đồng bộ vào Redis)",
+                  "reason": "Tồn kho còn book nhưng không có giao dịch book nào trong khoảng ngày đã quét — nghi book mồ côi; chuyển người xử lý clear thủ công (query số book đúng rồi đồng bộ vào Redis), sau đó kiểm lại tồn kho MSP và báo lại Requester (Bước 6 → Bước 8)",
                   "severity": "info"
                 },
                 {
@@ -37011,7 +37019,7 @@
                     }
                   ],
                   "id": "book_has_transactions",
-                  "reason": "Tồn kho còn book và có giao dịch book — chưa phải book mồ côi; chuyển người xử lý kiểm giao dịch (đơn còn xử lý hay đã hoàn tất / huỷ) trước khi clear",
+                  "reason": "Tồn kho còn book và có giao dịch book — không phải book mồ côi, không cần clear; báo Requester kèm danh sách giao dịch book để kiểm tra đơn (còn xử lý hay đã hoàn tất / huỷ)",
                   "severity": "info"
                 }
               ]

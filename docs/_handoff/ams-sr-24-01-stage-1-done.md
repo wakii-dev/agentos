@@ -2,7 +2,7 @@
 
 > Spec `docs/specs/ams-sr-24-01.html` (approved 2026-11-17, `approve spec ams-sr-24-01`) · issue #2205 · branch `feat/2205-ams-sr-24-01` (worktree `tmp/wt-2205`).
 > Khuôn: SR-22.3 stage 1 (`docs/_handoff/ams-sr-22-3-aegis-stage-1-done.md`): `mcp_lc_rsa_order_invoice_read_get_order_invoice` + `lc-rsa-order-invoice-read.json` + `mcp-mock-lc-rsa-order-invoice-read`.
-> Nguồn hợp đồng: mã nguồn `be-rsa-v2-service` (máy dev) + gọi thử 3 API trên CI `ci-be-rsa-v2-service.lc.frt.local` ngày 2026-11-17 (chỉ đọc). Chưa có MR aegis (T-A): select là ĐỀ XUẤT.
+> Nguồn hợp đồng: mã nguồn `be-rsa-v2-service` (máy dev) + gọi thử 3 API trên instance CI của `be-rsa-v2-service` (host nội bộ không ghi ở đây) ngày 2026-11-17 (chỉ đọc). Chưa có MR aegis (T-A): select là ĐỀ XUẤT.
 > Đã commit và push lên nhánh `feat/2205-ams-sr-24-01` (commit `eeb19547`). Phạm vi sau bản 4 của spec: xem `docs/specs/ams-sr-24-01.html` (bỏ clear book).
 
 ## Files changed

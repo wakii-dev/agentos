@@ -1,5 +1,7 @@
 # SR-24.01 — Danh sách API cần thu thập cho bước 3, 4, 6, 8
 
+> **Ghi chú (spec bản 4.9):** tài liệu nghiên cứu này thuộc kế hoạch có tool ghi (clear book), đã bỏ ở spec bản 4. Clear book và kiểm lại tồn kho làm tay; xem `docs/specs/ams-sr-24-01.html`.
+
 > Việc: MSP hiển thị bị book ở màn hình tồn kho nhưng không tìm được phiếu book (RSA LC, nhóm TADS).
 > Đầu vào: mã sản phẩm (MSP, trong code gọi là `sku` / `itemCode`), mã shop (`shopCode`).
 > Nguồn: đọc mã nguồn `be-rsa-v2-service` và `rsa-api-service` (local), chưa gọi thử API nào.
@@ -16,7 +18,7 @@ Nguồn: Jira (`jira_get_issue`) và 13 ảnh đính kèm. Ảnh được sub-ag
 - Không ticket hay ảnh nào cho biết cách clear thực tế. Số book chỉ thấy về 0 sau xử lý (TADS-65213: 6 hộp về 0; TADS-67005: 2 hộp về 0).
 - Tool đọc đơn đã có trong catalog aegis: `lc-order-read.getOrderByOrderCode` và `lc-rsa-order-read.getOrderHistory` (mức L0).
 
-## Trả lời của dev xử lý (anh Chương, TADS-67005) — thay đổi cách hiểu bước clear
+## Trả lời của dev xử lý (dev RSA, TADS-67005) — thay đổi cách hiểu bước clear
 
 1. Book mồ côi: query ES hoặc DB xem MSP + shop + kho còn giao dịch nào đang book không. Nếu không khớp thì **cập nhật lại số lượng book trên Redis** cho khớp với giao dịch thật. Tức là số "Đã đặt" ở màn tồn kho đến từ bộ đếm Redis và đã lệch so với giao dịch.
 2. Còn giao dịch book: tuỳ trạng thái giao dịch. Giao dịch đã hoàn tất thì `finish-book`, ngược lại thì `cancel-book`.
@@ -30,7 +32,7 @@ Hệ quả cho workflow, có hai nhánh:
 
 - Bước 4 phải tìm giao dịch **đang mở**, không giới hạn 90 ngày của màn hình.
 - `finish-book` có sẵn trong `rsa-api-service` (`IMSBookingService.finishBooking`, `PUT api/IMSBookingAPI/finish-book`, cùng tham số với `cancel-book`).
-- Chưa biết API/công cụ cập nhật Redis cho nhánh B. Ứng viên từ repo `longchau/inventory` (chưa đọc mã, chưa xác nhận): `POST /api/inventoryCAM/sync-book-cam-to-redis-byshopitem`, `resetAllInventoryShopDataByItems`. Cần hỏi anh Chương đúng tên.
+- Chưa biết API/công cụ cập nhật Redis cho nhánh B. Ứng viên từ repo `longchau/inventory` (chưa đọc mã, chưa xác nhận): `POST /api/inventoryCAM/sync-book-cam-to-redis-byshopitem`, `resetAllInventoryShopDataByItems`. Cần hỏi dev RSA đúng tên.
 - Bước check lại tồn kho (bước 8) phải đọc cùng nguồn với màn hình tồn kho, nếu không sẽ không thấy số đã sửa.
 
 ## Quyết định đã chốt

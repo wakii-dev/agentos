@@ -15,7 +15,7 @@
 | `read_failed` | một trong hai lần đọc lỗi (không bao giờ là orphan) | PL1.1 / `105671` |
 | `no_book` | đọc sạch, book gộp mọi kho = 0 hoặc không có dòng | không / không (chỉ báo) |
 | `orphan_book` | đọc sạch, book > 0, 0 giao dịch trong khoảng ngày | PL1.1 / `105671` |
-| `book_has_transactions` | đọc sạch, book > 0, ≥ 1 giao dịch | PL1.1 / `105671` |
+| `book_has_transactions` | đọc sạch, book > 0, ≥ 1 giao dịch | không / không (chỉ báo Requester kèm danh sách giao dịch; bản 4.9) |
 Khoảng ngày (bản 4.7, theo sheet): 90 ngày trước ngày tạo ticket → 31/12 năm tạo ticket, trang 1, 200 dòng (AD-6). Không Monitor hoặc ticket không đọc
 được ⇒ `degraded` có lý do, không kết luận, không chuyển việc (như SR-22.1).
 
@@ -58,8 +58,8 @@ mới; `test_s1_w1_pack` đặt dòng SR-24.01 cuối danh sách fields.
   `tools/mcp_mock/fixtures/lc-inventory-read.json` và `lc-booking-read.json` (ghi ngày sau lần gọi thật đầu tiên); 14 unknown vì không có
   registry hay DB của cluster.
 ## Kiểm thật trên Jira (chỉ đọc, 2026-11-17)
-- TADS-67005: tiêu đề "Hỗ trợ check book MSP: 00006938. Shop: 80938", mô tả bảng wiki "Mã shop | MSP"; assignee `chuongnv16@fpt.com`.
-- JQL `assignee = 105671` khớp TADS-67005; `assignee = chuongnv16` không khớp. Username Jira của người nhận ca là `105671`.
+- TADS-67005: tiêu đề "Hỗ trợ check book MSP: 00006938. Shop: 80938", mô tả bảng wiki "Mã shop | MSP"; assignee là dev RSA (tài khoản không ghi ở đây).
+- JQL `assignee = 105671` khớp TADS-67005; tìm theo tên đăng nhập khác của cùng người không khớp. Username Jira của người nhận ca là `105671`.
 - Jira hiển thị tên trong kết quả tìm kiếm lúc là username, lúc là tên đầy đủ: không dùng kết quả hiển thị để đoán username.
 
 ## Chưa kiểm

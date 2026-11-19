@@ -410,6 +410,19 @@
             mock, <code>s00b_ticket_facts</code> / <code>s01a_get_inventory</code>, catalog, test.
           </td>
         </tr>
+        <tr>
+          <td>2026-11-19</td>
+          <td>Bản 4.9 (review G8, baobtg: "sửa mục P1, giữ 90 ngày theo sheet"). Hai sửa trong <code>s02b_check</code>,
+            chưa đổi phiên bản workflow vì chưa publish lên <code>ci</code>: (1) <code>has_book</code> = có ít nhất một
+            dòng kho có <code>quantityOrder</code> khác 0 (trước: tổng &gt; 0, nên +40 ở kho này và −40 ở kho kia hay
+            chỉ có số âm ra <code>no_book</code>); (2) đọc "thành công" nhưng sai dạng (thiếu <code>items</code> hoặc
+            một dòng tồn không có số <code>quantityOrder</code>) tính là đọc lỗi ⇒ <code>read_failed</code>, không
+            bao giờ thành tồn 0 hay không có giao dịch. Cửa sổ 90 ngày giữ nguyên (AD-6). <code>book_has_transactions</code> theo sheet (baobtg): không gán người, không PL,
+            chỉ comment danh sách giao dịch cho Requester (bảng kết luận + lý do của luật). Lý do của kết luận <code>orphan_book</code> nay ghi rõ việc làm tay theo sheet:
+            clear book, rồi kiểm lại tồn kho MSP và báo lại Requester (Bước 6 → Bước 8). Test mới theo từng ca trong
+            <code>test_ams_2205_sr2401_pack.py</code>. Handoff đã gỡ email, username Jira cá nhân, tên dev và host nội
+            bộ.</td>
+        </tr>
       </table>
     </section>
 
@@ -473,9 +486,9 @@
           <td>R-2</td>
           <td>Kỹ năng tra giao dịch book theo MSP, shop, khoảng ngày qua aegis.</td>
           <td>Định nghĩa mới <code>mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code@1.0.0</code>; input
-            <code>sku</code>, <code>shop_code</code>, <code>wh_codes</code>, <code>from_date</code>,
+            <code>sku</code>, <code>shop_code</code>, <code>from_date</code>,
             <code>to_date</code>, trang; output danh sách giao dịch (loại, mã giao dịch, số lượng book, ngày, người,
-            kho). Test hợp đồng xanh.
+            kho). Không có mã kho: bỏ trống ⇒ mọi kho của shop (OQ-2). Test hợp đồng xanh.
           </td>
           <td><span class="pill p1">Must</span></td>
         </tr>
@@ -496,8 +509,9 @@
         <tr>
           <td>R-5</td>
           <td>Khoảng ngày tra giao dịch đủ rộng.</td>
-          <td>Kỹ năng nhận khoảng ngày do workflow truyền; mặc định đề xuất rộng hơn 90 ngày (giá trị chốt ở OQ-5).
-            Không hardcode trong kỹ năng.</td>
+          <td>Kỹ năng nhận khoảng ngày do workflow truyền, không hardcode trong kỹ năng. Giá trị chốt ở AD-6: 90 ngày
+            trước ngày tạo ticket theo sheet (bản 4.7), số 90 nằm trong biểu thức pack. Bản nháp đề xuất rộng hơn 90
+            ngày; B chọn giữ theo sheet.</td>
           <td><span class="pill p2">Should</span></td>
         </tr>
         <tr>
@@ -510,8 +524,8 @@
         <tr>
           <td>R-7</td>
           <td>Catalog và bảng gắn tool khớp.</td>
-          <td>Hai server mới có trong <code>docs/specs/_tools/dwf_catalog.py</code>; dòng SR-24.01 gắn tool trong
-            <code>dwf-tool-bindings.json</code>; hệ thống "RSA LC" ánh xạ được (OQ-6).
+          <td>Hai server mới có trong <code>docs/specs/_tools/dwf_catalog.py</code>; workflow là fragment viết tay nên
+            không có dòng trong <code>dwf-tool-bindings.json</code> (T-7a bỏ); hệ thống "RSA LC" ánh xạ được (OQ-6).
           </td>
           <td><span class="pill p2">Should</span></td>
         </tr>
@@ -746,7 +760,7 @@
           <td>5</td>
           <td>Book &gt; 0, có giao dịch book</td>
           <td><code>book_has_transactions</code></td>
-          <td>Comment danh sách giao dịch (loại, mã, số lượng, ngày). Gán người nhận ca.</td>
+          <td>Comment danh sách giao dịch (loại, mã, số lượng, ngày) để Requester kiểm tra đơn; không clear book (sheet), không gán người nhận ca (bản 4.9).</td>
         </tr>
       </table>
       <ul>
@@ -882,11 +896,12 @@
         </li>
         <li><b>AD-3</b> Người nhận ca là dữ liệu: cột <code>assignee</code> trong <code>ams_w2_conclusions</code> cho
           các
-          kết luận <code>orphan_book</code>, <code>book_has_transactions</code>, <code>read_failed</code> (PL1.1);
-          <code>missing_info</code> và <code>no_book</code> để trống (chỉ comment). Username <code>105671</code> đã kiểm
+          kết luận <code>orphan_book</code> và <code>read_failed</code> (PL1.1); <code>missing_info</code>,
+          <code>no_book</code> và <code>book_has_transactions</code> để trống (chỉ comment; bản 4.9 theo sheet: có giao
+          dịch thì book không mồ côi, Requester chỉ chưa tìm ra, không cần clear). Username <code>105671</code> đã kiểm
           trên Jira thật. Đây là dòng đầu tiên có assignee trong bảng này: test ghim chung của W2 (#2068, "không dòng
           nào
-          có assignee") được sửa thành đúng ba dòng SR-24.01. Lý do không dùng <code>ams_assignee_by_pl</code>: TADS ·
+          có assignee") được sửa thành đúng hai dòng SR-24.01 (bản 4.9). Lý do không dùng <code>ams_assignee_by_pl</code>: TADS ·
           PL1.1 có ba SM nên W1-02 không tự gán.
         </li>
         <li><b>AD-4</b> Tra aegis bằng phiên SSO của Monitor (khuôn SR-22.3 AD-6): hai server
@@ -905,6 +920,15 @@
           Lịch sử: bản 4.4 quét 3 năm; bản 4.5 đổi sang 90 ngày; bản 4.6 thử 730 ngày; bản 4.7 trả về 90 ngày theo
           chỉ đạo của baobtg.
         </li>
+        <li><b>AD-7 (bản 4.9, rủi ro đã chấp nhận)</b> Hai endpoint của <code>be-rsa-v2-service</code> là
+          <code>@Public()</code> và không giới hạn theo shop của nhân viên: mã shop do ticket (văn bản tự do) điền, nên
+          người được cấp hai server này đọc được tồn kho và giao dịch book của shop khác. Biện pháp: Console chỉ cấp
+          cho use case AMS; số liệu vào comment Jira chỉ sau khi AMS duyệt phiếu W1-02; dữ liệu là số tồn / book và mã
+          nhân viên (dataClass <code>internal</code>), tên người đã bị cắt ở aegis. Việc làm rõ phía aegis (dòng chú
+          thích đầu <code>tools.yaml</code> còn ghi "những gì nhân viên đó thấy trong app RSA", <code>maximum</code> của
+          <code>pageSize</code>, bỏ <code>createdBy</code>) gộp vào một MR aegis nhỏ sau E2E để khỏi deliver lại giữa
+          chừng. Sau khi clear book và kiểm lại tồn kho làm tay (Bước 6, Bước 8 của sheet) người xử lý báo lại
+          Requester trên ticket.</li>
       </ul>
     </section>
 
@@ -932,7 +956,9 @@
             aegis). AgentOS gửi yêu cầu chỉ nêu đầu vào và yêu cầu.</td>
           <td>team aegis</td>
           <td>T-0</td>
-          <td>⬜</td>
+          <td>✅ aegis !320 (issue aegis#318) merge 2026-11-18; <code>kong-routes:deliver-ci</code> và
+            <code>probe-ci</code> xanh, hai server đã có trên aegis CI. Chưa lên PROD (tag phát hành kế tiếp của aegis
+            sẽ đưa lên; route Kong PROD chưa ai kiểm).</td>
         </tr>
         <tr>
           <td>T-1</td>
@@ -969,7 +995,9 @@
           <td>E2E qua ingress EKS sau khi T-A deliver.</td>
           <td>M</td>
           <td>T-A, T-4</td>
-          <td>⬜</td>
+          <td>⬜ còn: Console cấp hai server cho use case AMS; biến <code>AGENTOS_MCP_AEGIS_BASE_URL</code> trên
+            <code>ci-agentos</code>; ticket TADS thử có Monitor thuộc <code>ams_monitors</code>; cặp MSP / shop có book
+            thật từ team RSA</td>
         </tr>
         <tr>
           <td>T-6</td>
@@ -1001,7 +1029,7 @@
           <td>M</td>
           <td>T-7a</td>
           <td>✅ offline: fragment <code>authoring/fragments/wf_ams_sr_24_1.json</code> + 2 server + 5 dòng
-            <code>ams_w2_conclusions</code> 1.21.0 (sau khi gộp ci 54aa1ccb), pack W2 hoàn chỉnh từ đường finish duy nhất (workflow thêm mới, 0
+            <code>ams_w2_conclusions</code> 1.23.0 (sau khi gộp ci 85118346), pack W2 hoàn chỉnh từ đường finish duy nhất (workflow thêm mới, 0
             workflow khác đổi byte); <code>pack_lint</code> W2 0 finding
           </td>
         </tr>
@@ -1011,7 +1039,7 @@
           </td>
           <td>M</td>
           <td>T-7b (tên workflow)</td>
-          <td>✅ offline: route 1.10.0, 6 luật từ khoá TADS (keywords 1.11.0), fields 1.20.0, W1-01 1.46.0 (sau khi gộp ci 54aa1ccb); dòng route ở
+          <td>✅ offline: route 1.11.0, 6 luật từ khoá TADS (keywords 1.12.0), fields 1.21.0, W1-01 1.47.0 (sau khi gộp ci 85118346); dòng route ở
             draft W1 (để finish mở rộng input hand-off); 16 test mới</td>
         </tr>
         <tr>
@@ -1021,7 +1049,7 @@
           </td>
           <td>M</td>
           <td>T-7b, T-7c</td>
-          <td>✅ offline: golden 9 ca strict 1.0 (rc 0), broken rc 1; 13 test pack; pin phiên bản ở 5 test có sẵn</td>
+          <td>✅ offline: golden 9 ca strict 1.0 (rc 0), broken rc 1; 28 test pack (13 + 15 test của review bản 4.9); pin phiên bản ở các test có sẵn, cập nhật sau mỗi lần gộp ci</td>
         </tr>
         <tr>
           <td>T-7e</td>
@@ -1030,7 +1058,8 @@
           </td>
           <td>M</td>
           <td>T-7d</td>
-          <td>⬜</td>
+          <td>✅ docs sinh lại, <code>pack_lint</code>, <code>check_pack_versions</code>, secret scan; 🔄 G8 pass 1 xong,
+            P1 đã sửa (bản 4.9), các P2 còn lại ghi ở Reviewer Log</td>
         </tr>
       </table>
       <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
@@ -1047,6 +1076,11 @@
           nhánh.</li>
         <li>R-6: mock trả đúng 4 ca; sau T-A, E2E qua ingress <code>ci-agentos.frt.vn</code> với SSO thật (không dùng
           port-forward hay client trong tiến trình).</li>
+        <li>Điều kiện bắt buộc của E2E (bản 4.9): trên <code>ci-agentos</code> phải đặt
+          <code>AGENTOS_MCP_AEGIS_BASE_URL</code> (pack giữ URL mock; biến này làm AgentOS ghi
+          <code>&lt;base&gt;/mcp/&lt;server_key&gt;</code> đè lên). Thiếu biến thì hai server gọi mock và trả dữ liệu giả
+          cho mọi shop. Cần thêm Console cấp hai server cho use case AMS và Monitor đã đăng nhập SSO công ty. Kiểm sẵn
+          sàng: <code>python scripts/wf_readiness.py --workflow wf_ams_sr_24_1</code> (offline).</li>
         <li>R-7: <code>python docs/specs/_tools/gen-dwf-inventory.py</code> chạy không lỗi với dòng SR-24.01.</li>
         <li>R-10: kiểm trong spec workflow (T-7): bảng kết luận 4 dòng, mỗi dòng một ca mock (shop 99241 book mồ côi,
           99242 không còn book, 99243 có giao dịch, 99249 lỗi).</li>
@@ -1201,8 +1235,8 @@
           <td>(a) Username Jira của người nhận ca có tồn tại và đúng chữ không (tiền lệ: «ThaoPTT32», «CuongVD14» không
             tồn tại, phải để trống)? (b) PL của SR-24.01 có phải PL1.1 không? (c) Ô "Không cần phê duyệt" của sheet có
             nghĩa AMS cũng không phải duyệt ở W1-02 không?</td>
-          <td>Chưa kiểm (không có công cụ tra người dùng Jira trên máy này). Giả định ở AD-3, AD-5; (c) B xác nhận luồng
-            có AMS duyệt ở W1-02 (2026-11-17, "flow chuẩn rồi").</td>
+          <td>(a) đã kiểm 2026-11-17: JQL <code>assignee = 105671</code> khớp TADS-67005 (handoff stage 2); (b) chưa
+            kiểm, giả định ở AD-5; (c) B xác nhận luồng có AMS duyệt ở W1-02 (2026-11-17, "flow chuẩn rồi").</td>
           <td>—</td>
         </tr>
       </table>
@@ -1229,8 +1263,17 @@
 
     <h2>Reviewer Log</h2>
     <section class="card">
-      <h3>Pass 1 — (chưa review)</h3>
-      <p class="muted">—</p>
+      <h3>Pass 1 — 2026-11-19 (reviewer độc lập, G8, toàn diff so với <code>ci</code>)</h3>
+      <p>Kết luận: CHANGES REQUESTED. Đã sửa ở bản 4.9: P1 book bị cộng bù giữa các kho; P1 đọc thành công nhưng sai
+        dạng bị coi là tồn 0; P2 handoff chứa dữ liệu cá nhân và host nội bộ.</p>
+      <p>Chưa sửa (ghi nhận): P1 cửa sổ 90 ngày là hằng số trong biểu thức (B quyết giữ theo sheet, R-5 mâu thuẫn AD-6
+        cần đồng bộ sau E2E); P2 <code>shop_code</code> nhập tay đè chữ trong ticket; ticket chỉ có bảng wiki
+        "Mã shop | MSP" ra <code>missing_info</code>; aegis không giới hạn theo shop; <code>page_size</code> 200;
+        T-A và T-7e còn ⬜ trong §Tasks; mock fallback khi thiếu <code>AGENTOS_MCP_AEGIS_BASE_URL</code>; thiếu
+        <code>verified_against</code> trên hai fixture; PG trên EKS.</p>
+      <p>Đồng bộ sau review (bản 4.9): T-A ✅, các số phiên bản ở T-7b/T-7c/T-7d, OQ-15(a), R-2, R-5, R-7, AD-7 mới
+        (rủi ro không giới hạn theo shop), điều kiện bắt buộc của E2E, comment cũ "aegis MR pending" ở fixture, thư viện,
+        catalog và test; hai handoff nghiên cứu đã ghi chú là thuộc kế hoạch tool ghi đã bỏ.</p>
     </section>
 
   </div>

@@ -97,9 +97,9 @@ def test_five_closed_conclusions_and_a_read_failure_can_never_be_an_orphan_book(
 def test_the_person_conclusions_carry_the_developer_as_data_the_others_carry_nobody():
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
     assert list(rows) == CONCLUSIONS and {r["project"] for r in rows.values()} == {"TADS"}
-    for cid in ("read_failed", "orphan_book", "book_has_transactions"):
+    for cid in ("read_failed", "orphan_book"):  # the two that need the developer by hand (clear book, check stock again, tell the requester)
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("PL1.1", DEV_ASSIGNEE)
-    for cid in ("missing_info", "no_book"):  # ask back / tell the requester: comment only, nobody assigned
+    for cid in ("missing_info", "no_book", "book_has_transactions"):  # ask back / tell the requester (the book is real, the sheet needs no clear): comment only, nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", "")
     assert _table("ams_w2_conclusions")["version"] == "1.23.0"  # ci already ships 1.22.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
@@ -152,3 +152,69 @@ def test_the_broken_golden_exits_non_zero():
 def test_the_pack_goldens_lane_lists_the_workflow():
     rows = _load(ROOT / "scripts/e2e/fixtures/pack_goldens.json")["goldens"]
     assert any(r["workflow_id"] == WF and r["tenant"] == "long_chau" for r in rows)
+# ------------------------------------------------------------------------------- review fixes (G8 pass 1, spec bản 4.9)
+def _derive(step_id: str, row: dict) -> dict:
+    """One step of the workflow's own derivations, run by the real ``column_derive`` operation (no engine, no DB)."""
+    import asyncio
+    import pandas as pd
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+    out = asyncio.run(derive_column.execute(_steps(WF)[step_id]["params"], pd.DataFrame([row]), OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+def _s02b(**over) -> dict:
+    row = {"use_case": UC, "project": "TADS", "sku": "00006938", "shop": "99241", "sku_valid": 1, "shop_valid": 1, "info_ok": 1,
+           "from_date": "2026-08-17T00:00:00.000Z", "to_date": "2026-12-31T23:59:59.000Z",
+           "lookup": [{"sku": "00006938", "shop": "99241"}],
+           "inv_items": [], "inv_status": "succeeded", "inv_reason": None,
+           "bk_items": [], "bk_status": "succeeded", "bk_reason": None}
+    row.update(over)
+    return _derive("s02b_check", row)
+def _inv(*orders) -> list[dict]:
+    return [{"whsCode": f"W{n}", "whsName": f"Kho {n}", "quantity": 10, "quantityOrder": q, "quantityAvailable": 10 - q if isinstance(q, (int, float)) else 10}
+            for n, q in enumerate(orders, 1)]
+@pytest.mark.parametrize("orders", [(40, -40), (-5,), (3,), (0, 7)])
+def test_any_warehouse_row_with_a_book_other_than_zero_is_a_book_never_netted_across_warehouses(orders):
+    d = _s02b(inv_items=_inv(*orders))
+    assert (d["has_book"], d["read_failed"]) == (1, 0)  # +40 here and -40 there is two things to look at, not "no book"
+def test_a_clean_read_with_no_row_or_only_zero_rows_is_no_book():
+    for items in ([], _inv(0), _inv(0, 0)):
+        d = _s02b(inv_items=items)
+        assert (d["has_book"], d["read_failed"], d["inv_failed"]) == (0, 0, 0)
+@pytest.mark.parametrize("items", [
+    [{"whsCode": "W1", "quantity": 10}],                 # the book number is missing
+    [{"whsCode": "W1", "quantityOrder": None}],          # ... or null
+    [{"whsCode": "W1", "quantityOrder": "abc"}],         # ... or not a number
+    [{"whsCode": "W1", "quantityOrder": 40}, {"whsCode": "W2"}],  # one bad row spoils the read
+    None,                                                # no ``items`` at all
+])
+def test_a_succeeded_stock_read_of_the_wrong_shape_is_a_failed_read_never_zero_stock(items):
+    d = _s02b(inv_items=items)
+    assert (d["read_failed"], d["inv_failed"], d["has_book"]) == (1, 1, 0)
+    assert "trả lời sai dạng" in d["inv_why"] and "tồn kho" in d["failure_text"]
+    assert "chưa đọc được" in d["stock_sentence"]  # the ticket note says so, it does not claim "không có dòng tồn nào"
+def test_a_succeeded_booking_read_without_items_is_a_failed_read_never_no_transaction():
+    d = _s02b(inv_items=_inv(40), bk_items=None)
+    assert (d["read_failed"], d["bk_failed"], d["has_book"]) == (1, 1, 0)
+    assert "trả lời sai dạng" in d["bk_why"] and "giao dịch book" in d["failure_text"]
+    assert _s02b(inv_items=_inv(40), bk_items=[])["txn_count"] == 0  # an empty list is a real "no transaction"
+def test_a_transport_failure_keeps_its_own_reason_and_the_shape_check_does_not_mask_it():
+    d = _s02b(inv_items=None, inv_status="failed", inv_reason="timeout")
+    assert (d["inv_failed"], d["inv_bad"]) == (1, 0) and d["inv_why"] == "hết thời gian chờ"
+    d = _s02b(inv_status="failed", inv_reason="sso_required", bk_status="failed", bk_reason="http")
+    assert d["inv_why"] == "bị từ chối" and d["bk_why"] == "lỗi kết nối"
+def test_a_full_page_of_transactions_says_the_note_reads_only_the_newest_200():
+    txns = [{"id": f"T{n}", "transNum": f"MOCK{n:03d}", "transName": "Bán hàng", "transType": 1, "quantityTrans": 1,
+             "createdDate": "2026-10-01T00:00:00Z"} for n in range(200)]
+    d = _s02b(inv_items=_inv(40), bk_items=txns)
+    assert d["txn_count"] == 200 and "chỉ đọc 200 giao dịch mới nhất" in d["booking_sentence"]
+    assert "chỉ đọc 200" not in _s02b(inv_items=_inv(40), bk_items=txns[:199])["booking_sentence"]
+@pytest.mark.parametrize("created, frm, to", [
+    ("2026-12-30T10:00:00.000+0700", "2026-10-01T00:00:00.000Z", "2026-12-31T23:59:59.000Z"),   # December ticket: the window still ends 31/12
+    ("2026-01-05T08:00:00.000+0700", "2025-10-07T00:00:00.000Z", "2026-12-31T23:59:59.000Z"),   # January ticket: 90 days reach into last year
+])
+def test_the_booking_window_is_90_days_back_to_the_end_of_the_ticket_year_at_the_edges_of_the_year(created, frm, to):
+    d = _derive("s00b_ticket_facts", {"summary": "Hỗ trợ check book MSP: 00006938. Shop: 99241", "description": "", "created": created,
+                                       "created_iso": created, "sku_input": "", "shop_input": "", "ticket_error": "",
+                                       "monitor_email": "monitor.mau24@mock.example"})
+    assert (d["from_date"], d["to_date"]) == (frm, to)

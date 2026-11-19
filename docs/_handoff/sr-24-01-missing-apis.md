@@ -1,5 +1,7 @@
 # SR-24.01 — API còn thiếu cho workflow
 
+> **Ghi chú (spec bản 4.9):** tài liệu nghiên cứu này thuộc kế hoạch có tool ghi (clear book), đã bỏ ở spec bản 4. Clear book và kiểm lại tồn kho làm tay; xem `docs/specs/ams-sr-24-01.html`.
+
 > Việc: MSP hiển thị bị book ở màn hình tồn kho nhưng không tìm được phiếu book (hệ RSA LC, nhóm TADS).
 > Đầu vào: mã sản phẩm (MSP), mã shop. Có ghi dữ liệu. Không cần phê duyệt (theo bảng gốc, xem mục 4).
 > Trạng thái: ghi chú nghiên cứu. Cập nhật 2026-11-17 (spec `ams-sr-24-01` bản 4): dev RSA xác nhận chưa có API clear book, nên clear book và kiểm lại tồn kho sau clear làm tay, không có tool ghi vào hệ RSA. Mục 2.3 và 3 giữ lại làm lịch sử.
