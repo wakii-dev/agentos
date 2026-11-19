@@ -221,14 +221,38 @@ resources:
   requests:
     cpu: 250m
     memory: 2Gi
+    # The /tmp emptyDir + container logs count here (#2327 H-17); the limit sits above
+    # tmpSizeLimit so the emptyDir cap, not this one, is what a runaway spill hits first.
+    ephemeral-storage: 512Mi
   limits:
     cpu: "2"
+    ephemeral-storage: 6Gi
     # 8Gi (was 4Gi): headroom for a browser-recording fetch (Chromium ~1.3GB) plus a
     # real-volume export parse. Paired with the csv_io sample-detect fix (the robust
     # reader now parses a large CSV ONCE, not up to 16× over the encoding×delimiter
     # grid — which OOM-killed even an 8Gi pod on the old code) and the concurrency cap
     # above. Node has ample RAM headroom on the target clusters.
     memory: 8Gi
+
+# Pod + container hardening of the Temporal worker (#2327 H-2), same baseline as agentos-api:
+# non-root uid 1000 (the image's pooluser), seccomp, no privilege escalation, no capability,
+# read-only root. Writable: the /tmp emptyDir only (HOME + AGENTOS_DATA_DIR point there).
+securityContext:
+  pod:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  container:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+# Size cap of the worker's /tmp emptyDir (spill files of a real-volume transform, downloads).
+tmpSizeLimit: 4Gi
 
 # startupProbe on /health (:9101). The health thread starts after the Temporal connect
 # (bounded retry) and the boot Store (connect + migrations, whose advisory lock is polled

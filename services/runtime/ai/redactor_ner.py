@@ -179,6 +179,23 @@ def _engine() -> Any:
     return _analyzer
 
 
+def prewarm() -> bool:
+    """Build the Presidio engine NOW (process start), not inside the first redaction.
+
+    #2327 H-28: the spaCy pipeline costs 3–8 s; built lazily it landed on the first chat turn
+    of every new pod (each HPA scale-up). Called from the api lifespan and the worker's import
+    prewarm, both inside the startupProbe window. Never raises: an unavailable layer is latched
+    by :func:`_engine` exactly as on the lazy path and reported here."""
+    import time
+
+    t0 = time.perf_counter()
+    ready = _engine() is not None
+    logger.info("NER engine prewarm: %s in %.1fs",
+                "ready" if ready else f"unavailable ({_disabled_reason})",
+                time.perf_counter() - t0)
+    return ready
+
+
 def run_ner(
     text: str, token_map: TokenMap, *, required: bool = False, gazetteer: Any = None,
     link_hosts: frozenset[str] = frozenset(), names: bool = True,

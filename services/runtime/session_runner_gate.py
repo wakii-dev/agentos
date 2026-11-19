@@ -246,11 +246,11 @@ def raise_awaiting_login(
                                           source_system=source_system,
                                           target_url=target_url),
         op_id=op_id, worker_id=worker_id, recording_id=recording_id,
+        on_behalf_of=on_behalf_of,
     )
     exc.code = AWAITING_LOGIN_CODE
     exc.source_system = source_system
     exc.target_url = target_url
-    exc.on_behalf_of = on_behalf_of
     exc.session_key = session_key
     raise exc
 

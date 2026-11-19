@@ -172,6 +172,13 @@ def _prewarm_heavy_imports() -> None:
             ok += 1
         except Exception as exc:  # noqa: BLE001 - best-effort; lazy import still works at runtime
             logger.warning("prewarm import %s skipped (lazy fallback): %s", mod, exc)
+    # #2327 H-28: the Presidio/spaCy engine is built on first use, not on import — build it
+    # here too, so the first redaction (KB ingest, FAQ derive) is not a 3–8 s cold start.
+    try:
+        from .ai.redactor_ner import prewarm as _ner_prewarm
+        _ner_prewarm()
+    except Exception as exc:  # noqa: BLE001 - best-effort like the imports; lazy path stays
+        logger.warning("prewarm NER engine skipped (lazy fallback): %s", exc)
     logger.info(
         "prewarmed %d/%d heavy modules in %.1fs (prevents runtime cold-import "
         "loop-starvation → liveness SIGKILL)", ok, len(_HEAVY_MODULES),

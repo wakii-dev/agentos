@@ -19,3 +19,21 @@ Usage: {{ include "agentos-public-route.dest" (list . .Values.backends.api) }}
 {{ required "gateway.ref (<namespace>/<name>) is required when gateway.create=false" .Values.gateway.ref }}
 {{- end -}}
 {{- end -}}
+
+
+{{/*
+Security response headers of every route (#2327 H-8): `headers.response.set` from
+.Values.securityHeaders (sorted, so the render is stable). Empty map ⇒ renders nothing.
+HSTS is NOT here: TLS ends at Cloudflare, which owns Strict-Transport-Security.
+Usage (at the route's indentation): {{- include "agentos-public-route.responseHeaders" . | nindent 6 }}
+*/}}
+{{- define "agentos-public-route.responseHeaders" -}}
+{{- with .Values.securityHeaders -}}
+headers:
+  response:
+    set:
+      {{- range $k := keys . | sortAlpha }}
+      {{ $k }}: {{ index $.Values.securityHeaders $k | quote }}
+      {{- end }}
+{{- end }}
+{{- end -}}

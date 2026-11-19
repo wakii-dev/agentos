@@ -6,7 +6,8 @@
 #              that looks like dev/nonprod/agentops — checked FIRST, before any API call; a
 #              refusal stops here.
 #   env        the helm-args.sh env contract (the validation the render and the deploy use).
-#   tools      kubectl, helm >= 4 (rollback uses --force-conflicts), crane unless --skip-images.
+#   tools      kubectl, helm >= 4 (rollback uses --force-conflicts), crane unless --skip-images
+#              (lib/prod-common.sh prod_tools_check: names `bash -lc` on prod-jump, #2327 H-31).
 #   api        the API server answers (/readyz, bounded). The prod EKS API endpoint is private:
 #              unreachable ⇒ stop here, naming prod-jump as the place to run preflight /
 #              deploy-prod / smoke-prod (instead of every later call timing out on its own).
@@ -22,10 +23,15 @@
 #   images     every image of the rendered manifests exists in the prod ECR: `crane digest`
 #              (read-only; needs a crane login to the prod ECR). --skip-images skips it (images reach
 #              prod ECR through relay_import.py --images, which verifies every digest).
+#   scan       every app image of the run (helm_args_images) at IMAGE_TAG has 0 CRITICAL in the
+#              prod ECR scan (describe-image-scan-findings, PROD_AWS_PROFILE optional): FAIL on any
+#              CRITICAL; WARN (does not block) when the result cannot be read or is not COMPLETE —
+#              a gate only blocks on a result it actually read (#2327 H-12).
 #
 # Usage: scripts/deploy/preflight.sh [--skip-images]
 # Env:   PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME (default han1a-prod-agentos),
-#        the helm-args.sh contract (scripts/deploy/lib/helm-args.sh), PREFLIGHT_SKIP_IMAGES=1.
+#        the helm-args.sh contract (scripts/deploy/lib/helm-args.sh), PREFLIGHT_SKIP_IMAGES=1,
+#        PROD_AWS_PROFILE (optional, the scan read).
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -46,10 +52,10 @@ for arg in "$@"; do
 done
 
 ROWS=""; FAILED=0
-check() {  # <name> <PASS|FAIL> <detail>
+check() {  # <name> <PASS|WARN|FAIL> <detail> — WARN is printed, never fails the run
   ROWS="$ROWS$(printf '%-4s  %-10s %s' "$2" "$1" "$3")
 "
-  [ "$2" = PASS ] || FAILED=1
+  case "$2" in PASS|WARN) ;; *) FAILED=1 ;; esac
 }
 report() {
   printf '\nPREFLIGHT CHECKLIST (context %s)\n' "${PROD_KUBE_CONTEXT:-?}"
@@ -72,14 +78,12 @@ else
 fi
 
 # 3. tools (local)
-command -v kubectl >/dev/null 2>&1 || { check tools FAIL "kubectl not on PATH"; report; }
-helm_ver="$(helm version --template '{{.Version}}' 2>/dev/null || true)"
-case "$helm_ver" in
-  v[4-9].*|v[1-9][0-9].*) check tools PASS "helm $helm_ver" ;;
-  *) check tools FAIL "helm >= 4 required (got '${helm_ver:-none}'): rollback uses --force-conflicts" ;;
-esac
-if [ "$SKIP_IMAGES" != 1 ] && ! command -v crane >/dev/null 2>&1; then
-  check tools FAIL "crane not on PATH (go-containerregistry v0.22.1) — or pass --skip-images"
+if [ "$SKIP_IMAGES" = 1 ]; then tool_args=(); else tool_args=(--crane); fi
+if problems="$(prod_tools_check ${tool_args[@]:+"${tool_args[@]}"})"; then
+  check tools PASS "kubectl, helm $(helm version --template '{{.Version}}' 2>/dev/null)${tool_args[*]:+, crane}"
+else
+  check tools FAIL "$(printf '%s' "$problems" | tr '\n' ';')"
+  command -v kubectl >/dev/null 2>&1 || report
 fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/agentos-preflight.XXXXXX")"
@@ -214,5 +218,25 @@ elif command -v crane >/dev/null 2>&1; then
     else check images FAIL "$img not readable in prod ECR (relay_import.py --images / crane auth login)"; fi
   done
 fi
+
+
+# 12. CRITICAL findings of the ECR scan (read-only). Blocks only on a result it read.
+for img in $(helm_args_images); do
+  if scan="$(prod_ecr_scan_counts "$img" 2>"$WORK/scan.err")"; then
+    status="${scan%%$'\t'*}"; crit="${scan#*$'\t'}"
+    case "$crit" in None|"") crit=0 ;; esac
+    if [ "$status" != COMPLETE ]; then
+      check scan WARN "$img:$IMAGE_TAG scan status ${status:-unknown} — not gated"
+    elif ! [[ "$crit" =~ ^[0-9]+$ ]]; then
+      check scan WARN "$img:$IMAGE_TAG unreadable CRITICAL count '$crit' — not gated"
+    elif [ "$crit" -gt 0 ]; then
+      check scan FAIL "$img:$IMAGE_TAG has $crit CRITICAL finding(s) in the ECR scan"
+    else
+      check scan PASS "$img:$IMAGE_TAG 0 CRITICAL"
+    fi
+  else
+    check scan WARN "$img:$IMAGE_TAG scan not readable ($(tr '\n' ' ' < "$WORK/scan.err")) — not gated"
+  fi
+done
 
 report
