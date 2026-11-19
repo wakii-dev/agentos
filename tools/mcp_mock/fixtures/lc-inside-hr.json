@@ -11,7 +11,7 @@
     "getMaternityEndEmployees mode __forbidden__ (spec hr-12d-bhxh-increase-maternity-return R-12): same 403 FORBIDDEN as getFirstContractEmployees, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list.",
     "getSalaryChangeEmployees (spec hr-12e-bhxh-salary-adjustment R-1 / T-1; aegis working tree 05/11/2026, not yet committed): name and inputSchema copied from aegis tools.yaml (ONE argument currentDate → query CurrentDate, required, YYYY-MM-DD), description verbatim (with the 403 sentence); EmployeeSalaryChangeDto = 20 nullable fields: positionSalaryN1 and positionSalaryN2 instead of positionSalary, NO event date, NO dualInsuranceFlag, NO shopOrganName. SYNTHETIC, keyed on currentDate (the workflow passes the form's run date untouched): 2026-11-16 = kỳ 10/2026 (14 rows: 0611 shaped like the HR sample row — Nữ, jobCode 00992, ward 99902, 32PT, N1 5330000 / N2 4330000, Mapping-tỉnh address; 0612 Nam + 00991 + ward 99901 + 05PT, 0613 N1 = N2 + 09901 + ward 99903 + BO, 0619 N2 null + 5PT — all four clean; socialInsuranceCode \"\" and null; empty dateOfBirth; null idCardNumber; null N1; rate 0PT (unknown) and null; ward 99999 (not in the map) and empty; 0624 several errors at once with jobCode JOB-MOCK-99 not in the map), 2027-01-16 = kỳ 12/2026 (year boundary) and 2026-03-01 = kỳ 02/2026 (1 clean row each). Codes NV-MOCK-06xx; fake CCCD 009906xx (8 digits, leading zero kept as text) and phones masked 090****6xx, so no run of 9+ digits trips the PII-shape test.",
     "getSalaryChangeEmployees mode __forbidden__ (spec hr-12e-bhxh-salary-adjustment R-12): same 403 FORBIDDEN as getFirstContractEmployees / getMaternityEndEmployees, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list.",
-    "getCoreEmployeesByShopChange (spec hr-16-work-assignment-decision R-1 / T-1; aegis kong-routes/apis/lc-inside-hr; hasChange, regionName: #1949): ONE argument date (→ query Date, required, YYYY-MM-DD); EmployeeShopChangeDto = 11 fields (shopCode, shopName, shopAddress, provinceCode, employeeCode, employeeName, jobTitleCode, jobTitleName, hasPracticeCertificate boolean, hasChange boolean, regionName). SYNTHETIC, keyed on date: 2026-11-06 = 9 rows over 4 shops taken from hr16-qdpc-mapping.xlsx 'Cửa hàng' — 58008 with BS trưởng 01016 + 01025, 58211 (province 56) with doctors 00992 / 01025, mixed hasPracticeCertificate and no 01016, 58220 with no doctor, 59999 absent from the mapping and without a region; hasChange true on one row of 58008, 58211, 59999, on no row of 58220; 2026-11-07 = a day without change (totalEmployee 0, data []). 2026-11-08 = only shop 59999 (rows, none of them in the mapping). Codes NV-MOCK-08xx. mode __forbidden__ = the same 403 FORBIDDEN as the other lc-inside-hr tools: the step fails, never an empty list."
+    "getCoreEmployeesByShopChange (spec hr-16-work-assignment-decision R-1 / T-1; aegis kong-routes/apis/lc-inside-hr; hasChange, regionName: #1949): ONE argument date (→ query Date, required, YYYY-MM-DD); EmployeeShopChangeDto = 11 fields (shopCode, shopName, shopAddress, provinceCode, employeeCode, employeeName, jobTitleCode, jobTitleName, hasPracticeCertificate boolean, hasChange boolean, regionName). SYNTHETIC, keyed on date: 2026-11-06 = 9 rows over 4 shops taken from hr16-qdpc-mapping.xlsx 'Cửa hàng' — 58008 with BS trưởng 01016 + 01025, 58211 (province 56) with doctors 00992 / 01025, mixed hasPracticeCertificate and no 01016, 58220 with no doctor, 59999 absent from the mapping and without a region; hasChange true on one row of 58008, 58211, 59999, on no row of 58220; 2026-11-07 = a day without change (totalEmployee 0, data []). 2026-11-08 = only shop 59999 (rows, none of them in the mapping). 2026-11-09 (#2343) = shop 58220, 6 rows for 4 people: 0902 has TWO job codes (00992 + 01025) that map to the same text (the real case 67451 of shop 58204), 0903 has TWO codes that map to different texts (01053 + 00991), 0900 is the first doctor with a certificate (takes the Bác sĩ trưởng role). Codes NV-MOCK-08xx. mode __forbidden__ = the same 403 FORBIDDEN as the other lc-inside-hr tools: the step fails, never an empty list."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-inside-hr",
@@ -3096,6 +3096,89 @@
               "hasPracticeCertificate": true,
               "hasChange": true,
               "regionName": null
+            }
+          ]
+        },
+        "2026-11-09": {
+          "totalEmployee": 6,
+          "data": [
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0900",
+              "employeeName": "Phạm Văn Mock BS 06",
+              "jobTitleCode": "00992",
+              "jobTitleName": "Bác Sĩ",
+              "hasPracticeCertificate": true,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0901",
+              "employeeName": "Đặng Thị Mock DD 03",
+              "jobTitleCode": "00991",
+              "jobTitleName": "Điều Dưỡng",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0902",
+              "employeeName": "Hoàng Thị Mock BSCM 05",
+              "jobTitleCode": "00992",
+              "jobTitleName": "Bác Sĩ",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0902",
+              "employeeName": "Hoàng Thị Mock BSCM 05",
+              "jobTitleCode": "01025",
+              "jobTitleName": "Bác sĩ chuyên môn",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0903",
+              "employeeName": "Bùi Văn Mock DS 02",
+              "jobTitleCode": "01053",
+              "jobTitleName": "Dược sĩ phụ trách Kho vaccine",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0903",
+              "employeeName": "Bùi Văn Mock DS 02",
+              "jobTitleCode": "00991",
+              "jobTitleName": "Điều Dưỡng",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
             }
           ]
         }
