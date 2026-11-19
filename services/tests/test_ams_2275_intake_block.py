@@ -136,7 +136,7 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.11.0" and "ticket_content" in wf["data_classes"]
+    assert wf["version"] == "1.11.1" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0
     ids = [s["id"] for s in wf["definition"]["steps"]]
     assert ids[:4] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes",
                        "s00b_ticket_facts"]                       # #2297: s00n before s00b
@@ -229,7 +229,7 @@ def test_the_early_fields_hand_off_only_for_an_open_ticket_without_an_ams_monito
         parent, status, monitor, hands):
     ams = _table(_w1(), "ams_monitors")["rows"][0]["username"]
     plan = _plan(status, ams if monitor == "AMS" else monitor)
-    assert plan["applies"] == 1                  # INC-15.1 has an ams_use_case_fields row
+    assert plan["applies"] == 1                  # INC-15.1 has a route (#2332: not its fields row)
     assert (_walk(parent, matched=1, plan=plan)["ib_fields_handoff"] == "ran") is hands
 
 

@@ -268,6 +268,8 @@ MODEL: dict[str, dict] = {
     "QADS-9109": {"use_case_keyword": "nghiệp vụ mới"},
     # spec ams-inc-21-1-aegis R-15: no use-case code ⇒ the INC-21.1 keyword rules route it
     "FADS-9141": {},
+    # #2332 (R-1): INC-08.1 by keywords, no fields row, no Monitor ⇒ W1-02 first
+    "FADS-9142": {},
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.

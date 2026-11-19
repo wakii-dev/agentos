@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS use case contract</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS — hợp đồng chung cho mọi use case (2 luồng TO-BE)</h1>
+  <div class="sub">Spec slug <code>ams-use-case-contract</code> · B: chủ dự án AMS AgentOS · M: AI · Born 2026-11-19</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-19</td><td>Bản nháp đầu, từ đợt rà lại 17 UC (2 Done + 15 Testing) và E2E thật FADS-52329.</td></tr>
+      <tr><td>2026-11-19</td><td>B duyệt (<code>approve spec ams-use-case-contract</code>). Rev 2 theo rà thiết kế độc lập Pass 1: K1/K3 dùng lại skill chung có sẵn, K4b thêm giả thuyết degraded-retryable, K2 nêu đổi hành vi, K5 dùng khối tiếp nhận chung, thứ tự task theo cả file library, thêm T-10 version/golden.</td></tr>
+      <tr><td>2026-11-19</td><td>B xác nhận Rev 2 (K5 qua khối tiếp nhận chung; K2 mọi route chờ Monitor). T-0 tái hiện xong (#2331): gốc vòng lặp xác nhận (comment của chính chuỗi đổi <code>updated</code> + degraded được giao lại + handoff không item_key). Nghi vấn "2 chuỗi/lượt" đã loại: là 2 ticket clone khác nhau (TADS-67302, TADS-67312).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Mục tiêu (TO-BE, ảnh của chủ dự án):</b> mọi UC AMS chạy được end to end theo <b>2 luồng</b>, cả hai kết thúc chung một đường:</p>
+    <div class="diagram">
+      <div class="flabel">Luồng 1 — Jira tự động</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Jira Scanner 180s</span><span class="d">ticket To Do → W1-01</span></div><span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-01 nhận diện UC</span><span class="d">mã UC → từ khoá</span></div><span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Monitor hợp lệ?</span><span class="d">không → W1-02 + AMS duyệt</span></div><span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Dữ liệu UC đủ?</span><span class="d">thiếu → tag reporter → quét lại</span></div><span class="farrow">→</span>
+        <div class="fnode"><span class="t">Chạy workflow UC</span><span class="d">duyệt nếu bắt buộc</span></div>
+      </div>
+      <div class="flabel">Luồng 2 — AMS chat</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Chat tự nhiên / dán ticket</span><span class="d">mã hoặc link Jira</span></div><span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-01 phân tích, KHÔNG ghi Jira</span><span class="d">UC + dữ liệu thiếu</span></div><span class="farrow">→</span>
+        <div class="fnode act"><span class="t">AMS xác nhận + cổng Monitor</span><span class="d">thiếu → W1-02 + phiếu duyệt</span></div><span class="farrow">→</span>
+        <div class="fnode"><span class="t">Chạy workflow UC</span><span class="d">duyệt nếu bắt buộc</span></div>
+      </div>
+      <div class="flabel">Kết thúc chung</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">W1-02</span><span class="d">PL · Due date · Assignee · Epic</span></div><span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-04</span><span class="d">phản hồi requester (chat: hiện kết quả)</span></div><span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Khoá Ticket ID</span><span class="d">kiểm quyền, không chạy trùng</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đang lệch, spec này sửa</span><span class="l-ok">Đã đúng, giữ</span></div>
+    </div>
+    <p><b>Hiện trạng (rà 2026-11-19, nhánh <code>ci</code> @ 775cf912):</b> 17/17 UC lệch. Phần lớn không phải lỗi của từng UC mà do <b>5 lỗi khung</b> trong W1 lặp lại ở mọi UC; mỗi UC lại tự "vá" khác nhau (luật viết cứng theo mã UC, dòng cấu hình thêm tay — #2263 vá SR-05.1 bằng một dòng nên lỗi tái phát ở INC-08.1, INC-03.2, SR-13.1).</p>
+    <p><b>Bằng chứng thật:</b></p>
+    <ul>
+      <li>FADS-52329 (<code>[AI TEST] INC-08.1</code>, không ảnh): W1-01 <code>run_8c2291fbb0bb4411</code> nhận đúng INC-08.1, nhưng <code>s07e_fields_handoff</code> bị skip (không lượt W1-02 gắn Monitor) và <code>s03_evaluator</code> cho <code>valid=1</code> dù thiếu ảnh; UC <code>run_bd7fee0d57a64271</code> dừng <code>degraded</code> với ghi chú cho AMS, không tag reporter, không W1-04.</li>
+      <li>TADS-67285 (<code>[AI TEST] INC-03.1</code>): cùng một comment "chưa kết luận được … Monitor kiểm tra rồi chạy lại" bị đăng <b>16 lần, mỗi 3 phút</b> (14:33 → 15:27).</li>
+      <li>Mô phỏng tất định bảng từ khoá W1-01: INC-03.2 → ra INC-03.1; SR-13.1 → ra INC-10.1; INC-15.2 hoà với INC-15.1 ("hủy" ≠ "huỷ"); INC-11.1 hoà 4 UC.</li>
+    </ul>
+    <p><b>Yêu cầu sửa của AMS (gửi 2026-11-19):</b> phiếu duyệt tối giản (bỏ trường trùng như Mã đơn, thông tin Assignee); comment trên ticket theo mẫu comment cuối TADS-67285 nhưng bỏ 4 mục.</p>
+    <p>Báo cáo đầy đủ: <code>handoff/kiro-work/ams-recheck-2026-11-19/report-static-done.md</code>, <code>report-static-testing.md</code>, <code>report-e2e-done.md</code> (ngoài repo).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1 (K2)</td><td>Cổng Monitor chạy cho <b>mọi UC có route</b>, không phụ thuộc UC có dòng cấu hình PL/Epic.</td><td>FADS-52329 (INC-08.1, không có dòng <code>ams_use_case_fields</code>) sinh lượt W1-02 gắn Monitor. Test đỏ khi gỡ bản sửa. <b>Hành vi đổi (đúng TO-BE):</b> cả 56 route (nay mới 18) chờ Monitor trước khi chạy UC; với UC không có dòng fields, ticket nhóm Open có Monitor ngoài đội AMS (<code>ams_monitors</code>) cũng chuyển W1-02 gắn lại Monitor trước (<code>monitor_reassign</code>); thẻ W1-02 gắn Monitor đi qua chính sách tự duyệt tập trung (#2285) — "AMS tự duyệt" như hình. Hồi quy giữ: SR-10.1 (<code>monitor_ams_required</code>), dòng <code>monitor_only</code>, route <code>needs_confirmation</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-1b (K2b)</td><td><b>Nguồn Monitor khi UC chưa có dòng cấu hình:</b> thẻ W1-02 gắn Monitor phải cho AMS chọn Monitor từ <code>ams_monitors</code> (hoặc nguồn mặc định do B chốt), không để "AMS chọn (chưa có trong masterdata)" rồi chuyển Confirm với Monitor trống.</td><td>E2E FADS-52331 (2026-11-19, W1-01 1.48.0 <code>run_25d7f80c9ac94a86</code> → W1-02 <code>run_08b73cedc750459b</code>): thẻ <code>appr_96896088f953476f</code> không có ô chọn Monitor, planned_actions chỉ comment + duedate + transition ⇒ huỷ lượt theo quyết định B. Sau sửa: thẻ có Monitor (chọn hoặc mặc định), duyệt xong ticket có Monitor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2 (K3)</td><td>Dữ liệu bắt buộc của UC khai ở <b>một bảng duy nhất</b>, theo cột đầu vào của sheet. W1-01 kiểm cho mọi UC. Thiếu → W1-04 comment tag <code>[~reporter]</code>, <b>giữ status</b>; reporter bổ sung (ticket đổi <code>updated</code>) → máy quét nhặt lại.</td><td>Trong 30 phút (≥10 lượt quét), đếm qua Jira API: FADS-52329 có đúng 1 comment xin ảnh, status không đổi, UC không chạy. Thêm ảnh → lượt mới chạy UC. <code>s03_evaluator</code> chỉ còn check tổng "thiếu trường".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3 (K4)</td><td>Mọi UC kết thúc theo một đường: <b>W1-02</b> (PL, Due date, Assignee, Epic) <b>→ W1-04</b>. Epic chưa có thì để trống, ghi "chờ AMS" (quyết định B 2026-11-19). Nhánh "thiếu thông tin" không đi W1-02 và không chuyển ticket sang Confirm.</td><td>Ticket test có đủ PL/Due/Assignee; requester nhận phản hồi W1-04; Assignee test = tài khoản chủ dự án (quyết định B). Nhánh thiếu thông tin: <code>s07kc</code> không chạy. UC không giao thẳng W1-04 (một đường UC → W1-02 → W1-04).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4 (K4b)</td><td><b>Không comment lặp:</b> cùng một phiên bản ticket chỉ sinh tối đa một comment/một chuỗi lượt; mọi handoff mang khoá ticket.</td><td>Tái hiện TADS-67285 trước (bằng chứng nguyên văn), rồi: quét lại cùng phiên bản ⇒ 0 comment mới; <b>lượt UC degraded không sinh comment mới mỗi lượt quét</b>. Test đỏ khi gỡ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5 (K6a)</td><td><b>Phiếu duyệt AMS tối giản:</b> bỏ trường trùng/không cần (Mã đơn, thông tin Assignee).</td><td>Ảnh thẻ trước/sau; test nội dung thẻ không có các trường đã bỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6 (K6b)</td><td><b>Comment trên ticket</b> theo mẫu comment cuối TADS-67285 nhưng <b>bỏ</b>: "Kết quả kiểm tra từ AgentOS (… qua aegis)", "Việc cần team dự án làm", "Thông tin đọc từ ảnh đính kèm", "Thông tin của dự án (PL, Assignee…)".</td><td>Test tất định: comment sinh ra không chứa 4 mục; giữ Vấn đề + dữ liệu đã kiểm + kết luận.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7 (K1)</td><td>Nhận diện UC bằng từ khoá trên <b>văn bản đã bỏ dấu, chữ thường</b>; có <b>bộ ticket mẫu thật</b> cho mỗi UC.</td><td>Đo trên nhánh từ khoá tất định (không qua bộ trích LLM <code>s02_detect</code>): mỗi ticket mẫu ra đúng UC, không hoà điểm (INC-03.2, INC-15.2, SR-13.1, INC-11.1). INC-15.2 và SR-23.3 chặn tới khi có ticket mẫu (OQ-4).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8 (K5)</td><td><b>Chat:</b> user chỉ dán mã ticket hoặc link Jira → chat tự đọc ticket (bằng quyền Jira của user) và gọi <b>cùng bộ skill nhận diện của W1-01</b> (detect → <code>ams_use_case_route</code> → <code>ams_ticket_required_check</code>, qua khối tiếp nhận chung <code>ams_ticket_intake</code>), không ghi Jira → trả UC + dữ liệu thiếu → AMS xác nhận → chạy UC qua cùng cổng Monitor/dữ liệu. Không bắt nhập project/loại ticket (gộp #2201).</td><td>Dán mã trơn hoặc link FADS-52329, TADS-67285 và mỗi ticket <code>[AI TEST]</code> ⇒ ra <b>đúng UC mà máy quét chọn</b> cho cùng ticket + đúng dữ liệu thiếu. User không đọc được ticket ⇒ nói rõ, không đoán.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Rule chung + phép kiểm tự động</b> cho mọi UC AMS (R1–R10 ở §Design), chạy trong pre-commit/CI dạng ratchet.</td><td>Thêm UC mới vi phạm ⇒ pack check đỏ; vi phạm cũ nằm trong baseline, chỉ được giảm. Rule R8 (so sheet) chỉ chạy tay vì file export nằm ngoài repo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Bổ sung phần riêng của từng UC (dữ liệu, nhánh thiếu) — bảng ở §Design.</td><td>E2E <code>[AI TEST]</code> của từng UC đạt cả 2 luồng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td><b>Done của một UC</b> = E2E thật cả 2 luồng trên ticket <code>[AI TEST]</code>, có run_id + ảnh. Sheet chỉ đổi sang Done khi có bằng chứng này.</td><td>Báo cáo nghiệm thu có run_id từng bước J1–J6, C1–C5.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Nguyên tắc</h3>
+    <ul>
+      <li><b>Sửa ở khung W1, một lần</b> (G0 inv. 3). Workflow UC (W2–W7) không tự xử lý Monitor, dữ liệu bắt buộc hay kết thúc; chỉ khai <b>dữ liệu</b> (dòng bảng) và làm phần nghiệp vụ của mình.</li>
+      <li><b>Một nguồn cho mỗi sự thật:</b> route (<code>ams_use_case_routes</code>), dữ liệu bắt buộc (<code>ams_ticket_required_fields</code>), kết luận → PL/team/Assignee/Epic (<code>ams_w2_conclusions</code>), Monitor (<code>ams_monitors</code>). Không thêm bảng hay cờ thứ hai.</li>
+      <li><b>Một đường nhận diện cho 2 luồng:</b> chat gọi chính W1-01 (chế độ không ghi), nên dán ticket vào chat ra cùng UC với máy quét.</li>
+      <li>Cổng tất định chỉ chặn khi chắc; chỗ còn ngờ (vd không đọc được ticket) thành ghi chú nhìn thấy, không cho qua im lặng.</li>
+    </ul>
+
+    <h3>Thiết kế theo từng lỗi</h3>
+    <p><b>Nguồn sửa của pack:</b> pack AMS <code>services/runtime/workforce_seed/packs/ams-*.json</code> là bản <i>finished</i> do <code>services/runtime/workforce_seed/packs/scripts/pack_from_template.py --finish</code> ghép từ <code>authoring/</code> + <code>drafts/</code> ("never hand-edited"). Mỗi K sửa ở file nguồn ghi dưới đây rồi chạy lại lệnh ghép; bảng chỉ có ở bản finished (<code>ams_use_case_keywords</code>, <code>ams_use_case_fields</code>, <code>ams_monitors</code>) thì xác định nguồn sinh ở T-1 trước khi sửa (không sửa tay bản finished). Skill dùng chung ghim <code>version</code>: đổi skill ⇒ bump version và cập nhật mọi nơi gọi (W1, W2:16306, khối intake).</p>
+    <table>
+      <tr><th>ID</th><th>Gốc (ci @ 70879d1c)</th><th>Sửa</th><th>File nguồn sửa · đường chuẩn</th></tr>
+      <tr><td>K2</td><td><code>services/runtime/workforce_seed/packs/library-ams-intake.json:415-427</code> <code>applies = len(uc_rows) &gt; 0</code>; <code>applies</code> còn quyết định monitor_reassign / assignee / assign_pending (<code>:438-475</code>); guard s07e (<code>ams-w1…json:4248</code>) và s07c (<code>not (applies==1 and monitor=='')</code>)</td><td>Tách hai nghĩa: <code>applies</code> = UC có route; <code>cfg</code> (dòng fields) chỉ cấp PL/Epic, rỗng ⇒ để trống + ghi chú. Đổi hành vi: mọi UC có route chờ Monitor (R-1).</td><td>library <code>ams_ticket_fields_plan</code> (bump version) · handoff W1-02 hiện có</td></tr>
+      <tr><td>K3</td><td><code>ams-w1…json:3751</code> s03_evaluator luật theo mã UC (INC-01.1/05.1/16.x, SR-06..09, ảnh INC-03.1); bảng <code>ams_ticket_required_fields</code> (<code>ams-w2…json:1521</code>, cột use_case/field/label/pattern/source, 6 UC) đặt ở pack W2</td><td>W1-01 gọi skill <b>có sẵn</b> <code>ams_ticket_required_check</code> (<code>library-ams-intake.json:578-651</code>, tự fold, hỗ trợ <code>source=image_attachment</code>); <code>s03_evaluator</code> chỉ còn check <code>missing_fields != ''</code>; luật theo mã UC chuyển thành dòng bảng; thêm cột <code>ask</code> (default qua <code>extends</code>). Bảng chuyển về <b>một chủ</b>: library (dùng chung W1–W7). Thiếu ⇒ nhánh W1-04 hỏi reporter, giữ status. Làm <b>sau T-0</b> (vòng degraded có thể lặp).</td><td>library skill + bảng · câu hỏi lại <code>ams_requester_ask_text</code></td></tr>
+      <tr><td>K4</td><td>W1-02 không handoff W1-04; <code>ams_w2_conclusions</code> (<code>ams-w2…json:511</code>) không có cột epic; nhánh thiếu thông tin SR-22/23, INC-21.1 đi W1-02 rồi s07kc (<code>ams-w1…json:6741</code>) chuyển Confirm</td><td>Cột <code>epic</code> (rỗng = "chờ AMS"); một đường UC → W1-02 → W1-04 (UC không giao thẳng W1-04 — dedupe theo (target,item_key) sẽ nuốt lần thứ hai); nhánh thiếu thông tin chuyển hẳn sang K3.</td><td><code>services/runtime/activities/handoff.py</code> <code>live_handoff</code>, <code>workflow_handoff@1.2.0</code></td></tr>
+      <tr><td>K4b</td><td>(a) 35/80 bước <code>workflow_handoff</code> AMS không khai <code>item_key</code> ⇒ key rỗng, không dedupe (<code>services/runtime/activities/handoff.py:238</code>); (b) <code>RETRYABLE_STATUSES</code> gồm <code>degraded</code> (<code>:151</code>): UC degraded (vd INC-03.1 s06j "AMS kiểm tra rồi chạy lại") được giao lại, comment của chính AgentOS tăng <code>updated</code> ⇒ lượt quét mới mỗi 3 phút. <b>Giả thuyết — T-0 tái hiện trước.</b></td><td>Theo kết quả T-0: <code>item_key</code> mặc định kế thừa từ chuỗi cha ở tầng handoff; comment do AgentOS ghi không được tính là "ticket đổi"; pack check làm lưới đỡ.</td><td><code>services/runtime/triggers/ticket_poll.py:216-231</code> (<code>open_spawned_run</code>, <code>spawn_key</code>), <code>handoff_version.py</code></td></tr>
+      <tr><td>K6</td><td>Nội dung comment và thẻ cùng nguồn: <code>comment_body</code> (<code>authoring/ams-w1…json:1965</code>), <code>ticket_note_block</code> (<code>:1890</code>), prompt <code>s04_narrative</code>, đoạn ghép "Tóm tắt kết quả kiểm tra" (<code>ams-w1…json:5159</code>); thẻ s05c (<code>:6318</code>) lấy Mã đơn/Assignee từ ticket_note_block + summary</td><td>Một task cho cả thẻ và comment. Xoá thẳng khối cố định "Đề xuất … PL · Assignee …" và các mục AMS yêu cầu bỏ khỏi template + prompt; không dùng regex cắt văn bản LLM (cổng heuristic). Metric + test tất định đếm mục bị cấm.</td><td>authoring W1 · thẻ một-thẻ <code>ams-w1-02-single-card</code></td></tr>
+      <tr><td>K1</td><td>skill <code>ams_use_case_route</code> (<code>library-ams-intake.json:264-305</code>) so <code>regex_match(col['text'], t)</code> thô; 182/201 dòng từ khoá có chữ hoa/dấu</td><td>Không đổi <code>regex_match</code> (mọi pack dùng). Ở skill route: <code>regex_match(fold_text(col['text']), t)</code> (<code>_fold_text</code> có sẵn, <code>services/runtime/specs/expr_text.py:185</code>, đã dùng ở library <code>:479</code>, <code>:635</code>); viết lại dòng từ khoá dạng đã fold; pack check chặn ký tự có dấu trong pattern. Không fold pattern lúc chạy (hỏng <code>\D \S \W \B</code>).</td><td>library skill route (bump version)</td></tr>
+      <tr><td>K5</td><td>chat chọn thẳng <code>workflow:&lt;uc&gt;</code> (<code>services/runtime/intent/gateway.py</code>), không đọc ticket trước; khối <code>authoring/blocks/ams_ticket_intake.json</code> chỉ INC-15.1 (#2275); #2201 mở</td><td>Nhận mã/link Jira (quy tắc cố định, project thuộc chuỗi user) ⇒ chạy khối tiếp nhận chung <code>ams_ticket_intake</code> (đã dùng đúng bộ skill detect/route/required_check của W1-01 — một đường nhận diện, không thêm cờ <code>dry_run</code> rải trên từng bước W1-01) ⇒ thẻ "ticket → UC, thiếu gì, chạy không?" ⇒ chạy UC. <b>Một danh tính đọc ticket: quyền Jira của user</b> (không đọc lại bằng credential worker). Project suy từ mã ticket.</td><td><code>x-agentos-derive</code> (<code>services/runtime/intent/slot_derive_spec.py</code>), khối <code>ams_ticket_intake</code></td></tr>
+    </table>
+
+    <h3>Rule chung cho mọi UC AMS (R-9) — <code>docs/conventions/ams-use-case-contract.md</code> (mới)</h3>
+    <table>
+      <tr><th>#</th><th>Rule</th><th>Kiểm tự động</th></tr>
+      <tr><td>R1</td><td>Vào luồng: có route, intent label, nằm trong <code>allowed_targets</code> s07c, có trigger chat, published</td><td>đọc pack</td></tr>
+      <tr><td>R2</td><td>Từ khoá viết dạng đã fold; có ≥1 ticket mẫu thật; không hoà điểm với UC khác</td><td>chạy chấm điểm trên bộ mẫu</td></tr>
+      <tr><td>R3</td><td>UC không tự xử lý Monitor</td><td>không có bước monitor riêng trong UC</td></tr>
+      <tr><td>R4</td><td>Dữ liệu bắt buộc chỉ ở <code>ams_ticket_required_fields</code></td><td>bảng có dòng; evaluator không có luật theo mã UC</td></tr>
+      <tr><td>R5</td><td>Mọi input bắt buộc của UC được handoff W1-01 truyền</td><td>so <code>inputs.required</code> với tham số handoff</td></tr>
+      <tr><td>R6</td><td>Mọi nhánh kết luận có PL, team, đúng 1 Assignee, cột Epic</td><td>đọc <code>ams_w2_conclusions</code></td></tr>
+      <tr><td>R7</td><td>Kết thúc chỉ handoff W1-02/W1-04, luôn có <code>item_key</code></td><td>đọc pack</td></tr>
+      <tr><td>R8</td><td>Số thẻ duyệt khớp cột "Số bước duyệt" của sheet; tự duyệt khai qua chính sách</td><td>so sheet export với pack</td></tr>
+      <tr><td>R9</td><td>Chat dùng khối tiếp nhận chung, không hỏi project/loại ticket</td><td>đọc pack</td></tr>
+      <tr><td>R10</td><td>Done chỉ khi có E2E thật 2 luồng</td><td>quy trình (R-11)</td></tr>
+    </table>
+    <p>Rule R1–R7, R9 thành luật trong đường kiểm pack có sẵn <code>pack_checks.py</code> (không mở script thứ hai); vi phạm hiện có vào baseline ratchet (mẫu <code>scripts/.code-health-size-baseline.tsv</code>), chỉ được giảm. R8 (so sheet) là script chạy tay vì export sheet nằm ngoài repo.</p>
+
+    <h3>Phần riêng từng UC (R-10)</h3>
+    <table>
+      <tr><th>UC</th><th>Việc</th></tr>
+      <tr><td>INC-11.1</td><td>W1-01 truyền mã phiếu khám (<code>ticket_code</code>); thêm dòng kết luận PL Vaccine</td></tr>
+      <tr><td>INC-19.1</td><td>Thêm nhánh Bước 6 (tiền vào sau huỷ / sai loại đơn) và Bước 8 theo sheet</td></tr>
+      <tr><td>INC-07.1, SR-22.2, SR-22.3</td><td>Dòng kết luận nêu team để ra đúng 1 Assignee như sheet</td></tr>
+      <tr><td>INC-03.2, SR-13.1</td><td>Dòng cấu hình PL (sau K2 không còn quyết định cổng Monitor)</td></tr>
+      <tr><td>INC-15.1</td><td>Đóng FB-0039, 0041, 0046/48, 0047, 0049, 0050</td></tr>
+      <tr><td>SR-10.1</td><td>Nhắc 24h ×3 rồi tự đóng theo sheet</td></tr>
+    </table>
+
+    <h3>Data model / API changes</h3>
+    <ul>
+      <li>Bảng pack: <code>ams_w2_conclusions</code> thêm cột <code>epic</code>; <code>ams_ticket_required_fields</code> thêm dòng cho mọi UC (dữ liệu). Không migration DB (bảng pack là seed).</li>
+      <li>Skill library bump version: <code>ams_ticket_fields_plan</code>, <code>ams_use_case_route</code>, <code>ams_ticket_required_check</code>; pack_version + version workflow W1-01/W1-02 theo quy ước.</li>
+      <li>Chat: không endpoint mới; dùng <code>routes_intent</code> + <code>x-agentos-derive</code> hiện có.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới</td><td>—</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>T-1 (#2332), 2026-11-19:</b> chỉ đổi <code>applies</code> = UC có route; <b>không thêm cột <code>has_cfg</code></b>: mọi cột dẫn xuất mang nghĩa "có cấu hình PL/Epic" (<code>monitor_only</code>, <code>monitor_ams_required</code>, <code>assignee</code>, <code>assignee_from_monitor</code>, <code>pl</code>, <code>epic</code>, <code>fields_note</code>) đã đọc thẳng <code>uc_rows</code>/<code>cfg</code>; mọi guard đọc <code>applies</code> (W1-01 s07e/s07f/s07c/s04/s05 + degrade cases, W2 <code>ib_fields_handoff</code>) mang nghĩa "cổng Monitor bật" ⇒ giữ <code>applies</code>. Bảng quyết định từng chỗ: report-t1-k2.md.</li>
+      <li><b>T-1:</b> <code>library-ams-intake</code> pack_version 1.0.0 → 1.1.0 (tiền lệ library-rules); bỏ 1.0.0 (mọi nơi ghim chuyển 1.1.0); ca hợp đồng trial thêm một dòng UC có route không có dòng fields.</li>
+      <li><b>T-1:</b> golden <code>wf_ams_w1_01.jsonl</code> — 3 ca ticket không Monitor của UC không có dòng fields (text_attachment, new_project_prefix, access_confirm_not_checked) đổi kỳ vọng sang hành vi R-1 (s07c skipped, s07e → W1-02); 4 ca (inc01/sr09 giao UC, inc16_2/sr06 hỏi lại) giữ nguyên kỳ vọng gốc nhờ thêm Monitor AMS 70480 vào mock để vẫn phủ nhánh "có Monitor"; thêm 1 ca mới FADS-9142 INC-08.1 không Monitor ⇒ s07e → W1-02 (rà code Pass 2, P2).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>Mọi task sửa <code>ams-w1-ticket-coordination.json</code> hoặc <code>library-ams-intake.json</code> (dùng chung W1, W2, khối intake) đi <b>tuần tự</b> theo bước hỏng sớm nhất (ROOT: cùng file không xếp chồng). Mỗi task: issue → thiết kế ngắn rà trước → code → test đỏ khi gỡ → rà code → E2E <code>[AI TEST]</code> → MR riêng.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Tái hiện K4b trên TADS-67285 (run nào đăng comment, vì sao không dedupe) — chỉ đọc. Kết quả: vòng W1-04 comment ⇒ <code>updated</code> đổi ⇒ W1-01 mới ⇒ UC degraded được giao lại (#2331)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-1</td><td>K2 cổng Monitor theo route (R-1) — code + test tất định xong trên nhánh <code>fix/2332-ams-k2-monitor-gate</code> (chưa commit, chờ rà + E2E T-9)</td><td>M</td><td>—</td><td>✅ E2E FADS-52331: W1-01 1.48.0 run_25d7f80c9ac94a86 → W1-02 run_08b73cedc750459b; EKS 975 pass, 0 đỏ mới (#2332)</td></tr>
+      <tr><td>T-2</td><td>K3 W1-01 gọi <code>ams_ticket_required_check</code> + hỏi reporter giữ status (R-2)</td><td>M</td><td>T-0, T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>K4 + K4b kết thúc chung W1-02 → W1-04, Epic, item_key (R-3, R-4) + K2b nguồn Monitor khi UC chưa có cấu hình (R-1b, OQ-7)</td><td>M</td><td>T-0, T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>K6 phiếu duyệt + comment (R-5, R-6)</td><td>M</td><td>T-3 (cùng file)</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>K1 nhận diện trên văn bản đã fold + golden ticket mẫu (R-7)</td><td>M</td><td>T-4 (cùng file)</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>K5 chat dán ticket → khối tiếp nhận chung (R-8, gộp #2201)</td><td>M</td><td>T-2, T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Rule doc <code>docs/conventions/ams-use-case-contract.md</code> + luật trong <code>pack_checks.py</code> + baseline ratchet (R-9); doc chạy song song, luật check sau T-5 (kiểm hình dạng đã sửa)</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Phần riêng từng UC (R-10) — pack W2/W6, song song theo pack sau T-3</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Mỗi task tự kèm: bump version skill/workflow/pack, cập nhật golden <code>fixtures/workflow_golden/wf_ams_w1_01/02(_broken).jsonl</code>, <code>test_s1_w1_pack.py</code>, <code>test_ams_2275_intake_block.py</code>, test monitor-first (<code>test_ams_w1_inc111_monitor_first</code>, <code>…inc031…</code>, <code>test_ams_w1_monitor_reassign</code>, <code>test_ams_sr10_status_flow</code>, <code>test_ams_2065_inc151_monitor_sso</code>), test routing <code>test_ams_20xx_*</code></td><td>M</td><td>từng task</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Nghiệm thu E2E 2 luồng toàn bộ UC Done + Testing (R-11)</td><td>M + A</td><td>T-1..T-8</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>Test tất định</b> (pytest qua <code>scripts/test-eks.sh</code>): mỗi K có test đỏ khi gỡ bản sửa — K2 (UC không dòng fields vẫn handoff W1-02), K3 (evaluator đọc bảng), K4 (W1-02 → W1-04, Epic rỗng), K4b (quét lại cùng phiên bản không spawn), K6 (comment không chứa 4 mục), K1 (golden nhận diện), K5 (W1-01 dry_run không gọi tool ghi).</li>
+      <li><b>E2E thật</b> trên <code>ci-agentos.frt.vn</code> sau deploy, ticket <code>[AI TEST]</code> trên Jira thật, Assignee = tài khoản chủ dự án. Chuỗi FADS-52329: (1) W1-02 gắn Monitor → (2) W1-04 xin ảnh, status giữ → (3) đính ảnh, máy quét nhặt lại → (4) W1-02 ghi PL/Due/Assignee → (5) W1-04 phản hồi. Chat: dán mã/link ra cùng UC.</li>
+      <li><b>Conformance:</b> <code>scripts/ams_uc_conformance.py</code> trước/sau — số vi phạm giảm theo từng task, không tăng.</li>
+      <li><b>So với hiện trạng:</b> bảng J1–J6 / C1–C5 của 17 UC chạy lại, đếm ô ❌ trước (báo cáo 2026-11-19) và sau.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Epic chưa có trong sheet cho đa số UC</td><td>Để trống, ghi "chờ AMS" (B)</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-2</td><td>W1-02 trên ticket <code>[AI TEST]</code> gán người thật?</td><td>Duyệt nhưng Assignee = tài khoản chủ dự án (B)</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-3</td><td>Ticket test SR-10.1: user, project và người đóng vai TBP</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Ticket mẫu thật cho INC-15.2 và SR-23.3 (golden nhận diện)</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>"8. Re-Open" có thuộc statusCategory "To Do" để máy quét nhặt lại không</td><td>— (kiểm trên Jira thật ở T-2)</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>UC chưa có dòng cấu hình (vd FADS · INC-08.1): Monitor lấy từ đâu — AMS chọn trên thẻ từ <code>ams_monitors</code>, hay một Monitor mặc định theo project?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Sheet ghi 0 bước duyệt (INC-07.1, 15.1, 15.2) nhưng pack có 1 thẻ tự duyệt theo chính sách DB — giữ thẻ tự duyệt?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Sheet use case (Team AMS) và Detail use case — bản export CSV trong <code>handoff/kiro-work/ams-recheck-2026-11-19/</code></li>
+      <li>Spec liên quan: <code>ams-w1-01-aegis</code>, <code>ams-w1-02-single-card</code>, <code>ams-w1-04-reply</code>, <code>ams-w1-intake-skills</code>, <code>ams-w1-auto-access-monitor</code></li>
+      <li>Issue: #2201 (chat không bắt nhập loại ticket), #2263 (vá SR-05.1 bằng dòng fields), #2275 (khối tiếp nhận chung, thí điểm INC-15.1), #2285 (tự duyệt tập trung), #2190 (handoff theo item_version)</li>
+      <li>Rule: <code>.kiro/steering/rules.md</code> G0, G4.3, P1.2; hiến pháp ROOT</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-19</h3>
+    <p>Rà thiết kế độc lập (agent, chỉ đọc, ci @ 70879d1c): <b>DUYỆT KÈM SỬA</b>. Trích dẫn số dòng đúng. Findings: P1 K3/K1 mở đường thứ hai thay vì dùng skill có sẵn (<code>ams_ticket_required_check</code>, <code>_fold_text</code>); P1 sửa phải ở authoring/drafts + lệnh ghép, không sửa tay pack finished; P1 K4b gốc rộng hơn (35/80 handoff thiếu item_key; degraded được giao lại); P1 K2 đổi hành vi 56 route; P1 T-2 phải chờ T-0; P1 thứ tự theo cả file library; P2 K5 dry_run rải guard là đường song song, dùng khối intake + một danh tính đọc; P2 K6 không cắt văn bản LLM bằng regex; P2 thiếu bump version/golden; P2 R-2/R-4/R-7/R-9 thiếu cửa sổ đo / ca degraded / chặn OQ-4 / R8 chạy tay. Điều phối viên kiểm lại bằng lệnh: <code>expr_text.py:185</code> <code>_fold_text</code>, <code>library-ams-intake.json:578</code> skill required_check, <code>handoff.py:151</code> RETRYABLE gồm degraded, <code>:238</code> item_key rỗng — khớp.</p>
+    <p><b>Patch Rev 2:</b> áp toàn bộ findings vào Requirements, Design, Tasks (T-2 ← T-0; T-6 ← T-2; T-7 vào <code>pack_checks.py</code>; thêm T-10). Đổi hành vi K2 đúng TO-BE ("AMS tự duyệt" qua chính sách #2285), không cần B quyết lại.</p>
+  </section>
+
+</div>
+</body>
+</html>

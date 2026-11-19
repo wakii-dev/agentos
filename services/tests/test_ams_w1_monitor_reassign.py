@@ -313,20 +313,31 @@ def test_a_ticket_without_monitor_goes_to_w1_02_in_every_status(status):
     assert _skip_reasons(_steps(W1_01)["s07c_action"], vars_) == [NO_MONITOR]
 
 
-def test_a_use_case_without_a_fields_row_is_unchanged():
-    """OQ-2 (B 2026-11-17): R-1 only where W1-01 looks after the Monitor (``applies == 1``)."""
+def test_a_use_case_without_a_fields_row_gets_the_monitor_gate_too():
+    """OQ-2 (B 2026-11-17): R-1 only where W1-01 looks after the Monitor (``applies == 1``).
+    #2332 (spec ams-use-case-contract R-1, B 2026-11-19): W1-01 looks after the Monitor for EVERY
+    routed use case (``applies`` = has a route), not only one with an ``ams_use_case_fields`` row
+    — so an outside Monitor on an Open ticket of such a use case is re-assigned at W1-02 first
+    (was: straight to the use case, ask-back as the outsider)."""
     tables = _tables()
     configured = {r["use_case"] for r in tables["ams_use_case_fields"]}
     use_case = next(r["use_case"] for r in tables["ams_use_case_routes"]
                     if r["workflow_id"] and r["use_case"] not in configured)
     vars_ = _w1_01("0. OPEN", OUTSIDER, use_case=use_case)
     got = _fields(vars_)
-    assert got["applies"] == 0 and got["monitor_reassign"] is False
-    assert (got["monitor"], got["monitor_prev"], got["monitor_source"]) == ("", "", "")
-    assert _w1_01_guard("s07e_fields_handoff", vars_) is False
-    assert _w1_01_guard("s07c_action", vars_) is True              # straight to the use case
+    assert got["applies"] == 1 and got["monitor_reassign"] is True
+    assert (got["monitor"], got["monitor_prev"]) == ("", OUTSIDER)
+    assert got["monitor_source"].startswith(f"Monitor {OUTSIDER} không thuộc đội AMS")
+    assert (got["pl"], got["epic"], got["assignee"]) == ("", "", "")   # no fields row
+    assert got["fields_note"].startswith("chưa có cấu hình PL/Epic")
+    assert _w1_01_guard("s07e_fields_handoff", vars_) is True      # W1-02 re-assigns first
+    assert _w1_01_guard("s07c_action", vars_) is False
     blocked = _w1_01("0. OPEN", OUTSIDER, use_case=use_case, blocked=1)
-    assert [_w1_01_guard(sid, blocked) for sid in ASK_BACK] == [True, True]
+    assert [_w1_01_guard(sid, blocked) for sid in ASK_BACK] == [False, False]
+    # an AMS Monitor ⇒ straight to the use case, as before
+    ams = _w1_01("0. OPEN", AMS, use_case=use_case)
+    assert _w1_01_guard("s07e_fields_handoff", ams) is False
+    assert _w1_01_guard("s07c_action", ams) is True
 
 
 # ── R-3: the Assignee follows the new Monitor, not the old one ────────────────

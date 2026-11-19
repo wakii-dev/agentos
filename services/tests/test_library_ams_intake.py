@@ -42,6 +42,8 @@ LIFTED = {
     "ams_requester_ask_text": ("s05a_ask_text", "derivations"),
 }
 CHECK = "ams_ticket_required_check"
+#: #2332 (spec ams-use-case-contract R-1): ams_ticket_fields_plan 1.1.0 — applies = has a route
+VERSION = {"ams_ticket_fields_plan": "1.1.0"}
 IMG = {"filename": "anh.png", "mime_type": "image/png"}
 ORDER = "99001000000000000001502"
 
@@ -74,7 +76,7 @@ def test_pack_loads_and_every_definition_validates():
     assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK])
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
-            ("1.0.0", "published", "none", "L0"), e["skill_id"]
+            (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]
         assert e["parameters"] == [], e["skill_id"]  # AD-1: logic is fixed in the definition
         assert len(e["spec"]["operations"]) == 1, e["skill_id"]  # one job each (P1.2)
         # no library key: the template generator never picks these by phrase
