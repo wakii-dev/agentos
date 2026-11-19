@@ -176,7 +176,7 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.6.0", "wf_ams_inc_03_2": "2.5.0",  # #2304; #2266; #2259
+    want = {"wf_ams_inc_03_1": "2.7.0", "wf_ams_inc_03_2": "2.6.0",  # #2305; #2304; #2266; #2259
             "wf_ams_inc_11_1": "2.0.3", "wf_ams_inc_14_1": "2.0.3"}  # #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
@@ -195,7 +195,7 @@ def _picture(ref: str = "FT-1") -> dict:
 
 
 #: #2266 (R-24 / R-26): the order's detail image — its last 7 digits, the same amount
-DETAIL = {"order_suffix": LC1[-7:], "amount": "410.000 đ"}
+DETAIL = {"order_number": LC1[-7:], "amount": "410.000 đ"}
 
 
 def _order(**kw) -> dict:
@@ -215,12 +215,14 @@ def _chain(wf: str, hist, report, *, order: dict | None = None, pay: bool = True
            steps: dict | None = None) -> dict:
     """s02e → s04b → s04i on ONE ticket order with the pack's own expressions; ``hist`` /
     ``report`` = what s04a's for_each answers (``items`` / ``report``). #2304 (R-30): each
-    picture carries its screen text, the kind is read from it."""
+    picture carries its screen text, the kind is read from it. #2305: the kind is the read
+    ``doc_type`` (document-image-read R-5)."""
     steps = steps or _steps(W2, wf)
     s02e = _derive(steps["s02e_image_rows"], {
         "read": [{"file": "p0.png", "text": transfer_screen(_picture())},
                  {"file": "d0.png", "text": detail_screen(DETAIL)}],
-        "ex": [{"extraction": {"data": _picture()}}, {"extraction": {"data": DETAIL}}],
+        "ex": [{"extraction": {"data": {"doc_type": "transfer", **_picture()}}},
+               {"extraction": {"data": {"doc_type": "order_detail", **DETAIL}}}],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     pay_items = [{"code": PC1, "orderCode": LC1, "monitor_email": "m@mock.example"}] if pay else []
     s04b = _derive(steps["s04b_match_sides"], {

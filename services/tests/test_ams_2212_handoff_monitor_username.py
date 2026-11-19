@@ -108,9 +108,9 @@ def test_the_authoring_overlay_matches_the_finished_pack(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.6.0", "2.5.0")  # #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.7.0", "2.6.0")  # #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
     overlay = _load(W2_OVERLAY)["workflows"]
     assert (overlay["wf_ams_inc_03_1"]["version"], overlay["wf_ams_inc_03_2"]["version"]) \
-        == ("2.6.0", "2.5.0")  # #2304; #2266; #2259; #2253; #2252
+        == ("2.7.0", "2.6.0")  # #2305; #2304; #2266; #2259; #2253; #2252
     for path in (W2, W2_OVERLAY):
         assert "#2212" in path.read_text(encoding="utf-8"), path.name

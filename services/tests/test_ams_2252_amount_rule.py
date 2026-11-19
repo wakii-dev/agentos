@@ -98,11 +98,13 @@ def _run(wf: str, orders: list[dict], pictures: list[dict], hists: list[dict],
     """s02e → s04b → s04i, the pack's own expressions; ``hists`` = the payment history of each
     order, in order; ``steps`` = a modified copy. #2266: the reporter confirmed every order and
     each order has a clear detail image whose amount is its transfers' (else its total).
-    #2304 (R-30): each picture's OCR text is a transfer screen, the kind is read from it."""
+    #2305 (document-image-read R-5): the kind is the read ``doc_type`` (each picture here is a
+    transfer read on the image, its values as checked by the extract op)."""
     steps = steps or _steps(W2, wf)
     s02e = _derive(steps["s02e_image_rows"], {
         "read": [{"file": p["file"], "text": transfer_screen(p)} for p in pictures],
-        "ex": [{"extraction": {"data": {k: v for k, v in p.items() if k != "file"}}}
+        "ex": [{"extraction": {"data": {"doc_type": "transfer",
+                                        **{k: v for k, v in p.items() if k != "file"}}}}
                for p in pictures],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     pay = [{"code": o["payment_code"], "orderCode": o["orderCode"], "monitor_email": MONITOR}
@@ -220,9 +222,10 @@ def test_a_picture_is_usable_when_its_amount_is_read(wf):
     got = _run(wf, [_order(CODE, 700000)],
                [_pic("a.png", "700.000 đ"), _pic("b.png", "", ref="TF-1")], [{}])
     assert [i["file"] for i in got["s02e"]["usable"]] == ["a.png"]
-    # #2266 (R-28, bảng điểm lệch "Ảnh không đọc được"): the ask is a clearer picture
-    assert got["s02e"]["unusable_text"] == (
-        "gửi lại ảnh b.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
+    # #2305 (document-image-read R-6): a clear transfer whose amount was not read is no
+    # unclear picture — the Monitor looks at it (was «gửi lại ảnh b.png rõ nét hơn», #2266)
+    assert got["s02e"]["unusable_text"] == ""
+    assert [(u["file"], u["field"]) for u in got["s02e"]["unconfirmed"]] == [("b.png", "amount")]
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -311,6 +314,7 @@ def _ticket_row(**kw) -> dict:
     """One ``s06b_ticket_facts`` row (every column a rule of either workflow reads)."""
     row = {"n_codes": 1, "text_too_long": 0, "codes_over": 0, "n_images": 1, "images_over": 0,
            "has_monitor": 1, "ready": 1, "n_lookup": 0, "n_fetch": 0, "n_problem": 0,
+           "n_unconfirmed": 0,
            "n_paid": 1, "n_not_paid": 0, "n_orders": 1, "n_bad_codes": 0, "n_no_voucher": 0,
            "n_used": 1, "n_unused": 0, "n_kinds": 1}
     row.update(kw)
@@ -381,12 +385,13 @@ def test_the_overlay_and_the_finished_pack_carry_the_same_change(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    # #2304: 2.6.0 / 2.5.0 (image kind by rule); #2266: 2.5.0 / 2.4.0 (evidence per order);
+    # #2305: 2.7.0 / 2.6.0 (pictures read on the image); #2304: 2.6.0 / 2.5.0 (image kind by
+    # rule); #2266: 2.5.0 / 2.4.0 (evidence per order);
     # #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card; 2.4.1 = #2253 intent (INC-20.1 merged) on ci
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.6.0", "2.5.0")
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.7.0", "2.6.0")
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.6.0", "2.5.0")
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.7.0", "2.6.0")
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
