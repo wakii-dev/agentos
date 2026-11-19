@@ -11803,6 +11803,14 @@
     "defaultMessage": "Chọn việc anh chị muốn làm",
     "description": "aria-label nhóm lựa chọn việc"
   },
+  "kb.labels.intent-edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa thông tin trên thẻ xác nhận chạy"
+  },
+  "kb.labels.intent-edit-back": {
+    "defaultMessage": "Quay lại thẻ xác nhận",
+    "description": "Nút bỏ sửa, về thẻ xác nhận chạy"
+  },
   "kb.labels.intent-open-run": {
     "defaultMessage": "Xem lượt chạy",
     "description": "Nút mở ca làm của thẻ ý định"

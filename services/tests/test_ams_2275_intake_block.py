@@ -136,26 +136,28 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.10.1" and "ticket_content" in wf["data_classes"]
+    assert wf["version"] == "1.11.0" and "ticket_content" in wf["data_classes"]
     ids = [s["id"] for s in wf["definition"]["steps"]]
-    assert ids[:3] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts"]
-    assert ids[3:3 + len(IB)] == IB and ids[3 + len(IB)] == "s00c_requester_info"
+    assert ids[:4] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes",
+                       "s00b_ticket_facts"]                       # #2297: s00n before s00b
+    assert ids[4:4 + len(IB)] == IB and ids[4 + len(IB)] == "s00c_requester_info"
     steps = _steps()
-    assert steps["s00c_requester_info"]["depends_on"] == ["s00b_ticket_facts", "ib_gate"]
+    assert steps["s00c_requester_info"]["depends_on"] == ["s00b_ticket_facts", "s00n_order_codes",
+                                                          "ib_gate"]
     assert steps["s01a_get_order_history"]["depends_on"] == ["s00c_requester_info"]
     # the shipped steps ARE the finisher's output for the overlay entry (no hand edit)
     overlay = _load(PACKS / "authoring" / W2_FILE)["workflows"][WF]
     entries = overlay["include_blocks"]
     assert entries == [{"block": "ams_ticket_intake", "before": "s00c_requester_info",
                         "params": {"use_case": USE_CASE, "workflow_id": WF,
-                                   "provided": {"order_code": "${order_code}",
+                                   "provided": {"order_code": "${order_code?}",
                                                 "customer_phone": "${customer_phone?}"}}}]
     pack = _w2()
     host = _wf(pack)
     host["definition"]["steps"] = [s for s in host["definition"]["steps"]
                                    if not s["id"].startswith("ib_")]
     nxt = next(s for s in host["definition"]["steps"] if s["id"] == "s00c_requester_info")
-    nxt["depends_on"] = ["s00b_ticket_facts"]
+    nxt["depends_on"] = ["s00b_ticket_facts", "s00n_order_codes"]
     BLOCKS.insert_blocks(pack, host, entries, "test")
     assert host["definition"]["steps"] == _wf(_w2())["definition"]["steps"]
 
@@ -347,8 +349,12 @@ def _new_s00c(case: dict, order: str) -> dict:
                      "customer_phone": case.get("customer_phone")}}])[0]
     gate = _derive(steps["ib_gate"], {k: checked[k] for k in (
         "complete", "missing_list", "missing_text", "missing_sentence")})
-    return _derive(steps["s00c_requester_info"], {k: gate[k] for k in (
-        "complete", "missing_list", "missing_text", "missing_sentence")})
+    # #2297: s00c also reads how many order codes s00n found (typed or on the ticket); these
+    # 13 cases carry a code only as the typed one, so that is the count
+    typed = case.get("order_code", order)
+    return _derive(steps["s00c_requester_info"], {
+        **{k: gate[k] for k in ("missing_list", "missing_text", "missing_sentence")},
+        "n_codes": 1 if typed else 0})
 
 
 def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
@@ -427,7 +433,7 @@ def test_the_three_intake_paths_on_the_fake_engine(tmp_path):
                   "steps.ib_use_case_approval.status": "skipped",
                   "steps.ib_fields_handoff.status": "succeeded",
                   "outputs.ib_fields_handoff.target_workflow": "wf_ams_w1_02",
-                  "outputs.s04e_handoff.target_workflow": "wf_ams_w1_02",
+                  "outputs.s04f_handoff.target_workflow": "wf_ams_w1_04",   # #2297: comment-only
                   "outputs.s04a_detect.decisions.0.check_id": "order_not_cancelled"}),
         _case("mismatch_rejected_stops", description=BOOKED, status="0. OPEN",
               approvals=[{"as_user": "approver", "decision": "rejected",
@@ -443,7 +449,7 @@ def test_the_three_intake_paths_on_the_fake_engine(tmp_path):
                   "run.status": "succeeded",
                   "steps.ib_fields_handoff.status": "skipped",
                   "calls.lc-rsa-order-read.getOrderHistory": 1,
-                  "outputs.s04e_handoff.target_workflow": "wf_ams_w1_02"}),
+                  "outputs.s04f_handoff.target_workflow": "wf_ams_w1_04"}),    # #2297
     ]
     code, scores, engine = _golden_run(tmp_path, _write_golden(tmp_path, cases))
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
@@ -461,7 +467,7 @@ def test_red_when_the_block_no_longer_gates_s00c(tmp_path):
 
     pack = install_view()
     _steps_of = {s["id"]: s for s in _wf(pack)["definition"]["steps"]}
-    _steps_of["s00c_requester_info"]["inputs"]["rows"][0]["complete"] = "0"
+    _steps_of["s00c_requester_info"]["inputs"]["rows"][0]["missing_list"] = ["x"]  # #2297: s00c reads the list
     code, scores, _ = run_golden(GOLDEN, tmp_path / "out", compile_workflows(pack, "long_chau"),
                                  tenant="long_chau", model=intake_model)
     red = {c["id"] for c in scores["cases"] if not c["strict"]}

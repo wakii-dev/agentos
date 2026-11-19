@@ -127,6 +127,54 @@ export type ChatCard =
       }[];
       confirm_label: string;
       cancel_label: string;
+      edit_form?: {
+        card: "form";
+        form_id: string;
+        turn_id: string;
+        plan_hash: string;
+        title: string;
+        submit_label: string;
+        fields: {
+          name: string;
+          type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
+          label: string;
+          required: boolean;
+          value: string | number | boolean | null;
+          source?: "derived" | "user" | "default";
+          note?: string | null;
+          min?: number | null;
+          max?: number | null;
+          max_length?: number | null;
+          values?: string[];
+          value_hints?: (string | null)[];
+          sample?: {
+            workflow_id: string;
+            input_name: string;
+            version: number;
+            filename: string;
+          };
+        }[];
+        advanced: {
+          name: string;
+          type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
+          label: string;
+          required: boolean;
+          value: string | number | boolean | null;
+          source?: "derived" | "user" | "default";
+          note?: string | null;
+          min?: number | null;
+          max?: number | null;
+          max_length?: number | null;
+          values?: string[];
+          value_hints?: (string | null)[];
+          sample?: {
+            workflow_id: string;
+            input_name: string;
+            version: number;
+            filename: string;
+          };
+        }[];
+      };
     }
   | {
       card: "run_status";

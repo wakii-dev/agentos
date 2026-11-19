@@ -25,6 +25,12 @@ export interface KbConfirmCard {
   rows: KbConfirmRow[];
   confirm_label: string;
   cancel_label: string;
+  /**
+   * Nút "Sửa": các ô nhập của quy trình điền sẵn giá trị của kế hoạch đang chờ (cùng thẻ
+   * `form` — gửi đi qua `onSubmitForm`, server lập kế hoạch lại và trả thẻ xác nhận MỚI).
+   * Vắng ⇒ thẻ không có nút Sửa. Chỉ để hiển thị; xác nhận không tin giá trị phía client.
+   */
+  edit_form?: KbFormCard;
 }
 
 export type KbRunPhase =

@@ -3,7 +3,7 @@
 Mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm: any one missing ⇒ the conclusion is
 ``missing_requester_info`` (Bước 8, no PL), never another one. The golden
 (``wf_ams_inc_15_1.jsonl``, cases ``m1..m4`` / ``e*`` / ``n1``) pins the end-to-end run; this file pins
-what a run cannot reach (an empty order code stops the run at the required input), the exact flag
+what a run cannot reach (the exact flag
 logic of ``s00c_requester_info`` on ticket wording, and that the rule table stays exclusive.
 
 #2275 (INC-15.1 1.9.0, spec ams-w1-intake-skills T-6): the four checks are rows of
@@ -61,19 +61,21 @@ def _fires(rules: list[dict], fact: dict) -> list[str]:
 def test_the_step_reads_the_ticket_and_feeds_the_decision():
     steps = _steps()
     info = steps["s00c_requester_info"]
-    assert info["depends_on"] == ["s00b_ticket_facts", "ib_gate"]      # #2275: after the block
+    assert info["depends_on"] == ["s00b_ticket_facts", "s00n_order_codes", "ib_gate"]  # #2275 / #2297
     assert steps["s01a_get_order_history"]["depends_on"] == ["s00c_requester_info"]
     assert set(info["inputs"]["rows"][0].values()) == {
-        f"${{ib_gate.rows_derived.0.{k}}}" for k in ("complete", "missing_list", "missing_text",
-                                                     "missing_sentence")}
+        f"${{ib_gate.rows_derived.0.{k}}}" for k in ("missing_list", "missing_text",
+                                                     "missing_sentence")} | {
+        "${s00n_order_codes.rows_derived.0.n_codes}"}              # #2297: the order code is s00n's
     row = steps["ib_required"]["inputs"]["rows"][0]
     assert row["attachments"] == "${ib_get_issue.attachments?}"
     assert row["description"] == "${ib_get_issue.description?}"
     assert row["comments"] == "${ib_get_issue.comments?}"
     assert row["use_case"] == "INC-15.1" and row["required"] == "${table.ams_ticket_required_fields}"
-    assert row["provided"] == {"order_code": "${order_code}", "customer_phone": "${customer_phone?}"}
-    fact = steps["s04a_detect"]["inputs"]["facts"][0]
-    assert fact["requester_ok"] == "${s00c_requester_info.rows_derived.0.requester_ok}"
+    assert row["provided"] == {"order_code": "${order_code?}", "customer_phone": "${customer_phone?}"}
+    facts = steps["s04a_facts"]["inputs"]["rows"][0]                      # #2297: one fact row per order
+    assert facts["requester_ok"] == "${s00c_requester_info.rows_derived.0.requester_ok}"
+    assert steps["s04a_detect"]["inputs"]["facts"] == "${s04a_facts.rows_derived.0.fact_rows}"
     assert "requester_sentence" in steps["s04d_ticket_text"]["inputs"]["rows"][0]
 
 
@@ -97,7 +99,7 @@ def test_the_step_reads_the_ticket_and_feeds_the_decision():
     ({"description": "Cần hoàn 50 điểm, SĐT 0901234567", "attachments": []},
      (1, 1, 1, 0), "ảnh đính kèm"),
     ({"order_code": "", "description": "Cần hoàn 50 điểm, SĐT 0901234567", "attachments": [IMG]},
-     (0, 1, 1, 1), "mã đơn hàng"),                              # unreachable by a run (required)
+     (0, 1, 1, 1), "mã đơn hàng"),                              # reachable since #2297 (o5)
     ({"order_code": "", "description": None, "attachments": None},
      (0, 0, 0, 0), "mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm"),
     # a 23-digit order code on the ticket is not a phone number
@@ -181,22 +183,34 @@ def test_missing_info_hands_w1_04_and_never_w1_02():
     trạng thái (keep_status), câu trả lời dựng từ phần còn thiếu; WF-W1-02 không nhận kết luận
     này (thay #2178 monitor_only). Mọi kết luận khác vẫn chỉ sang W1-02."""
     steps = _steps()
-    derive = {d["as"]: d["expr"] for d in steps["s04d_ticket_text"]["params"]["derivations"]}
-    assert "monitor_only" not in derive
-    base = {"check_id": MISSING, "has_pl": 0, "pl_row": None, "assignee_row": None,
-            "reporter": "nv.mau15", "order_code": "99001000000000000001502",
-            "missing_text": "SĐT khách hàng, ảnh đính kèm"}
-    col = dict(base)
-    for name in ("handoff_assignee", "is_missing", "reply_result", "reply_cause", "reply_action"):
-        col[name] = evaluate(derive[name], {"col": col})
-    assert col["handoff_assignee"] in (None, "")
+    order = {d["as"]: d["expr"] for d in steps["s04d_order_text"]["params"]["derivations"]}
+    ticket = {d["as"]: d["expr"] for d in steps["s04d_ticket_text"]["params"]["derivations"]}
+    assert "monitor_only" not in order and "monitor_only" not in ticket
+
+    def run(check_id):
+        row = {"check_id": check_id, "pl": None, "assignee": None, "team": None, "pl_in": None,
+               "reason": "r", "order_sentence": "", "voucher_sentence": "", "points_sentence": "",
+               "order_code": "99001000000000000001502", "n_orders": 1}
+        for name, expr in order.items():
+            row[name] = evaluate(expr, {"col": row})
+        col = {"checks": [check_id], "keeps": [row["keeps_w1_02"]], "blocks": [row["block"]],
+               "reply_results": [row["reply_result_line"]] if row["reply_result_line"] else [],
+               "reply_causes": [], "reply_actions": [], "pls": [], "assignees": [], "teams": [],
+               "codes_text": row["order_code"], "issue_key": "TADS-1", "issue_type": "",
+               "missing_text": "SĐT khách hàng, ảnh đính kèm", "requester_sentence": "", "scope_note": "",
+               "voucher_files": None, "points_files": None}
+        for name, expr in ticket.items():
+            col[name] = evaluate(expr, {"col": col})
+        return col
+
+    col = run(MISSING)
+    assert col["handoff_assignee"] in (None, "") and col["route"] == "w1_04"
     assert col["reply_cause"] == "Ticket chưa có: SĐT khách hàng, ảnh đính kèm."
     assert col["reply_action"] == "Nhờ anh chị bổ sung SĐT khách hàng, ảnh đính kèm lên ticket."
     assert "99001000000000000001502" in col["reply_result"]
-    other = {**base, "check_id": "not_refunded"}
-    other["is_missing"] = evaluate(derive["is_missing"], {"col": other})
-    for name in ("reply_result", "reply_cause", "reply_action"):
-        assert evaluate(derive[name], {"col": other}) == "", name
+    other = run("not_refunded")
+    assert (other["route"], other["reply_result"], other["reply_cause"], other["reply_action"]) == (
+        "w1_02", "", "", "")
 
     to_w1_02, to_w1_04 = steps["s04e_handoff"], steps["s04f_handoff"]
     assert to_w1_02["params"]["target_workflow"] == "wf_ams_w1_02"
@@ -214,15 +228,18 @@ def test_missing_info_hands_w1_04_and_never_w1_02():
 
     for check_id, w1_02, w1_04 in ((MISSING, False, True), ("not_refunded", True, False),
                                    ("refunded", True, False)):
-        vars_ = {"s04b_conclusion": {"rows_mapped": [{"check_id": check_id}]}}
+        vars_ = {"s04b_conclusion": {"rows_mapped": [{"check_id": check_id}]},
+                 "s04d_ticket_text": {"rows_derived": [{"route": "w1_04" if w1_04 else "w1_02"}]}}
         assert eval_guard_tristate(to_w1_02["guard"], vars_) is w1_02, check_id
         assert eval_guard_tristate(to_w1_04["guard"], vars_) is w1_04, check_id
 
 
 def _missing_info_back_to_w1_02(steps: dict) -> None:
-    """The #2178 hand-off: every conclusion (the missing-info one too) to W1-02, no W1-04."""
-    steps["s04e_handoff"]["guard"] = "s04b_conclusion.rows_mapped.0.check_id"
-    steps["s04f_handoff"]["guard"] = "s04b_conclusion.rows_mapped.0.check_id == 'none'"
+    """The #2178 hand-off for the missing-info conclusion only (the other comment-only ones, #2297,
+    stay on W1-04): the ticket goes to W1-02 again when it holds a missing-info conclusion."""
+    route = next(d for d in steps["s04d_ticket_text"]["params"]["derivations"] if d["as"] == "route")
+    route["expr"] = ("'w1_02' if 1 in (col['keeps'] or []) or 'missing_requester_info' in (col['checks'] or []) "
+                     "else 'w1_04'")
 
 
 def test_golden_is_red_when_missing_info_goes_back_to_w1_02(tmp_path):
@@ -248,7 +265,8 @@ LOOKUP_AND_IMAGE_STEPS = (
     "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
     "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04c_points_evidence")
 MISSING_CASES = {"e_no_phone_anywhere", "m1_missing_phone", "m2_missing_points",
-                 "m3_missing_image_pdf_only", "m4_all_missing_but_order"}
+                 "m3_missing_image_pdf_only", "m4_all_missing_but_order",
+                 "o5_no_order_code_anywhere", "o6_typed_code_wrong_shape_dropped_and_said"}  # #2297
 
 
 def test_every_lookup_and_image_step_waits_for_the_four_items():
@@ -256,13 +274,12 @@ def test_every_lookup_and_image_step_waits_for_the_four_items():
     for sid in LOOKUP_AND_IMAGE_STEPS:
         assert steps[sid]["guard"].startswith(OK), sid
     # the conclusion + the hand-off still run, so the requester is answered (Bước 8)
-    for sid in ("s04a_detect", "s04b_conclusion", "s04d_ticket_text", "s04e_handoff",
-                "s04f_handoff"):
+    for sid in ("s04a_facts", "s04a_detect", "s04b_conclusion", "s04d_order_text", "s04d_ticket_text",
+                "s04e_handoff", "s04f_handoff"):
         assert OK not in steps[sid]["guard"], sid
-    fact = steps["s04a_detect"]["inputs"]["facts"][0]
-    for key in ("cancelled", "order_found", "voucher_line"):
-        assert fact[key].endswith("?}"), key       # read optionally: s01b may be skipped
-    assert steps["s04d_ticket_text"]["inputs"]["rows"][0]["order_sentence"].endswith("?}")
+    facts = steps["s04a_facts"]["inputs"]["rows"][0]
+    for key in ("fact_items", "points", "vsents"):
+        assert facts[key].endswith("?}"), key      # read optionally: s01b / s02b / s03e may be skipped
 
 
 def test_the_step_8_stop_is_expected_but_a_missing_monitor_still_degrades():
