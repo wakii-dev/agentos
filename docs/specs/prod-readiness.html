@@ -86,6 +86,7 @@
       <tr><td>2026-11-17</td><td>Bản nháp đầu, dựa trên khảo sát code <code>origin/ci</code> @ 7b955442.</td></tr>
       <tr><td>2026-11-17</td><td>v2 sau design review Pass 1 (2 P0, 5 P1): Helm nhận quyền sở hữu ExternalSecret áp trước; gate Secret bff/edge; áp ESO mọi chart trước helm; một bộ dựng tham số helm dùng chung template/upgrade; promote cross-account; migrate guard theo cluster + chống ghi đè prod; thêm external gateway, image ngoài, FCI test, fail-loud khi rơi về giá trị dev. B duyệt 2026-11-17.</td></tr>
       <tr><td>2026-11-17</td><td>Implement 4 stage xong; review code Pass 2 vá 1 P1 (ConfigMap của migrate hook áp trước) + 2 P2 + 2 P3.</td></tr>
+      <tr><td>2026-11-19</td><td>T-12 (#2292, B 2026-11-19 “xem prod là pre-prod”): bộ chạy E2E có thêm đích <code>preprod</code> trong chính resolver hiện có; bắt buộc <code>E2E_CONFIRM_TARGET</code>, chỉ dial public, không kube context.</td></tr>
     </table>
   </section>
 
@@ -177,6 +178,7 @@
       <tr><td>T-9</td><td>R-12 runbook</td><td><code>docs/devops-deployment/prod-cutover-runbook.html</code></td><td>4</td><td>✅ chờ B duyệt runbook</td></tr>
       <tr><td>T-10</td><td>Dev EKS không đổi hành vi: deploy nhánh, probe + E2E quick so run 20261117</td><td>—</td><td>4</td><td>✅ E2E 6/15 giống hệt run 20261117 (cùng lane, cùng số check)</td></tr>
       <tr><td>T-11</td><td>Đồng bộ tài liệu DevOps (repo policy ECR, CIDR egress, extensions), prod-status, issue</td><td><code>tmp/prod-agentos/*</code>, GitLab</td><td>4</td><td>✅</td></tr>
+      <tr><td>T-12</td><td>E2E trên pre-prod qua cùng resolver (#2292): <code>E2E_TARGET=preprod</code> + <code>E2E_CONFIRM_TARGET=&lt;host&gt;</code>, dial public, mọi bước kubectl/PG-in-pod từ chối rõ ràng</td><td><code>scripts/lib/e2e-target.sh</code>, <code>scripts/e2e/e2e_target.py</code>, <code>scripts/e2e-local.sh</code>, <code>services/ui-v2/e2e/helpers/target.ts</code>, test</td><td>5</td><td>✅ test đỏ khi gỡ; lane <code>sso</code> PASS trên <code>oshin.frt.vn</code></td></tr>
     </table>
     <p>Stage 1 song song T-1..T-5 (file tách rời) → stage 2 T-6, T-7, T-8a → stage 3 T-8b → stage 4 T-9..T-11 → review code → scan → anh test → commit.</p>
   </section>

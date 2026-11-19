@@ -97,7 +97,7 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
         findings += check_follow_ups(workflow, ctx, where)
         steps, found = resolve_usages(workflow, ctx, where)
         findings += found + check_handoffs(pack, steps, where, ctx)
-        findings += check_data_flow(pack, workflow, steps, where)
+        findings += check_data_flow(pack, workflow, steps, where, ctx)
         findings += check_rule_tables(pack, steps, where)
         try:  # the seed's own validation, on the usages as the seed will resolve them
             loader._validate_workflow(pack, workflow, steps)

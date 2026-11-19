@@ -1,10 +1,10 @@
-"""Auto-approve rule per (tenant, workflow, approval step) — spec
-auto-approve-and-access-confirmation R-A1..R-A7 (``services/runtime/approval_auto_rules.py``).
+"""Shared auto-approve pieces — spec auto-approve-and-access-confirmation R-A5..R-A7, kept by
+approval-policy-admin (``services/runtime/approval_auto_rules.py``). The policy store and
+``rule_for_run`` live in ``approval_step_policy`` (``test_approval_step_policy*.py``).
 
 Red when reverted:
   * R-A7 eligibility            → ``test_step_refusal_*``
-  * rule store (one live / step) → ``test_enable_restamps_and_disable_soft_deletes``
-  * R-A6 enabler checks          → ``test_check_enabler_*``
+  * R-A6 person checks          → ``test_person_refusal_*``
   * R-A5 BYOT on behalf of       → ``test_approver_of_names_the_enabler_of_an_auto_decision``
   * R-A4 engine branch           → ``test_record_governed_approval_auto_approves_by_rule``
 """
@@ -15,6 +15,7 @@ import json
 import pytest
 
 from services.runtime import approval_auto_rules as rules
+from services.runtime import approval_step_policy as policy
 from services.runtime.migrations.approval_auto_rules import apply_postgres as apply_rules
 from services.runtime.tools import mcp_credentials as mc
 from services.runtime.tools.mcp_person_pat import approver_of
@@ -84,15 +85,10 @@ def test_reusable_for_rule_never_auto_decides_without_on_behalf_of(existing, ok)
     assert rules.reusable_for_rule(existing, {"enabled_by": "enabler.sub"}) is ok
 
 
-def test_enabler_of_drops_the_admin_bypass():
-    from types import SimpleNamespace
-
+def test_person_check_drops_the_admin_bypass():
     from services.runtime.workers.membership import is_admin
 
-    p = SimpleNamespace(username="adm", tenant_id="t", departments=["d"], is_admin=True,
-                        roles=("platform.admin",))
-    who = rules.enabler_of(p)
-    assert (who.username, who.tenant_id, who.departments) == ("adm", "t", ("d",))
+    who = rules._Person(username="adm", tenant_id="t", departments=("d",))
     assert not is_admin(who)
 
 
@@ -135,27 +131,14 @@ def db(pg_conn):
     return pg_conn
 
 
-def test_enable_restamps_and_disable_soft_deletes(db):
-    first = rules.enable(db, tenant_id=TENANT, workflow_id=WORKFLOW, step_id="s_ok",
-                         by="a.sub", departments=["d1"])
-    rules.mark_attention(db, rule_id=first["id"], reason=rules.PAT_MISSING)
-    again = rules.enable(db, tenant_id=TENANT, workflow_id=WORKFLOW, step_id="s_ok",
-                         by=ENABLER)
-    assert again["id"] == first["id"] and again["enabled_by"] == ENABLER
-    assert again["status"] == rules.ACTIVE and again["attention_reason"] is None
-    off = rules.disable(db, tenant_id=TENANT, workflow_id=WORKFLOW, step_id="s_ok", by="adm")
-    assert off["status"] == rules.OFF and off["disabled_by"] == "adm"
-    assert rules.live_rules(db, tenant_id=TENANT, workflow_id=WORKFLOW) == []
-    fresh = rules.enable(db, tenant_id=TENANT, workflow_id=WORKFLOW, step_id="s_ok", by=ENABLER)
-    assert fresh["id"] != first["id"]  # history kept: a new row after ``off``
-
-
-def _rule(db) -> dict:
-    return rules.enable(db, tenant_id=TENANT, workflow_id=WORKFLOW, step_id="s_ok", by=ENABLER)
-
-
 def _run(initiator: str = f"user:{REQUESTER}") -> dict:
     return {"run_id": RUN, "initiator": initiator, "worker_id": None}
+
+
+def _refusal(db, store, run: dict) -> str | None:
+    return rules._person_refusal(store, db, person=ENABLER, departments=(), tenant_id=TENANT,
+                                 workflow_id=WORKFLOW, step_id="s_ok", run=run,
+                                 definition=DEFINITION)
 
 
 @pytest.fixture
@@ -164,40 +147,26 @@ def eligible(monkeypatch):
     monkeypatch.setattr(rules, "account_refusal", lambda person: None)
 
 
-def test_check_enabler_refuses_the_run_initiator(db, eligible, pg_store):
-    reason = rules.check_enabler(pg_store, db, rule=_rule(db), run=_run(ENABLER),
-                                 definition=DEFINITION)
-    assert reason == rules.INITIATOR
+def test_person_refusal_refuses_the_run_initiator(db, eligible, pg_store):
+    assert _refusal(db, pg_store, _run(ENABLER)) == rules.INITIATOR
 
 
-def test_check_enabler_needs_the_enablers_own_pat(db, eligible, pg_store, vault):
-    rule = _rule(db)
-    assert rules.check_enabler(pg_store, db, rule=rule, run=_run(),
-                               definition=DEFINITION) == rules.PAT_MISSING
+def test_person_refusal_needs_the_persons_own_pat(db, eligible, pg_store, vault):
+    assert _refusal(db, pg_store, _run()) == rules.PAT_MISSING
     # Another person's PAT never counts (no borrowing).
     mc.register_credential(db, vault, tenant_id=TENANT, owner_sub=REQUESTER,
                            server_key=ADMIN_SERVER, secret="pat-x-11112222",
                            expires_at=future(), consent_text_version=CONSENT, actor=REQUESTER)
-    assert rules.check_enabler(pg_store, db, rule=rule, run=_run(),
-                               definition=DEFINITION) == rules.PAT_MISSING
+    assert _refusal(db, pg_store, _run()) == rules.PAT_MISSING
     mc.register_credential(db, vault, tenant_id=TENANT, owner_sub=ENABLER,
                            server_key=ADMIN_SERVER, secret="pat-e-33334444",
                            expires_at=future(), consent_text_version=CONSENT, actor=ENABLER)
-    assert rules.check_enabler(pg_store, db, rule=rule, run=_run(),
-                               definition=DEFINITION) is None
+    assert _refusal(db, pg_store, _run()) is None
 
 
-def test_check_enabler_refuses_a_step_that_became_ineligible(db, eligible, pg_store):
-    unflagged = {"steps": [dict(s) for s in DEFINITION["steps"]]}
-    unflagged["steps"][1].pop(rules.ALLOW_FLAG)
-    assert rules.check_enabler(pg_store, db, rule=_rule(db), run=_run(),
-                               definition=unflagged) == rules.NOT_ELIGIBLE
-
-
-def test_check_enabler_refuses_a_disabled_account(db, pg_store, monkeypatch):
+def test_person_refusal_refuses_a_disabled_account(db, pg_store, monkeypatch):
     monkeypatch.setattr(rules, "account_refusal", lambda person: rules.ACCOUNT_DISABLED)
-    assert rules.check_enabler(pg_store, db, rule=_rule(db), run=_run(),
-                               definition=DEFINITION) == rules.ACCOUNT_DISABLED
+    assert _refusal(db, pg_store, _run()) == rules.ACCOUNT_DISABLED
 
 
 def _decided(db, decided_by: str, payload: dict) -> None:
@@ -245,8 +214,8 @@ async def test_record_governed_approval_auto_approves_by_rule(pg_store, monkeypa
     run = _wf_run(pg_store)
     monkeypatch.setattr("services.runtime.store.Store", lambda *a, **k: pg_store)
     _no_policy(monkeypatch)
-    monkeypatch.setattr(rules, "rule_for_run",
-                        lambda _s, _r, _st: {"id": 7, "enabled_by": ENABLER})
+    monkeypatch.setattr(policy, "rule_for_run",
+                        lambda _s, _r, _st: {"id": 7, "enabled_by": ENABLER, "mode": "auto"})
     from services.runtime.workflow import record_governed_approval_step
 
     out = await record_governed_approval_step(run, "gate", "ams", "Duyệt", False, None, {})
@@ -255,6 +224,7 @@ async def test_record_governed_approval_auto_approves_by_rule(pg_store, monkeypa
     assert appr["status"] == "approved" and appr["decided_by"] == rules.AUTO_DECIDER
     payload = appr.get("payload") or appr.get("payload_json") or {}
     assert payload[rules.ON_BEHALF_KEY] == ENABLER and payload[rules.RULE_KEY] == 7
+    assert payload[policy.AUTO_MODE_KEY] == "auto"
     with pg_store._conn() as c:
         rows = c.execute("SELECT payload_json FROM audit_events WHERE run_id = %s AND "
                          "event_type = 'approval.auto_approved_by_rule'", (run,)).fetchall()
@@ -266,7 +236,7 @@ async def test_record_governed_approval_without_rule_waits_for_a_human(pg_store,
     run = _wf_run(pg_store)
     monkeypatch.setattr("services.runtime.store.Store", lambda *a, **k: pg_store)
     _no_policy(monkeypatch)
-    monkeypatch.setattr(rules, "rule_for_run", lambda *_a: None)
+    monkeypatch.setattr(policy, "rule_for_run", lambda *_a: None)
     from services.runtime.workflow import record_governed_approval_step
 
     out = await record_governed_approval_step(run, "gate", "ams", "Duyệt", False, None, {})

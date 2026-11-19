@@ -10,6 +10,11 @@ import { defineMessages } from "@/lib/i18n";
 import type { CatalogSeverity } from "@/lib/auditEventCatalog";
 
 const M = defineMessages({
+  approvalStepPolicyChanged: { id: "admin.audit.event.approval-step-policy-changed", defaultMessage: "Đổi chế độ tự duyệt của bước", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.changed` (#2285)" },
+  approvalStepPolicyNeedsReview: { id: "admin.audit.event.approval-step-policy-needs-review", defaultMessage: "Luật tự duyệt cần xem lại", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.needs_review` (#2285)" },
+  approvalStepPolicyNeedsAttention: { id: "admin.audit.event.approval-step-policy-needs-attention", defaultMessage: "Luật tự duyệt cần chú ý", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.needs_attention` (#2285)" },
+  approvalStepPolicySkipped: { id: "admin.audit.event.approval-step-policy-skipped", defaultMessage: "Không tự duyệt theo luật, chờ người duyệt", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.skipped` (#2285)" },
+  approvalAutoRuleRetired: { id: "admin.audit.event.approval-auto-rule-retired", defaultMessage: "Tắt luật tự duyệt cũ", description: "Nhãn loại sự kiện nhật ký `approval.auto_rule.retired` (#2285)" },
   approvalApproverMissing: { id: "admin.audit.event.approval-approver-missing", defaultMessage: "Không tạo phiếu: người duyệt được giao không hợp lệ", description: "Nhãn loại sự kiện nhật ký `approval.approver_missing` (#1845): bước duyệt giao cho một người (vd Monitor của ticket) nhưng người đó không có tài khoản hoặc thiếu quyền duyệt" },
   approvalFilePreviewed: { id: "admin.audit.event.approval-file-previewed", defaultMessage: "Xem trước tệp sẽ đính kèm của phiếu duyệt", description: "Nhãn loại sự kiện nhật ký `approval.file_previewed` (spec run-form-inputs-image-preview R-6): người duyệt mở xem một tệp (vd ảnh bằng chứng) mà việc duyệt sẽ đính kèm" },
   awaitingLogin: { id: "admin.audit.event.awaiting-login", defaultMessage: "Chờ đăng nhập trên máy", description: "Nhãn loại sự kiện nhật ký `awaiting_login`" },
@@ -65,4 +70,9 @@ export const EXTRA_EVENT_META = {
   "people.cross_tenant.notified": { label: M.peopleCrossTenantNotified, severity: "ok" },
   "feedback.viewed_by_domain_lead": { label: M.feedbackViewedByDomainLead, severity: "ok" },
   "feedback.exported": { label: M.feedbackExported, severity: "ok" },
+  "approval.step_policy.changed": { label: M.approvalStepPolicyChanged, severity: "ok" },
+  "approval.step_policy.needs_review": { label: M.approvalStepPolicyNeedsReview, severity: "warn" },
+  "approval.step_policy.needs_attention": { label: M.approvalStepPolicyNeedsAttention, severity: "warn" },
+  "approval.step_policy.skipped": { label: M.approvalStepPolicySkipped, severity: "warn" },
+  "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;

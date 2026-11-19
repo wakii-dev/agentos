@@ -64,6 +64,13 @@ export default defineConfig({
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // approval-policy-admin T-6: 2 thẻ Tự duyệt / Nhật ký tự duyệt qua ingress thật.
+    {
+      name: "admin-auto-approval",
+      testMatch: /admin-auto-approval\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // 3 vai HR của chuỗi duyệt đăng nhập MỘT lần (giới hạn 10 lần/phút/tài khoản của core).
     { name: "kb-uat-auth", testMatch: /kb-uat-hr\.setup\.ts/ },
     {

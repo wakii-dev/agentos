@@ -64,8 +64,10 @@ def _table(name: str, pack: dict | None = None) -> dict:
 
 
 def _steps(pack: dict | None = None) -> dict[str, dict]:
+    # #2275: W1-01's s02_detect / s07a_project_key bind library skills; effective_steps gives their params
+    from services.tests._pack_step_params import effective_steps
     wf = next(w for w in (pack or _pack())["workflows"] if w["id"] == W1_01)
-    return {s["id"]: s for s in wf["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(wf["definition"]["steps"])}
 
 
 def _ver(v: str) -> tuple[int, ...]:

@@ -125,7 +125,8 @@ cd "$REPO_ROOT" || exit 1
 APP_NS="${APP_NAMESPACE:-agentos}"
 INFRA_NS="${INFRA_NAMESPACE:-agentos-infra}"
 
-# --target first: eks is the only one (scripts/lib/e2e-target.sh refuses anything else).
+# --target first: eks (default) or preprod (explicit, GitLab #2292; scripts/lib/e2e-target.sh
+# refuses anything else and asks preprod for E2E_CONFIRM_TARGET).
 E2E_TARGET="eks"
 _prev=""
 for _a in "$@"; do
@@ -139,8 +140,12 @@ case " $* " in *" --list "*|*" -h "*|*" --help "*) _info=1 ;; esac
 # shellcheck source=lib/e2e-target.sh
 . "$REPO_ROOT/scripts/lib/e2e-target.sh"
 if [ "$_info" -eq 1 ]; then
-  [ "$E2E_TARGET" = eks ] || _e2e_die "E2E_TARGET must be eks (the kind target was removed, GitLab #1579), got '$E2E_TARGET'"
-  E2E_KCTX="eks-agentos-dev"; E2E_ORIGIN=""
+  case "$E2E_TARGET" in
+    eks) E2E_KCTX="eks-agentos-dev" ;;
+    preprod) E2E_KCTX="preprod-no-kube-context" ;;
+    *) _e2e_die "E2E_TARGET must be eks or preprod (the kind target was removed, GitLab #1579), got '$E2E_TARGET'" ;;
+  esac
+  E2E_ORIGIN=""
 else
   e2e_target_init
 fi
@@ -178,6 +183,8 @@ assert_v3_target() {
       err "  This script only tests AgentOS v3 (ns 'agentos')."
       exit 1 ;;
   esac
+  # preprod has no kube context from this runner (prod's API is private): nothing to resolve.
+  e2e_has_kube || return 0
   # shellcheck source=lib/sandbox-targets.sh
   . "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
   assert_sandbox_context "$KCTX" "$APP_NS" "$INFRA_NS"
@@ -185,7 +192,15 @@ assert_v3_target() {
 [ "$_info" -eq 1 ] || assert_v3_target
 # shellcheck source=lib/kube-retry.sh
 . "$REPO_ROOT/scripts/lib/kube-retry.sh"
-kc() { kube_run "$KCTX" "$@"; }
+# A target without a kube context (preprod) refuses every kubectl step loud: a lane that needs
+# the cluster fails with this reason, it never passes by skipping the step.
+kc() {
+  if ! e2e_has_kube; then
+    err "kubectl $* — E2E_TARGET=$E2E_TARGET has no kube context from this runner (run that check on the jump)"
+    return 1
+  fi
+  kube_run "$KCTX" "$@"
+}
 # --in-cluster: hand the SAME lane loop to a Job inside the cluster; the Mac only
 # launches + collects (scripts/lib/e2e-incluster.sh). Everything below runs inside that pod.
 _ic=0; _fwd=(); _prev=""
@@ -195,6 +210,7 @@ for _a in "$@"; do
 done
 [ "$_info" -eq 0 ] || _ic=0
 if [ "$_ic" -eq 1 ]; then
+  e2e_has_kube || _e2e_die "--in-cluster needs a kube context; E2E_TARGET=$E2E_TARGET has none"
   # shellcheck source=lib/e2e-incluster.sh
   . "$REPO_ROOT/scripts/lib/e2e-incluster.sh"
   e2e_incluster_launch ${_fwd[@]+"${_fwd[@]}"}
@@ -254,6 +270,7 @@ lane_kb_admin()   { pw_run kb-admin; }
 # it cannot, the OCR test is reported SKIPPED with the reason ("Không kiểm được"), never
 # passed; any other answer leaves the OCR test mandatory.
 kb_uat_ocr_probe() {
+  e2e_has_kube || { echo "kb_uat: OCR probe needs kubectl ($E2E_TARGET has no kube context) — OCR rows stay mandatory" >&2; return 0; }
   kc exec -n "$APP_NS" deploy/agentos-worker -c worker -- python -c '
 from services.api.config import get_s3_bucket
 from services.infra.s3_client import get_s3_presign_client
@@ -493,8 +510,12 @@ heal_cluster() {
   e2e_pf_stop
   e2e_pf_start "$LOG_DIR/ingress-forward.log" && health_wait 3 quiet && { ok "healthy again"; return 0; }
   err "out of moves: $E2E_ORIGIN not answering 200 (dial $E2E_DIAL; nginx forward log: $LOG_DIR/ingress-forward.log)"
-  err "  next: kubectl --context $KCTX get pods -n $APP_NS | grep -v Running"
-  err "        kubectl --context $KCTX logs -n ingress-nginx deploy/ingress-nginx-controller --tail=50"
+  if e2e_has_kube; then
+    err "  next: kubectl --context $KCTX get pods -n $APP_NS | grep -v Running"
+    err "        kubectl --context $KCTX logs -n ingress-nginx deploy/ingress-nginx-controller --tail=50"
+  else
+    err "  next: no kube context on $E2E_TARGET from this runner — check pods + logs on the jump"
+  fi
   return 1
 }
 
@@ -509,8 +530,9 @@ need_playwright() {
 }
 
 preflight() {
-  local missing=0 notready
-  for tool in kubectl curl; do
+  local missing=0 notready tools="kubectl curl"
+  e2e_has_kube || tools="curl"
+  for tool in $tools; do
     command -v "$tool" >/dev/null || { err "$tool not in PATH"; missing=1; }
   done
   if need_playwright; then
@@ -524,21 +546,25 @@ preflight() {
   fi
   [ "$missing" -eq 0 ] || exit 1
 
-  kc get ns "$APP_NS" >/dev/null 2>&1 || {
-    err "namespace '$APP_NS' not found on context '$KCTX'"
-    err "  bring the env up: bash infra/helm/bootstrap/install-all.sh --target eks"; exit 1; }
-
-  # Pods: STATUS Running AND every container ready. A 0/1-Ready pod answers
-  # nothing, so reporting it here is the difference between "the cluster is not
-  # up yet" and seven red lanes.
-  notready="$(kc get pods -n "$APP_NS" --no-headers 2>/dev/null \
-    | grep -v Terminating \
-    | awk '{split($2,r,"/"); if ($3 != "Running" || r[1] != r[2]) print "        - "$1" "$2" "$3}')"
-  if [ -n "$notready" ]; then
-    warn "pods in ns $APP_NS that are not Running+Ready:"
-    printf '%s\n' "$notready" >&2
+  if ! e2e_has_kube; then
+    warn "pods not checked: E2E_TARGET=$E2E_TARGET has no kube context from this runner (check them on the jump)"
   else
-    ok "all pods in ns $APP_NS are Running and Ready"
+    kc get ns "$APP_NS" >/dev/null 2>&1 || {
+      err "namespace '$APP_NS' not found on context '$KCTX'"
+      err "  bring the env up: bash infra/helm/bootstrap/install-all.sh --target eks"; exit 1; }
+
+    # Pods: STATUS Running AND every container ready. A 0/1-Ready pod answers
+    # nothing, so reporting it here is the difference between "the cluster is not
+    # up yet" and seven red lanes.
+    notready="$(kc get pods -n "$APP_NS" --no-headers 2>/dev/null \
+      | grep -v Terminating \
+      | awk '{split($2,r,"/"); if ($3 != "Running" || r[1] != r[2]) print "        - "$1" "$2" "$3}')"
+    if [ -n "$notready" ]; then
+      warn "pods in ns $APP_NS that are not Running+Ready:"
+      printf '%s\n' "$notready" >&2
+    else
+      ok "all pods in ns $APP_NS are Running and Ready"
+    fi
   fi
 
   e2e_pf_start "$LOG_DIR/ingress-forward.log" || exit 1
@@ -697,7 +723,7 @@ run_lane() { # run_lane <name>
 }
 
 # ─── main ────────────────────────────────────────────────────────────────────
-say "AgentOS v3 E2E ($E2E_TARGET) · $(date '+%F %T') · context=$KCTX ns=$APP_NS · $E2E_ORIGIN"
+say "AgentOS v3 E2E ($E2E_TARGET) · $(date '+%F %T') · context=$(e2e_has_kube && printf '%s' "$KCTX" || printf 'none (no kube from this runner)') ns=$APP_NS · $E2E_ORIGIN"
 note "lanes: $SELECTED"
 note "logs:  ${LOG_DIR#"$REPO_ROOT"/}"
 preflight

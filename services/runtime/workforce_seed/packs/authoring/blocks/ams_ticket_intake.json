@@ -1,0 +1,368 @@
+{
+  "_comment": [
+    "Khối tiếp nhận ticket AMS dùng chung (spec ams-w1-intake-skills R-3…R-7, R-9, AD-2…AD-5, AD-7; #2275). Chèn vào một WF use case bằng overlay `include_blocks: [{\"block\": \"ams_ticket_intake\", \"params\": {…}, \"before\": \"<bước đầu tiên đọc kết quả kiểm đủ>\"}]` — finisher (`scripts/_pack_from_template_blocks.py`) thay `{{param}}`, chèn các bước `ib_*` ngay trước `before` và nối `ib_gate` vào `depends_on` của `before`.",
+    "Lượt MANUAL / KB Chat (không có `_handoff.parent_run_id`, cùng quy tắc với W1-02 s00_run_inputs.run_mode): nhận diện use case của ticket (ams_use_case_detect + ams_use_case_route + bảng ams_use_case_routes của W1) → lệch quy trình đang chạy hoặc không nhận diện được ⇒ thẻ duyệt AMS `ib_use_case_approval` (Duyệt = tiếp tục; Từ chối = dừng lượt: engine `break` khi approval bị từ chối — không bước nào sau chạy, không ghi Jira; lượt kết thúc succeeded với outcome rejected; quyết định chỉ nằm trên lượt, OQ-1); khớp ⇒ không có thẻ. Đề xuất trường (ams_ticket_fields_plan, Monitor = đầu vào `monitor` của lượt) ⇒ handoff W1-02 fields_only chỉ khi bảng ams_use_case_fields có dòng của use case, ticket đang Open (ams_open_statuses) và Monitor hiện tại chưa thuộc đội AMS (R-7, R-9); item_key `${issue_key}:intake` (khác `:conclusion` của kết luận); thẻ duyệt của W1-02 giữ nguyên (OQ-3).",
+    "Mọi lượt (AUTO lẫn MANUAL, AD-4): kiểm đủ thông tin theo bảng ams_ticket_required_fields (ams_ticket_required_check; `provided` = các ô lượt chạy đã điền). Thiếu thông tin KHÔNG dừng ở khối: WF chủ đọc `ib_gate.rows_derived.0.complete / missing_text / missing_sentence` và giữ đường hỏi lại của chính nó (AD-5).",
+    "Bảng ams_use_case_routes / ams_use_case_keywords / ams_use_case_fields / ams_monitors / ams_open_statuses / ams_pl_placeholders thuộc pack W1 (AD-2), gắn theo tên; ams_ticket_required_fields thuộc pack W2 — liệt kê ở external_tables để khối dùng được ở pack khác (một bảng, một pack sở hữu). Khối tự đọc ticket (`ib_get_issue`): bước của khối chỉ phụ thuộc bước của khối. Không đọc tệp đính kèm dạng chữ như W1-01 s01c: nhận diện theo tiêu đề + mô tả (lệch ⇒ AMS quyết trên thẻ).",
+    "Review Pass 1 F-3/F-5: ib_fields_handoff dùng CÙNG item_key ${issue_key} + business_keys với W1-01 s07e_fields_handoff ⇒ single_card giữ MỘT phiếu W1-02 cho ticket (lượt thủ công khi phiếu W1-01 còn chờ thay/đẩy phiếu đó, không cắt phiếu thứ hai); truyền confirmed (= khớp use case và route không cần xác nhận — use case cần xác nhận không tự sang «1. Confirm», an toàn) + assign_only như s07e."
+  ],
+  "params": {
+    "use_case": {
+      "description": "Mã use case của WF chủ, như cột use_case của ams_ticket_required_fields / ams_use_case_fields (vd INC-15.1).",
+      "required": true
+    },
+    "workflow_id": {
+      "description": "Id WF chủ, như cột workflow_id của ams_use_case_routes (vd wf_ams_inc_15_1).",
+      "required": true
+    },
+    "provided": {
+      "description": "Object {field của ams_ticket_required_fields: ${ô nhập của lượt}} — ô đã điền tính là có (vd {\"order_code\": \"${order_code}\"}).",
+      "required": false,
+      "default": {}
+    }
+  },
+  "requires_inputs": [
+    "issue_key",
+    "project_key",
+    "issue_type",
+    "monitor"
+  ],
+  "external_tables": [
+    "ams_use_case_routes",
+    "ams_use_case_keywords",
+    "ams_use_case_fields",
+    "ams_monitors",
+    "ams_open_statuses",
+    "ams_pl_placeholders",
+    "ams_ticket_required_fields"
+  ],
+  "steps": [
+    {
+      "id": "ib_run",
+      "type": "ai_generated",
+      "depends_on": [],
+      "title": "Tiếp nhận: lượt chạy tay / KB Chat (MANUAL) hay do WF-W1-01 chuyển (AUTO)",
+      "skill_ref": {
+        "skill_id": "column_derive",
+        "version": "1.0.1"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "handoff_parent": "${_handoff.parent_run_id?}"
+          }
+        ]
+      },
+      "params": {
+        "column_formats": {},
+        "derivations": [
+          {
+            "as": "run_mode",
+            "expr": "'AUTO' if cell_text(col['handoff_parent']) else 'MANUAL'"
+          },
+          {
+            "as": "manual",
+            "expr": "1 if col['run_mode'] == 'MANUAL' else 0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ib_get_issue",
+      "type": "ai_generated",
+      "depends_on": [],
+      "title": "Tiếp nhận: đọc ticket Jira (tiêu đề, mô tả, comment, đính kèm, Monitor, trạng thái)",
+      "skill_ref": {
+        "skill_id": "mcp_jira_jira_get_issue",
+        "version": "1.0.3"
+      },
+      "params": {
+        "issue_key": "${issue_key}"
+      }
+    },
+    {
+      "id": "ib_detect",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_run",
+        "ib_get_issue"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1",
+      "title": "Tiếp nhận (MANUAL): nhận diện use case + từ khoá của ticket",
+      "skill_ref": {
+        "skill_id": "ams_use_case_detect",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "document": "${ib_get_issue.summary?}\n${ib_get_issue.description?}"
+      }
+    },
+    {
+      "id": "ib_route",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_detect"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1",
+      "title": "Tiếp nhận (MANUAL): chọn use case theo mã ghi trên ticket hoặc bảng từ khoá ams_use_case_keywords",
+      "skill_ref": {
+        "skill_id": "ams_use_case_route",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "key": "${issue_key}",
+            "text": "${ib_get_issue.summary?} ${ib_get_issue.description?}",
+            "use_case_code": "${ib_detect.extraction.data.use_case || ''}",
+            "target_user": "${ib_detect.extraction.data.target_user || ''}",
+            "comments": "${ib_get_issue.comments?}",
+            "kw_rules": "${table.ams_use_case_keywords}",
+            "attachments": "${ib_get_issue.attachments?}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ib_route_lookup",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_route"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1",
+      "title": "Tiếp nhận (MANUAL): quy trình của use case nhận diện (bảng ams_use_case_routes)",
+      "skill_ref": {
+        "skill_id": "table_lookup",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "reference": "${table.ams_use_case_routes}",
+        "rows": [
+          {
+            "use_case": "${ib_route.rows_derived.0.use_case || ''}"
+          }
+        ]
+      },
+      "params": {
+        "left_on": [
+          "use_case"
+        ],
+        "right_on": [
+          "use_case"
+        ]
+      }
+    },
+    {
+      "id": "ib_use_case_check",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_route_lookup"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1",
+      "title": "Tiếp nhận (MANUAL): ticket có đúng use case {{use_case}} của quy trình đang chạy không",
+      "skill_ref": {
+        "skill_id": "column_derive",
+        "version": "1.0.1"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "expected_use_case": "{{use_case}}",
+            "expected_workflow": "{{workflow_id}}",
+            "use_case": "${ib_route.rows_derived.0.use_case || ''}",
+            "use_case_code": "${ib_detect.extraction.data.use_case || ''}",
+            "route": "${ib_route_lookup.rows_mapped.0.workflow_id || ''}",
+            "kw_hit_rules": "${ib_route.rows_derived.0.kw_hit_rules?}",
+            "route_reason": "${ib_route.rows_derived.0.route_reason || ''}",
+            "needs_confirmation": "${ib_route_lookup.rows_mapped.0.needs_confirmation || 0}"
+          }
+        ]
+      },
+      "params": {
+        "column_formats": {},
+        "derivations": [
+          {
+            "as": "matched",
+            "expr": "1 if cell_text(col['route']) != '' and cell_text(col['route']) == cell_text(col['expected_workflow']) else 0"
+          },
+          {
+            "as": "mismatch",
+            "expr": "1 if col['matched'] == 0 else 0"
+          },
+          {
+            "as": "keywords",
+            "expr": "join_text([text_replace(text_replace(cell_text(t), '(?i)', ''), '\\\\', '') for r in (col['kw_hit_rules'] or []) if cell_text(map_value('use_case', r, '')) == cell_text(col['use_case']) for t in (map_value('all_of', r, []) or [])], ', ')"
+          },
+          {
+            "as": "detected",
+            "expr": "(cell_text(col['use_case']) + ((' (từ khoá: ' + col['keywords'] + ')') if col['keywords'] != '' else ((' (mã ghi trên ticket)') if cell_text(col['use_case_code']) != '' else ''))) if cell_text(col['use_case']) != '' else ''"
+          },
+          {
+            "as": "card_text",
+            "expr": "('Ticket được nhận diện là ' + col['detected'] + ((' — quy trình ' + cell_text(col['route'])) if cell_text(col['route']) != '' else ' — chưa có quy trình cho use case này') + ', khác ' + cell_text(col['expected_use_case']) + ' đang chạy.' if col['detected'] != '' else 'Chưa nhận diện được use case của ticket (' + (cell_text(col['route_reason']) or 'không có mã use case, không có từ khoá') + '), nên chưa chắc ticket thuộc ' + cell_text(col['expected_use_case']) + '.') + ' Duyệt = vẫn chạy ' + cell_text(col['expected_use_case']) + '; Từ chối = dừng lượt, không ghi gì lên Jira.' if col['mismatch'] == 1 else ''"
+          },
+          {
+            "as": "confirmed",
+            "expr": "col['matched'] == 1 and cell_text(col['needs_confirmation']) not in ['1', 'True', 'true']"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ib_use_case_approval",
+      "type": "approval",
+      "depends_on": [
+        "ib_use_case_check"
+      ],
+      "guard": "ib_use_case_check.rows_derived.0.mismatch == 1",
+      "title": "AMS xác nhận chạy tiếp khi ticket không khớp use case {{use_case}} (chế độ đề xuất)",
+      "approver_role": "ams.approver",
+      "payload": {
+        "title": "[MANUAL][${issue_key}] Ticket không khớp use case {{use_case}} — tiếp tục hay dừng",
+        "approver_hint": "AMS xác nhận trên AgentOS",
+        "summary": "${ib_use_case_check.rows_derived.0.card_text}"
+      }
+    },
+    {
+      "id": "ib_required",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_get_issue"
+      ],
+      "title": "Tiếp nhận: ticket đã đủ thông tin bắt buộc của {{use_case}} chưa (bảng ams_ticket_required_fields)",
+      "skill_ref": {
+        "skill_id": "ams_ticket_required_check",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "use_case": "{{use_case}}",
+            "required": "${table.ams_ticket_required_fields}",
+            "summary": "${ib_get_issue.summary?}",
+            "description": "${ib_get_issue.description?}",
+            "comments": "${ib_get_issue.comments?}",
+            "attachments": "${ib_get_issue.attachments?}",
+            "provided": "{{provided}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ib_fields_plan",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_run",
+        "ib_get_issue"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1",
+      "title": "Tiếp nhận (MANUAL): đề xuất Monitor / Assignee / PL / Epic theo ams_use_case_fields",
+      "skill_ref": {
+        "skill_id": "ams_ticket_fields_plan",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "key": "${issue_key}",
+            "project_key": "${project_key}",
+            "use_case": "{{use_case}}",
+            "route": "{{workflow_id}}",
+            "ticket_monitor": "${ib_get_issue.monitor_name || ''}",
+            "fields_cfg": "${table.ams_use_case_fields}",
+            "ticket_pl": "${ib_get_issue.pl || ''}",
+            "ticket_assignee": "${ib_get_issue.assignee_name || ''}",
+            "status": "${ib_get_issue.status || ''}",
+            "ams_team": "${table.ams_monitors}",
+            "open_cfg": "${table.ams_open_statuses}",
+            "pl_hold_cfg": "${table.ams_pl_placeholders}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ib_fields_handoff",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_fields_plan",
+        "ib_use_case_approval",
+        "ib_required",
+        "ib_use_case_check"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1 and ib_fields_plan.rows_derived.0.applies == 1 and ib_fields_plan.rows_derived.0.status_open and not ib_fields_plan.rows_derived.0.monitor_in_ams",
+      "title": "Tiếp nhận (MANUAL): gắn Monitor (+ Assignee / PL / Epic theo cấu hình) sớm qua WF-W1-02 — chỉ khi ticket đang Open và chưa có Monitor AMS",
+      "skill_ref": {
+        "skill_id": "workflow_handoff",
+        "version": "1.3.0"
+      },
+      "params": {
+        "allowed_targets": [
+          "wf_ams_w1_02"
+        ],
+        "target_workflow": "wf_ams_w1_02",
+        "handoff_inputs": {
+          "issue_key": "${issue_key}",
+          "project_key": "${project_key}",
+          "issue_type": "${issue_type}",
+          "monitor": "${monitor}",
+          "assignee": "${ib_fields_plan.rows_derived.0.assignee || ''}",
+          "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
+          "epic": "${ib_fields_plan.rows_derived.0.epic || ''}",
+          "fields_only": true,
+          "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+          "assignee_from_monitor": "${ib_fields_plan.rows_derived.0.assignee_from_monitor}",
+          "ticket_note": "${ib_required.rows_derived.0.missing_sentence || ''}",
+          "confirmed": "${ib_use_case_check.rows_derived.0.confirmed}",
+          "assign_only": "${ib_fields_plan.rows_derived.0.assign_only}"
+        },
+        "item_key": "${issue_key}",
+        "item_version": "${ib_get_issue.updated?}",
+        "single_card": true,
+        "business_keys": [
+          "monitor",
+          "assignee",
+          "pl",
+          "epic",
+          "confirmed",
+          "monitor_only",
+          "assign_only"
+        ]
+      }
+    },
+    {
+      "id": "ib_gate",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_required",
+        "ib_use_case_approval",
+        "ib_fields_handoff"
+      ],
+      "title": "Tiếp nhận xong: kết quả kiểm đủ thông tin cho quy trình (lượt bị AMS dừng ở thẻ use case không tới bước này)",
+      "skill_ref": {
+        "skill_id": "column_derive",
+        "version": "1.0.1"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "run_mode": "${ib_run.rows_derived.0.run_mode}",
+            "complete": "${ib_required.rows_derived.0.complete}",
+            "missing_list": "${ib_required.rows_derived.0.missing_list}",
+            "missing_text": "${ib_required.rows_derived.0.missing_text}",
+            "missing_sentence": "${ib_required.rows_derived.0.missing_sentence}"
+          }
+        ]
+      },
+      "params": {
+        "column_formats": {},
+        "derivations": [
+          {
+            "as": "complete",
+            "expr": "1 if col['complete'] == 1 else 0"
+          }
+        ]
+      }
+    }
+  ],
+  "exit_step": "ib_gate"
+}

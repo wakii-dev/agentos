@@ -214,14 +214,26 @@ def _table_name_clashes(pack: dict, ctx) -> list[Finding]:
     return out
 
 
-def check_data_flow(pack: dict, workflow: dict, steps: list, where: str) -> list[Finding]:
+def check_data_flow(pack: dict, workflow: dict, steps: list, where: str,
+                    ctx=None) -> list[Finding]:
     """(S1c-data) every usage's run-time ``inputs`` and ``for_each`` against the
     definitions (``workforce_seed.data_flow.check_workflow``). Unlike install, a required
-    run-time input left unbound is reported on EVERY step: the run would fail on it."""
+    run-time input left unbound is reported on EVERY step: the run would fail on it.
+    A ``${table.X}`` may name a table ANOTHER pack ships into every tenant of this one:
+    install binds by name (``skill_library._bind_step_tables``; issue #2275, AD-2)."""
+    from services.runtime.workforce_seed import pack_v2
     from services.runtime.workforce_seed.data_flow import check_workflow
     from services.runtime.workforce_seed.pack_tables import pack_tables
 
     names = {str(t.get("name")) for t in pack_tables(pack) if isinstance(t, dict)}
+    try:
+        mine = frozenset(pack_v2.deployment_tenants(pack, None))
+    except pack_v2.PackShapeError:
+        mine = frozenset()
+    for name, owners in ((getattr(ctx, "table_owners", None) or {}).items()):
+        if mine and any(other != str(pack.get("pack_id")) and "*" not in tenants
+                        and mine <= tenants for other, tenants in owners.items()):
+            names.add(name)
     inputs = (workflow.get("definition") or {}).get("inputs") or []
     return [Finding("data_flow", where, p)
             for p in check_workflow(inputs, steps, tables=names, strict_unbound=True)]

@@ -68,7 +68,11 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "paid_transfer_amount_matches_without_txn_code_voucher_used": (
             "paid_voucher_used", "PL1.2", "succeeded"),
         "ticket_order_code_24_digits_asks_requester": (
-            "order_code_invalid", None, "succeeded")}
+            "order_code_invalid", None, "succeeded"),
+        # #2266 (R-20): a transfer without the order's detail image asks the requester, the
+        # voucher is never read (the evidence decides before the voucher)
+        "transfer_only_asks_for_the_detail_image_no_voucher_read": (
+            "needs_requester", None, "succeeded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -86,7 +90,8 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "image_other_order_code_mismatch_no_voucher_read",
         "ewallet_amount_over_tolerance_needs_requester",
         "payment_history_read_failed_is_not_looked_up_no_voucher_read",
-        "ticket_order_code_24_digits_asks_requester"}
+        "ticket_order_code_24_digits_asks_requester",
+        "transfer_only_asks_for_the_detail_image_no_voucher_read"}
 
 
 def _workflow() -> dict:
@@ -95,7 +100,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.3.1"  # 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
+    assert wf["version"] == "2.4.0"  # 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -111,9 +116,12 @@ def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
         "['needs_requester', 'no_order_code', 'order_code_invalid'] "
         "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
     # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action;
-    # #2158: every reply keeps the ticket's status (a question / a note, not a conclusion)
+    # #2158: every reply keeps the ticket's status (a question / a note, not a conclusion);
+    # #2266 (R-29): + the greeting of the reporter (empty for a note to the Monitor)
     assert set(reply["params"]["handoff_inputs"]) == {
-        "issue_key", "result", "cause", "requester_action", "keep_status"}
+        "issue_key", "result", "cause", "requester_action", "keep_status", "greeting"}
+    assert reply["params"]["handoff_inputs"]["greeting"] == \
+        "${s06f_ticket_text.rows_derived.0.reply_greeting}"
     assert reply["params"]["handoff_inputs"]["keep_status"] is True
 
 
@@ -208,9 +216,11 @@ def _order_fact(state: str, pay_flag: str, voucher_state: str) -> dict:
 
 def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
     rules = _steps(INC032)["s06a_detect"]["params"]["rules"]
-    # #2190: no unviewable; #2252: no txn_missing, no code_invalid
-    states = ("lookup_error", "fetch_failed", "not_found", "unreadable",
-              "no_image", "amount_mismatch", "code_mismatch", "ok")
+    # #2190: no unviewable; #2252: no txn_missing, no code_invalid; #2266 (R-24…R-28): the
+    # evidence states replace no_image / unreadable
+    states = ("lookup_error", "fetch_failed", "not_found", "unclear", "transfer_missing",
+              "transfer_unconfirmed", "detail_missing", "detail_code_mismatch",
+              "detail_amount_mismatch", "amount_mismatch", "code_mismatch", "ok")
     seen: set[str] = set()
     for state, pay, voucher in itertools.product(
             states, ("yes", "no", "unknown"),

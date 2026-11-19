@@ -64,7 +64,7 @@ CASES = {
     "wf_ams_inc_03_2": ("paid_transfer_is_confirm_number_0_voucher_used",
                         "payment_history_read_failed_is_not_looked_up_no_voucher_read"),
 }
-LC1, PC1 = "LC-1", "PC-1"
+LC1, PC1 = "99001000000000000000337", "PC-1"   # #2266: 23 digits, the detail image's last 7
 HUB_504 = ("McpCallError: lc-payment-read.getPaymentHistory báo lỗi: call failed, status: 504, "
            "response: The upstream server is timing out")
 
@@ -175,7 +175,7 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.4.2", "wf_ams_inc_03_2": "2.3.1",  # #2259 (single_card; 2.4.1 = #2253); #2252
+    want = {"wf_ams_inc_03_1": "2.5.0", "wf_ams_inc_03_2": "2.4.0",  # #2266; #2259 (single_card; 2.4.1 = #2253); #2252
             "wf_ams_inc_11_1": "2.0.3", "wf_ams_inc_14_1": "2.0.3"}  # #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
@@ -188,8 +188,13 @@ def test_the_versions_and_the_changelog_follow_the_change():
 # ── 3. a failed history read is lookup_error, never a mismatch ────────────────
 
 def _picture(ref: str = "FT-1") -> dict:
-    return {"order_code": None, "amount": "410.000 đ", "paid_at": "11:03 07/11/2026",
-            "transaction_ref": ref, "wallet": None}
+    """The transfer picture (it prints the order's own code, #2266 R-25)."""
+    return {"image_kind": "transfer", "order_code": LC1, "amount": "410.000 đ",
+            "paid_at": "11:03 07/11/2026", "transaction_ref": ref, "wallet": None}
+
+
+#: #2266 (R-24 / R-26): the order's detail image — its last 7 digits, the same amount
+DETAIL = {"image_kind": "order_detail", "order_suffix": LC1[-7:], "amount": "410.000 đ"}
 
 
 def _order(**kw) -> dict:
@@ -211,18 +216,19 @@ def _chain(wf: str, hist, report, *, order: dict | None = None, pay: bool = True
     ``report`` = what s04a's for_each answers (``items`` / ``report``)."""
     steps = steps or _steps(W2, wf)
     s02e = _derive(steps["s02e_image_rows"], {
-        "read": [{"file": "p0.png", "text": "x"}], "ex": [{"extraction": {"data": _picture()}}],
+        "read": [{"file": "p0.png", "text": "x"}, {"file": "d0.png", "text": "x"}],
+        "ex": [{"extraction": {"data": _picture()}}, {"extraction": {"data": DETAIL}}],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     pay_items = [{"code": PC1, "orderCode": LC1, "monitor_email": "m@mock.example"}] if pay else []
     s04b = _derive(steps["s04b_match_sides"], {
         "orders": [order or _order()], "hist": hist, "hist_report": report,
         "usable": s02e["usable"], "n_codes": 1, "pay_items": pay_items})
     s04i = _derive(steps["s04i_order_facts"], {
-        "orders": s04b["orders_full"], "usable": s02e["usable"],
-        "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0, "matched": None,
-        "windows": None, "amb_rows": None, "multi": s04b["multi"],
-        "tolerance": s04b["tolerance"], "monitor": "m@mock.example", "use_case": "x",
-        "project": "TADS"})
+        "orders": s04b["orders_full"], "usable": s02e["usable"], "details": s02e["details"],
+        "confirmed_codes": [], "suffix_len": s02e["suffix_len"],
+        "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0,
+        "multi": s04b["multi"], "tolerance": s04b["tolerance"], "monitor": "m@mock.example",
+        "use_case": "x", "project": "TADS"})
     return {"s04b": s04b, "fact": s04i["facts"][0]}
 
 

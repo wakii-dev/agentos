@@ -5,6 +5,12 @@ Mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm: any 
 (``wf_ams_inc_15_1.jsonl``, cases ``m1..m4`` / ``e*`` / ``n1``) pins the end-to-end run; this file pins
 what a run cannot reach (an empty order code stops the run at the required input), the exact flag
 logic of ``s00c_requester_info`` on ticket wording, and that the rule table stays exclusive.
+
+#2275 (INC-15.1 1.9.0, spec ams-w1-intake-skills T-6): the four checks are rows of
+``ams_ticket_required_fields`` read by the shared intake block (``ib_required`` →
+``ib_gate``); ``s00c`` maps the gate to the SAME columns. The flag table below now runs through
+that chain (same cases, same expected flags / missing text); the goldens run on the fake engine
+with the W1 tables bound by name and the use-case detector double (``test_ams_2275``).
 """
 from __future__ import annotations
 
@@ -16,6 +22,7 @@ import pytest
 
 from services.runtime.specs.expr_engine import evaluate
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+from services.tests.test_ams_2275_intake_block import _new_s00c, install_view, intake_model
 from services.tests.test_s3_w2_golden import GOLDEN, PACK_FILE
 
 WF = "wf_ams_inc_15_1"
@@ -30,11 +37,14 @@ def _steps() -> dict[str, dict]:
 
 
 def _derive(row: dict) -> dict:
-    """The ``s00c_requester_info`` derivations, evaluated in order on one input row."""
-    col = {"order_code": "99001000000000000001502", "customer_phone": None, "description": None,
-           "comments": None, "attachments": None, **row}
-    for d in _steps()["s00c_requester_info"]["params"]["derivations"]:
-        col[d["as"]] = evaluate(d["expr"], {"col": col})
+    """``s00c_requester_info`` on one ticket: the block's completeness check over the table rows
+    (``ib_required`` → ``ib_gate``) then the step's own mapping; the four flags are read back
+    from the missing labels (#2275 — the step no longer computes them itself)."""
+    col = _new_s00c(row, "99001000000000000001502")
+    missing = col["missing_list"]
+    for flag, label in (("has_order", "mã đơn hàng"), ("has_phone", "SĐT khách hàng"),
+                        ("has_points", "điểm cần hoàn"), ("has_image", "ảnh đính kèm")):
+        col[flag] = 0 if label in missing else 1
     return col
 
 
@@ -51,12 +61,17 @@ def _fires(rules: list[dict], fact: dict) -> list[str]:
 def test_the_step_reads_the_ticket_and_feeds_the_decision():
     steps = _steps()
     info = steps["s00c_requester_info"]
-    assert info["depends_on"] == ["s00b_ticket_facts"]
+    assert info["depends_on"] == ["s00b_ticket_facts", "ib_gate"]      # #2275: after the block
     assert steps["s01a_get_order_history"]["depends_on"] == ["s00c_requester_info"]
-    row = info["inputs"]["rows"][0]
-    assert row["attachments"] == "${s00a_jira_get_issue.attachments?}"
-    assert row["description"] == "${s00a_jira_get_issue.description?}"
-    assert row["comments"] == "${s00a_jira_get_issue.comments?}"
+    assert set(info["inputs"]["rows"][0].values()) == {
+        f"${{ib_gate.rows_derived.0.{k}}}" for k in ("complete", "missing_list", "missing_text",
+                                                     "missing_sentence")}
+    row = steps["ib_required"]["inputs"]["rows"][0]
+    assert row["attachments"] == "${ib_get_issue.attachments?}"
+    assert row["description"] == "${ib_get_issue.description?}"
+    assert row["comments"] == "${ib_get_issue.comments?}"
+    assert row["use_case"] == "INC-15.1" and row["required"] == "${table.ams_ticket_required_fields}"
+    assert row["provided"] == {"order_code": "${order_code}", "customer_phone": "${customer_phone?}"}
     fact = steps["s04a_detect"]["inputs"]["facts"][0]
     assert fact["requester_ok"] == "${s00c_requester_info.rows_derived.0.requester_ok}"
     assert "requester_sentence" in steps["s04d_ticket_text"]["inputs"]["rows"][0]
@@ -148,11 +163,12 @@ def _inc15_without_the_rule(steps: dict) -> None:
 
 def test_the_golden_is_red_when_the_requester_rule_is_removed(tmp_path):
     """Revert check: without the rule the four single-item cases conclude PL2.2 / not refunded."""
-    pack = load_pack_file(PACK_FILE)
+    pack = install_view(load_pack_file(PACK_FILE))
     wf = next(w for w in pack["workflows"] if w["id"] == WF)
     _inc15_without_the_rule({s["id"]: s for s in wf["definition"]["steps"]})
     code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
-                                 compile_workflows(pack, "long_chau"), tenant="long_chau")
+                                 compile_workflows(pack, "long_chau"), tenant="long_chau",
+                                 model=intake_model)
     assert code == 1
     red = {c["id"] for c in scores["cases"] if not c["strict"]}
     assert {"e_no_phone_anywhere", "m1_missing_phone", "m2_missing_points",
@@ -212,11 +228,12 @@ def _missing_info_back_to_w1_02(steps: dict) -> None:
 def test_golden_is_red_when_missing_info_goes_back_to_w1_02(tmp_path):
     """Red-on-revert (#2260): handing the missing-info conclusion to W1-02 again turns every
     missing-info case red; a complete ticket is untouched."""
-    pack = json.loads(PACK.read_text("utf-8"))
+    pack = install_view(json.loads(PACK.read_text("utf-8")))
     wf = next(w for w in pack["workflows"] if w["id"] == WF)
     _missing_info_back_to_w1_02({s["id"]: s for s in wf["definition"]["steps"]})
     code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
-                                 compile_workflows(pack, "long_chau"), tenant="long_chau")
+                                 compile_workflows(pack, "long_chau"), tenant="long_chau",
+                                 model=intake_model)
     assert code == 1
     red = {c["id"] for c in scores["cases"] if not c["strict"]}
     assert red == MISSING_CASES
@@ -264,11 +281,15 @@ def _gating_reverted(steps: dict) -> None:
         steps[sid]["guard"] = g or None
 
 
-def _has_points_reverted(steps: dict) -> None:
-    d = next(x for x in steps["s00c_requester_info"]["params"]["derivations"]
-             if x["as"] == "has_points")
-    assert "[ \\\\t*|]*" in d["expr"]
-    d["expr"] = d["expr"].replace("[ \\\\t*|]*", "[ \\\\t]*")
+def _has_points_reverted(pack: dict) -> None:
+    """#2213's wiki-table form, now the INC-15.1 «điểm cần hoàn» row of the table (#2275).
+    The shared check already turns '*' / '|' into spaces before matching (one normalisation
+    with SR-22/23), so the pre-#2213 pattern alone would stay green; the revert drops the
+    separator tolerance between «điểm» and the amount altogether."""
+    table = next(t for t in pack["tables"] if t["name"] == "ams_ticket_required_fields")
+    row = next(r for r in table["rows"] if (r["use_case"], r["field"]) == ("INC-15.1", "points"))
+    assert row["pattern"].count("[ \\t*|]*") == 2
+    row["pattern"] = row["pattern"].replace("[ \\t*|]*", "")
 
 
 @pytest.mark.parametrize(("revert", "must_be_red"), [
@@ -276,11 +297,15 @@ def _has_points_reverted(steps: dict) -> None:
     (_has_points_reverted, {"p1_points_in_jira_wiki_table"}),
 ])
 def test_the_golden_is_red_when_the_2213_fix_is_reverted(tmp_path, revert, must_be_red):
-    pack = load_pack_file(PACK_FILE)
+    pack = install_view(load_pack_file(PACK_FILE))
     wf = next(w for w in pack["workflows"] if w["id"] == WF)
-    revert({s["id"]: s for s in wf["definition"]["steps"]})
+    if revert is _has_points_reverted:
+        revert(pack)
+    else:
+        revert({s["id"]: s for s in wf["definition"]["steps"]})
     code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
-                                 compile_workflows(pack, "long_chau"), tenant="long_chau")
+                                 compile_workflows(pack, "long_chau"), tenant="long_chau",
+                                 model=intake_model)
     assert code == 1
     red = {c["id"] for c in scores["cases"] if not c["strict"]}
     assert must_be_red <= red

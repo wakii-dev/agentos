@@ -1,16 +1,16 @@
 """#2259 R-8 — the auto-approve branch also checks WHO the card's per-item writes act as
-(spec ams-w1-02-single-card D-4; ``services/runtime/approval_auto_rules.py``).
+(spec ams-w1-02-single-card D-4; ``services/runtime/approval_auto_rules.py`` +
+``approval_step_policy.rule_for_run`` since #2285).
 
 A card row of an ``item_actor_pat`` write carries ``actor_ref`` (``approval_preview``). An
-unattended decision (a rule, or the parent run's approver) is only made when every such
-person has a PAT usable unattended — the SAME reading the API decide gate uses
+unattended decision (an admin policy, or the parent run's approver) is only made when every
+such person has a PAT usable unattended — the SAME reading the API decide gate uses
 (``mcp_person_pat.actor_can_comment``). Otherwise the card waits for a human (the yellow
-frame); the rule is NOT flagged — the gap is this run's item, not the enabler.
+frame); the policy is NOT flagged — the gap is this run's item, not the admin.
 
 Red when reverted:
-  * drop :func:`item_actor_refusal` from ``check_enabler`` / ``rule_for_run``
-    → ``test_check_enabler_*`` / ``test_rule_for_run_waits_*``;
-  * flag the rule on a per-item gap → ``test_rule_for_run_waits_*`` (``flagged == []``);
+  * drop :func:`item_actor_refusal` from ``rule_for_run`` → ``test_rule_for_run_waits_*``;
+  * flag the policy on a per-item gap → ``test_rule_for_run_waits_*`` (``flagged == []``);
   * read only the passed rows → ``test_rule_for_run_falls_back_to_the_stored_card``.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ from contextlib import contextmanager
 import pytest
 
 from services.runtime import approval_auto_rules as rules
+from services.runtime import approval_step_policy as policy
 from services.runtime import keycloak_client as kc
 from services.runtime.tools import mcp_external_call, mcp_person_pat
 from services.runtime.tools.approval_preview import ACTOR_REF_KEY, PLANNED_KEY
@@ -75,19 +76,6 @@ def test_a_directory_that_cannot_answer_refuses_this_run(monkeypatch):
         _row(READY)]) == rules.DIRECTORY_UNAVAILABLE
 
 
-def test_check_enabler_adds_the_per_item_check_after_the_enabler(pats, monkeypatch):
-    rule = {"tenant_id": TENANT, "workflow_id": WORKFLOW, "step_id": STEP,
-            "enabled_by": "enabler"}
-    monkeypatch.setattr(rules, "_enabler_refusal", lambda *a, **k: None)
-    args = {"rule": rule, "run": {"run_id": RUN}, "definition": {}}
-    assert rules.check_enabler(None, None, **args, planned_actions=[_row(READY)]) is None
-    assert rules.check_enabler(None, None, **args,
-                               planned_actions=[_row(NOT_READY)]) == rules.PAT_MISSING
-    monkeypatch.setattr(rules, "_enabler_refusal", lambda *a, **k: rules.INITIATOR)
-    assert rules.check_enabler(None, None, **args,
-                               planned_actions=[_row(NOT_READY)]) == rules.INITIATOR
-
-
 # ── rule_for_run (the branch) ────────────────────────────────────────────────
 
 class _Store:
@@ -109,66 +97,65 @@ class _Store:
         self.audits.append((event_type, payload))
 
 
-RULE = {"id": 7, "tenant_id": TENANT, "workflow_id": WORKFLOW, "step_id": STEP,
-        "enabled_by": "enabler", "status": rules.ACTIVE}
+POLICY = {"id": 7, "tenant_id": TENANT, "flow_key": WORKFLOW, "step_id": STEP,
+          "mode": policy.AUTO, "fallback": None, "step_fingerprint": "fp",
+          "set_by": "admin", "setter_departments": [], "status": policy.ACTIVE}
 
 
 @pytest.fixture
 def branch(monkeypatch, pats):
-    """A live ACTIVE rule whose enabler passes; records rule flags."""
+    """A live ACTIVE ``auto`` policy on an unchanged eligible step; records flags."""
     flagged: list[tuple[int, str]] = []
     monkeypatch.setattr(mcp_external_call, "run_definition", lambda conn, run_id: ({}, None))
+    monkeypatch.setattr(policy, "current_policy", lambda conn, **k: dict(POLICY))
+    monkeypatch.setattr(policy, "step_fingerprint", lambda d, s: "fp")
+    monkeypatch.setattr(rules, "step_refusal", lambda d, s: None)
+    monkeypatch.setattr(rules, "_approver_pat_servers", lambda conn, **k: [])
     monkeypatch.setattr(rules, "_parent_rule", lambda *a, **k: (None, None))
-    monkeypatch.setattr(rules, "live_rule", lambda conn, **k: dict(RULE))
-    monkeypatch.setattr(rules, "_enabler_refusal", lambda *a, **k: None)
-    monkeypatch.setattr(rules, "mark_attention",
-                        lambda conn, *, rule_id, reason: flagged.append((rule_id, reason)))
+    monkeypatch.setattr(policy, "mark_status",
+                        lambda conn, *, tenant_id, policy_id, status, reason:
+                        flagged.append((policy_id, reason)))
     return flagged
 
 
 def test_rule_for_run_decides_when_every_actor_is_ready(branch):
     store = _Store()
-    assert rules.rule_for_run(store, RUN, STEP, planned_actions=[_row(READY)])["id"] == 7
+    rule = policy.rule_for_run(store, RUN, STEP, planned_actions=[_row(READY)])
+    assert rule["id"] == "policy:7" and rule["enabled_by"] == "admin"
+    assert rule["mode"] == policy.AUTO
     assert branch == [] and store.audits == []
 
 
 @pytest.mark.parametrize("down", [False, True], ids=["pat-missing", "directory-down"])
-def test_rule_for_run_waits_for_a_human_and_never_flags_the_rule(branch, monkeypatch, down):
+def test_rule_for_run_waits_for_a_human_and_never_flags_the_policy(branch, monkeypatch, down):
     if down:
         def unavailable(conn, **_kw):
             raise kc.DirectoryUnavailableError("down")
         monkeypatch.setattr(mcp_person_pat, "actor_can_comment", unavailable)
     store = _Store()
-    assert rules.rule_for_run(store, RUN, STEP, planned_actions=[_row(NOT_READY)]) is None
+    assert policy.rule_for_run(store, RUN, STEP, planned_actions=[_row(NOT_READY)]) is None
     assert branch == []
     reason = rules.DIRECTORY_UNAVAILABLE if down else rules.PAT_MISSING
-    assert store.audits == [("approval.auto_rule.skipped",
-                             {"rule_id": 7, "step_id": STEP, "reason": reason,
-                              "enabled_by": "enabler"})]
-
-
-def test_an_enabler_gap_still_flags_the_rule(branch, monkeypatch):
-    monkeypatch.setattr(rules, "_enabler_refusal", lambda *a, **k: rules.PAT_MISSING)
-    store = _Store()
-    assert rules.rule_for_run(store, RUN, STEP, planned_actions=[_row(READY)]) is None
-    assert branch == [(7, rules.PAT_MISSING)]
-    assert [e for e, _ in store.audits] == ["approval.auto_rule.needs_attention"]
+    assert [(e, p["reason"]) for e, p in store.audits] == [
+        ("approval.step_policy.skipped", reason)]
 
 
 def test_rule_for_run_falls_back_to_the_stored_card(branch):
     """An activity retry: the approval already carries the rows — they are checked."""
-    assert rules.rule_for_run(_Store([_row(NOT_READY)]), RUN, STEP) is None
-    assert rules.rule_for_run(_Store([_row(READY)]), RUN, STEP)["id"] == 7
+    assert policy.rule_for_run(_Store([_row(NOT_READY)]), RUN, STEP) is None
+    assert policy.rule_for_run(_Store([_row(READY)]), RUN, STEP)["id"] == "policy:7"
 
 
 def test_the_parent_approver_source_is_checked_too(branch, monkeypatch):
     inherited = {"id": "parent:a1", "enabled_by": "approver", "tenant_id": TENANT,
                  "workflow_id": WORKFLOW, "step_id": STEP, "status": rules.ACTIVE}
+    monkeypatch.setattr(policy, "current_policy", lambda conn, **k: {
+        **POLICY, "mode": policy.INHERIT_PARENT, "fallback": policy.REQUIRE})
     monkeypatch.setattr(rules, "_parent_rule", lambda *a, **k: (dict(inherited), None))
-    monkeypatch.setattr(rules, "live_rule", lambda conn, **k: None)
     store = _Store()
-    assert rules.rule_for_run(store, RUN, STEP, planned_actions=[_row(READY)])["id"] == \
-        "parent:a1"
-    assert rules.rule_for_run(store, RUN, STEP, planned_actions=[_row(NOT_READY)]) is None
-    assert store.audits[-1][0] == "approval.parent_approver.refused"
+    rule = policy.rule_for_run(store, RUN, STEP, planned_actions=[_row(READY)])
+    assert rule["id"] == "parent:a1" and rule["mode"] == policy.INHERIT_PARENT
+    assert policy.rule_for_run(store, RUN, STEP, planned_actions=[_row(NOT_READY)]) is None
+    assert store.audits[-1][0] == "approval.step_policy.skipped"
     assert store.audits[-1][1]["reason"] == rules.PAT_MISSING
+    assert branch == []

@@ -4,10 +4,17 @@
 # scripts/e2e/e2e_target.py (reads what this exports); Playwright:
 # services/ui-v2/e2e/helpers/target.ts. bash 3.2-safe.
 #
-#   E2E_TARGET=eks (the only target; the kind sandbox was removed 2026-10-30, GitLab #1579)
+#   E2E_TARGET=eks (the default; the kind sandbox was removed 2026-10-30, GitLab #1579)
 #     the dev EKS env: https://$DEV_EKS_HOST (scripts/lib/dev-eks.sh), context eks-agentos-dev
 #     from ~/.kube/agentos-eks-dev.yaml. Accounts: E2E_PASSWORD_FILE (default
 #     tmp/dev-eks/secrets/e2e-users.json); tokens from the CI realm (DEV_EKS_OIDC_ISSUER).
+#
+#   E2E_TARGET=preprod (explicit only, GitLab #2292) — the prod cluster before go-live:
+#     https://$E2E_PREPROD_HOST (default oshin.frt.vn), realm E2E_PREPROD_OIDC_ISSUER (default
+#     ain-prod). Refused unless E2E_CONFIRM_TARGET equals that host. Public dial only, no kube
+#     access: KUBECONFIG=/dev/null, E2E_KCTX=preprod-no-kube-context (names no context).
+#     Accounts + BFF client default to
+#     tmp/prod-agentos/secrets/{e2e-users-prod.json,oidc-bff-client.json}.
 #
 #   E2E_DIAL — how the socket reaches that host (all three twins read this ONE variable):
 #     public (default)  the public URL through Cloudflare, as a user's browser goes: no
@@ -74,10 +81,37 @@ e2e_target_init() {
       esac
       export KUBECONFIG E2E_PASSWORD_FILE E2E_OIDC_ISSUER E2E_OIDC_CLIENT_FILE E2E_HOST_RESOLVER_RULES
       ;;
-    *) _e2e_die "E2E_TARGET must be eks (the kind target was removed, GitLab #1579), got '$E2E_TARGET'" ;;
+    preprod)
+      # The prod cluster before go-live (B 2026-11-19, GitLab #2292). NEVER a default: it needs
+      # E2E_TARGET=preprod AND E2E_CONFIRM_TARGET equal to the host it resolves to. Public dial
+      # only. No kube context from the runner (prod's API is private, read-only checks run on
+      # the jump): KUBECONFIG=/dev/null, so a lane step that calls kubectl fails loud.
+      E2E_HOST="${E2E_PREPROD_HOST:-oshin.frt.vn}"; E2E_PORT=443
+      [ "${E2E_CONFIRM_TARGET:-}" = "$E2E_HOST" ] \
+        || _e2e_die "E2E_TARGET=preprod is the prod cluster: set E2E_CONFIRM_TARGET=$E2E_HOST to confirm"
+      [ "$E2E_DIAL" = public ] || _e2e_die "E2E_TARGET=preprod dials public only, got E2E_DIAL='$E2E_DIAL'"
+      E2E_DIAL_PORT="${E2E_DIAL_PORT:-9443}"; E2E_S3_DIAL_PORT="${E2E_S3_DIAL_PORT:-9080}"
+      E2E_ORIGIN="https://$E2E_HOST"
+      # A name no kubeconfig has (twin of e2e_target.NO_KUBE_KCTX): `kubectl --context $E2E_KCTX`
+      # fails "context does not exist"; an empty --context would fall back to a current-context.
+      E2E_KCTX="preprod-no-kube-context"
+      KUBECONFIG=/dev/null
+      E2E_PASSWORD_FILE="${E2E_PASSWORD_FILE:-$root/tmp/prod-agentos/secrets/e2e-users-prod.json}"
+      [ -f "$E2E_PASSWORD_FILE" ] || _e2e_die "E2E accounts file missing: $E2E_PASSWORD_FILE (E2E_PASSWORD_FILE)"
+      E2E_OIDC_ISSUER="${E2E_PREPROD_OIDC_ISSUER:-https://keycloak.frt.vn/realms/ain-prod}"
+      E2E_OIDC_CLIENT_FILE="${E2E_OIDC_CLIENT_FILE:-$root/tmp/prod-agentos/secrets/oidc-bff-client.json}"
+      # shellcheck disable=SC2034  # read by the sourcing script (curl args)
+      E2E_CURL_MAP=(); E2E_HOST_RESOLVER_RULES=""
+      export KUBECONFIG E2E_PASSWORD_FILE E2E_OIDC_ISSUER E2E_OIDC_CLIENT_FILE E2E_HOST_RESOLVER_RULES \
+        E2E_CONFIRM_TARGET
+      ;;
+    *) _e2e_die "E2E_TARGET must be eks or preprod (the kind target was removed, GitLab #1579), got '$E2E_TARGET'" ;;
   esac
   export E2E_TARGET E2E_DIAL E2E_HOST E2E_PORT E2E_DIAL_PORT E2E_S3_DIAL_PORT E2E_ORIGIN E2E_KCTX
 }
+
+# e2e_has_kube → 0 when the target is reachable by kubectl from this runner (eks), 1 on preprod.
+e2e_has_kube() { [ "$E2E_TARGET" != preprod ]; }
 
 _e2e_tcp_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 

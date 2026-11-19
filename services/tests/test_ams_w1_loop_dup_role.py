@@ -20,6 +20,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services/runtime/workforce_seed/packs"
 
@@ -27,7 +29,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 def _steps(pack: str, wf_id: str) -> dict[str, dict]:
     data = json.loads((PACKS / pack).read_text("utf-8"))
     wf = next(w for w in data["workflows"] if w["id"] == wf_id)
-    return {s["id"]: s for s in wf["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(wf["definition"]["steps"])}
 
 
 def _w1() -> dict[str, dict]:

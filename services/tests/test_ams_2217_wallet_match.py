@@ -40,7 +40,7 @@ from services.tests.test_ams_2175_ewallet_txn_code import _wf_steps
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tools" / "mcp_mock" / "fixtures"
 WALLET_LISTS = ("eWallets", "eWalletsOnline")
-LC1 = "LC-1"
+LC1 = "99001000000000000000335"     # 23 digits: #2266 pairs the detail image by its last 7
 #: the derivations of the wallet rule #2252 removed, by step
 GONE = {"s04b_match_sides": {"wallet_minutes", "wallet_lists", "pat_wallet_time",
                              "pat_wallet_time_min", "wallet_pairs", "run_wallet"},
@@ -57,9 +57,11 @@ def _wallet(**kw) -> dict:
 
 
 def _picture(**kw) -> dict:
-    """The ``s02d_image_fields`` answer for one picture: the wallet's OWN code (not on RSA)."""
-    return {"order_code": None, "amount": "184.000 đ", "paid_at": "10:06 06/11/2026",
-            "transaction_ref": "MOMO-MOCK-1", "wallet": "MoMo", **kw}
+    """The ``s02d_image_fields`` answer for one TRANSFER picture: the wallet's OWN code (not on
+    RSA); #2266: it prints the order's 23-digit code, so no confirmation is needed."""
+    return {"image_kind": "transfer", "order_code": LC1, "amount": "184.000 đ",
+            "paid_at": "10:06 06/11/2026", "transaction_ref": "MOMO-MOCK-1", "wallet": "MoMo",
+            **kw}
 
 
 def _order() -> dict:
@@ -71,18 +73,23 @@ def _order() -> dict:
 
 def _chain(wf: str, picture: dict, history: dict) -> dict:
     """s02e → s04b → s04i on ONE ticket order with the pack's own expressions (one order: the
-    pair steps s04c–s04h do not run)."""
+    pair steps s04c–s04h do not run). #2266: the ticket also holds the order's detail image
+    (its 7-digit suffix, the same amount as the picture), so only the transfer is under test."""
     steps = _steps(W2, wf)
+    detail = {"image_kind": "order_detail", "order_suffix": LC1[-7:],
+              "amount": picture.get("amount")}
     s02e = _derive(steps["s02e_image_rows"], {
-        "read": [{"file": "p0.png", "text": "x"}], "ex": [{"extraction": {"data": picture}}],
+        "read": [{"file": "p0.png", "text": "x"}, {"file": "d0.png", "text": "x"}],
+        "ex": [{"extraction": {"data": picture}}, {"extraction": {"data": detail}}],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     s04b = _derive(steps["s04b_match_sides"], {
         "orders": [_order()], "hist": [history], "usable": s02e["usable"], "n_codes": 1,
         "pay_items": [{"code": "PC-1", "orderCode": LC1, "monitor_email": "m@mock.example"}]})
     s04i = _derive(steps["s04i_order_facts"], {
-        "orders": s04b["orders_full"], "usable": s02e["usable"],
-        "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0, "windows": None,
-        "amb_rows": None, "multi": s04b["multi"], "tolerance": s04b["tolerance"],
+        "orders": s04b["orders_full"], "usable": s02e["usable"], "details": s02e["details"],
+        "confirmed_codes": [], "suffix_len": s02e["suffix_len"],
+        "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0,
+        "multi": s04b["multi"], "tolerance": s04b["tolerance"],
         "monitor": "m@mock.example", "use_case": "x", "project": "TADS"})
     return {"s02e": s02e, "s04b": s04b, "fact": s04i["facts"][0]}
 
@@ -130,19 +137,20 @@ def test_the_amount_alone_still_tells_a_mismatch(wf):
 def test_the_ocr_still_reads_the_wallet_name_as_shown_data(wf):
     for path in (W2, W2_OVERLAY):
         fields = _wf_steps(path, wf)["s02d_image_fields"]["params"]["fields"]
+        # #2266 (R-24 / R-26): + image_kind and order_suffix (was the five fields of #2217)
         assert [f["name"] for f in fields] == [
-            "order_code", "amount", "paid_at", "transaction_ref", "wallet"], path.name
+            "image_kind", "order_code", "order_suffix", "amount", "paid_at", "transaction_ref",
+            "wallet"], path.name
     got = _chain(wf, _picture(wallet="Mo Mo", transaction_ref=None), {})
-    (image,) = got["s02e"]["images"]
+    (image,) = [i for i in got["s02e"]["images"] if i["file"] == "p0.png"]
     assert image["wallet"] == "Mo Mo" and "wallet_key" not in image
     assert got["s02e"]["usable_count"] == 1          # #2252: no code needed, the amount is read
     assert got["fact"]["image_wallets"] == "Mo Mo"
     check = "paid" if wf == "wf_ams_inc_03_1" else "paid_voucher_used"
     line = _derive(_steps(W2, wf)["s06e_order_lines"], {
-        "orderCode": LC1, "check_id": check, "image_amounts": "184000", "image_refs": "",
-        "matched_ref": None, "is_payment": "true", "total_bill": 184000, "error_text": None,
-        "mismatch_field": None, "voucher_text": None, "image_wallets": "Mo Mo"})
-    assert "; ví trên ảnh Mo Mo; isPayment true" in line["note_line"]
+        **got["fact"], "check_id": check, "voucher_text": None})
+    assert ("; ví trên ảnh Mo Mo; số tiền trên ảnh chi tiết đơn 184000; isPayment true"
+            in line["note_line"])
     assert "khớp theo ví" not in line["conclusion_text"]
 
 

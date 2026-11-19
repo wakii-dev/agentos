@@ -202,13 +202,16 @@ def test_w1_01_requires_an_ams_monitor_for_inc_15_1_on_any_project():
 def test_the_golden_is_red_when_the_ticket_monitor_signs_again(tmp_path):
     from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
 
-    pack = copy.deepcopy(load_pack_file(W2_FILE))
+    from services.tests.test_ams_2275_intake_block import install_view, intake_model
+
+    pack = install_view(copy.deepcopy(load_pack_file(W2_FILE)))  # #2275: W1 tables by name
     steps = {s["id"]: s for s in _wf(pack)["definition"]["steps"]}
     steps["s00b_ticket_facts"]["inputs"]["rows"][0]["monitor_email"] = \
         "${s00a_jira_get_issue.monitor_email?}"
     code, scores, _ = run_golden(GOLDEN, tmp_path, compile_workflows(pack, "long_chau"),
-                                 tenant="long_chau")
+                                 tenant="long_chau", model=intake_model)
     assert code == 1
     red = {c["id"] for c in scores["cases"] if not c["strict"]}
     assert {"q1_ticket_monitor_differs_chosen_signs", "h_monitor_without_jira_email",
             "h2_monitor_unknown_on_jira", "c_cancelled_refunded"} <= red
+    assert not [c for c in scores["cases"] if c.get("error")]  # red on the facts, not a crash

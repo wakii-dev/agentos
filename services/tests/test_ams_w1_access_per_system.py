@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1, WF = "ams-w1-ticket-coordination", "wf_ams_w1_01"
 
@@ -23,7 +25,7 @@ def _wf() -> dict:
 
 
 def _step(sid: str) -> dict:
-    return next(s for s in _wf()["definition"]["steps"] if s["id"] == sid)
+    return next(s for s in effective_steps(_wf()["definition"]["steps"]) if s["id"] == sid)
 
 
 def _derive(step: dict, row: dict, names: list[str] | None = None) -> dict:

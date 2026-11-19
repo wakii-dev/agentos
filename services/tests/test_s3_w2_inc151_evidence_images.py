@@ -12,6 +12,7 @@ import pytest
 
 from services.runtime.report_delivery import renderers
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+from services.tests.test_ams_2275_intake_block import install_view, intake_model
 from services.tests.test_s3_w2_golden import GOLDEN, PACK_FILE
 
 
@@ -32,9 +33,10 @@ def images(tmp_path_factory) -> dict[str, list[tuple[int, str]]]:
     patch = pytest.MonkeyPatch()
     patch.setattr(renderers, "_pdf_bytes", spy)
     try:
+        # #2275: the intake block binds W1 tables by name and asks the use-case detector
         run_golden(GOLDEN / "wf_ams_inc_15_1.jsonl", tmp_path_factory.mktemp("g"),
-                                compile_workflows(load_pack_file(PACK_FILE), "long_chau"),
-                                tenant="long_chau")
+                   compile_workflows(install_view(load_pack_file(PACK_FILE)), "long_chau"),
+                   tenant="long_chau", model=intake_model)
     finally:
         patch.undo()
     assert len(drawn["voucher"]) >= 10 and len(drawn["points"]) >= 9

@@ -70,3 +70,16 @@ def finished_text(stem: str) -> str:
 
 
 __all__ = ["NOTICE_GATE_SUFFIX", "finished_text", "omitted_steps", "without_notice_gates"]
+
+
+def block_step_ids(name: str) -> list[str]:
+    """The step ids of an authoring block ``packs/authoring/blocks/<name>.json`` (#2275)."""
+    path = PACKS / "authoring" / "blocks" / f"{name}.json"
+    return [s["id"] for s in json.loads(path.read_text(encoding="utf-8"))["steps"]]
+
+
+def without_block_steps(steps: list[dict]) -> list[dict]:
+    """``steps`` minus an ``include_blocks`` block (``ib_*``, not generated) and the host's
+    edge to its exit step (#2275, spec ams-w1-intake-skills T-4)."""
+    return [{**s, "depends_on": [d for d in s.get("depends_on") or [] if d[:3] != "ib_"]}
+            if "depends_on" in s else s for s in steps if str(s.get("id"))[:3] != "ib_"]

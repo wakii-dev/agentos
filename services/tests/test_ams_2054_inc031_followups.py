@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_step, resolved_spec
+
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
@@ -38,8 +40,12 @@ def _wf(path: Path, wf_id: str) -> dict:
     return next(w for w in _load(path)["workflows"] if w["id"] == wf_id)
 
 
-def _steps(path: Path, wf_id: str) -> dict[str, dict]:
+def _raw_steps(path: Path, wf_id: str) -> dict[str, dict]:
     return {s["id"]: s for s in _wf(path, wf_id)["definition"]["steps"]}
+
+
+def _steps(path: Path, wf_id: str) -> dict[str, dict]:
+    return {sid: effective_step(s) for sid, s in _raw_steps(path, wf_id).items()}
 
 
 def _table(name: str) -> list[dict]:
@@ -79,7 +85,8 @@ def test_the_monitor_only_flag_is_data_on_the_use_case_row():
     assert rows[("TADS", "SR-10.1")]["monitor_only"] is False
     # generic: no use-case code in the W1-01 / W1-02 expressions that read the flag
     for wf, sid in (("wf_ams_w1_01", "s07d_fields"), ("wf_ams_w1_02", "s00_run_inputs")):
-        text = json.dumps(_steps(W1, wf)[sid], ensure_ascii=False)
+        step = _raw_steps(W1, wf)[sid]  # bound usage: rules live in the library spec
+        text = json.dumps(step if "params" in step else resolved_spec(step), ensure_ascii=False)
         assert "monitor_only" in text and "INC-03.1" not in text
 
 
@@ -307,7 +314,7 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
     # #2160: W1-01 1.42.0 + W1-02 1.20.0 (Monitor re-assign, PL placeholders, open statuses)
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.46.0", "1.28.0", "1.9.0")  # #2205 W1-01 1.46.0 (+ wf_ams_sr_24_1 target, above ci 1.45.5); #2219: W1-01 1.45.5 (fields 1.19.0, INC-19.1 monitor_ams_required); #2177: W1-01 1.45.4 (fields 1.18.0, INC-07.1 monitor_ams_required); #2263: W1-01 1.45.3 (fields 1.17.0, SR-05.1); #2262: W1-02 1.28.0 (re-seed); #2090: W1-01 1.45.1 (fields 1.16.0, SR-22.2 monitor_ams_required); #2259: W1-01 1.45.0 (s07e/s07f single_card), W1-02 1.26.0 (ticket re-read after each card, assign_only_run); #2253 W1-01 1.44.2 (INC-20.1 merged: keywords 1.10.0, routes 1.9.0, no wf_ams_inc_20_1 target); #2091 W1-01 1.44.1 (fields 1.15.0 INC-11.1 VADS); #2218 W1-01 1.44.0 (INC-15.1 Monitor in ams_monitors, username); #2226 W1-02 1.24.0 (s05c conclusion card); #2171 W1-01 1.43.1 (fields 1.13.0 INC-14.1); #2190 W1-01 1.43.0 (s07c_action item_version); #2192 PL Yet to be assigned; #2160 W1-01 1.42.0 + W1-02 1.23.0; #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
+        "1.47.0", "1.29.0", "1.10.1")  # #2205 W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.0); #2285: W1-04 1.10.1 (auto_approve_from_parent removed); #2266: W1-04 1.10.0 (greeting); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (intake steps bind library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0, INC-19.1 monitor_ams_required); #2177: W1-01 1.45.4 (fields 1.18.0, INC-07.1 monitor_ams_required); #2263: W1-01 1.45.3 (fields 1.17.0, SR-05.1); #2262: W1-02 1.28.0 (re-seed); #2090: W1-01 1.45.1 (fields 1.16.0, SR-22.2 monitor_ams_required); #2259: W1-01 1.45.0 (s07e/s07f single_card), W1-02 1.26.0 (ticket re-read after each card, assign_only_run); #2253 W1-01 1.44.2 (INC-20.1 merged: keywords 1.10.0, routes 1.9.0, no wf_ams_inc_20_1 target); #2091 W1-01 1.44.1 (fields 1.15.0 INC-11.1 VADS); #2218 W1-01 1.44.0 (INC-15.1 Monitor in ams_monitors, username); #2226 W1-02 1.24.0 (s05c conclusion card); #2171 W1-01 1.43.1 (fields 1.13.0 INC-14.1); #2190 W1-01 1.43.0 (s07c_action item_version); #2192 PL Yet to be assigned; #2160 W1-01 1.42.0 + W1-02 1.23.0; #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
     # #2055 INC-15.2 tables, #2085 SR-23.3 (+ review Pass 5 routing; 1.34.3 = fields 1.9.0, review F-1)
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert tuple(map(int, table["version"].split("."))) >= (1, 3, 0)  # #2063, #2065 1.4.0
@@ -399,13 +406,14 @@ def test_w1_04_declares_the_conclusion_inputs_inc_03_1_hands_over():
     hand = _steps(W2, INC031)["s06j_handoff"]["params"]["handoff_inputs"]
     assert hand == {
         "cause": "${s06f_ticket_text.rows_derived.0.reply_cause}",
+        "greeting": "${s06f_ticket_text.rows_derived.0.reply_greeting}",   # #2266 (R-29)
         "issue_key": "${issue_key}",
         "keep_status": True,   # #2158: a question / a note never moves the ticket's status
         "requester_action": "${s06f_ticket_text.rows_derived.0.reply_action}",
         "result": "${s06f_ticket_text.rows_derived.0.reply_result}"}
     check_declared_inputs(_wf(W1, "wf_ams_w1_04")["definition"], {
         "issue_key": "TADS-1", "result": "r", "cause": "c", "requester_action": "a",
-        "keep_status": True})
+        "keep_status": True, "greeting": "Dear anh/chị [~nv.mau],"})
 
 
 # ── 4. a failed download is fetch_failed, never "ảnh không đọc được" ──────────
@@ -554,28 +562,41 @@ def test_the_ocr_op_codes_a_non_self_hosted_vision_tier_and_an_empty_image(monke
     assert rd.OCR_SERVICE_FAILED not in str(err.value)
 
 
+CODE = "99001000000000000000331"
+#: #2266 (R-24 / R-26): the order's clear detail image (its last 7 digits, its total)
+DETAIL = {"file": "d.png", "suffix": CODE[-7:], "amount": 100000}
+
+
 def _order_state(**kw) -> str:
     step = _steps(W2, INC031)["s04i_order_facts"]
-    order = {"orderCode": "LC-1", "found": 1, "not_found": 0,
+    order = {"orderCode": CODE, "found": 1, "not_found": 0,
              "error_text": "", "order_status": "x", "total_bill": 100000,
              "created_at": "", "payment_code": "P1", "order_is_payment": True,
              "order_txns": [{"code": "TX-1", "amounts": [100000]}], "h": None}
-    row = {"orders": [order], "usable": [], "unusable_count": 0, "fetch_failed_count": 0,
-           "matched": None, "windows": None, "amb_rows": None, "multi": 0,
+    row = {"orders": [order], "usable": [], "details": [DETAIL], "confirmed_codes": [],
+           "suffix_len": 7, "unusable_count": 0, "fetch_failed_count": 0, "multi": 0,
            "tolerance": 5000, "use_case": "INC-03.1", "project": "TADS"}
     row.update(kw)
     return _derive(step, row)["facts"][0]["state"]
+
+
+def _transfer(ref: str, amount: int) -> dict:
+    """A usable transfer image printing the order's code (#2266 R-25)."""
+    return {"file": "a.png", "txn_ref": ref, "amount": amount, "code": CODE, "kind": "transfer"}
 
 
 def test_the_order_state_names_the_failed_download():
     assert _order_state(fetch_failed_count=1) == "fetch_failed"
     assert _order_state(fetch_failed_count=1, unusable_count=1) == "fetch_failed"
     # #2252: a picture that matches no amount of the order (the code alone no longer decides)
-    wrong = [{"file": "a.png", "txn_ref": "TX-9", "amount": 200000}]
-    assert _order_state(usable=wrong, fetch_failed_count=1) == "fetch_failed"
-    assert _order_state(usable=wrong) == "amount_mismatch"                # was txn_missing
-    assert _order_state(unusable_count=1) == "unreadable"                 # unchanged
-    good = [{"file": "a.png", "txn_ref": "TX-1", "amount": 100000}]
+    wrong = [_transfer("TX-9", 200000)]
+    off = {**DETAIL, "amount": 200000}            # #2266: both pictures agree, RSA does not
+    assert _order_state(usable=wrong, details=[off], fetch_failed_count=1) == "fetch_failed"
+    assert _order_state(usable=wrong, details=[off]) == "amount_mismatch"   # was txn_missing
+    # #2266 (bảng điểm lệch "Ảnh không đọc được", R-28): an unclear picture asks for a clearer
+    # one (was unreadable)
+    assert _order_state(unusable_count=1) == "unclear"
+    good = [_transfer("TX-1", 100000)]
     assert _order_state(usable=good, fetch_failed_count=1) == "ok"        # a match stands
 
 
@@ -613,7 +634,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.4.2"  # 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.5.0"  # 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.5.0"  # 0.5.0: + INC-19.1 (#2219)
 
@@ -630,16 +651,21 @@ def _ticket_text(decision: str, lines=None, asks=None) -> dict:
 
 def test_inc031_reply_fields_say_what_the_requester_must_do():
     """TADS-66931 (c): the reply said 'chờ đội dự án' when the requester had to send an
-    image."""
-    unread = "Đơn LC-1: ảnh thanh toán không đọc được số tiền hoặc mã giao dịch"
-    got = _ticket_text("needs_requester", lines=[unread],
-                       asks=["gửi lại ảnh thanh toán rõ nét (PNG/JPEG)"])
+    image. #2266 (R-29): one comment greets the reporter, lists each order's problem and asks
+    without tagging again."""
+    missing = ("Đơn LC-1: chưa có ảnh chi tiết đơn trên hệ thống (ảnh màn chi tiết đơn, thấy mã "
+               "đơn ở góc trái).")
+    ask = "gửi ảnh chi tiết đơn trên hệ thống (màn chi tiết đơn, thấy mã đơn ở góc trái)"
+    got = _ticket_text("needs_requester", lines=[missing], asks=[ask])
+    assert got["reply_greeting"] == "Dear anh/chị [~nv.mau],"
     assert got["reply_result"] == "Chưa xác nhận được thanh toán của đơn LC-1."
-    assert got["reply_cause"] == unread + "."
-    assert got["reply_action"] == "Nhờ [~nv.mau] gửi lại ảnh thanh toán rõ nét (PNG/JPEG)."
-    # every reply field passes W1-04's own gate
-    assert _reply(result=got["reply_result"], cause=got["reply_cause"],
-                  requester_action=got["reply_action"])["ready"] == 1
+    assert got["reply_cause"] == "Còn thiếu hoặc lệch bằng chứng của từng đơn:\n- " + missing
+    assert got["reply_action"] == f"Nhờ anh/chị {ask}."
+    # every reply field passes W1-04's own gate, the greeting too
+    gate = _reply(result=got["reply_result"], cause=got["reply_cause"],
+                  requester_action=got["reply_action"], greeting=got["reply_greeting"])
+    assert gate["ready"] == 1
+    assert gate["reply_text"].startswith("Dear anh/chị [~nv.mau],\nKết quả: ")
 
 
 def test_inc031_has_no_reply_fields_outside_the_requester_branches_without_a_monitor():
@@ -651,16 +677,27 @@ def test_inc031_has_no_reply_fields_outside_the_requester_branches_without_a_mon
 
 
 def test_order_lines_name_the_reason_and_the_ask_per_conclusion():
+    """#2266: the requester line / ask are the fact's own ``problem_text`` / ``problem_ask``
+    (s04i, one sentence per problem); ``image_unreadable`` is ``image_unclear`` (R-28)."""
     step = _steps(W2, INC031)["s06e_order_lines"]
     base = {"orderCode": "LC-1", "image_amounts": None, "image_refs": None,
             "matched_ref": None, "is_payment": "true", "total_bill": 1, "error_text": None}
-    got = {cid: _derive(step, {**base, "check_id": cid, "mismatch_field": mf})
+    said = {"image_mismatch": ("số tiền trên ảnh chuyển khoản (410000đ) không khớp tổng tiền "
+                               "đơn hay giao dịch nào của đơn trên hệ thống.",
+                               "kiểm tra lại số tiền trên ảnh chuyển khoản"),
+            "order_not_found": ("không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc "
+                                "khách đã ẩn đơn).", "kiểm tra lại mã đơn"),
+            "image_unclear": ("có ảnh chưa rõ nét nên chưa đủ bằng chứng của đơn.", "")}
+    got = {cid: _derive(step, {**base, "check_id": cid, "mismatch_field": mf,
+                               "problem_text": said.get(cid, ("", ""))[0],
+                               "problem_ask": said.get(cid, ("", ""))[1]})
            for cid, mf in (("image_mismatch", "số tiền"), ("order_not_found", None),
-                           ("image_unreadable", None), ("image_fetch_failed", None),
+                           ("image_unclear", None), ("image_fetch_failed", None),
                            ("paid", None))}
-    assert got["image_mismatch"]["requester_line"] == \
-        "Đơn LC-1: số tiền trên ảnh không khớp với giao dịch của đơn trên hệ thống"
-    assert got["image_unreadable"]["requester_ask"] == "gửi lại ảnh thanh toán rõ nét (PNG/JPEG)"
+    assert got["image_mismatch"]["requester_line"] == "Đơn LC-1: " + said["image_mismatch"][0]
+    assert got["image_mismatch"]["requester_field"] == "số tiền"
+    assert got["image_unclear"]["requester_field"] == "ảnh thanh toán"
+    assert got["image_unclear"]["conclusion_text"] == "Ảnh chưa rõ"
     assert got["order_not_found"]["requester_ask"] == "kiểm tra lại mã đơn"
     assert got["image_fetch_failed"]["conclusion_text"] == "Chưa tải được ảnh"
     for cid in ("image_fetch_failed", "paid"):          # nothing for the requester to do

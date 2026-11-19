@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 PACK = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
 
 
@@ -22,7 +24,7 @@ def _wf(wid: str) -> dict:
 
 
 def _step(wid: str, sid: str) -> dict:
-    return next(s for s in _wf(wid)["steps"] if s["id"] == sid)
+    return next(s for s in effective_steps(_wf(wid)["steps"]) if s["id"] == sid)
 
 
 def _derive(step: dict, row: dict) -> dict:

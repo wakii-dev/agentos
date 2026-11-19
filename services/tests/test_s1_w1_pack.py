@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_step_params import effective_step, effective_steps
+
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden"
@@ -119,7 +121,8 @@ def _missing_info(ctx, facts: list[dict]) -> dict:
 
 
 EXTRACTION_FIELDS = tuple(
-    f["name"] for f in _step(_pack(), "wf_ams_w1_01", "s02_detect")["params"]["fields"])
+    f["name"]
+    for f in effective_step(_step(_pack(), "wf_ams_w1_01", "s02_detect"))["params"]["fields"])
 FACT_COLUMNS = tuple(_step(_pack(), "wf_ams_w1_01", "s03_evaluator")["inputs"]["facts"][0])
 #: not found ⇒ null (one empty-cell rule); s03 also reads the route + the access confirmation
 BLANK = {f: None for f in (*EXTRACTION_FIELDS, *FACT_COLUMNS)}
@@ -222,12 +225,12 @@ def test_pl_chain_monitor_are_written_only_with_allowed_values(ctx):
     """WF-W1-02 s02c: a mapped chain + a matching PL + a username ⇒ all three fields, as
     option ids from jira_get_edit_fields; anything unmatched is left out with its reason."""
     full = _custom_fields(ctx, chain="LC", monitor="90001")
-    assert full["fields"] == {"duedate": "2026-10-28", "customfield_10530": [{"id": "41001"}],
+    assert full["fields"] == {"duedate": "2026-10-29", "customfield_10530": [{"id": "41001"}],
                               "customfield_11408": [{"id": "42001"}],
                               "customfield_11114": {"name": "90001"}}
     assert full["skip_note"] == ""
     bad = _custom_fields(ctx, chain="ICT", monitor="", pl="PL9.9")
-    assert bad["fields"] == {"duedate": "2026-10-28"}
+    assert bad["fields"] == {"duedate": "2026-10-29"}
     assert bad["skip_note"].split(" · ") == [
         "PL PL9.9 không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó",
         "chưa có ánh xạ Project+PL → Chuỗi cho TADS/PL9.9 (chờ AMS) — không ghi Chuỗi",
@@ -513,7 +516,7 @@ def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
     assert "pick_stable" not in json.dumps(wf, ensure_ascii=False)
     readers = [s["id"] for s in wf["steps"] if "ams_monitors" in json.dumps(s, ensure_ascii=False)]
     assert readers == ["s07d_fields"]
-    step = next(s for s in wf["steps"] if s["id"] == "s07d_fields")
+    step = effective_step(next(s for s in wf["steps"] if s["id"] == "s07d_fields"))
     row = step["inputs"]["rows"][0]
     assert row["ams_team"] == "${table.ams_monitors}"
     rest = {**step, "inputs": {"rows": [{k: v for k, v in row.items() if k != "ams_team"}]}}
@@ -560,11 +563,12 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
     """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
     (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
     required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
-    W1-04 follows the parent's human approver again (#2135: no second card after SR-10.1)."""
+    W1-04 follows the parent's human approver only through the admin policy
+    ``inherit_parent`` (#2285): the pack no longer carries a parent flag."""
     s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
     s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
     assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
-    assert s03.get("auto_approve_from_parent") is True
+    assert "auto_approve_from_parent" not in s03
     assert s05["editable_inputs"] == [{
         "name": "monitor", "required": True,
         "x-agentos-options-from": {"table": "ams_monitors", "value": "username",
@@ -581,8 +585,8 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
 
 def test_w1_03_card_is_titled_and_auto_approvable():
     """W1-03 s04 (#1940 follow-up, owner 2026-11-09): the card is named after the flow and
-    may be auto-approved "từ lần sau" like W1-01/02/04 — the rule itself stays OFF until a
-    person turns it on (approval_auto_rules, default deny per run)."""
+    may be auto-approved like W1-01/02/04 — the policy itself stays ``require`` until the
+    platform admin sets it (approval_step_policy, #2285)."""
     from services.runtime import approval_auto_rules as rules
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_03")
@@ -615,7 +619,7 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     assert wf["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
-    steps = {s["id"]: s for s in wf["steps"]}
+    steps = {s["id"]: s for s in effective_steps(wf["steps"])}
     assert "s07f_jira_get_user_access" not in steps  # R-19
     cmt = steps["s05_jira_add_comment"]
     assert cmt["for_each"]["actor_from"] == "${item.monitor_email}"
@@ -684,8 +688,11 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
                 check_declared_inputs(w2, {k: (sample.get(declared[k].get("type"), "x")
                                                if isinstance(v, str) else v)
                                            for k, v in handed.items()})
-                users += [wf["id"]] if "fields_only" in handed else []
-    assert users == ["wf_ams_w1_01"]
+                users += [(wf["id"], step["id"])] if "fields_only" in handed else []
+    # #2275 (spec ams-w1-intake-skills R-7): besides W1-01, only the shared intake block's
+    # early hand-off (a manual / KB-chat run of a use-case workflow) asks for fields only
+    assert ("wf_ams_w1_01", "s07e_fields_handoff") in users
+    assert all(w == "wf_ams_w1_01" or s == "ib_fields_handoff" for w, s in users), users
 
 
 # ── spec ams-inc-21-1-aegis R-15: W1-01 routes "không in được boom" tickets to INC-21.1 ──────
@@ -711,7 +718,7 @@ def _w1_01_route(text: str, rules: list) -> str:
     from services.runtime.specs.expr_engine import ExprEngine
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
-    step = next(st for st in wf["steps"] if st["id"] == "s07a_project_key")
+    step = effective_step(next(st for st in wf["steps"] if st["id"] == "s07a_project_key"))
     row = {"key": "FADS-1", "text": text, "use_case_code": "", "target_user": "",
            "comments": None, "attachments": None, "kw_rules": rules}
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),

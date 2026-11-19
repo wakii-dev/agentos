@@ -65,6 +65,11 @@ from .routes_admin_pack_tables import router as _pack_tables_router  # noqa: E40
 
 router.include_router(_pack_tables_router)
 
+# Platform-admin auto-approval policy + log (spec approval-policy-admin) — own permission
+# ``auto_approval.admin``, mounted here beside the other admin-platform routes.
+from .routes_admin_auto_approval import router as _auto_approval_router  # noqa: E402
+
+router.include_router(_auto_approval_router)
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

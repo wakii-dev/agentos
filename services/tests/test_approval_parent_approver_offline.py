@@ -15,8 +15,7 @@ from services.runtime import approval_auto_rules as rules
 
 ROOT = Path(__file__).resolve().parents[2]
 STEP = "s03_approval"
-FLAGGED = {"steps": [{"id": STEP, "type": "approval", rules.ALLOW_FLAG: True,
-                      rules.PARENT_FLAG: True}]}
+FLAGGED = {"steps": [{"id": STEP, "type": "approval", rules.ALLOW_FLAG: True}]}
 
 
 class _Store:
@@ -72,27 +71,25 @@ def test_the_person_a_handed_off_run_acts_for_is_refused(world):
                               step_id=STEP) == (None, rules.INITIATOR)
 
 
-@pytest.mark.parametrize("extra", [{rules.PARENT_FLAG: False}, {rules.ALLOW_FLAG: False},
-                                   {"editable_inputs": ["x"]}])
-def test_the_step_must_opt_in(world, extra):
+@pytest.mark.parametrize("extra", [{rules.ALLOW_FLAG: False}, {"editable_inputs": ["x"]}])
+def test_the_step_must_be_eligible(world, extra):
     step = {**FLAGGED["steps"][0], **extra}
     assert rules._parent_rule(world, None, run=_child("run_w6"), definition={"steps": [step]},
                               step_id=STEP) == (None, None)
 
 
-def test_w1_04_reply_card_auto_approves_by_its_own_rule():
-    """spec ams-w1-auto-access-monitor R-10 (B 2026-11-05): the card is auto-approvable from
-    the second run on, like W1-01. #2135 (SR-10.1 TADS-67060): a hand-off from a parent a
-    person already approved (the SR-10.1 access card) is decided on that person's behalf —
-    no second card; a manual run (no parent) still asks a human."""
+def test_w1_04_reply_card_is_eligible_and_carries_no_parent_flag():
+    """spec ams-w1-auto-access-monitor R-10 (B 2026-11-05): the card is auto-approvable.
+    #2285 (approval-policy-admin R-12): inheriting the parent run's approver is the platform
+    admin's ``inherit_parent`` policy, no longer a pack flag on the step."""
     pack = json.loads((ROOT / "services/runtime/workforce_seed/packs/"
                        "ams-w1-ticket-coordination.json").read_text("utf-8"))
     wf = next(w for w in pack["workflows"] if (w.get("id") or w.get("workflow_id"))
               == "wf_ams_w1_04")
-    assert wf["version"] == "1.8.0"  # #2135 Monitor writes + parent approver; 1.7.0 #2054
+    assert wf["version"] == "1.10.1"  # #2285 flag removed (on 1.10.0 of #2266)
     assert rules.step_refusal(wf["definition"], STEP) is None
     card = next(s for s in wf["definition"]["steps"] if s["id"] == STEP)
-    assert card[rules.PARENT_FLAG] is True and card["auto_approve_allowed"] is True
+    assert "auto_approve_from_parent" not in card and card["auto_approve_allowed"] is True
 
 
 def test_w6_access_card_shows_the_ticket_it_approves():

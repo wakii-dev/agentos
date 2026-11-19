@@ -39,6 +39,12 @@ _ACTOR_BY_STRATEGY = {"skill_owner_secret": "owner", "approver_pat": "approver",
                       "item_actor_sso": "item"}
 
 
+def actor_kind(strategy: str | None) -> str:
+    """Whose credential a write of token ``strategy`` acts with — ``owner`` | ``approver`` |
+    ``runner`` | ``service`` | ``item`` | ``unknown`` (the card's ``actor``; also the admin
+    auto-approval catalog, spec approval-policy-admin R-9)."""
+    return _ACTOR_BY_STRATEGY.get(str(strategy), "unknown")
+
 def _text(value: Any) -> str:
     text = value if isinstance(value, str) else repr(value)
     return _OBJECT_REF.sub(REF_MASK, text)[:MAX_VALUE_CHARS]
@@ -53,7 +59,7 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
     the id, name and type only (the ref stays server side)."""
     files = files or {}
     arguments = candidate.get("arguments") or {}
-    actor = _ACTOR_BY_STRATEGY.get(str(strategy), "unknown")
+    actor = actor_kind(strategy)
     key = next((str(arguments[k]) for k in _KEY_ARGS if arguments.get(k)), "")
     link = browse_url.replace("{key}", key) if key and "{key}" in browse_url else ""
     row = {"step_id": str(candidate.get("step_id") or ""), "server": candidate.get("server"),

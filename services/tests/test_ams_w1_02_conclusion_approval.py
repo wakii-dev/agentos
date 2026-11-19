@@ -173,7 +173,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
     steps = _steps()
     card = steps[CARD]
     assert card["type"] == "approval" and card[rules.ALLOW_FLAG] is True
-    assert "editable_inputs" not in card and rules.PARENT_FLAG not in card
+    assert "editable_inputs" not in card and "auto_approve_from_parent" not in card
     assert rules.step_refusal(definition, CARD) is None
     assert rules.step_refusal(definition, OLD_CARD) == rules.EDITABLE_INPUTS
     assert rules.step_refusal(definition, CONFIRM_CARD) is None  # #2135 untouched
@@ -189,7 +189,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.28.0"  # #2259: ticket re-read after each card + assign_only_run; #2241
+    assert _wf()["version"] == "1.29.0"  # #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == ("[AUTO ASSIGN][" + KEY + "] Gắn PL theo kết luận và "
                                      "chuyển team dự án (bước 5)")

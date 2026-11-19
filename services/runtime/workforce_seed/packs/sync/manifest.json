@@ -46,7 +46,8 @@
     "library-lc",
     "library-log-center",
     "library-vac-sales",
-    "library-mkt-admin"
+    "library-mkt-admin",
+    "library-ams-intake"
   ],
   "workers": [
     "ams-w1-ticket-coordination",

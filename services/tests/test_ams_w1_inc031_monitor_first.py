@@ -25,6 +25,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 PACK = (Path(__file__).resolve().parents[1]
         / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
 TITLE = "[AI TEST][RSA Ecom] Lỗi thanh toán đơn hàng thành công nhưng chưa đẩy shop"
@@ -43,7 +45,7 @@ def _wf() -> dict:
 
 
 def _steps() -> dict[str, dict]:
-    return {s["id"]: s for s in _wf()["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(_wf()["definition"]["steps"])}
 
 
 def _is_new_rule(row: dict) -> bool:

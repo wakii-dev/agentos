@@ -1,0 +1,689 @@
+{
+  "pack_id": "library-ams-intake",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
+    "ams_use_case_detect / ams_use_case_route / ams_ticket_fields_plan / ams_requester_ask_text keep W1-01's fields / derivations LITERAL in spec.operations[].params and declare no parameters (AD-1, precedent comment_staleness): one source of logic, a usage only wires inputs. Pinned equal to W1-01 by services/tests/test_library_ams_intake.py.",
+    "ams_ticket_required_check: generic completeness check over the rule table ams_ticket_required_fields (AD-3: optional column source = text | image_attachment), SR-22/23 s00b_ticket_facts text normalisation + INC-15.1 image test.",
+    "No provenance library_key: the template generator never picks these (no finished pack changes until a workflow binds them). Contract cases: packs/trials/library-ams-intake.json."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "ams_use_case_detect",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_use_case_detect",
+        "name": "Nhận diện use case AMS và dữ kiện trên ticket",
+        "skill_type": "extractor",
+        "mission": "Đọc tiêu đề, mô tả và chữ đính kèm của một ticket AMS, trích mã use case, từ khoá nhận diện quy trình và các dữ kiện nghiệp vụ được nhắc nguyên văn (mã đơn, SĐT, mã shop…); mọi giá trị phải có câu trích nguyên văn, không tìm thấy thì để trống (không đoán). Danh sách trường cố định trong kỹ năng (một nguồn với W1-01).",
+        "inputs": [
+          {
+            "name": "document",
+            "type": "document",
+            "source": "skill",
+            "required": true,
+            "description": "Nội dung ticket: tiêu đề + mô tả + chữ đính kèm"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "extraction",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "extract_fields",
+            "kind": "extract",
+            "input_ref": "document",
+            "description": "Trích trường; giá trị không có câu trích nguyên văn trong văn bản bị bỏ (null).",
+            "params": {
+              "fields": [
+                {
+                  "instruction": "Mã use case AMS (vd INC-01.1, SR-09.1) nếu ticket ghi nguyên văn; không có thì để trống",
+                  "name": "use_case",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Từ khoá nhận diện use case xuất hiện nguyên văn trong tiêu đề/mô tả (vd thiếu phiếu thu, double phiếu chi, xuất data, phân quyền IAM)",
+                  "name": "use_case_keyword",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã đơn hàng được nhắc trong ticket",
+                  "name": "order_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã đơn trả hàng được nhắc trong ticket",
+                  "name": "return_order_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Hình thức thanh toán được nhắc (COD, chuyển khoản, thẻ, ví điện tử, voucher)",
+                  "name": "payment_method",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mục đích xuất dữ liệu",
+                  "name": "export_purpose",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Khoảng thời gian cần xuất dữ liệu",
+                  "name": "export_period",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Câu xác nhận/phê duyệt của TBP, BOD, trưởng bộ phận hoặc owner hệ thống có trong ticket",
+                  "name": "approval_confirmation",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Tài khoản cần phân quyền",
+                  "name": "target_user",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Quyền/role được yêu cầu",
+                  "name": "requested_role",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thư công ty của người yêu cầu nhận dữ liệu nếu ticket ghi nguyên văn",
+                  "name": "requester_email",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Phạm vi cấp quyền (hệ thống/chuỗi/cửa hàng) nếu ticket ghi nguyên văn",
+                  "name": "requested_scope",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Link/space/project cần phân quyền được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "access_request",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Group mail phân quyền phê duyệt (FLC@…) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "approval_group_mail",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Kênh nhận tin được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "channel",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã kết nối kho được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "connector_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã KH đúng (nhận mã TCQG) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã KH còn lại được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_code_other",
+                  "type": "string"
+                },
+                {
+                  "instruction": "SĐT KH được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "customer_phone",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Từ ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "date_from",
+                  "type": "date"
+                },
+                {
+                  "instruction": "Đến ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "date_to",
+                  "type": "date"
+                },
+                {
+                  "instruction": "Phòng ban được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "department",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã mũi tiêm cần xoá được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "dose_id",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thông tin mũi tiêm cần cập nhật được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "dose_info",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Group cần add (Confluence) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "group",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Nội dung tin được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "message_content",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Ngày nhận tin (YYYY-MM-DD) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "message_date",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Khu vực mới được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "new_region",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã PO được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "po_no",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã chương trình khuyến mãi voucher ORCA được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "promotion_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Account shop (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_account",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Địa chỉ (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_address",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã shop được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Thông tin shop từ KSNH được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "shop_info",
+                  "type": "string"
+                },
+                {
+                  "instruction": "SKU được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "sku",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Account NCC được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "supplier_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã TCQG được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "tcqg_code",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Email user được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "user_email",
+                  "type": "string"
+                },
+                {
+                  "instruction": "Mã voucher được nhắc nguyên văn trong ticket; không có thì để trống",
+                  "name": "voucher_code",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "grounded_values",
+            "kind": "invariant",
+            "expect": "Mọi giá trị khác null có source_span.quote nằm nguyên văn trong văn bản nguồn (validation.outcome = pass)."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_use_case_route",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_use_case_route",
+        "name": "Xác định use case AMS của ticket theo mã và bảng từ khoá",
+        "skill_type": "transform",
+        "mission": "Từ một dòng ticket (key, text, mã use case đã trích, bảng từ khoá) tính project key, use case (mã ghi trên ticket, không có thì từ khoá điểm cao nhất duy nhất), lý do chưa chọn được quy trình, và các dữ kiện phân quyền / ảnh đính kèm cho bước sau — tất định, không dùng mô hình. Hoà điểm hoặc không có từ khoá ⇒ use case rỗng kèm lý do (AMS chọn tay).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, text (tiêu đề + mô tả + chữ đính kèm), use_case_code, target_user, comments, attachments ({filename, mime_type}), kw_rules (dòng bảng ams_use_case_keywords: use_case, all_of, weight, project?)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính project_key, kw_scores, use_case, route_reason, route_note, access_username, check_jira, image_count theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "project_key",
+                  "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+                },
+                {
+                  "as": "kw_hit_rules",
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and len([t for t in r['all_of'] if not regex_match(col['text'], t)]) == 0]"
+                },
+                {
+                  "as": "kw_scores",
+                  "expr": "[[u, sum([num(r['weight']) for r in col['kw_hit_rules'] if r['use_case'] == u])] for u in sorted(set([r['use_case'] for r in col['kw_hit_rules']]))]"
+                },
+                {
+                  "as": "kw_top",
+                  "expr": "max([p[1] for p in col['kw_scores']] + [0])"
+                },
+                {
+                  "as": "kw_hits",
+                  "expr": "[p[0] for p in col['kw_scores'] if p[1] == col['kw_top']]"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "col['use_case_code'] or (col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else '')"
+                },
+                {
+                  "as": "route_reason",
+                  "expr": "'' if col['use_case'] else (('mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' (điểm từ khoá bằng nhau)') if col['kw_top'] > 0 else 'không ghi mã use case và không có từ khoá nào chỉ ra quy trình')"
+                },
+                {
+                  "as": "route_note",
+                  "expr": "(' · Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.') if col['route_reason'] else ''"
+                },
+                {
+                  "as": "ticket_username",
+                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or regex_extract(cell_text(col['target_user']), '(?i)^\\s*(?:user(?:name)?|tài khoản|tai khoan|account|tk)\\s*[:：]?\\s*([A-Za-z0-9._@-]+)\\s*$', 1) or col['target_user']"
+                },
+                {
+                  "as": "ticket_project",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*project\\s*:\\s*([A-Z][A-Z0-9_]*)\\s*$', 1)"
+                },
+                {
+                  "as": "ticket_role",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
+                },
+                {
+                  "as": "access_username",
+                  "expr": "cell_text(col['ticket_username']) if regex_match(cell_text(col['ticket_username']), '^[A-Za-z0-9._@-]{1,128}$') else ''"
+                },
+                {
+                  "as": "asks_jira",
+                  "expr": "1 if regex_match(col['text'], '(?i)(^|[^a-z0-9])jira([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "asks_confluence",
+                  "expr": "1 if regex_match(col['text'], '(?i)confluence|(^|[^a-z0-9])conflu([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "check_jira",
+                  "expr": "1 if col['asks_jira'] == 1 or col['asks_confluence'] == 0 else 0"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len([a for a in (col['attachments'] or []) if regex_match(cell_text(a['mime_type'] if 'mime_type' in a else ''), '(?i)^image/') or regex_match(cell_text(a['filename'] if 'filename' in a else ''), '(?i)\\.(jpe?g|png|webp|heic)$')])"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_fields_plan",
+        "name": "Lập đề xuất Monitor, Assignee, PL, Epic cho ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ use case đã định tuyến và các bảng cấu hình (trường theo use case, đội Monitor AMS, trạng thái mở, PL giữ chỗ) đề xuất Monitor, Assignee, PL, Epic cho ticket và lý do của từng giá trị — giữ giá trị đang có trên ticket khi hợp lệ, không ghi Jira (bước gắn trường làm việc đó sau khi AMS duyệt).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, project_key, use_case, route, ticket_monitor, ticket_pl, ticket_assignee, status, fields_cfg (ams_use_case_fields), ams_team (ams_monitors), open_cfg (ams_open_statuses), pl_hold_cfg (ams_pl_placeholders)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính applies, monitor, monitor_source, handoff_monitor, assignee, assign_only, pl, pl_source, epic, fields_note theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "uc_rows",
+                  "expr": "[r for r in (col['fields_cfg'] or []) if cell_text(col['route']) != '' and cell_text(r['use_case']) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "cfg",
+                  "expr": "([r for r in col['uc_rows'] if cell_text(r['project']) == cell_text(col['project_key'])] or [None])[0]"
+                },
+                {
+                  "as": "applies",
+                  "expr": "1 if len(col['uc_rows']) > 0 else 0"
+                },
+                {
+                  "as": "monitor_only",
+                  "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
+                },
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_ams_required",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if map_value('monitor_ams_required', r, False) in [True, 'true', 'True']]) > 0"
+                },
+                {
+                  "as": "monitor_reassign",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and (col['status_open'] or col['monitor_ams_required'])"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_prev",
+                  "expr": "cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''"
+                },
+                {
+                  "as": "monitor_source",
+                  "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_monitor",
+                  "expr": "col['monitor'] if col['monitor_ams_required'] else None"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "col['monitor'] if not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
+                },
+                {
+                  "as": "assignee_from_monitor",
+                  "expr": "not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
+                },
+                {
+                  "as": "assign_pending",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
+                },
+                {
+                  "as": "assign_only",
+                  "expr": "bool(col['assign_pending']) and bool(col['monitor_in_ams'])"
+                },
+                {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "ticket_pl_real",
+                  "expr": "[p for p in split_text(col['ticket_pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                },
+                {
+                  "as": "pl",
+                  "expr": "'' if col['monitor_only'] else (join_text(col['ticket_pl_real'], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
+                },
+                {
+                  "as": "pl_source",
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text(col['ticket_pl_real'], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "fields_note",
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if col['applies'] == 1 and not col['cfg'] else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_requester_ask_text",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_requester_ask_text",
+        "name": "Soạn câu hỏi lại requester trên ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ nội dung hỏi lại đã soạn và các comment hiện có của ticket: gắn tag requester vào đầu câu (nếu chưa có), lấy email Monitor để comment đứng tên Monitor, và đánh dấu posted_before khi đúng nội dung đó đã có trên ticket — không gửi lại nội dung đã hỏi.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, body (nội dung hỏi lại), comments ({body}), ticket_monitor_email, reporter_name"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính posted_before, monitor_email, body theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "posted_before",
+                  "expr": "1 if cell_text(col['body']) != '' and len([c for c in (col['comments'] or []) if cell_text(col['body']) in cell_text(c['body'])]) > 0 else 0"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['ticket_monitor_email'])"
+                },
+                {
+                  "as": "body",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + '] ' + cell_text(col['body'])) if cell_text(col['reporter_name']) != '' and not regex_match(cell_text(col['body']), '^\\[~') else cell_text(col['body'])"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_ticket_required_check",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_required_check",
+        "name": "Kiểm ticket AMS đã đủ thông tin bắt buộc theo bảng luật",
+        "skill_type": "transform",
+        "mission": "Đọc bộ trường bắt buộc của use case từ bảng (mỗi dòng: use_case, field, label, pattern, source) và kiểm ticket đã có từng trường chưa — tất định, không dùng mô hình. Trường có mặt khi: lượt chạy đã điền (khoá field có giá trị trong provided), hoặc source image_attachment và ticket có ảnh đính kèm (mime image/* hoặc đuôi ảnh), hoặc source text (mặc định) và pattern khớp chữ ticket đã chuẩn hoá (tiêu đề + mô tả + comment, bỏ ký tự định dạng wiki, fold_text bỏ dấu + chữ thường — pattern viết không dấu). Use case không có dòng nào ⇒ has_rules = 0, complete = 1 (không có luật thì không báo thiếu). Thêm use case = thêm dòng bảng, không sửa kỹ năng.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: use_case, required (dòng bảng ams_ticket_required_fields: use_case, field, label, pattern, source? = text | image_attachment), summary, description, comments ([{body}]), attachments ([{filename, mime_type}]), provided (object các ô lượt chạy đã điền, vd order_code, customer_phone)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Lọc luật của use case, chuẩn hoá chữ ticket một lần, đánh dấu từng trường có / thiếu theo thứ tự bảng; ra rules, has_rules, missing_list, missing_text, complete, missing_sentence, invalid_sources (source lạ ⇒ trường đó tính là thiếu); biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rules",
+                  "expr": "[r for r in (col['required'] or []) if r and cell_text(map_value('use_case', r)) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "has_rules",
+                  "expr": "1 if len(col['rules']) > 0 else 0"
+                },
+                {
+                  "as": "ticket_raw",
+                  "expr": "join_text([x for x in [cell_text(col['summary']), cell_text(col['description'])] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c] if x != ''], '\\n')[:10000]"
+                },
+                {
+                  "as": "ticket_lines",
+                  "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '#', ' '), '–', ' '), '—', ' '), '):', ':'), ') :', ' :'), '__', '  '), '_ ', '  '), ' _', '  '), '_:', ' :'), '_\\n', ' \\n'), '\\n_', '\\n '), '\\n')"
+                },
+                {
+                  "as": "text",
+                  "expr": "join_text([('' if i == 0 else (' ' if regex_match(col['ticket_lines'][i - 1], ':$') and not regex_match(fold_text(l), '^[-\\\\u2022+.\\\\s]*(?:\\\\d{1,2}[.\\\\s])?[a-z][a-z \\\\t/]{0,28}:|^(?:(?:xin\\\\s*)?cam\\\\s*on|tran\\\\s*trong|thanks?(?:\\\\s*you)?|best\\\\s*regards?)\\\\b[^a-z0-9]*$') else '\\n')) + l for i, l in enumerate(col['ticket_lines'])], '')"
+                },
+                {
+                  "as": "key",
+                  "expr": "fold_text(col['text'])[:10000]"
+                },
+                {
+                  "as": "provided_fields",
+                  "expr": "[k for k in (col['provided'] or {}) if cell_text(map_value(k, col['provided'])) != '']"
+                },
+                {
+                  "as": "has_image",
+                  "expr": "1 if any([regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(png|jpe?g|gif|webp|heic|bmp)$') for a in (col['attachments'] or []) if a]) else 0"
+                },
+                {
+                  "as": "invalid_sources",
+                  "expr": "[cell_text(map_value('field', r)) for r in col['rules'] if cell_text(map_value('source', r)) not in ['', 'text', 'image_attachment']]"
+                },
+                {
+                  "as": "present",
+                  "expr": "[1 if cell_text(map_value('field', r)) in col['provided_fields'] or (cell_text(map_value('source', r)) == 'image_attachment' and col['has_image'] == 1) or (cell_text(map_value('source', r)) in ['', 'text'] and cell_text(map_value('pattern', r)) != '' and regex_match(col['key'], cell_text(map_value('pattern', r)))) else 0 for r in col['rules']]"
+                },
+                {
+                  "as": "missing_list",
+                  "expr": "[cell_text(map_value('label', r)) for i, r in enumerate(col['rules']) if col['present'][i] == 0]"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing_list'], ', ')"
+                },
+                {
+                  "as": "complete",
+                  "expr": "1 if len(col['missing_list']) == 0 else 0"
+                },
+                {
+                  "as": "missing_sentence",
+                  "expr": "('Requester chưa cung cấp đủ thông tin trên ticket, còn thiếu: ' + col['missing_text'] + '.') if col['complete'] == 0 else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          },
+          {
+            "id": "missing_in_table_order",
+            "kind": "invariant",
+            "expect": "missing_list theo đúng thứ tự dòng của bảng; complete = 1 khi và chỉ khi missing_list rỗng; has_rules = 0 ⇒ complete = 1."
+          }
+        ],
+        "version": 1
+      }
+    }
+  ]
+}
