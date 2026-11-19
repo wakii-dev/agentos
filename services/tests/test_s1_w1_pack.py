@@ -560,11 +560,12 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
     """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
     (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
     required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
-    W1-04 follows the parent's human approver again (#2135: no second card after SR-10.1)."""
+    W1-04 follows the parent's human approver only through the admin policy
+    ``inherit_parent`` (#2285): the pack no longer carries a parent flag."""
     s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
     s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
     assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
-    assert s03.get("auto_approve_from_parent") is True
+    assert "auto_approve_from_parent" not in s03
     assert s05["editable_inputs"] == [{
         "name": "monitor", "required": True,
         "x-agentos-options-from": {"table": "ams_monitors", "value": "username",
@@ -581,8 +582,8 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
 
 def test_w1_03_card_is_titled_and_auto_approvable():
     """W1-03 s04 (#1940 follow-up, owner 2026-11-09): the card is named after the flow and
-    may be auto-approved "từ lần sau" like W1-01/02/04 — the rule itself stays OFF until a
-    person turns it on (approval_auto_rules, default deny per run)."""
+    may be auto-approved like W1-01/02/04 — the policy itself stays ``require`` until the
+    platform admin sets it (approval_step_policy, #2285)."""
     from services.runtime import approval_auto_rules as rules
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_03")

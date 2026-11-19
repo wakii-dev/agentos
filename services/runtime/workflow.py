@@ -277,16 +277,15 @@ async def record_governed_approval_step(
 
 
     eff = evaluate(store, amount)
-    # Two sources of auto-approve, ONE branch: the platform policy (below threshold) and a
-    # per-(tenant, workflow, step) rule a person turned on (spec auto-approve-and-access-
-    # confirmation R-A4) — decided ON BEHALF of that person. Escalation still wins.
+    # Two sources of auto-approve, ONE branch: the threshold policy and the platform admin's
+    # approval-step policy (approval-policy-admin), ON BEHALF of a person. Escalation wins.
     rule = None
     if not eff.escalate and not eff.auto_approve:
-        from .approval_auto_rules import reusable_for_rule, rule_for_run
+        from .approval_auto_rules import reusable_for_rule
+        from .approval_step_policy import AUTO_MODE_KEY, rule_for_run
 
         rule = rule_for_run(store, run_id, step_id)
-        # Retry edge: an approval minted BEFORE the rule applied carries no on_behalf_of —
-        # never decide it system:auto (it would name no person); it waits for a human.
+        # Retry edge: an approval minted before the rule (no on_behalf_of) waits for a human.
         if rule and not reusable_for_rule(
                 store.find_open_approval(run_id, step_id, include_terminal=True), rule):
             rule = None
@@ -294,7 +293,8 @@ async def record_governed_approval_step(
         if rule:
             from .approval_auto_rules import AUTO_DECIDER, ON_BEHALF_KEY, RULE_KEY
 
-            marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"]}
+            marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"],
+                     AUTO_MODE_KEY: rule["mode"]}
             decider, outcome = AUTO_DECIDER, "auto_approved_by_rule"
         else:
             marks = {"_auto_approved_below_threshold": True}
@@ -323,7 +323,7 @@ async def record_governed_approval_step(
                 "step_id": step_id,
                 "amount": amount,
                 "reason": f"rule {rule['id']}" if rule else eff.reason,
-                **({ON_BEHALF_KEY: rule["enabled_by"]} if rule else {}),
+                **({ON_BEHALF_KEY: rule["enabled_by"], "mode": rule["mode"]} if rule else {}),
             },
         )
         store.step_finished(sid, "succeeded", outputs={"approval": outcome})

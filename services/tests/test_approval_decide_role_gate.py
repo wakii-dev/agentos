@@ -146,28 +146,11 @@ def test_approver_role_required(role, principal, via, missing):
     assert routes_approvals.approver_role_required(appr, principal, via=via) == missing
 
 
-# ── auto-approve: the rule decides AS its enabler, so enabling needs the role too ──
-
-def _auto_wf(store, role: str) -> str:
-    wf_id = "wf_rg_auto"
-    ts = store._now()
-    definition = {"steps": [{"id": "appr", "type": "approval", "approver_role": role,
-                             "auto_approve_allowed": True}]}
-    with store._conn() as c:
-        store._exec(c, "INSERT INTO workflows (id, tenant_id, name, status, "
-                       "definition_json, created_at, updated_at) "
-                       "VALUES (?, ?, ?, 'published', ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-                    (wf_id, TENANT, wf_id, store._json(definition), ts, ts))
-    return wf_id
+# ── auto-approve: since #2285 only ``auto_approval.admin`` sets it; the old per-person
+# "enable" route is gone (the admin route re-checks the role: approval-policy-admin R-7) ──
 
 
-def test_enabling_auto_approve_needs_the_steps_approver_role(client, store):
-    from services.runtime.migrations.approval_auto_rules import apply_postgres as apply_rules
-
-    with store._conn() as c:
-        apply_rules(c)
-    wf_id = _auto_wf(store, "ams.approver")
-    r = client.put(f"/workflows/{wf_id}/auto-approve/appr", json={"enabled": True},
+def test_the_old_per_person_auto_approve_route_is_gone(client, store):
+    r = client.put("/workflows/wf_rg_auto/auto-approve/appr", json={"enabled": True},
                    headers=_bearer("finance.approver"))
-    assert r.status_code == 403, r.text
-    assert r.json()["reason"] == "approver_role_required"
+    assert r.status_code in (404, 405), r.text
