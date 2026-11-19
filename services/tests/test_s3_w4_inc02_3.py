@@ -158,6 +158,8 @@ def test_no_media_runs_read_no_product_hand_nothing_over_and_say_one_reason(tmp_
     run = list(engine.runs.values())[index]
     ref = _cases()[case_id]["trigger"]["inputs"]["product_ref"]
     assert run["status"] == "degraded" and ref in run["error"] and " · " not in run["error"]
+    # the sign-in sentence of s03a (AD-20) is skipped by its `unless`: no media gives ONLY the media reason
+    assert "đăng nhập" not in run["error"] and "ảnh" in run["error"]
     done = {s["step_id"]: s["status"] for s in run["steps"]}
     assert done["s00a_jira_get_issue"] == done["s00b_media_check"] == "succeeded"
     assert all(done[s] == "skipped" for s in done if s[:3] in ("s01", "s02", "s03"))
@@ -220,7 +222,9 @@ def test_the_guard_chain():
         f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.need_lookup")
     assert s["s01c_get_product_images"]["guard"] == s["s02a_get_product_description"]["guard"] == (
         "s01b_get_product_variant.code and s01b_get_product_variant.slug")
-    assert s["s02b_facts"]["guard"] == s["s03a_detect"]["guard"] == HAS_MEDIA
+    assert s["s02b_facts"]["guard"] == HAS_MEDIA
+    # s03a also waits for a readable page: a refused company sign-in must not read as "product not found"
+    assert s["s03a_detect"]["guard"] == f"{HAS_MEDIA} and not s02b_facts.rows_derived.0.lookup_blocked"
     # a skipped s03a has no check_id: the hand-off to W1-02 must still wait for a real conclusion
     assert s["s03b_handoff"]["guard"] == (
         "s03a_detect.decisions.0.check_id and s03a_detect.decisions.0.check_id != 'data_ok'")
@@ -319,3 +323,51 @@ def test_the_data_ok_handoff_gives_wf_w1_04_a_result_and_a_cause():
         assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, key
     assert "dữ liệu" in sent["result"] and "không thấy lỗi" in sent["result"]
     assert "ảnh trong ticket" in sent["cause"]
+
+
+def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
+    """#2053 (real runs 16:48 and 16:57, `sso_relogin`): the soft read of getProductVariant turns the
+    gateway's 403 `token exchange failed` into `tool_error`, and the facts used to read that as "product
+    not found" => product_unresolved => hand-over to WF-W1-02 (a wrong, silent conclusion, G0 inv. 4).
+    Now the run ends `degraded` with a sentence that names the cause and the way out, concludes nothing
+    and hands nothing over. A real 404 (unknown product) is not touched: see the product_unresolved cases."""
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.tests import _golden_fake_engine as fake
+
+    real_run = fake.GoldenMocks.run
+
+    def refused(self, server, tool, arguments, **kw):
+        if (server, tool) == ("ict-product-read", "getProductVariant"):
+            raise McpCallError("cổng từ chối phiên đăng nhập", reason="sso_relogin")
+        return real_run(self, server, tool, arguments, **kw)
+
+    monkeypatch.setattr(fake.GoldenMocks, "run", refused)
+    head, *cases = _lines(f"{WF}.jsonl")
+    case = copy.deepcopy(next(c for c in cases if c["id"] == "inc023_data_ok_link"))
+    one = tmp_path / "one.jsonl"
+    one.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, case)), encoding="utf-8")
+    _code, _scores, engine = fake.run_golden(one, tmp_path / "run", compile_workflows(
+        load_pack(PACK_ID), TENANT), tenant=TENANT)
+    (run,) = engine.runs.values()
+    done = {s["step_id"]: s["status"] for s in run["steps"]}
+    assert run["status"] == "degraded", run["status"]
+    assert "đăng nhập lại" in run["error"] and case["trigger"]["inputs"]["product_ref"] in run["error"]
+    assert " · " not in run["error"]  # ONE reason
+    assert done["s01b_get_product_variant"] == "succeeded"  # the soft read degraded, the run did not fail
+    for skipped in ("s01c_get_product_images", "s02a_get_product_description", "s03a_detect",
+                    "s03b_handoff", "s03c_handoff"):
+        assert done[skipped] == "skipped", skipped
+    assert run["approvals"] == []
+
+
+def test_the_lookup_blocked_flag_covers_only_the_two_sign_in_reasons():
+    """The flag keeps a 404 / unknown product as product_unresolved: only `sso_relogin` and
+    `sso_required` (mcp_requester_identity.SIGN_IN_REASONS) block the conclusion."""
+    from services.runtime.tools.mcp_requester_identity import SIGN_IN_REASONS
+    facts = _steps(load_pack(PACK_ID))["s02b_facts"]["params"]["derivations"]
+    expr = next(d["expr"] for d in facts if d["as"] == "lookup_blocked")
+    assert all(f"'{reason}'" in expr for reason in SIGN_IN_REASONS)
+    assert expr.count("==") == len(SIGN_IN_REASONS)
+    detect = _steps(load_pack(PACK_ID))["s03a_detect"]
+    assert "lookup_blocked" in detect["guard"]
+    assert detect["degrade_when_skipped"]["unless"] == "not " + HAS_MEDIA

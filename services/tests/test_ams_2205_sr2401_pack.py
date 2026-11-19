@@ -101,7 +101,7 @@ def test_the_person_conclusions_carry_the_developer_as_data_the_others_carry_nob
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("PL1.1", DEV_ASSIGNEE)
     for cid in ("missing_info", "no_book"):  # ask back / tell the requester: comment only, nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", "")
-    assert _table("ams_w2_conclusions")["version"] == "1.21.0"  # ci already ships 1.20.0 (INC-19.1)
+    assert _table("ams_w2_conclusions")["version"] == "1.22.0"  # ci already ships 1.21.0 (INC-13.1, after 1.20.0 INC-19.1)
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 # ------------------------------------------------------------------------------- the golden (R-14)
 def test_the_golden_has_a_case_per_conclusion_and_runs_offline():

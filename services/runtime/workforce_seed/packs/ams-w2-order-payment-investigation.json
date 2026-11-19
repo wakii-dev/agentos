@@ -56,7 +56,8 @@
     "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
     "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ.",
     "#2266 (specs ams-inc-03-1-aegis R-24…R-29 / AD-21 + ams-inc-03-2-aegis R-20, B chốt 2026-11-18; replaces the image ↔ order pairing of #2252 R-23 (2)): INC-03.1 2.5.0 + INC-03.2 2.4.0 — enough evidence per order. (1) s00b: order codes come from the DESCRIPTION only (ticket_text; bad_codes / order_code_invalid scan it too); confirmations / confirmed_codes = the 23-digit codes (code_pattern) in the reporter's comments, any time (OQ-27). (2) s02d: OCR fields image_kind (transfer | order_detail | other) and order_suffix (the order number top-left of the RSA Ecom «Chi tiết đơn hàng» screen); amount = «Tổng cộng» on that screen. (3) s02e: kind (empty / unknown ⇒ other), suffix (spaces . - removed, exactly suffix_len = 7 digits, data); usable = transfer with an amount, details = order_detail with suffix + amount, others = other (listed for AMS, never asked); unusable = images not clear enough (transfer without amount, detail without suffix / amount, failed extraction, no text, HEIC/WEBP, > 3 MB) with the to-do «gửi lại ảnh <tệp> rõ nét hơn (JPG/PNG, dưới 3 MB)»; fetch_failed unchanged. (4) s04i (code_hits / pairs and the s04g / s04h reads removed; s04c…s04h stay in the DAG, read by nothing): a transfer with the order's code is the order's; a 23-digit code of no ticket order ⇒ code_mismatch; a transfer without code goes to an order only when the order's code is in confirmed_codes (one-order ticket: every such image; several orders: the single one, else the one within tolerance of the order's detail image, exactly one); detail image of an order = suffix == the last suffix_len digits of its code (a suffix of ≥ 2 codes ⇒ none), detail_other = a suffix of no code. Money: the transfers' sum vs the detail image (≤ tolerance, else detail_amount_mismatch); RSA keeps R-7 (one image or the sum vs total_bill or one transaction, else amount_mismatch). facts.problems (ordered: code_mismatch, transfer_unconfirmed, detail_code_mismatch, unclear, transfer_missing, detail_missing, detail_amount_mismatch, amount_mismatch) + problem_text (one Vietnamese sentence per problem, files / amounts named) + problem_ask; state = not_found → lookup_error → ok (no problem) → fetch_failed → the first problem. States no_image / unreadable are gone. (5) s06a rules transfer_missing / transfer_unconfirmed / detail_missing / detail_code_mismatch / detail_amount_mismatch / image_unclear (order_no_image / image_unreadable removed), all in s06b n_problem ⇒ needs_requester. (6) s06e requester_line = 'Đơn <mã>: ' + problem_text, requester_ask = problem_ask. (7) s06f reply_greeting 'Dear anh/chị [~reporter],' for needs_requester / no_order_code / order_code_invalid (empty for the Monitor notes); one line per order; unclear images asked again; reply_action no longer tags the reporter. (8) s06j hands greeting to WF-W1-04 (1.10.0). INC-03.2: same steps; the voucher reads s05* still run only for orders in state ok. pack_version stays 0.4.1.",
-    "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.21.0 (ci already ships 1.20.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
+    "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
+    "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.22.0 (ci already ships 1.21.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -134,6 +135,9 @@
       "wf_ams_sr_23_3": [
         "fptshop"
       ],
+      "wf_ams_inc_13_1": [
+        "long_chau"
+      ],
       "wf_ams_sr_24_1": [
         "long_chau"
       ]
@@ -161,6 +165,7 @@
     "workflow:wf_ams_sr_22_2",
     "workflow:wf_ams_sr_22_1",
     "workflow:wf_ams_inc_19_1",
+    "workflow:wf_ams_inc_13_1",
     "workflow:wf_ams_sr_24_1"
   ],
   "mcp_servers": [
@@ -456,7 +461,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.5.0",
+  "pack_version": "0.6.0",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -790,61 +795,6 @@
         },
         {
           "assignee": "",
-          "conclusion": "missing_info",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "",
-          "priority": null,
-          "project": "TADS",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "105671",
-          "conclusion": "read_failed",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "PL1.1",
-          "priority": null,
-          "project": "TADS",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "",
-          "conclusion": "no_book",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "",
-          "priority": null,
-          "project": "TADS",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "105671",
-          "conclusion": "orphan_book",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "PL1.1",
-          "priority": null,
-          "project": "TADS",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "105671",
-          "conclusion": "book_has_transactions",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "PL1.1",
-          "priority": null,
-          "project": "TADS",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "",
           "conclusion": "mismatch_found",
           "in_masterdata": true,
           "labels": [],
@@ -1066,9 +1016,101 @@
           "project": "TADS",
           "team": "payment",
           "use_case": "INC-19.1"
+        },
+        {
+          "assignee": null,
+          "conclusion": "ready",
+          "in_masterdata": true,
+          "labels": [
+            "PayNT"
+          ],
+          "pl": null,
+          "priority": null,
+          "project": "TADS",
+          "team": "payment",
+          "use_case": "INC-13.1"
+        },
+        {
+          "assignee": null,
+          "conclusion": "data_mismatch",
+          "in_masterdata": true,
+          "labels": [
+            "PayNT"
+          ],
+          "pl": null,
+          "priority": null,
+          "project": "TADS",
+          "team": "payment",
+          "use_case": "INC-13.1"
+        },
+        {
+          "assignee": null,
+          "conclusion": "missing_fields",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "priority": null,
+          "project": "TADS",
+          "team": null,
+          "use_case": "INC-13.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "missing_info",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "priority": null,
+          "project": "TADS",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "105671",
+          "conclusion": "read_failed",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "PL1.1",
+          "priority": null,
+          "project": "TADS",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "",
+          "conclusion": "no_book",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "priority": null,
+          "project": "TADS",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "105671",
+          "conclusion": "orphan_book",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "PL1.1",
+          "priority": null,
+          "project": "TADS",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "105671",
+          "conclusion": "book_has_transactions",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "PL1.1",
+          "priority": null,
+          "project": "TADS",
+          "team": "",
+          "use_case": "SR-24.01"
         }
       ],
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     {
       "columns": [
@@ -34876,6 +34918,864 @@
         }
       ],
       "version": "2.1.0"
+    },
+    {
+      "data_classes": [
+        "ticket",
+        "payment"
+      ],
+      "data_purpose": "Đọc ticket «Compare Báo Cáo Quỹ Long Châu Ngày …» (AMS log từ mail monitor D-1): kiểm đủ 5 thông tin của mail và từng giao dịch lệch (transactionId, số tiền, mã phương thức thanh toán, lý do lệch, thời điểm) để chuyển dự án Payment hoặc trả AMS sửa mô tả; chỉ đọc Jira, ghi Jira qua phiếu duyệt WF-W1-02. Không dữ liệu khách hàng.",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Các mã đơn hàng",
+            "name": "order_codes",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "PL (AMS chọn tay)",
+            "name": "pl",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Ticket thiếu hoặc sai một trong 5 dòng của mail Compare ⇒ trả về Monitor này sửa mô tả; mọi kết luận chuyển WF-W1-02 với Monitor này (ghi lên ticket, thay Monitor cũ).",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người nhận lại ticket khi mô tả thiếu thông tin."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+        "result_steps": [
+          {
+            "columns": [
+              "check_id",
+              "reason",
+              "n_diff",
+              "n_tx",
+              "missing_text",
+              "mismatch_text"
+            ],
+            "columns_only": true,
+            "headline": "reason",
+            "key_columns": [
+              "check_id"
+            ],
+            "labels": {
+              "check_id": "Kết quả kiểm",
+              "mismatch_text": "Dữ liệu mail chưa khớp",
+              "missing_text": "Thiếu / sai",
+              "n_diff": "Số dòng lệch",
+              "n_tx": "Số giao dịch trong chi tiết",
+              "reason": "Lý do"
+            },
+            "step": "s01a_detect",
+            "value_labels": {
+              "check_id": {
+                "data_mismatch": "Dữ liệu mail chưa khớp",
+                "missing_fields": "Thiếu thông tin",
+                "ready": "Đủ thông tin"
+              }
+            }
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#1.1",
+            "title": "Đọc ticket Jira «Compare Báo Cáo Quỹ Long Châu Ngày …» do AMS log từ mail monitor D-1 (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "monitor": "${monitor}",
+                  "project": "${project_key}",
+                  "use_case": "INC-13.1"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lines",
+                  "expr": "[split_text(l, '|') if '|' in l else split_text(l, '\\t') for l in split_text(cell_text(col['description'])[:20000], '\\n')]"
+                },
+                {
+                  "as": "keys",
+                  "expr": "[{'k': fold_text(c[0]), 'v': c[1] if len(c) > 1 else ''} for c in col['lines'] if len(c) > 0]"
+                },
+                {
+                  "as": "compare_date",
+                  "expr": "([x['v'] for x in col['keys'] if regex_match(x['k'], '^ngay so sanh')] + [''])[0]"
+                },
+                {
+                  "as": "n_match_text",
+                  "expr": "([x['v'] for x in col['keys'] if regex_match(x['k'], '^so dong khop')] + [''])[0]"
+                },
+                {
+                  "as": "n_diff_text",
+                  "expr": "([x['v'] for x in col['keys'] if regex_match(x['k'], '^so dong lech')] + [''])[0]"
+                },
+                {
+                  "as": "detail_raw",
+                  "expr": "([x['v'] for x in col['keys'] if regex_match(x['k'], '^chi tiet lech')] + [''])[0]"
+                },
+                {
+                  "as": "compare_time",
+                  "expr": "([x['v'] for x in col['keys'] if regex_match(x['k'], '^thoi gian so sanh')] + [''])[0]"
+                },
+                {
+                  "as": "detail",
+                  "expr": "text_replace(col['detail_raw'], '\\\\', '')"
+                },
+                {
+                  "as": "objs",
+                  "expr": "[p for p in split_text(col['detail'], '}') if '{' in p]"
+                },
+                {
+                  "as": "txs",
+                  "expr": "[{'i': i + 1, 'transaction_id': regex_extract(p, '\"transactionId\"\\\\s*:\\\\s*\"([^\"]*)\"', 1), 'amount': regex_extract(p, '\"paymentAmount\"\\\\s*:\\\\s*(-?[0-9]+(?:\\\\.[0-9]+)?)', 1), 'method_id': regex_extract(p, '\"paymentMethodId\"\\\\s*:\\\\s*([0-9]+)', 1), 'diff_reason': regex_extract(p, '\"diffReason\"\\\\s*:\\\\s*\"([^\"]*)\"', 1), 'created': regex_extract(p, '\"createdDate\"\\\\s*:\\\\s*\"([^\"]*)\"', 1)} for i, p in enumerate(col['objs'])]"
+                },
+                {
+                  "as": "n_tx",
+                  "expr": "len(col['txs'])"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[n for n, ok in [('Ngày so sánh', regex_match(col['compare_date'], '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')), ('Số dòng khớp', regex_match(col['n_match_text'], '^[0-9][0-9.,]*$')), ('Số dòng lệch', regex_match(col['n_diff_text'], '^[0-9][0-9.,]*$')), ('Chi tiết lệch', regex_match(col['detail'], '^\\\\s*\\\\[') and regex_match(col['detail'], '\\\\]\\\\s*$') and col['n_tx'] > 0), ('Thời gian so sánh', regex_match(col['compare_time'], '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}'))] if not ok]"
+                },
+                {
+                  "as": "n_diff",
+                  "expr": "int(text_replace(text_replace(col['n_diff_text'], ',', ''), '.', '')) if regex_match(col['n_diff_text'], '^[0-9][0-9.,]*$') else None"
+                },
+                {
+                  "as": "bad_txs",
+                  "expr": "[{'i': t['i'], 'fields': [n for n, v in [('transactionId', t['transaction_id']), ('paymentAmount', t['amount']), ('paymentMethodId', t['method_id']), ('diffReason', t['diff_reason']), ('createdDate', t['created'])] if v == '']} for t in col['txs']]"
+                },
+                {
+                  "as": "mismatch",
+                  "expr": "([('Số dòng lệch ghi ' + cell_text(col['n_diff']) + ' nhưng Chi tiết lệch có ' + cell_text(col['n_tx']) + ' giao dịch')] if not_null(col['n_diff']) and col['n_tx'] > 0 and col['n_diff'] != col['n_tx'] else []) + [('giao dịch thứ ' + cell_text(b['i']) + ' thiếu ' + join_text(b['fields'], ', ')) for b in col['bad_txs'] if len(b['fields']) > 0]"
+                },
+                {
+                  "as": "state",
+                  "expr": "'missing_fields' if len(col['missing']) > 0 else ('data_mismatch' if len(col['mismatch']) > 0 else 'ready')"
+                },
+                {
+                  "as": "facts",
+                  "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'state': col['state'], 'n_diff': col['n_diff'], 'n_tx': col['n_tx'], 'missing_text': join_text(col['missing'], ', ') or '', 'mismatch_text': join_text(col['mismatch'], '; ') or ''}]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#1.2",
+            "title": "Kiểm mô tả ticket (1.2): đủ 5 dòng của mail Compare Báo Cáo Quỹ (Ngày so sánh, Số dòng khớp, Số dòng lệch, Chi tiết lệch, Thời gian so sánh), từng giao dịch lệch đủ trường, Số dòng lệch = số giao dịch",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "id": "s01a_detect",
+            "inputs": {
+              "facts": "${s00b_ticket_facts.rows_derived.0.facts}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "missing_fields"
+                    }
+                  ],
+                  "id": "missing_fields",
+                  "reason": "Ticket thiếu hoặc sai một trong 5 dòng của mail Compare (AMS copy sót / để trống) — trả về Monitor sửa mô tả ticket",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "data_mismatch"
+                    }
+                  ],
+                  "id": "data_mismatch",
+                  "reason": "Dữ liệu trong mail chưa khớp (số dòng lệch / giao dịch thiếu trường) — vẫn chuyển dự án để kiểm vì sao mail gửi AMS bị thiếu",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "ready"
+                    }
+                  ],
+                  "id": "ready",
+                  "reason": "Đủ 5 thông tin, chi tiết lệch khớp số dòng lệch — chuyển dự án kiểm tra lệch quỹ",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#1.2",
+            "title": "Kết luận ticket (đủ / thiếu thông tin / dữ liệu mail sai) — đúng một luật",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_detect"
+            ],
+            "guard": "s01a_detect.decisions.0.check_id",
+            "id": "s01b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s01a_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#3",
+            "title": "Tra team / label theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_conclusion"
+            ],
+            "id": "s01c_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "compare_date": "${s00b_ticket_facts.rows_derived.0.compare_date}",
+                  "compare_time": "${s00b_ticket_facts.rows_derived.0.compare_time}",
+                  "decisions": "${s01a_detect.decisions?}",
+                  "issue_key": "${issue_key}",
+                  "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "mapped": "${s01b_conclusion.rows_mapped?}",
+                  "max_lines": 20,
+                  "monitor": "${monitor}",
+                  "n_diff_text": "${s00b_ticket_facts.rows_derived.0.n_diff_text}",
+                  "n_match_text": "${s00b_ticket_facts.rows_derived.0.n_match_text}",
+                  "project": "${project_key}",
+                  "txs": "${s00b_ticket_facts.rows_derived.0.txs}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "d",
+                  "expr": "([x for x in (col['decisions'] or []) if x] + [None])[0]"
+                },
+                {
+                  "as": "m",
+                  "expr": "([x for x in (col['mapped'] or []) if x] + [None])[0]"
+                },
+                {
+                  "as": "check_id",
+                  "expr": "cell_text(map_value('check_id', col['d'])) if col['d'] else ''"
+                },
+                {
+                  "as": "to_monitor",
+                  "expr": "1 if col['check_id'] == 'missing_fields' else 0"
+                },
+                {
+                  "as": "has_row",
+                  "expr": "1 if col['m'] and cell_text(map_value('conclusion', col['m'])) != '' else 0"
+                },
+                {
+                  "as": "handoff_assignee",
+                  "expr": "cell_text(col['monitor']) if col['to_monitor'] == 1 else ((cell_text(map_value('assignee', col['m'])) if col['m'] else '') or None)"
+                },
+                {
+                  "as": "handoff_team",
+                  "expr": "None if col['to_monitor'] == 1 else ((cell_text(map_value('team', col['m'])) if col['m'] else '') or None)"
+                },
+                {
+                  "as": "handoff_labels",
+                  "expr": "[] if col['to_monitor'] == 1 else ((map_value('labels', col['m']) or []) if col['m'] else [])"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "None if col['to_monitor'] == 1 else ((cell_text(map_value('pl', col['m'])) if col['m'] else '') or None)"
+                },
+                {
+                  "as": "head",
+                  "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': Compare Báo Cáo Quỹ Long Châu — ngày so sánh ' + (cell_text(col['compare_date']) or '(thiếu)') + ', ' + (cell_text(col['n_match_text']) or '(thiếu)') + ' dòng khớp, ' + (cell_text(col['n_diff_text']) or '(thiếu)') + ' dòng lệch, so lúc ' + (cell_text(col['compare_time']) or '(thiếu)') + ' (UTC+7).'"
+                },
+                {
+                  "as": "tx_lines",
+                  "expr": "[('- Giao dịch ' + cell_text(t['i']) + ': transactionId ' + (t['transaction_id'] or '(thiếu)') + ', số tiền ' + ((t['amount'] + 'đ') if t['amount'] != '' else '(thiếu)') + ', paymentMethodId ' + (t['method_id'] or '(thiếu)') + ', diffReason ' + (t['diff_reason'] or '(thiếu)') + ', lúc ' + (t['created'] or '(thiếu)') + '.') for t in (col['txs'] or [])[:int(col['max_lines'])]] + ([('- … và ' + cell_text(len(col['txs']) - int(col['max_lines'])) + ' giao dịch khác (xem mô tả ticket).')] if len(col['txs'] or []) > int(col['max_lines']) else [])"
+                },
+                {
+                  "as": "route_text",
+                  "expr": "(('team ' + col['handoff_team']) if cell_text(col['handoff_team']) != '' else 'người phụ trách theo bảng') + ((', label ' + join_text(col['handoff_labels'], ', ')) if len(col['handoff_labels'] or []) > 0 else '')"
+                },
+                {
+                  "as": "conclusion_sentence",
+                  "expr": "('Kết luận: ticket thiếu hoặc sai dòng: ' + cell_text(map_value('missing_text', col['d'])) + ' ⇒ trả về Monitor ' + cell_text(col['monitor']) + ' sửa mô tả ticket (dán đủ 5 dòng của mail Compare Báo Cáo Quỹ) rồi chạy lại.') if col['to_monitor'] == 1 else (('Kết luận: dữ liệu mail chưa khớp — ' + cell_text(map_value('mismatch_text', col['d'])) + ' ⇒ vẫn chuyển dự án (' + col['route_text'] + ') để kiểm vì sao mail gửi AMS bị thiếu.') if col['check_id'] == 'data_mismatch' and col['has_row'] == 1 else (('Kết luận: đủ 5 thông tin, ' + cell_text(map_value('n_tx', col['d'])) + ' giao dịch lệch khớp Số dòng lệch ⇒ chuyển dự án (' + col['route_text'] + ') kiểm tra lệch quỹ.') if col['check_id'] == 'ready' and col['has_row'] == 1 else ('Kết luận: project ' + cell_text(col['project']) + ' chưa có dòng kết luận INC-13.1 — AMS chuyển tay.')))"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [col['head']] + col['tx_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#3",
+            "title": "Ghi chú ticket (5 thông tin + mỗi giao dịch lệch một dòng) và người nhận: đủ / dữ liệu mail sai ⇒ team dự án theo bảng; thiếu thông tin ⇒ Monitor đã chọn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_ticket_text"
+            ],
+            "guard": "s01a_detect.decisions.0.check_id",
+            "id": "s01d_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "assignee": "${s01c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s01c_ticket_text.rows_derived.0.handoff_team?}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "labels": "${s01c_ticket_text.rows_derived.0.handoff_labels?}",
+                "monitor": "${monitor}",
+                "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "target_workflow": "wf_ams_w1_02",
+              "single_card": true,
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#3",
+            "title": "Chuyển WF-W1-02: người nhận + label + ghi chú (3)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_13_1"
+      },
+      "description": "Lệch quỹ — ticket «Compare Báo Cáo Quỹ Long Châu Ngày …» AMS log từ mail monitor D-1. Đầu vào: Mã ticket, Monitor. Kết quả: đủ 5 thông tin hoặc dữ liệu mail sai ⇒ team Payment (KhiemHT), label PayNT; thiếu / trống dòng nào ⇒ trả Monitor sửa mô tả.",
+      "domain": "ams",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_13_1.jsonl",
+      "id": "wf_ams_inc_13_1",
+      "intent": {
+        "examples": [
+          "kiểm tra ticket compare báo cáo quỹ Long Châu",
+          "ticket lệch quỹ Long Châu ngày hôm qua chuyển Payment giúp",
+          "xử lý ticket Compare Báo Cáo Quỹ Long Châu Ngày 2026-11-18",
+          "ticket lệch quỹ có đủ thông tin chưa",
+          "kiểm ticket báo cáo quỹ có giao dịch lệch MISS",
+          "mail compare báo cáo quỹ báo số dòng lệch, kiểm ticket AMS vừa log",
+          "chuyển ticket lệch quỹ cho team Payment",
+          "ticket compare báo cáo quỹ thiếu chi tiết lệch"
+        ],
+        "negative_examples": [
+          "đơn hàng thiếu phiếu thu trên Bravo",
+          "đơn hàng huỷ cọc không chi tiền",
+          "xuất dữ liệu báo cáo quỹ của chuỗi nhà thuốc"
+        ]
+      },
+      "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "2.0.0"
     },
     {
       "data_classes": [

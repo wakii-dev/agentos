@@ -5,7 +5,9 @@
  *    reload), `<html lang="en">`, and the choice survives a reload;
  * 2. every sidebar page the account sees (read from the rendered nav — capability gates stay
  *    the product's business) + each of its tabs: 0 Vietnamese letters in sidebar / main /
- *    dialogs outside `[data-i18n="user-content"]` (allowlist: `helpers/i18nScan.ts`);
+ *    dialogs outside `[data-i18n="user-content"]` (allowlist: `helpers/i18nScan.ts`). The links
+ *    are read only after /auth/me answers (the sidebar is fail-open before); a `fullPage` item (a
+ *    separate app, new document) is scanned, then the crawl goes back to the portal (#2296);
  * 3. switch back to Vietnamese and see the Vietnamese nav again (cleanup).
  *
  * Runs for the two shared E2E personas of `kb-auth` — finance.lead (kb.admin, workforce,
@@ -78,7 +80,20 @@ for (const persona of ["lead", "admin"] as const) {
         expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type))
           .not.toBe("reload");
 
-        await page.reload();
+        // The sidebar is fail-open until /auth/me answers (AppShell + useCapabilitySet): links of
+        // capabilities this persona lacks are shown meanwhile. Collect the links only after it (#2296).
+        // networkidle: every request of the NEW document has answered, /auth/me included.
+        const appMe = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/auth/me"));
+        await page.reload({ waitUntil: "networkidle" });
+        expect((await appMe).status(), "the app's own /auth/me after reload").toBe(200);
+        const me = await page.evaluate(async () => {
+          const r = await fetch("/bff/api/auth/me");
+          const caps = r.ok ? ((await r.json()) as { capabilities?: unknown }).capabilities : undefined;
+          return { status: r.status, caps: Array.isArray(caps) ? caps.length : -1 };
+        });
+        expect(me.status, "/auth/me after reload").toBe(200);
+        expect(me.caps, "/auth/me returned no capabilities (the sidebar would stay fail-open)").toBeGreaterThan(0);
+        await settle(page);
         await expect(nav(page, msg(EN, "shell.app-shell.main-nav"))).toBeVisible();
         await expect(page.getByLabel(msg(EN, "settings.locale.label"), { exact: true })).toHaveValue("en");
         expect(await page.evaluate(() => document.documentElement.lang)).toBe("en");
@@ -88,6 +103,7 @@ for (const persona of ["lead", "admin"] as const) {
         expect(hrefs.length, "sidebar has no links").toBeGreaterThan(0);
         const dataSeen = new Set<string>();
         for (const href of hrefs) {
+          const docBefore = await page.evaluate(() => performance.timeOrigin);
           await enNav.locator(`a[href="${href}"]`).click();
           await expect(page).toHaveURL((url) => url.pathname === href || url.pathname.startsWith(`${href}/`));
           await settle(page);
@@ -110,6 +126,18 @@ for (const persona of ["lead", "admin"] as const) {
               `${r.total > r.offenders.length ? ` (first ${r.offenders.length})` : ""}\n` +
               r.offenders.map((o) => `    [${o.where}] ${o.snippet}`).join("\n"));
           }
+          // A `fullPage` nav item (a separate app, e.g. /living-enterprise/) replaces the portal in the
+          // tab: it is scanned above like any page, then the crawl goes back to the portal before the
+          // next link (#2296). Only a NEW document counts (its timeOrigin differs) — a router route never
+          // makes one, so a portal page that lost its sidebar still fails on the next click.
+          if ((await page.evaluate(() => performance.timeOrigin)) !== docBefore) {
+            // a separate app has no portal sidebar; a portal route that reloaded the tab still has it
+            await expect(enNav, `new document at ${href} but the portal sidebar is still there — a portal route reloaded the tab`)
+              .toHaveCount(0);
+            test.info().annotations.push({ type: "full-page app (left the portal, came back)", description: href });
+            await page.goto("/overview");
+            await expect(enNav).toBeVisible();
+          }
         }
         test.info().annotations.push({ type: "routes", description: hrefs.join(" ") });
         if (dataSeen.size > 0) {
@@ -121,6 +149,9 @@ for (const persona of ["lead", "admin"] as const) {
 
       } finally {
         // ── 3. cleanup: back to Vietnamese (shared account), even when a step above failed ──
+        // (a failure inside a separate full-page app leaves no portal sidebar to reach Settings from)
+        if ((await nav(page, msg(EN, "shell.app-shell.main-nav")).count()) === 0
+          && (await nav(page, msg(VI, "shell.app-shell.main-nav")).count()) === 0) await page.goto("/overview");
         if ((await page.evaluate(() => document.documentElement.lang)) === "en") await chooseLanguage(page, EN, "vi");
       }
       // Vietnamese nav returns, immediately.

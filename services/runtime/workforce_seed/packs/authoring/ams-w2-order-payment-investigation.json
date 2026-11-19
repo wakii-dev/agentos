@@ -15,7 +15,8 @@
     "#2177 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_07_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}.",
     "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.1 (2.0.0 + #2259 single_card handoff) MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
     "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
-    "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ."
+    "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ.",
+    "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card)."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -24,6 +25,7 @@
     "wf_ams_sr_22_2",
     "wf_ams_sr_22_1",
     "wf_ams_inc_19_1",
+    "wf_ams_inc_13_1",
     "wf_ams_sr_24_1"
   ],
   "pack": {
@@ -78,10 +80,11 @@
       "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.1 (2.0.0 + #2259 single_card handoff) MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
       "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
       "#2266 (specs ams-inc-03-1-aegis R-24…R-29 / AD-21 + ams-inc-03-2-aegis R-20, B chốt 2026-11-18; replaces the image ↔ order pairing of #2252 R-23 (2)): INC-03.1 2.5.0 + INC-03.2 2.4.0 — enough evidence per order. (1) s00b: order codes come from the DESCRIPTION only (ticket_text; bad_codes / order_code_invalid scan it too); confirmations / confirmed_codes = the 23-digit codes (code_pattern) in the reporter's comments, any time (OQ-27). (2) s02d: OCR fields image_kind (transfer | order_detail | other) and order_suffix (the order number top-left of the RSA Ecom «Chi tiết đơn hàng» screen); amount = «Tổng cộng» on that screen. (3) s02e: kind (empty / unknown ⇒ other), suffix (spaces . - removed, exactly suffix_len = 7 digits, data); usable = transfer with an amount, details = order_detail with suffix + amount, others = other (listed for AMS, never asked); unusable = images not clear enough (transfer without amount, detail without suffix / amount, failed extraction, no text, HEIC/WEBP, > 3 MB) with the to-do «gửi lại ảnh <tệp> rõ nét hơn (JPG/PNG, dưới 3 MB)»; fetch_failed unchanged. (4) s04i (code_hits / pairs and the s04g / s04h reads removed; s04c…s04h stay in the DAG, read by nothing): a transfer with the order's code is the order's; a 23-digit code of no ticket order ⇒ code_mismatch; a transfer without code goes to an order only when the order's code is in confirmed_codes (one-order ticket: every such image; several orders: the single one, else the one within tolerance of the order's detail image, exactly one); detail image of an order = suffix == the last suffix_len digits of its code (a suffix of ≥ 2 codes ⇒ none), detail_other = a suffix of no code. Money: the transfers' sum vs the detail image (≤ tolerance, else detail_amount_mismatch); RSA keeps R-7 (one image or the sum vs total_bill or one transaction, else amount_mismatch). facts.problems (ordered: code_mismatch, transfer_unconfirmed, detail_code_mismatch, unclear, transfer_missing, detail_missing, detail_amount_mismatch, amount_mismatch) + problem_text (one Vietnamese sentence per problem, files / amounts named) + problem_ask; state = not_found → lookup_error → ok (no problem) → fetch_failed → the first problem. States no_image / unreadable are gone. (5) s06a rules transfer_missing / transfer_unconfirmed / detail_missing / detail_code_mismatch / detail_amount_mismatch / image_unclear (order_no_image / image_unreadable removed), all in s06b n_problem ⇒ needs_requester. (6) s06e requester_line = 'Đơn <mã>: ' + problem_text, requester_ask = problem_ask. (7) s06f reply_greeting 'Dear anh/chị [~reporter],' for needs_requester / no_order_code / order_code_invalid (empty for the Monitor notes); one line per order; unclear images asked again; reply_action no longer tags the reporter. (8) s06j hands greeting to WF-W1-04 (1.10.0). INC-03.2: same steps; the voucher reads s05* still run only for orders in state ok. pack_version stays 0.4.1.",
-      "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.21.0 (ci already ships 1.20.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
+      "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
+      "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.22.0 (ci already ships 1.21.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url)."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.5.0",
+    "pack_version": "0.6.0",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -738,6 +741,43 @@
               "PayNT"
             ],
             "team": "payment",
+            "priority": null,
+            "assignee": null
+          },
+          {
+            "use_case": "INC-13.1",
+            "project": "TADS",
+            "conclusion": "ready",
+            "pl": null,
+            "in_masterdata": true,
+            "labels": [
+              "PayNT"
+            ],
+            "team": "payment",
+            "priority": null,
+            "assignee": null
+          },
+          {
+            "use_case": "INC-13.1",
+            "project": "TADS",
+            "conclusion": "data_mismatch",
+            "pl": null,
+            "in_masterdata": true,
+            "labels": [
+              "PayNT"
+            ],
+            "team": "payment",
+            "priority": null,
+            "assignee": null
+          },
+          {
+            "use_case": "INC-13.1",
+            "project": "TADS",
+            "conclusion": "missing_fields",
+            "pl": null,
+            "in_masterdata": false,
+            "labels": [],
+            "team": null,
             "priority": null,
             "assignee": null
           }

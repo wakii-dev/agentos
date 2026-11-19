@@ -37,7 +37,8 @@
     "#2284 (2026-11-18, AMS chốt): W1-02 1.29.0 — Due date dời tới Thứ 5 ngay sau tàu Thứ 4: sla_days giữ nguyên (High +7 / Medium +14 / Low +20), train_days = (4 - dt_weekday(base_date)) % 7 cho High/Medium/Low (ngày gốc đã là Thứ 5 thì giữ nguyên, trước đây dời tới Thứ 4 kế tiếp, trùng Thứ 4 thì +1); Critical vẫn = ngày tạo (train_days 0). duedate_override, due_write và monitor_only không đổi. Chỉ đổi biểu thức s02e_transform.train_days nên version của workflow khác không đổi; bản 1.28.0 đã seed, bất biến theo version.",
     "#2266 (2026-11-18, spec ams-inc-03-1-aegis R-29 + §Design #2266): W1-04 1.10.0 — input greeting (string, advanced, handoff_only, không bắt buộc; INC-03.x s06j truyền «Dear anh/chị [~reporter],» chỉ khi hỏi reporter). Ở overlay này: version + input greeting (overlay W1-04 chưa có các bước từ 1.7.0, như #2135 / #2158). Finished pack (sửa tay như #2158 keep_status): s01b_reply_check.inputs.rows.0 thêm greeting = ${greeting?}; derivation greeting_text cùng biểu thức với result_text (đọc col['greeting']); leaks thêm ['lời chào', col['greeting_text']]; reply_text = (col['greeting_text'] + '\\n' if col['greeting_text'] != '' else '') + phần cũ — greeting trống ⇒ câu như 1.9.0 (bên chuyển giao khác không đổi).",
     "#2285 (2026-11-18, spec approval-policy-admin R-12): W1-04 1.10.1 — s03_approval bỏ cờ auto_approve_from_parent; kế thừa người duyệt của quy trình cha giờ là chế độ inherit_parent do quản trị nền tảng đặt ở thẻ «Tự duyệt» (mặc định require: mọi lượt có phiếu tới khi admin đặt). Chỉ bỏ cờ, không đổi bước nào khác; pack_version giữ 0.1.0. Sửa ở pack thành phẩm như #2135.",
-    "#2205 (2026-11-17, spec ams-sr-24-01 R-12, T-7c): route SR-24.01 → wf_ams_sr_24_1 (ams_use_case_routes 1.10.0, needs_confirmation 0), ams_use_case_fields 1.20.0 (TADS · SR-24.01, monitor_only), 6 TADS keyword rows for SR-24.01 (ams_use_case_keywords 1.11.0): every row asks for a concrete phrase (giao dịch / phiếu / lệnh / chứng từ book, check book, MSP … bị book, đã đặt (book)); bare «book» is NOT a rule — INC-15.2 «điểm bị book» (Fsell) and other use cases use the word. wf_ams_w1_01 1.47.0 adds wf_ams_sr_24_1 to the allowed targets of s07c_action (it is the only reader of the 3 tables; the bump rebinds them, lesson #2066). Data only, expression unchanged. W1 hands over shop_code and sku (not sku_code); W2 reads MSP / shop from the ticket. Rebased on ci 3f30fc07 (2026-11-18): ci had taken 1.9.0 / 1.10.0 / 1.15.0 for these three tables with other rows, so ours went one minor above."
+    "#2293 (spec ams-inc-13-1-lech-quy): INC-13.1 2.0.0 (W2) vào luồng W1-01 — ams_use_case_routes 1.10.0 + INC-13.1 → wf_ams_inc_13_1; ams_use_case_keywords 1.11.0 + «compare báo cáo quỹ» trọng số 3, chỉ TADS (thắng 4 dòng «báo cáo quỹ» trọng số 1 của INC-01.1 / 05.1 / 16.1 / 16.2 với tiêu đề AMS log «Compare Báo Cáo Quỹ Long Châu Ngày …»); ams_use_case_fields 1.20.0 + TADS · INC-13.1 monitor_only + monitor_ams_required (khuôn #2218); W1-01 1.46.1 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
+    "#2205 (2026-11-17, spec ams-sr-24-01 R-12, T-7c): route SR-24.01 → wf_ams_sr_24_1 (ams_use_case_routes 1.11.0, needs_confirmation 0), ams_use_case_fields 1.21.0 (TADS · SR-24.01, monitor_only), 6 TADS keyword rows for SR-24.01 (ams_use_case_keywords 1.12.0): every row asks for a concrete phrase (giao dịch / phiếu / lệnh / chứng từ book, check book, MSP … bị book, đã đặt (book)); bare «book» is NOT a rule — INC-15.2 «điểm bị book» (Fsell) and other use cases use the word. wf_ams_w1_01 1.47.0 adds wf_ams_sr_24_1 to the allowed targets of s07c_action (it is the only reader of the 3 tables; the bump rebinds them, lesson #2066). Data only, expression unchanged. W1 hands over shop_code and sku (not sku_code); W2 reads MSP / shop from the ticket. Rebased on ci 3f30fc07 (2026-11-18): ci had taken 1.9.0 / 1.10.0 / 1.15.0 for these three tables with other rows, so ours went one minor above."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -240,11 +241,6 @@
           "needs_confirmation": 0
         },
         {
-          "use_case": "SR-24.01",
-          "workflow_id": "wf_ams_sr_24_1",
-          "needs_confirmation": 0
-        },
-        {
           "use_case": "SR-23.1",
           "workflow_id": "wf_ams_sr_23_1",
           "needs_confirmation": 0
@@ -298,6 +294,11 @@
           "use_case": "INC-19.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_19_1"
+        },
+        {
+          "use_case": "INC-13.1",
+          "needs_confirmation": 0,
+          "workflow_id": "wf_ams_inc_13_1"
         },
         {
           "use_case": "INC-02.1",
@@ -443,9 +444,14 @@
           "use_case": "SR-08.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_sr_08_1"
+        },
+        {
+          "use_case": "SR-24.01",
+          "workflow_id": "wf_ams_sr_24_1",
+          "needs_confirmation": 0
         }
       ],
-      "version": "1.10.0"
+      "version": "1.11.0"
     },
     {
       "columns": [
@@ -1610,55 +1616,6 @@
           "project": "TADS"
         },
         {
-          "use_case": "SR-24.01",
-          "all_of": [
-            "(?i)(không|chưa)\\ (thấy|tìm\\ thấy|có|tìm\\ được)\\ (giao\\ dịch|phiếu|lệnh|chứng\\ từ)(\\ nào)?\\ book\\b"
-          ],
-          "weight": 2,
-          "project": "TADS"
-        },
-        {
-          "use_case": "SR-24.01",
-          "all_of": [
-            "(?i)không\\ (thấy|tìm\\ thấy)\\ lệnh",
-            "(?i)\\bMSP\\b|tồn\\ kho"
-          ],
-          "weight": 2,
-          "project": "TADS"
-        },
-        {
-          "use_case": "SR-24.01",
-          "all_of": [
-            "(?i)\\b(check|kiểm\\ tra)\\ book\\b"
-          ],
-          "weight": 2,
-          "project": "TADS"
-        },
-        {
-          "use_case": "SR-24.01",
-          "all_of": [
-            "(?i)\\b(giao\\ dịch|phiếu|lệnh|chứng\\ từ)(\\ đang)?\\ book\\b"
-          ],
-          "weight": 1,
-          "project": "TADS"
-        },
-        {
-          "use_case": "SR-24.01",
-          "all_of": [
-            "(?i)\\bMSP\\b[^.\\n]{0,60}\\bbị\\ book\\b"
-          ],
-          "weight": 2,
-          "project": "TADS"
-        },
-        {
-          "use_case": "SR-24.01",
-          "all_of": [
-            "(?i)đã\\ đặt\\ \\(book\\)"
-          ],
-          "weight": 1,
-          "project": "TADS"
-        },
-        {
           "use_case": "SR-23.2",
           "all_of": [
             "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b|c[ơo]\\ c[ấa]u\\ (KM|khuy[ếe]n\\ m[ãa]i)|m[ãa]\\ (KM|CTKM)"
@@ -2114,6 +2071,14 @@
           ],
           "weight": 0.25,
           "project": ""
+        },
+        {
+          "use_case": "INC-13.1",
+          "all_of": [
+            "(?i)compare\\s+báo\\s+cáo\\s+quỹ"
+          ],
+          "weight": 3,
+          "project": "TADS"
         },
         {
           "use_case": "INC-09.1",
@@ -2780,9 +2745,58 @@
           ],
           "weight": 3,
           "project": ""
+        },
+        {
+          "use_case": "SR-24.01",
+          "all_of": [
+            "(?i)(không|chưa)\\ (thấy|tìm\\ thấy|có|tìm\\ được)\\ (giao\\ dịch|phiếu|lệnh|chứng\\ từ)(\\ nào)?\\ book\\b"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-24.01",
+          "all_of": [
+            "(?i)không\\ (thấy|tìm\\ thấy)\\ lệnh",
+            "(?i)\\bMSP\\b|tồn\\ kho"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-24.01",
+          "all_of": [
+            "(?i)\\b(check|kiểm\\ tra)\\ book\\b"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-24.01",
+          "all_of": [
+            "(?i)\\b(giao\\ dịch|phiếu|lệnh|chứng\\ từ)(\\ đang)?\\ book\\b"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-24.01",
+          "all_of": [
+            "(?i)\\bMSP\\b[^.\\n]{0,60}\\bbị\\ book\\b"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-24.01",
+          "all_of": [
+            "(?i)đã\\ đặt\\ \\(book\\)"
+          ],
+          "weight": 1,
+          "project": "TADS"
         }
       ],
-      "version": "1.11.0"
+      "version": "1.12.0"
     },
     {
       "columns": [
@@ -2917,6 +2931,15 @@
         },
         {
           "project": "TADS",
+          "use_case": "INC-13.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": true
+        },
+        {
+          "project": "TADS",
           "use_case": "INC-07.1",
           "pl": "",
           "epic": "",
@@ -3033,7 +3056,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.20.0"
+      "version": "1.21.0"
     },
     {
       "columns": [
@@ -4394,6 +4417,7 @@
                 "wf_ams_sr_13_1",
                 "wf_ams_inc_12_1",
                 "wf_ams_inc_19_1",
+                "wf_ams_inc_13_1",
                 "wf_ams_inc_09_1",
                 "wf_ams_inc_18_1",
                 "wf_ams_sr_01_1",

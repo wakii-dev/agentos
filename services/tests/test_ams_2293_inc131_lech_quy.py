@@ -1,0 +1,200 @@
+"""#2293 (spec ams-inc-13-1-lech-quy) — INC-13.1 2.0.0 «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», offline, no DB.
+
+* Moved from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a
+  hand-written fragment; Long Châu only; reads ONLY the Jira ticket AMS logged from the D-1 mail.
+* The ticket description is the mail table (5 rows); a missing / blank / malformed row or a Chi tiết lệch
+  that is not a closed JSON list ⇒ ``missing_fields`` (back to the chosen Monitor); a count gap or a
+  transaction missing a key ⇒ ``data_mismatch`` (still team payment); else ``ready`` (team payment · PayNT).
+* One hand-off to WF-W1-02; W1-01 routes «Compare Báo Cáo Quỹ» tickets of TADS to it.
+
+Red when reverted: each test below (the golden pins the run-level behaviour).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import pandas as pd
+
+PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
+W1 = PACKS / "ams-w1-ticket-coordination.json"
+W2 = PACKS / "ams-w2-order-payment-investigation.json"
+W3 = PACKS / "ams-w3-finance-reconciliation.json"
+FRAGMENT = PACKS / "authoring" / "fragments" / "wf_ams_inc_13_1.json"
+GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
+WF = "wf_ams_inc_13_1"
+STEPS = {
+    "s00a_jira_get_issue": ("mcp_jira_jira_get_issue", "1.0.3"),
+    "s00b_ticket_facts": ("column_derive", "1.0.1"),
+    "s01a_detect": ("rule_table_decision", "1.1.0"),
+    "s01b_conclusion": ("table_lookup", "1.0.0"),
+    "s01c_ticket_text": ("column_derive", "1.0.1"),
+    "s01d_handoff": ("workflow_handoff", "1.3.0"),
+}
+TX = ('\\{ "createdDate": "2026-11-14 14:49:28", "diffReason": "MISS", "fundAmound": null, '
+      '"paymentAmount": 70000, "paymentMethodId": 1, "transactionId": "0c00c594-42d8-2357-0a59-3a24eb353dd1" }')
+
+
+def _pack(path: Path = W2) -> dict:
+    return json.loads(path.read_text("utf-8"))
+
+
+def _wf(pack: dict | None = None) -> dict:
+    return next(w for w in (pack or _pack())["workflows"] if w["id"] == WF)
+
+
+def _steps() -> dict[str, dict]:
+    return {s["id"]: s for s in _wf()["definition"]["steps"]}
+
+
+def _derive(step_id: str, row: dict) -> dict:
+    """The step's own derivations on ONE input row (the real column_derive op)."""
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    params = _steps()[step_id]["params"]
+    out = asyncio.run(derive_column.execute(params, pd.DataFrame([row]), OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+def _facts(description: str) -> dict:
+    return _derive("s00b_ticket_facts", {"description": description, "monitor": "90005", "project": "TADS",
+                                         "use_case": "INC-13.1"})
+
+
+def _table(n_diff: str = "1", detail: str = f"[ {TX} ]", sep: str = "|") -> str:
+    rows = [("Ngày so sánh", "2026-11-14"), ("Số dòng khớp", "800310"), ("Số dòng lệch", n_diff),
+            ("Chi tiết lệch", detail), ("Thời gian so sánh (UTC+7)", "2026-11-15 12:10:59")]
+    return "\r\n".join(f"|{k}|{v}|" if sep == "|" else f"{k}\t{v}" for k, v in rows)
+
+
+def test_moved_to_w2_as_the_fragment_long_chau_only_jira_only():
+    from services.runtime.workforce_seed import pack_v2
+
+    pack = _pack()
+    wf = _wf(pack)
+    assert wf["version"] == "2.0.0" and wf["status"] == "published"
+    assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
+    w3 = _pack(W3)
+    assert all(w["id"] != WF for w in w3["workflows"]) and "workflow:" + WF not in w3["intent_labels"]
+    assert "mail" not in {s["server_key"] for s in w3["mcp_servers"]}  # only the old INC-13.1 read mail
+    assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert wf["triggers"] == [{"kind": "chat"}]  # AMS reads the D-1 mail and logs the ticket (no cron)
+    steps = _steps()
+    assert {sid: (s["skill_ref"]["skill_id"], s["skill_ref"]["version"]) for sid, s in steps.items()} == STEPS
+    assert "mcp_server_strategies" not in wf["definition"]  # no aegis read, no Monitor SSO
+    monitor = next(i for i in wf["definition"]["inputs"] if i["name"] == "monitor")
+    assert monitor["required"] is True and monitor["x-agentos-options-from"]["table"] == "ams_monitors"
+    body = json.dumps(wf, ensure_ascii=False)
+    for old in ("search_messages", "get_daily_fund_compare", "jira_create_issue", "notify_send", "wf_ams_w1_04"):
+        assert old not in body, old
+
+
+def test_the_five_rows_are_read_from_the_wiki_table_and_from_outlook_tab_lines():
+    for sep in ("|", "\t"):
+        got = _facts("|| ||\r\n" + _table(sep=sep) if sep == "|" else _table(sep=sep))
+        assert (got["compare_date"], got["n_match_text"], got["n_diff_text"], got["compare_time"]) == (
+            "2026-11-14", "800310", "1", "2026-11-15 12:10:59"), sep
+        assert got["n_tx"] == 1 and got["state"] == "ready", sep
+        tx = got["txs"][0]
+        assert (tx["transaction_id"], tx["amount"], tx["method_id"], tx["diff_reason"], tx["created"]) == (
+            "0c00c594-42d8-2357-0a59-3a24eb353dd1", "70000", "1", "MISS", "2026-11-14 14:49:28")
+
+
+def test_an_ams_copy_gap_is_missing_fields_and_a_mail_gap_is_data_mismatch():
+    cases = {
+        "missing_fields": [
+            _table().replace("|Chi tiết lệch|", "|Chi tiết|"),  # row gone (label not found)
+            _table(n_diff=""),  # blank
+            _table(n_diff="một"),  # not a number
+            _table(detail=f"[ {TX}"),  # JSON cut: no closing ]
+            _table(detail="[]"),  # no transaction
+            "Mô tả tự do, không có bảng",
+        ],
+        "data_mismatch": [
+            _table(n_diff="2"),
+            _table(detail="[ " + TX.replace('"transactionId": "0c00c594-42d8-2357-0a59-3a24eb353dd1"', '"x": 1') + " ]"),
+        ],
+        "ready": [_table(), _table(n_diff="2", detail=f"[ {TX}, {TX} ]")],
+    }
+    for state, descriptions in cases.items():
+        for d in descriptions:
+            assert _facts(d)["state"] == state, (state, d[:80])
+    assert _facts(_table(n_diff="2"))["mismatch"] == ["Số dòng lệch ghi 2 nhưng Chi tiết lệch có 1 giao dịch"]
+
+
+def test_the_rules_conclude_exactly_once_per_state():
+    from services.runtime.operations._conditions_vectorised import conditions_mask
+
+    rules = _steps()["s01a_detect"]["params"]["rules"]
+    for state in ("missing_fields", "data_mismatch", "ready"):
+        frame = pd.DataFrame([{"state": state}])
+        fired = [r["id"] for r in rules if bool(conditions_mask(frame, r["conditions"], "all").iloc[0])]
+        assert fired == [state]
+
+
+def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_the_monitor():
+    table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
+    assert table["version"] == "1.22.0"  # #2205 SR-24.01 rows on top of ci 1.21.0 (this INC-13.1 change)
+    assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-13.1"] == [
+        ("ready", None, "payment", ["PayNT"]), ("data_mismatch", None, "payment", ["PayNT"]),
+        ("missing_fields", None, None, [])]
+    base = {"issue_key": "TADS-1", "issue_type": "Incident", "monitor": "90005", "project": "TADS", "max_lines": 20,
+            "compare_date": "2026-11-14", "compare_time": "2026-11-15 12:10:59", "n_match_text": "1",
+            "n_diff_text": "1", "txs": []}
+    for check_id, row, want in (
+        ("ready", {"team": "payment", "labels": ["PayNT"]}, (None, "payment", ["PayNT"])),
+        ("data_mismatch", {"team": "payment", "labels": ["PayNT"]}, (None, "payment", ["PayNT"])),
+        ("missing_fields", {"team": None, "labels": []}, ("90005", None, [])),
+    ):
+        d = {"check_id": check_id, "missing_text": "Chi tiết lệch", "mismatch_text": "x", "n_tx": 1}
+        got = _derive("s01c_ticket_text", {**base, "decisions": [d],
+                                           "mapped": [{**d, "conclusion": check_id, "pl": None, **row}]})
+        assert (got["handoff_assignee"], got["handoff_team"], got["handoff_labels"]) == want, check_id
+        assert got["handoff_pl"] is None
+
+
+def test_one_hand_off_to_w1_02_single_card():
+    hand = _steps()["s01d_handoff"]["params"]
+    assert hand["target_workflow"] == "wf_ams_w1_02" and hand["item_key"] == "${issue_key}:conclusion"
+    assert hand["single_card"] is True and hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor"]
+    assert hand["handoff_inputs"]["monitor"] == "${monitor}"
+    assert hand["handoff_inputs"]["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
+
+
+def test_w1_01_routes_compare_tickets_of_tads_to_it_with_a_chosen_monitor():
+    pack = _pack(W1)
+    tables = {t["name"]: t for t in pack["tables"]}
+    assert {"use_case": "INC-13.1", "needs_confirmation": 0, "workflow_id": WF} in tables["ams_use_case_routes"]["rows"]
+    kw = [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-13.1"]
+    assert kw == [{"use_case": "INC-13.1", "all_of": ["(?i)compare\\s+báo\\s+cáo\\s+quỹ"], "weight": 3, "project": "TADS"}]
+    assert [(r["monitor_only"], r["monitor_ams_required"]) for r in tables["ams_use_case_fields"]["rows"]
+            if r["use_case"] == "INC-13.1"] == [(True, True)]
+    w101 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
+    action = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")
+    assert WF in action["params"]["allowed_targets"]
+
+
+def test_the_golden_is_green_and_its_broken_twin_is_red(tmp_path):
+    from services.tests._golden_fake_engine import compile_workflows, run_golden
+
+    workflows = compile_workflows(_pack(), "long_chau")
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path / "ok", workflows, tenant="long_chau")
+    assert code == 0, [c["id"] for c in scores["cases"] if not c["strict"]]
+    code, _, _ = run_golden(GOLDEN / f"{WF}_broken.jsonl", tmp_path / "broken", workflows, tenant="long_chau")
+    assert code == 1
+
+
+def test_the_golden_is_red_when_the_count_check_is_dropped(tmp_path):
+    from services.tests._golden_fake_engine import compile_workflows, run_golden
+
+    pack = _pack()
+    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s00b_ticket_facts")
+    mismatch = next(d for d in step["params"]["derivations"] if d["as"] == "mismatch")
+    mismatch["expr"] = "[]"
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, "long_chau"),
+                                 tenant="long_chau")
+    assert code == 1
+    assert {"e_count_off", "f_tx_no_id"} <= {c["id"] for c in scores["cases"] if not c["strict"]}

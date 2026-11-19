@@ -1927,17 +1927,41 @@
     "defaultMessage": "Cần xem lại",
     "description": "Badge: bước đã đổi từ lúc đặt luật, đang cần người duyệt"
   },
-  "admin.auto-approval.col-mode": {
-    "defaultMessage": "Chế độ hiện tại",
-    "description": "Cột chế độ"
+  "admin.auto-approval.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút bỏ thay đổi chưa lưu của dòng"
   },
-  "admin.auto-approval.col-tenant": {
-    "defaultMessage": "Chuỗi",
-    "description": "Cột chuỗi"
+  "admin.auto-approval.cancel-aria": {
+    "defaultMessage": "Huỷ thay đổi của bước {step}",
+    "description": "aria-label nút Huỷ của dòng"
+  },
+  "admin.auto-approval.cell-error": {
+    "defaultMessage": "Không lưu được: {reason}",
+    "description": "Lý do máy chủ từ chối ở một chuỗi; {reason} = mã lý do"
+  },
+  "admin.auto-approval.cell-fallback-aria": {
+    "defaultMessage": "Khi quy trình cha không có người duyệt, bước {step} ở chuỗi {entity}",
+    "description": "aria-label ô chọn dự phòng; {step} = tên bước, {entity} = chuỗi"
+  },
+  "admin.auto-approval.cell-mode-aria": {
+    "defaultMessage": "Chế độ của bước {step} ở chuỗi {entity}",
+    "description": "aria-label ô chọn chế độ; {step} = tên bước, {entity} = chuỗi"
+  },
+  "admin.auto-approval.col-actions": {
+    "defaultMessage": "Thao tác",
+    "description": "Cột nút Lưu / Huỷ của dòng"
+  },
+  "admin.auto-approval.col-step": {
+    "defaultMessage": "Bước duyệt",
+    "description": "Cột tên + ý nghĩa của bước"
+  },
+  "admin.auto-approval.col-tool": {
+    "defaultMessage": "Tool / tác động",
+    "description": "Cột lệnh ghi do bước mở: hệ thống, kỹ năng, mức L"
   },
   "admin.auto-approval.col-writes-as": {
     "defaultMessage": "Ghi bằng tài khoản",
-    "description": "Cột lệnh ghi đứng tên ai"
+    "description": "Cột lệnh ghi đứng tên ai, theo từng chuỗi"
   },
   "admin.auto-approval.confirm-pat": {
     "defaultMessage": "Ghi bằng PAT của bạn",
@@ -1950,10 +1974,6 @@
   "admin.auto-approval.desc": {
     "defaultMessage": "Chọn bước duyệt nào được duyệt tự động, ở chuỗi nào. Mặc định mọi bước cần người duyệt. Bạn là người chịu trách nhiệm cho các bước đặt tự duyệt; mọi thay đổi được ghi nhật ký.",
     "description": "Mô tả dưới tiêu đề thẻ Tự duyệt"
-  },
-  "admin.auto-approval.editor-aria": {
-    "defaultMessage": "Bước duyệt {title}",
-    "description": "aria-label vùng sửa một bước duyệt"
   },
   "admin.auto-approval.empty-hint": {
     "defaultMessage": "Danh mục tự sinh từ các quy trình đã phát hành; quy trình mới hiện ở đây với chế độ cần người duyệt.",
@@ -1969,7 +1989,7 @@
   },
   "admin.auto-approval.fallback-label": {
     "defaultMessage": "Khi quy trình cha không có người duyệt",
-    "description": "Nhãn ô chọn dự phòng"
+    "description": "Nhãn hiện trên ô chọn dự phòng"
   },
   "admin.auto-approval.fallback-require": {
     "defaultMessage": "Cần người duyệt",
@@ -1977,7 +1997,15 @@
   },
   "admin.auto-approval.flow-heading": {
     "defaultMessage": "Quy trình {name}",
-    "description": "Tiêu đề một quy trình trong cây; {name} = tên quy trình"
+    "description": "Nút mở/đóng bảng bước duyệt của một quy trình; {name} = tên quy trình"
+  },
+  "admin.auto-approval.flow-step-count": {
+    "defaultMessage": "{count} bước duyệt",
+    "description": "Số bước duyệt của một quy trình, cạnh tên quy trình"
+  },
+  "admin.auto-approval.flow-table-aria": {
+    "defaultMessage": "Bước duyệt của quy trình {name}",
+    "description": "aria-label vùng bảng bước duyệt của một quy trình"
   },
   "admin.auto-approval.load-error": {
     "defaultMessage": "Không tải được danh mục bước duyệt.",
@@ -1987,14 +2015,6 @@
     "defaultMessage": "Đang tải danh mục bước duyệt…",
     "description": "Spinner tải danh mục"
   },
-  "admin.auto-approval.locked": {
-    "defaultMessage": "Không đặt tự duyệt được: {reason}",
-    "description": "Bước không eligible; {reason} = lý do"
-  },
-  "admin.auto-approval.meaning": {
-    "defaultMessage": "Ý nghĩa: {text}",
-    "description": "Gợi ý cho người duyệt của bước"
-  },
   "admin.auto-approval.mode-auto": {
     "defaultMessage": "Tự duyệt (thay mặt bạn)",
     "description": "Chế độ auto"
@@ -2002,10 +2022,6 @@
   "admin.auto-approval.mode-inherit": {
     "defaultMessage": "Theo người đã duyệt quy trình cha",
     "description": "Chế độ inherit_parent"
-  },
-  "admin.auto-approval.mode-legend": {
-    "defaultMessage": "Chế độ cho các chuỗi đã chọn",
-    "description": "Legend nhóm radio chế độ"
   },
   "admin.auto-approval.mode-require": {
     "defaultMessage": "Luôn cần người duyệt",
@@ -2015,53 +2031,57 @@
     "defaultMessage": "Bước này không mở lệnh ghi nào ra hệ thống ngoài.",
     "description": "Bước không gác lệnh ghi nào"
   },
-  "admin.auto-approval.pick-one": {
-    "defaultMessage": "Chọn ít nhất một chuỗi để lưu.",
-    "description": "Gợi ý khi chưa tick chuỗi nào"
+  "admin.auto-approval.not-installed": {
+    "defaultMessage": "Chưa cài ở chuỗi này",
+    "description": "Ô của chuỗi chưa cài quy trình có bước này"
+  },
+  "admin.auto-approval.reconfirm": {
+    "defaultMessage": "Lưu lại chế độ này",
+    "description": "Nút đưa luật cần xem lại / cần chú ý vào danh sách lưu lại, giữ nguyên chế độ"
+  },
+  "admin.auto-approval.reconfirm-aria": {
+    "defaultMessage": "Lưu lại chế độ của bước {step} ở chuỗi {entity}",
+    "description": "aria-label nút Lưu lại chế độ này"
   },
   "admin.auto-approval.refusal-editable": {
-    "defaultMessage": "người duyệt sửa được dữ liệu ở bước này nên luôn cần người.",
+    "defaultMessage": "Người duyệt phải sửa nội dung trên phiếu.",
     "description": "Lý do khoá: bước có ô sửa"
   },
   "admin.auto-approval.refusal-gone": {
-    "defaultMessage": "bước không còn trong quy trình hiện hành.",
+    "defaultMessage": "Bước không còn trong quy trình hiện hành.",
     "description": "Lý do khoá: bước đã bị xoá"
   },
   "admin.auto-approval.refusal-not-allowed": {
-    "defaultMessage": "quy trình không đánh dấu bước này được phép tự duyệt.",
+    "defaultMessage": "Quy trình chưa cho phép tự duyệt bước này.",
     "description": "Lý do khoá: thiếu cờ cho phép"
   },
   "admin.auto-approval.save": {
-    "defaultMessage": "Lưu cho các chuỗi đã chọn",
-    "description": "Nút lưu"
+    "defaultMessage": "Lưu",
+    "description": "Nút lưu thay đổi của một dòng"
+  },
+  "admin.auto-approval.save-aria": {
+    "defaultMessage": "Lưu bước {step}",
+    "description": "aria-label nút Lưu của dòng"
   },
   "admin.auto-approval.save-error": {
     "defaultMessage": "Không lưu được chế độ tự duyệt.",
     "description": "Lỗi lưu"
   },
   "admin.auto-approval.saved": {
-    "defaultMessage": "Đã lưu chế độ cho: {entities}.",
-    "description": "Thông báo đã lưu; {entities} = các chuỗi"
+    "defaultMessage": "Đã lưu bước {step} cho: {entities}.",
+    "description": "Thông báo đã lưu; {step} = tên bước, {entities} = các chuỗi"
   },
   "admin.auto-approval.set-by": {
-    "defaultMessage": "Đặt bởi {who} lúc {when}",
-    "description": "Ai đặt luật, lúc nào"
+    "defaultMessage": "Bật bởi {who}, {when}",
+    "description": "Ai đặt luật, ngày nào"
   },
   "admin.auto-approval.step-locked": {
     "defaultMessage": "Khoá",
     "description": "Badge bước không đặt tự duyệt được"
   },
-  "admin.auto-approval.step-open-aria": {
-    "defaultMessage": "Mở bước duyệt {title}",
-    "description": "aria-label nút mở một bước duyệt"
-  },
-  "admin.auto-approval.tenant-reason": {
-    "defaultMessage": "{entity}: {reason}",
-    "description": "Lý do từ chối theo chuỗi"
-  },
-  "admin.auto-approval.tenants-caption": {
-    "defaultMessage": "Chế độ theo từng chuỗi",
-    "description": "Caption bảng chuỗi"
+  "admin.auto-approval.table-caption": {
+    "defaultMessage": "Bước duyệt và chế độ theo từng chuỗi của quy trình {name}",
+    "description": "Caption (sr-only) bảng bước duyệt"
   },
   "admin.auto-approval.title": {
     "defaultMessage": "Bước duyệt theo nhân viên số và quy trình",
@@ -2078,10 +2098,6 @@
   "admin.auto-approval.write-row": {
     "defaultMessage": "{title} — {server} · kỹ năng {skill} · mức {level}",
     "description": "Một lệnh ghi; {server} = hệ thống, {skill} = mã kỹ năng, {level} = mức L"
-  },
-  "admin.auto-approval.writes-title": {
-    "defaultMessage": "Duyệt bước này cho phép chạy",
-    "description": "Tiêu đề danh sách lệnh ghi do bước mở"
   },
   "admin.capabilities.action-failed": {
     "defaultMessage": "Không thực hiện được.",

@@ -8,7 +8,13 @@ nor ``load_overlays`` takes it for a pack or an overlay)::
     {"_comment"?: [...],
      "workflow": {<one pack workflow, exactly as in a finished pack>},
      "tables"?: [<pack tables it reads>], "mcp_servers"?: [<server entries it calls>],
-     "intent_labels"?: ["workflow:<its id>", …], "tenants"?: [<tenant>, …]}
+     "intent_labels"?: ["workflow:<its id>", …], "tenants"?: [<tenant>, …],
+     "include_blocks"?: [{"block", "params"?, "before"}, …]}
+
+``include_blocks`` (#2303) is the overlay key of ``_pack_from_template_blocks`` for a
+hand-written workflow: the blocks' ``ib_*`` steps go into the fragment's workflow at finish
+time (right before ``before``, which waits for the block's ``exit_step``), so a shared
+step pattern (e.g. ``ams_monitor_chosen``) lives in ONE block file, not copied per fragment.
 
 The generator never sees a fragment, so it is appended as written and checked like the
 rest (all fail loud, ``FinishError``): an unknown key, a name that is not a plain file
@@ -45,7 +51,8 @@ from services.runtime.workforce_seed.data_flow import table_refs
 
 #: Overlay top-level key: the fragments a finished pack includes, in order.
 INCLUDE_KEY = "include_workflows"
-FRAGMENT_KEYS = {"_comment", "workflow", "tables", "mcp_servers", "intent_labels", "tenants"}
+FRAGMENT_KEYS = {"_comment", "workflow", "tables", "mcp_servers", "intent_labels", "tenants",
+                 "include_blocks"}  # #2303
 FRAGMENT_DIR = (Path(__file__).resolve().parents[1]
                 / "services/runtime/workforce_seed/packs/authoring/fragments")
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -144,6 +151,11 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
                                        f"{where}.tables")
         pack["mcp_servers"] = _merge_by(pack["mcp_servers"], frag.get("mcp_servers", []),
                                         "server_key", f"{where}.mcp_servers")
+        if "include_blocks" in frag:  # #2303: shared steps of a hand-written workflow
+            import _pack_from_template_blocks as BLOCKS  # imports this module: call-time
+
+            BLOCKS.check_servers(pack, BLOCKS.insert_blocks(
+                pack, wf, frag["include_blocks"], f"{where}.workflow"), library)
         NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
         pack["workflows"].append(wf)
         labels = pack.setdefault("intent_labels", [])

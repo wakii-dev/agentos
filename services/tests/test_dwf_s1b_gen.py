@@ -35,8 +35,8 @@ from services.tests._dwf_bindings_support import (  # noqa: E402,F401 — fixtur
 )
 
 PILOT = {"ams-w1-ticket-coordination": None,
-         "ams-w3-finance-reconciliation": ("INC-01.1", "INC-05.1", "INC-13.1", "INC-16.1",
-                                           "INC-16.2"),
+         # #2293: INC-13.1 left the W3 draft (hand-written W2 fragment)
+         "ams-w3-finance-reconciliation": ("INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2"),
          "ams-w6-access-config-admin": ("SR-09.1",),
          "ams-w7-data-export": ("SR-06.1", "SR-07.1")}
 _CFG = json.loads(CONFIG.read_text(encoding="utf-8"))
@@ -195,7 +195,7 @@ def test_pilot_workflows_need_no_new_definition_and_have_no_partial_step():
             text = json.dumps(s, ensure_ascii=False)
             if build.TODO_NEW_SKILL in text or "bước còn dùng" in text:
                 bad.append((code, s["id"]))
-    assert len(seen) == 12 and bad == []
+    assert len(seen) == 11 and bad == []
 
 
 def test_pilot_notify_and_split_rows_are_platform_steps_in_order():

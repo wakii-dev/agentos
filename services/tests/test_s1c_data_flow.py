@@ -25,7 +25,7 @@ from services.tests.test_s1c_data_support import (  # noqa: E402
 
 W1 = "ams-w1-ticket-coordination"
 W3 = "ams-w3-finance-reconciliation"
-W3_BOUND = ("wf_ams_inc_01_1", "wf_ams_inc_13_1")
+W3_BOUND = ("wf_ams_inc_01_1",)  # #2293: INC-13.1 moved to W2
 
 
 @pytest.fixture(scope="module")

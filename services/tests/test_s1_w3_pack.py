@@ -30,7 +30,8 @@ OWNER = "finance.lead"
 MAINTAINER = "maint.sub-w3"
 #: S4-close: finished once Wave L defined their reads (PIM, RSA Ecom). #2219: INC-19.1 (the only
 #: AR reader) moved to W2, so W3 no longer carries the server ar.
-FINISHED = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1", "wf_ams_inc_13_1",
+#: #2293: INC-13.1 (the only mail reader, the only schedule) moved to W2.
+FINISHED = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1",
             "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 #: Workflows of the long_chau instance (INC-12.1 is fptshop's, template Project FADS).
 LONG_CHAU = tuple(w for w in FINISHED if w != "wf_ams_inc_12_1")
@@ -75,8 +76,8 @@ def test_the_pack_only_fills_the_generated_draft():
             assert wf[key] == drafted[wf["id"]][key]
         assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
-    assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence", "mail",
-                            "rsa-ecom", "pim"}  # + INC-12.1 reads (S4); ar left with INC-19.1 (#2219)
+    assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence",
+                            "rsa-ecom", "pim"}  # + INC-12.1 reads (S4); ar left with INC-19.1 (#2219), mail with INC-13.1 (#2293)
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])
@@ -86,18 +87,6 @@ def test_the_pack_only_fills_the_generated_draft():
         "workflow_tenants": {**{w: [TENANT] for w in LONG_CHAU},
                              "wf_ams_inc_12_1": ["fptshop"]}}
     assert pack["worker"] == {**draft["worker"], "owner_sub": OWNER}
-
-
-def test_inc13_starts_from_the_08h_schedule_and_writes_only_on_a_mismatch():
-    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == "wf_ams_inc_13_1")
-    assert {"kind": "schedule", "cron": "0 8 * * *", "time_zone": "Asia/Ho_Chi_Minh",
-            "inputs": {"report_date": {"relative": "D", "format": "yyyy-MM-dd"}}} \
-        in wf["triggers"]
-    guards = {s["id"]: s.get("guard") for s in wf["definition"]["steps"]}
-    after_compare = ("s02_notify", "s03_jira_create_issue", "s04a_detect", "s04b_conclusion",
-                     "s04c_handoff")
-    assert {guards[s] for s in after_compare} == {
-        "s01b_get_daily_fund_compare.mismatch_count > 0"}
 
 
 # ── real PostgreSQL ──────────────────────────────────────────────────────────
@@ -190,7 +179,7 @@ def test_installs_tested_refuses_publish_until_bound_then_publishes(db, vault, t
                     (json.dumps({"X-Owner-Token": "secret"}), TENANT))
         conn.commit()
 
-    for wf_id in (f"wf_ams_inc_05_1.{TENANT}", f"wf_ams_inc_13_1.{TENANT}"):
+    for wf_id in (f"wf_ams_inc_05_1.{TENANT}",):  # #2293: INC-13.1 moved to W2
         with pytest.raises(PublishRefused):
             _publish(db, wf_id)
         assert _status(db, wf_id) == "tested"
@@ -199,11 +188,5 @@ def test_installs_tested_refuses_publish_until_bound_then_publishes(db, vault, t
         assert _status(db, wf_id) == "published"
     assert f"wf_ams_inc_01_1.{TENANT}" in ids and _status(db, f"wf_ams_inc_01_1.{TENANT}") \
         == "tested"  # an unbound workflow stays out of routing
-    from services.runtime.triggers.arming import resync_triggers
-
-    resync_triggers(db, [f"wf_ams_inc_13_1.{TENANT}"])  # idempotent re-arm
-    # the ONLY schedule of the pack is INC-13.1's 08:00 one, armed once it is published
-    assert len(temporal.schedules) == 1
-    assert rows(db, "SELECT cron, timezone FROM workflow_schedules WHERE workflow_id = %s",
-                (f"wf_ams_inc_13_1.{TENANT}",)) == [{"cron": "0 8 * * *",
-                                                     "timezone": "Asia/Ho_Chi_Minh"}]
+    # #2293: the pack's only schedule (INC-13.1 08:00) left with INC-13.1 — W3 arms none
+    assert len(temporal.schedules) == 0
