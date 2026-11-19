@@ -19,7 +19,7 @@
       "ticket_content"
     ],
     "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) để lấy MSP và mã shop, rồi đọc tồn kho của MSP tại shop và danh sách giao dịch đang book trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket; chỉ đọc. Kết luận tất định (không còn book, book mồ côi, còn book và có giao dịch book, không đọc được, thiếu thông tin) rồi chuyển WF-W1-02 để ghi ghi chú lên ticket và gán người xử lý sau khi AMS duyệt. Không ghi vào RSA: clear book, đồng bộ Redis và kiểm lại tồn kho do người xử lý làm tay. Không dữ liệu khách hàng.",
-    "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ RSA Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong khoảng ngày rộng. Đầu vào: mã sản phẩm (MSP), mã shop. Tra RSA bằng phiên đăng nhập của Monitor ticket. Kết quả: không còn book (báo Requester); book mồ côi hoặc còn giao dịch book (chuyển người xử lý clear thủ công qua WF-W1-02); không đọc được; thiếu MSP / mã shop (hỏi lại Requester).",
+    "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ RSA Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong 90 ngày trước ngày tạo ticket đến hết năm tạo ticket (như sheet). Đầu vào: mã sản phẩm (MSP), mã shop. Tra RSA bằng phiên đăng nhập của Monitor ticket. Kết quả: không còn book (báo Requester); book mồ côi (chuyển người xử lý clear thủ công qua WF-W1-02); còn book và có giao dịch book (báo Requester kèm danh sách giao dịch, không gán người); không đọc được (chuyển người xử lý kiểm tay); thiếu MSP / mã shop (hỏi lại Requester).",
     "intent": {
       "examples": [
         "MSP bị book ở màn tồn kho nhưng không tìm được giao dịch book",
@@ -370,11 +370,11 @@
               },
               {
                 "as": "inv_bad",
-                "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) == 'succeeded' and (is_null(col['inv_items']) or len([i for i in col['inv_items'] if i and not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]) > 0) else 0"
+                "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) == 'succeeded' and (is_null(col['inv_items']) or len([i for i in col['inv_items'] if not i or not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]) > 0) else 0"
               },
               {
                 "as": "bk_bad",
-                "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) == 'succeeded' and is_null(col['bk_items']) else 0"
+                "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) == 'succeeded' and (is_null(col['bk_items']) or len([t for t in col['bk_items'] if not t]) > 0) else 0"
               },
               {
                 "as": "inv_failed",
@@ -394,7 +394,7 @@
               },
               {
                 "as": "bk_why",
-                "expr": "(('trả lời sai dạng (thiếu số đã đặt hoặc danh sách)' if col['bk_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['bk_failed'] == 1 else '')"
+                "expr": "(('trả lời sai dạng (thiếu danh sách giao dịch hoặc có dòng rỗng)' if col['bk_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['bk_failed'] == 1 else '')"
               },
               {
                 "as": "failure_text",

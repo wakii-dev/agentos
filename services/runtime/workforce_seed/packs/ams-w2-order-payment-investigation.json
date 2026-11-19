@@ -37127,11 +37127,11 @@
                 },
                 {
                   "as": "inv_bad",
-                  "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) == 'succeeded' and (is_null(col['inv_items']) or len([i for i in col['inv_items'] if i and not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]) > 0) else 0"
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['inv_status']) == 'succeeded' and (is_null(col['inv_items']) or len([i for i in col['inv_items'] if not i or not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]) > 0) else 0"
                 },
                 {
                   "as": "bk_bad",
-                  "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) == 'succeeded' and is_null(col['bk_items']) else 0"
+                  "expr": "1 if col['looked'] == 1 and cell_text(col['bk_status']) == 'succeeded' and (is_null(col['bk_items']) or len([t for t in col['bk_items'] if not t]) > 0) else 0"
                 },
                 {
                   "as": "inv_failed",
@@ -37151,7 +37151,7 @@
                 },
                 {
                   "as": "bk_why",
-                  "expr": "(('trả lời sai dạng (thiếu số đã đặt hoặc danh sách)' if col['bk_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['bk_failed'] == 1 else '')"
+                  "expr": "(('trả lời sai dạng (thiếu danh sách giao dịch hoặc có dòng rỗng)' if col['bk_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['bk_failed'] == 1 else '')"
                 },
                 {
                   "as": "failure_text",
@@ -37501,7 +37501,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_24_1"
       },
-      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ RSA Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong khoảng ngày rộng. Đầu vào: mã sản phẩm (MSP), mã shop. Tra RSA bằng phiên đăng nhập của Monitor ticket. Kết quả: không còn book (báo Requester); book mồ côi hoặc còn giao dịch book (chuyển người xử lý clear thủ công qua WF-W1-02); không đọc được; thiếu MSP / mã shop (hỏi lại Requester).",
+      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ RSA Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong 90 ngày trước ngày tạo ticket đến hết năm tạo ticket (như sheet). Đầu vào: mã sản phẩm (MSP), mã shop. Tra RSA bằng phiên đăng nhập của Monitor ticket. Kết quả: không còn book (báo Requester); book mồ côi (chuyển người xử lý clear thủ công qua WF-W1-02); còn book và có giao dịch book (báo Requester kèm danh sách giao dịch, không gán người); không đọc được (chuyển người xử lý kiểm tay); thiếu MSP / mã shop (hỏi lại Requester).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
       "id": "wf_ams_sr_24_1",

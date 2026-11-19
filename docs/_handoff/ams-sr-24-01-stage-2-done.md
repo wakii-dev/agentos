@@ -1,7 +1,8 @@
 # ams-sr-24-01 — Stage 2 done (T-7b…T-7d: workflow `wf_ams_sr_24_1`, W1 routing, golden, tests) · #2205
-> Spec `docs/specs/ams-sr-24-01.html` (bản 4.8; R-10, R-12, R-13, R-14; AD-1…AD-6) · reads `ams-sr-24-01-stage-1-done.md`
-> (hai kỹ năng đọc + mock). Nhánh `feat/2205-ams-sr-24-01`, MR !609 (Draft). Đã commit và push; đã merge `origin/ci` vào nhánh
-> (commit `4bfd1a7d`, 2026-11-18). Số phiên bản và số workflow dưới đây là số **sau merge**. Chạy offline (xem "Chưa kiểm").
+> Spec `docs/specs/ams-sr-24-01.html` (bản 4.9; R-10, R-12, R-13, R-14; AD-1…AD-7) · reads `ams-sr-24-01-stage-1-done.md`
+> (hai kỹ năng đọc + mock). Nhánh `feat/2205-ams-sr-24-01`, MR !609. Đã commit và push; đã merge `origin/ci` vào nhánh
+> nhiều lần (lần cuối `1fb2713d`, 2026-11-19). Số phiên bản và số workflow cuối cùng nằm ở mục "Số cuối cùng" ở cuối file;
+> các bảng cũ hơn trong file là lịch sử của từng lần gộp. Chạy offline (xem "Chưa kiểm").
 > Khuôn: `wf_ams_sr_22_1` (fragment viết tay, cùng pack W2) + `docs/_handoff/ams-sr-22-3-aegis-stage-1w-done.md` (W1).
 
 ## Workflow `wf_ams_sr_24_1` 1.0.0 (tenant `long_chau`, published, chỉ đọc, 0 bước duyệt, 0 bước ghi)
@@ -13,9 +14,10 @@
 |---|---|---|
 | `missing_info` | thiếu MSP hoặc mã shop hợp lệ (không gọi aegis) | không / không (chỉ hỏi lại) |
 | `read_failed` | một trong hai lần đọc lỗi (không bao giờ là orphan) | PL1.1 / `105671` |
-| `no_book` | đọc sạch, book gộp mọi kho = 0 hoặc không có dòng | không / không (chỉ báo) |
-| `orphan_book` | đọc sạch, book > 0, 0 giao dịch trong khoảng ngày | PL1.1 / `105671` |
-| `book_has_transactions` | đọc sạch, book > 0, ≥ 1 giao dịch | không / không (chỉ báo Requester kèm danh sách giao dịch; bản 4.9) |
+| `no_book` | đọc sạch, không kho nào có `quantityOrder` ≠ 0 (hoặc không có dòng) | không / không (chỉ báo) |
+| `orphan_book` | đọc sạch, có ít nhất một kho `quantityOrder` ≠ 0 (không cộng bù giữa kho), 0 giao dịch trong khoảng ngày | PL1.1 / `105671` (clear tay, kiểm lại tồn kho, báo Requester) |
+| `book_has_transactions` | đọc sạch, có ít nhất một kho `quantityOrder` ≠ 0, ≥ 1 giao dịch | không / không (chỉ báo Requester kèm danh sách giao dịch; bản 4.9) |
+Đọc "thành công" nhưng sai dạng (thiếu `items`, hoặc một dòng tồn không có `quantityOrder` dạng số; booking thiếu `items`) là `read_failed` (bản 4.9).
 Khoảng ngày (bản 4.7, theo sheet): 90 ngày trước ngày tạo ticket → 31/12 năm tạo ticket, trang 1, 200 dòng (AD-6). Không Monitor hoặc ticket không đọc
 được ⇒ `degraded` có lý do, không kết luận, không chuyển việc (như SR-22.1).
 
@@ -28,12 +30,12 @@ Khoảng ngày (bản 4.7, theo sheet): 90 ngày trước ngày tạo ticket →
 | `packs/drafts/ams-w1-ticket-coordination.json` | + dòng route `SR-24.01 → wf_ams_sr_24_1` (để `derive_dispatch` / `widen_contracts` mở rộng input hand-off cho workflow, như INC-21.1) |
 | `packs/ams-w1-ticket-coordination.json` | `ams_use_case_routes` **1.10.0**, `ams_use_case_keywords` **1.11.0** (6 luật TADS, không dùng từ "book" trần), `ams_use_case_fields` **1.16.0** (`TADS · SR-24.01` monitor_only, `monitor_ams_required: false`), `wf_ams_w1_01` **1.45.0** (+ target). Mỗi số cao hơn `origin/ci` (1.9.0 / 1.10.0 / 1.15.0 / 1.44.2) đúng một bước, vì `ci` đã dùng các số đó cho dòng khác |
 | `services/tests/fixtures/workflow_golden/wf_ams_sr_24_1{,_broken}.jsonl` | **mới**: 9 ca strict / 1 ca broken |
-| `services/tests/test_ams_2205_sr2401_pack.py` (13 test), `…_routing.py` (12 test) | **mới** |
+| `services/tests/test_ams_2205_sr2401_pack.py` (20 hàm test = 28 ca pytest), `…_routing.py` (12 hàm = 59 ca) | **mới** |
 | `scripts/e2e/fixtures/pack_goldens.json` | + hàng `wf_ams_sr_24_1` / `long_chau` |
 | `docs/integrations/mcp-requirements.{html,xlsx}`, `mcp-tool-contracts.html` | sinh lại sau merge `ci` (82 workflow, 200 tool; chạy 2 lần cùng md5). Cũng gồm phần lệch của stage 1 (stage 1 chưa sinh lại) |
 | `docs/specs/_tools/dwf_catalog.py` | khoá `"RSA LC"` (OQ-6, stage trước) |
 | **ngoài danh sách (chỉ sửa dòng ghim, đỏ nếu không sửa):** `test_s1_w1_pack.py`, `test_ams_2054_inc031_followups.py` (W1-01 1.45.0), `test_ams_2126_sr231_pack.py`, `test_ams_2132_sr221_pack.py` (bảng W1 + W1-01), `test_s3_w2_pack.py`, `test_s3_w2_golden.py`, `test_s3_w2_inc032_pack.py` (bảng kết luận 1.20.0, số workflow 21) |
-`test_s3_w2_pack.py` còn một ghim đổi nội dung: "không dòng nào của `ams_w2_conclusions` có assignee" (#2068) thành "đúng ba dòng SR-24.01 có `105671`".
+`test_s3_w2_pack.py` còn một ghim đổi nội dung: "không dòng nào của `ams_w2_conclusions` có assignee" (#2068) thành "đúng hai dòng SR-24.01 (`read_failed`, `orphan_book`) có `105671`" (bản 4.9; trước đó ba dòng).
 Không dùng `dwf-tool-bindings.json`: workflow là fragment viết tay như SR-22.1 / SR-23.x (T-7a bỏ).
 
 Sau merge `ci`, merge sạch về chữ nhưng làm đỏ 4 test của nhánh, đã sửa: dòng `SR-24.01` trong `ams_use_case_fields` thiếu cột
@@ -72,6 +74,16 @@ mới; `test_s1_w1_pack` đặt dòng SR-24.01 cuối danh sách fields.
 - W1-02 có gán `105671` thành công bằng `ams_w2_conclusions.assignee` không (chưa có ca E2E).
 - PL1.1 là PL đúng của SR-24.01 (OQ-15b, giả định theo SR-22.3).
 - Test PG trên EKS (`scripts/test-eks.sh`) chưa chạy.
+
+## Số cuối cùng (sau gộp `origin/ci` `1fb2713d`, 2026-11-19; các bảng bên dưới và bảng "Files changed" là lịch sử từng lần gộp)
+| Đơn vị | `ci` | nhánh |
+|---|---|---|
+| `ams_use_case_routes` / `ams_use_case_keywords` / `ams_use_case_fields` (W1) | 1.10.0 / 1.11.0 / 1.20.0 | 1.11.0 / 1.12.0 / 1.21.0 |
+| `wf_ams_w1_01` | 1.46.1 | 1.47.0 |
+| `ams_w2_conclusions` (pack W2 và overlay `authoring/`) | 1.22.0 | 1.23.0 |
+| `library-lc` | 1.6.0 | 1.7.0 |
+| `wf_ams_sr_24_1` | — | 1.0.0 (workflow thứ 23 của pack W2) |
+Kiểm: `check_pack_versions --base origin/ci` rc 0.
 
 ## Gộp `origin/ci` 54aa1ccb (2026-11-18)
 19 file xung đột. Cách giải: lấy phía ci làm nền, thêm đúng phần của SR-24.01; pack W2 hoàn chỉnh lấy bản ci rồi ghép

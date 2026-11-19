@@ -186,6 +186,8 @@ def test_a_clean_read_with_no_row_or_only_zero_rows_is_no_book():
     [{"whsCode": "W1", "quantityOrder": None}],          # ... or null
     [{"whsCode": "W1", "quantityOrder": "abc"}],         # ... or not a number
     [{"whsCode": "W1", "quantityOrder": 40}, {"whsCode": "W2"}],  # one bad row spoils the read
+    [{}],                                                # a row with nothing in it is not "no row" (G8 pass 2)
+    [{"whsCode": "W1", "quantityOrder": 40}, None],      # ... nor is a null row
     None,                                                # no ``items`` at all
 ])
 def test_a_succeeded_stock_read_of_the_wrong_shape_is_a_failed_read_never_zero_stock(items):
@@ -193,11 +195,17 @@ def test_a_succeeded_stock_read_of_the_wrong_shape_is_a_failed_read_never_zero_s
     assert (d["read_failed"], d["inv_failed"], d["has_book"]) == (1, 1, 0)
     assert "trả lời sai dạng" in d["inv_why"] and "tồn kho" in d["failure_text"]
     assert "chưa đọc được" in d["stock_sentence"]  # the ticket note says so, it does not claim "không có dòng tồn nào"
-def test_a_succeeded_booking_read_without_items_is_a_failed_read_never_no_transaction():
-    d = _s02b(inv_items=_inv(40), bk_items=None)
-    assert (d["read_failed"], d["bk_failed"], d["has_book"]) == (1, 1, 0)
+@pytest.mark.parametrize("bk_items", [None, [{}], [None], [{"transNum": "MOCK001"}, {}]])
+def test_a_succeeded_booking_read_without_a_list_or_with_an_empty_row_is_a_failed_read_never_no_transaction(bk_items):
+    d = _s02b(inv_items=_inv(40), bk_items=bk_items)
+    assert (d["read_failed"], d["bk_failed"], d["has_book"]) == (1, 1, 0)  # not orphan_book: an empty row is not "no transaction"
     assert "trả lời sai dạng" in d["bk_why"] and "giao dịch book" in d["failure_text"]
-    assert _s02b(inv_items=_inv(40), bk_items=[])["txn_count"] == 0  # an empty list is a real "no transaction"
+    assert "số đã đặt" not in d["bk_why"]  # a booking row has no book figure: the reason must not say so
+
+
+def test_an_empty_list_of_transactions_is_a_real_no_transaction():
+    d = _s02b(inv_items=_inv(40), bk_items=[])
+    assert (d["txn_count"], d["bk_failed"], d["read_failed"], d["has_book"]) == (0, 0, 0, 1)  # an empty list is a real "no transaction"
 def test_a_transport_failure_keeps_its_own_reason_and_the_shape_check_does_not_mask_it():
     d = _s02b(inv_items=None, inv_status="failed", inv_reason="timeout")
     assert (d["inv_failed"], d["inv_bad"]) == (1, 0) and d["inv_why"] == "hết thời gian chờ"
