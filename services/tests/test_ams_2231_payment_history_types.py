@@ -176,7 +176,7 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.7.0", "wf_ams_inc_03_2": "2.6.0",  # #2305; #2304; #2266; #2259
+    want = {"wf_ams_inc_03_1": "2.7.1", "wf_ams_inc_03_2": "2.6.1",  # #2323; #2305; #2304; #2266; #2259
             "wf_ams_inc_11_1": "2.0.3", "wf_ams_inc_14_1": "2.0.3"}  # #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want

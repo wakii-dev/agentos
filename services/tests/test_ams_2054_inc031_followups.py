@@ -634,7 +634,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.7.0"  # 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.7.1"  # 2.7.1: #2323 (cross_text bound); 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.6.0: + INC-13.1 (#2293); 0.5.0: + INC-19.1 (#2219)
 

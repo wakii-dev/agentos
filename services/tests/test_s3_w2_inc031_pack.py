@@ -17,7 +17,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.7.0"  # 2.7.0: #2305 (pictures read on the image, double read with the OCR, Monitor for a disagreeing read); 2.6.0: #2304 (image kind by a rule on the OCR text, suffix = end of the code, cause sentences); 2.5.0: #2266 (evidence per order: description codes, transfer + detail image, confirmations); 2.4.2: #2259 (s06i/s06j single_card); 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252 (amount rule); 2.4.1: #2253 (intent: INC-20.1 merged)
+    assert wf["version"] == "2.7.1"  # 2.7.1: #2323 (cross_text bound to the extract op); 2.7.0: #2305 (pictures read on the image, double read with the OCR, Monitor for a disagreeing read); 2.6.0: #2304 (image kind by a rule on the OCR text, suffix = end of the code, cause sentences); 2.5.0: #2266 (evidence per order: description codes, transfer + detail image, confirmations); 2.4.2: #2259 (s06i/s06j single_card); 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252 (amount rule); 2.4.1: #2253 (intent: INC-20.1 merged)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
