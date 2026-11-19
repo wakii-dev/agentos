@@ -3,15 +3,17 @@
  * quyền `auto_approval.admin`.
  *
  * Chạy: `npx playwright test e2e/admin-auto-approval.spec.ts` (sau project `kb-auth` tạo
- * `e2e/.auth/*.json`). Thay đổi ĐẢO ĐƯỢC: W1-04 `s03_approval` ở `long_chau` được đặt
- * "Theo người đã duyệt quy trình cha" + dự phòng "Cần người duyệt" (đúng luật T-6 cần đặt), rồi
- * nhật ký phải hiện đúng lần đổi đó. Người không phải quản trị nền tảng: không thấy thẻ, API 403.
+ * `e2e/.auth/*.json`). Thay đổi ĐẢO ĐƯỢC: mở bảng bước duyệt của W1-04 (bấm tên quy trình, #2290),
+ * đặt `s03_approval` ở `long_chau` "Theo người đã duyệt quy trình cha" + dự phòng "Cần người duyệt"
+ * ngay trong ô của chuỗi (đúng luật T-6 cần đặt), rồi nhật ký phải hiện đúng lần đổi đó. Người không
+ * phải quản trị nền tảng: không thấy thẻ, API 403.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { AUTH_STATE } from "./helpers/kb";
 
 const STEP_TITLE = "AMS xác nhận phản hồi trước khi gửi requester";
-const TENANT_LABEL = /Long Châu/;
+const FLOW_BUTTON = /^Quy trình Phản hồi kết quả cho requester/;
+const FLOW_TABLE = /^Bước duyệt của quy trình Phản hồi kết quả cho requester/;
 
 async function openAutoApproval(page: Page): Promise<string[]> {
   const failures: string[] = [];
@@ -33,14 +35,22 @@ test.describe("quản trị nền tảng", () => {
   test("đặt W1-04 theo người duyệt quy trình cha cho Long Châu và thấy trong nhật ký", async ({ page }) => {
     const failures = await openAutoApproval(page);
     await page.getByRole("button", { name: /Điều Phối Ticket AMS/i }).click();
-    await page.getByRole("button", { name: `Mở bước duyệt ${STEP_TITLE}` }).click();
-    const editor = page.getByRole("region", { name: `Bước duyệt ${STEP_TITLE}` });
-    await expect(editor.getByText(/Ghi bằng tài khoản/)).toBeVisible();
-    await editor.getByLabel("Theo người đã duyệt quy trình cha").check();
-    await editor.getByLabel("Khi quy trình cha không có người duyệt").selectOption("require");
-    await editor.getByLabel(TENANT_LABEL).check();
-    await editor.getByRole("button", { name: "Lưu cho các chuỗi đã chọn" }).click();
-    await expect(editor.getByText(/Đã lưu chế độ cho:/)).toBeVisible();
+    await page.getByRole("button", { name: FLOW_BUTTON }).click();
+    const table = page.getByRole("region", { name: FLOW_TABLE });
+    await expect(table.getByRole("columnheader", { name: /Ghi bằng tài khoản/i })).toBeVisible();
+    const mode = table.getByLabel(new RegExp(`^Chế độ của bước ${STEP_TITLE} ở chuỗi .*Long Châu`));
+    // Đảo được: đang ở chế độ đích thì đổi về "Luôn cần người duyệt" trước, rồi đặt lại.
+    if ((await mode.inputValue()) === "inherit_parent") {
+      await mode.selectOption("require");
+      await table.getByRole("button", { name: `Lưu bước ${STEP_TITLE}` }).click();
+      await expect(page.getByText(/Đã lưu bước .* cho:/)).toBeVisible();
+    }
+    await mode.selectOption("inherit_parent");
+    await table.getByLabel(new RegExp(`^Khi quy trình cha không có người duyệt, bước ${STEP_TITLE} ở chuỗi .*Long Châu`))
+      .selectOption("require");
+    await table.getByRole("button", { name: `Lưu bước ${STEP_TITLE}` }).click();
+    await expect(table.getByText(new RegExp(`Đã lưu bước ${STEP_TITLE} cho: .*Long Châu`))).toBeVisible();
+    await expect(mode).toHaveValue("inherit_parent");
 
     await page.getByRole("navigation", { name: "Khu vực quản trị hệ thống" })
       .getByRole("link", { name: "Nhật ký tự duyệt" }).click();
