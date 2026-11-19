@@ -20,9 +20,12 @@ tolerations:
     effect: NoSchedule
 
 # Sizing for 500 users (devops-prod-requirements §9): worker 2 (HPA 2–5), browser pool 1.
+# #2322 (measured on prod 2026-11-19): bursts of 100–670m/pod every ~3 min (ticket poll +
+# presidio NER) read as 70–80% of the old 250m request and scaled to 5 each time. CPU request
+# 500m (B: "tăng cpu"); memory stays 2Gi (peak 1047Mi + ~625Mi pandas spike ≈ 1.67Gi).
 resources:
   requests:
-    cpu: 250m
+    cpu: 500m
     memory: 2Gi
   limits:
     cpu: "2"
@@ -31,6 +34,12 @@ hpa:
   enabled: true
   minReplicas: 2
   maxReplicas: 5
+  behavior:
+    # Prod deviates from the base "scaleUp default (fast)": the longest periodic burst is 38 s,
+    # so a 120 s window ignores it while a real ingest (minutes) still scales, ≤ 2 min late.
+    # scaleDown is merged from values.yaml (600 s, 1 pod / 300 s).
+    scaleUp:
+      stabilizationWindowSeconds: 120
 pdb:
   enabled: true
 dbPool:
