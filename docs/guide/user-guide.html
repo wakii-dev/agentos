@@ -2425,19 +2425,22 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 
 <div class="callout role"><b>Quyền.</b> Cần quyền <code>rbac.admin</code>. Thiếu quyền thì trang hiện cảnh báo <b>Bạn chưa được cấp quyền rbac.admin…</b> và thao tác bị từ chối.</div></section><section id="admin-auto-approval" class="feature"><h2>Quản trị hệ thống · Tự duyệt</h2>
 <p><b>Đường dẫn:</b> <code>/admin/auto-approval</code> (tab <b>Tự duyệt</b>, ngay sau <b>Ngưỡng duyệt</b>). Chỉ quản trị nền tảng (quyền <code>auto_approval.admin</code>) thấy tab này.</p>
-<p>Danh mục <b>tự sinh</b> từ các quy trình đã phát hành, xếp theo cây: <b>nhân viên số</b> → <b>quy trình</b> → <b>bước duyệt</b>. Bấm tên nhân viên số để mở, bấm một bước duyệt để xem:</p>
+<p>Danh mục <b>tự sinh</b> từ các quy trình đã phát hành, xếp theo cây: <b>nhân viên số</b> → <b>quy trình</b>. Bấm tên nhân viên số để mở danh sách quy trình, rồi bấm tên một quy trình: ngay dưới nó mở <b>bảng các bước duyệt</b> của quy trình đó (mở quy trình khác thì bảng cũ đóng). Cạnh tên nhân viên số và tên quy trình có mã (vd <code>wk_ams_w1</code>, <code>wf_ams_w1_02</code>), dưới tên mỗi bước duyệt có mã bước (vd <code>s03_approval</code>), chọn và copy được để dễ tìm. Mỗi dòng là một bước duyệt, các cột:</p>
 <ul>
-  <li><b>Ý nghĩa</b> (gợi ý cho người duyệt) và <b>Duyệt bước này cho phép chạy</b>: các lệnh ghi phía sau bước, hệ thống, kỹ năng và mức uỷ quyền (L).</li>
-  <li>Bảng <b>Chế độ theo từng chuỗi</b>: chế độ hiện tại, ai đặt và lúc nào, lệnh ghi đứng tên tài khoản nào ở chuỗi đó (vd <i>người phụ trách từng mục</i> = Monitor của ticket với W1), và nhãn <b>Dùng PAT của bạn</b> khi lệnh ghi dùng PAT của người duyệt.</li>
+  <li><b>Bước duyệt</b>: tên bước và ý nghĩa (gợi ý cho người duyệt).</li>
+  <li><b>Tool / tác động</b>: các lệnh ghi phía sau bước, hệ thống, kỹ năng và mức uỷ quyền (L).</li>
+  <li><b>Ghi bằng tài khoản</b>: theo từng chuỗi, lệnh ghi đứng tên tài khoản nào (vd <i>người phụ trách từng mục</i> = Monitor của ticket với W1), và nhãn <b>Dùng PAT của bạn</b> khi lệnh ghi dùng PAT của người duyệt.</li>
+  <li><b>Một cột cho mỗi chuỗi</b>: ô chọn chế độ của bước ở chuỗi đó, nhãn <b>Cần xem lại</b> / <b>Cần chú ý</b> nếu có, và <i>Bật bởi …, ngày …</i> khi đã có luật.</li>
+  <li><b>Thao tác</b>: nút <kbd>Lưu</kbd> / <kbd>Huỷ</kbd> hiện khi dòng có thay đổi chưa lưu.</li>
 </ul>
-<p>Ba chế độ: <b>Luôn cần người duyệt</b> (mặc định), <b>Tự duyệt (thay mặt bạn)</b>, và <b>Theo người đã duyệt quy trình cha</b> — tự duyệt thay mặt người <b>thật</b> đã duyệt ca làm cha (vd phiếu cấp quyền SR-10.1 → phản hồi W1-04); ca cha chỉ có quyết định tự động, hoặc không có ca cha (chạy tay), thì áp lựa chọn <b>Khi quy trình cha không có người duyệt</b> (<i>Cần người duyệt</i> hoặc <i>Tự duyệt thay mặt bạn</i>).</p>
+<p>Trên màn hẹp, bảng cuộn ngang trong khung.</p>
+<p>Ba chế độ: <b>Luôn cần người duyệt</b> (mặc định), <b>Tự duyệt (thay mặt bạn)</b>, và <b>Theo người đã duyệt quy trình cha</b> — tự duyệt thay mặt người <b>thật</b> đã duyệt ca làm cha (vd phiếu cấp quyền SR-10.1 → phản hồi W1-04); ca cha chỉ có quyết định tự động, hoặc không có ca cha (chạy tay), thì áp lựa chọn <b>Khi quy trình cha không có người duyệt</b> (<i>Cần người duyệt</i> hoặc <i>Tự duyệt thay mặt bạn</i>), ô này hiện ngay dưới ô chế độ.</p>
 <ol>
-  <li>Tick các chuỗi cần áp dụng (chuỗi không tick giữ nguyên chế độ cũ).</li>
-  <li>Chọn chế độ; với <i>Theo người đã duyệt quy trình cha</i> chọn thêm dự phòng.</li>
-  <li>Nếu một chuỗi đã tick có nhãn <b>Dùng PAT của bạn</b> và chế độ có thể tự duyệt thay mặt bạn, tick <b>Ghi bằng PAT của bạn</b> (bắt buộc). Hệ thống kiểm tài khoản, quyền duyệt và PAT còn hạn của bạn ở từng chuỗi; chuỗi nào không đạt thì hiện lý do và <b>không chuỗi nào được lưu</b>.</li>
-  <li>Bấm <kbd>Lưu cho các chuỗi đã chọn</kbd>.</li>
+  <li>Đổi chế độ trong ô của các chuỗi cần đổi (chuỗi không đổi giữ nguyên chế độ cũ).</li>
+  <li>Nếu một chuỗi vừa đổi có nhãn <b>Dùng PAT của bạn</b> và chế độ mới có thể tự duyệt thay mặt bạn, tick <b>Ghi bằng PAT của bạn</b> ở cột Thao tác (bắt buộc). Hệ thống kiểm tài khoản, quyền duyệt và PAT còn hạn của bạn ở từng chuỗi; chuỗi nào không đạt thì lý do hiện ngay trong ô của chuỗi đó.</li>
+  <li>Bấm <kbd>Lưu</kbd> của dòng. Các chuỗi cùng chế độ được lưu trong một lần, hỏng một chuỗi thì cả nhóm đó không được lưu; <kbd>Huỷ</kbd> bỏ mọi thay đổi chưa lưu của dòng.</li>
 </ol>
-<p>Bước có ô sửa giá trị trên phiếu, hoặc quy trình không đánh dấu cho phép, vẫn hiện nhưng có nhãn <b>Khoá</b> và nêu lý do. Khi một bước đổi (tiêu đề, điều kiện, lệnh ghi phía sau) sau lúc đặt, luật hiện <b>Cần xem lại</b> và phiếu về chờ người cho tới khi bạn lưu lại. Khi PAT của bạn hết hạn ở bước ghi bằng PAT của bạn, luật hiện <b>Cần chú ý</b> và phiếu về duyệt tay.</p>
+<p>Bước có ô sửa giá trị trên phiếu, hoặc quy trình không đánh dấu cho phép, vẫn hiện nhưng có nhãn <b>Khoá</b>: các ô chỉ ghi <i>Luôn cần người duyệt</i> kèm lý do (<i>Người duyệt phải sửa nội dung trên phiếu</i> hoặc <i>Quy trình chưa cho phép tự duyệt bước này</i>). Khi một bước đổi (tiêu đề, điều kiện, lệnh ghi phía sau) sau lúc đặt, luật hiện <b>Cần xem lại</b> và phiếu về chờ người cho tới khi bạn lưu lại. Khi PAT của bạn hết hạn ở bước ghi bằng PAT của bạn, luật hiện <b>Cần chú ý</b> và phiếu về duyệt tay. Ở hai trường hợp này ô có nút <b>Lưu lại chế độ này</b> để lưu lại đúng chế độ đang đặt (rồi bấm <kbd>Lưu</kbd>).</p>
 <div class="callout warn"><b>Lưu ý khi nâng cấp.</b> Bản #2285 tắt mọi luật “Tự duyệt bước này từ lần sau” cũ. Các bước đó (vd W1-04 sau SR-10.1) về duyệt tay cho tới khi quản trị nền tảng đặt lại ở đây.</div>
 <div class="callout role"><b>Quyền.</b> Cần quyền <code>auto_approval.admin</code> (mặc định chỉ <b>Quản trị nền tảng</b>). Thiếu quyền: tab ẩn, vào thẳng URL hiện cảnh báo, máy chủ trả 403.</div></section><section id="admin-auto-approval-log" class="feature"><h2>Quản trị hệ thống · Nhật ký tự duyệt</h2>
 <p><b>Đường dẫn:</b> <code>/admin/auto-approval-log</code> (tab <b>Nhật ký tự duyệt</b>, ngay sau <b>Tự duyệt</b>).</p>
