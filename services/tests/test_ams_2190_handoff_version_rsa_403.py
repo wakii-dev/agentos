@@ -154,10 +154,10 @@ def test_no_unviewable_branch_is_left_in_either_pack(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.5.0", "2.4.0")  # #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.6.0", "2.5.0")  # #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.5.0", "2.4.0")  # #2266; #2259; #2253; #2252
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.6.0", "2.5.0")  # #2304; #2266; #2259; #2253; #2252
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
     assert _load(W1)["pack_version"] == "0.1.0"
     w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"

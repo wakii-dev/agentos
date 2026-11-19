@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._w2_inc031_doubles import detail_screen, transfer_screen
 from services.tests.test_ams_2158_inc03_unviewable_order_code import (
     W2,
     W2_OVERLAY,
@@ -59,7 +60,7 @@ def _wallet(**kw) -> dict:
 def _picture(**kw) -> dict:
     """The ``s02d_image_fields`` answer for one TRANSFER picture: the wallet's OWN code (not on
     RSA); #2266: it prints the order's 23-digit code, so no confirmation is needed."""
-    return {"image_kind": "transfer", "order_code": LC1, "amount": "184.000 đ",
+    return {"order_code": LC1, "amount": "184.000 đ",
             "paid_at": "10:06 06/11/2026", "transaction_ref": "MOMO-MOCK-1", "wallet": "MoMo",
             **kw}
 
@@ -74,12 +75,13 @@ def _order() -> dict:
 def _chain(wf: str, picture: dict, history: dict) -> dict:
     """s02e → s04b → s04i on ONE ticket order with the pack's own expressions (one order: the
     pair steps s04c–s04h do not run). #2266: the ticket also holds the order's detail image
-    (its 7-digit suffix, the same amount as the picture), so only the transfer is under test."""
+    (its 7-digit suffix, the same amount as the picture), so only the transfer is under test.
+    #2304 (R-30): the kind comes from the OCR text, so each picture carries its screen text."""
     steps = _steps(W2, wf)
-    detail = {"image_kind": "order_detail", "order_suffix": LC1[-7:],
-              "amount": picture.get("amount")}
+    detail = {"order_suffix": LC1[-7:], "amount": picture.get("amount")}
     s02e = _derive(steps["s02e_image_rows"], {
-        "read": [{"file": "p0.png", "text": "x"}, {"file": "d0.png", "text": "x"}],
+        "read": [{"file": "p0.png", "text": transfer_screen(picture)},
+                 {"file": "d0.png", "text": detail_screen(detail)}],
         "ex": [{"extraction": {"data": picture}}, {"extraction": {"data": detail}}],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     s04b = _derive(steps["s04b_match_sides"], {
@@ -87,7 +89,7 @@ def _chain(wf: str, picture: dict, history: dict) -> dict:
         "pay_items": [{"code": "PC-1", "orderCode": LC1, "monitor_email": "m@mock.example"}]})
     s04i = _derive(steps["s04i_order_facts"], {
         "orders": s04b["orders_full"], "usable": s02e["usable"], "details": s02e["details"],
-        "confirmed_codes": [], "suffix_len": s02e["suffix_len"],
+        "confirmed_codes": [], "unusable": s02e["unusable"],
         "unusable_count": s02e["unusable_count"], "fetch_failed_count": 0,
         "multi": s04b["multi"], "tolerance": s04b["tolerance"],
         "monitor": "m@mock.example", "use_case": "x", "project": "TADS"})
@@ -137,9 +139,10 @@ def test_the_amount_alone_still_tells_a_mismatch(wf):
 def test_the_ocr_still_reads_the_wallet_name_as_shown_data(wf):
     for path in (W2, W2_OVERLAY):
         fields = _wf_steps(path, wf)["s02d_image_fields"]["params"]["fields"]
-        # #2266 (R-24 / R-26): + image_kind and order_suffix (was the five fields of #2217)
+        # #2266 (R-26): + order_suffix; #2304 (R-30): image_kind gone (the kind is a rule on
+        # the OCR text)
         assert [f["name"] for f in fields] == [
-            "image_kind", "order_code", "order_suffix", "amount", "paid_at", "transaction_ref",
+            "order_code", "order_suffix", "amount", "paid_at", "transaction_ref",
             "wallet"], path.name
     got = _chain(wf, _picture(wallet="Mo Mo", transaction_ref=None), {})
     (image,) = [i for i in got["s02e"]["images"] if i["file"] == "p0.png"]
