@@ -367,8 +367,7 @@ def test_prod_overlay_reads_one_bundle_per_release(chart: str) -> None:
             {"key": f"{PROD_PREFIX}/{flat[ref[0]]}", "property": ref[1]} if ref[0] in flat
             else {"key": f"{PROD_PREFIX}/{chart}", "property": f"{ref[0]}.{ref[1]}"})
         for env, ref in EXPECTED[chart].items()
-        # prod has no Anthropic tier (B 2026-11-18): the overlay drops that row.
-        if ref is not None and env != "ANTHROPIC_API_KEY"
+        if ref is not None
     }
     if chart in ("agentos-api", "agentos-worker"):
         expected |= {f"db_{p}": {"key": f"{PROD_PREFIX}/{chart}", "property": f"db.{p}"}

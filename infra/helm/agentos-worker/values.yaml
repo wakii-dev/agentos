@@ -145,8 +145,7 @@ externalSecrets:
   # <keyPrefix>/keycloak property client_secret_<chain> (config_infra.get_keycloak_client_secret).
   keycloakChains: [fptshop, long_chau]
   # Conditional keys, same format as the api chart: [{env, path, property}].
-  # ANTHROPIC_API_KEY ← <keyPrefix>/llm anthropic_api_key. false = no Anthropic tier
-  # (prod: every tier on the H100, B 2026-11-18).
+  # ANTHROPIC_API_KEY ← <keyPrefix>/llm anthropic_api_key. false = no Anthropic tier.
   anthropicApiKey: true
   extraData: []
 secrets:

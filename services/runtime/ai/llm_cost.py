@@ -20,6 +20,13 @@ _PRICES_PER_M: dict[str, tuple[float, float, float, float]] = {
 }
 
 
+#: Exact-model rows that override the class heuristic below (published API price list).
+#: claude-opus-5-5 (#2306): $4 / $20, cache read $0.20, 5-minute cache write 1.25× = $5.
+_MODEL_PRICES_PER_M: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
+}
+
+
 def _tier_of(model: str) -> str:
     m = (model or "").lower()
     if "haiku" in m:
@@ -48,7 +55,8 @@ def estimate_cost_usd(model: str, usage: dict | None, *, provider: str = "") -> 
     """
     if not usage or provider == SELF_HOSTED_PROVIDER:
         return 0.0
-    in_p, out_p, cr_p, cw_p = _PRICES_PER_M[_tier_of(model)]
+    in_p, out_p, cr_p, cw_p = (_MODEL_PRICES_PER_M.get((model or "").lower())
+                               or _PRICES_PER_M[_tier_of(model)])
     cost = (
         usage.get("input_tokens", 0) * in_p
         + usage.get("output_tokens", 0) * out_p

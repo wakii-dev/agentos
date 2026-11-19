@@ -200,8 +200,7 @@ externalSecrets:
   #   - {env: LLM_API_KEY_STANDARD, path: llm, property: api_key_standard}
   #   - {env: AGENTOS_EMBEDDING_API_KEY, path: llm, property: embedding_api_key}
   #   - {env: AGENTOS_REDIS_CACHE_URL, path: redis, property: cache_url}
-  # ANTHROPIC_API_KEY ← <keyPrefix>/llm anthropic_api_key. false = no Anthropic tier
-  # (prod: every tier on the H100, B 2026-11-18).
+  # ANTHROPIC_API_KEY ← <keyPrefix>/llm anthropic_api_key. false = no Anthropic tier.
   anthropicApiKey: true
   extraData: []
 secrets:
