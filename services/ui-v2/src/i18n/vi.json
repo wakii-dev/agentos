@@ -16043,10 +16043,6 @@
     "defaultMessage": "Độ phủ",
     "description": "Tiêu đề phần độ phủ"
   },
-  "misc.trust.reconciliation.disabled": {
-    "defaultMessage": "Quy trình này chưa bật đối soát.",
-    "description": "Quy trình chưa bật đối soát"
-  },
   "misc.trust.reconciliation.discrepancy": {
     "defaultMessage": "Có chênh lệch — cần kiểm",
     "description": "Huy hiệu có chênh lệch"
