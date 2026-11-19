@@ -63,7 +63,7 @@ PROD_ENV = {
     "PROD_EGRESS_LLM": "10.206.137.95/32:8090",
     "PROD_EGRESS_OIDC": "203.0.113.10/32:443",
     "PROD_EGRESS_S3": "198.51.100.0/28:443",
-    "PROD_EGRESS_HTTPS": "160.79.104.0/23:443,203.0.113.20/32:443",
+    "PROD_EGRESS_HTTPS": "192.0.2.0/24:443,203.0.113.20/32:443",
     "PROD_EGRESS_MCP": "10.20.0.0/16:443",
 }
 _EXT_SERVERS = ("acme-social", "meta-instagram", "meta-pages", "meta-whatsapp", "tiktok-ads",
@@ -178,6 +178,22 @@ def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]
         assert tmpl.get("ANTHROPIC_API_KEY") == "{{ .anthropic_api_key }}", chart
 
 
+def test_prod_log_center_ships_to_the_production_ingest(
+        rendered: dict[str, list[dict]]) -> None:
+    # #2316 (DevOps 2026-11-19): prod ships to the production ingest with the prod
+    # log-center.auth of its own bundle; the non-prod ingest refuses the prod user (403).
+    for chart in ("agentos-api", "agentos-worker"):
+        (cm,) = [d for d in rendered[chart]
+                 if d["kind"] == "ConfigMap" and d["metadata"]["name"] == f"{chart}-config"]
+        assert cm["data"].get("AGENTOS_LOG_CENTER_ENABLED") == "true", chart
+        assert cm["data"].get("AGENTOS_LOG_CENTER_URL") == "https://han-log-ingest.ict.frt.vn", chart
+        (es,) = [d for d in rendered[chart] if d["kind"] == "ExternalSecret"
+                 and d["metadata"]["name"] == f"{chart}-secret"]
+        refs = [x["remoteRef"] for x in es["spec"]["data"]
+                if x["remoteRef"].get("property") == "log-center.auth"]
+        assert refs == [{"key": f"/agentos/prod/{chart}", "property": "log-center.auth"}], chart
+
+
 def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -> None:
     for chart, docs in rendered.items():
         kinds = {(d["kind"], d["metadata"]["name"]) for d in docs}
@@ -263,7 +279,7 @@ def test_app_egress_is_an_allow_list(rendered: dict[str, list[dict]]) -> None:
                     out |= {t["ipBlock"]["cidr"] for t in rule.get("to", []) if "ipBlock" in t}
         return out
     assert cidrs("agentos-api") == {"10.206.137.95/32", "203.0.113.10/32", "198.51.100.0/28",
-                                    "160.79.104.0/23", "203.0.113.20/32"}
+                                    "192.0.2.0/24", "203.0.113.20/32"}
     assert cidrs("agentos-bff") == {"203.0.113.10/32"}
     assert {"10.206.137.95/32", "10.20.0.0/16"} <= cidrs("agentos-worker")
     # #2235: the internal MCP gateway reaches only the JWKS (OIDC) and the MCP backends.
@@ -372,7 +388,7 @@ def test_none_egress_groups_add_no_cidr_rule(tmp_path: Path) -> None:
     # The worker's policy also carries the browser pool's public-web rule; only the groups count.
     worker = _egress_cidrs(_docs(tmp_path, "agentos-worker"), "agentos-worker")
     assert {"10.206.137.95/32", "203.0.113.10/32"} <= worker
-    assert not worker & {"198.51.100.0/28", "160.79.104.0/23", "203.0.113.20/32", "10.20.0.0/16"}
+    assert not worker & {"198.51.100.0/28", "192.0.2.0/24", "203.0.113.20/32", "10.20.0.0/16"}
     assert _egress_cidrs(_docs(tmp_path, "agentos-mcp-gateway"),
                          "agentos-mcp-gateway") == {"203.0.113.10/32"}
 

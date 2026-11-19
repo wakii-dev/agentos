@@ -28,7 +28,7 @@
 #   PROD_LOG_CENTER_INDEX_PREFIX   Log Center index prefix: <prefix>-{api,worker}-{yyyy.MM.dd}
 #   PROD_EGRESS_LLM / _OIDC / _S3 / _HTTPS / _MCP   egress allow-lists "CIDR:PORT[,CIDR:PORT…]"
 #                          (N7): LLM→api+worker, OIDC→api+worker+bff+mcp-gateway, S3→api+worker,
-#                          HTTPS (Anthropic/FPT Chat/Log Center/Jira, CIDR or proxy)→api+worker,
+#                          HTTPS (FPT Chat/Log Center/Jira; Anthropic via DevOps egress)→api+worker,
 #                          MCP backends→worker+mcp-gateway. IPv4 CIDRs only, never a /0.
 #                          _S3 / _HTTPS / _MCP also take the literal `none`: nothing of that
 #                          group is reached by IP (prod: FCI S3 and public HTTPS go through the
