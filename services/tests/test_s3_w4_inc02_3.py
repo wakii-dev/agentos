@@ -158,6 +158,8 @@ def test_no_media_runs_read_no_product_hand_nothing_over_and_say_one_reason(tmp_
     run = list(engine.runs.values())[index]
     ref = _cases()[case_id]["trigger"]["inputs"]["product_ref"]
     assert run["status"] == "degraded" and ref in run["error"] and " · " not in run["error"]
+    # the sign-in sentence of s03a (AD-20) is skipped by its `unless`: no media gives ONLY the media reason
+    assert "đăng nhập" not in run["error"] and "ảnh" in run["error"]
     done = {s["step_id"]: s["status"] for s in run["steps"]}
     assert done["s00a_jira_get_issue"] == done["s00b_media_check"] == "succeeded"
     assert all(done[s] == "skipped" for s in done if s[:3] in ("s01", "s02", "s03"))
