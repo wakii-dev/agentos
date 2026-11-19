@@ -70,8 +70,11 @@ export function liveCards(live: LiveTurn | null) {
   return live?.runCard ? [live.runCard] : [];
 }
 
+/** Prefix of every conversation transcript query (invalidate all of them with it). */
+export const CONVERSATION_KEY_ROOT = ["kb", "conversation"] as const;
+
 export function conversationKey(id: string) {
-  return ["kb", "conversation", id] as const;
+  return [...CONVERSATION_KEY_ROOT, id] as const;
 }
 
 /**
