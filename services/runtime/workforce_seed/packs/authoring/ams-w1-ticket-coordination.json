@@ -20,7 +20,8 @@
       "#2226 (2026-11-17, B approve, spec ams-w1-02-aegis R-16…R-21): W1-02 1.24.0 sửa ở finished pack (như #2135/#2157): lượt có kết luận (s00 conclusion_run + s02h conclusion_lane) có phiếu riêng s05c_conclusion_approval (không editable_inputs, auto_approve_allowed), nhánh ghi riêng s06ka/kb/kc + s07ka/kb/kc và nhánh từ chối s05kr_*; s05_approval / s05r_* / s06* / s07* thêm «not conclusion_lane». Overlay này chưa có s00_run_inputs / s02h_ticket_state của W1-02; version ở đây nâng theo để khớp finished pack.",
       "#2241 (2026-11-17): W1-02 1.25.0 sửa ở finished pack: s04_narrative.context.due chọn cột của s02e_transform (hạn, SLA, người nhận, PL/Chuỗi, ghi chú) thay vì nguyên rows_derived — dòng đó mang edit_fields + ef (Jira editmeta ~180K ký tự) làm prompt ~98K token và worker OOM ở lớp NER; overlay này đổi theo.",
       "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS gộp INC-20.1 vào INC-03.1 (2026-11-17). Ở overlay này: s07a_project_key bỏ derivation kw_9 (INC-20.1) và cặp ['INC-20.1', col['kw_9']] khỏi kw_scores (không đánh số lại kw_10…), kw_0 (INC-03.1) thêm «không map tiền» («RSA Ecom» không chuyển). Finished pack: ams_use_case_keywords 1.10.0, ams_use_case_routes 1.9.0, wf_ams_w1_01 1.44.2 (bỏ wf_ams_inc_20_1 khỏi allowed_targets). Version W1-01 ở đây không theo finished pack từ #2154 nên không nâng.",
-      "#2259 (2026-11-18): W1-02 1.26.0 sửa ở finished pack (đọc lại ticket sau mỗi phiếu + người đứng tên = Monitor hiện tại; nhánh assign_only_run); W1-01 1.45.0 (single_card + business_keys ở s07e/s07f). Overlay này chưa có s00_run_inputs / s04c_actor / s07d của W1-02 / W1-01; version W1-02 ở đây nâng theo."
+      "#2259 (2026-11-18): W1-02 1.26.0 sửa ở finished pack (đọc lại ticket sau mỗi phiếu + người đứng tên = Monitor hiện tại; nhánh assign_only_run); W1-01 1.45.0 (single_card + business_keys ở s07e/s07f). Overlay này chưa có s00_run_inputs / s04c_actor / s07d của W1-02 / W1-01; version W1-02 ở đây nâng theo.",
+      "#2284 (2026-11-18, AMS chốt): W1-02 1.29.0 sửa biểu thức s02e_transform.train_days ở cả finished pack lẫn overlay này (overlay mang bước s02e): Due date dời tới Thứ 5 ngay sau tàu Thứ 4 — train_days = (4 - dt_weekday(base_date)) % 7 cho High/Medium/Low, Critical giữ nguyên = ngày tạo. Version ở đây nâng theo để khớp finished pack."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -1813,7 +1814,7 @@
               },
               {
                 "as": "train_days",
-                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
+                "expr": "((4 - dt_weekday(col['base_date'])) % 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
               },
               {
                 "as": "due_date_rule",
@@ -2006,7 +2007,7 @@
         }
       },
       "status": "published",
-      "version": "1.28.0"
+      "version": "1.29.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
