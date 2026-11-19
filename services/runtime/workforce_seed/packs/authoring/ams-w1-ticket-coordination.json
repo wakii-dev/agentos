@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack.",
+    "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng."
   ],
   "pack": {
     "_comment": [
@@ -1925,18 +1926,18 @@
               "assignee": "${s01_mapping.rows_mapped?}",
               "due": {
                 "priority": "${s02a_jira_get_issue.priority || ''}",
-                "sla_days": "${s02e_transform.rows_derived.0.sla_days}",
-                "due_date": "${s02e_transform.rows_derived.0.due_date}",
-                "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule}",
-                "due_write": "${s02e_transform.rows_derived.0.due_write}",
-                "assignee_final": "${s02e_transform.rows_derived.0.assignee_final}",
-                "team_person": "${s02e_transform.rows_derived.0.team_person}",
-                "pl_list": "${s02e_transform.rows_derived.0.pl_list}",
-                "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched}",
-                "chain_value": "${s02e_transform.rows_derived.0.chain_value}",
-                "skip_note": "${s02e_transform.rows_derived.0.skip_note}",
-                "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block}",
-                "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block}"
+                "sla_days": "${s02e_transform.rows_derived.0.sla_days?}",
+                "due_date": "${s02e_transform.rows_derived.0.due_date?}",
+                "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule?}",
+                "due_write": "${s02e_transform.rows_derived.0.due_write?}",
+                "assignee_final": "${s02e_transform.rows_derived.0.assignee_final?}",
+                "team_person": "${s02e_transform.rows_derived.0.team_person?}",
+                "pl_list": "${s02e_transform.rows_derived.0.pl_list?}",
+                "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched?}",
+                "chain_value": "${s02e_transform.rows_derived.0.chain_value?}",
+                "skip_note": "${s02e_transform.rows_derived.0.skip_note?}",
+                "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block?}",
+                "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block?}"
               },
               "scope": "${s03_mapping.rows_mapped}"
             }
@@ -2008,7 +2009,7 @@
         }
       },
       "status": "published",
-      "version": "1.29.0"
+      "version": "1.29.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [
