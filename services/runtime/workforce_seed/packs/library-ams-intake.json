@@ -1,12 +1,13 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
     "ams_use_case_detect / ams_use_case_route / ams_ticket_fields_plan / ams_requester_ask_text keep W1-01's fields / derivations LITERAL in spec.operations[].params and declare no parameters (AD-1, precedent comment_staleness): one source of logic, a usage only wires inputs. Pinned equal to W1-01 by services/tests/test_library_ams_intake.py.",
     "ams_ticket_required_check: generic completeness check over the rule table ams_ticket_required_fields (AD-3: optional column source = text | image_attachment), SR-22/23 s00b_ticket_facts text normalisation + INC-15.1 image test.",
-    "No provenance library_key: the template generator never picks these (no finished pack changes until a workflow binds them). Contract cases: packs/trials/library-ams-intake.json."
+    "No provenance library_key: the template generator never picks these (no finished pack changes until a workflow binds them). Contract cases: packs/trials/library-ams-intake.json.",
+    "1.1.0 (#2332, 2026-11-19, spec ams-use-case-contract R-1, B approve 2026-11-19): ams_ticket_fields_plan@1.1.0 — applies = the use case has a route (cell_text(route) != ''), no longer «has an ams_use_case_fields row»: the Monitor gate (W1-01 s07e_fields_handoff / s07c_action, block ib_fields_handoff) runs for EVERY routed use case. The fields rows (uc_rows / cfg) only supply PL / Epic / assignee = monitor / monitor_only / monitor_ams_required; none ⇒ PL / Epic blank + fields_note (the existing empty branch). Minor, not patch: a behaviour change with unchanged inputs / outputs (infer_bump would say patch; the owner chose minor so the changed gate is visible in the version). 1.0.0 dropped: every pin (W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan, block ams_ticket_intake) moves to 1.1.0."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -376,7 +377,7 @@
     },
     {
       "skill_id": "ams_ticket_fields_plan",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
@@ -420,7 +421,7 @@
                 },
                 {
                   "as": "applies",
-                  "expr": "1 if len(col['uc_rows']) > 0 else 0"
+                  "expr": "1 if cell_text(col['route']) != '' else 0"
                 },
                 {
                   "as": "monitor_only",

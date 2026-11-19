@@ -40,7 +40,8 @@
     "#2293 (spec ams-inc-13-1-lech-quy): INC-13.1 2.0.0 (W2) vào luồng W1-01 — ams_use_case_routes 1.10.0 + INC-13.1 → wf_ams_inc_13_1; ams_use_case_keywords 1.11.0 + «compare báo cáo quỹ» trọng số 3, chỉ TADS (thắng 4 dòng «báo cáo quỹ» trọng số 1 của INC-01.1 / 05.1 / 16.1 / 16.2 với tiêu đề AMS log «Compare Báo Cáo Quỹ Long Châu Ngày …»); ams_use_case_fields 1.20.0 + TADS · INC-13.1 monitor_only + monitor_ams_required (khuôn #2218); W1-01 1.46.1 để workflow đã cài bind dòng mới (#2066). Sửa ở pack thành phẩm như #2218.",
     "#2205 (2026-11-17, spec ams-sr-24-01 R-12, T-7c): route SR-24.01 → wf_ams_sr_24_1 (ams_use_case_routes 1.11.0, needs_confirmation 0), ams_use_case_fields 1.21.0 (TADS · SR-24.01, monitor_only), 6 TADS keyword rows for SR-24.01 (ams_use_case_keywords 1.12.0): every row asks for a concrete phrase (giao dịch / phiếu / lệnh / chứng từ book, check book, MSP … bị book, đã đặt (book)); bare «book» is NOT a rule — INC-15.2 «điểm bị book» (Fsell) and other use cases use the word. wf_ams_w1_01 1.47.0 adds wf_ams_sr_24_1 to the allowed targets of s07c_action (it is the only reader of the 3 tables; the bump rebinds them, lesson #2066). Data only, expression unchanged. W1 hands over shop_code and sku (not sku_code); W2 reads MSP / shop from the ticket. Rebased on ci 1fb2713d (2026-11-19): ci has 1.10.0 / 1.11.0 / 1.20.0 for these three tables and 1.46.1 for wf_ams_w1_01 (other rows), so ours went one minor above.",
     "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng.",
-    "#2025 (spec ams-inc-06-1): W1-01 1.47.1 — s07c_action allowed_targets + wf_ams_inc_06_1 (derive_dispatch: INC-06.1 2.0.0 now a published W2 fragment; route row ams_use_case_routes INC-06.1 unchanged). Sửa ở pack thành phẩm như #2218."
+    "#2025 (spec ams-inc-06-1): W1-01 1.47.1 — s07c_action allowed_targets + wf_ams_inc_06_1 (derive_dispatch: INC-06.1 2.0.0 now a published W2 fragment; route row ams_use_case_routes INC-06.1 unchanged). Sửa ở pack thành phẩm như #2218.",
+    "#2332 (2026-11-19, spec ams-use-case-contract R-1, B approve 2026-11-19): W1-01 1.48.0 — s07d_fields binds ams_ticket_fields_plan@1.1.0: applies = the use case has a route (was: the use case has an ams_use_case_fields row ⇒ 38/56 routed use cases, e.g. INC-08.1 FADS-52329 run_8c2291fbb0bb4411, skipped s07e_fields_handoff and ran the use case without a Monitor). Every routed use case whose ticket has no Monitor (or a Monitor outside ams_monitors in the Open group) now goes to W1-02 first; a use case without a fields row hands W1-02 a blank PL / Epic (fields_note). Guards unchanged (they read applies as «Monitor gate is on»); SR-10.1 monitor_ams_required, monitor_only rows and ticket without a route (#2154) unchanged. Same pin in W2 wf_ams_inc_15_1 1.11.1 (ib_fields_plan) and block ams_ticket_intake. Edited in the finished pack like #2275/#2218."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3287,7 +3288,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -4543,7 +4544,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.47.1"
+      "version": "1.48.0"
     },
     {
       "data_classes": [

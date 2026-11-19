@@ -259,7 +259,7 @@
       "title": "Tiếp nhận (MANUAL): đề xuất Monitor / Assignee / PL / Epic theo ams_use_case_fields",
       "skill_ref": {
         "skill_id": "ams_ticket_fields_plan",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       "inputs": {
         "rows": [

@@ -71,7 +71,7 @@ def _s00n(typed=None, summary="", description="", comments=None) -> dict:
 
 def test_the_order_code_input_is_optional_and_s00n_is_the_one_reader():
     wf = _wf(load_pack_file(PACK_FILE))
-    assert wf["version"] == "1.11.0"
+    assert wf["version"] == "1.11.1"  # #2332: 1.11.1 (fields_plan@1.1.0)
     inp = next(i for i in wf["definition"]["inputs"] if i["name"] == "order_code")
     assert inp["required"] is False and "pattern" not in inp   # a list of codes is not one pattern
     steps = _steps()

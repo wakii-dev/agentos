@@ -103,7 +103,7 @@
     },
     {
       "skill_id": "ams_ticket_fields_plan",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "params": {},
       "inputs": {
         "rows": [
@@ -112,6 +112,36 @@
             "project_key": "MOCK",
             "use_case": "UC-A",
             "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
             "ticket_monitor": "",
             "ticket_pl": "",
             "ticket_assignee": "",
@@ -148,6 +178,14 @@
             "epic": "EP-1",
             "pl_source": "PL mặc định của use case",
             "fields_note": ""
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic"
           }
         ]
       }
