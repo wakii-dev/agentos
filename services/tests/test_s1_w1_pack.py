@@ -129,13 +129,10 @@ BLANK = {f: None for f in (*EXTRACTION_FIELDS, *FACT_COLUMNS)}
 
 
 @pytest.mark.parametrize(("facts", "check"), [
-    ({"use_case": "INC-01.1", "payment_method": "COD"}, "missing_order_code"),
-    ({"use_case": "INC-01.1", "order_code": "DH-MAU-1"}, "missing_payment_method"),
-    ({"use_case": "INC-16.2"}, "missing_return_order_code"),
-    ({"use_case": "SR-07.1", "export_purpose": "x", "export_period": "y"},
-     "missing_export_approval"),
-    ({"use_case": "SR-09.1", "requested_role": "r", "approval_confirmation": "ok"},
-     "missing_target_user"),
+    # #2333: the per-use-case presence rules are rows of ams_ticket_required_fields read by
+    # s03r_required; the evaluator sees ONE fact (its missing labels) — per-row cases in
+    # test_ams_2333_required_data.py
+    ({"route_workflow": "wf_ams_inc_01_1", "missing_fields": "mã đơn hàng"}, "missing_fields"),
     ({}, "use_case_unknown"),
     ({"use_case": "SR-10.1", "route_workflow": "wf_ams_sr_10_1"},
      "missing_access_confirmation"),
@@ -270,6 +267,9 @@ MODEL: dict[str, dict] = {
     "FADS-9141": {},
     # #2332 (R-1): INC-08.1 by keywords, no fields row, no Monitor ⇒ W1-02 first
     "FADS-9142": {},
+    # #2333 (R-2): INC-08.1 by keywords, AMS Monitor; the order code and the image are read
+    # by s03r_required from the ticket (table ams_ticket_required_fields), not extracted
+    "FADS-9143": {}, "FADS-9144": {}, "FADS-9145": {},
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -538,15 +538,19 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     steps = {s["id"]: s for s in next(w for w in pack["workflows"]
                                       if w["id"] == "wf_ams_w1_01")["definition"]["steps"]}
     early = steps["s07e_fields_handoff"]
-    # #2141: + s03_evaluator, whose missing-info text travels as ticket_note
-    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator"]
+    # #2141: + s03_evaluator, whose missing-info text travels as ticket_note; #2333: the text
+    # is s03b_ask_reasons' (evaluator reasons + the missing table rows)
+    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator",
+                                   "s03b_ask_reasons"]
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
     assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}  # #2259
     assert early["params"]["item_key"] == "${ticket.key}"
     order = list(steps)
-    assert order.index("s07e_fields_handoff") == order.index("s03_evaluator") + 1  # #2141
+    # #2141; #2333: s03b_ask_reasons (the note text) sits between them
+    assert order.index("s07e_fields_handoff") == order.index("s03b_ask_reasons") + 1 == \
+        order.index("s03_evaluator") + 2
     w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",

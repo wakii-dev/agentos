@@ -71,7 +71,7 @@ def test_the_step_reads_the_ticket_and_feeds_the_decision():
     assert row["attachments"] == "${ib_get_issue.attachments?}"
     assert row["description"] == "${ib_get_issue.description?}"
     assert row["comments"] == "${ib_get_issue.comments?}"
-    assert row["use_case"] == "INC-15.1" and row["required"] == "${table.ams_ticket_required_fields}"
+    assert row["use_case"] == "INC-15.1" and row["required"] == "${table.ams_required_fields}"
     assert row["provided"] == {"order_code": "${order_code?}", "customer_phone": "${customer_phone?}"}
     facts = steps["s04a_facts"]["inputs"]["rows"][0]                      # #2297: one fact row per order
     assert facts["requester_ok"] == "${s00c_requester_info.rows_derived.0.requester_ok}"
@@ -303,7 +303,7 @@ def _has_points_reverted(pack: dict) -> None:
     The shared check already turns '*' / '|' into spaces before matching (one normalisation
     with SR-22/23), so the pre-#2213 pattern alone would stay green; the revert drops the
     separator tolerance between «điểm» and the amount altogether."""
-    table = next(t for t in pack["tables"] if t["name"] == "ams_ticket_required_fields")
+    table = next(t for t in pack["tables"] if t["name"] == "ams_required_fields")
     row = next(r for r in table["rows"] if (r["use_case"], r["field"]) == ("INC-15.1", "points"))
     assert row["pattern"].count("[ \\t*|]*") == 2
     row["pattern"] = row["pattern"].replace("[ \\t*|]*", "")

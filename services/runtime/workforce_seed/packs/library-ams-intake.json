@@ -1,13 +1,14 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
     "ams_use_case_detect / ams_use_case_route / ams_ticket_fields_plan / ams_requester_ask_text keep W1-01's fields / derivations LITERAL in spec.operations[].params and declare no parameters (AD-1, precedent comment_staleness): one source of logic, a usage only wires inputs. Pinned equal to W1-01 by services/tests/test_library_ams_intake.py.",
-    "ams_ticket_required_check: generic completeness check over the rule table ams_ticket_required_fields (AD-3: optional column source = text | image_attachment), SR-22/23 s00b_ticket_facts text normalisation + INC-15.1 image test.",
+    "ams_ticket_required_check: generic completeness check over the rule table ams_required_fields of pack W1 (was ams_ticket_required_fields of W2 until #2333; AD-3: optional column source = text | image_attachment | media_attachment since 1.1.0), SR-22/23 s00b_ticket_facts text normalisation + INC-15.1 image test.",
     "No provenance library_key: the template generator never picks these (no finished pack changes until a workflow binds them). Contract cases: packs/trials/library-ams-intake.json.",
-    "1.1.0 (#2332, 2026-11-19, spec ams-use-case-contract R-1, B approve 2026-11-19): ams_ticket_fields_plan@1.1.0 — applies = the use case has a route (cell_text(route) != ''), no longer «has an ams_use_case_fields row»: the Monitor gate (W1-01 s07e_fields_handoff / s07c_action, block ib_fields_handoff) runs for EVERY routed use case. The fields rows (uc_rows / cfg) only supply PL / Epic / assignee = monitor / monitor_only / monitor_ams_required; none ⇒ PL / Epic blank + fields_note (the existing empty branch). Minor, not patch: a behaviour change with unchanged inputs / outputs (infer_bump would say patch; the owner chose minor so the changed gate is visible in the version). 1.0.0 dropped: every pin (W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan, block ams_ticket_intake) moves to 1.1.0."
+    "1.1.0 (#2332, 2026-11-19, spec ams-use-case-contract R-1, B approve 2026-11-19): ams_ticket_fields_plan@1.1.0 — applies = the use case has a route (cell_text(route) != ''), no longer «has an ams_use_case_fields row»: the Monitor gate (W1-01 s07e_fields_handoff / s07c_action, block ib_fields_handoff) runs for EVERY routed use case. The fields rows (uc_rows / cfg) only supply PL / Epic / assignee = monitor / monitor_only / monitor_ams_required; none ⇒ PL / Epic blank + fields_note (the existing empty branch). Minor, not patch: a behaviour change with unchanged inputs / outputs (infer_bump would say patch; the owner chose minor so the changed gate is visible in the version). 1.0.0 dropped: every pin (W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan, block ams_ticket_intake) moves to 1.1.0.",
+    "1.2.0 (#2333, 2026-11-19, spec ams-use-case-contract R-2, orchestrator decision D-B): ams_ticket_required_check@1.1.0 — + source media_attachment = an image OR a clip is attached; the file-name test is the W2 media check's own expression (s00b_media_check of INC-08.1 / INC-21.1, has_media of INC-11.1: jpg, jpeg, png, heic, webp, mp4, mov) taken verbatim, so a clip-only ticket is not asked for an image the use case does not need. 1.0.0 dropped: every pin moved (W1-01 s03r_required, block ib_required → INC-15.1, trial)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -577,7 +578,7 @@
     },
     {
       "skill_id": "ams_ticket_required_check",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
@@ -586,14 +587,14 @@
         "skill_id": "ams_ticket_required_check",
         "name": "Kiểm ticket AMS đã đủ thông tin bắt buộc theo bảng luật",
         "skill_type": "transform",
-        "mission": "Đọc bộ trường bắt buộc của use case từ bảng (mỗi dòng: use_case, field, label, pattern, source) và kiểm ticket đã có từng trường chưa — tất định, không dùng mô hình. Trường có mặt khi: lượt chạy đã điền (khoá field có giá trị trong provided), hoặc source image_attachment và ticket có ảnh đính kèm (mime image/* hoặc đuôi ảnh), hoặc source text (mặc định) và pattern khớp chữ ticket đã chuẩn hoá (tiêu đề + mô tả + comment, bỏ ký tự định dạng wiki, fold_text bỏ dấu + chữ thường — pattern viết không dấu). Use case không có dòng nào ⇒ has_rules = 0, complete = 1 (không có luật thì không báo thiếu). Thêm use case = thêm dòng bảng, không sửa kỹ năng.",
+        "mission": "Đọc bộ trường bắt buộc của use case từ bảng (mỗi dòng: use_case, field, label, pattern, source) và kiểm ticket đã có từng trường chưa — tất định, không dùng mô hình. Trường có mặt khi: lượt chạy đã điền (khoá field có giá trị trong provided), hoặc source image_attachment và ticket có ảnh đính kèm (mime image/* hoặc đuôi ảnh), hoặc source media_attachment và ticket có ảnh HOẶC clip đính kèm (đuôi tệp theo đúng danh sách của bước kiểm ảnh/clip W2 s00b_media_check), hoặc source text (mặc định) và pattern khớp chữ ticket đã chuẩn hoá (tiêu đề + mô tả + comment, bỏ ký tự định dạng wiki, fold_text bỏ dấu + chữ thường — pattern viết không dấu). Use case không có dòng nào ⇒ has_rules = 0, complete = 1 (không có luật thì không báo thiếu). Thêm use case = thêm dòng bảng, không sửa kỹ năng.",
         "inputs": [
           {
             "name": "rows",
             "type": "table",
             "source": "skill",
             "required": true,
-            "description": "Một dòng ticket: use_case, required (dòng bảng ams_ticket_required_fields: use_case, field, label, pattern, source? = text | image_attachment), summary, description, comments ([{body}]), attachments ([{filename, mime_type}]), provided (object các ô lượt chạy đã điền, vd order_code, customer_phone)"
+            "description": "Một dòng ticket: use_case, required (dòng bảng ams_required_fields: use_case, field, label, pattern, source? = text | image_attachment | media_attachment), summary, description, comments ([{body}]), attachments ([{filename, mime_type}]), provided (object các ô lượt chạy đã điền, vd order_code, customer_phone)"
           }
         ],
         "outputs": [
@@ -607,7 +608,7 @@
             "id": "derive",
             "kind": "derive_column",
             "input_ref": "rows",
-            "description": "Lọc luật của use case, chuẩn hoá chữ ticket một lần, đánh dấu từng trường có / thiếu theo thứ tự bảng; ra rules, has_rules, missing_list, missing_text, complete, missing_sentence, invalid_sources (source lạ ⇒ trường đó tính là thiếu); biểu thức lỗi ⇒ dừng.",
+            "description": "Lọc luật của use case, chuẩn hoá chữ ticket một lần, đánh dấu từng trường có / thiếu theo thứ tự bảng; ra rules, has_rules, has_media, missing_list, missing_text, complete, missing_sentence, invalid_sources (source lạ ⇒ trường đó tính là thiếu); biểu thức lỗi ⇒ dừng.",
             "params": {
               "column_formats": {},
               "derivations": [
@@ -644,12 +645,16 @@
                   "expr": "1 if any([regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(png|jpe?g|gif|webp|heic|bmp)$') for a in (col['attachments'] or []) if a]) else 0"
                 },
                 {
+                  "as": "has_media",
+                  "expr": "1 if any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['attachments'] or []) if a]) else 0"
+                },
+                {
                   "as": "invalid_sources",
-                  "expr": "[cell_text(map_value('field', r)) for r in col['rules'] if cell_text(map_value('source', r)) not in ['', 'text', 'image_attachment']]"
+                  "expr": "[cell_text(map_value('field', r)) for r in col['rules'] if cell_text(map_value('source', r)) not in ['', 'text', 'image_attachment', 'media_attachment']]"
                 },
                 {
                   "as": "present",
-                  "expr": "[1 if cell_text(map_value('field', r)) in col['provided_fields'] or (cell_text(map_value('source', r)) == 'image_attachment' and col['has_image'] == 1) or (cell_text(map_value('source', r)) in ['', 'text'] and cell_text(map_value('pattern', r)) != '' and regex_match(col['key'], cell_text(map_value('pattern', r)))) else 0 for r in col['rules']]"
+                  "expr": "[1 if cell_text(map_value('field', r)) in col['provided_fields'] or (cell_text(map_value('source', r)) == 'image_attachment' and col['has_image'] == 1) or (cell_text(map_value('source', r)) == 'media_attachment' and col['has_media'] == 1) or (cell_text(map_value('source', r)) in ['', 'text'] and cell_text(map_value('pattern', r)) != '' and regex_match(col['key'], cell_text(map_value('pattern', r)))) else 0 for r in col['rules']]"
                 },
                 {
                   "as": "missing_list",

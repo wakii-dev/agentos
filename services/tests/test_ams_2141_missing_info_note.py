@@ -25,11 +25,14 @@ def _steps(wid: str) -> dict[str, dict]:
 def test_w1_01_handoff_carries_the_missing_info_text_after_the_evaluator():
     s = _steps("wf_ams_w1_01")
     e = s["s07e_fields_handoff"]
+    # #2333: the text is s03b_ask_reasons' — the evaluator's remaining reasons + the question of
+    # every missing row of ams_ticket_required_fields (the same text the ask-back comment carries)
     assert e["params"]["handoff_inputs"]["ticket_note"] == (
-        "${s03_evaluator.verdict.reasons_text || ''}")
-    assert "s03_evaluator" in e["depends_on"]
+        "${s03b_ask_reasons.rows_derived.0.ask_text || ''}")
+    assert {"s03_evaluator", "s03b_ask_reasons"} <= set(e["depends_on"])
     order = list(s)
-    assert order.index("s03_evaluator") < order.index("s07e_fields_handoff")
+    assert order.index("s03_evaluator") < order.index("s03b_ask_reasons") < \
+        order.index("s07e_fields_handoff")
 
 
 def test_w1_02_card_summary_shows_the_ticket_note():

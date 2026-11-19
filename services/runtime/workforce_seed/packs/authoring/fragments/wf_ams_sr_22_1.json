@@ -3,7 +3,10 @@
     "SR-22.1 «Check log thao tác của user trên đơn hàng», Long Châu / TADS (spec ams-sr-22-1-aegis, #2132; template AMS v02 Use case r38, Bước r129–131): hand-written workflow, the LC twin of wf_ams_sr_23_1 (FADS). Ticket reading, the «đủ thông tin» gate (ONE table ams_ticket_required_fields, rows SR-22.1 = the same patterns as SR-23.1), the log line and the note are SR-23.1's expressions; the order read is SR-22.3's (lc-rsa-order-read.getOrderHistory as the ticket's Monitor, item_actor_sso; RSA's own 403 / empty ⇒ order_not_found; any other read failure, no Monitor or an unreadable ticket ⇒ degraded, no conclusion, no hand-off; times are VN wall clock shown as sent, SR-22.3 AD-16). Step labels from ams_order_employee_steps (SR-22.3 R-13); a step outside the table says so.",
     "1.0.0 (#2132): s00a read ticket → s00b gate + Monitor + the user code the requester WRITES (AD-3: the ticket's «User» field is the sender) → s01a getOrderHistory → s01b order facts (+ last edit, payment details, current delivery target — the system keeps no per-field history, AD-5) → s01e one log line → s02a/s02b people table (labels from ams_order_employee_steps) + facts + the asked-user match (R-5) → s03a conclusion (missing_info / order_not_found / info_incomplete / order_read) → s03b PL (ams_w2_conclusions SR-22.1 TADS PL1.1) → s03c PNG built from data → s03d note → s03e hand-off to WF-W1-02 (the only hand-off, the only write path).",
     "1.0.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns.",
-    "1.0.2 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5)."
+    "1.0.2 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5).",
+    "1.0.3 (#2333): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
+    "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
+    "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate."
   ],
   "workflow": {
     "data_classes": [
@@ -533,24 +536,46 @@
           "depends_on": [
             "s00a_jira_get_issue"
           ],
-          "id": "s00b_ticket_facts",
-          "skill_ref": {
-            "skill_id": "column_derive",
-            "version": "1.0.1"
-          },
-          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#2.1",
-          "title": "Dữ kiện ticket: mã đơn Long Châu 23 chữ số (bắt buộc), Monitor (phiên SSO tra RSA), mã user ticket nêu cần tra, mục sheet còn thiếu (mô tả hành động, mã user, mong muốn)",
-          "type": "ai_generated",
+          "id": "s00r_required",
           "inputs": {
             "rows": [
               {
-                "summary": "${s00a_jira_get_issue.summary?}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
-                "order_code": "${order_code?}",
+                "provided": {
+                  "goal": "${requester_goal?}"
+                },
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-22.1"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.1.0"
+          },
+          "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-22.1 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required"
+          ],
+          "id": "s00b_ticket_facts",
+          "inputs": {
+            "rows": [
+              {
                 "goal": "${requester_goal?}",
-                "required": "${table.ams_ticket_required_fields}",
-                "ticket_error": "${s00a_jira_get_issue.tool_error?}",
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
+                "key": "${s00r_required.rows_derived.0.key}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "order_code": "${order_code?}",
+                "req_present": "${s00r_required.rows_derived.0.present?}",
+                "req_rules": "${s00r_required.rows_derived.0.rules?}",
+                "text": "${s00r_required.rows_derived.0.text}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
               }
             ]
           },
@@ -586,32 +611,12 @@
                 "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['code_valid'] == 0) else 0"
               },
               {
-                "as": "ticket_raw",
-                "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
-              },
-              {
-                "as": "ticket_lines",
-                "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '#', ' '), '–', ' '), '—', ' '), '):', ':'), ') :', ' :'), '__', '  '), '_ ', '  '), ' _', '  '), '_:', ' :'), '_\\n', ' \\n'), '\\n_', '\\n '), '\\n')"
-              },
-              {
-                "as": "text",
-                "expr": "join_text([('' if i == 0 else (' ' if regex_match(col['ticket_lines'][i - 1], ':$') and not regex_match(fold_text(l), '^[-\\\\u2022+.\\\\s]*(?:\\\\d{1,2}[.\\\\s])?[a-z][a-z \\\\t/]{0,28}:|^(?:(?:xin\\\\s*)?cam\\\\s*on|tran\\\\s*trong|thanks?(?:\\\\s*you)?|best\\\\s*regards?)\\\\b[^a-z0-9]*$') else '\\n')) + l for i, l in enumerate(col['ticket_lines'])], '')"
-              },
-              {
-                "as": "key",
-                "expr": "fold_text(col['text'])[:10000]"
-              },
-              {
                 "as": "asked_user",
                 "expr": "regex_extract(col['key'], '\\\\b(?:user|nv|nhan\\\\s*vien)\\\\b(?:\\\\s+(?:thao\\\\s*tac|tao\\\\s*don|hoan\\\\s*tat|tao|sua))*[ \\\\t\\\\xa0]*[:#=-]?[ \\\\t\\\\xa0]*((?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\\\d)[a-z0-9._-]{2,}[a-z0-9])', 1)"
               },
               {
-                "as": "computed",
-                "expr": "dict([['goal', 1]] if cell_text(col['goal']) != '' else [])"
-              },
-              {
                 "as": "missing",
-                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-22.1' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
+                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
               },
               {
                 "as": "complete",
@@ -622,7 +627,14 @@
                 "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['code_valid'] == 1 else []"
               }
             ]
-          }
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#2.1",
+          "title": "Dữ kiện ticket: mã đơn Long Châu 23 chữ số (bắt buộc), Monitor (phiên SSO tra RSA), mã user ticket nêu cần tra, mục sheet còn thiếu (mô tả hành động, mã user, mong muốn)",
+          "type": "ai_generated"
         },
         {
           "depends_on": [
@@ -1368,8 +1380,11 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.2"
+    "version": "1.0.3"
   },
+  "external_tables": [
+    "ams_required_fields"
+  ],
   "mcp_servers": [],
   "intent_labels": [
     "workflow:wf_ams_sr_22_1"
