@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.7.0",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -18,7 +18,8 @@
     "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py.",
     "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): mcp_lc_payment_read_get_payment_history@1.1.1 APPENDED beside 1.1.0 (kept byte-identical, as 1.0.0): the same outputs and op, the mission says the confirmed / collected flags (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) are boolean or the number 0/1 — the real upstream answered transfers[].isConfirm 0 and the contract's boolean refused the whole read (run_8f4c7097716f4da6). The contract types live in tools/mcp_mock/fixtures/lc-payment-read.json (boolean | integer | null for every such flag); I/O unchanged ⇒ a patch (versioning.infer_bump). pack_version stays 1.6.0. Contract tests: services/tests/test_lc_library_defs.py, services/tests/test_ams_2231_payment_history_types.py.",
     "#2219 (INC-19.1, aegis MR !315 MERGED 17/11, điều kiện aegis #314): + mcp_lc_refund_read_get_refund_by_order_code@1.0.0 on the new server lc-refund-read (longchau/debitservice GET /api/debit-service/refund/by-order-code/{orderCode}, RefundDto allowlist: status 0/1/2, amounts, payment methods/codes, partner, reasonReject, employee CODES; no customer field). Mock fixture tools/mcp_mock/fixtures/lc-refund-read.json.",
-    "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of ONE sku at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py."
+    "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of ONE sku at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py.",
+    "1.8.0 (agentos #2025 INC-06.1, aegis MR !347 merged 19/11/2026, duyệt có điều kiện aegis #350): one NEW definition mcp_lc_shipment_read_get_shipment_booking (server lc-shipment-read, tool getShipmentBooking: the booking the shipment service holds for one planningId — status code / name / enum, last change, carrier, delivery ids, timeline; read L0, credential required). Outputs = output_schema keys = aegis select. Grant only to use cases with dataClasses ≥ personal, never beside a send-out tool (aegis #350 D1); not granted until the A0 of the path is measured. getOrderHistory keeps 1.0.0: its shipment OBJECT gains carrierCode / statusCodeCurrent / deliveryId / planningId in the mock contract (D7)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1323,6 +1324,109 @@
           "library_key": "mcp:lc-booking-read.getBookingTransactionBySkuWhsCode"
         }
       }
+    },
+    {
+        "skill_id": "mcp_lc_shipment_read_get_shipment_booking",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-shipment-read",
+        "tools": [
+            "getShipmentBooking"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "planning_id",
+                "description": "Mã kế hoạch giao (GUID) — shipment.planningId của getOrderHistory",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_shipment_read_get_shipment_booking",
+            "name": "Vận đơn phía shipment theo kế hoạch giao (aegis)",
+            "skill_type": "fetch",
+            "mission": "Đọc vận đơn hệ thống shipment đang giữ cho một planningId qua aegis (lc-shipment-read, chỉ mục tìm kiếm của shipment): count (0 = không có vận đơn), statusCode (created, confirmed, picking, inDelivered, delivered, inReturn, return, canceled), statusName, enumStatus, statusLasttime, hãng (carrierName, carrierCode), deliveryId, deliveryOrderCode, orderCode, planningId, các mốc timeline — chỉ đọc; không người gửi / nhận / tài xế; chỉ mục có thể cũ hơn DB shipment; lỗi 4xx/5xx ⇒ chưa đọc được vận đơn.",
+            "inputs": [
+                {
+                    "name": "planning_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "Mã kế hoạch giao (GUID) — shipment.planningId của getOrderHistory"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "count",
+                    "type": "integer"
+                },
+                {
+                    "name": "planningId",
+                    "type": "string"
+                },
+                {
+                    "name": "orderCode",
+                    "type": "string"
+                },
+                {
+                    "name": "deliveryId",
+                    "type": "string"
+                },
+                {
+                    "name": "deliveryOrderCode",
+                    "type": "string"
+                },
+                {
+                    "name": "carrierName",
+                    "type": "string"
+                },
+                {
+                    "name": "carrierCode",
+                    "type": "integer"
+                },
+                {
+                    "name": "statusCode",
+                    "type": "string"
+                },
+                {
+                    "name": "statusName",
+                    "type": "string"
+                },
+                {
+                    "name": "enumStatus",
+                    "type": "integer"
+                },
+                {
+                    "name": "statusLasttime",
+                    "type": "string"
+                },
+                {
+                    "name": "timeline",
+                    "type": "array"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_shipment_booking",
+                    "kind": "fetch",
+                    "description": "Đọc vận đơn hệ thống shipment đang giữ cho một planningId qua aegis (lc-shipment-read, chỉ mục tìm kiếm của shipment): count (0 = không có vận đơn), statusCode (created, confirmed, picking, inDelivered, delivered, inReturn, return, canceled), statusName, enumStatus, statusLasttime, hãng (carrierName, carrierCode), deliveryId, deliveryOrderCode, orderCode, planningId, các mốc timeline — chỉ đọc; không người gửi / nhận / tài xế; chỉ mục có thể cũ hơn DB shipment; lỗi 4xx/5xx ⇒ chưa đọc được vận đơn.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-shipment-read",
+                        "tool": "getShipmentBooking",
+                        "idempotency": "none",
+                        "arguments": {
+                            "planningId": "${planning_id}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-shipment-read.getShipmentBooking"
+            }
+        }
     }
   ]
 }

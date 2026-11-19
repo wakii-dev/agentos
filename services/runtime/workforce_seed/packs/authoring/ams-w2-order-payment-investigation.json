@@ -19,7 +19,8 @@
     "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
     "#2172 (spec ams-sr-13-1 R-1…R-9): wf_ams_sr_13_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the new body, scripts/_pack_from_template_include.py): project scope from ams_w2_conclusions, input check (phone + date), window ±2h / whole day, list_messages 1.1.0, decision by message count, PL2.3 + VietHQ3 for TADS and VADS from ams_w2_conclusions 1.22.0 (2 rows; 1.20.0 is INC-19.1 #2219, 1.21.0 INC-13.1 #2293), W1-04 gets the message list as `result`. The run input `pl` is gone.",
     "#2297 (spec ams-inc-15-1-aegis, stage 1): wf_ams_inc_15_1 1.11.0 — order_code optional (label / note authored here, the draft's pattern removed with null); new step s00n_order_codes (in the draft, values here) reads the typed code(s) else the 20-25 digit codes of summary + description + comments, cap 5; s00b lookup, s00c (has_order = s00n found a code), every ${order_code} reads s00n first_code; s04d is_reply + reply_* for the four comment-only conclusions, s04e guard excludes them, s04f guard takes them (WF-W1-04, keep_status true). Edited in the finished pack like #2260.",
-    "#2297 D2 (spec ams-inc-15-1-aegis, stage 2): wf_ams_inc_15_1 1.11.0 stays the one bump — the lookups loop over EVERY extracted order code (cap 5): s00b lookup per code, s01a for_each max 5 (a refused read = that order not found), s01b_order_list / _facts per-order rows, s01c_order_plan, s02a/b/c voucher rows + one image per order (table_evidence_image 1.2.0 group_by), s03a / s03b_ledger_items / s03b / s03c_orders per-order SĐT + ledger, s03c_points_ledger one merged ledger, s03d marks (+ own_code, gap), s03e_orders / _points_rows per-order facts, s03f sort by row_offset, s03g table_row_window 1.1.0 group_by order_code, s03h per-order STT, s04a_facts one row per order → s04a_detect / s04b per order, s04c one image per order, s04d_order_text + s04d_ticket_text ONE merged note listing every order and the ticket-level route: WORST WINS (any order with PL / images → s04e W1-02, only all-comment-only → s04f W1-04). Edited in the finished pack like #2260."
+    "#2297 D2 (spec ams-inc-15-1-aegis, stage 2): wf_ams_inc_15_1 1.11.0 stays the one bump — the lookups loop over EVERY extracted order code (cap 5): s00b lookup per code, s01a for_each max 5 (a refused read = that order not found), s01b_order_list / _facts per-order rows, s01c_order_plan, s02a/b/c voucher rows + one image per order (table_evidence_image 1.2.0 group_by), s03a / s03b_ledger_items / s03b / s03c_orders per-order SĐT + ledger, s03c_points_ledger one merged ledger, s03d marks (+ own_code, gap), s03e_orders / _points_rows per-order facts, s03f sort by row_offset, s03g table_row_window 1.1.0 group_by order_code, s03h per-order STT, s04a_facts one row per order → s04a_detect / s04b per order, s04c one image per order, s04d_order_text + s04d_ticket_text ONE merged note listing every order and the ticket-level route: WORST WINS (any order with PL / images → s04e W1-02, only all-comment-only → s04f W1-04). Edited in the finished pack like #2260.",
+    "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -30,7 +31,8 @@
     "wf_ams_inc_19_1",
     "wf_ams_inc_13_1",
     "wf_ams_sr_13_1",
-    "wf_ams_sr_24_1"
+    "wf_ams_sr_24_1",
+    "wf_ams_inc_06_1"
   ],
   "pack": {
     "_comment": [
@@ -88,10 +90,11 @@
       "#2304 (specs ams-inc-03-1-aegis R-30…R-32 / AD-22 + ams-inc-03-2-aegis T-21, B chốt 2026-11-19, E2E TADS-67272 / 67273 / 67274: all three said «thiếu cả 2 ảnh»): INC-03.1 2.6.0 + INC-03.2 2.5.0 — the OCR field image_kind was a LABEL with no verbatim span on the picture, so the grounded extractor (grounding.verify_span) always dropped it and every picture became «other». (1) s02d: image_kind removed (six fields, each with verbatim text); order_suffix = the order number top-left of the «Chi tiết đơn hàng» screen (the digits at the head of the screen, beside the order status). (2) s02e: the kind is a deterministic rule on the OCR text of the picture (read_items text): data detail_pattern (folded text: «Tổng cộng» with «Giao hàng» / «Kho» / «Kênh bán hàng» / «Nguồn đơn hàng») ⇒ order_detail — it needs «Tổng cộng», so a text matching both patterns is order_detail; else transfer_pattern («Mã giao dịch» / «Chi tiết giao dịch» / «Thành công» / «chuyển tiền» / «chuyển khoản») ⇒ transfer; else, or empty / only «Trống» (blank_pattern) ⇒ unclear (asked again, R-28; the kind «other» is gone, others / others_text removed). The order code and the suffix drop every character of code_strip (whitespace incl. line breaks, '.', '-') before the 23-digit rule; the suffix must then be digits only, suffix_min…suffix_max (6…9) long (suffix_len removed), so a misread «687500đ» is unclear. unusable rows carry their kind. (3) s04i: a detail image is order X's when X's code ends with its suffix (≥ 2 codes ⇒ none, none ⇒ detail_code_mismatch); an unclear transfer / detail picture is not also «missing» (u_kinds); problem_text = one short sentence per problem naming the cause (R-32), joined by '. ', amounts as 184.000đ (money_text); asks without the picture descriptions. (4) s06f: the «not counted» line of others_text removed. pack_version stays 0.6.0.",
       "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.23.0 (ci already ships 1.22.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url).",
       "#2305 (spec document-image-read T-2: R-5 / R-6, B chốt 2026-11-19 OQ-1 = Monitor, ảnh kém = cạnh dài < 800 px hoặc OCR không ra chữ; E2E TADS-67272 / 67273 / 67274; replaces the keyword rule of #2304 R-30): INC-03.1 2.7.0 + INC-03.2 2.6.0 — the pictures are READ ON THE IMAGE, the business rules (ams-inc-03-1-aegis R-24…R-27, R-31(2) suffix 6–9 digits, R-32 sentences, R-7 amounts) are unchanged. (1) s02c: read_items carry the image ref + mime of the downloaded picture (s02a items, same index). (2) s02d = document_image_extract@1.0.0 per read picture (for_each), cross_text = the OCR text of the SAME picture; fields doc_type (enum transfer | order_detail | other), order_code (code, cross_check), order_number (code, cross_check — the number top-left of the «Chi tiết đơn hàng» screen; was order_suffix), amount (string, cross_check), paid_at, transaction_ref, wallet — a value is kept only when the deterministic checks of the extract op pass (enum ∈ options; a cross_check field found in the OCR text after the type's normalisation), a mismatch keeps evidence.read_value. (3) s02e: detail_pattern / transfer_pattern removed; low = long edge of image.width/height < min_long_edge (800, data) or the OCR text is empty / only «Trống…» (blank_pattern, data) ⇒ unusable (asked again, kind = the doc_type when it is transfer / order_detail, else ''); not low: kind = the verified doc_type (anything else = other, never asked: counts as that kind missing); a cross_check field unverified, or a field the kind needs (transfer: amount; order_detail: order_number + amount) missing ⇒ unconfirmed (field, read_value, the OCR tokens of the same length ±near_len sharing the first near_prefix digits, one sentence 'Chưa đọc chắc <trường> trên ảnh <tệp> (đọc trên ảnh: X; OCR: Y) — nhờ Monitor xem ảnh và xác nhận'); a failed image read of a picture that is not low ⇒ unconfirmed too; details = order_detail pictures with a verified number (a number that is not 6–9 digits matches no code ⇒ detail_code_mismatch, was unclear). (4) s04i: problem read_unconfirmed when the order lacks the piece an unconfirmed picture may be; an unclear / unconfirmed picture of a kind (or of no known kind) is never also «thiếu ảnh» of that kind; on a one-order ticket the detail picture of no code is still compared with the transfers' amount (detail_amount_mismatch next to detail_code_mismatch, TADS-67272); the detail sentence names the number read; state: … fetch_failed → read_unconfirmed → the first problem. (5) s06a image_read_unconfirmed, s06b n_unconfirmed, s06c read_unconfirmed (after lookup_error / fetch_failed, before needs_requester; the concluding rules need n_unconfirmed = 0), s06f stop_ids + the Monitor note 'Cần Monitor xem ảnh: …' in ticket_note / detail_text ⇒ WF-W1-04 comment for the Monitor (s06j), run degraded for AMS (s06i case stop_to_monitor). pack_version stays 0.6.0.",
-      "#2323 (E2E TADS-67302: «Chưa đọc chắc … (đọc trên ảnh: 6875008; OCR: 6875008)» — the same digits still unverified): INC-03.1 2.7.1 + INC-03.2 2.6.1 — s02d pins document_image_extract@1.1.0. In 1.0.0 the input cross_text is declared source \"skill\", and the interpreter substitutes a ${name} op param only for a source \"user\" non-table input, so the extract op received the literal \"${cross_text}\" instead of the OCR text of the picture and every cross_check field (order_code, order_number, amount) was unverified. 1.1.0 declares cross_text source \"user\" (string), same op-chain; the s02d wiring (inputs.cross_text = ${img.text}) and fields are unchanged. The extract op now refuses an unsubstituted cross_text token (fail-loud, never a silent unverified read). pack_version stays 0.6.0."
+      "#2323 (E2E TADS-67302: «Chưa đọc chắc … (đọc trên ảnh: 6875008; OCR: 6875008)» — the same digits still unverified): INC-03.1 2.7.1 + INC-03.2 2.6.1 — s02d pins document_image_extract@1.1.0. In 1.0.0 the input cross_text is declared source \"skill\", and the interpreter substitutes a ${name} op param only for a source \"user\" non-table input, so the extract op received the literal \"${cross_text}\" instead of the OCR text of the picture and every cross_check field (order_code, order_number, amount) was unverified. 1.1.0 declares cross_text source \"user\" (string), same op-chain; the s02d wiring (inputs.cross_text = ${img.text}) and fields are unchanged. The extract op now refuses an unsubstituted cross_text token (fail-loud, never a silent unverified read). pack_version stays 0.6.0.",
+      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.6.0",
+    "pack_version": "0.7.0",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -189,7 +192,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.23.0",
+        "version": "1.24.0",
         "columns": [
           {
             "name": "team",
@@ -809,6 +812,28 @@
             "team": "",
             "priority": null,
             "assignee": "VietHQ3"
+          },
+          {
+            "use_case": "INC-06.1",
+            "project": "TADS",
+            "conclusion": "rsa_shipment_mismatch",
+            "pl": null,
+            "in_masterdata": false,
+            "labels": [],
+            "team": null,
+            "priority": null,
+            "assignee": null
+          },
+          {
+            "use_case": "INC-06.1",
+            "project": "TADS",
+            "conclusion": "shipment_missing",
+            "pl": null,
+            "in_masterdata": false,
+            "labels": [],
+            "team": null,
+            "priority": null,
+            "assignee": null
           }
         ]
       },
