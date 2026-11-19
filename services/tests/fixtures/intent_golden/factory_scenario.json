@@ -18,9 +18,9 @@
     },
     {
       "id": "wf_ams_inc_13_1",
-      "name": "Lệch quỹ (Monitor)",
-      "description": "Compare Báo cáo quỹ Long Châu, lệch quỹ, giao dịch lệch. Đầu vào: Mail monitor hằng ngày (không phải ticket). Kết quả: Báo group monitor BCQ + tag DEV trực Payment; Bước 5: Label Payment.",
-      "pack": "ams-w3-finance-reconciliation"
+      "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+      "description": "Lệch quỹ — ticket «Compare Báo Cáo Quỹ Long Châu Ngày …» AMS log từ mail monitor D-1. Đầu vào: Mã ticket, Monitor. Kết quả: đủ 5 thông tin hoặc dữ liệu mail sai ⇒ team Payment (KhiemHT), label PayNT; thiếu / trống dòng nào ⇒ trả Monitor sửa mô tả.",
+      "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_ams_inc_16_1",

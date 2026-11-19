@@ -25,9 +25,6 @@
       "wf_ams_inc_12_1": [
         "fptshop"
       ],
-      "wf_ams_inc_13_1": [
-        "long_chau"
-      ],
       "wf_ams_inc_16_1": [
         "long_chau"
       ],
@@ -40,7 +37,6 @@
     "workflow:wf_ams_inc_01_1",
     "workflow:wf_ams_inc_05_1",
     "workflow:wf_ams_inc_12_1",
-    "workflow:wf_ams_inc_13_1",
     "workflow:wf_ams_inc_16_1",
     "workflow:wf_ams_inc_16_2"
   ],
@@ -56,7 +52,6 @@
     },
     {
       "allow_tools": [
-        "get_daily_fund_compare",
         "list_fund_lines"
       ],
       "delegation_level": "L0",
@@ -66,10 +61,9 @@
     },
     {
       "allow_tools": [
-        "jira_create_issue",
         "jira_get_attachment"
       ],
-      "delegation_level": "L2",
+      "delegation_level": "L0",
       "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
@@ -89,15 +83,6 @@
       "server_key": "jira-requester-read",
       "token_strategy": "runner_pat",
       "transport": "aegis"
-    },
-    {
-      "allow_tools": [
-        "search_messages"
-      ],
-      "delegation_level": "L0",
-      "display_name": "Outlook / Mail công ty",
-      "server_key": "mail",
-      "token_strategy": "skill_owner_secret"
     },
     {
       "allow_tools": [
@@ -129,7 +114,7 @@
     }
   ],
   "pack_id": "ams-w3-finance-reconciliation",
-  "pack_version": "0.2.0",
+  "pack_version": "0.3.0",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -2516,271 +2501,6 @@
         }
       ],
       "version": "1.0.6"
-    },
-    {
-      "data_classes": [
-        "fund_report",
-        "mail_metadata",
-        "ticket"
-      ],
-      "data_purpose": "Giám sát mail đối chiếu Báo cáo quỹ Long Châu hằng ngày; khi có giao dịch lệch thì báo chủ sở hữu qua FPT Chat và mở ticket Jira gắn Payment; chỉ đọc mail và báo cáo quỹ, ghi duy nhất ticket mới.",
-      "definition": {
-        "domain": "ams",
-        "inputs": [
-          {
-            "label": "Ngày đối chiếu",
-            "name": "report_date",
-            "required": true,
-            "type": "date"
-          },
-          {
-            "label": "Hộp thư nhận mail monitor",
-            "name": "monitor_mailbox",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "name": "Lệch quỹ (Monitor)",
-        "steps": [
-          {
-            "depends_on": [],
-            "id": "s01a_search_messages",
-            "params": {
-              "mailbox": "${monitor_mailbox}",
-              "query": "Compare Báo cáo quỹ Long Châu",
-              "since": "${report_date}T00:00:00+07:00"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_mail_search_messages",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#1.1",
-            "title": "Giám sát: Mail 'Compare Báo cáo quỹ Long Châu ngày …'; số lượng giao dịch lệch (1.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01a_search_messages"
-            ],
-            "id": "s01b_get_daily_fund_compare",
-            "params": {
-              "chain": "long_chau",
-              "date": "${report_date}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_fund_report_get_daily_fund_compare",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#1.2",
-            "title": "Giám sát: Mail 'Compare Báo cáo quỹ Long Châu ngày …'; số lượng giao dịch lệch (1.2)",
-            "type": "ai_generated"
-          },
-          {
-            "activity": "notify_send",
-            "config": {
-              "channel": "fptchat",
-              "recipients": [
-                "owner"
-              ]
-            },
-            "depends_on": [
-              "s01b_get_daily_fund_compare"
-            ],
-            "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
-            "id": "s02_notify",
-            "inputs": {},
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#2",
-            "title": "Báo: Tin báo lên group monitor Báo cáo quỹ, tag DEV trực Payment",
-            "type": "activity"
-          },
-          {
-            "approver_role": "ams.approver",
-            "depends_on": [
-              "s02_notify"
-            ],
-            "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
-            "id": "s03_jira_create_issue_notice_approval",
-            "payload": {
-              "approver_hint": "Người duyệt xem nội dung thông báo có dữ liệu cá nhân trước khi gửi",
-              "notice": {
-                "issue_type": "Incident",
-                "labels": [
-                  "Payment"
-                ],
-                "project_key": "TADS",
-                "summary": "Lệch quỹ Long Châu ngày ${report_date}: ${s01b_get_daily_fund_compare.mismatch_count} giao dịch lệch"
-              },
-              "summary": "Duyệt trước khi gửi (có dữ liệu cá nhân): Gắn: Label: Payment"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#3",
-            "title": "Duyệt trước khi gửi (có dữ liệu cá nhân): Gắn: Label: Payment",
-            "type": "approval"
-          },
-          {
-            "depends_on": [
-              "s03_jira_create_issue_notice_approval"
-            ],
-            "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
-            "id": "s03_jira_create_issue",
-            "params": {
-              "issue_type": "Incident",
-              "labels": [
-                "Payment"
-              ],
-              "project_key": "TADS",
-              "summary": "Lệch quỹ Long Châu ngày ${report_date}: ${s01b_get_daily_fund_compare.mismatch_count} giao dịch lệch"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_create_issue",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#3",
-            "title": "Gắn: Label: Payment",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03_jira_create_issue"
-            ],
-            "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
-            "id": "s04a_detect",
-            "inputs": {
-              "facts": "${s01b_get_daily_fund_compare.mismatches}"
-            },
-            "params": {
-              "rules": [
-                {
-                  "conditions": [
-                    {
-                      "column": "diff",
-                      "op": "!=",
-                      "value": 0
-                    }
-                  ],
-                  "id": "label_payment",
-                  "reason": "Bước 5.1: giao dịch lệch quỹ → Label Payment → WF-W1-02",
-                  "severity": "info"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04a_detect"
-            ],
-            "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
-            "id": "s04b_conclusion",
-            "inputs": {
-              "reference": "${table.ams_w3_conclusions}",
-              "rows": [
-                {
-                  "conclusion": "${s04a_detect.decisions.0.check_id}",
-                  "use_case": "INC-13.1"
-                }
-              ]
-            },
-            "params": {
-              "left_on": [
-                "use_case",
-                "conclusion"
-              ],
-              "right_on": [
-                "use_case",
-                "conclusion"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04b_conclusion"
-            ],
-            "guard": "s01b_get_daily_fund_compare.mismatch_count > 0",
-            "id": "s04c_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "pl"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${s03_jira_create_issue.issue_key}",
-                "issue_type": "Incident",
-                "labels": "${s04b_conclusion.rows_mapped.0.labels}",
-                "pl": "${s04b_conclusion.rows_mapped.0.pl || s04a_detect.decisions.0.check_id}",
-                "project_key": "TADS"
-              },
-              "item_key": "${s03_jira_create_issue.issue_key}:conclusion",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1#4.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
-            "type": "ai_generated"
-          }
-        ],
-        "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_13_1"
-      },
-      "description": "Compare Báo cáo quỹ Long Châu, lệch quỹ, giao dịch lệch. Đầu vào: Mail monitor hằng ngày (không phải ticket). Kết quả: Báo group monitor BCQ + tag DEV trực Payment; Bước 5: Label Payment.",
-      "domain": "ams",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_13_1.jsonl",
-      "id": "wf_ams_inc_13_1",
-      "intent": {
-        "examples": [
-          "kiểm tra mail compare báo cáo quỹ Long Châu hôm nay",
-          "báo cáo quỹ Long Châu có giao dịch lệch",
-          "chạy giám sát lệch quỹ hằng ngày",
-          "mail compare báo cáo quỹ báo số giao dịch lệch lớn hơn 0",
-          "báo group monitor báo cáo quỹ khi có lệch",
-          "đối chiếu quỹ trong ngày của Long Châu",
-          "hôm nay có bao nhiêu giao dịch lệch quỹ",
-          "lệch quỹ Long Châu ngày hôm qua"
-        ],
-        "negative_examples": [
-          "đơn hàng thiếu phiếu thu trên Bravo",
-          "đơn bị double phiếu thu sang Bravo",
-          "xuất dữ liệu báo cáo quỹ của chuỗi nhà thuốc"
-        ]
-      },
-      "name": "Lệch quỹ (Monitor)",
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1",
-      "status": "published",
-      "triggers": [
-        {
-          "kind": "chat"
-        },
-        {
-          "cron": "0 8 * * *",
-          "inputs": {
-            "report_date": {
-              "format": "yyyy-MM-dd",
-              "relative": "D"
-            }
-          },
-          "kind": "schedule",
-          "time_zone": "Asia/Ho_Chi_Minh"
-        }
-      ],
-      "version": "1.2.2"
     },
     {
       "data_classes": [
