@@ -12,6 +12,7 @@ from typing import Any
 
 from . import pack_checks, pack_tables, pack_v2
 from .pack_deploy import check_deploy_refs
+from .pack_portals import PORTALS_KEY, check_portals
 from .skill_library import LibraryError
 
 class PackValidationError(Exception):
@@ -68,6 +69,7 @@ def _validate_document(pack: dict, source: str) -> None:
     _validate_worker_name(pack, source)
     try:  # S2c: a shared tool's tenant-scope input is bound per tenant
         pack_checks.check_tenant_scoped_triggers(pack, workflows, _loader()._tool_index(pack))
+        check_portals(pack.get(PORTALS_KEY), "portals")  # hr-07b R-21: offline, fail loud
     except ValueError as exc:
         raise PackValidationError(f"pack {source}: {exc}") from exc
     pack_tables.assert_tables(pack, f"pack {source}", PackValidationError)  # S1c-data

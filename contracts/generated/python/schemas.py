@@ -3027,6 +3027,34 @@ class WorkerPackOtherStep(BaseModel):
     depends_on: list[WorkerPackId] | None = None
 
 
+class Entity(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class WorkerPackPortal(BaseModel):
+    """
+    A portal_catalog row the pack owns (spec hr-07b R-21 / AD-16). The installer updates an existing row only on the same host; checks mirrored by workforce_seed/pack_portals.check_portals.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source_system: Annotated[str, Field(pattern='^[a-z0-9]+(_[a-z0-9]+)*$')]
+    """
+    Catalog slug (pack_portals.SLUG_PATTERN).
+    """
+    display_name: Annotated[str, Field(min_length=1)]
+    login_url: Annotated[str, Field(pattern='^https://[^/?#\\s]+([/?#]\\S*)?$')]
+    """
+    https URL with a host: the probe target of the portal's sessions.
+    """
+    success_pattern: Annotated[str, Field(min_length=1)]
+    """
+    Regex over the URL that means signed in (validate_success_pattern).
+    """
+    entities: list[Entity] | None = None
+
+
 class WorkerPackSemver(RootModel[str]):
     root: Annotated[str, Field(pattern='^[0-9]+\\.[0-9]+\\.[0-9]+$', title='WorkerPackSemver')]
     """
@@ -4882,6 +4910,10 @@ class WorkerPackV2(BaseModel):
     worker: WorkerPackWorker
     mcp_servers: list[WorkerPackV2McpServer] | None = None
     manager_overrides: list[WorkerPackManagerOverride] | None = None
+    portals: list[WorkerPackPortal] | None = None
+    """
+    spec hr-07b-econtract-signing-reminder R-21: the web portals the workflows sign in to; the installer writes each into the tenant's portal_catalog (pack_portals).
+    """
     workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
     tables: list[WorkerPackTable] | None = None
     intent_labels: list[IntentLabel] | None = None

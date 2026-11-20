@@ -9,7 +9,8 @@
     "2026-11-14 (spec hr-07a-econtract-import-prep AD-34, BU: \"chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả\"; B: \"loại luôn\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.5.0 — bỏ luật ngoài 7 mã và kiểm cặp mã – mẫu (35 bước); Mã mẫu phải là 1 trong 4 mẫu; mã không tra được ký hiệu / thời hạn / Loai_HD vẫn loại, nêu rõ thiếu gì. pack_version 1.3.0 giữ (như AD-31, AD-33): A xem lại RAI.",
     "2026-11-14 (A: \"ok, ký rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.4.0 — gom wf_hr_07a 1.3.1 (ghi chú ngắn), 1.4.0 (AD-33 nhân viên chưa có HĐ), 1.5.0 (AD-34 không luật trên cột C); A ký RAI 1.4.0.",
     "2026-11-15 (spec hr-07a-econtract-import-prep AD-35, B: \"loại\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.6.0 — HĐ cần ngày hết hạn HĐ hiện tại mà Inside không có ⇒ loại (thay cảnh báo của AD-33), khoá theo mã HĐ sẽ ký; HĐ thử việc không bị loại. pack_version giữ 1.4.0 (chặt hơn bản đã ký): A xem lại RAI.",
-    "2026-11-15 (A: \"ký và build lại kí rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.5.0 — gom wf_hr_07a 1.6.0 (AD-35 thiếu ngày hết hạn HĐ hiện tại ⇒ loại, HĐ thử việc không áp); A ký RAI 1.5.0."
+    "2026-11-15 (A: \"ký và build lại kí rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.5.0 — gom wf_hr_07a 1.6.0 (AD-35 thiếu ngày hết hạn HĐ hiện tại ⇒ loại, HĐ thử việc không áp); A ký RAI 1.5.0.",
+    "2026-11-20 (spec hr-07b-econtract-signing-reminder R-21 / AD-16, B duyệt 2026-11-20; GitLab #2319): the pack declares the eContract portal (pack.portals: econtract_fpt_com, login_url /app/ — /app/login never reads as signed in); the installer writes it into each tenant's portal_catalog. No workflow, step or delegation change ⇒ pack_version stays 1.5.0 (RAI 1.5.0 still applies)."
   ],
   "include_workflows": [
     "wf_hr_07a"
@@ -22,6 +23,14 @@
       "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
     ],
     "pack_version": "1.5.0",
+    "portals": [
+      {
+        "source_system": "econtract_fpt_com",
+        "display_name": "eContract FPT",
+        "login_url": "https://econtract.fpt.com/app/",
+        "success_pattern": "econtract\\.fpt\\.com/app/(?!login)"
+      }
+    ],
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd"
