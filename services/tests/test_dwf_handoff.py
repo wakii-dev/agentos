@@ -663,6 +663,10 @@ def test_the_payload_and_the_compiled_step_carry_item_version_only_when_named():
 
 
 # ── #2379: the target went up a version since the run that would be reused ───────────────────
+# Opt-in per step: ``rerun_on_target_upgrade`` (W1-01's use-case hand only). No flag ⇒ #2345 as ever.
+
+RERUN = {"rerun_on_target_upgrade": True}
+
 
 def _publish(store, wf: str, version: str) -> None:
     with store._conn() as conn:
@@ -673,11 +677,11 @@ def _publish(store, wf: str, version: str) -> None:
                      f"h{version}", ACTOR))
 
 
-def _upgrade_setup(store, tmp_path, status="succeeded"):
+def _upgrade_setup(store, tmp_path, status="succeeded", **kw):
     _wf(store, "wf_ho_a")
     _wf(store, "wf_ho_b")
     _publish(store, "wf_ho_b", "2.9.0")
-    first = _versioned(store, tmp_path, BEFORE)
+    first = _versioned(store, tmp_path, BEFORE, **kw)
     if status:
         _finish(store, first["run_id"], status=status)
     return first
@@ -692,9 +696,9 @@ OLDER = "2026-11-17T09:00:00.000+0700"       # before BEFORE: reuse_reason would
 def test_a_finished_hand_of_an_older_target_version_runs_again(store, tmp_path, status, version):
     """Red without ``handoff_version.target_upgraded``: TADS-67352 reused the 2.9.0 conclusion
     (``not_newer``) after 2.10.0 fixed it."""
-    first = _upgrade_setup(store, tmp_path, status)
+    first = _upgrade_setup(store, tmp_path, status, **RERUN)
     _publish(store, "wf_ho_b", "2.10.0")            # numeric order: 2.10.0 > 2.9.0
-    again = _versioned(store, tmp_path, version)
+    again = _versioned(store, tmp_path, version, **RERUN)
     assert again["run_id"] != first["run_id"] and again["reused"] is False
     assert again["reuse_reason"] == "target_upgraded"
     assert _audits(store, "run.handoff")[-1]["reuse_reason"] == "target_upgraded"
@@ -704,22 +708,89 @@ def test_a_finished_hand_of_an_older_target_version_runs_again(store, tmp_path, 
     assert ran["workflow_version"] == "2.10.0"
 
 
-def test_the_same_published_version_keeps_the_ticket_lock(store, tmp_path):
+@pytest.mark.parametrize("kw", [{}, {"rerun_on_target_upgrade": False}])
+def test_without_the_flag_the_ticket_lock_is_unchanged(store, tmp_path, kw):
     first = _upgrade_setup(store, tmp_path)
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, OLDER, **kw)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "not_newer"
+
+
+def test_the_same_published_version_keeps_the_ticket_lock(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, **RERUN)
     for version, reason in ((BEFORE, "same_version"), (OLDER, "not_newer")):
-        again = _versioned(store, tmp_path, version)
+        again = _versioned(store, tmp_path, version, **RERUN)
         assert again["run_id"] == first["run_id"] and again["reused"] is True
         assert again["reuse_reason"] == reason
 
 
 def test_a_live_hand_of_an_older_target_version_is_still_reused(store, tmp_path):
-    first = _upgrade_setup(store, tmp_path, status=None)     # still running
+    first = _upgrade_setup(store, tmp_path, status=None, **RERUN)     # still running
     _publish(store, "wf_ho_b", "2.10.0")
-    again = _versioned(store, tmp_path, AFTER)
+    again = _versioned(store, tmp_path, AFTER, **RERUN)
     assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "live"
 
 
+def test_a_finished_hand_whose_descendant_still_runs_is_not_duplicated(store, tmp_path):
+    """The use case ended but its W1-02 / W1-04 child runs: ``live`` — no second chain."""
+    _wf(store, "wf_ho_c")
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    child = _run(store, "wf_ho_c", tmp_path, parent=first["run_id"])
+    _publish(store, "wf_ho_b", "2.10.0")
+    for version, reason in ((BEFORE, "same_version"), (OLDER, "live"), (AFTER, "live")):
+        again = _versioned(store, tmp_path, version, **RERUN)   # reused, whatever the reason
+        assert again["run_id"] == first["run_id"] and again["reuse_reason"] == reason
+    _finish(store, child)                            # the chain ended: now it runs again
+    assert _versioned(store, tmp_path, OLDER, **RERUN)["reuse_reason"] == "target_upgraded"
+
+
+@pytest.mark.parametrize("ran", ["not a version", ""])
+def test_a_run_without_a_readable_version_is_reused(store, tmp_path, ran):
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    _publish(store, "wf_ho_b", "2.10.0")
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET workflow_version=%s WHERE run_id=%s",
+                    (ran, first["run_id"]))
+    again = _versioned(store, tmp_path, OLDER, **RERUN)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "not_newer"
+
+
+def test_a_rejected_hand_is_still_reused_on_an_upgrade(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, status=None, **RERUN)
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded', outcome='rejected', "
+                          "finished_at=%s::timestamptz WHERE run_id=%s", (T_END, first["run_id"]))
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, AFTER, **RERUN)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "rejected_same_inputs"
+
+
 def test_a_newer_requester_activity_still_hands_it_again_without_an_upgrade(store, tmp_path):
-    first = _upgrade_setup(store, tmp_path)
-    again = _versioned(store, tmp_path, AFTER)
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    again = _versioned(store, tmp_path, AFTER, **RERUN)
     assert again["run_id"] != first["run_id"] and "reuse_reason" not in again
+
+
+SINGLE = {"single_card": True, "business_keys": ["ticket"], **RERUN}
+
+
+def test_a_single_card_target_runs_again_only_once_its_card_is_finished(store, tmp_path):
+    """A finished card has nothing open to close; a card still open (running) is never replaced."""
+    first = _upgrade_setup(store, tmp_path, status=None, **SINGLE)     # card / run still open
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, OLDER, **SINGLE)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "single_card_running"
+    _finish(store, first["run_id"])
+    fresh = _versioned(store, tmp_path, OLDER, **SINGLE)
+    assert fresh["run_id"] != first["run_id"] and fresh["reuse_reason"] == "target_upgraded"
+    with store._conn() as conn:
+        open_runs = store._fetchall(conn, "SELECT run_id FROM runs WHERE workflow_id='wf_ho_b' "
+                                          "AND status='running'")
+    assert [r["run_id"] for r in open_runs] == [fresh["run_id"]]
+
+
+def test_a_non_boolean_rerun_flag_fails_loud(store, tmp_path):
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    _refused(lambda: _handoff(store, parent, "wf_ho_b", item_key="K",
+                              rerun_on_target_upgrade="yes"), "HandoffInputInvalid")

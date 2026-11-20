@@ -276,6 +276,10 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                            code="HandoffInputInvalid")
     item_version = str(raw_version or "").strip()
     single_card, business_keys = options(payload, item_key)
+    rerun_on_upgrade = payload.get("rerun_on_target_upgrade")
+    if rerun_on_upgrade is not None and not isinstance(rerun_on_upgrade, bool):
+        raise SpawnRefused("rerun_on_target_upgrade của bước chuyển giao phải là true/false",
+                           code="HandoffInputInvalid")
     inputs = payload.get("inputs") or {}
     if not parent_run_id or not step_id or not target_id:
         raise SpawnRefused("bước chuyển giao thiếu run cha, bước hoặc quy trình đích",
@@ -337,7 +341,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                                     item_key=item_key, inputs=inputs,
                                     item_version=item_version)
         fresh_reason = ""
-        if existing is not None:   # #2379: the target was upgraded since that run ⇒ run again
+        if existing is not None and rerun_on_upgrade:   # #2379: opt-in, per step
             from .handoff_version import TARGET_UPGRADED, target_upgraded
             if target_upgraded(store, existing, target_id):
                 logger.info("handoff %s→%s item %s: run %s predates the published version",
