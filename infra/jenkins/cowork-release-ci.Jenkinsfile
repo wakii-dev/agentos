@@ -121,9 +121,9 @@ pipeline {
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
           options {
-            // The Mac Studio is shared with the mobile team: their signing jobs must take the same lock
-            // (name agreed with IT/mobile, OQ-18). Timeout so a stuck notarization cannot hold it forever.
-            lock('mac-studio-signing')
+            // No lock(): the Lockable Resources plugin is not installed on this Jenkins, and the mobile jobs do not
+            // take such a lock either, so it would protect nothing; disableConcurrentBuilds() above already keeps
+            // this job to one run at a time. Timeout so a stuck notarization cannot hold the executor forever.
             timeout(time: 60, unit: 'MINUTES')
           }
           environment {

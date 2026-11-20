@@ -172,7 +172,7 @@ def test_version_gate_binds_nothing(code, stages):
 
 def test_macos_stage(code, stages):
     body = _stage(stages, "3 · build macOS")
-    assert re.search(r"options\s*\{[^}]*lock\('mac-studio-signing'\)", body), "shared Mac: lock around signing"
+    assert "lock(" not in body, "the Lockable Resources plugin is not installed: a lock() option breaks the whole Jenkinsfile"
     assert "timeout(" in body
     calls = re.findall(r"sh\s+'([^']+)'", body)
     assert calls and all(c.startswith("bash scripts/ci/cowork-macos-build.sh") for c in calls), calls

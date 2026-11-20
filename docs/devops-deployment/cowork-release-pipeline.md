@@ -23,7 +23,7 @@ Pipeline **không bump version, không commit, không push** vào `ci`. Version 
 |---|---|---|---|---|
 | 1 · checks | **`MacStudio-iOS-Agent`** | mọi build, trừ rollback | guard nhánh `release_branch_not_ci`; `scripts/ci/cowork-tauri-checks.sh` (fmt, clippy `-D warnings`, test theo ma trận đọc từ `apps/cowork/release-channels/*.json`, `--check-version`) | không |
 | 2 · version gate | **`MacStudio-iOS-Agent`** | mọi build, trừ rollback | `scripts/ci/cowork-publish.sh --gate macos ci`: GET `latest.json` + HEAD `releases/<v>.json` qua host feed công khai. Exit 0 = publish; **exit 3 = `version_already_published` ⇒ `COWORK_PUBLISH=0`, stage 4–5 bỏ qua, build vẫn xanh** | không (script gỡ mọi biến bí mật; không gọi Vault) |
-| 3 · build macOS | **`MacStudio-iOS-Agent`**, trong `lock('mac-studio-signing')`, timeout 60 phút | mọi build, trừ rollback | `scripts/ci/cowork-macos-build.sh` (kiểm toolchain, mở khoá keychain, thử ký: mục A4a) → `cowork-release.sh --build-only`: ký Developer ID, notarize + staple khi `COWORK_APPLE_NOTARIZE=1`; ra `out/*.app.tar.gz`, `*.dmg`, `*.manifest.json` (SHA-256 + commit); `stash` + `archiveArtifacts`. `post { always }`: `--cleanup` | credential `cowork-apple-notary-api` (khi notarize) và `cowork-build-keychain` (mở khoá keychain); **không bao giờ có khoá updater hay credential S3 ở stage này** |
+| 3 · build macOS | **`MacStudio-iOS-Agent`**, không dùng lock, timeout 60 phút | mọi build, trừ rollback | `scripts/ci/cowork-macos-build.sh` (kiểm toolchain, mở khoá keychain, thử ký: mục A4a) → `cowork-release.sh --build-only`: ký Developer ID, notarize + staple khi `COWORK_APPLE_NOTARIZE=1`; ra `out/*.app.tar.gz`, `*.dmg`, `*.manifest.json` (SHA-256 + commit); `stash` + `archiveArtifacts`. `post { always }`: `--cleanup` | credential `cowork-apple-notary-api` (khi notarize) và `cowork-build-keychain` (mở khoá keychain); **không bao giờ có khoá updater hay credential S3 ở stage này** |
 | 4 · ký updater + publish | **`MacStudio-iOS-Agent`** | `COWORK_PUBLISH=1` và không dry-run (hoặc rollback) | `scripts/ci/cowork-publish.sh macos ci` trong `withVault`: manifest ↔ byte, ký updater bằng khoá kênh, so key id, `minisign -V` độc lập, rồi `scripts/cowork/feed-upload.sh` (artifact → `releases/<v>.json` → `latest.json`). `post { always }`: `--cleanup` | khoá updater + credential S3 (Vault), chỉ ở đây, sau version gate (đi qua Mac dùng chung trong lúc stage này chạy; ADR 0109 sửa đổi 2026-11-20) |
 | 4 · kiểm khô | **`MacStudio-iOS-Agent`** | `COWORK_RELEASE_DRY_RUN=1` | `cowork-publish.sh --dry-run`: `--verify-only` + `feed-upload.sh --plan`; không `withVault`, không upload | không |
 | 5 · smoke | **`MacStudio-iOS-Agent`** | sau stage 4 | `cowork-publish.sh --smoke macos ci`: GET `latest.json`, SHA-256 artifact, `minisign -V` với pubkey mà máy của feed đó tin, PUT phải 403 | không |
@@ -45,7 +45,7 @@ Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `br
 
 | Việc | Nhãn | Ghi chú |
 |---|---|---|
-| Tất cả 5 stage | **`MacStudio-iOS-Agent`** | Mac Studio có sẵn, IT quản lý, dùng chung với nhóm mobile. B 2026-11-20: một agent duy nhất, không có agent Linux. Stage build (3) nằm trong `lock('mac-studio-signing')`, không có Vault/S3/khoá updater |
+| Tất cả 5 stage | **`MacStudio-iOS-Agent`** | Mac Studio có sẵn, IT quản lý, dùng chung với nhóm mobile. B 2026-11-20: một agent duy nhất, không có agent Linux. Stage build (3) không có Vault/S3/khoá updater; job không dùng lock (plugin Lockable Resources chưa cài trên Jenkins; mobile cũng không dùng khoá đó nên nó không bảo vệ gì; `disableConcurrentBuilds()` của job đã đủ một lần chạy một lúc) |
 
 **Quyết định A (B, 2026-11-20):** stage 3 ký bằng định danh Developer ID **đã có** trong keychain của nhóm mobile; job **không** nhập `.p12` riêng. Keychain đó đang khoá, pipeline của nhóm mobile tự mở khoá đầu mỗi lần chạy, nên stage 3 cũng phải mở (mục A4a).
 
@@ -55,7 +55,7 @@ Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `br
 - Agent `MacStudio-iOS-Agent` chạy bằng đúng user đó: thư mục làm việc của Jenkins trùng đường dẫn workspace thấy trong log một build mobile thật (**suy ra** từ việc khớp đường dẫn, chưa hỏi trực tiếp). Cùng Mac còn nhiều tiến trình agent Jenkins của node/user khác.
 - Đã có: Xcode Command Line Tools, `notarytool`, `stapler`. Mac tới được host tải Rust và Node. Homebrew có trên máy nhưng **không dùng**.
 - **Rust và Node chưa có sẵn**: được cài vào một thư mục duy nhất `~/cowork-tools` của user agent: `cargo/` + `rustup/` (rustup/cargo 1.99.1), `node/` (Node 24) và `bin/` (`aws`, `minisign`). Script đọc thư mục này qua `COWORK_TOOLS_DIR`; không Homebrew, không sửa `~/.zshrc`. Thiếu ⇒ `toolchain_missing`. `aws` và `minisign` (stage 4–5) cũng cài vào `~/cowork-tools/bin/`; không sudo (lệnh cài ở `docs/_handoff/cowork-release-pipeline-all-on-mac-code-done.md`).
-- Máy dùng chung với nhóm mobile: lock `mac-studio-signing` bao stage 3, nhưng **pipeline mobile không lấy lock** nên lock không tuần tự hoá được với job mobile (rủi ro còn lại, ADR 0109). Không để khoá updater/S3 trên Mac.
+- Máy dùng chung với nhóm mobile: job Cowork có thể chạy cùng lúc với build mobile trên cùng Mac (4 executor); job không dùng lock (plugin Lockable Resources chưa cài trên Jenkins; mobile cũng không dùng khoá đó nên nó không bảo vệ gì; `disableConcurrentBuilds()` của job đã đủ một lần chạy một lúc). Cách ly dựa vào việc stage 1-3 không có bí mật và bước dọn (rủi ro còn lại, ADR 0109). Không để khoá updater/S3 trên Mac.
 
 ## A4a. Mở khoá keychain ở stage 3 (quyết định A)
 
@@ -162,7 +162,7 @@ Mã `windows_*` / `authenticode_*` của đường Windows nằm ở phần B, k
 
 ## A11. Chưa chốt (không đoán)
 
-OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; còn kiểm Mac tới Vault) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; còn tên lock chung, lock không tuần tự hoá được với mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11/OQ-12 route feed mới, path Vault khoá mới · OQ-13 bằng chứng gỡ khoá cũ. Cấu hình phía IT: ITBU-12603.
+OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; còn kiểm Mac tới Vault) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11/OQ-12 route feed mới, path Vault khoá mới · OQ-13 bằng chứng gỡ khoá cũ. Cấu hình phía IT: ITBU-12603.
 
 ---
 
