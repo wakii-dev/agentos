@@ -84,6 +84,12 @@ describe("parseCoworkFeed — kiểm hình feed", () => {
     expect((err as CoworkFeedError).kind).toBe(kind);
   });
 
+  it("feed có thêm trường `commit` (pipeline phát hành, spec cowork-release-pipeline §7) vẫn đọc đúng", () => {
+    const entry = { url: "https://x.test/rai.app.tar.gz", signature: "s", download_url: "/cowork/updates/darwin-aarch64/rai.dmg", sha256: SHA };
+    const r = parseCoworkFeed(feed({ "darwin-aarch64": entry }, { commit: "b".repeat(40) }), "darwin-aarch64");
+    expect(r).toMatchObject({ target: "darwin-aarch64", version: "0.2.0", downloadUrl: entry.download_url, sha256: SHA, fileName: "rai.dmg" });
+  });
+
   it("KHÔNG rơi về `url` của updater khi thiếu download_url (macOS .tar.gz không phải bộ cài)", () => {
     const entry = { url: "https://x.test/RAI.app.tar.gz", signature: "s" };
     expect(() => parseCoworkFeed(feed({ "darwin-aarch64": entry }), "darwin-aarch64")).toThrow(CoworkFeedError);
