@@ -129,7 +129,7 @@ def test_versions_and_the_re_open_table_follow_the_change():
     skill = next(s for s in lib["skills"] if s["skill_id"] == "ams_requester_version")
     assert skill["version"] == "1.0.0" and skill["parameters"] == []
     assert skill["spec"]["operations"][0]["kind"] == "requester_version"
-    assert _w1_01()["version"] == "1.53.1"
+    assert _w1_01()["version"] == "1.54.0"
 
 
 # ── the engine (PG): the lock, end to end ───────────────────────────────────────────────────
