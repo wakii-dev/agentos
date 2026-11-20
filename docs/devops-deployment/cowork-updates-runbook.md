@@ -114,7 +114,7 @@ Sau khi pipeline phát hành bản đầu, lệnh (1) phải ra `200 application
 
 Chi tiết từng bước của pipeline nằm ở `docs/devops-deployment/cowork-release-pipeline.md`. Mục này chỉ tóm tắt những gì DevOps cần chuẩn bị.
 
-> **macOS kênh `ci` chỉ được phát hành qua Jenkins**, job `cowork-release-ci` (webhook khi merge vào `ci`, build trên agent `MacStudio-iOS-Agent`, ký updater và upload trên agent Linux, chỉ khi version tăng qua MR bump riêng). **Không có lệnh phát hành macOS bằng tay.** Rút bản lỗi và xoay khoá cũng chạy bằng chính job đó (`COWORK_RELEASE_MODE=rollback` hoặc `COWORK_RELEASE_MODE=bridge`); xem `cowork-release-pipeline.md` phần A và `cowork-release-d2-d3-guide.md` mục 2. Đường tay bên dưới chỉ còn cho **Windows**.
+> **macOS kênh `ci` chỉ được phát hành qua Jenkins**, job `cowork-release-ci` (kích hoạt bằng Build with Parameters như các job khác: người bấm, cổng OneClick hoặc tài khoản CI `rai`; không dùng webhook GitLab, không tự chạy khi merge; build trên agent `MacStudio-iOS-Agent`, ký updater và upload trên agent Linux, chỉ khi version tăng qua MR bump riêng). **Không có lệnh phát hành macOS bằng tay.** Rút bản lỗi và xoay khoá cũng chạy bằng chính job đó (`COWORK_RELEASE_MODE=rollback` hoặc `COWORK_RELEASE_MODE=bridge`); xem `cowork-release-pipeline.md` phần A và `cowork-release-d2-d3-guide.md` mục 2. Đường tay bên dưới chỉ còn cho **Windows**.
 
 | Thứ cần | Ghi chú |
 |---|---|

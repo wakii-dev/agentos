@@ -2,9 +2,9 @@
 // Spec: docs/specs/cowork-release-pipeline.html (§Design 3, 4, 5, 9, 13, 18) · GitLab #1960
 // IT config (job, executors, credentials): ITBU-12603 · ADR 0109 (G13 exception: native macOS build).
 //
-// Job `cowork-release-ci`, Pipeline from SCM, branch `ci` ONLY, triggered by the GitLab webhook on
-// push/merge into `ci` and by hand ("Build with Parameters"). The job builds every merge that touches
-// COWORK_TRIGGER_PATHS; it PUBLISHES only when the version went up (a separate bump MR,
+// Job `cowork-release-ci`, Pipeline from SCM, branch `ci` ONLY, triggered by "Build with Parameters" like the
+// company's other jobs (a person, the OneClick portal or the CI account `rai`); NO GitLab webhook, it does
+// not start by itself on merge. COWORK_TRIGGER_PATHS only matters if a trigger is added later. It PUBLISHES only when the version went up (a separate bump MR,
 // `scripts/cowork-release.sh --bump-only`). The pipeline never bumps, commits or pushes.
 //
 // Secrets: stage 3 (macOS) sees only the Apple notary key; the updater keys and the S3 credential
@@ -69,7 +69,7 @@ pipeline {
 
   stages {
     stage('release') {
-      // A webhook build whose commits touch none of COWORK_TRIGGER_PATHS skips everything (green).
+      // A by-hand / OneClick / `rai` build (UserIdCause) always runs; the changeset test only matters if a trigger is added later.
       when {
         anyOf {
           triggeredBy cause: 'UserIdCause'
@@ -219,8 +219,8 @@ pipeline {
                 unstash 'macos'
                 sh 'cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
               }
-              // Who started the build (R-13): the person for a by-hand run; a webhook build has no
-              // UserIdCause, and cowork-publish.sh then records the author of the commit.
+              // Who started the build (R-13): the person or service account for a Build with Parameters run; a build with no
+              // UserIdCause (a trigger added later) has none, and cowork-publish.sh then records the author of the commit.
               def starters = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
               if (starters) {
                 env.COWORK_TRIGGERED_BY = starters[0].userId ?: starters[0].userName

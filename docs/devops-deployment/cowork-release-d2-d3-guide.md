@@ -104,7 +104,7 @@ Máy Mac (`MacStudio-iOS-Agent`) đã có định danh Developer ID, Rust và No
 
 **Cần để chạy dry-run đầu tiên** (khớp ticket ITBU-12603):
 
-1. Tạo job `cowork-release-ci` (Pipeline from SCM, repo agentos, nhánh `ci`, đường dẫn Jenkinsfile như trên), bật webhook GitLab khi push/merge vào `ci`.
+1. Tạo job `cowork-release-ci` (Pipeline from SCM, repo agentos, nhánh `ci`, đường dẫn Jenkinsfile như trên), không bật webhook GitLab: kích hoạt bằng Build with Parameters như các job khác (người bấm, cổng OneClick hoặc tài khoản CI `rai`); job không tự chạy khi merge.
 2. Quyền Vault cho job: `kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release` (chỉ đọc, chỉ stage 4), và các biến môi trường job không bí mật: `COWORK_UPDATER_KEY_PATH_CI`, `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`.
 3. Agent Linux: nhãn thật, Docker (hoặc cài sẵn Node 24 và Rust), đọc được Vault, tới được S3 (bảng 2.1).
 

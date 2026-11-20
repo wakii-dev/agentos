@@ -22,7 +22,7 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
   **opt-in** (`RUN_CI=true`) — except post-merge jobs: a merge into `ci` closes its `Closes #n`
   issues and auto-deploys to dev EKS (spec `ci-deploy-eks`). Work items live in GitLab Issues (rules P8.2).
   The RAI Cowork desktop app is released by the Jenkins job `cowork-release-ci`
-  (`infra/jenkins/cowork-release-ci.Jenkinsfile`, rules P8.1): GitLab webhook on `ci`, macOS on
+  (`infra/jenkins/cowork-release-ci.Jenkinsfile`, rules P8.1): triggered by Build with Parameters like the other jobs (person, OneClick or CI account `rai`), no GitLab webhook, never runs by itself on merge; macOS on
   `MacStudio-iOS-Agent`, publishes to the ci feed only when a bump MR raised the version.
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;
   conventional-commit message, 3–5 lines. **Author = the developer's own git identity; NEVER add

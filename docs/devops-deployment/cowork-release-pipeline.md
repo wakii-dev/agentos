@@ -8,13 +8,12 @@
 
 ## A1. Job làm gì, ai kích hoạt
 
-Bản cài macOS (`.app`, `.app.tar.gz`, `.dmg`) của kênh `ci` **chỉ** được build và phát hành bởi job Jenkins **`cowork-release-ci`** (Pipeline from SCM, file `infra/jenkins/cowork-release-ci.Jenkinsfile`, **chỉ nhánh `ci`**; job do IT cấu hình, ticket ITBU-12603). Không có lệnh phát hành macOS tay. Ngoại lệ G13 (build native trên Mac) ghi ở ADR 0109.
+Bản cài macOS (`.app`, `.app.tar.gz`, `.dmg`) của kênh `ci` **chỉ** được build và phát hành bởi job Jenkins **`cowork-release-ci`** (Pipeline from SCM, file `infra/jenkins/cowork-release-ci.Jenkinsfile`, **chỉ nhánh `ci`**; kích hoạt bằng Build with Parameters như các job khác (người bấm, cổng OneClick hoặc tài khoản CI `rai`); không dùng webhook GitLab; job không tự chạy khi merge; job do IT cấu hình, ticket ITBU-12603). Không có lệnh phát hành macOS tay. Ngoại lệ G13 (build native trên Mac) ghi ở ADR 0109.
 
 | Cách kích hoạt | Điều kiện | Kết quả |
 |---|---|---|
-| Webhook GitLab khi push/merge vào `ci` | commit đổi ít nhất một file trong danh sách `COWORK_TRIGGER_PATHS` (comment đầu Jenkinsfile) | Chạy stage 1 → 2 → 3, và 4 → 5 nếu version tăng |
-| Người chạy tay "Build with Parameters" | luôn chạy | như trên; có thể kèm `COWORK_RELEASE_DRY_RUN=1`, `COWORK_RELEASE_MODE=bridge` hoặc `rollback` |
-| Merge không đổi file nào của danh sách | | Mọi stage bỏ qua, build xanh |
+| Build with Parameters (người bấm, cổng OneClick hoặc tài khoản CI `rai`) | luôn chạy | Chạy stage 1 → 2 → 3, và 4 → 5 nếu version tăng; có thể kèm `COWORK_RELEASE_DRY_RUN=1`, `COWORK_RELEASE_MODE=bridge` hoặc `rollback` |
+| Merge vào `ci` | không dùng webhook GitLab; job không tự chạy khi merge. Danh sách `COWORK_TRIGGER_PATHS` (comment đầu Jenkinsfile) chỉ có tác dụng nếu sau này thêm trigger | Không có build |
 
 Pipeline **không bump version, không commit, không push** vào `ci`. Version chỉ tăng qua một MR bump riêng (`scripts/cowork-release.sh --bump-only <patch|minor|major|x.y.z>`); chỉ merge của MR bump mới làm stage 2 trả "publish". Hotfix = merge MR sửa lỗi rồi merge MR bump ngay sau. `disableConcurrentBuilds()` cho cả job: publish, bridge, rollback không bao giờ chạy cùng lúc; build mới xếp hàng, không huỷ build đang chạy (không `abortPrevious`, để không cắt ngang lúc upload). Artifact build giữ 30 ngày.
 
