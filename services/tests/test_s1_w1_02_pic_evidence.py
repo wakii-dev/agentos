@@ -71,17 +71,24 @@ def _sent(writes: list[tuple[str, dict]], tool: str) -> dict:
     return next(args for name, args in writes if name == tool)
 
 
-def _proposal(writes: list[tuple[str, dict]]) -> str:
-    """The deterministic line of the ticket comment (after the drafted summary)."""
-    return _sent(writes, "jira_add_comment")["comment_body"].split("\n\n", 1)[1]
+def _comment(writes: list[tuple[str, dict]]) -> str:
+    return _sent(writes, "jira_add_comment")["comment_body"]
+
+
+def _no_project_line(writes: list[tuple[str, dict]]) -> None:
+    """#2335 (spec ams-use-case-contract R-6): the comment no longer carries the proposal line
+    (PL · Chuỗi · Hạn xử lý · Người phụ trách · Epic) — the person is the Jira field, the reason
+    a person was not assigned is ``skip_note`` on the card (``s02e.card_plan_note``)."""
+    body = _comment(writes)
+    assert "Người phụ trách" not in body and "Đề xuất của nhân viên số AgentOS" not in body
 
 
 @pytest.mark.parametrize(("team", "person", "role"), [("ict", "VanLTB8", "SM team ICT"),
                                                       ("payment", "KhiemHT", "SM team Payment")])
 def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp_path, monkeypatch,
                                                                 team, person, role):
-    """R-10: the PL of this case maps to DoanNT19; the team's person wins, on the Jira field AND
-    on the comment. No PL lookup ran, so no step can read the PL person."""
+    """R-10: the PL of this case maps to DoanNT19; the team's person wins on the Jira field
+    (#2335: the comment no longer names a person). No PL lookup ran, so no step can read the PL person."""
     writes = _w1_02_writes(definitions, tmp_path, monkeypatch, "no_team_no_evidence_stays_as_before",
                            inputs={"assignee_team": team},
                            expect={"outputs.s01_mapping.rows_mapped.0.assignee": None,
@@ -90,7 +97,8 @@ def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp
                                    "steps.s01_mapping.status": "skipped",
                                    "steps.s02c_team_pic.status": "succeeded",
                                    "calls.jira-files-write.jira_add_attachment": 0})
-    assert f"Người phụ trách: {person} ({role}) ·" in _proposal(writes)
+    _no_project_line(writes)
+    assert role not in _comment(writes)  # the role detail is gone with the line (R-5 / R-6)
     assert "DoanNT19" not in str(writes)
 
 
@@ -108,9 +116,10 @@ def test_a_team_without_a_row_assigns_nobody_and_says_why(definitions, tmp_path,
     record = base["mock"]["records"]["jira"][0]
     record["key"], record["outputs"]["jira_get_issue"]["key"] = key, key
     decisions = base["expect"]["decisions"]
-    for gone in ("outputs.s02e_transform.rows_derived.0.fields",
-                 "outputs.s02e_transform.rows_derived.0.note_team"):
-        decisions.pop(gone)
+    decisions.pop("outputs.s02e_transform.rows_derived.0.fields")
+    decisions["outputs.s02e_transform.rows_derived.0.note_team"] = (
+        f"chưa có người phụ trách đội {reason_team} của {project} trong Bảng tra cứu "
+        "— không gán Người phụ trách")  # → skip_note → card_plan_note (the card, #2335)
     (tmp_path / "g.jsonl").write_text(
         "\n".join([lines[0], json.dumps(base, ensure_ascii=False)]) + "\n", "utf-8")
     from services.tests import _golden_fake_engine as fe
@@ -127,9 +136,7 @@ def test_a_team_without_a_row_assigns_nobody_and_says_why(definitions, tmp_path,
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
     assert "assignee" not in seen["jira_update_issue"]["fields"]
     body = seen["jira_add_comment"]["comment_body"]
-    assert "Người phụ trách: AMS chọn (chưa có trong masterdata) ·" in body
-    assert (f"chưa có người phụ trách đội {reason_team} của {project} trong Bảng tra cứu "
-            "— không gán Người phụ trách") in body
+    assert "Người phụ trách" not in body and "Đề xuất của nhân viên số AgentOS" not in body
 
 
 def test_a_row_with_a_blank_person_assigns_nobody_keeps_the_role(tmp_path, monkeypatch):
@@ -146,7 +153,7 @@ def test_a_row_with_a_blank_person_assigns_nobody_keeps_the_role(tmp_path, monke
                 "chưa có người phụ trách đội ict của FADS trong Bảng tra cứu "
                 "— không gán Người phụ trách"})
     assert "assignee" not in _sent(writes, "jira_update_issue")["fields"]
-    assert "Người phụ trách: AMS chọn (SM team ICT) ·" in _proposal(writes)
+    _no_project_line(writes)
 
 
 def test_a_team_of_spaces_assigns_nobody_not_the_pl_person(definitions, tmp_path, monkeypatch):
@@ -157,8 +164,8 @@ def test_a_team_of_spaces_assigns_nobody_not_the_pl_person(definitions, tmp_path
                            inputs={"assignee_team": "   "},
                            expect={"outputs.s02e_transform.rows_derived.0.note_team": None})
     assert "assignee" not in _sent(writes, "jira_update_issue")["fields"]
-    assert "Người phụ trách: AMS chọn (chưa có trong masterdata) ·" in _proposal(writes)
-    assert "chưa có người phụ trách đội" in _proposal(writes) and "DoanNT19" not in str(writes)
+    _no_project_line(writes)
+    assert "DoanNT19" not in str(writes)
 
 
 def test_a_padded_team_still_finds_its_row(definitions, tmp_path, monkeypatch):
@@ -190,12 +197,7 @@ def test_no_team_no_evidence_writes_exactly_as_before(definitions, tmp_path, mon
                            "no_team_no_evidence_stays_as_before",
                            expect={"run.status": "succeeded"})
     assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
-    assert _proposal(writes) == (
-        "Đề xuất của nhân viên số AgentOS — PL: ICT2.1 · Chuỗi: fptshop · Hạn xử lý: 2026-11-05 · "
-        "Người phụ trách: DoanNT19 (Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS) · "
-        "Epic: AMS gắn. · Trường chưa ghi lên Jira: chưa có ánh xạ Project+PL → Chuỗi cho "
-        "FADS/ICT2.1 (chờ AMS) — không ghi Chuỗi · không có username Monitor hợp lệ — không ghi "
-        "Monitor.")
+    _no_project_line(writes)  # #2335: the proposal line moved off the comment (R-6)
     assert _sent(writes, "jira_update_issue")["fields"] == {**ANSWER_ICT21,
                                                             "assignee": {"name": "DoanNT19"}}
 
@@ -373,21 +375,6 @@ def test_the_approval_card_lists_the_attachment_only_when_it_has_a_ref():
     assert attach not in none
 
 
-#: Columns ``s04_narrative.context.due`` carried before these inputs existed (origin/ci W1-02
-#: 1.6.1, listed from a real run). Anything else in a no-team, no-evidence run must be empty.
-DUE_COLUMNS_BEFORE = {
-    "assignee", "base_date", "chain_map", "chain_option", "chain_value", "created", "due_date",
-    "due_date_rule", "duedate_override", "edit_fields", "ef", "fields", "labels", "monitor",
-    "monitor_ok", "note_chain", "note_monitor", "note_pl", "note_text", "pl", "pl_option",
-    "priority", "project_key", "skip_note", "sla_days", "ticket_note", "ticket_note_block",
-    "train_days",
-    # #2139: the PL rows already in the context as ``assignee``; only one person ⇒ assigned
-    "pl_rows", "pl_people", "pl_assignee", "assignee_final"}
-#: #2241: the columns of ``s02e_transform`` the narrative names (W1-02 1.25.0).
-DUE_COLUMNS_NOW = {
-    "priority", "sla_days", "due_date", "due_date_rule", "due_write", "assignee_final",
-    "team_person", "pl_list", "pl_unmatched", "chain_value", "skip_note", "ticket_note_block",
-    "monitor_only_block"}
 ATTACHED_MARK = "ten-tep-rieng-cua-ticket.png"
 
 
@@ -433,40 +420,27 @@ def _narrative_context(definitions, tmp_path, monkeypatch, case_id: str, *, inpu
     ("evidence_attached_before_any_other_write", "payment", "ict")])
 def test_a_team_run_never_shows_the_model_another_teams_row(definitions, tmp_path, monkeypatch,
                                                             case, own, other):
-    """The other team's person or role anywhere in the serialized context ⇒ red; so is the PL
-    person, or a file name of the ticket (also on an evidence run: only a guarded step reads it)."""
+    """No team's person or role anywhere in the serialized context — #2335 (R-6, coordinator
+    decision): not even the team's own person, the model gets no assignee at all (the person is
+    the Jira field); nor the PL person, nor a file name of the ticket."""
     context = _narrative_context(definitions, tmp_path, monkeypatch, case)
     text = json.dumps(context, ensure_ascii=False, default=str)
     rows = {r["team"]: r for r in _table(_pack(), "ams_team_pic")}
-    assert rows[other]["assignee"] not in text and rows[other]["assignee_role"] not in text
-    assert rows[own]["assignee"] in text  # the person actually used
+    for team in (own, other):
+        assert rows[team]["assignee"] not in text and rows[team]["assignee_role"] not in text
     assert "DoanNT19" not in text and ATTACHED_MARK not in text and "evidence-" not in text
     assert "ams_team_pic" not in text and "team_map" not in text
 
 
 def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_path, monkeypatch):
-    """Compared with W1-02 1.6.1 (:data:`DUE_COLUMNS_BEFORE`): every column the model gets was
-    there or restates it, added columns are empty, no table row of a team, no attachment name.
-    #2241: ``due`` names its columns — never the whole ``s02e_transform`` row (Jira editmeta)."""
+    """#2335 replaces the 1.6.1 / #2241 column lists: the model gets the ticket's own text and
+    (on a run with one) the use case's conclusion only — no ``due`` block (PL, due date, assignee, check note), no
+    table row of a team, no attachment name. #2241 still holds: no Jira editmeta."""
     context = _narrative_context(definitions, tmp_path, monkeypatch,
                                  "no_team_no_evidence_stays_as_before")
-    assert set(context) == {"assignee", "description", "due", "issue_key", "labels", "pl", "scope",
-                            "summary"}
-    due = context["due"]
-    assert set(due) == DUE_COLUMNS_NOW
-    assert not {"edit_fields", "ef", "chain_map", "pl_rows"} & set(due)
-    # R-24/25 (several PL) restate the ONE PL 1.6.1 already showed — nothing new for the model
-    multi_pl = {"pl_list": [context["pl"]], "pl_unmatched": []}
-    assert {k: due[k] for k in multi_pl} == multi_pl
-    # #2157: ``due_write`` is what the run writes as the due date — the rule's date (``due_date``)
-    # on this conclusion run, empty on a monitor_only run; nothing new for the model
-    restated = {"due_write": due["due_date"]}
-    assert {k: due[k] for k in restated} == restated
-    added = {k: v for k, v in due.items()
-             if k not in DUE_COLUMNS_BEFORE and k not in multi_pl and k not in restated}
-    assert added and all(not v for v in added.values()), added
+    assert set(context) == {"issue_key", "summary", "description"}  # no conclusion on this run
     text = json.dumps(context, ensure_ascii=False, default=str)
-    assert ATTACHED_MARK not in text
+    assert ATTACHED_MARK not in text and "allowed_values" not in text
     assert all(r["assignee"] not in text for r in _table(_pack(), "ams_team_pic") if r["assignee"])
 
 
@@ -474,7 +448,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.29.1"  # #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.31.0"  # #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

@@ -157,7 +157,7 @@ def test_inc08_concludes_over_every_payment_and_degrades_without_one():
     and a null remainingAmount (0808) never counted as paid; no order / no payment ⇒
     ``degraded`` with the reason, every later step skipped and no conclusion."""
     cases = {cid: c for cid, c in _cases(INC08).items()
-             if cid not in INC08_NO_MEDIA + INC08_ORDERS}
+             if cid not in INC08_NO_MEDIA + INC08_ORDERS + ("no_monitor_degrades",)}
     assert {c["trigger"]["inputs"]["order_code"] for c in cases.values()} == \
         {f"ICT-MOCK-08{n:02d}" for n in range(1, 11)}
     assert all(c["expect"]["decisions"][INC08_CALL] == 1 for c in cases.values())
@@ -289,15 +289,14 @@ def test_inc08_golden_is_red_when_a_mismatch_is_expected_as_paid(tmp_path):
 
 
 def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path):
-    """OQ-12: W1-02 receives ``ticket_note`` — one deterministic line per order (conclusion,
-    totals, unknown count, mismatches; numbers from the steps, no model). OQ-11: the run
-    page's result tables come from the declared steps' own outputs (run_result_tables)."""
+    """OQ-12: W1-02 gets ``ticket_note``, one line per order (totals + conclusion, #2335: no system
+    name; the reconcile detail stays on the run, :func:`_detail`). OQ-11: result tables."""
     from services.runtime.executor import _resolve_value
     from services.runtime.run_result_tables import result_tables
 
     _code, _scores, engine = run_golden(GOLDEN / f"{INC08}.jsonl", tmp_path,
                                         compile_workflows(_pack(), "fptshop"), tenant="fptshop")
-    notes, tables = {}, {}
+    notes, tables, details = {}, {}, {}
     for cid, (run_id, state) in zip(_cases(INC08), engine._state.items(), strict=True):
         if cid in INC08_ORDERS:
             continue
@@ -313,22 +312,22 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
         if run["status"] == "succeeded":
             notes[order] = _resolve_value(handoff["inputs"], state["vars"])["inputs"][
                 "ticket_note"]
-    assert notes["ICT-MOCK-0806"].endswith(
+            details[order] = _detail(run)
+    assert details["ICT-MOCK-0806"].endswith(
         "OMS ↔ cổng thanh toán: Đã đối chiếu OMS ↔ cổng thanh toán theo mã thanh toán; Mã "
         "thanh toán lệch giữa OMS và cổng thanh toán (lệch số tiền hoặc chỉ một bên có); Cùng "
         "mã thanh toán, số tiền OMS khác cổng thanh toán — 1 mã đã đối chiếu; mã lệch: 1 (lệch "
         "số tiền 1, chỉ có ở OMS 0, chỉ có ở cổng thanh toán 0, chưa có số tiền để đối chiếu 0).")
-    assert "chưa có số tiền để đối chiếu 1)." in notes["ICT-MOCK-0809"]
-    assert notes["ICT-MOCK-0806"].startswith(
-        "Đơn ICT-MOCK-0806 (RSA ICT) — kết luận: OMS lệch cổng thanh toán — ghi nhận thanh toán "
-        "hai bên khác nhau")
+    assert "chưa có số tiền để đối chiếu 1)." in details["ICT-MOCK-0809"]
+    assert notes["ICT-MOCK-0806"].startswith("Đơn ICT-MOCK-0806 — tổng hoá đơn 2.590.000 đ;")
+    assert not [n for n in notes.values() if {"OMS", "RSA", "isPayment"} & set(n.split())]
     assert "\n" not in notes["ICT-MOCK-0806"]  # one order, one line
     assert "tổng đã thu 2.590.000 đ; tổng còn thiếu 0 đ" in notes["ICT-MOCK-0806"]
     assert "tổng hoá đơn 5.990.000 đ; tổng đã thu 1.000.000 đ; tổng còn thiếu 4.990.000 đ" in \
         notes["ICT-MOCK-0805"]
     assert "chưa xác định được số còn thiếu (1 mã chưa có số còn phải thu)" in \
         notes["ICT-MOCK-0808"]
-    assert "chỉ có ở OMS 1" in notes["ICT-MOCK-0807"]
+    assert "chỉ có ở OMS 1" in details["ICT-MOCK-0807"]  # #2335: reconcile detail on the run
     assert tables["ICT-MOCK-0805"] == {  # AD-26: the declared column order, not JSONB's
         "s03g_result": ("succeeded", ["orderCode", "check_id", "reason", "unresolved_reason"], 1),
         "s01g_payment_totals": ("succeeded", ["orderCode", "Tổng số mã", "Số mã đã thu",
@@ -346,7 +345,7 @@ def _ticket(*filenames: str) -> dict:
     """The ``jira_get_issue`` answer (jira-requester-read, the aegis Jira contract) of a
     ticket with these attachments."""
     return {"key": "FADS-9202", "summary": "Ticket mẫu", "status": "Open", "comments": [],
-            "links": [], "attachments": [
+            "links": [], "monitor_email": "monitor.mau08@mock.example", "attachments": [
                 {"id": str(i), "filename": name, "mime_type": "application/octet-stream"}
                 for i, name in enumerate(filenames, 1)]}
 
@@ -366,6 +365,12 @@ class _OneAnswer:
 _PAID_ORDER = {"orderCode": "ICT-T-1", "orderStatusName": "Hoàn tất", "totalBill": 700000,
                "payments": [{"paymentCode": "PAY-T-1", "isPayment": True, "total": 700000,
                              "remainingAmount": 0, "methods": []}]}
+
+
+def _detail(run: dict) -> str:
+    """#2335: the reconcile detail (``s01p_order_facts.note_tail``) the run keeps, not the note."""
+    return "\n".join(str(r.get("note_tail") or "")
+                     for r in _rows(run["outputs"]["s01p_order_facts"]["rows_derived"]))
 
 
 def _run_inc08(answer: dict) -> tuple[dict, str]:
@@ -398,7 +403,8 @@ def test_inc08_without_oms_data_still_concludes_and_hands_off(oms):
     assert (row["check_id"], row["oms_checked"], row["mismatch"], row["gateway_only"]) == \
         ("paid", 0, None, None)
     assert status[INC08_HANDOFF] == "succeeded"
-    assert "chưa đối chiếu OMS" in note and "mã lệch: chưa đối chiếu" in note
+    assert "chưa đối chiếu OMS" in _detail(run) and "OMS" not in note  # #2335: on the run
+    assert "mã lệch: chưa đối chiếu" in _detail(run)
 
 
 def test_inc08_empty_oms_payments_is_a_gateway_only_mismatch():
@@ -409,7 +415,7 @@ def test_inc08_empty_oms_payments_is_a_gateway_only_mismatch():
     (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["oms_checked"], row["mismatch"], row["gateway_only"]) == \
         ("oms_gateway_mismatch", 1, 1, 1)
-    assert "chỉ có ở cổng thanh toán 1" in note
+    assert "chỉ có ở cổng thanh toán 1" in _detail(run) and "OMS" not in note  # #2335
 
 
 def _string_only_codes(monkeypatch) -> None:
@@ -493,7 +499,7 @@ INC08_ROUTES = {
 }
 INC08_NO_HANDOFF = ("no_order_degrades", "no_payments_degrades",
                     "no_table_row_degrades_with_reason", "every_order_unresolved_degrades",
-                    "eleven_codes_degrade_before_any_rsa_call")
+                    "eleven_codes_degrade_before_any_rsa_call", "no_monitor_degrades")  # #2349
 
 
 def _inc08_handoffs(tmp_path: Path, pack: dict | None = None) -> tuple[int, dict, dict]:
@@ -693,7 +699,7 @@ def test_not_paid_reaches_khiemht_across_both_workflows(tmp_path, monkeypatch):
     attached = w1._sent(writes, "jira_add_attachment")
     assert (attached["content_base64"], attached["filename"]) == (sent["evidence_ref"],
                                                                   sent["evidence_filename"])
-    assert "Người phụ trách: KhiemHT (SM team Payment) ·" in w1._proposal(writes)
+    w1._no_project_line(writes)  # #2335 (R-6): the person is the Jira field below, not the comment
 
 
 @pytest.mark.parametrize(("payments", "oms", "conclusion", "unknown"), [
@@ -715,7 +721,7 @@ def test_inc08_a_missing_amount_is_stated_whatever_the_column_type(payments, oms
     (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["amount_unknown"], row["mismatch"]) == (conclusion, unknown, 0)
     assert ("có mã chưa có số tiền" in row["reason"]) == bool(unknown)
-    assert f"chưa có số tiền để đối chiếu {unknown}" in note
+    assert f"chưa có số tiền để đối chiếu {unknown}" in _detail(run) and "OMS" not in note
 
 
 # ── INC-15.1 on aegis (spec ams-inc-15-1-aegis, #2032) ────────────────────────

@@ -49,4 +49,10 @@ def test_monitor_only_card_says_pl_and_assignee_come_later() -> None:
 
 
 def test_other_runs_keep_the_summary_unchanged() -> None:
-    assert _summary(False) == "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+    # #2162: no monitor-only line, same heading. #2335 (K6) added the one-line plan
+    # (PL · due — the due is today-derived in this fixture) and the Epic note.
+    head, plan, epic = _summary(False).split("\n\n")
+    assert head == "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+    assert LINE not in plan
+    assert plan.startswith("PL: chưa có · Hạn xử lý: ")
+    assert epic == "Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic"

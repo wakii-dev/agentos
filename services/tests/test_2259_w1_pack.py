@@ -506,7 +506,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
 
 def test_versions_and_overlay_follow():
     wf01 = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert (wf01["version"], _wf()["version"]) == ("1.49.0", "1.29.1")  # #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
+    assert (wf01["version"], _wf()["version"]) == ("1.50.0", "1.31.0")  # #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
     overlay = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
     assert overlay["version"] == _wf()["version"]
 

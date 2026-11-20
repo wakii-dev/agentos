@@ -529,6 +529,18 @@
         {
           "name": "assignee",
           "type": "string"
+        },
+        {
+          "name": "epic",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_result",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_cause",
+          "type": "string"
         }
       ],
       "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
@@ -537,490 +549,623 @@
         {
           "assignee": "",
           "conclusion": "pl_pl1",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "PL1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-07.1"
         },
         {
           "assignee": "",
           "conclusion": "pl_pl2_2",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.2",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-07.1"
         },
         {
           "assignee": "",
           "conclusion": "paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": 4,
           "project": "FADS",
+          "requester_reply_cause": "Hệ thống đã ghi nhận đủ các khoản thanh toán của đơn, nên lỗi khi hoàn tất đơn không do thiếu tiền; đội dự án đang kiểm tra tiếp phía hệ thống.",
+          "requester_reply_result": "đã được thu đủ tiền.",
           "team": "ict",
           "use_case": "INC-08.1"
         },
         {
           "assignee": "",
           "conclusion": "oms_gateway_mismatch",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": 1,
           "project": "FADS",
+          "requester_reply_cause": "Hai hệ thống ghi nhận khoản thanh toán của đơn khác nhau nên đơn chưa hoàn tất được; đội dự án đang đối chiếu và xử lý.",
+          "requester_reply_result": "thông tin thanh toán của đơn giữa hệ thống bán hàng và hệ thống thanh toán chưa khớp nhau.",
           "team": "ict",
           "use_case": "INC-08.1"
         },
         {
           "assignee": "",
           "conclusion": "partly_paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": 3,
           "project": "FADS",
+          "requester_reply_cause": "Đơn còn khoản chưa được ghi nhận thanh toán nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách và thu đủ phần còn lại.",
+          "requester_reply_result": "mới được thu một phần tiền.",
           "team": "payment",
           "use_case": "INC-08.1"
         },
         {
           "assignee": "",
           "conclusion": "not_paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": 2,
           "project": "FADS",
+          "requester_reply_cause": "Hệ thống chưa nhận được khoản thanh toán nào của đơn nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách, nếu khách đã thanh toán thì gửi ảnh giao dịch thành công lên ticket.",
+          "requester_reply_result": "chưa được ghi nhận thanh toán.",
           "team": "payment",
           "use_case": "INC-08.1"
         },
         {
           "assignee": "",
           "conclusion": "not_refunded",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.2",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "loyalty",
           "use_case": "INC-15.1"
         },
         {
           "assignee": null,
           "conclusion": "paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.2",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "rsa_ecom_be",
           "use_case": "INC-03.1"
         },
         {
           "assignee": null,
           "conclusion": "not_paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-03.1"
         },
         {
           "assignee": null,
           "conclusion": "mixed",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-03.1"
         },
         {
           "assignee": null,
           "conclusion": "paid_voucher_used",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.2",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "rsa_ecom_be",
           "use_case": "INC-03.2"
         },
         {
           "assignee": null,
           "conclusion": "not_paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-03.2"
         },
         {
           "assignee": null,
           "conclusion": "paid_voucher_unused",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-03.2"
         },
         {
           "assignee": null,
           "conclusion": "mixed",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-03.2"
         },
         {
           "assignee": "",
           "conclusion": "need_info",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "",
           "priority": 1,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "not_in_boom_data",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "Data",
           "priority": 2,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "price_not_positive",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "Data",
           "priority": 3,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "print_config_suspect",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": 4,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "be_rsa",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "no_masterdata",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "",
           "priority": 5,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "no_stock",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "",
           "priority": 6,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "no_hotsale_promotion",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "",
           "priority": 7,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "boom_shown",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "",
           "priority": 8,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "INC-21.1"
         },
         {
           "assignee": "",
           "conclusion": "mismatch_found",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.3"
         },
         {
           "assignee": "",
           "conclusion": "einvoice_issued",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.3"
         },
         {
           "assignee": "",
           "conclusion": "order_read",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.1"
         },
         {
           "assignee": "",
           "conclusion": "order_read",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.1"
         },
         {
           "assignee": "",
           "conclusion": "mismatch_found",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.2"
         },
         {
           "assignee": "",
           "conclusion": "not_compared",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.2"
         },
         {
           "assignee": "",
           "conclusion": "conditions_not_met",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.2"
         },
         {
           "assignee": "",
           "conclusion": "promotion_not_read",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.2"
         },
         {
           "assignee": "",
           "conclusion": "conditions_met",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.2"
         },
         {
           "assignee": "",
           "conclusion": "order_not_completed",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "einvoice_not_read",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "mismatch_found",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "einvoice_temp_only",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "einvoice_issued",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "einvoice_not_compared",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "einvoice_issued_unchecked",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "ICT1",
           "priority": null,
           "project": "FADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-23.3"
         },
         {
           "assignee": "",
           "conclusion": "points_booked",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.2",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "loyalty",
           "use_case": "INC-15.2"
         },
         {
           "assignee": "",
           "conclusion": "mismatch_found",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.2"
         },
         {
           "assignee": "",
           "conclusion": "not_compared",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.2"
         },
         {
           "assignee": "",
           "conclusion": "conditions_not_met",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.2"
         },
         {
           "assignee": "",
           "conclusion": "promotion_not_read",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.2"
         },
         {
           "assignee": "",
           "conclusion": "conditions_met",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-22.2"
         },
         {
           "assignee": null,
           "conclusion": "paid",
+          "epic": "",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -1028,12 +1173,15 @@
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-14.1"
         },
         {
           "assignee": null,
           "conclusion": "no_refund_line",
+          "epic": "",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -1041,12 +1189,15 @@
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-19.1"
         },
         {
           "assignee": null,
           "conclusion": "ready",
+          "epic": "",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -1054,12 +1205,15 @@
           "pl": null,
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-13.1"
         },
         {
           "assignee": null,
           "conclusion": "data_mismatch",
+          "epic": "",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -1067,121 +1221,153 @@
           "pl": null,
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "payment",
           "use_case": "INC-13.1"
         },
         {
           "assignee": null,
           "conclusion": "missing_fields",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": null,
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": null,
           "use_case": "INC-13.1"
         },
         {
           "assignee": "VietHQ3",
           "conclusion": "not_sent",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL2.3",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-13.1"
         },
         {
           "assignee": "VietHQ3",
           "conclusion": "not_sent",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": "PL2.3",
           "priority": null,
           "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-13.1"
         },
         {
           "assignee": "",
           "conclusion": "missing_info",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-24.01"
         },
         {
           "assignee": "105671",
           "conclusion": "read_failed",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-24.01"
         },
         {
           "assignee": "",
           "conclusion": "no_book",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-24.01"
         },
         {
           "assignee": "105671",
           "conclusion": "orphan_book",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-24.01"
         },
         {
           "assignee": "",
           "conclusion": "book_has_transactions",
+          "epic": "",
           "in_masterdata": true,
           "labels": [],
           "pl": "",
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": "",
           "use_case": "SR-24.01"
         },
         {
           "assignee": null,
           "conclusion": "rsa_shipment_mismatch",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": null,
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": null,
           "use_case": "INC-06.1"
         },
         {
           "assignee": null,
           "conclusion": "shipment_missing",
+          "epic": "",
           "in_masterdata": false,
           "labels": [],
           "pl": null,
           "priority": null,
           "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
           "team": null,
           "use_case": "INC-06.1"
         }
       ],
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     {
       "columns": [
@@ -5610,7 +5796,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -5910,7 +6096,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.0"
+      "version": "2.8.1"
     },
     {
       "data_classes": [
@@ -8664,7 +8850,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu và voucher qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -8963,7 +9149,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.7.1"
     },
     {
       "data_classes": [
@@ -10224,7 +10410,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [
@@ -10672,6 +10858,9 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso"
+        },
         "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
         "result_steps": [
           {
@@ -10858,10 +11047,11 @@
             "inputs": {
               "rows": [
                 {
-                  "description": "${s00a_jira_get_issue.description?}",
+                  "typed": "${order_codes?}",
                   "single": "${order_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "typed": "${order_codes?}"
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
                 }
               ]
             },
@@ -10923,6 +11113,18 @@
                 {
                   "as": "codes_phrase",
                   "expr": "'đơn ' + col['codes_text'] if col['count'] > 0 else 'ticket'"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'code': c, 'monitor_email': col['monitor_email']} for c in col['run_codes']] if col['has_monitor'] == 1 else []"
                 }
               ]
             },
@@ -10939,59 +11141,64 @@
               "s00c_order_codes"
             ],
             "for_each": {
+              "over": "${s00c_order_codes.rows_derived.0.lookup}",
               "as": "order",
+              "actor_from": "${order.monitor_email}",
               "max_items": 10,
-              "on_item_error": "continue",
-              "over": "${s00c_order_codes.rows_derived.0.run_codes}"
+              "on_item_error": "continue"
             },
             "guard": "s00b_media_check.rows_derived.0.has_media",
             "id": "s01a_get_order_by_order_code",
             "params": {
-              "order_code": "${order}"
+              "order_code": "${order.code}"
             },
             "skill_ref": {
               "skill_id": "mcp_ict_order_read_get_order_by_order_code",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.1",
-            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán (1.1)",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán — bằng phiên đăng nhập của Monitor ticket (1.1)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.",
-                  "when": "not s00b_media_check.rows_derived.0.has_media"
+                  "when": "not s00b_media_check.rows_derived.0.has_media",
+                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
                 },
                 {
-                  "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long"
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long",
+                  "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
                 },
                 {
-                  "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long"
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long",
+                  "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
                 },
                 {
-                  "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10"
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10",
+                  "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+                },
+                {
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor != 1",
+                  "reason": "Ticket chưa có Monitor — INC-08.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_order_codes.rows_derived.0.codes_phrase}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
                 }
               ],
-              "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm hoặc chưa có 1–10 mã đơn. AMS kiểm tra ticket rồi chạy lại."
+              "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm, chưa có 1–10 mã đơn hoặc chưa có Monitor. AMS kiểm tra ticket rồi chạy lại."
             },
             "depends_on": [
               "s01a_get_order_by_order_code"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor == 1",
             "id": "s01b_order_list",
             "inputs": {
               "rows": [
                 {
                   "codes": "${s00c_order_codes.rows_derived.0.run_codes}",
                   "items": "${s01a_get_order_by_order_code.items}",
-                  "project": "${project_key}",
                   "report": "${s01a_get_order_by_order_code.report}",
-                  "use_case": "INC-08.1"
+                  "use_case": "INC-08.1",
+                  "project": "${project_key}"
                 }
               ]
             },
@@ -11004,7 +11211,7 @@
                 },
                 {
                   "as": "orders",
-                  "expr": "[{'orderCode': r['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': map_value('orderStatusName', o), 'total_bill': map_value('totalBill', o), 'resolved': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else 0, 'oms_known': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) and map_value('omsPayments', o) != None else 0, 'unresolved_reason': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('Chưa tra được đơn ' + r['orderCode'] + ' trên RSA ICT (' + r['error'][:200] + ') — chưa kết luận isPayment; AMS tra lại đơn này.' if o == None else 'Không tìm thấy đơn ' + r['orderCode'] + ' trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'Đơn ' + r['orderCode'] + ' chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống.')} for r in col['orders_raw'] for o in [r['o']]]"
+                  "expr": "[{'orderCode': r['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': map_value('orderStatusName', o), 'total_bill': map_value('totalBill', o), 'resolved': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else 0, 'oms_known': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) and map_value('omsPayments', o) != None else 0, 'unresolved_reply': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('hệ thống chưa trả lời khi tra đơn, đội hỗ trợ sẽ tra lại.' if o == None else 'không tìm thấy đơn trên hệ thống, nhờ anh/chị kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'đơn chưa có giao dịch thanh toán nào trên hệ thống, nhờ shop kiểm tra lại giao dịch của khách.'), 'unresolved_reason': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('Chưa tra được đơn ' + r['orderCode'] + ' trên RSA ICT (' + r['error'][:200] + ') — chưa kết luận isPayment; AMS tra lại đơn này.' if o == None else 'Không tìm thấy đơn ' + r['orderCode'] + ' trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'Đơn ' + r['orderCode'] + ' chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống.')} for r in col['orders_raw'] for o in [r['o']]]"
                 },
                 {
                   "as": "pay_rows",
@@ -11048,14 +11255,14 @@
             "depends_on": [
               "s01b_order_list"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor == 1",
             "id": "s01c_order_rows",
             "inputs": {
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "carry": [],
-              "column": "orders"
+              "column": "orders",
+              "carry": []
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -11069,12 +11276,12 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "${s01b_order_list.rows_derived.0.unresolved_text}",
-                  "when": "s01b_order_list.rows_derived.0.resolved_count == 0"
+                  "when": "s01b_order_list.rows_derived.0.resolved_count == 0",
+                  "reason": "${s01b_order_list.rows_derived.0.unresolved_text}"
                 }
               ],
               "reason": "Chưa tra được đơn nào của ticket trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra các mã đơn.",
-              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0"
+              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s00c_order_codes.rows_derived.0.has_monitor != 1"
             },
             "depends_on": [
               "s01c_order_rows"
@@ -11085,8 +11292,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "carry": [],
-              "column": "pay_rows"
+              "column": "pay_rows",
+              "carry": []
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -11307,12 +11514,12 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
-                  "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0"
+                  "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0",
+                  "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống."
                 }
               ],
               "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
-              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s01b_order_list.rows_derived.0.resolved_count == 0"
+              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s00c_order_codes.rows_derived.0.has_monitor != 1 or s01b_order_list.rows_derived.0.resolved_count == 0"
             },
             "depends_on": [
               "s01g_payment_totals"
@@ -11323,8 +11530,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "carry": [],
-              "column": "gw_rows"
+              "column": "gw_rows",
+              "carry": []
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -12046,11 +12253,19 @@
               "derivations": [
                 {
                   "as": "note_line",
-                  "expr": "'Đơn ' + col['orderCode'] + ' (RSA ICT) — kết luận: ' + col['reason'] + col['note_tail'] if col['resolved'] == 1 else col['unresolved_reason']"
+                  "expr": "('Đơn ' + col['orderCode'] + ' — ' + col['money_text'] + '.' + ((' Kết luận: ' + cell_text(map_value('requester_reply_result', col, ''))) if cell_text(map_value('requester_reply_result', col, '')) != '' else '')) if col['resolved'] == 1 else ('Đơn ' + col['orderCode'] + ' — chưa tra được: ' + cell_text(map_value('unresolved_reply', col, '')))"
                 },
                 {
                   "as": "image_line",
                   "expr": "'Đơn ' + col['orderCode'] + ' — Kết luận: ' + col['reason'] + '. Số tiền: ' + col['money_text'] + '.' if col['resolved'] == 1 else col['unresolved_reason']"
+                },
+                {
+                  "as": "reply_result_line",
+                  "expr": "('Đơn ' + col['orderCode'] + ': ' + cell_text(map_value('requester_reply_result', col, ''))) if col['resolved'] == 1 and cell_text(map_value('requester_reply_result', col, '')) != '' else (('Đơn ' + col['orderCode'] + ': chưa tra được.') if col['resolved'] == 0 else '')"
+                },
+                {
+                  "as": "reply_cause_line",
+                  "expr": "('Đơn ' + col['orderCode'] + ': ' + cell_text(map_value('requester_reply_cause', col, ''))) if col['resolved'] == 1 and cell_text(map_value('requester_reply_cause', col, '')) != '' else (('Đơn ' + col['orderCode'] + ': ' + cell_text(map_value('unresolved_reply', col, ''))) if col['resolved'] == 0 and cell_text(map_value('unresolved_reply', col, '')) != '' else '')"
                 }
               ]
             },
@@ -12072,7 +12287,9 @@
               "rows": [
                 {
                   "image_lines": "${s03d_order_lines.rows_derived.*.image_line}",
-                  "note_lines": "${s03d_order_lines.rows_derived.*.note_line}"
+                  "note_lines": "${s03d_order_lines.rows_derived.*.note_line}",
+                  "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
+                  "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}"
                 }
               ]
             },
@@ -12086,6 +12303,14 @@
                 {
                   "as": "image_note",
                   "expr": "join_text(col['image_lines'], ' ')"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "join_text([x for x in (col['reply_results'] or []) if cell_text(x) != ''], '\\n')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "join_text([x for x in (col['reply_causes'] or []) if cell_text(x) != ''], '\\n')"
                 }
               ]
             },
@@ -12231,17 +12456,24 @@
               ],
               "business_keys": [
                 "assignee_team",
-                "pl"
+                "pl",
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": {
                 "assignee_team": "${s03c_conclusion_order.rows_sorted.0.team?}",
+                "epic": "${s03c_conclusion_order.rows_sorted.0.epic?}",
                 "evidence_filename": "payment-evidence-${run_id}.png",
                 "evidence_ref": "${s03f_evidence.report.ref}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s03c_conclusion_order.rows_sorted.0.labels?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s03c_conclusion_order.rows_sorted.0.pl}",
                 "project_key": "${project_key}",
+                "reply_cause": "${s03e_ticket_text.rows_derived.0.reply_cause}",
+                "reply_result": "${s03e_ticket_text.rows_derived.0.reply_result}",
                 "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -12290,7 +12522,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.2"
+      "version": "1.9.0"
     },
     {
       "data_classes": [
@@ -14085,7 +14317,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     {
       "data_classes": [
@@ -15409,7 +15641,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     {
       "data_classes": [
@@ -17963,7 +18195,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.2"
+      "version": "1.11.3"
     },
     {
       "data_classes": [
@@ -19456,7 +19688,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.4"
+      "version": "2.2.5"
     },
     {
       "data_classes": [
@@ -22270,7 +22502,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.5.2"
     },
     {
       "data_classes": [
@@ -25696,7 +25928,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -27049,7 +27281,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     },
     {
       "data_classes": [
@@ -28968,7 +29200,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.3"
+      "version": "1.3.4"
     },
     {
       "data_classes": [
@@ -30835,7 +31067,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -32754,7 +32986,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.1.2"
     },
     {
       "data_classes": [
@@ -34128,7 +34360,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "data_classes": [
@@ -35188,7 +35420,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [
@@ -36046,7 +36278,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
@@ -36957,7 +37189,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
@@ -38092,7 +38324,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "data_classes": [
@@ -39118,7 +39350,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     }
   ]
 }

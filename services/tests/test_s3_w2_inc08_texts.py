@@ -175,13 +175,22 @@ def test_inc08_only_the_amounts_are_declared_quantities_and_the_code_stays_digit
     [("P-1", True, 100, 0)], [("P-1", True, 100, 0), ("P-2", False, 9, 9)],
     [("P-1", False, 9, 9)]])
 def test_inc08_the_texts_read_the_conclusion_as_words(payments):
-    """The labels of the run page, no rule code and no double prefix; isPayment only as a field."""
+    """The labels of the run page, no rule code and no double prefix; isPayment only as a field.
+    #2335 (R-6): the evidence image keeps the AMS reason; the ticket note says the conclusion in
+    the requester's words (``ams_w2_conclusions.requester_reply_result``), no system name."""
     run, note, image = _inc08_texts(_inc08_order([_inc08_payment(*p) for p in payments]))
     (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
     labels = wf["definition"]["result_steps"][0]["value_labels"]["check_id"]
+    assert f"Kết luận: {labels[row['check_id']]} — ".casefold() in image.casefold()
+    table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
+    said = next(r["requester_reply_result"] for r in table["rows"]
+                if (r["use_case"], r["project"], r["conclusion"]) == ("INC-08.1", "FADS",
+                                                                      row["check_id"]))
+    assert f"Kết luận: {said}" in note
+    for word in ("isPayment", "OMS", "RSA"):
+        assert word not in note, word
     for text in (note, image):
-        assert f"Kết luận: {labels[row['check_id']]} — ".casefold() in text.casefold()
         assert "Bước 4.2" not in text
         assert row["check_id"] not in text
 
@@ -232,8 +241,10 @@ def test_inc08_paid_dates_read_day_first_and_name_utc_when_the_source_does(raw, 
     (("P-1", False, 3120000, 3120000), "tổng còn thiếu 3.120.000 đ", "chưa xác định"),
 ])
 def test_inc08_what_the_narrative_receives_across_the_hand_off(tmp_path, payment, present, absent):
-    """One value traced to the model's context: INC-08.1's note, handed to W1-02, resolved as
-    ``s04_narrative`` resolves its ``context`` (the note reaches it through ``s02e_transform``)."""
+    """One value traced across the hand-off: INC-08.1's note, handed to W1-02, lands verbatim in
+    the comment block ``s02e_transform.ticket_note_block`` (what the ticket shows). #2335 (spec
+    ams-use-case-contract R-6, coordinator decision): the note no longer reaches the drafting
+    model's context — the model cannot restate (or garble) it."""
     from services.runtime.executor import _resolve_value
     from services.tests.test_s1_w1_pack import GOLDEN as W1_GOLDEN
     from services.tests.test_s1_w1_pack import _pack as w1_pack
@@ -254,8 +265,10 @@ def test_inc08_what_the_narrative_receives_across_the_hand_off(tmp_path, payment
     step = next(s for s in state["compiled"].definition["steps"] if s["id"] == W1_02_NARRATIVE)
     context = json.dumps(_resolve_value(step["inputs"], state["vars"])["context"],
                          ensure_ascii=False, default=str)
-    assert present in context  # the note really is in the context: the absence below means it
-    assert absent not in context
+    block = state["vars"]["s02e_transform"]["rows_derived"]["records"][0]["ticket_note_block"]
+    assert present in block  # the note really is in the comment: the absence below means it
+    assert absent not in block
+    assert present not in context  # #2335: never in what the model sees
 
 
 def _inc08_card(order: dict) -> tuple[dict, dict, dict]:

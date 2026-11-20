@@ -1380,7 +1380,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.3"
+    "version": "1.0.4"
   },
   "external_tables": [
     "ams_required_fields"

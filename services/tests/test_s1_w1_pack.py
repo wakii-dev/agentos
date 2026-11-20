@@ -353,7 +353,9 @@ def test_goldens_are_synthetic_and_pii_clean():
 # ── W1-02 hand-off note (spec ams-inc-08-1-aegis OQ-12) ──────────────────────
 
 #: The note block W1-02 appends to its ticket comment, and its cap (pack ``ticket_note_block``).
-NOTE_HEAD = "\n\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\n"
+#: #2335 (R-6 review): no heading any more — the note follows the drafted summary after a
+#: blank line («Tóm tắt kết quả kiểm tra …» was one of the sections AMS dropped).
+NOTE_HEAD = "\n\n"
 NOTE_CAP = 4000
 
 
@@ -395,14 +397,14 @@ def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | N
 
 def test_ticket_note_is_appended_to_the_comment_only_when_passed(definitions, tmp_path,
                                                                  monkeypatch):
-    """A hand-off ``ticket_note`` lands verbatim (trimmed) after the proposal line; no note,
-    an empty or a blank one ⇒ the comment is exactly the one W1-02 wrote before (ends at
-    the "Trường chưa ghi lên Jira" sentence). Red when the template stops appending it."""
+    """A hand-off ``ticket_note`` lands verbatim (trimmed) after the drafted summary; no note,
+    an empty or a blank one ⇒ the comment is the summary alone (#2335: no proposal line any
+    more). Red when the template stops appending it."""
     note = "Đã thu: 1.250.000 · Còn thiếu: 0\nKết luận: đã thu đủ (mẫu)."
     got = _w1_02_comments(definitions, tmp_path, monkeypatch,
                           {"none": None, "empty": "", "blank": " \n ", "note": f"\n {note} \n"})
     assert got["empty"] == got["none"] and got["blank"] == got["none"]
-    assert got["none"].endswith("— không ghi Monitor.") and NOTE_HEAD not in got["none"]
+    assert "Đề xuất của nhân viên số AgentOS" not in got["none"] and NOTE_HEAD not in got["none"]
     assert got["note"] == got["none"] + NOTE_HEAD + note
 
 
@@ -541,16 +543,17 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     # #2141: + s03_evaluator, whose missing-info text travels as ticket_note; #2333: the text
     # is s03b_ask_reasons' (evaluator reasons + the missing table rows)
     assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator",
-                                   "s03b_ask_reasons"]
+                                   "s03b_ask_reasons", "s06_chat_confirm"]  # #2201 K5
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
     assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}  # #2259
     assert early["params"]["item_key"] == "${ticket.key}"
     order = list(steps)
-    # #2141; #2333: s03b_ask_reasons (the note text) sits between them
-    assert order.index("s07e_fields_handoff") == order.index("s03b_ask_reasons") + 1 == \
-        order.index("s03_evaluator") + 2
+    # #2141; #2333: s03b_ask_reasons (the note text) sits between them; #2201 K5: the hand-off
+    # waits for the chat confirmation s06_chat_confirm (auto-skipped on a scanner run)
+    assert order.index("s03_evaluator") + 1 == order.index("s03b_ask_reasons") < \
+        order.index("s06_chat_confirm") < order.index("s07e_fields_handoff")
     w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",
@@ -660,7 +663,12 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     steps = w2["steps"]
     assert steps[0]["id"] == "s00_run_inputs" and steps[0]["depends_on"] == []
     gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
-    assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == gate
+    # #2335 (R-6 review): the draft is split by whether the run carries a conclusion —
+    # either way never on a fields_only run
+    assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == \
+        gate + " and not s00_run_inputs.rows_derived.0.reply_ready"
+    assert _step(pack, "wf_ams_w1_02", "s04k_conclusion_narrative")["guard"] == \
+        gate + " and s00_run_inputs.rows_derived.0.reply_ready"
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
     # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
     # gained it (a conclusion run has its own card s05c), so the write must imply it too
@@ -678,7 +686,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     for key in ("assignee", "duedate_override", "labels"):
         assert "s00_run_inputs.rows_derived.0." in row[key], key
     body = _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["params"]["comment_body"]
-    assert "Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written" in body
+    assert "s02f_assignee_line" not in body  # #2335 (R-6): the person is the Jira field only
     # every workflow handing off to W1-02 still passes its declared-input check
     declared = {"_handoff": {}, **{i["name"]: i for i in w2["inputs"]}}
     users = []

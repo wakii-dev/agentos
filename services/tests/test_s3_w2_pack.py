@@ -264,7 +264,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.24.0"  # 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.25.0"  # 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
@@ -304,7 +304,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls
             if c["server"] == INC08_SERVER] == \
-        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order}"})]
+        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order.code}"})]
     # the entry check reads the ticket with the runner's PAT; INC-08.1 calls nothing that writes
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls
             if c["server"] != INC08_SERVER] == [("jira-requester-read", "jira_get_issue", "read")]
@@ -331,10 +331,10 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
         "s03e_ticket_text": derive, INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
         INC08_RESULT: ("template_columns_select", "1.0.1"),
         INC08_HANDOFF: ("workflow_handoff", "1.3.0")}  # #2259: item_key + item_version + single_card
-    # R-15 / AD-53: one read per code of the run, at most 10, a failed read does not stop it
+    # R-15 / AD-53: one read per code, at most 10, a failed read goes on; #2349: as the Monitor
     assert by_id[INC08_ORDER]["for_each"] == {
-        "over": "${s00c_order_codes.rows_derived.0.run_codes}", "as": "order",
-        "max_items": 10, "on_item_error": "continue"}
+        "over": "${s00c_order_codes.rows_derived.0.lookup}", "as": "order",
+        "actor_from": "${order.monitor_email}", "max_items": 10, "on_item_error": "continue"}
     assert by_id[INC08_FOLD]["inputs"]["rows"][0]["items"] == f"${{{INC08_ORDER}.items}}"
     assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
     assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
@@ -345,7 +345,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.7.2"  # #2259: keyed single_card hand-off; #2024: result table step (AD-68)
+    assert _wf(pack, INC08)["version"] == "1.9.0"  # #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -426,7 +426,7 @@ def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, read, reason):
     by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
     vars_ = {"pl": None, INC08_FOLD: {"rows_derived": [row]},
              "s00b_media_check": {"rows_derived": [{"has_media": True}]},
-             "s00c_order_codes": {"rows_derived": [{"run_count": 1}]}}
+             "s00c_order_codes": {"rows_derived": [{"run_count": 1, "has_monitor": 1}]}}
     step = by_id[INC08_PAYMENTS]
     assert not eval_guard_strict(step["guard"], vars_, raise_with=RuntimeError)
     declared = step["degrade_when_skipped"]
@@ -460,7 +460,7 @@ def test_inc08_without_oms_data_skips_only_the_reconcile_and_still_concludes():
         assert (row["oms_count"], row["no_oms_text"], row["gw_rows"]) == (0, "ICT-1", [])
         vars_ = {INC08_FOLD: {"rows_derived": [row]},
                  "s00b_media_check": {"rows_derived": [{"has_media": True}]},
-                 "s00c_order_codes": {"rows_derived": [{"run_count": 1}]}}
+                 "s00c_order_codes": {"rows_derived": [{"run_count": 1, "has_monitor": 1}]}}
         assert not ev(gateway["guard"], vars_), oms
         declared = gateway["degrade_when_skipped"]
         assert not ev(declared["unless"], vars_)  # its reason IS said
@@ -672,7 +672,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.2"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.3"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
