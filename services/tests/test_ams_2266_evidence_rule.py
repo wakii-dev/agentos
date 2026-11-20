@@ -130,14 +130,17 @@ def test_each_kind_counts_once_and_low_or_unconfirmed_pictures_are_split(wf):
                 _detail("4321007", amount=""), (BLANK_SCREEN, {}))
     assert [i["file"] for i in got["usable"]] == ["p0.png"]
     assert [i["file"] for i in got["details"]] == ["p1.png"]
-    # #2305 (R-6): another screen is not counted (never asked); a clear picture of the right
-    # kind whose key field was not read goes to the Monitor; only a LOW picture is asked again
-    assert "others_text" not in got and got["unusable_count"] == 1
-    assert [(u["file"], u["kind"]) for u in got["unusable"]] == [("p5.png", "")]
-    assert [(u["file"], u["field"]) for u in got["unconfirmed"]] == [
-        ("p3.png", "amount"), ("p4.png", "amount")]
+    # #2305 (R-6): another screen is not counted (never asked). #2354 (document-image-read
+    # R-9): a picture of the right kind whose needed field was NOT READ is asked again of the
+    # reporter naming that field (was the Monitor); only a disagreeing read goes to the Monitor
+    assert "others_text" not in got and got["unusable_count"] == 3
+    assert [(u["file"], u["kind"]) for u in got["unusable"]] == [
+        ("p5.png", ""), ("p3.png", "transfer"), ("p4.png", "order_detail")]
+    assert got["unconfirmed"] == []
     assert "không đọc được" not in got["unusable_text"]
-    assert got["unusable_text"] == "gửi lại ảnh p5.png rõ nét hơn (JPG/PNG, dưới 3 MB)"
+    assert got["unusable_text"] == (
+        "gửi lại ảnh p5.png rõ nét hơn (JPG/PNG, dưới 3 MB); gửi lại ảnh p3.png thấy rõ số "
+        "tiền; gửi lại ảnh p4.png thấy rõ số tiền")
 
 
 # ── 3. s04i: three pieces of evidence per order ──────────────────────────────────────
