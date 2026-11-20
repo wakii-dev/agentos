@@ -70,8 +70,8 @@ def test_the_conclusion_lane_hands_w1_04_the_reply_once_keeping_the_status():
         "requester_action": None, "greeting": None, "keep_status": True}
 
 
-@pytest.mark.parametrize("inputs", [{"monitor": ""}, {"ticket_monitor": "nhanvienmau01"}],
-                         ids=["no_monitor", "monitor_outside_ams"])
+@pytest.mark.parametrize("inputs", [{"ticket_monitor": ""}, {"ticket_monitor": "nhanvienmau01"}],
+                         ids=["no_ticket_monitor", "monitor_outside_ams"])
 def test_the_editable_card_lane_hands_w1_04_after_its_own_transition(inputs):
     assert _both(_reply_vars(**inputs)) == (True, False)
     old, new = _steps()[OLD_LANE], _steps()[CARD_LANE]
