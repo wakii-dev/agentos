@@ -127,8 +127,16 @@ def encode_query(query: dict) -> dict[str, str]:
     return {str(k): _text(v) for k, v in (query or {}).items() if v is not None}
 
 
+#: ``rows_path`` naming the body itself: an API that answers a bare JSON list (eContract
+#: answers its list endpoints this way, T-6 run_dde62c0fc2a64910).
+ROOT_PATH = "."
+
+
 def _walk(body: Any, path: str) -> tuple[Any, Any]:
-    """``(container of the last segment, value at path)``; missing ⇒ raise (keys only)."""
+    """``(container of the last segment, value at path)``; :data:`ROOT_PATH` = the body
+    itself (no container); missing ⇒ raise (keys only)."""
+    if str(path or "").strip() == ROOT_PATH:
+        return None, body
     parent, cur = None, body
     for seg in str(path or "").split("."):
         if not isinstance(cur, dict) or seg not in cur:
