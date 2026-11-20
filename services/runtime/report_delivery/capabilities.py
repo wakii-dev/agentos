@@ -266,6 +266,10 @@ def _update_by_key_members(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+#: Heading lines a deliverable may leave blank = no such line (#2360); the title stays required.
+_BLANK_ALLOWED_HEADINGS = frozenset({"source_note"})
+
+
 def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
     """``title`` / ``source_note`` of a deliverable: non-empty text, png only (fail loud)."""
     out: dict[str, str] = {}
@@ -275,6 +279,8 @@ def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
             continue
         if fmt != "png":
             raise ValueError(f"report {name!r} requires a png deliverable")
+        if isinstance(value, str) and not value.strip() and name in _BLANK_ALLOWED_HEADINGS:
+            continue
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"report {name!r} must be non-empty text")
         out[name] = value.strip()

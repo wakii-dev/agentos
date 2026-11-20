@@ -30,7 +30,7 @@ def _narrative() -> dict:
 
 def test_every_narrative_column_is_optional_in_the_pack_and_the_overlay():
     overlay = json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
-    assert _w1_02()["version"] == overlay["version"] == "1.29.1"
+    assert _w1_02()["version"] == overlay["version"] == "1.30.0"  # #2360: team_comment
     for due in (_narrative()["inputs"]["context"]["due"],
                 overlay["steps"]["s04_narrative"]["inputs"]["context"]["due"]):
         for col, value in due.items():

@@ -248,7 +248,8 @@ def test_b_each_kind_names_its_own_missing_field_once(pack, files, sentence, ask
 
 def test_b_a_read_the_ocr_disagrees_with_still_goes_to_the_monitor(pack):
     """OQ-1 kept: only a field NOT READ is the reporter's; a read the OCR does not confirm is
-    the Monitor's (TADS-67274)."""
+    the Monitor's (TADS-67274). #2360: here without the system check (no ``pending`` wired);
+    a read that ends the ticket code is confirmed in test_ams_2360_system_confirm."""
     _wf, steps = pack
     got = _fact(steps, TRANSFER, "e2e-chi-tiet-doc-nham-0305.png")
     assert got["rows"]["unusable"] == []

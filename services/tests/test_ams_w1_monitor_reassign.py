@@ -389,7 +389,7 @@ def test_w1_02_drops_a_placeholder_before_any_lookup(pl, kept, dropped):
     steps = _steps(W1_02)
     assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_dropped"] == \
         "${s00_run_inputs.rows_derived.0.pl_dropped?}"
-    body = steps["s06b_jira_add_comment"]["params"]["comment_body"]
+    body = steps["s04e_comment_text"]["inputs"]["rows"][0]["old_body"]  # #2360: the template moved here
     assert "PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'}" in body
     assert "${pl ||" not in body                       # the raw input is never printed again
 

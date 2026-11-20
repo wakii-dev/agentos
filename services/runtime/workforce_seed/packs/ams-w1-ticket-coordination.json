@@ -45,7 +45,8 @@
     "#2333 (2026-11-19, spec ams-use-case-contract R-2 / K3, B approve 2026-11-19): W1-01 1.49.0 — required ticket data has ONE source for every use case: new step s03r_required (library ams_ticket_required_check@1.1.0, the skill the shared intake block ib_required and SR-22.x / SR-23.x s00r_required use) reads table ams_required_fields of THIS pack (owner W1; see the option-iii line below) on the routed use case; s03_evaluator keeps ONE presence check missing_fields (+ use_case_unknown and the SR-10.1 access_* verification rules) — the 13 hard-coded per-use-case presence rules are now rows of ams_required_fields 1.0.0. Root: FADS-52329 (INC-08.1, no image) W1-01 run_8c2291fbb0bb4411 s03 valid=1 ⇒ use case run_bd7fee0d57a64271 stopped degraded without asking the reporter. New step s03b_ask_reasons builds the ask-back text (other reasons + the table `ask` of every missing field, old wording kept so posted_before still recognises a comment already on a ticket); s05a body and s07e ticket_note read it. Ask-back path unchanged (s04 → s05 [~reporter], posted_before, no transition). s03r_required pins ams_ticket_required_check@1.1.0 (+ source media_attachment, D-B).",
     "#2333 (2026-11-19, option iii): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read. W1 declares ams_required_fields 1.0.0 (= the W2 1.7.0 content); W1-01 1.49.0 s03r_required reads it.",
     "#2333 review P1 (2026-11-19): ams_required_fields promo_code / invoice_info patterns now carry the SR-22.x / SR-23.x text rules (text_codes, text_no / text_day) — ONE evaluation: W1-01 s03r_required and the SR s00r_required run the same skill on the same ticket text (summary + description + comments). Table version stays 1.0.0 (new on this branch).",
-    "#2333 delta review (2026-11-19): ams_required_fields promo_code — a code without a separator only after the SR text_codes prefixes (mã KM / mã khuyến mãi / CTKM / cơ cấu KM); «chương trình» / «cơ cấu» alone still need ':' / '-' / quotes (pattern 199/200)."
+    "#2333 delta review (2026-11-19): ams_required_fields promo_code — a code without a separator only after the SR text_codes prefixes (mã KM / mã khuyến mãi / CTKM / cơ cấu KM); «chương trình» / «cơ cấu» alone still need ':' / '-' / quotes (pattern 199/200).",
+    "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.30.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5101,6 +5102,15 @@
             "required": false,
             "type": "boolean",
             "note": "#2259: W1-01 đặt true khi ticket đã có Monitor thuộc đội AMS, use case có luật Assignee = Monitor và ticket chưa có Assignee: phiếu riêng không có ô sửa (AMS có thể bật «Tự duyệt bước này từ lần sau»), chỉ ghi Assignee đứng tên Monitor hiện tại — không ghi trường khác, không comment, không chuyển trạng thái. Trống ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung comment cho team dự án",
+            "name": "team_comment",
+            "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -5751,6 +5761,41 @@
           },
           {
             "depends_on": [
+              "s04_narrative"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run",
+            "id": "s04e_comment_text",
+            "inputs": {
+              "rows": [
+                {
+                  "old_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+                  "team_comment": "${team_comment || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "has_team",
+                  "expr": "bool(regex_extract(cell_text(col['team_comment'])[:200], '\\\\S', 0))"
+                },
+                {
+                  "as": "comment_body",
+                  "expr": "cell_text(col['team_comment']) if col['has_team'] else col['old_body']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4e",
+            "title": "Nội dung comment lên ticket: văn bản dựng sẵn của quy trình chuyển giao (team_comment) nếu có, không thì tóm tắt + đề xuất như cũ (#2360)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s00_run_inputs"
             ],
             "guard": "monitor",
@@ -5844,6 +5889,7 @@
             "approver_role": "ams.approver",
             "depends_on": [
               "s04_narrative",
+              "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
               "s02g_card_title",
@@ -6191,7 +6237,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04e_comment_text.rows_derived.0.comment_body}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -6688,6 +6734,7 @@
             "auto_approve_allowed": true,
             "depends_on": [
               "s04_narrative",
+              "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
               "s02g_card_title",
@@ -7010,7 +7057,7 @@
             ],
             "id": "s06kb_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04e_comment_text.rows_derived.0.comment_body}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -7175,7 +7222,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.29.1"
+      "version": "1.30.0"
     },
     {
       "data_classes": [

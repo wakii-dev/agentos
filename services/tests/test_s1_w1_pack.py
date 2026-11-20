@@ -677,7 +677,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     row = _step(pack, "wf_ams_w1_02", "s02e_transform")["inputs"]["rows"][0]
     for key in ("assignee", "duedate_override", "labels"):
         assert "s00_run_inputs.rows_derived.0." in row[key], key
-    body = _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["params"]["comment_body"]
+    body = _step(pack, "wf_ams_w1_02", "s04e_comment_text")["inputs"]["rows"][0]["old_body"]  # #2360: the template moved here
     assert "Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written" in body
     # every workflow handing off to W1-02 still passes its declared-input check
     declared = {"_handoff": {}, **{i["name"]: i for i in w2["inputs"]}}

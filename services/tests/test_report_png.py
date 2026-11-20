@@ -314,9 +314,15 @@ def test_heading_lines_belong_to_png_only():
         with pytest.raises(ValueError, match="requires a png"):
             normalize_deliverables({"deliverables": [
                 {"channel": "download", "format": "pdf", "filename": "a.pdf", name: "x"}]})
-        with pytest.raises(ValueError, match="non-empty"):
-            normalize_deliverables({"deliverables": [
-                {"channel": "download", "format": "png", "filename": "a.png", name: " "}]})
+    # #2360 (document-image-read R-12): a blank source line = no source line; the title stays
+    # required text
+    with pytest.raises(ValueError, match="non-empty"):
+        normalize_deliverables({"deliverables": [
+            {"channel": "download", "format": "png", "filename": "a.png", "title": " "}]})
+    blank = normalize_deliverables({"deliverables": [
+        {"channel": "download", "format": "png", "filename": "a.png", "title": "T",
+         "source_note": " "}]})[0]
+    assert (blank.title, blank.source_note) == ("T", None)
 
 
 def test_filename_extension_is_png_and_inline_is_refused():

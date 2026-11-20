@@ -1,7 +1,8 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack.",
-    "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng."
+    "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng.",
+    "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input."
   ],
   "pack": {
     "_comment": [
@@ -1685,6 +1686,15 @@
           "advanced": true,
           "handoff_only": true,
           "note": "Tên tệp đính kèm, cố định theo lượt; ticket đã có tệp cùng tên ⇒ không đính kèm lại. Bắt buộc khi có ảnh bằng chứng: thiếu ⇒ bước đính kèm lỗi, không ghi gì khác."
+        },
+        {
+          "name": "team_comment",
+          "type": "string",
+          "label": "Nội dung comment cho team dự án",
+          "required": false,
+          "advanced": true,
+          "handoff_only": true,
+          "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
         }
       ],
       "intent": {
@@ -2010,7 +2020,7 @@
         }
       },
       "status": "published",
-      "version": "1.29.1"
+      "version": "1.30.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
