@@ -57,7 +57,8 @@
     "#2371 (2026-11-20, spec ams-use-case-contract R-1b/R-2): thiếu dữ liệu ⇒ W1-02 giữ trạng thái. W1-01 1.53.1 — `confirmed` handed to W1-02 by s07e_fields_handoff and s07f_transition_handoff = new column_derive s08m_confirm_data.confirmed = s08k_confirm_gate.confirmed and s03_evaluator.verdict.blocked == 0 (one source, no per-use-case condition; handoff_inputs resolve paths, not expressions): FADS-52379 (data missing, no Monitor) was handed confirmed:true ⇒ W1-02 moved OPEN → 1. Confirm. W1-02 still sets Monitor + note, no transition. Edited in the finished pack only, like #2345.",
     "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)",
     "#2373 (2026-11-20, spec ams-use-case-contract): W1-02 1.36.0 — s09_continue_w1_01 (workflow_handoff@1.4.0, allow_reentry): lượt fields_only vừa ghi Monitor lên ticket chưa có Monitor (s02a monitor_name rỗng lúc đọc, s02e monitor_ok, phiếu không bị từ chối, s06c ghi thành công; không phải transition_only/assign_only/lane kết luận) thì chuyển tiếp ngay sang wf_ams_w1_01 với ticket.key (đọc lại ticket đã có Monitor), item_key ${issue_key}:continue, item_version = s02a.updated (trước khi ghi, #2345) — thay vì chờ máy quét ~12 phút. allow_reentry khai tường minh ở đúng bước này = ranh giới đoạn: run W1-01' mở đoạn chuyển giao mới (vòng lặp/độ sâu tính trong đoạn, nên use case → W1-02 kết luận → W1-04 vẫn chạy được; tối đa một ranh giới/chuỗi). Engine MAX_DEPTH vẫn 3 mỗi đoạn.",
-    "#2380 (2026-11-20, spec ams-use-case-contract, B duyệt): MỘT PHIẾU cho lượt chat. W1-01 1.54.0 — input monitor (không handoff_only); phiếu mới s06m_chat_confirm_monitor = s06_chat_confirm + ô Monitor bắt buộc (cùng danh sách ams_monitors như s05_approval của W1-02), chạy khi lượt chat + ticket chưa có Monitor (s07d applies == 1, monitor rỗng — gồm Monitor ngoài đội AMS); s06 mang điều kiện phủ định nên đúng một phiếu chạy; thiếu thông tin hay đủ thông tin đều cùng một phiếu. Monitor đã chọn (input monitor sau sửa trên phiếu, approval_amendments) là nguồn duy nhất: s07e handoff_inputs.monitor = ${monitor || s07d.monitor || ''}. s07g_chat_decided (column_derive, đường dẫn) = s06 hoặc s06m đã duyệt ⇒ s07e truyền chat_decided. Tuyến assign_pending (ticket đã có Monitor) giữ nguyên, không đặt chat_decided. s01c_jira_get_attachment: ảnh/PDF (mime không phải văn bản) bị bỏ qua không còn đánh degraded (unless thêm mime ngoài danh sách văn bản), chỉ lỗi đọc tệp văn bản thật mới degraded; câu chữ trung tính «Ảnh/tệp đính kèm sẽ do bước xử lý use case đọc.» ở tiêu đề bước. W1-02 1.37.0 — input chat_decided (boolean, advanced, handoff_only); s00_run_inputs.chat_decided_run; phiếu mới s05h_chat_approval (cùng payload/actions/on_reject_steps với s05_approval, KHÔNG editable_inputs, auto_approve_allowed — chính sách inherit_parent của engine, dòng chính sách do admin đặt sau merge; chưa có dòng ⇒ phiếu người thường) khi chat_decided_run; s05_approval thêm «and not chat_decided_run»; s05x/s05rx/s05r_rejecter chờ cả hai, các bước từ chối đọc status của cả hai, s09_continue_w1_01 không chạy khi s05h bị từ chối. Máy quét không đặt chat_decided ⇒ s05_approval như cũ. Sửa ở pack thành phẩm."
+    "#2380 (2026-11-20, spec ams-use-case-contract, B duyệt): MỘT PHIẾU cho lượt chat. W1-01 1.54.0 — input monitor (không handoff_only); phiếu mới s06m_chat_confirm_monitor = s06_chat_confirm + ô Monitor bắt buộc (cùng danh sách ams_monitors như s05_approval của W1-02), chạy khi lượt chat + ticket chưa có Monitor (s07d applies == 1, monitor rỗng — gồm Monitor ngoài đội AMS); s06 mang điều kiện phủ định nên đúng một phiếu chạy; thiếu thông tin hay đủ thông tin đều cùng một phiếu. Monitor đã chọn (input monitor sau sửa trên phiếu, approval_amendments) là nguồn duy nhất: s07e handoff_inputs.monitor = ${monitor || s07d.monitor || ''}. s07g_chat_decided (column_derive, đường dẫn) = s06 hoặc s06m đã duyệt ⇒ s07e truyền chat_decided. Tuyến assign_pending (ticket đã có Monitor) giữ nguyên, không đặt chat_decided. s01c_jira_get_attachment: ảnh/PDF (mime không phải văn bản) bị bỏ qua không còn đánh degraded (unless thêm mime ngoài danh sách văn bản), chỉ lỗi đọc tệp văn bản thật mới degraded; câu chữ trung tính «Ảnh/tệp đính kèm sẽ do bước xử lý use case đọc.» ở tiêu đề bước. W1-02 1.37.0 — input chat_decided (boolean, advanced, handoff_only); s00_run_inputs.chat_decided_run; phiếu mới s05h_chat_approval (cùng payload/actions/on_reject_steps với s05_approval, KHÔNG editable_inputs, auto_approve_allowed — chính sách inherit_parent của engine, dòng chính sách do admin đặt sau merge; chưa có dòng ⇒ phiếu người thường) khi chat_decided_run; s05_approval thêm «and not chat_decided_run»; s05x/s05rx/s05r_rejecter chờ cả hai, các bước từ chối đọc status của cả hai, s09_continue_w1_01 không chạy khi s05h bị từ chối. Máy quét không đặt chat_decided ⇒ s05_approval như cũ. Sửa ở pack thành phẩm.",
+    "#2380 (sửa sau rà, 2026-11-20): W1-01 1.54.1 — một nguồn cho Monitor và PL: engine không đưa nguồn gốc amendment vào blackboard, nên s07g_chat_decided tính monitor_decided (= input monitor CHỈ khi s06m_chat_confirm_monitor đã duyệt VÀ giá trị thuộc ams_monitors, ngược lại rỗng) và pl_decided (= input pl chỉ khi s06 hoặc s06m đã duyệt); s07g tính monitor_hand = monitor_decided hoặc Monitor của kế hoạch s07d (và pl_hand tương tự; `||` của đường dẫn chỉ rơi khi None nên phần dự phòng nằm trong derive), s07e chuyển monitor_hand / pl_hand — input người gọi truyền sẵn ở lượt quét hay phiếu s06 không còn thắng Monitor ticket. Thẻ chat s06 và s06m có thêm ô PL (không bắt buộc, trống = PL đề xuất) vì s05h ở W1-02 không còn ô sửa."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3773,7 +3774,15 @@
             "name": "monitor",
             "required": false,
             "type": "string",
-            "note": "#2380: lượt chat, ticket chưa có Monitor ⇒ AMS chọn Monitor ngay trên phiếu xác nhận (s06m_chat_confirm_monitor); giá trị đã chọn là nguồn duy nhất, chuyển sang W1-02 cùng phiếu. Trống ⇒ lấy Monitor trên ticket như cũ."
+            "note": "#2380: AMS chọn Monitor trên phiếu xác nhận chat (s06m_chat_confirm_monitor). Chỉ giá trị đã duyệt trên phiếu đó (thuộc danh sách ams_monitors) được chuyển sang W1-02 qua s07g_chat_decided.monitor_decided; giá trị người gọi truyền sẵn ở lượt quét / phiếu s06 không được dùng."
+          },
+          {
+            "advanced": true,
+            "label": "PL",
+            "name": "pl",
+            "required": false,
+            "type": "string",
+            "note": "#2380: AMS có thể chọn PL ngay trên phiếu xác nhận chat; PL đã duyệt trên phiếu (không phải giá trị người gọi truyền sẵn) là nguồn duy nhất chuyển sang W1-02, trống ⇒ PL đề xuất."
           }
         ],
         "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
@@ -4784,7 +4793,7 @@
             "payload": {
               "title": "Chạy tiếp ticket ${ticket.key}?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nPL đề xuất: ${s07d_fields.rows_derived.0.pl || 'chưa có'} (chọn ở ô PL nếu muốn đổi; để trống = giữ đề xuất)\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -4797,7 +4806,23 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
             "title": "AMS xác nhận chạy tiếp lượt chat (người hỏi dán mã/link ticket): ticket → use case, dữ liệu thiếu, Monitor",
             "type": "approval",
-            "approver_role": "ams.approver"
+            "approver_role": "ams.approver",
+            "editable_inputs": [
+              {
+                "name": "pl",
+                "multiple": true,
+                "x-agentos-options-from": {
+                  "server": "jira",
+                  "tool": "jira_get_edit_fields",
+                  "arguments": {
+                    "issue_key": "${ticket.key}"
+                  },
+                  "items": "/items/[id=customfield_10530]/allowed_values",
+                  "value": "value",
+                  "label": "value"
+                }
+              }
+            ]
           },
           {
             "depends_on": [
@@ -4813,7 +4838,7 @@
             "payload": {
               "title": "Chạy tiếp ticket ${ticket.key} và chọn Monitor?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nPL đề xuất: ${s07d_fields.rows_derived.0.pl || 'chưa có'} (chọn ở ô PL nếu muốn đổi; để trống = giữ đề xuất)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -4835,6 +4860,20 @@
                   "table": "ams_monitors",
                   "value": "username",
                   "label": "label"
+                }
+              },
+              {
+                "name": "pl",
+                "multiple": true,
+                "x-agentos-options-from": {
+                  "server": "jira",
+                  "tool": "jira_get_edit_fields",
+                  "arguments": {
+                    "issue_key": "${ticket.key}"
+                  },
+                  "items": "/items/[id=customfield_10530]/allowed_values",
+                  "value": "value",
+                  "label": "value"
                 }
               }
             ]
@@ -4880,7 +4919,12 @@
               "rows": [
                 {
                   "plain": "${s06_chat_confirm.status?}",
-                  "with_monitor": "${s06m_chat_confirm_monitor.status?}"
+                  "with_monitor": "${s06m_chat_confirm_monitor.status?}",
+                  "monitor": "${monitor?}",
+                  "pl": "${pl?}",
+                  "team": "${table.ams_monitors}",
+                  "plan_monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                  "plan_pl": "${s07d_fields.rows_derived.0.pl || ''}"
                 }
               ]
             },
@@ -4890,6 +4934,22 @@
                 {
                   "as": "chat_decided",
                   "expr": "True if cell_text(col['plain']) == 'approved' or cell_text(col['with_monitor']) == 'approved' else False"
+                },
+                {
+                  "as": "monitor_decided",
+                  "expr": "cell_text(col['monitor']) if cell_text(col['with_monitor']) == 'approved' and cell_text(col['monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('team', col, []) or []) if r] else ''"
+                },
+                {
+                  "as": "pl_decided",
+                  "expr": "cell_text(col['pl']) if col['chat_decided'] else ''"
+                },
+                {
+                  "as": "monitor_hand",
+                  "expr": "col['monitor_decided'] or cell_text(col['plan_monitor'])"
+                },
+                {
+                  "as": "pl_hand",
+                  "expr": "col['pl_decided'] or cell_text(col['plan_pl'])"
                 }
               ]
             },
@@ -4898,7 +4958,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.9",
-            "title": "#2380: `chat_decided` chuyển sang W1-02 = AMS đã duyệt phiếu xác nhận chat (s06 hoặc s06m) ⇒ W1-02 không hỏi lại ở phiếu thứ hai",
+            "title": "#2380: `chat_decided` chuyển sang W1-02 = AMS đã duyệt phiếu xác nhận chat (s06 hoặc s06m) ⇒ W1-02 không hỏi lại ở phiếu thứ hai · monitor_decided / pl_decided: chỉ đọc input sau khi AMS duyệt đúng phiếu (s06m cho Monitor, thuộc đội ams_monitors); lượt quét hay phiếu không có ô ⇒ rỗng, giá trị người gọi truyền sẵn không được dùng",
             "type": "ai_generated"
           },
           {
@@ -4967,9 +5027,9 @@
                 "issue_key": "${ticket.key}",
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
-                "pl": "${s07d_fields.rows_derived.0.pl || ''}",
+                "pl": "${s07g_chat_decided.rows_derived.0.pl_hand}",
                 "epic": "${s07d_fields.rows_derived.0.epic || ''}",
-                "monitor": "${monitor || s07d_fields.rows_derived.0.monitor || ''}",
+                "monitor": "${s07g_chat_decided.rows_derived.0.monitor_hand}",
                 "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
                 "fields_only": true,
                 "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
@@ -5240,7 +5300,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.54.0"
+      "version": "1.54.1"
     },
     {
       "data_classes": [

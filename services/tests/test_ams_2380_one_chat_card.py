@@ -5,7 +5,7 @@ Reproduced 2026-11-20 (FADS-52390: W1-01 ``s06_chat_confirm`` without a Monitor 
 ``s05_approval`` with one; TADS-67352: «Tệp đính kèm… không phải văn bản» on every ticket with an
 image). Design (owner approved):
 
-* W1-01 1.54.0 — ``s06m_chat_confirm_monitor`` = ``s06_chat_confirm`` + a required ``monitor`` field
+* W1-01 1.54.0/1.54.1 — ``s06m_chat_confirm_monitor`` = ``s06_chat_confirm`` + a required ``monitor`` field
   (the ``ams_monitors`` list, as W1-02's card), for a chat run on a ticket without a usable Monitor;
   ``s06_chat_confirm`` carries the negated guard, so exactly one of the two fires. The decided value
   is the run's ``monitor`` input (amendment overlay): ONE source, read by ``s07e`` before the plan.
@@ -61,9 +61,9 @@ def test_the_monitor_card_has_a_required_monitor_field_like_w1_02():
     steps = _w1_01_steps()
     card, plain = steps[WITH_MONITOR], steps[PLAIN]
     w1_02_field = _w1_02_steps()[OLD]["editable_inputs"][0]
-    assert w1_02_field["name"] == "monitor" and card["editable_inputs"] == [w1_02_field]  # one list
+    assert w1_02_field["name"] == "monitor" and card["editable_inputs"][0] == w1_02_field  # one list
     assert w1_02_field["required"] is True
-    assert "editable_inputs" not in plain
+    assert [e["name"] for e in plain["editable_inputs"]] == ["pl"]   # only the optional PL
     declared = {i["name"]: i for i in _w1_01()["definition"]["inputs"]}
     assert declared["monitor"].get("handoff_only") is not True      # only a declared input is editable
     assert declared["monitor"]["required"] is False
@@ -80,12 +80,16 @@ def test_every_gated_step_waits_for_both_chat_cards(sid):
 
 # ── W1-01 → W1-02: the decided Monitor is the one source, chat_decided by path ──
 
-def _s07e_inputs(*, monitor_input=None, s07d_monitor="", plain="approved", with_monitor=None) -> dict:
+TEAM = [{"username": "70480", "label": "Giám sát mẫu - 70480"}, {"username": "abc12", "label": "x"}]
+
+
+def _s07e_inputs(*, monitor_input=None, pl_input=None, s07d_monitor="", s07d_pl="",
+                 plain=None, with_monitor=None) -> dict:
     steps = _w1_01_steps()
-    vars_ = {"ticket": {"key": KEY},
+    vars_ = {"ticket": {"key": KEY}, "table": {"ams_monitors": TEAM},
              "s07a_project_key": {"rows_derived": [{"project_key": "TADS"}]},
              "s01a_jira_get_issue": {"issuetype": "Support Request"},
-             "s07d_fields": {"rows_derived": [{"monitor": s07d_monitor, "pl": "", "epic": "",
+             "s07d_fields": {"rows_derived": [{"monitor": s07d_monitor, "pl": s07d_pl, "epic": "",
                                                "assignee": "", "assignee_from_monitor": True,
                                                "monitor_only": False, "assign_only": False}]},
              "s08m_confirm_data": {"rows_derived": [{"confirmed": True}]},
@@ -94,27 +98,56 @@ def _s07e_inputs(*, monitor_input=None, s07d_monitor="", plain="approved", with_
              WITH_MONITOR: {"status": with_monitor} if with_monitor else {"skipped": True}}
     if monitor_input is not None:
         vars_["monitor"] = monitor_input
+    if pl_input is not None:
+        vars_["pl"] = pl_input
     vars_["s07g_chat_decided"] = {"rows_derived": [_derive_row(steps["s07g_chat_decided"], vars_)]}
     return _resolve(steps["s07e_fields_handoff"]["params"]["handoff_inputs"], vars_)
 
 
 def test_s07e_hands_the_monitor_chosen_on_the_card():
-    got = _s07e_inputs(monitor_input="70480", plain=None, with_monitor="approved")
-    assert got["monitor"] == "70480"      # the amended input wins; the plan had none
-    assert got["chat_decided"] is True
+    got = _s07e_inputs(monitor_input="70480", with_monitor="approved")
+    assert got["monitor"] == "70480" and got["chat_decided"] is True
 
 
-def test_s07e_without_an_amendment_hands_the_plan_as_before():
-    scanner = _s07e_inputs(plain=None)                      # scanner run: no chat card ran
+def test_s07e_without_a_card_choice_hands_the_plan_as_before():
+    scanner = _s07e_inputs()                                # scanner run: no chat card ran
     assert scanner["monitor"] == "" and scanner["chat_decided"] is False
-    assert _s07e_inputs(s07d_monitor="abc12", plain=None)["monitor"] == "abc12"
+    assert _s07e_inputs(s07d_monitor="abc12")["monitor"] == "abc12"
 
 
-@pytest.mark.parametrize("plain,with_monitor,want", [
-    ("approved", None, True), (None, "approved", True), (None, None, False),
-    ("rejected", None, False), (None, "rejected", False)])
-def test_chat_decided_is_either_card_approved(plain, with_monitor, want):
-    assert _s07e_inputs(plain=plain, with_monitor=with_monitor)["chat_decided"] is want
+@pytest.mark.parametrize("path,kw", [
+    ("scanner", {}),
+    ("s06_ticket_has_monitor", {"plain": "approved"}),
+    ("s06m_not_approved", {"with_monitor": "rejected"}),
+    ("s06m_value_outside_the_ams_team", {"with_monitor": "approved"}),
+])
+def test_a_monitor_input_the_caller_preset_never_beats_the_ticket_monitor(path, kw):
+    """POST /runs / chat slot-fill can set ``monitor``; only the approved s06m card (a value of
+    the AMS team) turns it into ``monitor_decided``."""
+    forged = "evil99" if path.endswith("team") else "70480"
+    got = _s07e_inputs(monitor_input=forged, s07d_monitor="abc12", **kw)
+    assert got["monitor"] == "abc12", path
+
+
+def test_pl_is_the_one_approved_on_the_card_else_the_plan():
+    assert _s07e_inputs(pl_input="PL9", s07d_pl="PL1", plain="approved")["pl"] == "PL9"
+    assert _s07e_inputs(pl_input="PL9", s07d_pl="PL1", with_monitor="approved")["pl"] == "PL9"
+    assert _s07e_inputs(pl_input="", s07d_pl="PL1", plain="approved")["pl"] == "PL1"
+    for kw in ({}, {"plain": "rejected"}):                  # scanner / no approval: input ignored
+        assert _s07e_inputs(pl_input="PL9", s07d_pl="PL1", **kw)["pl"] == "PL1", kw
+
+
+def test_both_chat_cards_offer_an_optional_pl_and_w1_02_s05h_has_no_field():
+    steps = _w1_01_steps()
+    for sid in (PLAIN, WITH_MONITOR):
+        pl = next(e for e in steps[sid]["editable_inputs"] if e["name"] == "pl")
+        assert not pl.get("required")
+        assert pl["x-agentos-options-from"]["tool"] == "jira_get_edit_fields"
+        assert pl["x-agentos-options-from"] == _w1_02_steps()[OLD]["editable_inputs"][1][
+            "x-agentos-options-from"] | {"arguments": {"issue_key": "${ticket.key}"}}
+    declared = {i["name"]: i for i in _w1_01()["definition"]["inputs"]}
+    assert declared["pl"].get("handoff_only") is not True and declared["pl"]["required"] is False
+    assert "editable_inputs" not in _w1_02_steps()[CHAT]
 
 
 def test_chat_decided_is_a_handoff_only_boolean_of_w1_02_the_scanner_never_sets():
@@ -274,6 +307,28 @@ def test_the_user_text_lint_is_clean():
 def test_versions_and_changelog():
     from services.tests.test_ams_2201_w1_01_chat_confirm import _pack
 
-    assert (_w1_01()["version"], _w1_02()["version"]) == ("1.54.0", "1.37.0")
+    assert (_w1_01()["version"], _w1_02()["version"]) == ("1.54.1", "1.37.0")
     assert any(c.startswith("#2380") and WITH_MONITOR in c for c in _pack()["_comment"])
     assert json.dumps(_pack()).count(CHAT) > 0
+
+
+def test_s09_guard_reads_a_skipped_s05h_without_error_on_the_scanner_lane():
+    """Review lane (``chat_decided`` absent): ``s05h_chat_approval`` is skipped — only the
+    engine's skip record, no status — and ``s09`` still fires, in strict mode too."""
+    from services.runtime.approval_skip import SKIPPED_OUTPUT
+    from services.runtime.specs.guard import eval_guard_strict
+
+    vars_ = _w1_02_vars()
+    vars_["s02a_jira_get_issue"] = {**vars_["s02a_jira_get_issue"], "monitor_name": "",
+                                    "updated": "2026-11-20T10:00:00.000+0700"}
+    vars_["s02e_transform"] = {"rows_derived": [{"fields": {"customfield_11114": MONITOR},
+                                                 "monitor_ok": True}]}
+    vars_[CHAT] = dict(SKIPPED_OUTPUT)
+    vars_[OLD] = {"status": "approved"}
+    vars_["s06c_jira_update_issue"] = {"succeeded": 1, "failed": 0}
+    vars_["s06hc_jira_update_issue"] = dict(SKIPPED_OUTPUT)
+    guard = _w1_02_steps()["s09_continue_w1_01"]["guard"]
+    assert _guard(guard, vars_) is True
+    assert eval_guard_strict(guard, vars_, raise_with=lambda m, **_: RuntimeError(m)) is True
+    vars_[OLD] = {"status": "rejected"}
+    assert not _guard(guard, vars_)
