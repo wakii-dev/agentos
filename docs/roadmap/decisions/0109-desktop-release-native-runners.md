@@ -1,0 +1,87 @@
+# ADR-0109 — Ngoại lệ G13: build native macOS của RAI Cowork trên agent Jenkins dùng chung
+
+**Status:** Proposed — B to sign
+**Date:** 2026-11-20
+**Decider:** B (Builder). Spec `docs/specs/cowork-release-pipeline.html` (R-1, §Design 2, T-4) đã được B duyệt ngày 2026-11-20; ADR này ghi lại ngoại lệ G13 mà spec cần. B ký, không phải M.
+**Affected pillars / streams:** Security (khoá và chứng chỉ ký, nơi bí mật được phép tồn tại) · Governance (chỉ pipeline được phát hành, delegation L3) · Orchestration (DAG job Jenkins `cowork-release-ci`)
+**Related plan(s):** `docs/specs/cowork-release-pipeline.html`, GitLab #1960, yêu cầu IT ITBU-12603, `docs/specs/cowork-macos-signing.html` (cách ký và notarize), `docs/specs/cowork-dev-channel-eks.html` (kênh dev), `.kiro/steering/rules.md` G13
+
+---
+
+## Context
+
+G13 quy định mọi hạ tầng dev / test / E2E và mọi việc build chạy trên cụm AWS EKS, không build lẻ tẻ ngoài đường build của cụm. Bản cài macOS của RAI Cowork (`.app`, `.app.tar.gz`, `.dmg`) không đi qua đường đó được:
+
+- Ký Developer ID và notarize phải chạy trên thiết bị Apple (tài liệu ký macOS của Tauri); EKS không chạy macOS.
+- Job build dùng chung của công ty (`oneclickv4-build-ci`) chỉ ra image Docker, không build được app desktop.
+
+Spec chọn Jenkins để điều phối phát hành kênh ci (B, 2026-11-11) và dùng agent macOS có sẵn của công ty. Đã kiểm bằng truy vấn chỉ-đọc ngày 2026-11-20:
+
+- Agent là node Jenkins `MacStudio-iOS-Agent` (Mac OS X aarch64, 4 executor), dùng chung với các build iOS của nhóm mobile; thư mục làm việc thuộc về thư mục home macOS của user chạy agent.
+- Chứng chỉ là Developer ID Application của FPT Digital Retail JSC, team `44KB27KZ38`, hết hạn 2027-12-10. Đã kiểm lại 2026-11-20 (chỉ đọc, từ Mac và từ Jenkins): chứng chỉ nằm trong keychain tên `build` (không phải `login`) của user chạy agent, tức keychain của nhóm mobile; agent chạy bằng đúng user đó (suy ra từ việc thư mục làm việc trùng đường dẫn workspace trong log một build mobile thật); cùng Mac còn nhiều tiến trình agent Jenkins của node/user khác; Xcode command line tools, `notarytool`, `stapler` đã có; Rust và Node chưa có, được cài vào một thư mục `~/cowork-tools` (không Homebrew, không `~/.zshrc`).
+- **Quyết định A (B, 2026-11-20):** ký bằng đúng định danh có sẵn đó; job không nhập `.p12` riêng. Hệ quả: keychain đang khoá, pipeline của nhóm mobile tự mở khoá đầu mỗi lần chạy, nên stage macOS cũng phải mở khoá bằng credential Jenkins `cowork-build-keychain`.
+
+Chưa kiểm được và còn mở (yêu cầu IT ITBU-12603): ai cấp credential `cowork-build-keychain` (OQ-21), tên lock chốt với IT và nhóm mobile (OQ-18; user riêng không còn là hướng, vì quyết định A dùng keychain của user hiện tại), executor VM theo build (OQ-6), agent linux có Docker và tới được Vault hay không (OQ-15), credential notarize `cowork-apple-notary-api` chưa cấp (OQ-16).
+
+Không có ngoại lệ thì chỉ còn hai đường: build tay trên máy cá nhân (đúng điều G13 cấm, không có dấu vết) hoặc không phát hành macOS qua pipeline.
+
+## Decision
+
+Cho phép **một** ngoại lệ G13: build native macOS aarch64 của RAI Cowork kênh ci trên agent Jenkins `MacStudio-iOS-Agent`, trong stage 3 của job `cowork-release-ci`. Ngoại lệ chỉ hợp lệ khi giữ đủ **sáu giới hạn** sau (MUST):
+
+1. **Một loại artifact.** Chỉ bản cài macOS aarch64 kênh ci. Stage macOS không build image, không dựng hạ tầng, không chạy test cần hạ tầng, không deploy.
+2. **Một máy, không phải laptop dev.** Chỉ Mac Studio của công ty, nhãn Jenkins `MacStudio-iOS-Agent`, do IT quản lý và vá, dùng chung với nhóm mobile. Phía Cowork chỉ job `cowork-release-ci` (nhánh `ci`) chạy trên đó.
+3. **Một lệnh, trong lock.** Stage macOS chỉ chạy `scripts/ci/cowork-macos-build.sh` (gọi `cowork-release.sh --build-only`), bọc trong `lock('mac-studio-signing')`, có `post { always }` dọn. Test Jenkinsfile (`scripts/ci/tests/test_cowork_release_jenkinsfile.py`) đỏ nếu stage này gọi lệnh khác, gọi docker/kubectl/helm, thiếu lock hoặc thiếu bước dọn.
+4. **Bí mật trên Mac tối thiểu.** Chỉ định danh Developer ID có sẵn trong keychain `build` của user agent (không nhập `.p12`), credential mở khoá keychain `cowork-build-keychain` và credential notarize `cowork-apple-notary-api`, chỉ bind trong stage 3. Script mở khoá keychain, bỏ biến mật khẩu khỏi môi trường trước khi build, thử ký bằng định danh Developer ID (fail-loud `keychain_unlock_failed` / `keychain_sign_probe_failed`), không bao giờ khoá lại keychain và không chạy `set-key-partition-list`. Không bao giờ có khoá updater hay credential S3 trên Mac; build dùng khoá build tạm sinh trong job và chữ ký tạm bị bỏ.
+5. **Artifact rời Mac chỉ qua Jenkins.** Chỉ `stash` / `archiveArtifacts` kèm manifest SHA-256 và commit; stage 4 kiểm lại từng byte. Không SSH, không chép tay.
+6. **Phần còn lại ở Linux.** Kiểm crate, version gate, ký updater, upload, smoke, rollback, bridge chạy trên agent linux, trong job `cowork-release-ci`, chỉ nhánh `ci`. Khoá updater và credential S3 chỉ đọc bằng `withVault` trong stage 4, sau version gate.
+
+**Điều kiện xem lại** (ngoại lệ hết hiệu lực nếu không được B gia hạn): (a) khi cụm có đường build macOS được duyệt; (b) khi thêm Windows (có ADR riêng, ADR này không phủ Windows); (c) khi thêm kênh ngoài ci (uat, prod) hoặc loại artifact khác; (d) sau 6 tháng kể từ ngày ký; (e) khi IT đổi cách quản lý agent, hoặc khi OQ-18 chốt user riêng / executor VM thì cập nhật các giới hạn tương ứng.
+
+**Ranh giới với kênh sandbox / dev (AD-14):** kênh dev thay kênh local được build theo spec `cowork-dev-channel-eks`; pipeline này không có job cho kênh dev (spec §Requirements, ghi chú kênh dev). Ngoại lệ này chỉ phủ build macOS của **kênh ci** trên agent Jenkins; nó không mở thêm đường build native nào cho kênh dev / sandbox, và không thay đổi việc ma trận `cowork-tauri-checks` đọc khối sandbox từ file kênh (không ghi tên kênh trong CI).
+
+## Consequences
+
+### Positive
+- Bản macOS ci được ký Developer ID và phát hành qua một pipeline có cổng fail-loud và dấu vết, thay cho build tay.
+- Khoá updater và credential S3 không bao giờ nằm trên máy dùng chung; Mac chỉ giữ thứ bắt buộc phải có để ký.
+- Bị cưỡng chế bằng test Jenkinsfile (văn bản), không chỉ bằng lời.
+
+### Negative
+- Rủi ro còn lại của Mac dùng chung: agent không cách ly build Cowork với build của nhóm mobile. Giảm bằng lock, không đặt khoá updater/S3 trên Mac, chỉ dùng định danh có sẵn, không khoá lại keychain, không đổi ACL khoá; chưa loại bỏ được. Định danh Developer ID nằm trong keychain của user agent mà workspace thuộc home của user đó (nếu tài khoản đổi, nghỉ, hoặc đổi quyền thì job ảnh hưởng). Đóng khi OQ-6 (executor VM theo build) hoặc keychain riêng cho Cowork có kết quả.
+- **Rủi ro còn lại của quyết định A (ghi trung thực):** (1) `security unlock-keychain -p` đặt mật khẩu lên argv của tiến trình trong vài mili giây; trên Mac dùng chung, user cục bộ khác thấy được bằng `ps`. Pipeline mobile cũng làm vậy. Giảm: credential `cowork-build-keychain` chỉ phạm vi job này và chỉ bind ở stage 3; keychain chỉ chứa định danh ký mã; biến bị bỏ khỏi môi trường trước build. Lối thoát nếu IT phản đối: một keychain riêng cho Cowork. (2) Lock `mac-studio-signing` của ta không tuần tự hoá được với job mobile, vì họ mở khoá keychain mà không lấy lock: một build mobile và một build Cowork vẫn có thể chạy cùng lúc trên keychain đó. (3) Mật khẩu keychain của nhóm mobile đang lộ ở dạng rõ trong log build của họ (không ghi giá trị ở đây); B báo nhóm mobile/IT để đổi và che log (OQ-22).
+- Rủi ro còn lại nếu agent linux không tới được Vault (OQ-15): IT phải tạo credential Jenkins chứa khoá updater và credential S3, phạm vi chỉ cho job này; bí mật khi đó nằm ở kho credential Jenkins thay vì Vault. Chấp nhận có điều kiện, ghi nhận tại đây; chỉ stage 4 trên linux được bind, Mac không bao giờ.
+- Phụ thuộc IT (ITBU-12603): job, executor, credential. Chưa có credential notarize thì dùng `--unnotarized` tường minh (`apple_signature.status = developer-id`), không có đường ad-hoc.
+- Chứng chỉ hết hạn 2027-12-10; hết hạn thì stage 3 đỏ ở bước kiểm ký (không ra bản ký sai). Nhắc gia hạn từ 2027-11-10 (D-14).
+
+### Neutral
+- Job GitLab `cowork-tauri-checks` (cổng MR, #423) và các stage Linux không thuộc ngoại lệ này.
+- Gỡ bỏ: xoá stage 3 khỏi Jenkinsfile và gỡ nhãn khỏi job; macOS ci quay về không có đường phát hành tự động.
+
+## Alternatives Considered
+
+| # | Alternative | Why rejected |
+|---|-------------|--------------|
+| A1 | Build và phát hành tay trên laptop dev | Vi phạm G13, không dấu vết, khoá ký nằm trên máy cá nhân. |
+| A2 | Build macOS trên EKS | EKS không chạy macOS; ký Apple cần thiết bị Apple. |
+| A3 | Job `oneclickv4-build-ci` | Chỉ ra image Docker, không build được app desktop. |
+| A4 | Runner macOS riêng của D (GitLab) | Phương án của bản spec 2026-11-10; B chọn Jenkins và Mac Studio có sẵn (2026-11-11). |
+| A5 | Đặt cả ký updater và upload trên Mac | Đưa khoá updater và credential S3 lên máy dùng chung; vi phạm giới hạn 4 và 6. |
+| A6 | Nhập `.p12` riêng từ credential Jenkins (Tauri tạo keychain tạm) | Đường dự phòng của bản spec trước; ghi lại danh sách keychain của user, có thể giẫm job mobile chạy cùng lúc. B chọn dùng định danh có sẵn (quyết định A, 2026-11-20). |
+| A7 | Keychain riêng cho Cowork | Lối thoát nếu IT phản đối việc mở khoá keychain dùng chung (OQ-21); chưa chọn vì cần IT cài chứng chỉ lại. |
+
+## Implementation Tasks
+
+### Infra (CI)
+- `infra/jenkins/cowork-release-ci.Jenkinsfile`: stage 3 trên `MacStudio-iOS-Agent`, trong `lock('mac-studio-signing')`, có `post { always }` dọn.
+- `scripts/ci/cowork-macos-build.sh`: lệnh duy nhất của stage 3 (spec T-1…T-3); biến `COWORK_BUILD_KEYCHAIN`, `COWORK_BUILD_KEYCHAIN_PASSWORD` (credential `cowork-build-keychain`), `COWORK_TOOLS_DIR`; lỗi `keychain_unlock_failed`, `keychain_sign_probe_failed`, `toolchain_missing`.
+
+### Tests
+- `scripts/ci/tests/test_cowork_release_jenkinsfile.py`: chốt các giới hạn 2, 3, 4, 6 bằng đọc văn bản Jenkinsfile (spec T-5).
+
+### Docs
+- `docs/specs/cowork-updates-runbook.md` mục 2: macOS ci chỉ phát hành qua Jenkins, không có lệnh phát hành macOS tay (spec T-6).
+
+## References
+- Spec `docs/specs/cowork-release-pipeline.html` (R-1, §Design 2, §Design 9, T-4), GitLab #1960, ITBU-12603.
+- `.kiro/steering/rules.md` G13; `docs/specs/cowork-macos-signing.html`.
