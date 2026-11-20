@@ -118,14 +118,18 @@ async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
         if loop.time() >= deadline:
             return
 
-        def _next() -> tuple[Mapping[str, Any], int]:
-            target = chain_from_store(store, store.get_run(root_id) or {},
-                                      may_decide=asker_may_decide(store, principal)).effective
-            if str(target.get("run_id") or "") in followed:
-                return target, 0
-            return target, len((definition_of(store, target) or {}).get("steps") or ())
+        def _next() -> tuple[Mapping[str, Any], int, bool]:
+            chain = chain_from_store(store, store.get_run(root_id) or {},
+                                     may_decide=asker_may_decide(store, principal))
+            target = chain.effective
+            borrowed = str(target.get("run_id") or "") in chain.borrowed
+            if borrowed or str(target.get("run_id") or "") in followed:
+                return target, 0, borrowed
+            return target, len((definition_of(store, target) or {}).get("steps") or ()), False
 
-        target, steps_total = await asyncio.to_thread(_next)
+        target, steps_total, borrowed = await asyncio.to_thread(_next)
+        if borrowed:  # #2372: another person's run — no progress cards; the message shows its
+            return    # pending card, re-gated by ``message_for`` (never relayed, never polled)
         run_id, workflow_id = str(target.get("run_id") or ""), str(target.get("workflow_id") or "")
         if not run_id or run_id in followed:
             return

@@ -636,3 +636,53 @@ def test_a_borrowed_child_shows_only_its_status_and_pending_card(seams):
     assert message.run_id == "c" and message.cards[1]["approval_id"] == "appr_1"
     assert "bí mật" not in json.dumps(message.cards, ensure_ascii=False) + message.text
     assert "•" not in message.text and "chuyển tiếp từ" not in message.text
+
+
+def test_a_borrowed_run_quotes_no_skip_reason_of_the_other_chain():
+    """RED when ``compose`` calls ``skip_notice`` for a borrowed run: the reason, interpolated
+    from the other person's step outputs, would ride on the «chờ duyệt» headline."""
+    definition = {"steps": [
+        {"id": "s01_read", "type": "transform", "inputs": {}},
+        {"id": "s02_check", "type": "transform", "inputs": {}, "depends_on": ["s01_read"],
+         "guard": "s01_read.ok",
+         "degrade_when_skipped": {"reason": "Chưa tra được.", "cases": [
+             {"when": "not s01_read.ok",
+              "reason": "Chưa tra được (${s01_read.error}) — AMS kiểm tra lại."}]}}]}
+    rows = [{"step_id": "s01_read", "status": "succeeded",
+             "outputs_json": {"ok": False, "error": "Mã nội bộ của người khác ZZ-9"}}]
+    run = _run("c", "awaiting_approval", inputs_json={})
+
+    def text(borrowed):
+        ctx = chain_mod.ChainContext(borrowed=borrowed, run_ids=("p", "c"))
+        return compose(run=run, steps=rows, definition=definition, name="n", turn_id=None,
+                       guard=lambda t: None, chain=ctx).text
+
+    assert "ZZ-9" in text(False)          # the own-chain path still says it (control)
+    assert "ZZ-9" not in text(True) and "Chưa tra được" not in text(True)
+
+
+def test_the_stream_never_relays_the_progress_of_a_borrowed_run(monkeypatch, seams):
+    """RED when ``_next`` hands a borrowed run to ``relay_run_status``: its phase and
+    ``degraded_reason`` (another person's error) would stream. Only the message shows it."""
+    from services.api import _kb_chat_viewer
+
+    rows = _reused_rows()
+    rows["c"]["error"] = "bí mật của người khác"
+    store = _Store(rows["p"], rows["c"], approvals=(_approval("c"),))
+    monkeypatch.setattr(_kb_chat_viewer, "asker_may_decide", lambda s, p: lambda run: True)
+    frames = _follow(monkeypatch, store, rows["p"])
+    assert [(d["run_id"], d["phase"]) for n, d in frames if n == "card"] == [("p", "succeeded")]
+    done = frames[-1][1]
+    assert [c["card"] for c in done["cards"]] == ["run_status", "approval"]
+    assert "bí mật" not in json.dumps(frames, ensure_ascii=False)
+
+
+def test_a_borrowed_run_whose_gate_closes_is_not_followed_or_shown(monkeypatch, seams):
+    from services.api import _kb_chat_viewer
+
+    rows = _reused_rows()
+    store = _Store(rows["p"], rows["c"], approvals=(_approval("c"),))
+    monkeypatch.setattr(_kb_chat_viewer, "asker_may_decide", lambda s, p: lambda run: False)
+    frames = _follow(monkeypatch, store, rows["p"])
+    assert all(d.get("run_id") != "c" for _, d in frames if "run_id" in d)
+    assert frames[-1][1]["cards"][0]["run_id"] == "p"
