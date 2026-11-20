@@ -368,6 +368,7 @@
         {
           "name": "product_ref",
           "x-agentos-derive": {
+            "on_handoff": true,
             "from_tool": [
               {
                 "server": "jira-requester-read",
@@ -697,7 +698,7 @@
           }
         }
       },
-      "version": "1.4.1"
+      "version": "1.4.2"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",

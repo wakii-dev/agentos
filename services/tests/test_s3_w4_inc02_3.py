@@ -417,6 +417,9 @@ def test_product_ref_stays_required_and_the_derive_reads_only_the_ticket_through
     (jira-requester-read.jira_get_issue as the requester) and takes only summary + description."""
     item = next(i for i in _declared_inputs() if i["name"] == "product_ref")
     assert item["required"] is True
+    # the Jira-auto path (W1-01 hands over with the ticket key only): the target opts in to the handoff derive
+    from services.runtime.intent.run_input_derive import opted_in
+    assert "product_ref" in opted_in(_declared_inputs())
     (step,) = item["x-agentos-derive"]["from_tool"]
     assert (step["server"], step["tool"]) == ("jira-requester-read", "jira_get_issue")
     assert step["take"] == ["/summary", "/description"] and step["args"] == {"issue_key": "{slot.issue_key}"}
