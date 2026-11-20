@@ -78,7 +78,7 @@ def _is_write_or_handoff(step: dict) -> bool:
 def test_one_chat_approval_and_every_write_handoff_and_approval_waits_for_it():
     steps = _steps()
     order = list(steps)
-    assert _wf()["version"] == "1.50.0"
+    assert _wf()["version"] == "1.51.0"  # 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
     chat = [s for s in steps.values() if s["type"] == "approval"
             and "s00_run_mode" in str(s.get("guard"))]
     assert [s["id"] for s in chat] == [CONFIRM]

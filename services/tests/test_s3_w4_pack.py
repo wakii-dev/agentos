@@ -107,7 +107,7 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
     pack = _pack()
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in _draft()["workflows"]]
     assert {w["id"] for w in pack["workflows"] if w["status"] == "published"} == {
-        WF, "wf_ams_inc_09_1"}
+        WF, "wf_ams_inc_09_1", "wf_ams_inc_02_3"}  # 02.3: #2053, AD-22 (joins the W1 auto flow)
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert not [w for w, v in overlay.items() if v.get("deploy") is False]
     for wf_id in HELD:
@@ -117,11 +117,13 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
                    if s.get("activity") == "mcp_call" and s["inputs"]["server"] in cat.PLANNED}
         device = [s for s in compiled["steps"] if s.get("activity") == "edge_dispatch"
                   and not s["inputs"].get("recording_id")]
-        assert wf["status"] == ("published" if wf_id == "wf_ams_inc_09_1" else "tested"), wf_id
+        assert wf["status"] == ("published" if wf_id in ("wf_ams_inc_09_1", "wf_ams_inc_02_3")
+                                else "tested"), wf_id
         if wf_id == "wf_ams_inc_02_3":
-            # spec ams-inc-02-3-aegis AD-12: it reads the aegis servers only (no planned server, no
-            # device step) and the pack still keeps it 'tested' on purpose: publishing it from the pack
-            # would add it to the W1 dispatcher routes and widen the inputs of every published target
+            # spec ams-inc-02-3-aegis: it reads the aegis servers only (no planned server, no device
+            # step). AD-12 kept it 'tested' so that publishing from the pack would not widen the inputs of
+            # every published target; AD-22 (#2053, mentor approve) publishes it WITHOUT widening: the
+            # dispatcher does not pass product_ref, 02.3 reads it from the ticket (on_handoff)
             assert not planned and not device
             continue
         assert bool(planned or device) == (wf["status"] == "tested"), wf_id

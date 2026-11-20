@@ -426,11 +426,13 @@ def test_the_chat_asks_when_the_ticket_has_no_row_or_two_different_ones():
     assert len(_product_ref_values({"description": two})) == 2
 
 
-def test_product_ref_stays_required_and_the_derive_reads_only_the_ticket_through_the_workflows_own_server():
+def test_product_ref_is_chat_required_only_and_the_derive_reads_only_the_ticket_through_the_workflows_own_server():
     """required stays true (s00c reads ${product_ref}); the read is the one the workflow already makes
     (jira-requester-read.jira_get_issue as the requester) and takes only summary + description."""
     item = next(i for i in _declared_inputs() if i["name"] == "product_ref")
-    assert item["required"] is True
+    # not required for the engine (a handoff may leave it blank: s00c then concludes product_unresolved), but
+    # the chat still asks when nothing is read (as INC-21.1 shop_code)
+    assert item["required"] is False and item["x-agentos-chat-required"] is True
     # the Jira-auto path (W1-01 hands over with the ticket key only): the target opts in to the handoff derive
     from services.runtime.intent.run_input_derive import opted_in
     assert "product_ref" in opted_in(_declared_inputs())
@@ -439,3 +441,71 @@ def test_product_ref_stays_required_and_the_derive_reads_only_the_ticket_through
     assert step["take"] == ["/summary", "/description"] and step["args"] == {"issue_key": "{slot.issue_key}"}
     assert _steps(load_pack(PACK_ID))["s00a_jira_get_issue"]["skill_ref"]["skill_id"] == (
         "mcp_jira_requester_read_jira_get_issue")  # same server + tool as the workflow's own ticket read
+
+
+# ── the Jira auto flow (spec AD-22, #2053): W1-01 recognises the ticket and may hand it over ──────
+def _w1_pack() -> dict:
+    return load_pack("ams-w1-ticket-coordination")
+
+
+def _w1_dispatch() -> dict:
+    wf = next(w for w in _w1_pack()["workflows"] if w["id"] == "wf_ams_w1_01")
+    return next(s for s in wf["definition"]["steps"] if s["id"] == "s07c_action")["params"]
+
+
+def test_the_dispatcher_may_hand_over_to_this_workflow_and_it_accepts_what_the_dispatcher_passes():
+    """W1-01 refused the hand-over (`HandoffTargetNotAllowed`, run_7e6f7815177f49a3) because the target was
+    not in `allowed_targets`. The contract now holds in both directions: allowed, every key the dispatcher
+    passes is a declared input (else `refused at run time`), and no input is required that it does not pass."""
+    dispatch = _w1_dispatch()
+    assert WF in dispatch["allowed_targets"]
+    me = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+    declared = {i["name"]: i for i in me["definition"]["inputs"]}
+    passed = set(dispatch["handoff_inputs"])
+    assert passed <= set(declared), sorted(passed - set(declared))
+    required = {n for n, i in declared.items() if i.get("required")}
+    assert required <= passed, sorted(required - passed)
+    assert me["status"] == "published"
+
+
+def test_the_dispatcher_is_not_widened_for_this_workflow():
+    """AD-22: `product_ref` is NOT added to the dispatcher's hand-over (that would force one more input on the
+    50 other published workflows); this workflow reads it from the ticket on hand-over (on_handoff)."""
+    assert "product_ref" not in _w1_dispatch()["handoff_inputs"]
+    assert len(_w1_dispatch()["allowed_targets"]) == len(set(_w1_dispatch()["allowed_targets"]))
+
+
+FADS_TEXT = ("[AI TEST] Web/App FPTShop lỗi giao diện/thao tác – Lỗi UI thuần (padding, title, layout) "
+             "Trang sản phẩm trên web FPTShop hiển thị lệch padding, title bị cắt và layout vỡ so với thiết kế.")
+
+
+def _route(text: str) -> str:
+    from services.tests.test_s1_w1_pack import _table, _w1_01_route
+    return _w1_01_route(text, _table(_w1_pack(), "ams_use_case_keywords"))
+
+
+def test_the_ticket_text_routes_to_this_use_case_and_only_for_the_fads_project():
+    """The sheet keywords (lỗi UI / padding / layout / title / hình ảnh sản phẩm) had no rows, so W1-01 could
+    not pick the use case from a ticket text. `_w1_01_route` runs the pack's own scoring (FADS-1)."""
+    assert _route(FADS_TEXT) == "INC-02.3"
+    assert _route("lệch padding trên trang sản phẩm") == "INC-02.3"
+    assert _route("Lỗi UI ở trang chi tiết") == "INC-02.3"
+    # `layout` and `title` are generic words: alone they route nowhere (no use case is chosen)
+    assert _route("tiêu đề title") == ""
+    assert _route("lỗi layout giỏ hàng") == ""
+    assert _route("layout và padding bị lệch") == "INC-02.3"
+
+
+def test_neighbour_use_case_texts_do_not_route_here():
+    """The shared template prefix «Web/App FPTShop lỗi giao diện/thao tác» of INC-02.1 / 02.2, the SR-23.x FADS
+    texts and other projects must not land on INC-02.3 through the new rows."""
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán)") != "INC-02.3"
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Detail sản phẩm (Thiếu thông tin sản phẩm)") != "INC-02.3"
+    assert _route("kiểm tra đơn hàng giúp em, log thao tác của đơn") != "INC-02.3"
+    # INC-02.1 / 02.2 style tickets that merely mention a generic word (no rows of their own yet)
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Giỏ hàng, layout bị vỡ") != "INC-02.3"
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Detail sản phẩm, title sai") != "INC-02.3"
+    rows = [r for r in _w1_pack()["tables"] if r["name"] == "ams_use_case_keywords"][0]["rows"]
+    mine = [r for r in rows if r["use_case"] == "INC-02.3"]
+    assert len(mine) == 5 and {r["project"] for r in mine} == {"FADS"}
+    assert sum(r["weight"] for r in mine) == 3.75  # a full template title scores far above any neighbour
