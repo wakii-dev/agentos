@@ -141,14 +141,14 @@ def _explicit_tier_config(tier: str) -> dict:
             f"LLM_EXTRA_BODY_{t} is openai_compat-only; unset it for provider anthropic")
     image_mode = (os.environ.get(f"LLM_IMAGE_MODE_{t}") or _LLM_IMAGE_MODE_DEFAULT).strip().lower()
     try:
-        tool_choice = _llm_tool_choice(tier, provider)
+        caps = _llm_anthropic_caps(tier, provider)
     except ValueError as exc:
         raise LLMTierNotConfiguredError(str(exc)) from exc
     return {"provider": provider, "base_url": base_url, "model": model,
             # openai_compat bearer only; the anthropic path reads Settings, never this.
             "api_key": (os.environ.get(f"LLM_API_KEY_{t}") or "").strip(),
             "image_mode": image_mode if image_mode in _LLM_IMAGE_MODES else _LLM_IMAGE_MODE_DEFAULT,
-            "extra_body": extra_body, "tool_choice": tool_choice}
+            "extra_body": extra_body, **caps}
 
 # How the openai_compat path delivers image content to the endpoint, per tier:
 #   'auto'   — inline (fetch + base64 data URI) when the endpoint is a local ollama
@@ -164,7 +164,7 @@ _LLM_IMAGE_MODES = ("auto", "inline", "url")
 
 def get_llm_tier_config(tier: str) -> dict[str, str]:
     """Resolve the full ``{provider, base_url, model, api_key, image_mode, extra_body,
-    structured_output, tool_choice}`` for an
+    structured_output, tool_choice, sampling, effort}`` for an
     LLM routing ``tier`` ('light'|'standard'|'heavy'|'vision').
 
     Read at CALL time (deploy env / test monkeypatch picked up dynamically). The
@@ -204,7 +204,7 @@ def get_llm_tier_config(tier: str) -> dict[str, str]:
             "api_key": api_key, "image_mode": image_mode,
             "extra_body": get_llm_extra_body(tier),
             "structured_output": _llm_structured_output(tier),
-            "tool_choice": _llm_tool_choice(tier, provider)}
+            **_llm_anthropic_caps(tier, provider)}
 
 
 # Structured-output capability of a tier's openai_compat endpoint (spec teach-compose-v2
@@ -235,26 +235,32 @@ def _llm_structured_output(tier: str) -> str:
     return raw
 
 
-# Tool-use capability of a tier's ANTHROPIC model (#2306, ADR-0084). ``forced`` (default):
-# a forced-tool call is sent as ``tool_choice: {type: "tool"}`` (today's request). ``auto``:
-# the model refuses forced tool use (HTTP 400 — e.g. claude-opus-5-5), so the gateway sends
-# ``tool_choice: auto`` + an instruction naming the tool and recovers a missing call
-# (``llm_anthropic_tools`` / ``llm_structured_fallback``). A capability, not a model list.
-_LLM_TOOL_CHOICE_FORCED = "forced"
-_LLM_TOOL_CHOICE_AUTO = "auto"
-_LLM_TOOL_CHOICE_MODES = (_LLM_TOOL_CHOICE_FORCED, _LLM_TOOL_CHOICE_AUTO)
+# Capabilities of a tier's ANTHROPIC model (first value = default = today's request; not a
+# model list). TOOL_CHOICE (#2306, ADR-0084): ``auto`` for a model that 400s on forced tool use
+# (claude-opus-5-5) — ``auto`` + a line naming the tool, recovery in ``llm_structured_fallback``.
+# SAMPLING (#2358): ``none`` drops the caller's ``temperature`` (Claude 5.5 400s on it).
+# EFFORT (#2358; blank ⇒ not sent) → ``output_config.effort`` (SDK ``OutputConfigParam``).
+_LLM_TOOL_CHOICE_MODES = ("forced", "auto")
+_LLM_SAMPLING_MODES = ("default", "none")
+_LLM_EFFORT_MODES = ("", "low", "medium", "high", "xhigh", "max")
 
 
-def _llm_tool_choice(tier: str, provider: str) -> str:
-    """``LLM_TOOL_CHOICE_<TIER>`` → ``forced`` | ``auto`` (blank ⇒ ``forced``). Fail-loud on
-    any other value, and on ``auto`` for a non-anthropic tier (the knob would be dead)."""
-    name = f"LLM_TOOL_CHOICE_{tier.upper()}"
-    raw = (os.environ.get(name) or "").strip().lower() or _LLM_TOOL_CHOICE_FORCED
-    if raw not in _LLM_TOOL_CHOICE_MODES:
-        raise ValueError(f"{name} must be one of {list(_LLM_TOOL_CHOICE_MODES)}, got {raw!r}")
-    if raw == _LLM_TOOL_CHOICE_AUTO and provider != _LLM_PROVIDER_ANTHROPIC:
-        raise ValueError(f"{name}=auto is anthropic-only; unset it for provider {provider}")
+def _llm_anthropic_knob(tier: str, provider: str, knob: str, modes: tuple[str, ...]) -> str:
+    """``LLM_<KNOB>_<TIER>`` → one of ``modes`` (blank ⇒ ``modes[0]``). Fail-loud on any other
+    value, and on a non-default value for a non-anthropic tier (the knob would be dead)."""
+    name = f"LLM_{knob}_{tier.upper()}"
+    raw = (os.environ.get(name) or "").strip().lower() or modes[0]
+    if raw not in modes:
+        raise ValueError(f"{name} must be one of {list(modes)}, got {raw!r}")
+    if raw != modes[0] and provider != _LLM_PROVIDER_ANTHROPIC:
+        raise ValueError(f"{name}={raw} is anthropic-only; unset it for provider {provider}")
     return raw
+
+
+def _llm_anthropic_caps(tier: str, provider: str) -> dict[str, str]:  # the knobs above
+    return {k.lower(): _llm_anthropic_knob(tier, provider, k, m) for k, m in (
+        ("TOOL_CHOICE", _LLM_TOOL_CHOICE_MODES), ("SAMPLING", _LLM_SAMPLING_MODES),
+        ("EFFORT", _LLM_EFFORT_MODES))}
 
 
 # Request fields the endpoint-specific knob may NOT override: they are owned by the
