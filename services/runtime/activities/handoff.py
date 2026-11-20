@@ -44,8 +44,16 @@ from temporalio import activity
 
 logger = logging.getLogger("agentos.runtime.activities.handoff")
 
-#: Spec §Chuyển giao: "Độ sâu tối đa 3".
+#: Spec §Chuyển giao: "Độ sâu tối đa 3" — counted inside ONE segment (see below).
 MAX_DEPTH = 3
+#: #2373: a step declaring ``allow_reentry: true`` is a CONTINUATION BOUNDARY: the child it mints
+#: is stamped ``_handoff.reentry`` and roots a new segment. The loop and depth checks walk back
+#: only to the nearest boundary, so the use-case chain of the continuation may use W1-02 again.
+#: At most this many boundaries in a whole chain (a second one is a HandoffLoop).
+MAX_REENTRY = 1
+#: Hand-offs in a whole chain: ONE source for ``ai/chat_run_chain`` (its walk depth).
+MAX_CHAIN_DEPTH = (MAX_REENTRY + 1) * MAX_DEPTH
+REENTRY_KEY = "reentry"
 ORIGIN = "handoff"
 INITIATOR = "handoff"
 
@@ -77,19 +85,38 @@ def _utc_text(moment: Any) -> str | None:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def _is_boundary(row: dict[str, Any]) -> bool:
+    stamp = _inputs_of(row.get("inputs_json")).get("_handoff")
+    return isinstance(stamp, dict) and stamp.get(REENTRY_KEY) is True
+
+
 def ancestor_workflows(store: Any, parent: dict[str, Any]) -> list[str]:
-    """Workflow ids from ``parent`` up its ``parent_run_id`` chain (parent first)."""
+    """Workflow ids from ``parent`` up its ``parent_run_id`` chain (parent first), back to the
+    nearest continuation boundary (inclusive): the CURRENT segment."""
     chain: list[str] = [parent["workflow_id"]]
     seen = {parent["run_id"]}
-    cursor = parent.get("parent_run_id")
-    while cursor and cursor not in seen and len(chain) <= MAX_DEPTH + 1:
+    row: dict[str, Any] | None = parent
+    while row is not None and not _is_boundary(row):
+        cursor = row.get("parent_run_id")
+        if not cursor or cursor in seen or len(chain) > MAX_DEPTH + 1:
+            break
         seen.add(cursor)
         row = _run_row(store, cursor)
-        if row is None:
-            break
-        chain.append(row["workflow_id"])
-        cursor = row.get("parent_run_id")
+        if row is not None:
+            chain.append(row["workflow_id"])
     return chain
+
+
+def boundaries_in_chain(store: Any, parent: dict[str, Any]) -> int:
+    """Continuation boundaries from ``parent`` up the WHOLE chain."""
+    count, seen = 0, set()
+    row: dict[str, Any] | None = parent
+    while row is not None and row["run_id"] not in seen and len(seen) <= MAX_CHAIN_DEPTH + 1:
+        seen.add(row["run_id"])
+        count += _is_boundary(row)
+        cursor = row.get("parent_run_id")
+        row = _run_row(store, cursor) if cursor else None
+    return count
 
 
 def acting_subject(parent: dict[str, Any]) -> str:
@@ -261,7 +288,15 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     target_id = tenant_instance(store, allowed_target(payload, target_id, tenant_id),
                                 tenant_id)
     chain = ancestor_workflows(store, parent)
-    if target_id in chain:
+    allow_reentry = payload.get("allow_reentry")
+    if allow_reentry is not None and not isinstance(allow_reentry, bool):
+        raise SpawnRefused("allow_reentry của bước chuyển giao phải là true/false",
+                           code="HandoffInputInvalid")
+    if allow_reentry:   # a boundary: the child roots a new segment (once per chain)
+        if boundaries_in_chain(store, parent) >= MAX_REENTRY:
+            raise SpawnRefused(f"chuyển giao quay lại lần thứ hai trong một chuỗi: {chain}",
+                               code="HandoffLoop")
+    elif target_id in chain:
         raise SpawnRefused(f"chuyển giao lặp: {target_id!r} đã có trong chuỗi {chain}",
                            code="HandoffLoop")
     if len(chain) >= MAX_DEPTH + 1:
@@ -334,7 +369,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
             inputs={**inputs, "chain": tenant_id, RUN_ACTOR_INPUT_KEY: subject,
                     "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
                                  "from_workflow": parent["workflow_id"], "item_key": item_key,
-                                 "parent_started_at": _utc_text(parent.get("started_at"))}},
+                                 "parent_started_at": _utc_text(parent.get("started_at")),
+                                 **({REENTRY_KEY: True} if allow_reentry else {})}},
             initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
             parent_run_id=parent_run_id)
     if spawned.created:
@@ -377,6 +413,6 @@ async def start_handoff_run(payload: dict) -> dict:
 
 
 __all__ = ["MAX_DEPTH", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
-           "ancestor_workflows", "latest_hand", "live_handoff", "start_handoff",
+           "ancestor_workflows", "boundaries_in_chain", "latest_hand", "live_handoff", "start_handoff",
            "start_handoff_run",
            "tenant_instance"]

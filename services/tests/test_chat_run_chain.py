@@ -103,8 +103,20 @@ def seams(monkeypatch):
 # ── the walk ─────────────────────────────────────────────────────────────────
 
 def test_the_limits_are_the_engine_s_own():
-    assert chain_mod.MAX_DEPTH == engine_handoff.MAX_DEPTH
+    assert chain_mod.MAX_DEPTH == engine_handoff.MAX_CHAIN_DEPTH
     assert chain_mod.HANDOFF_INITIATOR == engine_handoff.INITIATOR
+
+
+def test_the_chain_reaches_the_uc_and_w1_04_through_the_reentry_boundary():
+    """#2373: W1-01 → W1-02 → W1-01' → use case → W1-02 → W1-04 is 5 hand-offs deep; the walk
+    follows all of them (RED with the old limit 3: it stops at the 4th run)."""
+    assert MAX_DEPTH == engine_handoff.MAX_CHAIN_DEPTH == 6
+    names = ["w101", "w102", "w101b", "uc", "w102b", "w104"]
+    rows = {n: _run(n, to={"h": names[i + 1]} if i + 1 < len(names) else None,
+                    parent=names[i - 1] if i else None, initiator=USER if i == 0 else "handoff")
+            for i, n in enumerate(names)}
+    chain = _walk(rows, "w101")
+    assert _ids(chain) == names and chain.stopped is None
 
 
 def test_a_run_with_no_handoff_reads_nothing_more():
@@ -306,7 +318,7 @@ def test_over_the_limit_the_message_says_so_and_links_the_run(seams):
                  parent=names[i - 1] if i else None,
                  initiator=USER if i == 0 else "handoff") for i, n in enumerate(names)]
     message = _message(_Store(*rows), rows[0])
-    assert f"dài hơn {MAX_DEPTH} nấc" in message.text and "/runs/r3" in message.text
+    assert f"dài hơn {MAX_DEPTH} nấc" in message.text and f"/runs/r{MAX_DEPTH}" in message.text
 
 
 def test_the_tables_of_the_run_that_handed_on_stay_in_the_message(monkeypatch, seams):

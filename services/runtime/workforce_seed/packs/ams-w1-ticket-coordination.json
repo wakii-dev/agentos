@@ -55,7 +55,8 @@
     "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)",
     "#2366 (2026-11-20, spec ams-w1-02-aegis R-22 / AD-W2-29 / T-21, B approve 2026-11-20): W1-02 1.35.0 — lane phiếu kết luận chọn theo Monitor TRÊN TICKET, không theo Monitor của lượt. s02h_ticket_state bỏ input run_monitor (không còn đọc ${monitor}); conclusion_lane = conclusion_run and ticket_monitor đúng dạng username (^[A-Za-z0-9._-]{2,64}$) and monitor_in_ams (ticket_monitor = s02a_jira_get_issue.monitor_name, cách W1-01 đọc). Root: FADS-52363 (run_2bc45d9458ef4b81) — lượt chuyển giao từ INC-02.3 không kèm monitor nên conclusion_lane sai dù ticket có Monitor AMS ⇒ phiếu s05_approval; AMS sửa Monitor trên phiếu ⇒ s02h chạy lại ⇒ conclusion_lane đổi ⇒ guard «not conclusion_lane» của chính phiếu sai ⇒ approval_amendments.recheck_problem mở lại phiếu mãi. Nay lane không phụ thuộc Monitor của lượt nên sửa Monitor không đổi lane (s02h vẫn chạy lại vì s00_run_inputs đọc monitor, nhưng ra cùng kết quả). Đánh đổi (AD-W2-29): lượt cha truyền Monitor mà ticket chưa có Monitor ⇒ phiếu s05_approval điền sẵn Monitor (duyệt tay). Hàng actor s05cz đã lấy Monitor đang trên ticket khi lượt không chọn Monitor (#2259). Không logic theo use case. Sửa ở pack thành phẩm như #2226/#2259.",
     "#2371 (2026-11-20, spec ams-use-case-contract R-1b/R-2): thiếu dữ liệu ⇒ W1-02 giữ trạng thái. W1-01 1.53.1 — `confirmed` handed to W1-02 by s07e_fields_handoff and s07f_transition_handoff = new column_derive s08m_confirm_data.confirmed = s08k_confirm_gate.confirmed and s03_evaluator.verdict.blocked == 0 (one source, no per-use-case condition; handoff_inputs resolve paths, not expressions): FADS-52379 (data missing, no Monitor) was handed confirmed:true ⇒ W1-02 moved OPEN → 1. Confirm. W1-02 still sets Monitor + note, no transition. Edited in the finished pack only, like #2345.",
-    "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)"
+    "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)",
+    "#2373 (2026-11-20, spec ams-use-case-contract): W1-02 1.36.0 — s09_continue_w1_01 (workflow_handoff@1.4.0, allow_reentry): lượt fields_only vừa ghi Monitor lên ticket chưa có Monitor (s02a monitor_name rỗng lúc đọc, s02e monitor_ok, phiếu không bị từ chối, s06c ghi thành công; không phải transition_only/assign_only/lane kết luận) thì chuyển tiếp ngay sang wf_ams_w1_01 với ticket.key (đọc lại ticket đã có Monitor), item_key ${issue_key}:continue, item_version = s02a.updated (trước khi ghi, #2345) — thay vì chờ máy quét ~12 phút. allow_reentry khai tường minh ở đúng bước này = ranh giới đoạn: run W1-01' mở đoạn chuyển giao mới (vòng lặp/độ sâu tính trong đoạn, nên use case → W1-02 kết luận → W1-04 vẫn chạy được; tối đa một ranh giới/chuỗi). Engine MAX_DEPTH vẫn 3 mỗi đoạn."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6670,6 +6671,38 @@
             "type": "ai_generated"
           },
           {
+            "degrade_when_skipped": {
+              "reason": "Chưa chạy tiếp WF-W1-01 sau khi gắn Monitor — máy quét sẽ nhận ticket ở lượt quét kế tiếp.",
+              "unless": "not s00_run_inputs.rows_derived.0.fields_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.assign_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s02a_jira_get_issue.monitor_name"
+            },
+            "depends_on": [
+              "s07c_jira_transition"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s00_run_inputs.rows_derived.0.assign_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s02a_jira_get_issue.monitor_name and s02e_transform.rows_derived.0.monitor_ok and s05_approval.status != 'rejected' and s06c_jira_update_issue.succeeded",
+            "id": "s09_continue_w1_01",
+            "params": {
+              "allow_reentry": true,
+              "allowed_targets": [
+                "wf_ams_w1_01"
+              ],
+              "handoff_inputs": {
+                "ticket": {
+                  "key": "${issue_key}"
+                }
+              },
+              "item_key": "${issue_key}:continue",
+              "item_version": "${s02a_jira_get_issue.updated || ''}",
+              "target_workflow": "wf_ams_w1_01"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.4.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#9",
+            "title": "Gắn Monitor xong → chạy tiếp WF-W1-01 ngay, không chờ máy quét (9)",
+            "type": "ai_generated"
+          },
+          {
             "actor_source": {
               "input": "monitor",
               "item_input": "issue_key",
@@ -7543,7 +7576,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.35.0"
+      "version": "1.36.0"
     },
     {
       "data_classes": [

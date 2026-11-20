@@ -71,7 +71,7 @@ def _max_bytes(schema: dict[str, Any], policy: Any) -> int:
 
 def _run_chain(conn: Any, run_id: str | None, tenant_id: str) -> set[str]:
     """``run_id`` and the runs that handed work down to it (``runs.parent_run_id``)."""
-    from ..activities.handoff import MAX_DEPTH
+    from ..activities.handoff import MAX_CHAIN_DEPTH as MAX_DEPTH
 
     chain: set[str] = set()
     cursor = run_id

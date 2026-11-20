@@ -31,14 +31,15 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
+from ..activities.handoff import MAX_CHAIN_DEPTH as _ENGINE_MAX_DEPTH
 from .chat_card_schema import PARKED_RUN_PHASES
 from .kb_persona_copy import RUN_ERROR_PUBLIC
 
 logger = logging.getLogger("agentos.runtime.ai.chat_run_chain")
 
-#: Hand-offs followed from a run (equal to ``activities/handoff.MAX_DEPTH``, the limit at
-#: which the engine refuses another one; asserted equal in tests).
-MAX_DEPTH = 3
+#: Hand-offs followed from a run: THE engine's limit (``activities/handoff.MAX_CHAIN_DEPTH``: a segment of MAX_DEPTH, one re-entry boundary; the
+#: depth at which it refuses another one) — one constant, imported (#2373).
+MAX_DEPTH = _ENGINE_MAX_DEPTH
 #: Runs in one chain: a run may hold several hand-off steps, and each child costs reads.
 MAX_RUNS = 12
 #: ``activities/handoff.INITIATOR`` (asserted equal in tests).
