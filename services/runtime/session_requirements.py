@@ -9,6 +9,12 @@ single-module implementation:
   itself resolves at run-start), and
 * FALLBACK — a typed ``*_session_key(s)`` **field name**.
 
+HR-07b R-5 adds a third, op-level signal: a ``fetch`` op with ``source == "live"``
+whose registered live capability needs a session with role ``fetch.portal_api``
+reads the portal named in its ``params.portal`` as the RUNNER
+(:func:`portal_session_needs`); both derivations and
+:func:`definition_fetch_capabilities` include it.
+
 Extracted verbatim from ``session_preflight`` (MR !394 Stage 10, package 2A.1) so
 each source file stays inside the 500-LOC budget. ``session_preflight`` re-exports
 every public name here, so no caller import changed. Behaviour, signatures and
@@ -94,6 +100,77 @@ _CAPABILITY_BY_ACTIVITY = {
     "fetch_bi_source": "fetch.bi",
     "fetch_einvoice_sources": "fetch.einvoice",
 }
+
+#: The generic fetch capability a live op declares when it reads a portal with the
+#: RUNNER's own login session (HR-07b R-5): the registered live capability's
+#: ``session_role``. The portal is the op's ``params.params.portal`` (a ``source_system``
+#: slug) — no per-portal field name, no access-method string here (the live capability
+#: registry is the one source).
+PORTAL_API_CAPABILITY = "fetch.portal_api"
+
+
+def _portal_need(node: dict) -> dict | None:
+    """``{"source_system", "capability", "op_id"}`` when ``node`` is a ``fetch`` op with
+    ``source == "live"`` whose registered capability ``needs_session`` with
+    ``session_role == fetch.portal_api`` and names a portal; otherwise ``None``."""
+    params = node.get("params")
+    if node.get("kind") != "fetch" or not isinstance(params, dict) \
+            or params.get("source") != "live":
+        return None
+    from .session_vault_catalog import normalize_source_system
+    from .specs.live_capabilities import live_capability
+
+    cap = live_capability(params.get("access_method"))
+    if cap is None or not cap.needs_session or cap.session_role != PORTAL_API_CAPABILITY:
+        return None
+    inner = params.get("params")
+    portal = normalize_source_system(inner.get("portal")) if isinstance(inner, dict) else ""
+    if not portal:
+        return None  # an unconfigured op: the live-config validation fails it loud
+    return {"source_system": portal, "capability": cap.session_role, "op_id": node.get("id")}
+
+
+def _scan_portal_needs(definition: Any, inputs: dict | None) -> list[dict]:
+    """Every portal-session need of ``definition``, deduped by ``source_system``
+    (first-seen op wins). ``inputs`` given ⇒ guard-aware: a node whose ``guard`` is falsy
+    for ``inputs`` (it auto-skips at runtime) contributes nothing, like
+    :func:`required_sessions_for_inputs`; a malformed guard gates (fail-closed)."""
+    if inputs is not None:
+        from .workflow import _eval_guard  # module-level pure fn, import-safe
+    found: dict[str, dict] = {}
+
+    def scan(node: Any) -> None:
+        if isinstance(node, dict):
+            guard_expr = node.get("guard")
+            if inputs is not None and isinstance(guard_expr, str) and guard_expr:
+                try:
+                    if not _eval_guard(guard_expr, inputs):
+                        return
+                except Exception:  # noqa: BLE001 - malformed guard ⇒ gate (fail-closed)
+                    pass
+            need = _portal_need(node)
+            if need:
+                found.setdefault(need["source_system"], need)
+            for v in node.values():
+                scan(v)
+        elif isinstance(node, list):
+            for x in node:
+                scan(x)
+
+    scan(definition)
+    return list(found.values())
+
+
+def portal_session_needs(definition: Any) -> list[dict]:
+    """The portals whose login session a definition's live fetch ops read as the runner
+    (structural, guard-blind): ``[{"source_system", "capability", "op_id"}]``."""
+    return _scan_portal_needs(definition, None)
+
+
+def portal_session_needs_for_inputs(definition: Any, inputs: dict) -> list[dict]:
+    """:func:`portal_session_needs` for THIS submission — guard-aware like
+    :func:`required_sessions_for_inputs`."""
+    return _scan_portal_needs(definition, inputs or {})
 
 
 def portal_for_capability(capability: str) -> str | None:
@@ -241,6 +318,8 @@ def derive_required_sessions(definition: Any) -> list[dict]:
                 scan(x)
 
     scan(definition)
+    for need in portal_session_needs(definition):
+        add(need["source_system"])
     return [{"source_system": slug} for slug in found]
 
 
@@ -309,6 +388,8 @@ def required_sessions_for_inputs(definition: Any, inputs: dict) -> list[dict]:
                 scan(x)
 
     scan(definition)
+    for need in portal_session_needs_for_inputs(definition, inputs):
+        add(need["source_system"])
     return [{"source_system": slug} for slug in found]
 
 
@@ -367,4 +448,6 @@ def definition_fetch_capabilities(definition: Any) -> set[str]:
                 scan(x)
 
     scan(definition)
+    if portal_session_needs(definition):
+        caps.add(PORTAL_API_CAPABILITY)
     return caps

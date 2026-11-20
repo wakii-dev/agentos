@@ -363,7 +363,7 @@ async def healthz() -> dict:
 _routers_started = boot_step_begin("routers")  # import + include (heavy imports)
 from . import routes_ai, routes_recording, routes_recording_library, routes_workflows, routes_workflows_schedule, routes_runs, routes_runs_views, routes_ws_tickets  # noqa: E402
 from . import routes_runs_reports  # noqa: E402 — read/reporting run views split out of routes_runs_views (TD-0058)
-from . import routes_workers, routes_sessions, routes_tasks, routes_portal_catalog, routes_inbox, routes_builder  # noqa: E402
+from . import routes_workers, routes_sessions, routes_tasks, routes_portal_catalog, routes_runtime_sessions, routes_inbox, routes_builder  # noqa: E402
 from . import (  # noqa: E402 — session routers split out of routes_sessions (MR394 2A.1)
     routes_sessions_probe,
     routes_sessions_bindings,
@@ -430,9 +430,8 @@ app.include_router(routes_workers.router)
 from . import routes_org_chart  # noqa: E402
 app.include_router(routes_org_chart.router)
 app.include_router(routes_sessions.router)
-# Split siblings of routes_sessions (MR394 2A.1) — included immediately after the
-# owner so the registration order (and therefore the specificity sort below) is
-# byte-identical to the pre-split single-router registration.
+# Split siblings of routes_sessions (MR394 2A.1) — included right after the owner so
+# the registration order (hence the specificity sort below) matches the single router.
 app.include_router(routes_sessions_probe.router)
 app.include_router(routes_sessions_bindings.router)
 app.include_router(routes_sessions_ws.router)
@@ -440,6 +439,7 @@ app.include_router(routes_ws_tickets.router)  # TD-0148 WS-ticket mint endpoints
 app.include_router(routes_session_remediations.router)
 app.include_router(routes_tasks.router)
 app.include_router(routes_portal_catalog.router)
+app.include_router(routes_runtime_sessions.router)  # runtime session read/write (HR-07b AD-9)
 app.include_router(routes_inbox.router)
 app.include_router(routes_builder.router)
 app.include_router(routes_notification.router)

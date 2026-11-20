@@ -160,7 +160,7 @@ async def start_run(
         _defn,
         tenant_id=_tid,
         workflow_id=req.workflow_id,
-        workflow_name=str(wf_data.get("name") or req.workflow_id),
+        workflow_name=str(wf_data.get("name") or req.workflow_id), initiator=p.username,
     )
 
     # R-03 live_fetch cutover: bind referenced fetch sessions to their per-portal
@@ -182,8 +182,8 @@ async def start_run(
     # Issue #8 Defect B fail-fast: a required portal session with no bound, live
     # session for its portal must be refused BEFORE dispatch (guard-aware).
     start_service.assert_required_sessions_bound(
-        _defn, req.inputs, _bound_keys, req.workflow_id
-    )
+        _defn, req.inputs, _bound_keys, req.workflow_id, store=store,
+        tenant_id=_tid, initiator=p.username)
 
     run_inputs, record_inputs = start_service.build_run_inputs(
         req.inputs,

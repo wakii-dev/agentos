@@ -24,8 +24,10 @@ import logging
 from typing import Any
 
 from .session_requirements import (
+    PORTAL_API_CAPABILITY,
     browser_recording_worker_ids,
     definition_fetch_capabilities,
+    portal_session_needs_for_inputs,
 )
 
 logger = logging.getLogger(__name__)
@@ -149,18 +151,28 @@ def _fetch_worker_ids(definition: Any) -> set[str]:
         session is bound at CAPTURE, so they carry no capability in the wizard).
 
     Returns the union. The worker registry is lazily bootstrapped (the scheduled-run
-    activity runs in a worker that may not have registered the finance roster yet)."""
+    activity runs in a worker that may not have registered the finance roster yet).
+
+    ``fetch.portal_api`` (HR-07b R-5) is left out ON PURPOSE: that read is chosen per
+    (owner, portal) — :func:`own_portal_session_key` — never per worker, so a worker-keyed
+    service pick here could hand a scheduled firing another person's or another portal's
+    session to probe (the same reason a cross-skill recording usage never falls back)."""
+    registry = _worker_registry()
+    worker_ids: set[str] = set(browser_recording_worker_ids(definition))
+    for capability in definition_fetch_capabilities(definition) - {PORTAL_API_CAPABILITY}:
+        for spec in registry.find_by_capability(capability):
+            worker_ids.add(str(spec.worker_id))
+    return worker_ids
+
+
+def _worker_registry() -> Any:
+    """The process worker registry, finance roster bootstrapped when still empty."""
     from .workers.registry import worker_registry
     from .workers.bootstrap_finance import register_finance_workers
 
     if not worker_registry.list_all():
         register_finance_workers(worker_registry)
-
-    worker_ids: set[str] = set(browser_recording_worker_ids(definition))
-    for capability in definition_fetch_capabilities(definition):
-        for spec in worker_registry.find_by_capability(capability):
-            worker_ids.add(str(spec.worker_id))
-    return worker_ids
+    return worker_registry
 
 
 def service_session_bindings(
@@ -393,3 +405,56 @@ def runner_session_for_worker(
         logger.info("BYOT: worker=%s reads %s's own session %s instead of %s",
                     worker_id, on_behalf_of, own, mapped_key)
     return own or mapped_key
+
+
+def own_portal_session_key(store, *, worker_id: str, tenant_id: str, owner: str,
+                           source_system: str, require_bound: bool = False) -> str | None:
+    """``owner``'s newest usable login session of portal ``source_system`` (HR-07b AD-8).
+
+    The ONE pick for a ``fetch.portal_api`` read, shared by run start (binds it), both
+    session gates (probe it) and the activity (reads it, re-picked every call): tenant-
+    scoped, the owner's own personal, captured, non-revoked, unexpired session, sessions
+    already bound to ``worker_id`` first (:func:`_own_session_sql`). Never another
+    person's session — nothing of the owner's ⇒ ``None`` (refused / ``awaiting_login``).
+    ``require_bound`` (the scheduled lane, which never binds) = only a session already
+    bound to ``worker_id`` (``JOIN``, not ``LEFT JOIN``). A store without a connection
+    (unit adapters) carries no session rows ⇒ ``None``."""
+    if not (worker_id and tenant_id and owner and source_system) or not all(
+            hasattr(store, n) for n in ("_conn", "_fetchone")):
+        return None
+    from .session_vault import MACHINE_KEY_PREFIXES
+
+    with store._conn() as c:  # noqa: SLF001 - runtime store boundary
+        row = store._fetchone(  # noqa: SLF001
+            c, _own_session_sql(require_bound=require_bound, source_system=source_system,
+                                entity=None),
+            (worker_id, tenant_id, owner, MACHINE_KEY_PREFIXES, source_system))
+    return dict(row)["key"] if row else None
+
+
+def owner_portal_sessions(store, definition: Any, inputs: dict | None, *,
+                          tenant_id: str | None, owner: str | None,
+                          require_bound: bool = False) -> list[dict]:
+    """Each portal-session need of THIS submission (guard-aware) with the fetch worker of
+    its capability (registry) and ``owner``'s own session key — ``session_key`` is
+    ``None`` when the owner has none (or no worker serves the capability: fail-loud at the
+    gate, never a silent pass). ``require_bound`` passes through to
+    :func:`own_portal_session_key`. ``[]`` when the definition reads no portal as runner.
+    Shape: ``{"source_system", "capability", "op_id", "worker_id", "session_key"}``."""
+    needs = portal_session_needs_for_inputs(definition, inputs or {})
+    if not needs:
+        return []
+    registry = _worker_registry()
+    out: list[dict] = []
+    for need in needs:
+        specs = registry.find_by_capability(need["capability"])
+        worker_id = str(specs[0].worker_id) if specs else None
+        if worker_id is None:
+            logger.warning("no fetch worker for capability %s (portal %s)",
+                           need["capability"], need["source_system"])
+        key = own_portal_session_key(
+            store, worker_id=worker_id or "", tenant_id=tenant_id or "", owner=owner or "",
+            source_system=need["source_system"], require_bound=require_bound,
+        ) if worker_id else None
+        out.append({**need, "worker_id": worker_id, "session_key": key})
+    return out

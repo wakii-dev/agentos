@@ -347,16 +347,16 @@ class PgStore:
             if finished:  # the status write already landed (never undone by its waits)
                 after_run_finished(self, run_id, status, closed)
 
-    def reap_stale_runs(self, *, stale_seconds: int) -> int:
+    def reap_stale_runs(self, *, stale_seconds: int) -> list[str]:
         """Backstop sweep: fail runs stuck in a NON-terminal status way past any
         legitimate duration. A run whose Temporal workflow died/was lost (worker crash,
         Postgres restart mid-run, an orphaned execution) leaves the DB row at 'running'
-        FOREVER — never findable as 'done' and silently cluttering history (the live
-        cluster had runs stuck 'running' for 6+ days). This fails any run still
-        non-terminal whose ``started_at`` is older than ``stale_seconds`` (set GENEROUSLY
-        — well beyond the worst real run — so a genuinely live run is never reaped).
-        A PARKED run (``_RUN_PARKED_STATUSES``) waits for a person, not a worker — never
-        reaped. Respects the terminal-status guard in ``set_run_status``; idempotent."""
+        FOREVER — never findable as 'done' and cluttering history (runs stuck 'running'
+        6+ days on the live cluster). This fails any run still non-terminal whose
+        ``started_at`` is older than ``stale_seconds`` (set GENEROUSLY — well beyond the
+        worst real run — so a live run is never reaped). A PARKED run (``_RUN_PARKED_STATUSES``)
+        waits for a person, not a worker — never reaped. Respects the terminal-status guard
+        in ``set_run_status``; idempotent. → the reaped run ids (for the G-8 alerts)."""
         cutoff = self._now() - timedelta(seconds=stale_seconds)
         with self._conn() as c:
             rows = self._fetchall(c, "SELECT run_id FROM runs WHERE status <> ALL(%s) "
@@ -371,7 +371,7 @@ class PgStore:
                        "workflow worker likely died mid-run). Re-run to retry."))
         if ids:
             logger.warning("reaped %d stale non-terminal run(s) older than %ss", len(ids), stale_seconds)
-        return len(ids)
+        return ids
 
     def get_run(self, run_id: str) -> dict | None:
         with self._conn() as c:

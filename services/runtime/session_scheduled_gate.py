@@ -33,6 +33,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any
 
 from .redis_keys import SCHEDULED_ALERT_SUPPRESSION_TTL_S, scheduled_alert_suppression_key
@@ -287,6 +288,103 @@ async def assert_device_sessions_checked(store: Any, *, workflow_def_id: str) ->
         record_error(_DEVICE_PHASE, type(exc).__name__)
 
 
+# HR-07b ruling B — the refusal copy is code-owned (one place); ``{portal}`` = display name.
+_UNBOUND_PORTAL_COPY = (
+    "Chưa gắn phiên đăng nhập {portal} cho lịch chạy. Anh chị chạy tay quy trình một lần "
+    "(hoặc bấm Đăng nhập lại trên trang Phiên đăng nhập) để gắn phiên.")
+
+
+async def _alert_once(rows: list, fingerprints: dict, *, tenant_id: str, send: Any) -> None:
+    """Owner alert of a refused firing, at most once per suppression window per
+    fingerprint (``rows[i].session_key`` → (workflow, session, reason)). ``send(fresh_rows)``
+    is SYNC and runs in a thread. Best-effort: a failed alert releases its claims (the next
+    firing retries it) and never masks the refusal the caller raises."""
+    now = time.monotonic()
+    fresh_rows, claimed = await asyncio.to_thread(
+        _claim_fresh, rows, fingerprints, tenant_id=tenant_id, now=now)
+    if not fresh_rows:
+        return
+    try:
+        await asyncio.to_thread(send, fresh_rows)
+        if claimed is None:
+            _remember_alerts([fingerprints[row.session_key] for row in fresh_rows], now=now)
+    except Exception as exc:  # noqa: BLE001 - the refusal is what matters
+        logger.warning("scheduled-lane owner alert failed: %s", exc)
+        if claimed:
+            await asyncio.to_thread(_release_claims, _suppression_client(), claimed)
+
+
+def _owner_portal_needs(store: Any, definition: Any, run_inputs: dict, *, tenant_id: str,
+                        workflow_def_id: str) -> tuple[str | None, list[dict]]:
+    """SYNC (DB reads): the firing's person — the BYOT stamp already on the run inputs (what
+    the activity reads as), else the schedule's creator (``schedule_run_actor``) — and each
+    portal need with that person's session BOUND to the portal worker (``require_bound``)."""
+    from . import session_runner_gate as runner
+    from .session_binding_resolver import owner_portal_sessions
+    from .session_requirements import portal_session_needs_for_inputs
+
+    if not portal_session_needs_for_inputs(definition, run_inputs):
+        return None, []
+    actor = (runner.resolve_run_actor({"inputs": run_inputs})
+             or runner.schedule_run_actor(store, workflow_def_id))
+    return actor, owner_portal_sessions(store, definition, run_inputs, tenant_id=tenant_id,
+                                        owner=actor, require_bound=True)
+
+
+def _portal_display_name(vault: Any, source_system: str, tenant_id: str) -> str:
+    """The catalog display name of a portal for the owner-facing copy; the slug when the
+    catalog cannot say (the name only words the refusal, it never decides it)."""
+    get_portal = getattr(vault, "get_portal", None)
+    if get_portal is None:
+        return source_system
+    try:
+        row = get_portal(source_system, tenant_id=tenant_id) or {}
+    except Exception as exc:  # noqa: BLE001 - wording only; the refusal still happens
+        logger.warning("portal catalog read failed for %s: %s", source_system,
+                       type(exc).__name__)
+        return source_system
+    return str(row.get("display_name") or source_system)
+
+
+async def _owner_portal_keys(store: Any, definition: Any, run_inputs: dict, *,
+                             tenant_id: str, workflow_def_id: str, vault: Any) -> set[str]:
+    """HR-07b R-5 / AD-8 + ruling B: the BOUND session of each portal the firing reads AS
+    ITS PERSON. The runtime never self-binds, so none bound ⇒ the owner is alerted (same
+    FPTChat path, reason ``unbound``, once per window) and the firing is refused
+    ``SESSION_REQUIRED`` (non-retryable) naming the portal, before the run row."""
+    from temporalio.exceptions import ApplicationError
+
+    from . import session_gate
+
+    actor, needs = await asyncio.to_thread(
+        _owner_portal_needs, store, definition, run_inputs, tenant_id=tenant_id,
+        workflow_def_id=workflow_def_id)
+    missing = [n["source_system"] for n in needs if not n["session_key"]]
+    if not missing:
+        return {n["session_key"] for n in needs}
+    if vault is None:
+        from .session_vault import SessionVault
+
+        vault = SessionVault()
+    names = await asyncio.to_thread(
+        lambda: {s: _portal_display_name(vault, s, tenant_id) for s in missing})
+    logger.warning("scheduled firing of %s refused before the run row (SESSION_REQUIRED): no"
+                   " session of the schedule's person bound for %s", workflow_def_id,
+                   ", ".join(missing))
+    # Rows keyed by the portal slug (unique per need; two portals may share a display
+    # name); the alert line names the portal by its display name.
+    rows = [SimpleNamespace(session_key=s) for s in missing]
+    fingerprints = {s: (workflow_def_id, f"portal:{s}", "unbound") for s in missing}
+    await _alert_once(rows, fingerprints, tenant_id=tenant_id, send=lambda fresh: (
+        session_gate.alert_sessions_dead(
+            [{"session_key": names[r.session_key], "reason": "unbound", "owner": actor}
+             for r in fresh], workflow_name=_alert_label(definition, workflow_def_id))))
+    raise ApplicationError(
+        _UNBOUND_PORTAL_COPY.format(portal=", ".join(names[s] for s in missing)),
+        [{"source_system": s} for s in missing],
+        type="SESSION_REQUIRED", non_retryable=True)
+
+
 async def assert_scheduled_sessions_live(
     store: Any,
     definition: Any,
@@ -301,6 +399,8 @@ async def assert_scheduled_sessions_live(
 
     ``extra_keys`` carries the resolved tenant-level service-session keys (they are not
     referenced as ``*_session_key`` inputs, so the structural derivation cannot see them).
+    A portal read as the run's person adds that person's session bound to the portal
+    worker (or alerts + refuses ``SESSION_REQUIRED``, :func:`_owner_portal_keys`).
     Raises ``ApplicationError(non_retryable=True)`` — the caller must not have created the
     run row yet.
     """
@@ -311,6 +411,8 @@ async def assert_scheduled_sessions_live(
     await assert_device_sessions_checked(store, workflow_def_id=workflow_def_id)
     keys = required_session_keys(store, run_inputs, definition, tenant_id=tenant_id)
     keys |= {k for k in (extra_keys or ()) if k}
+    keys |= await _owner_portal_keys(store, definition, run_inputs, tenant_id=tenant_id,
+                                     workflow_def_id=workflow_def_id, vault=vault)
     if not keys:
         return
     if vault is None:
@@ -339,7 +441,6 @@ async def assert_scheduled_sessions_live(
     from .session_gate import resolve_and_alert_dead_sessions
     from .session_run_outcome import RecommendedAction
 
-    now = time.monotonic()
     owner_rows = [
         row for row in verdict.blocking
         if row.recommended_action is not RecommendedAction.RETRY
@@ -348,24 +449,12 @@ async def assert_scheduled_sessions_live(
         row.session_key: (workflow_def_id, row.session_key, row.reason.value)
         for row in owner_rows
     }
-    fresh_rows, claimed = await asyncio.to_thread(
-        _claim_fresh, owner_rows, fingerprints, tenant_id=tenant_id, now=now)
-    if fresh_rows:
-        try:
-            # TD-0124: resolve owners (blocking vault read) + alert INSIDE the thread
-            # via the shared helper — the sync ``session_owner`` read no longer runs on
-            # the event loop (it used to, in the list-comprehension building the arg).
-            await asyncio.to_thread(
-                resolve_and_alert_dead_sessions,
-                vault, fresh_rows, tenant_id=tenant_id,
-                workflow_name=_alert_label(definition, workflow_def_id),
-            )
-            if claimed is None:
-                _remember_alerts([fingerprints[row.session_key] for row in fresh_rows], now=now)
-        except Exception as exc:  # noqa: BLE001 - the refusal below is what matters
-            logger.warning("scheduled-lane owner alert failed: %s", exc)
-            if claimed:
-                await asyncio.to_thread(_release_claims, _suppression_client(), claimed)
+    # TD-0124: resolve owners (blocking vault read) + alert INSIDE the thread via the
+    # shared helper — the sync ``session_owner`` read never runs on the event loop.
+    await _alert_once(owner_rows, fingerprints, tenant_id=tenant_id, send=lambda fresh: (
+        resolve_and_alert_dead_sessions(
+            vault, fresh, tenant_id=tenant_id,
+            workflow_name=_alert_label(definition, workflow_def_id))))
     raise ApplicationError(
         f"{verdict.code}: scheduled run of {workflow_def_id} refused — {summary}",
         verdict.payload(),

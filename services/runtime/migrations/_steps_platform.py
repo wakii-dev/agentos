@@ -255,12 +255,13 @@ def _apply_teach_recorded_workflow_postgres(conn) -> None:
     1. ``edge_test_replays`` + ``device_session_probes`` — FK targets of step 2.
     2. ``edge_jobs`` ⊕ kinds ``replay_test`` / ``session_probe`` / ``open_login``,
        nullable ``run_id`` with a named per-kind linkage CHECK, ``profile`` JSONB.
-    3. ``workflow_param_sets``, ``notify_recipients``, ``run_summaries``,
+    3. ``workflow_param_sets``, ``notify_recipients``, ``notify_once``, ``run_summaries``,
        ``teach_session_events``, ``run_stream_events`` — standalone tenant tables.
     """
     from .device_session_probes import apply_postgres as _apply_probes
     from .edge_jobs_teach_kinds import apply_postgres as _apply_edge_jobs_kinds
     from .edge_test_replays import apply_postgres as _apply_test_replays
+    from .notify_once import apply_postgres as _apply_notify_once
     from .notify_recipients import apply_postgres as _apply_notify_recipients
     from .run_stream_events import apply_postgres as _apply_run_stream_events
     from .run_summaries import apply_postgres as _apply_run_summaries
@@ -272,6 +273,7 @@ def _apply_teach_recorded_workflow_postgres(conn) -> None:
     _apply_edge_jobs_kinds(conn)
     _apply_workflow_param_sets(conn)
     _apply_notify_recipients(conn)
+    _apply_notify_once(conn)
     _apply_run_summaries(conn)
     _apply_teach_session_events(conn)
     _apply_run_stream_events(conn)
