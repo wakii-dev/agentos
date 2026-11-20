@@ -87,6 +87,7 @@
       <tr><td>2026-11-19</td><td>B duyệt (<code>approve spec ams-use-case-contract</code>). Rev 2 theo rà thiết kế độc lập Pass 1: K1/K3 dùng lại skill chung có sẵn, K4b thêm giả thuyết degraded-retryable, K2 nêu đổi hành vi, K5 dùng khối tiếp nhận chung, thứ tự task theo cả file library, thêm T-10 version/golden.</td></tr>
       <tr><td>2026-11-19</td><td>B xác nhận Rev 2 (K5 qua khối tiếp nhận chung; K2 mọi route chờ Monitor). T-0 tái hiện xong (#2331): gốc vòng lặp xác nhận (comment của chính chuỗi đổi <code>updated</code> + degraded được giao lại + handoff không item_key). Nghi vấn "2 chuỗi/lượt" đã loại: là 2 ticket clone khác nhau (TADS-67302, TADS-67312).</td></tr>
       <tr><td>2026-11-20</td><td>R-12 + T-11 (#2361 lát 1, chủ dự án duyệt bố cục): thẻ duyệt chỉ hiện điều người duyệt cần — tiêu đề gọn, “Sẽ ghi lên Jira: …”, chi tiết kỹ thuật gập; W1-02 1.32.0.</td></tr>
+      <tr><td>2026-11-20</td><td>R-4 + T-12 (#2345 K4b, chủ dự án duyệt thiết kế): khoá theo ticket — <code>item_version</code> của mọi handoff W1-01 = mốc thay đổi do <b>requester</b> (skill <code>ams_requester_version</code>), không phải Jira <code>updated</code>; Re-Open (bảng <code>ams_reopen_statuses</code>) ⇒ <code>updated</code>; hand degraded/partially_failed có version cũng được dedupe. <code>item_key</code> mặc định cho 35 bước: ngoài phạm vi, tách #2365.</td></tr>
     </table>
   </section>
 
@@ -246,6 +247,7 @@
       <tr><td>T-10</td><td>Mỗi task tự kèm: bump version skill/workflow/pack, cập nhật golden <code>fixtures/workflow_golden/wf_ams_w1_01/02(_broken).jsonl</code>, <code>test_s1_w1_pack.py</code>, <code>test_ams_2275_intake_block.py</code>, test monitor-first (<code>test_ams_w1_inc111_monitor_first</code>, <code>…inc031…</code>, <code>test_ams_w1_monitor_reassign</code>, <code>test_ams_sr10_status_flow</code>, <code>test_ams_2065_inc151_monitor_sso</code>), test routing <code>test_ams_20xx_*</code></td><td>M</td><td>từng task</td><td>⬜</td></tr>
       <tr><td>T-9</td><td>Nghiệm thu E2E 2 luồng toàn bộ UC Done + Testing (R-11)</td><td>M + A</td><td>T-1..T-8</td><td>⬜</td></tr>
       <tr><td>T-11</td><td>#2361 lát 1 — thẻ duyệt (R-12): nhãn người đọc <code>tools/approval_labels.json</code> + <code>describe_action</code> + <code>PlannedActionsPanel</code>; W1-02 1.32.0 (tiêu đề, bỏ dòng trường chưa ghi, gợi ý duyệt); HDSD VN + EN</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-12</td><td>#2345 — khoá theo ticket (R-4): op <code>requester_version</code> dùng chung luật với <code>comment_staleness</code> (<code>_requester_activity.py</code>), skill <code>ams_requester_version@1.0.0</code> (library-ams-intake 1.3.0), W1-01 1.52.0 bước <code>s03v_requester_version</code> + <code>item_version</code> của <code>s07c/s07e/s07f</code>, bảng <code>ams_reopen_statuses</code> 1.0.0, <code>handoff_version.retryable_statuses</code> (degraded/partially_failed có version ⇒ dedupe), golden <code>wf_ams_w1_01</code> 4 ca <code>lock_*</code>, <code>test_ams_2345_ticket_lock.py</code>. Còn lại: <code>item_key</code> mặc định 35 bước ⇒ #2365</td><td>M</td><td>T-3</td><td>✅</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -271,6 +273,8 @@
       <tr><td>OQ-5</td><td>"8. Re-Open" có thuộc statusCategory "To Do" để máy quét nhặt lại không</td><td>— (kiểm trên Jira thật ở T-2)</td><td>—</td></tr>
       <tr><td>OQ-7</td><td>UC chưa có dòng cấu hình (vd FADS · INC-08.1): Monitor lấy từ đâu — AMS chọn trên thẻ từ <code>ams_monitors</code>, hay một Monitor mặc định theo project?</td><td>—</td><td>—</td></tr>
       <tr><td>OQ-6</td><td>Sheet ghi 0 bước duyệt (INC-07.1, 15.1, 15.2) nhưng pack có 1 thẻ tự duyệt theo chính sách DB — giữ thẻ tự duyệt?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Requester comment/đính kèm <b>trong lúc chuỗi còn chạy</b> (version &lt; mốc kết thúc chuỗi) bị coi là không mới sau khi chuỗi xong ⇒ có thể bị bỏ lỡ; so với mốc BẮT ĐẦU chuỗi thay vì kết thúc?</td><td>Giữ nguyên hành vi hiện tại (<code>handoff_version.reuse_reason</code> so với mốc kết thúc chuỗi); chủ dự án duyệt 2026-11-20. Mở lại nếu gặp ca thật.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-9</td><td>Ticket vẫn ở "8. Re-Open" sau khi UC chạy: mọi lần sửa Assignee/PL sau đó lại có <code>updated</code> mới ⇒ chạy lại, tới khi AMS chuyển trạng thái. Có cần mốc đổi trạng thái (<code>statuscategorychangedate</code>/changelog, cùng gốc OQ-5)?</td><td>— (chưa có nguồn mốc đổi trạng thái trong <code>get_issue</code>; không ship phỏng đoán). Trạng thái Open ban đầu KHÔNG nằm trong <code>ams_reopen_statuses</code> nên ticket Open vẫn bị khoá.</td><td>—</td></tr>
     </table>
   </section>
 

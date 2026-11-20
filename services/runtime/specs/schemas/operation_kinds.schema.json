@@ -815,6 +815,12 @@
       },
       "additionalProperties": false
     },
+    "params_requester_version": {
+      "type": "object",
+      "description": "#2345 (ams-use-case-contract R-4): mốc thay đổi do requester làm trên ticket (comment/đính kèm của reporter; trạng thái Re-Open ⇒ updated; chưa có ⇒ created) — khoá phiên bản của workflow_handoff. Không tham số (operations/requester_version.py).",
+      "properties": {},
+      "additionalProperties": false
+    },
     "params_plan_time_slices": {
       "type": "object",
       "description": "ams-log-trace-multi-chain T-9: các ô thời gian {ts, count} → các lát {from, to, expected, dense} để gọi fan-out; gộp ô liền nhau ≤ target, ô rỗng bỏ, ô đặc tách riêng, vượt max_slices ⇒ lỗi (operations/plan_time_slices.py).",
@@ -891,7 +897,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup", "plan_time_slices"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -936,6 +942,7 @@
         { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
         { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
         { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
+        { "if": { "properties": { "kind": { "const": "requester_version" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_requester_version" } } } },
         { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
         { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } }
       ],
