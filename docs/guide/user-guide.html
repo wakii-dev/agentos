@@ -1865,6 +1865,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Không được phép quyết định (không có quyền, không phải người được giao, hoặc chính anh chị chạy trực tiếp việc đó) thì thẻ chỉ đọc và nêu lý do.</li>
   <li>Phiếu đã được quyết ở nơi khác: thẻ tự cập nhật theo trạng thái thật. Mở hộp mà phiếu không còn chờ thì Portal báo <b>"Phiếu này không còn chờ duyệt."</b> Trang Phiếu duyệt và thẻ trong chat cùng đọc một phiếu, quyết định ở đâu cũng được ghi nhật ký như nhau.</li>
 </ol>
+<p><b>Người khởi chạy tự quyết (nếu quản trị bật).</b> Mặc định người khởi một lượt chạy không tự duyệt được phiếu của chính lượt đó. Với một bước đã được quản trị bật <b>Cho người khởi chạy tự quyết</b> (<a href="#admin-auto-approval">Tự duyệt</a>), người khởi vẫn có nút <b>Xem và duyệt</b> trên thẻ trong chat (ví dụ AMS dán ticket vào chat rồi tự bấm duyệt) với điều kiện giữ đúng vai trò của bước. Mỗi lần như vậy ghi nhật ký <code>approval.self_decided</code>.</p>
 <h3>Câu trả lời bị giữ lại</h3>
 <p>Nếu câu trả lời không xác minh được với văn bản gốc, Tím <b>không</b> đưa nội dung chưa chắc: bóng chat hiện nhãn <b>Không xác minh được</b> kèm đầu mối liên hệ. Câu hỏi về việc riêng của anh chị (ví dụ số ngày phép còn lại) hiện nhãn <b>Việc cần thao tác</b> — kho văn bản không trả lời thay hệ thống nhân sự.</p>
 <h3>Đánh giá câu trả lời</h3>
@@ -2434,6 +2435,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li><b>Một cột cho mỗi chuỗi</b>: ô chọn chế độ của bước ở chuỗi đó, nhãn <b>Cần xem lại</b> / <b>Cần chú ý</b> nếu có, và <i>Bật bởi …, ngày …</i> khi đã có luật.</li>
   <li><b>Thao tác</b>: nút <kbd>Lưu</kbd> / <kbd>Huỷ</kbd> hiện khi dòng có thay đổi chưa lưu.</li>
 </ul>
+<p><b>Cho người khởi chạy tự quyết</b> (ô tick dưới ô chế độ của mỗi chuỗi, mặc định tắt): bật thì người đã khởi lượt chạy được tự duyệt hoặc từ chối phiếu của bước này, kể cả phiếu dẫn tới lệnh ghi. Dùng cho quy trình mà một người xử lý ticket từ đầu đến cuối (ví dụ AMS dán ticket vào chat rồi tự bấm duyệt). Người khởi vẫn phải giữ vai trò của bước (ví dụ <code>ams.approver</code>); bước đổi nội dung sau khi bạn lưu thì tự quay về <i>không được tự quyết</i> cho tới khi lưu lại. Lúc đặt có nhật ký <code>admin.approval_self_decision.set</code>, mỗi lần người khởi quyết có <code>approval.self_decided</code>. Đổi chế độ mà không đụng ô này thì giữ nguyên lựa chọn. Rủi ro còn lại: tách vai (người xin ≠ người duyệt) không còn với bước đó, nên chỉ bật cho quy trình mà bạn chấp nhận điều này.</p>
 <p>Trên màn hẹp, bảng cuộn ngang trong khung.</p>
 <p>Ba chế độ: <b>Luôn cần người duyệt</b> (mặc định), <b>Tự duyệt (thay mặt bạn)</b>, và <b>Theo người đã duyệt quy trình cha</b> — tự duyệt thay mặt người <b>thật</b> đã duyệt ca làm cha (vd phiếu cấp quyền SR-10.1 → phản hồi W1-04); ca cha chỉ có quyết định tự động, hoặc không có ca cha (chạy tay), thì áp lựa chọn <b>Khi quy trình cha không có người duyệt</b> (<i>Cần người duyệt</i> hoặc <i>Tự duyệt thay mặt bạn</i>), ô này hiện ngay dưới ô chế độ.</p>
 <ol>

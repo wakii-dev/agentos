@@ -159,6 +159,14 @@ INC031_IMAGES: dict[str, dict] = {
     # TADS-67274 when the OCR reads the number right ⇒ both reads agree ⇒ the order concludes
     "e2e-chi-tiet-0305.png": {"screen": "detail", "order_number": "0000335",
                               "amount": "184,000 đ", "status": "Hoàn tất cọc"},
+    # #2368 (document-image-read R-14, TADS-67352 shape): the image read leaves the order code
+    # EMPTY while the OCR text prints it after «Nội dung» (13 + 10 digits) and «Mã đơn hàng»
+    # (14 + 9 digits) — both the same 23 digits ⇒ s02e takes it from that text
+    "e2e-ck-ma-trong-0305.png": {"screen": "transfer", "amount": "184.000đ",
+                                 "paid_at": "12:23 - 27/10/2026",
+                                 "transaction_ref": "EW-MOCK-0305-1",
+                                 "ocr": {"order_code": "99001000000000 000000335",
+                                         "content": "9900100000000 0000000335"}},
     # TADS-67273: a shrunk picture (480 × 229 px) the OCR reads as «Trống (…)»
     "e2e-trong-0305.png": {"screen": "blank", "size": (480, 229)},
 }

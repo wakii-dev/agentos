@@ -96,18 +96,22 @@ class ApprovalDecision(BaseModel):
         return value
 
 
-def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) -> None:
+def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str,
+                          appr: dict | None = None) -> None:
     """Separation of duties (TD-0465): the person who STARTED a run may not decide
     its approval barrier. Role-based routing alone let ``platform.admin`` — which
     holds both ``runs.trigger`` and ``approvals.decide`` — open a request and then
     approve it. Fail-closed, no bypass flag, admin included. Also guards the
     terminal re-delivery path: a requester must not be able to write a decision row
     there either. A run with no recorded initiator (legacy/system-started) has no
-    requester to separate from, so it keeps the role-based behaviour.
-    """
+    requester to separate from, so it keeps the role-based behaviour."""
     run = store.get_run(run_id) or {}
     initiator = str(run.get("initiator") or "").strip()
     if initiator and initiator == str(p.username or "").strip():
+        from ..runtime.approval_step_policy import approval_self_decision as allowed
+        if appr is not None and allowed(store, appr):  # #2364 ADR-0109; role needed even by admin
+            _assert_approver_role(appr, p, via="", approval_id=approval_id, strict=True)
+            return
         from .errors import workflow_problem
         raise workflow_problem(
             "APPROVAL_SELF_DECISION",
@@ -162,7 +166,8 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
 _ROLE_GATE_EXEMPT_VIAS = frozenset({"admin", "assigned_approver", "assigned_sub"})
 
 
-def approver_role_required(appr: dict, p: Principal, *, via: str = "") -> str:
+def approver_role_required(appr: dict, p: Principal, *, via: str = "",
+                           strict: bool = False) -> str:
     """The ``approver_role`` ``p`` lacks to decide ``appr``; ``""`` when allowed.
 
     Spec approver-executor-split R-8 / D-6 (OQ-1: every workflow): holding the
@@ -184,14 +189,15 @@ def approver_role_required(appr: dict, p: Principal, *, via: str = "") -> str:
         return ""
     from ..runtime.workers.membership import is_admin
 
-    if via in _ROLE_GATE_EXEMPT_VIAS or is_admin(p):
+    if not strict and (via in _ROLE_GATE_EXEMPT_VIAS or is_admin(p)):
         return ""
     roles = {r.strip() for r in (getattr(p, "roles", None) or []) if isinstance(r, str)}
     return "" if required in roles else required
 
 
-def _assert_approver_role(appr: dict, p: Principal, *, via: str, approval_id: str) -> None:
-    required = approver_role_required(appr, p, via=via)
+def _assert_approver_role(appr: dict, p: Principal, *, via: str, approval_id: str,
+                          strict: bool = False) -> None:
+    required = approver_role_required(appr, p, via=via, strict=strict)
     if not required:
         return
     from .errors import workflow_problem
@@ -232,7 +238,7 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
     # R-8: the approval's role (unless admin / assigned approver), then SoD.
     _assert_approver_role(appr, p, via=via, approval_id=approval_id)
     if appr.get("run_id"):
-        _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
+        _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id, appr)
     refuse_if_run_ended(_runs_get_store(), appr, approval_id)  # #2111: 409, nothing written
     return appr
 
@@ -321,6 +327,8 @@ async def decide(approval_id: str, body: ApprovalDecision,
     result = store.decide_approval(approval_id, body.status, decided_by=p.username, comment=combined_comment)
     if result is None:
         raise HTTPException(404, "approval not found")
+    from ..runtime import approval_step_policy as asp
+    asp.audit_self_decided(store, appr, str(p.username), body.status)
     refuse_if_run_ended(store, result, approval_id)  # #2111: the run ended behind the gate
     # Quorum gate (governance-policy enforcement): decide_approval is the SINGLE
     # source of terminal truth. ``result["terminal"]`` is the SIGNAL-GATING flag —
