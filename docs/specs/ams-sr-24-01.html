@@ -437,6 +437,11 @@
             Design), Verification, số test ở T-7c/T-7d, handoff stage 2, ghi chú rebase ở pack W1.
           </td>
         </tr>
+        <tr>
+          <td>2026-11-20</td>
+          <td>Bản 4.11 (#2369, không đổi phạm vi, không đổi workflow). Sau lần chạy tay đầu tiên trên CI (ticket TADS thử, MSP 00001313 / shop 80006): hai fixture <code>lc-inventory-read.json</code> và
+            <code>lc-booking-read.json</code> ghi <code>verified_against</code> = 2026-11-20; T-5 cập nhật. Kết luận <code>book_has_transactions</code> khớp màn tồn kho RSA.</td>
+        </tr>
       </table>
     </section>
 
@@ -1016,9 +1021,7 @@
           <td>E2E qua ingress EKS sau khi T-A deliver.</td>
           <td>M</td>
           <td>T-A, T-4</td>
-          <td>⬜ còn: Console cấp hai server cho use case AMS; biến <code>AGENTOS_MCP_AEGIS_BASE_URL</code> trên
-            <code>ci-agentos</code>; ticket TADS thử có Monitor thuộc <code>ams_monitors</code>; cặp MSP / shop có book
-            thật từ team RSA
+          <td>🔄 2026-11-20: chạy tay trên <code>ci-agentos</code> với một ticket TADS thử (MSP 00001313 / shop 80006): Jira đọc được, hai tool aegis đọc thật (Console cấp <code>lc-inventory-read</code> cho UC-AO-001, bản phát hành #83), kết luận <code>book_has_transactions</code> khớp RSA, <code>verified_against</code> đã ghi (#2369). ⬜ còn: luồng tự động W1-01 nhận ticket (chưa kiểm); ca <code>orphan_book</code> bằng dữ liệu thật (chưa có cặp MSP/shop); test PG trên EKS
           </td>
         </tr>
         <tr>
