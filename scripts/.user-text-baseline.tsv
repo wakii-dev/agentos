@@ -1,0 +1,35 @@
+# pack_id	workflow_id	step	pattern — user_text violations at #2361 (ratchet: only shrinks; fix per pack, then delete the row)
+ams-log-trace	wf_ams_log_trace	s07e_evidence	OMS
+ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	customfield
+ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	tên tool / trường
+ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	customfield
+ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	tên tool / trường
+ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	isPayment
+ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	isPayment
+ams-w2-order-payment-investigation	wf_ams_inc_07_1	s02d_exchange_evidence	run_id
+ams-w2-order-payment-investigation	wf_ams_inc_14_1	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_inc_14_1	s03c_evidence	isPayment
+ams-w2-order-payment-investigation	wf_ams_inc_14_1	s03c_evidence	run_id
+ams-w2-order-payment-investigation	wf_ams_inc_14_1	s03c_evidence	tên tool / trường
+ams-w2-order-payment-investigation	wf_ams_inc_15_1	ib_use_case_approval	tên tool / trường
+ams-w2-order-payment-investigation	wf_ams_inc_15_1	s02c_voucher_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_inc_15_1	s02c_voucher_evidence	run_id
+ams-w2-order-payment-investigation	wf_ams_inc_15_2	s02d_exchange_evidence	run_id
+ams-w2-order-payment-investigation	wf_ams_inc_21_1	s05e_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_inc_21_1	s05e_evidence	run_id
+ams-w2-order-payment-investigation	wf_ams_sr_22_1	s03c_evidence	API
+ams-w2-order-payment-investigation	wf_ams_sr_22_1	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_sr_22_2	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03c_evidence	API
+ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03c_evidence	tên múi giờ
+ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03c_evidence	tên múi giờ
+ams-w2-order-payment-investigation	wf_ams_sr_23_3	s03c_evidence	RSA
+ams-w2-order-payment-investigation	wf_ams_sr_23_3	s03c_evidence	tên múi giờ
+ams-w5-customer-vaccination-data	wf_ams_sr_14_1	s02_human_task	RSA
+ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s03_human_task	RSA
+mkt-m1-store-profile	wf_mkt_03	s04_approval	tên tool / trường

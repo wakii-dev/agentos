@@ -31,6 +31,14 @@
   ],
   "pack_id": "hr-h5-labor-contract-review",
   "pack_version": "1.5.0",
+  "portals": [
+    {
+      "display_name": "eContract FPT",
+      "login_url": "https://econtract.fpt.com/app/",
+      "source_system": "econtract_fpt_com",
+      "success_pattern": "econtract\\.fpt\\.com/app/(?!login)"
+    }
+  ],
   "requested_by": "khoipd",
   "schema": 2,
   "worker": {

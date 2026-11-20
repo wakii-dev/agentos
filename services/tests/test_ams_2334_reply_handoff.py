@@ -34,7 +34,7 @@ PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
 INC08 = "wf_ams_inc_08_1"
 CARD_LANE, OLD_LANE = "s08k_reply_handoff", "s08_reply_handoff"
-REPLY = {"reply_result": "Đơn 1: Đã thu đủ.", "reply_cause": "Đơn 1: isPayment = True."}
+REPLY = {"reply_result": "Đơn 1: Đã thu đủ.", "reply_cause": "Đơn 1: đã ghi nhận thanh toán."}
 
 
 def _reply_vars(**inputs) -> dict:
@@ -219,7 +219,7 @@ JARGON = ("isPayment", "OMS", "cổng thanh toán", "bảng đối chiếu", "RS
 def _inc08() -> dict[str, dict]:
     pack = json.loads(W2.read_text("utf-8"))
     wf = next(w for w in pack["workflows"] if w["id"] == INC08)
-    assert wf["version"] == "1.9.0"  # #2334/#2335: 1.8.1 patch bump (ams_w2_conclusions 1.25.0, #2066); #2349: 1.9.0 Monitor SSO
+    assert wf["version"] == "1.10.0"  # #2334/#2335: 1.8.1 patch bump (ams_w2_conclusions 1.25.0, #2066); #2349: 1.9.0 Monitor SSO
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
@@ -232,14 +232,16 @@ def _row(conclusion: str) -> dict:
 
 def test_inc08_reply_comes_only_from_the_requester_columns():
     steps = _inc08()
-    ams_reason = "Chưa thu — chưa mã thanh toán nào isPayment = True, OMS khớp cổng thanh toán"
+    ams_reason = "Chưa thu — chưa mã thanh toán nào đã thu, các nguồn ghi nhận khớp nhau"
     lines = [_derive(steps["s03d_order_lines"], {
         "orderCode": "ICT-1", "resolved": 1, "reason": ams_reason, "note_tail": "",
         "money_text": "tổng còn thiếu 5 đ", "unresolved_reason": None, "unresolved_reply": None,
+        "paid_display": "0 đ", "bill_digits": "5", "total_bill": 5,
         **{k: _row("not_paid")[k] for k in REQUESTER}}),
         _derive(steps["s03d_order_lines"], {
             "orderCode": "ICT-2", "resolved": 0, "reason": None, "note_tail": None,
             "money_text": None, "unresolved_reason": "Không tìm thấy đơn ICT-2 trên RSA ICT — AMS …",
+            "paid_display": None, "bill_digits": None, "total_bill": None,
             "unresolved_reply": "không tìm thấy đơn trên hệ thống, nhờ anh/chị kiểm tra lại mã "
                                 "đơn trên ticket."})]
     row = _resolve(steps["s03e_ticket_text"]["inputs"]["rows"][0],

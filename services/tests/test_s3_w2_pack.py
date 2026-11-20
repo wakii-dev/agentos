@@ -345,7 +345,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.9.0"  # #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert _wf(pack, INC08)["version"] == "1.10.0"  # #2361: lean evidence image (title / 5 columns / footer, reasons without system names); #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -520,7 +520,7 @@ def test_inc08_concludes_exactly_once_and_the_oms_mismatch_first():
         if not checked:
             reason = next(r["reason"] for r in rules if r["id"] == want
                           and r["conditions"][-1]["column"] == "oms_checked")
-            assert "chưa đối chiếu OMS" in reason
+            assert "chưa đối chiếu giữa các nguồn" in reason  # #2361: no system name in a reason
     # R-10: PL is the table's now — no reason may still send AMS to conclude it
     assert not any("AMS kết luận PL" in r["reason"] or "template chưa nêu" in r["reason"]
                    for r in rules)
@@ -645,7 +645,7 @@ def test_inc08_declares_its_result_tables():
     assert head.labels["amount_unknown"] == "Chưa có số tiền để đối chiếu"  # R-11
     assert head.value_labels == {"check_id": {
         "paid": "Đã thu đủ", "partly_paid": "Thu một phần", "not_paid": "Chưa thu",
-        "oms_gateway_mismatch": "OMS lệch cổng thanh toán", "order_unresolved": "Chưa tra được"}}
+        "oms_gateway_mismatch": "Lệch ghi nhận thanh toán", "order_unresolved": "Chưa tra được"}}
     rec = meta[INC08_STATE]
     assert set(rec.labels) == set(entries[INC08_STATE])
     assert rec.value_labels["_match"] == {

@@ -163,8 +163,11 @@ def _business_inputs(raw: Any) -> dict[str, Any]:
 
 
 def latest_hand(store: Any, *, tenant_id: str, target_id: str,
-                item_key: str) -> dict[str, Any] | None:
-    """The newest hand of ``item_key`` to ``target_id`` whose run is not retryable."""
+                item_key: str, item_version: str = "") -> dict[str, Any] | None:
+    """The newest hand of ``item_key`` to ``target_id`` whose run is not retryable. With an
+    ``item_version`` a degraded / partially_failed hand counts (#2345, handoff_version)."""
+    from .handoff_version import retryable_statuses
+
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT s.spawn_key, s.run_id, s.dispatched_at, s.item_version, r.status, "
@@ -173,7 +176,8 @@ def latest_hand(store: Any, *, tenant_id: str, target_id: str,
                   "WHERE s.tenant_id = %s AND s.origin = %s AND s.workflow_id = %s "
                   "AND s.item_key = %s AND NOT (r.status = ANY(%s)) "
                   "ORDER BY s.claimed_at DESC LIMIT 1",
-            (tenant_id, ORIGIN, target_id, item_key, list(RETRYABLE_STATUSES)))
+            (tenant_id, ORIGIN, target_id, item_key,
+             list(retryable_statuses(item_version, RETRYABLE_STATUSES))))
     return dict(row) if row else None
 
 
@@ -196,7 +200,8 @@ def live_handoff(store: Any, *, tenant_id: str, target_id: str, item_key: str,
     The returned row carries ``reuse_reason`` for the audit."""
     if not item_key:
         return None
-    found = latest_hand(store, tenant_id=tenant_id, target_id=target_id, item_key=item_key)
+    found = latest_hand(store, tenant_id=tenant_id, target_id=target_id, item_key=item_key,
+                        item_version=item_version)
     if found is None:
         return None
     if found.get("outcome") == "rejected":

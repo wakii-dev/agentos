@@ -22015,6 +22015,10 @@
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
   },
+  "work.approvals.planned.if-rejected": {
+    "defaultMessage": "Nếu từ chối: {label}",
+    "description": "Việc chỉ chạy khi từ chối phiếu (vd gán người từ chối làm Assignee/Monitor); {label} = câu mô tả việc đó"
+  },
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
     "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
@@ -22034,6 +22038,10 @@
   "work.approvals.planned.service": {
     "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
     "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.technical": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
   },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",

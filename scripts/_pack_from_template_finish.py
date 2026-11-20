@@ -7,7 +7,7 @@ an id, a skill) goes to the generator. Shape::
 
     {"_comment": [...],
      "include_workflows": ["<fragment>", …] (appended workflows: ``_pack_from_template_include``),
-     "pack": {"pack_version", "requested_by", "_comment",
+     "pack": {"pack_version", "requested_by", "_comment", "portals" (hr-07b R-21, as-is),
               "worker": {"owner_sub", "display_name", "description",
                          "org_unit" (department slug, resolved by the loader)},
               "tenant_params", "tables" (each may carry "provenance" / "owner",
@@ -74,9 +74,10 @@ import _pack_from_template_notice as NOTICE
 import _pack_from_template_tables as TABLES
 
 from services.runtime.intent.slots import HANDOFF_ONLY_KEY
+from services.runtime.workforce_seed.pack_portals import check_portals
 
 PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables",
-             "mcp_servers"}
+             "mcp_servers", "portals"}
 #: Authored values of a generated server entry (merged by ``server_key``; the tools and the
 #: level stay the generator's): identity + wire (spec mcp-aegis-jira-confluence R-1).
 SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "credential_system",
@@ -305,6 +306,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     pack = copy.deepcopy(draft)
     top = overlay.get("pack") or {}
     _unknown(top, PACK_KEYS, f"{stem}.pack")
+    check_portals(top.get("portals"), f"{stem}.pack.portals", FinishError)  # the loader's check
     for key, value in top.items():
         if key == "worker":
             _unknown(value, WORKER_KEYS, f"{stem}.pack.worker")
@@ -318,9 +320,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
         elif key == "tables":
             pack["tables"] = TABLES.author_tables(pack.get("tables") or [], value, stem,
                                                   FinishError)
-        elif key == "mcp_servers":
-            continue  # merged onto the servers the deployed steps still call (below)
-        else:
+        elif key != "mcp_servers":  # mcp_servers: merged onto the deployed steps' servers (below)
             pack[key] = copy.deepcopy(value)
     authored = overlay.get("workflows") or {}
     known = {wf["id"] for wf in pack["workflows"]}

@@ -47,6 +47,7 @@ REASSIGN = ("Monitor {m} không thuộc đội AMS (ticket đang {s}) — đã c
             "Monitor (W1-02).")
 SOURCE = "Monitor {m} không thuộc đội AMS, ticket đang {s} — AMS gắn lại Monitor ở phiếu W1-02"
 CARD_HEAD = "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+CARD_HINT = "\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng."  # #2361
 CARD_NOTE = ("\n\nMonitor hiện tại trên ticket: {m} — không thuộc đội AMS, ticket đang {s}: "
              "AMS chọn Monitor mới.")
 NOT_OPEN = "Ticket đang ở trạng thái {s} (không phải Open/Re-Open) — giữ nguyên trạng thái."
@@ -460,7 +461,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     state = _ticket_state(status, OUTSIDER)
     assert state["monitor_outside"] is True
     card = _card(_card_vars(status, OUTSIDER))
-    assert card["summary"] == CARD_HEAD + CARD_NOTE.format(m=OUTSIDER, s=status)
+    assert card["summary"] == CARD_HEAD + CARD_NOTE.format(m=OUTSIDER, s=status) + CARD_HINT
     assert card["ticket_view"]["monitor"] == OUTSIDER
 
 
@@ -468,7 +469,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     ("0. OPEN", AMS), ("1. Confirm", OUTSIDER), ("0. OPEN", "")])
 def test_the_w1_02_card_has_no_note_otherwise(status, monitor):
     assert _ticket_state(status, monitor)["monitor_outside"] is False
-    assert _card(_card_vars(status, monitor))["summary"] == CARD_HEAD
+    assert _card(_card_vars(status, monitor))["summary"] == CARD_HEAD + CARD_HINT
 
 
 # ── R-3 / R-4 / R-5 through the card: GoldenEngine._decide with amendments ────

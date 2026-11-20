@@ -35,7 +35,7 @@ Làm theo spec đã duyệt. Chạy thành DAG sub-agent (rules G2). Mỗi stage
 - Budget file theo P2.3: `routes_*.py` 400 · `*.tsx` 300 · test 800 · file khác 500. `routes_portal_catalog.py` đang **đúng 400**.
 - Lịch: `0 12 * * *`, `Asia/Ho_Chi_Minh`. Ngày tính theo ngày lịch và múi giờ tenant.
 - Luật nhắc (R-10): lần 1 khi D+2 ≤ ngày chạy < D+3. Lần 2 khi ngày chạy ≥ D+3 và thời điểm chạy < 18:00 ngày D+4. Quá hạn khi thời điểm chạy ≥ 18:00 ngày D+4. Đã ký hoặc chưa có D thì bỏ qua.
-- Digest của 07b: `per_item: true`, `once_key` `"{envelope_id}:lan1"` / `"{envelope_id}:lan2"`, `run_link: false`, `on_failure: report`, `max_recipients: 200`. Giới hạn độ dài lấy từ `services/integrations/fptchat/client.py::_MAX_MESSAGE_LEN` (2000), không gõ lại số.
+- Digest của 07b: `per_item: true`, `once_key` `"{envelope_id}:{email}:lan1"` / `"{envelope_id}:{email}:lan2"` (R-20: khoá gồm người nhận để tin thử không chiếm khoá của người ký thật), `run_link: false`, `on_failure: report`, `max_recipients: 200`. Giới hạn độ dài lấy từ `services/integrations/fptchat/client.py::_MAX_MESSAGE_LEN` (2000), không gõ lại số.
 - Bước duyệt: `guard` "danh sách nhắc không rỗng", `auto_approve_allowed: true`, `approver_role: "hr.approver"`.
 - Chữ hiển thị: tiếng Việt, đúng thuật ngữ v3. Định danh trên URL, slug, tên file phải là tiếng Anh kebab-case.
 
@@ -291,7 +291,7 @@ def test_own_portal_session_key_without_db_is_none():
 
 **Interfaces:**
 - Consumes: handoff stage 2 (tên trường thật), capability `portal_session_api` (Task 2), digest mới (Task 5).
-- Workflow: `id` `wf_hr_07b`, `name` "HR-07b - Nhắc ký HĐLĐ trên eContract", `triggers` `[{"kind":"chat"},{"kind":"schedule","cron":"0 12 * * *","test_cron":"*/5 * * * *","time_zone":"Asia/Ho_Chi_Minh","inputs":{"skip_if_manual_success":"day","notify_on":["failed"]}}]`, input `run_date` (kiểu ngày, không bắt buộc). Các bước s01a/b/c … s08 như bảng G-6 của spec. `result_steps` gồm 6 bảng, tiêu đề "Đã nhắc lần 1", "Đã nhắc lần 2", "Quá hạn", "Lỗi dữ liệu", "Lỗi gửi", "Chờ xử lý của HR". Bảng "Lỗi gửi" đọc biên nhận của s07a/s07b. Các bảng kia chỉ phụ thuộc s05.
+- Workflow: `id` `wf_hr_07b`, `name` "HR-07b - Nhắc ký HĐLĐ trên eContract", `triggers` `[{"kind":"chat"},{"kind":"schedule","cron":"0 12 * * *","test_cron":"*/5 * * * *","time_zone":"Asia/Ho_Chi_Minh","inputs":{"skip_if_manual_success":"day","notify_on":["failed"]}}]`, input `run_date` (kiểu ngày, không bắt buộc), `send_mode` (enum `test`|`real`, mặc định `test`) và `test_recipient` (email, không bắt buộc) — R-20. Bước `s06b` (sau duyệt, trước gửi): `send_mode = test` ⇒ `email := test_recipient`; thiếu người nhận thử ⇒ dừng trước khi gửi; chỉ dùng op có sẵn (đọc khuôn trong thư viện trước khi chọn). Không ghi địa chỉ người nhận thử vào pack; trên CI đặt nó lúc chạy tay và trong input của lịch khi bật lịch. Các bước s01a/b/c … s08 như bảng G-6 của spec. `result_steps` gồm 6 bảng, tiêu đề "Đã nhắc lần 1", "Đã nhắc lần 2", "Quá hạn", "Lỗi dữ liệu", "Lỗi gửi", "Chờ xử lý của HR". Bảng "Lỗi gửi" đọc biên nhận của s07a/s07b. Các bảng kia chỉ phụ thuộc s05.
 - Mẫu tin lần 1 / lần 2: chép **câu** từ sheet "Template nhắc ký" (không có dữ liệu cá nhân), thay ngày mẫu bằng `{ngay_hieu_luc}`, `{han_lan1}` / `{han_lan2}`, `{ten_tai_lieu}`.
 
 - [ ] **Bước 1:** Viết test pack đỏ:
@@ -299,7 +299,8 @@ def test_own_portal_session_key_without_db_is_none():
   - `test_only_long_chau_and_worker_h5`
   - `test_fetch_ops_are_live_portal_session_api_get_only`
   - `test_approval_step_shape`: `guard`, `auto_approve_allowed: true`, `approver_role: "hr.approver"`
-  - `test_digest_configs`: `per_item`, `once_key` lan1/lan2, `run_link: false`, `on_failure: report`, `max_recipients: 200`
+  - `test_digest_configs`: `per_item`, `once_key` lan1/lan2 có `{email}`, `run_link: false`, `on_failure: report`, `max_recipients: 200`
+  - `test_send_mode_defaults_to_test_and_redirects`: mặc định `test`; golden `test` ⇒ mọi tin tới người nhận thử; `test` không người nhận thử ⇒ 0 tin + lỗi rõ; `real` ⇒ đúng người ký
   - `test_result_tables_titles_and_independence`
   - `test_template_text_matches_bu_sheet_sentences`
   - `test_no_llm_step`

@@ -426,6 +426,7 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
 def _seed_instance(store, document: dict, tenant: str) -> dict:
     """Install ONE tenant instance of a worker pack in ONE transaction."""
     workflows = pack_v2.pack_workflows(document)
+    from .pack_portals import audit_portal_writes, seed_portals
     from .pack_tools import audit_reseeds, catalog_lookup
 
     with store._conn() as conn:
@@ -434,12 +435,14 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
         worker_id = _seed_worker(store, conn, document, tenant)
         server_count, tool_count = _seed_servers(store, conn, document, tenant, tools)
         manager_count = _seed_manager_overrides(store, conn, document, tenant)
+        portal_count, portals = seed_portals(store, conn, document, tenant, PackValidationError)
         pack_tables.install_tables(store, conn, document, tenant, PackValidationError)
         results = [_seed_workflow(store, conn, document, wf, tenant, worker_id, tools)
                    for wf in workflows]
         conn.commit()
     _after_commit(store, document, tenant, workflows, results)
     audit_reseeds(store, tenant, tools)  # #1800: committed seed rows that followed the contract
+    audit_portal_writes(store, tenant, portals)  # hr-07b R-21: only the rows the pack wrote
     summary = {
         "pack_id": document["pack_id"],
         "pack_version": document["pack_version"],
@@ -451,9 +454,8 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
         "unpublished": {r["workflow_id"]: r["reason"] for r in results
                         if not r["published"]},
         "skill_refs": sum(r["skill_refs"] for r in results),
-        "mcp_servers": server_count,
-        "mcp_server_tools": tool_count,
-        "manager_overrides": manager_count,
+        "mcp_servers": server_count, "mcp_server_tools": tool_count,
+        "manager_overrides": manager_count, "portals": portal_count,
     }
     logger.info("seeded workforce pack %s", summary)
     return summary

@@ -469,10 +469,10 @@ def test_inc08_concludes_on_ict_numeric_payment_codes():
 
 # ── draft 5: routing, R-11, evidence image, hand-off to W1-02 (R-10, R-11, R-13) ─────────────
 
-#: AD-33: the only columns of the image — no partner transaction / payment request code; AD-57:
-#: the order code first (one image for every order of the ticket)
-EVIDENCE_COLUMNS = ["Mã đơn", "Mã thanh toán", "Phương thức", "Số tiền", "Đã thu", "Số đã thu",
-                    "Còn phải thu", "Ngày thu"]
+#: AD-33 / #2361: the only columns of the image — no partner transaction / payment request code,
+#: no payment code, no derived amounts; AD-57: the order code first (ONE image for every order of
+#: the ticket: the hand-off to W1-02 carries one evidence_ref, so no per-order image)
+EVIDENCE_COLUMNS = ["Mã đơn", "Hình thức", "Số tiền", "Trạng thái", "Ngày thu"]
 EVIDENCE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")  # jira_add_attachment.filename
 #: golden case → (conclusion, the PL handed over, the team handed over)
 INC08_ROUTES = {
@@ -594,19 +594,19 @@ def test_inc08_the_image_holds_only_the_declared_fields_and_names_its_source(tmp
     report = run["outputs"][INC08_EVIDENCE]["report"]
     assert report["columns"] == EVIDENCE_COLUMNS
     drawn = report["frame"]
-    assert [r["Đã thu"] for r in drawn] == ["Đã thu", "Chưa thu"]
-    assert [(r["Số tiền"], r["Số đã thu"], r["Còn phải thu"]) for r in drawn] == \
-        [(1000000, 1000000, 0), (4990000, 0, 4990000)]
+    assert [r["Trạng thái"] for r in drawn] == ["Đã thu", "Chưa thu"]
+    assert [r["Số tiền"] for r in drawn] == [1000000, 4990000]  # the amount of THAT payment code
     assert not {"TXN", "PRQ"} & {w for r in drawn for v in r.values()
                                  for w in re.findall(r"TXN|PRQ", str(v))}
     text = _evidence_inputs(tmp_path, "deposit_paid_final_owing")
-    assert "ICT-MOCK-0805" in text["title"]
     assert text["filename"] == f"payment-evidence-{run['run_id']}.png"
-    for piece in ("RSA ICT qua API", "không phải ảnh chụp màn hình", run["run_id"],
-                  "Đơn ICT-MOCK-0805 — Kết luận: Thu một phần — ",
-                  "Số tiền: tổng hoá đơn 5.990.000 đ; tổng đã thu 1.000.000 đ"):
-        assert piece in text["source_note"], piece
-    assert "partly_paid" not in text["source_note"]  # the code stays in the data
+    assert text["title"] == "Kết luận: Thu một phần — đã thu 1.000.000 đ / tổng đơn 5.990.000 đ"
+    assert text["source_note"] == "Nguồn: hệ thống FPTShop"
+    from services.runtime.report_delivery.renderers import _cell_text  # #2361: drawn cells
+    shown = [text["title"], text["source_note"],
+             *(_cell_text(v, "—") for r in drawn for v in r.values())]
+    for word in ("run_", "API", "RSA", "OMS", "isPayment", "UTC", "partly_paid"):
+        assert not [s for s in shown if word in s], word
 
 
 def test_inc08_a_run_whose_image_was_not_stored_fails_instead_of_handing_over(monkeypatch):

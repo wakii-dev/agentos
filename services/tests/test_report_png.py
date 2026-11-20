@@ -95,11 +95,43 @@ def test_renders_vietnamese_table_to_a_real_png(source_pdfs):
         assert spans and all("NotoSans" in span["font"] for span in spans)
 
 
-def test_the_image_says_when_it_was_drawn(source_pdfs):
-    """AD-33: an image on a ticket outlives the run; its heading carries the moment and zone."""
+def test_the_image_says_when_it_was_fetched_to_the_minute_and_names_no_zone(source_pdfs):
+    """AD-33 / #2361: an image on a ticket outlives the run; its footer carries the moment, as
+    ``Lấy lúc dd/mm/yyyy hh:mm`` — no seconds, no zone name (the tenant's own clock)."""
     _render(pd.DataFrame([{"Mã": "MOCK-0001"}]))
-    assert re.search(r"Ảnh tạo lúc \d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2} \(Asia/Ho_Chi_Minh\)",
-                     _text(source_pdfs[0]).replace("\n", " "))
+    text = _text(source_pdfs[0]).replace("\n", " ")
+    assert re.search(r"Lấy lúc \d{2}/\d{2}/\d{4} \d{2}:\d{2}(?!:)", text)
+    assert "Asia/" not in text and "Ảnh tạo lúc" not in text
+
+
+def test_an_iso_time_with_a_zone_is_drawn_in_vn_time_and_names_no_zone(source_pdfs):
+    """#2361: ``Z`` / an offset in a cell ⇒ the tenant's clock (+7), ``dd/mm/yyyy hh:mm``."""
+    _render(pd.DataFrame([{"Ngày": "2026-11-02T04:31:43.45+00:00, 2026-10-01T02:00:00Z", "Mã": "x"}]))
+    text = _text(source_pdfs[0]).replace("\n", " ")
+    assert "02/11/2026 11:31, 01/10/2026 09:00" in text
+    assert "UTC" not in text and "T04:31" not in text
+
+
+def test_a_text_shaped_like_iso_but_not_a_time_is_drawn_as_sent(source_pdfs):
+    """#2361: month 13 / hour 25 must not fail the whole render."""
+    _render(pd.DataFrame([{"Ngày": "2026-13-45T25:00:00", "Mã": "x"}]))
+    assert "2026-13-45T25:00:00" in _text(source_pdfs[0]).replace("\n", " ")
+
+
+def test_the_footer_is_one_line_the_source_then_the_moment():
+    """``Nguồn: … · Lấy lúc …`` (#2361): the source note and the moment share one paragraph."""
+    from services.runtime.report_delivery.capabilities import DeliveryRequest
+    from services.runtime.report_delivery.image_info import source_line
+
+    def line(language: str, note: str | None) -> str:
+        return source_line(DeliveryRequest(channel="download", format="png", source_note=note),
+                           renderers._drawn_at(language))
+
+    assert re.fullmatch(r"Nguồn: hệ thống X · Lấy lúc \d{2}/\d{2}/\d{4} \d{2}:\d{2}",
+                        line("vi", "Nguồn: hệ thống X"))
+    assert re.fullmatch(r"Source: X · Fetched at \d{2}/\d{2}/\d{4} \d{2}:\d{2}",
+                        line("en", "Source: X"))
+    assert line("vi", None).startswith("Lấy lúc ")  # no source note: the moment alone
 
 
 def test_png_crops_the_blank_rest_of_the_page():
@@ -116,7 +148,7 @@ def test_absent_values_say_so_and_a_real_zero_stays_zero(source_pdfs):
     assert frame["Còn thiếu"].dtype == float  # the gap widened the column: 250000.0, NaN
     _render(frame)
     cells = _text(source_pdfs[0]).split("\n")
-    assert cells.count("chưa có") == 4
+    assert cells.count("—") == 4 and "chưa có" not in cells  # #2361: a dash
     assert "0" in cells and "1500000" in cells
     assert "250000" in cells and "250000.0" not in cells
     assert not {"nan", "NaN", "None", "NaT"} & set(cells)
@@ -244,7 +276,7 @@ def test_a_word_too_wide_for_its_column_breaks_at_its_own_separator():
 def test_an_empty_table_is_stated_not_a_bare_header(source_pdfs):
     artifact, _ = _render(pd.DataFrame(columns=["Mã", "Số tiền"]))
     assert artifact.row_count == 0
-    assert _text(source_pdfs[0]).split("\n").count("chưa có") == 2
+    assert _text(source_pdfs[0]).split("\n").count("—") == 2
 
 
 def test_markup_in_the_data_is_text_not_reportlab_markup(source_pdfs):

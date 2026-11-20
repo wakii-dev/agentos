@@ -1,0 +1,31 @@
+{
+  "_comment": "One source of the words an approver reads on a card row (#2361, spec ams-use-case-contract R-12). tools: tool name -> label + lines; a line says which argument it reads (arg), how (as: text = the value, field_labels = the keys of a Jira fields map named through field_ids, const = fixed words when the argument is present; a when {arg, prefix, text} swaps the words when that other argument starts with prefix, e.g. image/ ⇒ evidence image, else a plain file) and the sentence ({} = the value). A tool not listed here keeps the raw card row and is flagged unlabeled (visible, not silent). field_ids: Jira field id -> name; the order is the display order; an id not listed shows as unknown_field. Display only: the gate on what is sent stays mcp_egress_guard.",
+  "unknown_field": "trường khác",
+  "field_ids": {
+    "customfield_10530": "PL",
+    "customfield_11408": "Chuỗi",
+    "assignee": "Người phụ trách",
+    "duedate": "Hạn",
+    "customfield_10101": "Epic",
+    "customfield_11114": "Monitor",
+    "labels": "Nhãn"
+  },
+  "tools": {
+    "jira_update_issue": {
+      "label": "Ghi trường lên ticket Jira",
+      "lines": [{"arg": "fields", "as": "field_labels", "text": "Sẽ ghi lên Jira: {}"}]
+    },
+    "jira_add_comment": {
+      "label": "Comment lên ticket Jira",
+      "lines": [{"arg": "comment_body", "as": "text", "text": "Comment lên ticket: {}"}]
+    },
+    "jira_add_attachment": {
+      "label": "Đính kèm vào ticket Jira",
+      "lines": [{"arg": "filename", "as": "const", "text": "Đính kèm: tệp", "when": {"arg": "mime", "prefix": "image/", "text": "Đính kèm: ảnh bằng chứng"}}]
+    },
+    "jira_transition": {
+      "label": "Chuyển trạng thái ticket Jira",
+      "lines": [{"arg": "issue_key", "as": "const", "text": "Chuyển trạng thái ticket"}]
+    }
+  }
+}
