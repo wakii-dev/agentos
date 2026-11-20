@@ -47,7 +47,8 @@
     "#2333 review P1 (2026-11-19): ams_required_fields promo_code / invoice_info patterns now carry the SR-22.x / SR-23.x text rules (text_codes, text_no / text_day) — ONE evaluation: W1-01 s03r_required and the SR s00r_required run the same skill on the same ticket text (summary + description + comments). Table version stays 1.0.0 (new on this branch).",
     "#2333 delta review (2026-11-19): ams_required_fields promo_code — a code without a separator only after the SR text_codes prefixes (mã KM / mã khuyến mãi / CTKM / cơ cấu KM); «chương trình» / «cơ cấu» alone still need ':' / '-' / quotes (pattern 199/200).",
     "#2201 phase 2 (K5, 2026-11-20, spec ams-use-case-contract R-8): W1-01 1.50.0 — a chat turn that is only a ticket key / link starts W1-01 with ticket = {key} (input ticket x-agentos-derive into=key, projects ${tenant.ams_projects}, verified by jira-requester-read.jira_get_issue with the ASKER's PAT; server = generator workflow_inputs.read_servers). s00_run_mode: chat = 1 only when the server-owned _trigger.kind == 'chat' (intent/dispatch.start_run); scanner / Portal / golden ⇒ 0. s06_chat_confirm (approval, guard chat == 1, approver_role ams.approver (Pass 3: SoD TD-0465 — the asker is the run's initiator and may not decide it; the card names the asker)): card ticket → use case + route_reason, missing data, Monitor, 'chạy không?'; s04_approval, s05_jira_add_comment, s07c_action, s07e_fields_handoff, s07f_transition_handoff depend on it. Guard false ⇒ auto-skipped (scanner run unchanged); rejected ⇒ break, nothing written. s04 summary reads s01a when ticket has only a key; s07c item_version already falls back to s01a.updated. Edited in the finished pack like #2154/#2160/#2190 (overlay W1-01 predates these steps).",
-    "#2053 (2026-11-19, mentor approve): INC-02.3 joins the auto flow without touching the logic of the standard process. wf_ams_w1_01 1.51.0 appends wf_ams_inc_02_3 to the allowed targets of s07c_action (the list keeps only published workflows; INC-02.3 is declared published in the W4 pack, 1.5.0); ams_use_case_keywords 1.13.0 adds five FADS rows for INC-02.3 from the AMS sheet keywords (lỗi UI / padding / layout 1, hình ảnh sản phẩm 0.5, title 0.25); INC-02.1 / 02.2 have no keyword rows yet and the SR-23.x FADS rows share none of these words. handoff_inputs of s07c_action is NOT widened with product_ref: INC-02.3 reads it from the ticket on handoff (x-agentos-derive.on_handoff), so the 50 other published workflows keep their inputs. Finished pack edited by hand like #2090 / #2259."
+    "#2053 (2026-11-19, mentor approve): INC-02.3 joins the auto flow without touching the logic of the standard process. wf_ams_w1_01 1.51.0 appends wf_ams_inc_02_3 to the allowed targets of s07c_action (the list keeps only published workflows; INC-02.3 is declared published in the W4 pack, 1.5.0); ams_use_case_keywords 1.13.0 adds five FADS rows for INC-02.3 from the AMS sheet keywords (lỗi UI / padding / layout 1, hình ảnh sản phẩm 0.5, title 0.25); INC-02.1 / 02.2 have no keyword rows yet and the SR-23.x FADS rows share none of these words. handoff_inputs of s07c_action is NOT widened with product_ref: INC-02.3 reads it from the ticket on handoff (x-agentos-derive.on_handoff), so the 50 other published workflows keep their inputs. Finished pack edited by hand like #2090 / #2259.",
+    "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.32.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5279,7 +5280,12 @@
             "name": "reply_greeting",
             "required": false,
             "type": "string",
-            "note": "#2334: đầu vào greeting của WF-W1-04; trống ⇒ phản hồi không có lời chào."
+            "note": "#2334: đầu vào greeting của WF-W1-04; trống ⇒ phản hồi không có lời chào.",
+            "label": "Nội dung comment cho team dự án",
+            "name": "team_comment",
+            "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -5961,6 +5967,42 @@
           },
           {
             "depends_on": [
+              "s04_narrative",
+              "s04k_conclusion_narrative"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run",
+            "id": "s04e_comment_text",
+            "inputs": {
+              "rows": [
+                {
+                  "old_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+                  "team_comment": "${team_comment || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "has_team",
+                  "expr": "bool(regex_extract(cell_text(col['team_comment'])[:200], '\\\\S', 0))"
+                },
+                {
+                  "as": "comment_body",
+                  "expr": "cell_text(col['team_comment']) if col['has_team'] else col['old_body']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4e",
+            "title": "Nội dung comment lên ticket: văn bản dựng sẵn của quy trình chuyển giao (team_comment) nếu có, không thì tóm tắt + đề xuất như cũ (#2360)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s00_run_inputs"
             ],
             "guard": "monitor",
@@ -6055,6 +6097,7 @@
             "depends_on": [
               "s04_narrative",
               "s04k_conclusion_narrative",
+              "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
               "s02g_card_title",
@@ -6402,7 +6445,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04e_comment_text.rows_derived.0.comment_body}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -6946,6 +6989,7 @@
             "depends_on": [
               "s04_narrative",
               "s04k_conclusion_narrative",
+              "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
               "s02g_card_title",
@@ -7268,7 +7312,7 @@
             ],
             "id": "s06kb_jira_add_comment",
             "params": {
-              "comment_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04e_comment_text.rows_derived.0.comment_body}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -7479,7 +7523,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.31.0"
+      "version": "1.32.0"
     },
     {
       "data_classes": [

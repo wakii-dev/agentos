@@ -112,7 +112,9 @@ def _s02e(steps: dict, *files: str, step: dict | None = None) -> dict:
 
 
 def _fact(steps: dict, *files: str, s02e: dict | None = None, s04i: dict | None = None) -> dict:
-    """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid) with these pictures."""
+    """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid) with these pictures.
+    #2360: no ``pending`` is wired, so these cases test the OCR-only path; the system
+    confirmation of a misread (s02e.pending → s04i) is test_ams_2360_system_confirm."""
     rows = _s02e(steps, *files, step=s02e)
     order = {"orderCode": CODE, "found": 1, "not_found": 0, "error_text": "",
              "order_status": "x", "total_bill": 184000, "created_at": "", "payment_code": "P1",

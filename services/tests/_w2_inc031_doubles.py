@@ -149,6 +149,13 @@ INC031_IMAGES: dict[str, dict] = {
     "e2e-chi-tiet-doc-nham-0305.png": {"screen": "detail", "order_number": "0000335",
                                        "amount": "184,000 đ", "status": "Hoàn tất cọc",
                                        "ocr": {"order_number": "000033đ"}},
+    # #2360 (document-image-read R-10): the image read 0000335 IS the end of the ticket code
+    # …0335, so e2e-chi-tiet-doc-nham-0305.png is confirmed by the system and the order is paid.
+    # A misread that ends NO ticket code (0000353) with the OCR disagreeing still goes to the
+    # Monitor (golden e2e_detail_number_read_twice_differs_goes_to_the_monitor)
+    "e2e-chi-tiet-doc-nham-khac-0305.png": {"screen": "detail", "order_number": "0000353",
+                                            "amount": "184,000 đ", "status": "Hoàn tất cọc",
+                                            "ocr": {"order_number": "000035đ"}},
     # TADS-67274 when the OCR reads the number right ⇒ both reads agree ⇒ the order concludes
     "e2e-chi-tiet-0305.png": {"screen": "detail", "order_number": "0000335",
                               "amount": "184,000 đ", "status": "Hoàn tất cọc"},

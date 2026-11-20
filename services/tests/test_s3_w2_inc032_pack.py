@@ -76,7 +76,12 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         # #2305 (document-image-read R-6): the detail number read on the image and by the OCR
         # disagree ⇒ the Monitor looks at the picture (degraded for AMS), no voucher is read
         "detail_number_read_twice_differs_goes_to_the_monitor_no_voucher_read": (
-            "read_unconfirmed", None, "degraded")}
+            "read_unconfirmed", None, "degraded"),
+        # #2360 (document-image-read R-10): the image read 0000351 ends the ticket code, so the
+        # system confirms what the OCR misread ⇒ the order concludes and the voucher is read
+        # (the case above now reads a number that ends no ticket code)
+        "detail_number_misread_by_ocr_ends_the_ticket_code_voucher_used": (
+            "paid_voucher_used", "PL1.2", "succeeded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -105,7 +110,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.7.1"  # 2.7.0: #2354 (picture usable by its read, as INC-03.1 2.8.0); 2.6.1: #2323 (cross_text bound, as INC-03.1 2.7.1); 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
+    assert wf["version"] == "2.8.0"  # #2360; 2.7.0: #2354 (picture usable by its read, as INC-03.1 2.8.0); 2.6.1: #2323 (cross_text bound, as INC-03.1 2.7.1); 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"

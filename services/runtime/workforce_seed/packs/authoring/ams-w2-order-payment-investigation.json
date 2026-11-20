@@ -98,6 +98,7 @@
       "#2305 (spec document-image-read T-2: R-5 / R-6, B chốt 2026-11-19 OQ-1 = Monitor, ảnh kém = cạnh dài < 800 px hoặc OCR không ra chữ; E2E TADS-67272 / 67273 / 67274; replaces the keyword rule of #2304 R-30): INC-03.1 2.7.0 + INC-03.2 2.6.0 — the pictures are READ ON THE IMAGE, the business rules (ams-inc-03-1-aegis R-24…R-27, R-31(2) suffix 6–9 digits, R-32 sentences, R-7 amounts) are unchanged. (1) s02c: read_items carry the image ref + mime of the downloaded picture (s02a items, same index). (2) s02d = document_image_extract@1.0.0 per read picture (for_each), cross_text = the OCR text of the SAME picture; fields doc_type (enum transfer | order_detail | other), order_code (code, cross_check), order_number (code, cross_check — the number top-left of the «Chi tiết đơn hàng» screen; was order_suffix), amount (string, cross_check), paid_at, transaction_ref, wallet — a value is kept only when the deterministic checks of the extract op pass (enum ∈ options; a cross_check field found in the OCR text after the type's normalisation), a mismatch keeps evidence.read_value. (3) s02e: detail_pattern / transfer_pattern removed; low = long edge of image.width/height < min_long_edge (800, data) or the OCR text is empty / only «Trống…» (blank_pattern, data) ⇒ unusable (asked again, kind = the doc_type when it is transfer / order_detail, else ''); not low: kind = the verified doc_type (anything else = other, never asked: counts as that kind missing); a cross_check field unverified, or a field the kind needs (transfer: amount; order_detail: order_number + amount) missing ⇒ unconfirmed (field, read_value, the OCR tokens of the same length ±near_len sharing the first near_prefix digits, one sentence 'Chưa đọc chắc <trường> trên ảnh <tệp> (đọc trên ảnh: X; OCR: Y) — nhờ Monitor xem ảnh và xác nhận'); a failed image read of a picture that is not low ⇒ unconfirmed too; details = order_detail pictures with a verified number (a number that is not 6–9 digits matches no code ⇒ detail_code_mismatch, was unclear). (4) s04i: problem read_unconfirmed when the order lacks the piece an unconfirmed picture may be; an unclear / unconfirmed picture of a kind (or of no known kind) is never also «thiếu ảnh» of that kind; on a one-order ticket the detail picture of no code is still compared with the transfers' amount (detail_amount_mismatch next to detail_code_mismatch, TADS-67272); the detail sentence names the number read; state: … fetch_failed → read_unconfirmed → the first problem. (5) s06a image_read_unconfirmed, s06b n_unconfirmed, s06c read_unconfirmed (after lookup_error / fetch_failed, before needs_requester; the concluding rules need n_unconfirmed = 0), s06f stop_ids + the Monitor note 'Cần Monitor xem ảnh: …' in ticket_note / detail_text ⇒ WF-W1-04 comment for the Monitor (s06j), run degraded for AMS (s06i case stop_to_monitor). pack_version stays 0.6.0.",
       "#2323 (E2E TADS-67302: «Chưa đọc chắc … (đọc trên ảnh: 6875008; OCR: 6875008)» — the same digits still unverified): INC-03.1 2.7.1 + INC-03.2 2.6.1 — s02d pins document_image_extract@1.1.0. In 1.0.0 the input cross_text is declared source \"skill\", and the interpreter substitutes a ${name} op param only for a source \"user\" non-table input, so the extract op received the literal \"${cross_text}\" instead of the OCR text of the picture and every cross_check field (order_code, order_number, amount) was unverified. 1.1.0 declares cross_text source \"user\" (string), same op-chain; the s02d wiring (inputs.cross_text = ${img.text}) and fields are unchanged. The extract op now refuses an unsubstituted cross_text token (fail-loud, never a silent unverified read). pack_version stays 0.6.0.",
       "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0.",
+      "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0.",
       "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
     ],
     "requested_by": "KhoiPD@fpt.com",
@@ -3200,8 +3201,16 @@
                 "expr": "[{'code': c, 'monitor_email': col['monitor']} for c in col['run_codes']] if col['has_monitor'] == 1 else []"
               },
               {
+                "as": "evidence_file_pattern",
+                "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[cell_text(map_value('filename', a, '')) for a in (col['attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]"
+              },
+              {
                 "as": "images_all",
-                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
               },
               {
                 "as": "image_count",
@@ -3459,6 +3468,10 @@
                 "expr": "['order_code', 'order_number', 'amount']"
               },
               {
+                "as": "sys_fields",
+                "expr": "['order_code', 'order_number', 'amount']"
+              },
+              {
                 "as": "field_labels",
                 "expr": "{'order_code': 'mã đơn', 'order_number': 'số đơn', 'amount': 'số tiền'}"
               },
@@ -3513,6 +3526,10 @@
               {
                 "as": "details",
                 "expr": "[i for i in col['images'] if i['ex'] == 1 and i['low'] == 0 and i['kind'] == 'order_detail' and i['number'] != '' and not_null(i['amount']) and i['file'] not in col['uc_files']]"
+              },
+              {
+                "as": "pending",
+                "expr": "[{**i, 'code': cd, 'number': sx, 'suffix': sf, 'amount': amt, 'uv': uv} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] in col['uc_files'] for uv in [[u['field'] for u in col['unconfirmed'] if u['file'] == i['file']]] if len([fn for fn in uv if fn not in col['sys_fields'] or cell_text(map_value('reason', map_value(fn, f['ev'], {}) or {}, '')) != 'cross_check']) == 0 for rc in [cell_text(map_value('order_code', f['d'], '')) or cell_text(map_value('read_value', map_value('order_code', f['ev'], {}) or {}, ''))] for rn in [cell_text(map_value('order_number', f['d'], '')) or cell_text(map_value('read_value', map_value('order_number', f['ev'], {}) or {}, ''))] for ra in [cell_text(map_value('amount', f['d'], '')) or cell_text(map_value('read_value', map_value('amount', f['ev'], {}) or {}, ''))] for oc in [join_text([c for c in rc[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for sx in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else ''] for a in [regex_extract(ra, '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None]]"
               },
               {
                 "as": "unusable",
@@ -3809,6 +3826,7 @@
                 "unconfirmed": "${s02e_image_rows.rows_derived.0.unconfirmed?}",
                 "fetch_failed_count": "${s02e_image_rows.rows_derived.0.fetch_failed_count?}",
                 "details": "${s02e_image_rows.rows_derived.0.details?}",
+                "pending": "${s02e_image_rows.rows_derived.0.pending?}",
                 "confirmed_codes": "${s00b_ticket_facts.rows_derived.0.confirmed_codes}",
                 "multi": "${s04b_match_sides.rows_derived.0.multi}",
                 "tolerance": "${s04b_match_sides.rows_derived.0.tolerance}",
@@ -3829,20 +3847,56 @@
                 "expr": "[{**x, 'txns': [t for t in x['order_txns'] + [{'code': cell_text(map_value(f, q, '')), 'amounts': [map_value(a, q) for a in ams]} for lst, fs, ams in [['qr', ['txnCode', 'referenceId'], ['realAmount', 'orgAmount']], ['eWallets', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['eWalletsOnline', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['transfers', ['transferNum', 'referenceBanking'], ['amount', 'realAmount']]] for q in ((map_value(lst, x['h']) or []) if x['h'] != None else []) if q for f in fs] + [{'code': cell_text(map_value(f, py, '')), 'amounts': [map_value('orderAmount', py)]} for py in [map_value('payoo', x['h']) if x['h'] != None else None] if py != None for f in ['referenceId', 'uniqueNo']] if cell_text(t['code']) != ''], 'pay_flag': 'yes' if ip == True else 'no' if ip == False else 'unknown', 'is_payment': 'true' if ip == True else 'false' if ip == False else 'chưa có'} for x in col['orders'] for ip in [x['order_is_payment'] if not_null(x['order_is_payment']) else (map_value('isPayment', x['h']) if x['h'] != None else None)]]"
               },
               {
+                "as": "sys_labels",
+                "expr": "{'order_code': ['code', 'mã đơn', 'trùng mã đơn trên ticket'], 'order_number': ['number', 'số đơn', 'trùng số cuối mã đơn trên ticket'], 'amount': ['amount', 'số tiền', 'khớp tổng tiền đơn hoặc một giao dịch trên RSA']}"
+              },
+              {
+                "as": "sys_ok",
+                "expr": "[{**p, 'sys': [fn for fn in p['uv'] if (fn == 'order_code' and p['code'] != '' and p['code'] in col['ticket_codes']) or (fn == 'order_number' and p['suffix'] != '' and len([c for c in col['ticket_codes'] if c[-len(p['suffix']):] == p['suffix']]) > 0) or (fn == 'amount' and not_null(p['amount']) and len([x for x in col['orders_tx'] if x['found'] == 1 and ((not_null(x['total_bill']) and abs(num(p['amount']) - num(x['total_bill'])) <= col['tolerance']) or len([a for t in x['txns'] for a in t['amounts'] if not_null(a) and abs(num(a) - num(p['amount'])) <= col['tolerance']]) > 0)]) > 0)]} for p in (map_value('pending', col, None) or [])]"
+              },
+              {
+                "as": "sys_confirmed",
+                "expr": "[{**p, 'confirm': 'system'} for p in col['sys_ok'] if len(p['sys']) == len(p['uv']) and not_null(p['amount']) and (p['kind'] == 'transfer' or p['number'] != '')]"
+              },
+              {
+                "as": "sys_files",
+                "expr": "[p['file'] for p in col['sys_confirmed']]"
+              },
+              {
+                "as": "usable_all",
+                "expr": "[{**i, 'confirm': 'ocr'} for i in (col['usable'] or [])] + [p for p in col['sys_confirmed'] if p['kind'] == 'transfer']"
+              },
+              {
+                "as": "details_all",
+                "expr": "[{**d, 'confirm': 'ocr'} for d in (col['details'] or [])] + [p for p in col['sys_confirmed'] if p['kind'] == 'order_detail']"
+              },
+              {
+                "as": "unconfirmed_left",
+                "expr": "[u for u in (map_value('unconfirmed', col, None) or []) if cell_text(map_value('file', u, '')) not in col['sys_files']]"
+              },
+              {
+                "as": "unconfirmed_text",
+                "expr": "join_text([cell_text(map_value('text', u, '')) for u in col['unconfirmed_left']], '; ')"
+              },
+              {
+                "as": "sys_note",
+                "expr": "join_text(['Ảnh ' + p['file'] + ': ' + join_text([lb[1] + ' ' + cell_text(map_value(lb[0], p, '')) + ' ' + lb[2] for fn in p['sys'] for lb in [map_value(fn, col['sys_labels'], [fn, fn, ''])]], ', ') + ' (chữ OCR của ảnh đọc khác)' for p in col['sys_confirmed']], '; ')"
+              },
+              {
                 "as": "nocode",
-                "expr": "[i for i in (col['usable'] or []) if i['code'] == '']"
+                "expr": "[i for i in col['usable_all'] if i['code'] == '']"
               },
               {
                 "as": "other",
-                "expr": "[i for i in (col['usable'] or []) if i['code'] != '' and i['code'] not in col['ticket_codes']]"
+                "expr": "[i for i in col['usable_all'] if i['code'] != '' and i['code'] not in col['ticket_codes']]"
               },
               {
                 "as": "order_details",
-                "expr": "[[d for d in (col['details'] or []) if x['found'] == 1 and len(d['suffix']) > 0 and x['orderCode'][-len(d['suffix']):] == d['suffix'] and len([c for c in col['ticket_codes'] if c[-len(d['suffix']):] == d['suffix']]) == 1] for x in col['orders_tx']]"
+                "expr": "[[d for d in col['details_all'] if x['found'] == 1 and len(d['suffix']) > 0 and x['orderCode'][-len(d['suffix']):] == d['suffix'] and len([c for c in col['ticket_codes'] if c[-len(d['suffix']):] == d['suffix']]) == 1] for x in col['orders_tx']]"
               },
               {
                 "as": "detail_other",
-                "expr": "[d for d in (col['details'] or []) if len([c for c in col['ticket_codes'] if len(d['suffix']) > 0 and c[-len(d['suffix']):] == d['suffix']]) == 0]"
+                "expr": "[d for d in col['details_all'] if len([c for c in col['ticket_codes'] if len(d['suffix']) > 0 and c[-len(d['suffix']):] == d['suffix']]) == 0]"
               },
               {
                 "as": "u_kinds",
@@ -3862,11 +3916,11 @@
               },
               {
                 "as": "c_kinds",
-                "expr": "[cell_text(map_value('kind', u, '')) for u in (map_value('unconfirmed', col, None) or [])]"
+                "expr": "[cell_text(map_value('kind', u, '')) for u in col['unconfirmed_left']]"
               },
               {
                 "as": "c_list",
-                "expr": "[cell_text(map_value('file', u, '')) for u in (map_value('unconfirmed', col, None) or [])]"
+                "expr": "[cell_text(map_value('file', u, '')) for u in col['unconfirmed_left']]"
               },
               {
                 "as": "c_files",
@@ -3902,7 +3956,7 @@
               },
               {
                 "as": "order_imgs",
-                "expr": "[{'orderCode': x['orderCode'], 'imgs': ([i for i in (col['usable'] or []) if i['code'] == x['orderCode']] + pk) if x['found'] == 1 else []} for x, pk in zip(col['orders_tx'], col['nocode_pick'])]"
+                "expr": "[{'orderCode': x['orderCode'], 'imgs': ([i for i in col['usable_all'] if i['code'] == x['orderCode']] + pk) if x['found'] == 1 else []} for x, pk in zip(col['orders_tx'], col['nocode_pick'])]"
               },
               {
                 "as": "checks",
@@ -4670,12 +4724,14 @@
                 "reporter": "${s00a_jira_get_issue.reporter?}",
                 "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
                 "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
-                "unconfirmed_text": "${s02e_image_rows.rows_derived.0.unconfirmed_text?}",
+                "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
+                "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
                 "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                 "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
                 "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor?}",
                 "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
-                "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}"
+                "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
+                "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}"
               }
             ]
           },
@@ -4688,7 +4744,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + (('\\nXác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '')"
               },
               {
                 "as": "image_note",
@@ -4696,7 +4752,7 @@
               },
               {
                 "as": "detail_text",
-                "expr": "join_text(col['lines'], ' · ') + ((' · Ảnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + ((' · Ảnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + ((' · Cần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                "expr": "join_text(col['lines'], ' · ') + ((' · Ảnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + ((' · Ảnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + ((' · Cần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + ((' · Xác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '')"
               },
               {
                 "as": "who",
@@ -4741,6 +4797,22 @@
               {
                 "as": "reply_action",
                 "expr": "join_text([t for t in [(('Nhờ anh/chị ' + join_text(col['reply_asks'], '; ') + '.') if len(col['reply_asks']) > 0 else ''), (('Nhờ anh/chị ' + cell_text(col['unusable_text']) + '.') if cell_text(col['unusable_text']) != '' else '')] if t != ''], '\\n') if cell_text(col['decision']) == 'needs_requester' else ('Nhờ anh/chị bổ sung mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else ('Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
+              },
+              {
+                "as": "team_ids",
+                "expr": "['paid']"
+              },
+              {
+                "as": "voucher_states",
+                "expr": "{'used': 'đã sử dụng', 'unused': 'chưa sử dụng'}"
+              },
+              {
+                "as": "voucher_line",
+                "expr": "('*Voucher:* ' + join_text([cell_text(map_value('serial', v, '')) + ': ' + map_value(cell_text(map_value('state', v, '')), col['voucher_states'], 'chưa tra được') for v in (map_value('vouchers', col, None) or [])], '; ')) if len(map_value('vouchers', col, None) or []) > 0 else ''"
+              },
+              {
+                "as": "team_comment",
+                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ', dưới đây là tóm tắt yêu cầu của ticket dành cho team dự án:\\n\\n*Vấn đề:* Đơn hàng thanh toán trực tuyến (TTOL) thành công, hệ thống RSA đã ghi nhận map tiền vào đơn nhưng chưa đẩy đơn sang shop.\\n*Mã đơn hàng:* ' + cell_text(map_value('codes_text', col, '')) + (('\\n' + col['voucher_line']) if col['voucher_line'] != '' else '') + '\\n*Dữ liệu đã kiểm tra và bằng chứng:* Đã ghi nhận thanh toán và được đính kèm bằng chứng trên ticket\\n*Việc cần team dự án làm:* Kiểm tra nguyên nhân và xử lý tình trạng đơn hàng đã map tiền nhưng không đẩy được sang shop.') if cell_text(col['decision']) in col['team_ids'] else ''"
               }
             ]
           }
@@ -4750,7 +4822,7 @@
           "inputs": {
             "rows": "${s06e_order_lines.rows_derived}",
             "title": "Kết quả kiểm tra thanh toán ${s00b_ticket_facts.rows_derived.0.codes_phrase}",
-            "source_note": "Dữ liệu đọc từ RSA Long Châu qua API aegis (lc-rsa-order-read.getOrderHistory, lc-payment-read.getPaymentHistory) và ảnh khách gửi trên ticket, tại thời điểm chạy lượt ${run_id}; không phải ảnh chụp màn hình. ${s06f_ticket_text.rows_derived.0.image_note}",
+            "source_note": "",
             "filename": "payment-check-${run_id}.png"
           },
           "params": {
@@ -4864,7 +4936,8 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "evidence_ref": "${s06g_evidence.report.ref}",
               "evidence_filename": "payment-check-${run_id}.png",
-              "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}",
+              "team_comment": "${s06f_ticket_text.rows_derived.0.team_comment}"
             }
           }
         },
@@ -4892,7 +4965,7 @@
           }
         }
       },
-      "version": "2.8.1",
+      "version": "2.9.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -5203,8 +5276,16 @@
                 "expr": "[{'code': c, 'monitor_email': col['monitor']} for c in col['run_codes']] if col['has_monitor'] == 1 else []"
               },
               {
+                "as": "evidence_file_pattern",
+                "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[cell_text(map_value('filename', a, '')) for a in (col['attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]"
+              },
+              {
                 "as": "images_all",
-                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in (col['attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
               },
               {
                 "as": "image_count",
@@ -5462,6 +5543,10 @@
                 "expr": "['order_code', 'order_number', 'amount']"
               },
               {
+                "as": "sys_fields",
+                "expr": "['order_code', 'order_number', 'amount']"
+              },
+              {
                 "as": "field_labels",
                 "expr": "{'order_code': 'mã đơn', 'order_number': 'số đơn', 'amount': 'số tiền'}"
               },
@@ -5516,6 +5601,10 @@
               {
                 "as": "details",
                 "expr": "[i for i in col['images'] if i['ex'] == 1 and i['low'] == 0 and i['kind'] == 'order_detail' and i['number'] != '' and not_null(i['amount']) and i['file'] not in col['uc_files']]"
+              },
+              {
+                "as": "pending",
+                "expr": "[{**i, 'code': cd, 'number': sx, 'suffix': sf, 'amount': amt, 'uv': uv} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] in col['uc_files'] for uv in [[u['field'] for u in col['unconfirmed'] if u['file'] == i['file']]] if len([fn for fn in uv if fn not in col['sys_fields'] or cell_text(map_value('reason', map_value(fn, f['ev'], {}) or {}, '')) != 'cross_check']) == 0 for rc in [cell_text(map_value('order_code', f['d'], '')) or cell_text(map_value('read_value', map_value('order_code', f['ev'], {}) or {}, ''))] for rn in [cell_text(map_value('order_number', f['d'], '')) or cell_text(map_value('read_value', map_value('order_number', f['ev'], {}) or {}, ''))] for ra in [cell_text(map_value('amount', f['d'], '')) or cell_text(map_value('read_value', map_value('amount', f['ev'], {}) or {}, ''))] for oc in [join_text([c for c in rc[:200] if not regex_match(c, col['code_strip'])], '')] for cd in [regex_extract(oc, col['code_pattern'])] for sx in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')] for sf in [sx if regex_match(sx, '^[0-9]+$') and len(sx) >= col['suffix_min'] and len(sx) <= col['suffix_max'] else ''] for a in [regex_extract(ra, '[0-9][0-9., ]*[0-9]|[0-9]')] for a2 in [a[:-3] if regex_match(a, '[.,][0-9]{2}$') else a] for a3 in [text_replace(text_replace(text_replace(a2, '.', ''), ',', ''), ' ', '')] for amt in [int(a3) if regex_match(a3, '^[0-9]{1,12}$') else None]]"
               },
               {
                 "as": "unusable",
@@ -5812,6 +5901,7 @@
                 "unconfirmed": "${s02e_image_rows.rows_derived.0.unconfirmed?}",
                 "fetch_failed_count": "${s02e_image_rows.rows_derived.0.fetch_failed_count?}",
                 "details": "${s02e_image_rows.rows_derived.0.details?}",
+                "pending": "${s02e_image_rows.rows_derived.0.pending?}",
                 "confirmed_codes": "${s00b_ticket_facts.rows_derived.0.confirmed_codes}",
                 "multi": "${s04b_match_sides.rows_derived.0.multi}",
                 "tolerance": "${s04b_match_sides.rows_derived.0.tolerance}",
@@ -5833,20 +5923,56 @@
                 "expr": "[{**x, 'txns': [t for t in x['order_txns'] + [{'code': cell_text(map_value(f, q, '')), 'amounts': [map_value(a, q) for a in ams]} for lst, fs, ams in [['qr', ['txnCode', 'referenceId'], ['realAmount', 'orgAmount']], ['eWallets', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['eWalletsOnline', ['transactionId', 'referenceId'], ['amount', 'realAmount']], ['transfers', ['transferNum', 'referenceBanking'], ['amount', 'realAmount']]] for q in ((map_value(lst, x['h']) or []) if x['h'] != None else []) if q for f in fs] + [{'code': cell_text(map_value(f, py, '')), 'amounts': [map_value('orderAmount', py)]} for py in [map_value('payoo', x['h']) if x['h'] != None else None] if py != None for f in ['referenceId', 'uniqueNo']] if cell_text(t['code']) != ''], 'pay_flag': 'yes' if ip == True else 'no' if ip == False else 'unknown', 'is_payment': 'true' if ip == True else 'false' if ip == False else 'chưa có'} for x in col['orders'] for ip in [x['order_is_payment'] if not_null(x['order_is_payment']) else (map_value('isPayment', x['h']) if x['h'] != None else None)]]"
               },
               {
+                "as": "sys_labels",
+                "expr": "{'order_code': ['code', 'mã đơn', 'trùng mã đơn trên ticket'], 'order_number': ['number', 'số đơn', 'trùng số cuối mã đơn trên ticket'], 'amount': ['amount', 'số tiền', 'khớp tổng tiền đơn hoặc một giao dịch trên RSA']}"
+              },
+              {
+                "as": "sys_ok",
+                "expr": "[{**p, 'sys': [fn for fn in p['uv'] if (fn == 'order_code' and p['code'] != '' and p['code'] in col['ticket_codes']) or (fn == 'order_number' and p['suffix'] != '' and len([c for c in col['ticket_codes'] if c[-len(p['suffix']):] == p['suffix']]) > 0) or (fn == 'amount' and not_null(p['amount']) and len([x for x in col['orders_tx'] if x['found'] == 1 and ((not_null(x['total_bill']) and abs(num(p['amount']) - num(x['total_bill'])) <= col['tolerance']) or len([a for t in x['txns'] for a in t['amounts'] if not_null(a) and abs(num(a) - num(p['amount'])) <= col['tolerance']]) > 0)]) > 0)]} for p in (map_value('pending', col, None) or [])]"
+              },
+              {
+                "as": "sys_confirmed",
+                "expr": "[{**p, 'confirm': 'system'} for p in col['sys_ok'] if len(p['sys']) == len(p['uv']) and not_null(p['amount']) and (p['kind'] == 'transfer' or p['number'] != '')]"
+              },
+              {
+                "as": "sys_files",
+                "expr": "[p['file'] for p in col['sys_confirmed']]"
+              },
+              {
+                "as": "usable_all",
+                "expr": "[{**i, 'confirm': 'ocr'} for i in (col['usable'] or [])] + [p for p in col['sys_confirmed'] if p['kind'] == 'transfer']"
+              },
+              {
+                "as": "details_all",
+                "expr": "[{**d, 'confirm': 'ocr'} for d in (col['details'] or [])] + [p for p in col['sys_confirmed'] if p['kind'] == 'order_detail']"
+              },
+              {
+                "as": "unconfirmed_left",
+                "expr": "[u for u in (map_value('unconfirmed', col, None) or []) if cell_text(map_value('file', u, '')) not in col['sys_files']]"
+              },
+              {
+                "as": "unconfirmed_text",
+                "expr": "join_text([cell_text(map_value('text', u, '')) for u in col['unconfirmed_left']], '; ')"
+              },
+              {
+                "as": "sys_note",
+                "expr": "join_text(['Ảnh ' + p['file'] + ': ' + join_text([lb[1] + ' ' + cell_text(map_value(lb[0], p, '')) + ' ' + lb[2] for fn in p['sys'] for lb in [map_value(fn, col['sys_labels'], [fn, fn, ''])]], ', ') + ' (chữ OCR của ảnh đọc khác)' for p in col['sys_confirmed']], '; ')"
+              },
+              {
                 "as": "nocode",
-                "expr": "[i for i in (col['usable'] or []) if i['code'] == '']"
+                "expr": "[i for i in col['usable_all'] if i['code'] == '']"
               },
               {
                 "as": "other",
-                "expr": "[i for i in (col['usable'] or []) if i['code'] != '' and i['code'] not in col['ticket_codes']]"
+                "expr": "[i for i in col['usable_all'] if i['code'] != '' and i['code'] not in col['ticket_codes']]"
               },
               {
                 "as": "order_details",
-                "expr": "[[d for d in (col['details'] or []) if x['found'] == 1 and len(d['suffix']) > 0 and x['orderCode'][-len(d['suffix']):] == d['suffix'] and len([c for c in col['ticket_codes'] if c[-len(d['suffix']):] == d['suffix']]) == 1] for x in col['orders_tx']]"
+                "expr": "[[d for d in col['details_all'] if x['found'] == 1 and len(d['suffix']) > 0 and x['orderCode'][-len(d['suffix']):] == d['suffix'] and len([c for c in col['ticket_codes'] if c[-len(d['suffix']):] == d['suffix']]) == 1] for x in col['orders_tx']]"
               },
               {
                 "as": "detail_other",
-                "expr": "[d for d in (col['details'] or []) if len([c for c in col['ticket_codes'] if len(d['suffix']) > 0 and c[-len(d['suffix']):] == d['suffix']]) == 0]"
+                "expr": "[d for d in col['details_all'] if len([c for c in col['ticket_codes'] if len(d['suffix']) > 0 and c[-len(d['suffix']):] == d['suffix']]) == 0]"
               },
               {
                 "as": "u_kinds",
@@ -5866,11 +5992,11 @@
               },
               {
                 "as": "c_kinds",
-                "expr": "[cell_text(map_value('kind', u, '')) for u in (map_value('unconfirmed', col, None) or [])]"
+                "expr": "[cell_text(map_value('kind', u, '')) for u in col['unconfirmed_left']]"
               },
               {
                 "as": "c_list",
-                "expr": "[cell_text(map_value('file', u, '')) for u in (map_value('unconfirmed', col, None) or [])]"
+                "expr": "[cell_text(map_value('file', u, '')) for u in col['unconfirmed_left']]"
               },
               {
                 "as": "c_files",
@@ -5906,7 +6032,7 @@
               },
               {
                 "as": "order_imgs",
-                "expr": "[{'orderCode': x['orderCode'], 'imgs': ([i for i in (col['usable'] or []) if i['code'] == x['orderCode']] + pk) if x['found'] == 1 else []} for x, pk in zip(col['orders_tx'], col['nocode_pick'])]"
+                "expr": "[{'orderCode': x['orderCode'], 'imgs': ([i for i in col['usable_all'] if i['code'] == x['orderCode']] + pk) if x['found'] == 1 else []} for x, pk in zip(col['orders_tx'], col['nocode_pick'])]"
               },
               {
                 "as": "checks",
@@ -6923,12 +7049,15 @@
                 "reporter": "${s00a_jira_get_issue.reporter?}",
                 "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
                 "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
-                "unconfirmed_text": "${s02e_image_rows.rows_derived.0.unconfirmed_text?}",
+                "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
+                "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
                 "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                 "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
                 "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor?}",
                 "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
-                "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}"
+                "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
+                "vouchers": "${s05b_voucher_facts.rows_derived.0.serial_rows?}",
+                "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}"
               }
             ]
           },
@@ -6941,7 +7070,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + (('\\nXác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '')"
               },
               {
                 "as": "image_note",
@@ -6949,7 +7078,7 @@
               },
               {
                 "as": "detail_text",
-                "expr": "join_text(col['lines'], ' · ') + ((' · Ảnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + ((' · Ảnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + ((' · Cần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                "expr": "join_text(col['lines'], ' · ') + ((' · Ảnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + ((' · Ảnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + ((' · Cần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + ((' · Xác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '')"
               },
               {
                 "as": "who",
@@ -6994,6 +7123,22 @@
               {
                 "as": "reply_action",
                 "expr": "join_text([t for t in [(('Nhờ anh/chị ' + join_text(col['reply_asks'], '; ') + '.') if len(col['reply_asks']) > 0 else ''), (('Nhờ anh/chị ' + cell_text(col['unusable_text']) + '.') if cell_text(col['unusable_text']) != '' else '')] if t != ''], '\\n') if cell_text(col['decision']) == 'needs_requester' else ('Nhờ anh/chị bổ sung mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else ('Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
+              },
+              {
+                "as": "team_ids",
+                "expr": "['paid_voucher_used', 'paid_voucher_unused']"
+              },
+              {
+                "as": "voucher_states",
+                "expr": "{'used': 'đã sử dụng', 'unused': 'chưa sử dụng'}"
+              },
+              {
+                "as": "voucher_line",
+                "expr": "('*Voucher:* ' + join_text([cell_text(map_value('serial', v, '')) + ': ' + map_value(cell_text(map_value('state', v, '')), col['voucher_states'], 'chưa tra được') for v in (map_value('vouchers', col, None) or [])], '; ')) if len(map_value('vouchers', col, None) or []) > 0 else ''"
+              },
+              {
+                "as": "team_comment",
+                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ', dưới đây là tóm tắt yêu cầu của ticket dành cho team dự án:\\n\\n*Vấn đề:* Đơn hàng thanh toán trực tuyến (TTOL) thành công, hệ thống RSA đã ghi nhận map tiền vào đơn nhưng chưa đẩy đơn sang shop.\\n*Mã đơn hàng:* ' + cell_text(map_value('codes_text', col, '')) + (('\\n' + col['voucher_line']) if col['voucher_line'] != '' else '') + '\\n*Dữ liệu đã kiểm tra và bằng chứng:* Đã ghi nhận thanh toán và được đính kèm bằng chứng trên ticket\\n*Việc cần team dự án làm:* Kiểm tra nguyên nhân và xử lý tình trạng đơn hàng đã map tiền nhưng không đẩy được sang shop.') if cell_text(col['decision']) in col['team_ids'] else ''"
               }
             ]
           }
@@ -7003,7 +7148,7 @@
           "inputs": {
             "rows": "${s06e_order_lines.rows_derived}",
             "title": "Kết quả kiểm tra thanh toán và voucher ${s00b_ticket_facts.rows_derived.0.codes_phrase}",
-            "source_note": "Dữ liệu đọc từ RSA Long Châu và Web Promotion qua API aegis (lc-rsa-order-read.getOrderHistory, lc-payment-read.getPaymentHistory, lc-voucher-read.getVoucherBySeriesCode) và ảnh khách gửi trên ticket, tại thời điểm chạy lượt ${run_id}; không phải ảnh chụp màn hình. ${s06f_ticket_text.rows_derived.0.image_note}",
+            "source_note": "",
             "filename": "payment-check-${run_id}.png"
           },
           "params": {
@@ -7124,7 +7269,8 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "evidence_ref": "${s06g_evidence.report.ref}",
               "evidence_filename": "payment-check-${run_id}.png",
-              "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}",
+              "team_comment": "${s06f_ticket_text.rows_derived.0.team_comment}"
             }
           }
         },
@@ -7152,7 +7298,7 @@
           }
         }
       },
-      "version": "2.7.1",
+      "version": "2.8.0",
       "result_steps": [
         {
           "step": "s06h_result",
