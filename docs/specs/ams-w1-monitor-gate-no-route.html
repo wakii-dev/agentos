@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS W1-01 — cổng Monitor cho mọi ticket AMS</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:880px; margin:0 auto; }
+  h1 { font-size:30px; margin:0 0 4px; } .sub { color:var(--muted); font-size:15px; margin-bottom:32px; }
+  h2 { font-size:22px; margin:40px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); } h3 { font-size:17px; margin:24px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 28px; margin-bottom:20px; overflow-x:auto; }
+  code,pre { font-family:ui-monospace,Menlo,Consolas,monospace; } code { background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  pre { background:var(--code-bg); padding:14px 16px; border-radius:10px; overflow-x:auto; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; }
+  .pill { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; } .p1 { background:rgba(178,80,0,.14); color:var(--warn); }
+  .ok { color:var(--ok); font-weight:600; } .muted { color:var(--muted); }
+  .gate { display:inline-block; font-size:12px; font-weight:600; padding:2px 10px; border-radius:999px; background:rgba(178,80,0,.14); color:var(--warn); }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; margin:16px 0; } .fnode { flex:1 1 0; min-width:120px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; }
+  .fnode .t { font-weight:600; display:block; } .fnode .d { color:var(--muted); font-size:12px; } .fnode.bad { border-color:var(--err); } .fnode.good { border-color:var(--ok); } .fnode.act { border-color:var(--accent); }
+  .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 10px; } .flabel { font-size:11px; color:var(--muted); text-transform:uppercase; margin:8px 0 2px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); } .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:middle; }
+  .l-ok::before { background:var(--ok); } .l-err::before { background:var(--err); } .l-accent::before { background:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS W1-01 — cổng Monitor cho mọi ticket thuộc project AMS</h1>
+  <div class="sub">Spec slug <code>ams-w1-monitor-gate-no-route</code> · Issue <code>#2357</code> (Refs #2332) · Born 2026-11-20</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-20</td><td>Approved (user). Thêm: thứ tự degrade case s07c (R-3), AD-2.</td></tr>
+    <tr><td>2026-11-20</td><td>Initial draft. </td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>W1-01 quét ticket AMS mỗi 3 phút (<code>interval_s: 180</code>): lấy ticket → phân loại (<code>s02_detect</code> → <code>s07a_project_key</code> → <code>s07b_route</code>) → <code>s07d_fields</code> (skill <code>ams_ticket_fields_plan</code>) → nếu chưa có Monitor thì <code>s07e_fields_handoff</code> chuyển W1-02 gắn Monitor.</p>
+    <p>#2332 (skill 1.1.0) đặt <code>applies = 1 if cell_text(col['route']) != '' else 0</code> (<code>packs/library-ams-intake.json</code>). Mọi cột Monitor (<code>monitor</code>, <code>monitor_reassign</code>, <code>assign_pending</code>, <code>monitor_source</code>) và guard <code>s07e</code> / <code>s07f</code> / <code>s05a</code> / <code>s07c</code> đều đòi <code>applies == 1</code>.</p>
+    <p><b>Failure:</b> ticket không phân loại được (<code>s07b_route</code> không ra <code>workflow_id</code>) ⇒ <code>applies = 0</code> ⇒ <code>s07e</code> skip ⇒ ticket không được gắn Monitor; chỉ có lý do «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay» trong kết quả run — không ai cầm ticket.<br>
+    <b>Root:</b> một skill gộp hai việc — chọn Monitor (chỉ cần ticket + <code>ams_monitors</code> + <code>ams_open_statuses</code>) và chọn PL/Epic (cần use case) — rồi gate cả hai bằng route.<br>
+    <b>Why not caught before:</b> test #2332 chỉ phủ ticket có route.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Cổng Monitor của W1-01 chạy cho mọi ticket thuộc project AMS (có <code>project_key</code>), không phụ thuộc kết quả phân loại.</td><td>Ticket không route + chưa có Monitor ⇒ <code>applies = 1</code>, <code>monitor</code> rỗng ⇒ guard <code>s07e_fields_handoff</code> đúng, PL/Epic trống. Ticket không route + Monitor ngoài đội AMS + đang mở ⇒ <code>monitor_reassign</code>. Test đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Ticket có route giữ nguyên hành vi.</td><td>Đầu ra skill 1.2.0 cho ticket có route trùng 1.1.0; test #2332 / <code>test_library_ams_intake.py</code> / <code>test_ams_2275_intake_block.py</code> xanh.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Ticket không route vẫn không chạy use case.</td><td>Guard <code>s07c_action</code> false; lý do «Chưa nhận diện được quy trình…» giữ nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+  </table>
+  <p class="muted">Ngoài phạm vi: báo cho Monitor biết ticket cần chọn quy trình tay (user đang làm riêng); Monitor mặc định; W2 nhánh chatbot.</p></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng W1-01 sau sửa</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Lấy ticket</span><span class="d">s01a–s01c</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Phân loại</span><span class="d">s02 → s07a → s07b (có / không route)</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s07d_fields 1.2.0</span><span class="d">applies = có project_key</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s07e → W1-02</span><span class="d">mọi ticket chưa có Monitor</span></div>
+    </div>
+    <div class="flabel">Ticket không route</div>
+    <div class="flow">
+      <div class="fnode bad"><span class="t">Trước</span><span class="d">applies=0 → không gắn Monitor</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Sau</span><span class="d">applies=1 → W1-02 gắn Monitor; s07c vẫn skip «chạy tay»</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Kết quả mới</span><span class="l-err">Lỗi cũ</span></div>
+
+    <h3>Thay đổi</h3>
+    <ul>
+      <li><code>packs/library-ams-intake.json</code>: thêm <code>ams_ticket_fields_plan</code> <b>1.2.0</b> (giữ 1.1.0), chỉ đổi derivation <code>applies</code>:
+        <pre>applies: 1 if cell_text(col['project_key']) != '' else 0</pre>
+        PL / Epic / <code>monitor_only</code> / <code>assignee</code> vẫn tra theo <code>uc_rows</code> (lọc theo route + use case) ⇒ không route ⇒ rỗng. <code>fields_note</code> chỉ hiện khi có route (không route thì không có cấu hình để báo thiếu).</li>
+      <li><code>packs/ams-w1-ticket-coordination.json</code> (finished pack, tiền lệ #2190/#2332): <code>s07d_fields</code> ghim 1.2.0, <code>wf_ams_w1_01</code> 1.51.0 → <b>1.52.0</b>, thêm dòng <code>_comment</code>.</li>
+      <li><code>packs/trials/library-ams-intake.json</code>: ca hợp đồng ticket không route.</li>
+      <li><code>s07c_action.degrade_when_skipped.cases</code>: đưa ca «Chưa nhận diện được quy trình…» (<code>not s07b_route.rows_mapped.0.workflow_id</code>) lên ĐẦU. Engine nối MỌI ca đúng theo thứ tự (<code>run_terminal.py::_case_reasons</code>) ⇒ ticket không route + chưa Monitor ra «Chưa nhận diện được quy trình…» rồi «Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02)» — cả hai đều đúng (R-3). Ticket có route không đổi (ca đó false).</li>
+      <li>Không đổi guard W1-01, không đổi W1-02 (<code>s01_mapping</code> với PL trống ⇒ không khớp ⇒ assignee trống, không lỗi).</li>
+    </ul>
+
+    <h3>Ảnh hưởng</h3>
+    <table>
+      <tr><th>Flow</th><th>Ảnh hưởng</th></tr>
+      <tr><td>W1-01</td><td>Ticket không route: thêm handoff W1-02 (gắn / gắn lại Monitor). Không route + thiếu thông tin: gắn Monitor trước, chưa hỏi lại (giống ticket có route).</td></tr>
+      <tr><td>W1-02</td><td>Nhận thêm phiếu PL/Epic/Assignee trống. Không đổi code.</td></tr>
+      <tr><td>W2 (block <code>ams_ticket_intake</code>)</td><td>Giữ 1.1.0 — nhánh chatbot luôn có route.</td></tr>
+      <tr><td>W1-03, W1-04, SR/INC</td><td>Không.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul><li>AD-3 (SPEC-QUESTION Kiro): 5 test ghim W1-01 1.49.0 (<code>test_ams_2333_required_data.py</code>, <code>test_ams_2054_inc031_followups.py</code>, <code>test_ams_2190_handoff_version_rsa_403.py</code>, <code>test_ams_2132_sr221_pack.py</code>, <code>test_2259_w1_pack.py</code>) đổi sang 1.50.0 (tiền lệ #2332). <code>test_library_ams_intake.py</code> lọc bản giữ lại bằng <code>KEPT</code>.</li><li>AD-2: test <code>test_a_ticket_without_a_route_is_unchanged</code> (#2154) ghim cả <code>applies=0</code>; ý của #2154 là không hỏi lại requester khi không route — vẫn giữ (guard <code>s04</code>/<code>s05</code> đòi route). Test sửa theo R-1, phần không hỏi lại giữ nguyên.</li><li>AD-1: minor 1.2.0 (đổi hành vi, giữ input/output) theo tiền lệ 1.1.0; 1.1.0 giữ lại vì W2 + block còn ghim.</li></ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; chỉ đổi dữ liệu pack. <span class="ok">N/A</span></p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Skill <code>ams_ticket_fields_plan</code> 1.2.0 + ca trial (R-1, R-2)</td><td>M</td><td>—</td><td>✅ library 1.2.0 + ca trial; check_pack_versions --base origin/ci sạch</td></tr>
+    <tr><td>T-2</td><td>W1-01 <code>s07d_fields</code> → 1.2.0, workflow 1.52.0 + <code>_comment</code></td><td>M</td><td>T-1</td><td>✅ W1-01 1.52.0 (rebase sau #2201 1.50.0, #2053 1.51.0), s07d_fields@1.2.0, ca «Chưa nhận diện…» lên đầu</td></tr>
+    <tr><td>T-3</td><td>Test <code>test_ams_2357_monitor_gate_no_route.py</code> + cập nhật pin trong test hiện có (R-1..R-3)</td><td>M</td><td>T-1, T-2</td><td>✅ test_ams_2357_monitor_gate_no_route.py 64 pass, 5 đỏ khi revert pin 1.1.0; golden route_tie_names_the_tied_use_cases cập nhật (s07e succeeded, 2 lý do); 5 test ghim version</td></tr>
+    <tr><td>T-4</td><td>EKS: pytest nhánh vs merge-base; sau deploy phiếu W1-02 cho ticket không route dùng được; quét lại không sinh phiếu trùng</td><td>M</td><td>T-3</td><td>🔄 pytest EKS -k ams…: nhánh 52 đỏ = ci 6f86292 52 đỏ, cùng danh sách (0 mới); E2E sau deploy: chưa (sau merge, auto-deploy)</td></tr>
+  </table><p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1: test mới — không route, không Monitor ⇒ <code>applies=1</code>, guard <code>s07e</code> đúng; Monitor ngoài đội AMS ⇒ <code>monitor_reassign</code>. Đỏ khi <code>s07d_fields</code> về 1.1.0.</li>
+    <li>R-2: test #2332, <code>test_library_ams_intake.py</code>, <code>test_ams_2275_intake_block.py</code> xanh.</li>
+    <li>R-3: test mới — guard <code>s07c_action</code> false khi không route.</li>
+    <li>Pytest trên EKS (<code>scripts/test-eks.sh</code>): danh sách đỏ của nhánh ⊆ merge-base.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Ai duyệt phiếu W1-02 cho ticket không use case?</td><td>Cách duyệt W1-02 hiện tại; Monitor mặc định (nếu cần) làm sau bằng dữ liệu <code>ams_monitors</code>.</td><td>2026-11-20</td></tr>
+    <tr><td>OQ-2</td><td>W2 nhánh chatbot có đổi?</td><td>Không, giữ 1.1.0.</td><td>2026-11-20</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>#2332, spec <code>docs/specs/ams-use-case-contract.html</code> (R-1)</li>
+    <li><code>services/tests/test_ams_2332_monitor_gate_by_route.py</code></li>
+    <li><code>services/runtime/workforce_seed/packs/library-ams-intake.json</code>, <code>ams-w1-ticket-coordination.json</code></li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-11-20</h3><p>Draft, chờ duyệt.</p><h3>Pass 2 — 2026-11-20</h3><p>Diff skill 1.1.0→1.2.0 đúng 2 derivation (applies, fields_note). Golden W1-01 ca route_tie đổi theo R-1 (trước ghim s07e skipped). Không test đỏ mới so với merge-base. Chưa E2E trên EKS.</p></section>
+</div>
+</body>
+</html>

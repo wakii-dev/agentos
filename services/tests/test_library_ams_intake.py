@@ -42,16 +42,22 @@ LIFTED = {
     "ams_requester_ask_text": ("s05a_ask_text", "derivations"),
 }
 CHECK = "ams_ticket_required_check"
-#: #2332 (spec ams-use-case-contract R-1): ams_ticket_fields_plan 1.1.0 — applies = has a route
-VERSION = {"ams_ticket_fields_plan": "1.1.0",
+#: #2332 (spec ams-use-case-contract R-1): ams_ticket_fields_plan 1.1.0 — applies = has a route;
+#: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key
+VERSION = {"ams_ticket_fields_plan": "1.2.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
            "ams_ticket_required_check": "1.1.0"}
+#: Older versions the pack still ships because a usage pins them (W2 INC-15.1 ib_fields_plan and
+#: the block ams_ticket_intake: 1.1.0 — their chatbot branch always has a route, #2357 AD-1).
+KEPT = {("ams_ticket_fields_plan", "1.1.0")}
 IMG = {"filename": "anh.png", "mime_type": "image/png"}
 ORDER = "99001000000000000001502"
 
 
 def _entries() -> dict[str, dict]:
-    return {e["skill_id"]: e for e in json.loads(LIB.read_text("utf-8"))["skills"]}
+    """The CURRENT version of every definition (``KEPT`` older ones are not in the map)."""
+    return {e["skill_id"]: e for e in json.loads(LIB.read_text("utf-8"))["skills"]
+            if (e["skill_id"], e["version"]) not in KEPT}
 
 
 def _steps(pack: Path, wf_id: str) -> dict[str, dict]:
@@ -75,6 +81,9 @@ def test_pack_loads_and_every_definition_validates():
     pack = load_pack(str(LIB))  # the ONE pack loader (schema + library checks)
     assert pack["pack_id"] == "library-ams-intake"
     entries = validate_library_entries(json.loads(LIB.read_text("utf-8")))
+    assert {(e["skill_id"], e["version"]) for e in entries
+            if (e["skill_id"], e["version"]) in KEPT} == KEPT  # a pinned older version ships
+    entries = [e for e in entries if (e["skill_id"], e["version"]) not in KEPT]
     assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK])
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
