@@ -100,13 +100,20 @@ Agent Mac **không** nhận khoá updater hay credential S3: chỉ dùng định
 
 ### 2.2 Việc IT/DevOps làm
 
+Máy Mac (`MacStudio-iOS-Agent`) đã có định danh Developer ID, Rust và Node, và đã build/ký thử đạt: IT không phải làm gì ở đó.
+
+**Cần để chạy dry-run đầu tiên** (khớp ticket ITBU-12603):
+
 1. Tạo job `cowork-release-ci` (Pipeline from SCM, repo agentos, nhánh `ci`, đường dẫn Jenkinsfile như trên), bật webhook GitLab khi push/merge vào `ci`.
-2a. Credential `cowork-build-keychain` (chuỗi: mật khẩu mở khoá keychain `build`), do nhóm mobile/IT cấp, phạm vi chỉ job này và chỉ bind ở stage 3 (OQ-21); biến không bí mật `COWORK_BUILD_KEYCHAIN` (đường file keychain) ở môi trường job. Nếu IT phản đối việc dùng chung keychain thì lối thoát là một keychain riêng cho Cowork. Log build của nhóm mobile đang in mật khẩu keychain ở dạng rõ: cần báo họ (OQ-22).
-2. Credential `cowork-apple-notary-api` (Secret file `.p8`), phạm vi job này; biến `APPLE_API_KEY`, `APPLE_API_ISSUER` ở môi trường job. Chưa có thì giữ `COWORK_APPLE_NOTARIZE=0` (ký Developer ID, chưa notarize).
-3. Quyền Vault cho job: `kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/updater-ci-v2`, `kv/agentos/cowork/s3-release` (chỉ đọc, chỉ stage 4).
-4. Biến môi trường job (không bí mật): `COWORK_UPDATER_KEY_PATH_CI`, `COWORK_UPDATER_PREV_KEY_PATH_CI`, `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`.
-5. S3 FPT Cloud và SDK mới: boto3 ≥ 1.36 / AWS CLI v2 mới mặc định gửi checksum CRC kiểu mới, S3 FPT Cloud từ chối với `XAmzContentSHA256Mismatch` (đã gặp 2026-10-22). Jenkinsfile đã đặt `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` và `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` ở stage 4; dùng path-style và endpoint S3 FPT Cloud qua `COWORK_FEED_S3_ENDPOINT_CI`.
-6. Route ingress và policy đọc ẩn danh cho feed mới (đề xuất `https://ci-agentos.frt.vn/feeds/ci-v2`, prefix bucket `feeds/ci-v2/updates/`, OQ-11).
+2. Quyền Vault cho job: `kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release` (chỉ đọc, chỉ stage 4), và các biến môi trường job không bí mật: `COWORK_UPDATER_KEY_PATH_CI`, `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`.
+3. Agent Linux: nhãn thật, Docker (hoặc cài sẵn Node 24 và Rust), đọc được Vault, tới được S3 (bảng 2.1).
+
+**Làm sau, không chặn dry-run:**
+
+- Notarize: credential `cowork-apple-notary-api` (Secret file `.p8`, phạm vi job này) và biến `APPLE_API_KEY`, `APPLE_API_ISSUER`. Key do admin Apple Developer cấp, không phải IT. Chưa có thì giữ `COWORK_APPLE_NOTARIZE=0`.
+- Credential `cowork-build-keychain` (mật khẩu keychain `build`): chỉ khi lần chạy thật báo `keychain_sign_probe_failed`, rồi đặt `COWORK_UNLOCK_KEYCHAIN=1` (OQ-21).
+- Bridge khi xoay khoá (mục 3): Vault `kv/agentos/cowork/updater-ci-v2`, `COWORK_UPDATER_PREV_KEY_PATH_CI`, route ingress `https://ci-agentos.frt.vn/feeds/ci-v2` với policy đọc ẩn danh (OQ-11).
+- Ghi chú S3 FPT Cloud: Jenkinsfile đã đặt `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` (xem lỗi `XAmzContentSHA256Mismatch`, 2026-10-22); không cần IT làm gì.
 
 ### 2.3 Nghiệm thu
 
