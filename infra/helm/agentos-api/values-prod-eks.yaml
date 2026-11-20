@@ -35,10 +35,14 @@ minio:
     enabled: false
 
 # Sizing for 500 users (devops-prod-requirements §9): 2 replicas, HPA 2–4.
+# #2322 (measured on prod 2026-11-19): a warm pod (presidio + spaCy loaded on the first chat
+# turn) holds 930–970Mi and Python never returns it, so the 384Mi request pinned the memory
+# HPA at 149–195% (stuck at max 4). Request = warm size; memory target 90% (1152Mi) sits above
+# the 1040Mi peak, so the HPA follows CPU. CPU kept: peak 337m < 500m, 0 throttled periods.
 resources:
   requests:
     cpu: 500m
-    memory: 384Mi
+    memory: 1280Mi
   limits:
     cpu: 1500m
     memory: 3Gi
@@ -47,7 +51,7 @@ hpa:
   minReplicas: 2
   maxReplicas: 4
   targetCPUUtilization: 70
-  targetMemoryUtilization: 80
+  targetMemoryUtilization: 90
 pdb:
   enabled: true
 # §4.1 P7: api 30 connections per pod (max_connections 300 sized for it).
@@ -140,7 +144,7 @@ env:
   AGENTOS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
   # Company Log Center (auth: ExternalSecret). Index: helm-args.sh (OQ-4).
   AGENTOS_LOG_CENTER_ENABLED: "true"
-  AGENTOS_LOG_CENTER_URL: "https://log-ingest.ict.frt.vn"
+  AGENTOS_LOG_CENTER_URL: "https://han-log-ingest.ict.frt.vn"
   # Limits/tunables CI runs with (dev EKS parity audit #1999).
   AGENTOS_DOC_LIMIT_DOCX_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"

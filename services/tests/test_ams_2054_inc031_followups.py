@@ -289,9 +289,12 @@ def test_w1_02_the_comment_says_what_was_written():
     conclusion = _s02f(_s02e(False, pl_rows=[PL_PERSON]), [PL_PERSON])
     assert conclusion["assignee_written"] == "TrungTM7"
     assert conclusion["assignee_source"] == PL_PERSON["assignee_role"]
-    body = steps["s06b_jira_add_comment"]["params"]["comment_body"]
-    assert "Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'}" in body
-    assert "rows_derived.0.due_date" not in body
+    # #2335 (R-5 / R-6): the due date the run wrote is on the card, no longer on the comment
+    plan = next(d for d in steps["s02e_transform"]["params"]["derivations"]
+                if d["as"] == "card_plan_note")["expr"]
+    assert "' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi')" in plan
+    assert "col['due_date']" not in plan
+    assert "Hạn xử lý" not in steps["s06b_jira_add_comment"]["params"]["comment_body"]
 
 
 def test_w1_02_the_scan_branch_holds_no_use_case_code():
@@ -314,7 +317,7 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
     # #2160: W1-01 1.42.0 + W1-02 1.20.0 (Monitor re-assign, PL placeholders, open statuses)
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.46.1", "1.29.0", "1.10.1")  # #2293: W1-01 1.46.1 (route INC-13.1); #2285: W1-04 1.10.1 (auto_approve_from_parent removed); #2266: W1-04 1.10.0 (greeting); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (intake steps bind library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0, INC-19.1 monitor_ams_required); #2177: W1-01 1.45.4 (fields 1.18.0, INC-07.1 monitor_ams_required); #2263: W1-01 1.45.3 (fields 1.17.0, SR-05.1); #2262: W1-02 1.28.0 (re-seed); #2090: W1-01 1.45.1 (fields 1.16.0, SR-22.2 monitor_ams_required); #2259: W1-01 1.45.0 (s07e/s07f single_card), W1-02 1.26.0 (ticket re-read after each card, assign_only_run); #2253 W1-01 1.44.2 (INC-20.1 merged: keywords 1.10.0, routes 1.9.0, no wf_ams_inc_20_1 target); #2091 W1-01 1.44.1 (fields 1.15.0 INC-11.1 VADS); #2218 W1-01 1.44.0 (INC-15.1 Monitor in ams_monitors, username); #2226 W1-02 1.24.0 (s05c conclusion card); #2171 W1-01 1.43.1 (fields 1.13.0 INC-14.1); #2190 W1-01 1.43.0 (s07c_action item_version); #2192 PL Yet to be assigned; #2160 W1-01 1.42.0 + W1-02 1.23.0; #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
+        "1.53.0", "1.33.0", "1.10.1")  # #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s00_run_mode + s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205 W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2285: W1-04 1.10.1 (auto_approve_from_parent removed); #2266: W1-04 1.10.0 (greeting); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (intake steps bind library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0, INC-19.1 monitor_ams_required); #2177: W1-01 1.45.4 (fields 1.18.0, INC-07.1 monitor_ams_required); #2263: W1-01 1.45.3 (fields 1.17.0, SR-05.1); #2262: W1-02 1.28.0 (re-seed); #2090: W1-01 1.45.1 (fields 1.16.0, SR-22.2 monitor_ams_required); #2259: W1-01 1.45.0 (s07e/s07f single_card), W1-02 1.26.0 (ticket re-read after each card, assign_only_run); #2253 W1-01 1.44.2 (INC-20.1 merged: keywords 1.10.0, routes 1.9.0, no wf_ams_inc_20_1 target); #2091 W1-01 1.44.1 (fields 1.15.0 INC-11.1 VADS); #2218 W1-01 1.44.0 (INC-15.1 Monitor in ams_monitors, username); #2226 W1-02 1.24.0 (s05c conclusion card); #2171 W1-01 1.43.1 (fields 1.13.0 INC-14.1); #2190 W1-01 1.43.0 (s07c_action item_version); #2192 PL Yet to be assigned; #2160 W1-01 1.42.0 + W1-02 1.23.0; #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
     # #2055 INC-15.2 tables, #2085 SR-23.3 (+ review Pass 5 routing; 1.34.3 = fields 1.9.0, review F-1)
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert tuple(map(int, table["version"].split("."))) >= (1, 3, 0)  # #2063, #2065 1.4.0
@@ -634,9 +637,9 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.7.0"  # 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.9.0"  # #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound); 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
-    assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.6.0: + INC-13.1 (#2293); 0.5.0: + INC-19.1 (#2219)
+    assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); 0.6.0: + INC-13.1 (#2293); 0.5.0: + INC-19.1 (#2219)
 
 
 # ── 6 (producer side): INC-03.1 hands W1-04 the conclusion fields ─────────────

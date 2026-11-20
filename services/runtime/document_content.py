@@ -28,6 +28,16 @@ class DocumentHasNoText(OperationError):
     """
 
 
+def _pipe_table_lines(table: list) -> list[str]:
+    """Render one parsed table as pipe-table lines (header, ``---`` row, body); empty → none."""
+    if not table:
+        return []
+    header = [str(v) for v in table[0]]
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"]
+    lines.extend("| " + " | ".join(str(v) for v in row) + " |" for row in table[1:])
+    return lines
+
+
 def materialize_document(content: bytes, *, format_id: str, filename: str = "", store: Any = None,
                          run_id: str = "unscoped", step_id: str = "fetch") -> dict[str, Any]:
     started = time.perf_counter()
@@ -60,13 +70,18 @@ def materialize_document(content: bytes, *, format_id: str, filename: str = "", 
                 detail = result.get("error_message") or result.get("error")
                 raise OperationError(f"cannot parse {format_id} document: {detail}", kind="fetch")
             parsed = result["content"]
-            parts = [str(parsed.get("text") or "").strip()]
-            for table in parsed.get("tables") or []:
-                if not table:
-                    continue
-                header = [str(v) for v in table[0]]
-                parts.extend(["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"])
-                parts.extend("| " + " | ".join(str(v) for v in row) + " |" for row in table[1:])
+            blocks = parsed.get("blocks")
+            if blocks:
+                parts = []
+                for block in blocks:
+                    if block.get("kind") == "table":
+                        parts.append("\n".join(_pipe_table_lines(block.get("rows") or [])))
+                    else:
+                        parts.append(str(block.get("text") or "").strip())
+            else:
+                parts = [str(parsed.get("text") or "").strip()]
+                for table in parsed.get("tables") or []:
+                    parts.extend(_pipe_table_lines(table))
             text = "\n\n".join(p for p in parts if p)
             pages = int(result.get("metadata", {}).get("pages") or 1)
         text = text.replace("\r\n", "\n").replace("\r", "\n").strip()

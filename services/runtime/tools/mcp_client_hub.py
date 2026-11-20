@@ -57,7 +57,7 @@ from typing import Any
 
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
-from .mcp_arg_validate import validate_schema as _validate  # both directions (T-2c)
+from .mcp_arg_validate import drop_undeclared, validate_schema as _validate  # T-2c · #2348
 from .mcp_args_check import _reject_blank_required, checked_arguments  # noqa: F401
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
@@ -448,8 +448,8 @@ async def call_tool(
                 raise
             raise masked from None
         if policy.output_schema:
-            from .mcp_wire import contract_view
-            output = contract_view(output, policy.output_schema)  # R-4: name → value map
+            from .mcp_wire import contract_view  # R-4; #2348: a read drops undeclared
+            output = drop_undeclared(contract_view(output, policy.output_schema), policy)
             _validate(output, policy.output_schema, what="Kết quả trả về")
         output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
         if redact_items:  # NER: off the event loop

@@ -8,11 +8,10 @@ in Jira project VADS (e.g. VADS-34224, VADS-34248); OQ-16 had assumed TADS. ``s0
 ``monitor_only`` by (project, use case), so with the TADS row a real VADS ticket without a Monitor
 took the "no PL/Epic configuration" detour instead of Monitor-only — pinned below, red on revert.
 
-What the single ``VADS · INC-11.1`` row does to OTHER projects is pinned too: ``s07d_fields``
-``applies`` is "the use case has a row in the table" (any project), so an INC-11.1 ticket of another
-project also goes Monitor-first, with the note that no PL / Epic is configured for it (nothing is
-written) — exactly what INC-03.1 does in a project without its row. Before the row existed it ran
-INC-11.1 at once.
+What the single ``VADS · INC-11.1`` row does to OTHER projects is pinned too: an INC-11.1 ticket
+of another project also goes Monitor-first, with the note that no PL / Epic is configured for it
+(nothing is written) — exactly what INC-03.1 does in a project without its row. #2332: ``applies``
+is "the use case has a route", so the Monitor gate no longer depends on the row at all.
 
 Helpers of test_ams_w1_inc031_monitor_first.py (the same ``s07d_fields`` evaluation). Offline."""
 from __future__ import annotations
@@ -61,19 +60,25 @@ def test_vads_inc_11_1_without_a_monitor_goes_to_w1_02_first_and_with_one_straig
     assert _decision(with_mon) == (False, True)         # straight to wf_ams_inc_11_1
 
 
-def test_without_the_row_the_use_case_ran_at_once_whatever_the_monitor_was():
-    """The behaviour BEFORE this change (the row removed): not 'applies', never a detour."""
-    for monitor in ("", "66096"):
-        before = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE,
-                         ticket_monitor=monitor, fields_cfg=_without_inc_11_1())
-        assert before["applies"] == 0 and before["monitor_only"] is False
-        assert _decision(before) == (False, True)
+def test_without_the_row_the_monitor_gate_still_runs_only_monitor_only_is_lost():
+    """#2332 (spec ams-use-case-contract R-1, B 2026-11-19): ``applies`` = the use case has a
+    route, so with the row removed INC-11.1 still goes Monitor-first (was: ran at once whatever
+    the Monitor). The row only supplies ``monitor_only`` / PL / Epic."""
+    nomon = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE,
+                    ticket_monitor="", fields_cfg=_without_inc_11_1())
+    assert (nomon["applies"], nomon["monitor_only"], nomon["pl"], nomon["epic"]) == (
+        1, False, "", "")
+    assert nomon["fields_note"] == "chưa có cấu hình PL/Epic cho project VADS — không ghi PL, Epic"
+    assert _decision(nomon) == (True, False)            # W1-02 first
+    with_mon = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE,
+                       ticket_monitor="66096", fields_cfg=_without_inc_11_1())
+    assert with_mon["applies"] == 1 and _decision(with_mon) == (False, True)
 
 
 @pytest.mark.parametrize("project", ["FADS", "LADS"])
 def test_another_project_now_takes_the_monitor_first_detour_like_inc_03_1(project):
     """Pinned CHANGE: the table keys the PL / Epic by (project, use case) but ``applies`` only by
-    use case, so INC-11.1 of another project goes to W1-02 first when it has no Monitor, with
+    route (#2332; was: by use case), so INC-11.1 of another project goes to W1-02 first when it has no Monitor, with
     the note that it has no PL / Epic configuration (none is written, ``monitor_only`` False
     there) — the very same outcome INC-03.1 has in that project today."""
     nomon = _fields(project_key=project, use_case="INC-11.1", route=ROUTE, ticket_monitor="")

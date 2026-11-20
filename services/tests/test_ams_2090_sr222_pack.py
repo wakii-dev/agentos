@@ -55,7 +55,7 @@ def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
     wf = _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     # 1.1.0: Monitor do người chạy chọn (khuôn #2218); #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert wf["status"] == "published" and wf["version"] == "1.1.0"
+    assert wf["status"] == "published" and wf["version"] == "1.1.2"  # #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
     assert f"workflow:{WF}" in pack["intent_labels"]
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")
@@ -110,7 +110,7 @@ def test_the_conclusions_are_the_sr232_rule_table():
 
 
 def test_the_sheet_fields_are_the_sr232_ones():
-    rows = _table(_pack(), "ams_ticket_required_fields")
+    rows = _table(load_pack("ams-w1-ticket-coordination"), "ams_required_fields")  # #2333: W1 owns it
     ours = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-22.2"]
     ict = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-23.2"]
     assert ours == ict and [f for f, _ in ours] == ["user", "promo_code", "time", "goal"]

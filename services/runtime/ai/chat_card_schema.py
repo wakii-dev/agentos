@@ -251,6 +251,12 @@ _ORIGIN = {"type": "string", "pattern": r"^https?://[^/\s]+$"}
 _RECOVERY_ACTION = _obj({"id": _STR, "label": _STR, "kind": _enum(RECOVERY_ACTION_KINDS)},
                         ("id", "label", "kind"))
 
+_FORM_CARD = _obj(
+    {"card": _enum((CARD_FORM,)), "form_id": _STR, "turn_id": _STR, "plan_hash": _STR,
+     "title": _STR, "submit_label": _STR, "fields": {"type": "array", "items": _FIELD},
+     "advanced": {"type": "array", "items": _FIELD}},
+    ("card", "form_id", "turn_id", "plan_hash", "title", "submit_label", "fields", "advanced"))
+
 #: card kind → JSON Schema of that card. The ONE table everything derives from.
 _CARDS: dict[str, dict[str, Any]] = {
     CARD_THINKING: _obj(
@@ -275,19 +281,14 @@ _CARDS: dict[str, dict[str, Any]] = {
          "turn_id": _STR_OR_NULL,
          "options": {"type": "array", "items": _NEXT_OPTION, "minItems": 1}},
         ("card", "options")),
-    CARD_FORM: _obj(
-        {"card": _enum((CARD_FORM,)), "form_id": _STR, "turn_id": _STR,
-         "plan_hash": _STR, "title": _STR, "submit_label": _STR,
-         "fields": {"type": "array", "items": _FIELD},
-         "advanced": {"type": "array", "items": _FIELD}},
-        ("card", "form_id", "turn_id", "plan_hash", "title", "submit_label",
-         "fields", "advanced")),
+    CARD_FORM: _FORM_CARD,
     CARD_CONFIRM: _obj(
         {"card": _enum((CARD_CONFIRM,)), "turn_id": _STR, "plan_hash": _STR,
          "title": _STR, "effects": _enum(EFFECTS),
          "delegation_level": {"type": "string", "pattern": "^L[0-5]$"},
          "rows": {"type": "array", "items": _ROW},
-         "confirm_label": _STR, "cancel_label": _STR},
+         "confirm_label": _STR, "cancel_label": _STR,
+         "edit_form": _FORM_CARD},  # "Sửa" (R-27): optional, absent ⇒ no edit button
         ("card", "turn_id", "plan_hash", "title", "effects",
          "delegation_level", "rows", "confirm_label", "cancel_label")),
     CARD_RUN_STATUS: _obj(

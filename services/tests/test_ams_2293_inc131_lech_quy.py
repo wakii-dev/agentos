@@ -75,7 +75,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_jira_only():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.0" and wf["status"] == "published"
+    assert wf["version"] == "2.0.1" and wf["status"] == "published"  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     w3 = _pack(W3)
     assert all(w["id"] != WF for w in w3["workflows"]) and "workflow:" + WF not in w3["intent_labels"]
@@ -137,7 +137,7 @@ def test_the_rules_conclude_exactly_once_per_state():
 
 def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_the_monitor():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.21.0"
+    assert table["version"] == "1.25.0"  # 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-13.1"] == [
         ("ready", None, "payment", ["PayNT"]), ("data_mismatch", None, "payment", ["PayNT"]),
         ("missing_fields", None, None, [])]

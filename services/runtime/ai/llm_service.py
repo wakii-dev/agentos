@@ -112,7 +112,7 @@ class LLMResponse:
     #: provider-aware: a self-hosted call's authoritative cost is 0.0 (ADR-0057),
     #: and recomputing it without the provider would mis-price it at Sonnet rates.
     provider: str = ""
-    #: The tier's tool-use capability (``config_llm._llm_tool_choice``: forced | auto), so
+    #: The tier's tool-use capability (``config_llm._llm_anthropic_knob``: forced | auto), so
     #: the structured-output recovery reads what THIS call ran with (#2306).
     tool_mode: str = "forced"
 
@@ -159,7 +159,7 @@ class LLMService:
         self, *, model: str, system_prompt: str, user_prompt: str,
         tools: list | None, tool_choice: dict | None, cache_static: bool,
         history: list[dict[str, Any]] | None, max_tokens: int, temperature: float | None,
-        images: list[str] | None = None,
+        images: list[str] | None = None, tier_cfg: dict | None = None,
     ) -> tuple[str, dict, Any]:
         """The Anthropic Messages path (unchanged behaviour): prompt-caching on the
         static system + last tool, dynamic user message never cached. When ``images``
@@ -202,11 +202,9 @@ class LLMService:
         }
         if tool_choice:
             kwargs["tool_choice"] = tool_choice
-        if temperature is not None:
-            kwargs["temperature"] = temperature
+        from .llm_anthropic_tools import anthropic_sampling, response_text
+        kwargs.update(anthropic_sampling(tier_cfg or {}, temperature))  # #2358: tier capability
         resp = self._client().messages.create(**kwargs)
-
-        from .llm_anthropic_tools import response_text
         text = response_text(resp)
         usage_obj = getattr(resp, "usage", None)
         usage = {
@@ -299,7 +297,7 @@ class LLMService:
                             model=model, system_prompt=a_system, user_prompt=user_prompt,
                             tools=tools, tool_choice=a_choice, cache_static=cache_static,
                             history=history, max_tokens=max_tokens, temperature=temperature,
-                            images=images,
+                            images=images, tier_cfg=tier_cfg,
                         )
                     latency_ms = (time.time() - t0) * 1000
 

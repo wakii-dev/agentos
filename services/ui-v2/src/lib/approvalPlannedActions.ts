@@ -22,6 +22,18 @@ export interface PlannedAction {
   ticket_url: string;
   /** Tệp sẽ đính kèm (vd ảnh bằng chứng gửi lên Jira); vắng ⇒ việc không đính tệp. */
   preview_files?: PlannedPreviewFile[];
+  /** Tên việc và các câu người duyệt đọc (approval_labels.json); vắng ⇒ việc chưa có nhãn. */
+  label?: string;
+  lines?: string[];
+  /** Việc chưa khai nhãn: hiện hàng kỹ thuật cũ (có chủ ý, không im lặng). */
+  unlabeled?: boolean;
+  /** Việc chỉ chạy khi TỪ CHỐI phiếu này (on_reject_steps của bước duyệt): không thuộc danh sách khi Duyệt. */
+  on_reject?: boolean;
+}
+
+/** Các câu người duyệt đọc của một việc (bỏ phần tử sai shape — dữ liệu từ payload phiếu). */
+export function readerLinesOf(action: PlannedAction): string[] {
+  return Array.isArray(action.lines) ? action.lines.filter((l): l is string => typeof l === "string" && l !== "") : [];
 }
 
 export function plannedActionsOf(approval: Approval): PlannedAction[] {

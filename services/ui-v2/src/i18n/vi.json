@@ -11803,6 +11803,14 @@
     "defaultMessage": "Chọn việc anh chị muốn làm",
     "description": "aria-label nhóm lựa chọn việc"
   },
+  "kb.labels.intent-edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa thông tin trên thẻ xác nhận chạy"
+  },
+  "kb.labels.intent-edit-back": {
+    "defaultMessage": "Quay lại thẻ xác nhận",
+    "description": "Nút bỏ sửa, về thẻ xác nhận chạy"
+  },
   "kb.labels.intent-open-run": {
     "defaultMessage": "Xem lượt chạy",
     "description": "Nút mở ca làm của thẻ ý định"
@@ -21931,6 +21939,18 @@
     "defaultMessage": "Phiếu duyệt",
     "description": "Tiêu đề trang Phiếu duyệt"
   },
+  "work.approvals.picker.add": {
+    "defaultMessage": "+ Thêm",
+    "description": "Chữ nút mở danh sách của ô nhiều giá trị (thêm một giá trị)"
+  },
+  "work.approvals.picker.choose": {
+    "defaultMessage": "— Chọn —",
+    "description": "Chữ của ô chọn khi chưa chọn giá trị nào"
+  },
+  "work.approvals.picker.group-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tiêu đề nhóm các lựa chọn còn lại (sau nhóm Đề xuất)"
+  },
   "work.approvals.picker.has-more": {
     "defaultMessage": "Còn nữa — gõ thêm để thu hẹp.",
     "description": "Còn nhiều kết quả hơn — gõ thêm để lọc"
@@ -21947,21 +21967,25 @@
     "defaultMessage": "Gõ để tìm…",
     "description": "Placeholder ô tìm lựa chọn"
   },
-  "work.approvals.picker.placeholder-selected": {
-    "defaultMessage": "Đang chọn: {value} — gõ để tìm giá trị khác…",
-    "description": "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn"
-  },
   "work.approvals.picker.results": {
     "defaultMessage": "Kết quả tìm",
     "description": "aria-label danh sách kết quả tìm"
+  },
+  "work.approvals.picker.search-label": {
+    "defaultMessage": "Tìm trong danh sách",
+    "description": "aria-label ô tìm trong khung lựa chọn"
   },
   "work.approvals.picker.searching": {
     "defaultMessage": "Đang tìm…",
     "description": "Spinner khi đang tìm lựa chọn"
   },
+  "work.approvals.picker.selected-mark": {
+    "defaultMessage": "Đang chọn",
+    "description": "Chữ cho trình đọc màn hình ở dấu ✓ của lựa chọn đang chọn"
+  },
   "work.approvals.picker.suggested": {
     "defaultMessage": "Đề xuất",
-    "description": "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)"
+    "description": "Nhãn / tiêu đề nhóm các lựa chọn do quy trình đề xuất"
   },
   "work.approvals.picker.typed-hint": {
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
@@ -21991,6 +22015,10 @@
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
   },
+  "work.approvals.planned.if-rejected": {
+    "defaultMessage": "Nếu từ chối: {label}",
+    "description": "Việc chỉ chạy khi từ chối phiếu (vd gán người từ chối làm Assignee/Monitor); {label} = câu mô tả việc đó"
+  },
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
     "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
@@ -22010,6 +22038,10 @@
   "work.approvals.planned.service": {
     "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
     "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.planned.technical": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
   },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",

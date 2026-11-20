@@ -18,8 +18,11 @@ turn, so there is deliberately no module-level cache (test (f) in SDD 3.10).
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
+
+logger = logging.getLogger("agentos.runtime.intent.config")
 
 # The per-tenant tunable readers live in `services.api.config_tunables`; they are
 # imported LAZILY inside the functions below. `services.api.config` imports that
@@ -67,6 +70,10 @@ KEY_SLOT_MODEL_FILL = "intent.slot_model_fill"
 #: ``x-agentos-derive.from_url.hosts_config`` of the input. Unset ⇒ NO host is allowed
 #: (nothing is derived — fail-closed: a link from an undeclared host is never read).
 KEY_DERIVE_HOSTS_PREFIX = "intent.derive_hosts."
+#: The workflow a chat turn that is ONLY a ticket key / ticket link is proposed to (#2201,
+#: spec ams-use-case-contract R-8): a workflow id of the tenant. Unset ⇒ the feature is OFF
+#: (logged once per tenant) and such a turn routes like any other.
+KEY_TICKET_INTAKE_WORKFLOW = "intent.ticket_intake_workflow"
 
 #: Defaults = today's measured values on the v2 closed-label router.
 DEFAULT_TAU_ROUTE = 0.82
@@ -221,6 +228,34 @@ def all_derive_hosts(tenant_id: str | None) -> frozenset[str]:
     return frozenset(hosts)
 
 
+#: The workflow-id shape — one source for this reader and the admin row
+#: (``intent_admin_settings.TICKET_INTAKE_WORKFLOW_SETTING``).
+WORKFLOW_ID_PATTERN = r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}"
+_WORKFLOW_ID = re.compile(WORKFLOW_ID_PATTERN)
+_INTAKE_OFF_LOGGED: set[str] = set()
+
+
+def ticket_intake_workflow(tenant_id: str | None) -> str | None:
+    """The workflow id ``intent.ticket_intake_workflow`` names, or ``None`` (feature off).
+    Read on every call (no cache, like :func:`load`); unset is logged ONCE per tenant, a
+    malformed value is refused LOUDLY (ERROR log + ``agentos_intent_errors_total``)."""
+    text = (_tenant_text(KEY_TICKET_INTAKE_WORKFLOW, tenant_id) or "").strip()
+    if not text:
+        if tenant_id and tenant_id not in _INTAKE_OFF_LOGGED:
+            _INTAKE_OFF_LOGGED.add(tenant_id)
+            logger.info("tenant %s: %s is not set — a pasted ticket routes like any turn",
+                        tenant_id, KEY_TICKET_INTAKE_WORKFLOW)
+        return None
+    if not _WORKFLOW_ID.fullmatch(text):
+        from .metrics import count_error
+
+        count_error("config", "ticket_intake_workflow")
+        logger.error("tenant %s: %s=%r is not a workflow id — ignored", tenant_id,
+                     KEY_TICKET_INTAKE_WORKFLOW, text)
+        return None
+    return text
+
+
 @dataclass(frozen=True)
 class IntentSettings:
     """One immutable snapshot of the thresholds for ONE turn.
@@ -279,6 +314,7 @@ __all__ = [
     "DEFAULT_CARD_LANGUAGE_MODE", "KEY_CARD_LANGUAGE_MODE", "card_language_modes",
     "DEFAULT_DECISION_ENABLED", "DEFAULT_SLOT_MODEL_FILL", "KEY_DECISION_ENABLED",
     "KEY_SLOT_MODEL_FILL", "KEY_DERIVE_HOSTS_PREFIX", "all_derive_hosts", "derive_hosts",
+    "KEY_TICKET_INTAKE_WORKFLOW", "WORKFLOW_ID_PATTERN", "ticket_intake_workflow",
     "derive_host_entries", "is_derive_hosts_name",
     "DEFAULT_EFFECTFUL_MARGIN", "KEY_EFFECTFUL_MARGIN",
     "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_T1_CLARIFY_FLOOR",

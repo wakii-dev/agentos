@@ -40,6 +40,8 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Sequence
 
 from prometheus_client import Counter
 
+from services.runtime.session_runner_gate import SERVER_OWNED_RUN_INPUT_KEYS
+
 if TYPE_CHECKING:
     from .chat_run_chain import ChainContext
 
@@ -56,12 +58,15 @@ KIND_RESULT = "run_result"
 KIND_RECAP = "run_recap"
 KINDS: tuple[str, ...] = (KIND_FOLLOW, KIND_RESULT, KIND_RECAP)
 
-#: Run input keys the platform stamps (``intent/dispatch.start_run``) — not the request.
+#: Run input keys the platform stamps (``intent/dispatch.start_run``) — not the request:
+#: the attribution keys + every server-owned key (``session_runner_gate``, ONE list —
+#: ``_trigger`` / ``_on_behalf_of`` of a chat run, #2201). Feeds the recheck hash.
 SERVER_INPUT_KEYS: frozenset[str] = frozenset(
-    {"chain", "initiator", "plan_hash", "worker_id", "run_id", "_param_clock"})
+    {"chain", "initiator", "plan_hash", "worker_id", "run_id", "_param_clock"}
+) | SERVER_OWNED_RUN_INPUT_KEYS
 #: Stamped on a hand-off child's inputs (``activities/handoff.start_handoff``): not the
-#: request, so never a row of the message. Not in ``SERVER_INPUT_KEYS``, which also feeds
-#: the recheck hash of a person's own run.
+#: request, so never a row of the message (both are server-owned, hence also stripped
+#: from the recheck hash by ``SERVER_INPUT_KEYS``).
 HANDOFF_STAMP_KEYS: frozenset[str] = frozenset({"_handoff", "_on_behalf_of"})
 #: Rows of "what was asked" in a message (the confirm card's own cap).
 MAX_REQUEST_ROWS = 12

@@ -275,8 +275,11 @@ def confirm_from_plan(
     title: str = "", manager: Mapping[str, Any] | None = None,
     confirm_label: str = "Đồng ý", cancel_label: str = "Thôi",
     rows: Sequence[Mapping[str, Any]] | None = None,
+    edit_form: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The "here is exactly what I will do" card, bound to ``plan.plan_hash``.
+
+    ``edit_form`` (``chat_card_form.edit_form``) = the "Sửa" form; display only.
 
     Every row is a plan parameter rendered with the definition's own label, so
     the preview cannot show one thing and run another: the hash the user sends
@@ -304,7 +307,9 @@ def confirm_from_plan(
         suffix = f" (nguồn: {source})" if source in MANAGER_SOURCES else ""
         shown.append({"label": "Người duyệt", "value": f"{who}{suffix}"[:ROW_VALUE_CHARS]})
     level = int(getattr(plan, "delegation_level", 0) or 0)
+    extra = {"edit_form": dict(edit_form)} if edit_form else {}
     return validate_card({
+        **extra,
         "card": CARD_CONFIRM, "turn_id": str(getattr(plan, "turn_id", "")),
         "plan_hash": str(getattr(plan, "plan_hash", "")),
         "title": str(title or "Xác nhận trước khi làm"),

@@ -32,6 +32,7 @@ from typing import Any
 
 from ..recording_params import ParamInvalid
 from ..run_param_check import PARAM_CLOCK_KEY, typed_run_inputs
+from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, TRIGGER_INPUT_KEY
 from .labels import ref_of
 from .plan import GATE_ASK, GATE_DENY, JobPlan
 
@@ -41,6 +42,8 @@ WORKFLOW_ENTRYPOINT = "RunWorkflow"
 
 #: Lifetime of an ad-hoc compiled workflow before the GC archives it (SDD 3.11).
 EPHEMERAL_TTL_DAYS = 7
+#: ``_trigger.kind`` of a run started from a chat turn (a ticket poll stamps ``ticket``).
+TRIGGER_CHAT = "chat"
 
 
 class DispatchError(RuntimeError):
@@ -278,8 +281,12 @@ async def start_run(
                               conn=conn,
                               identity_provider=getattr(principal, "identity_provider", None),
                               inputs=params)
+    # #2201: the door that started the run, and the person it acts for (the asker), are
+    # SERVER-owned (``SERVER_OWNED_RUN_INPUT_KEYS``): a workflow tells a chat run apart
+    # from a scanned / Portal one by ``${_trigger.kind}`` alone.
     inputs = {**params, "chain": tenant_id, "initiator": initiator,
-              "plan_hash": plan.plan_hash}
+              "plan_hash": plan.plan_hash, TRIGGER_INPUT_KEY: {"kind": TRIGGER_CHAT},
+              RUN_ACTOR_INPUT_KEY: initiator}
     inputs.pop(PARAM_CLOCK_KEY, None)               # server-owned, never from a client
     _stamp_param_clock(store, row, inputs, tenant_id=tenant_id, workflow_id=workflow_id)
     # The digital worker that owns the process: plain attribution data (never a

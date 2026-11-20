@@ -40,6 +40,7 @@ from .intent import card_language
 from .intent.config import (
     DEFAULT_DECISION_ENABLED, DEFAULT_EFFECTFUL_MARGIN, DEFAULT_SLOT_MODEL_FILL,
     KEY_DECISION_ENABLED, KEY_DERIVE_HOSTS_PREFIX, KEY_EFFECTFUL_MARGIN, KEY_SLOT_MODEL_FILL,
+    KEY_TICKET_INTAKE_WORKFLOW, WORKFLOW_ID_PATTERN,
     derive_host_entries, is_derive_hosts_name,
 )
 from .intent.slot_derive import DERIVE_KEY, DeriveSpecError
@@ -70,9 +71,17 @@ SLOT_MODEL_FILL_SETTING = SettingDef(
     key=KEY_SLOT_MODEL_FILL, env_key="", kind="bool", group="intent",
     seed_resolver=lambda: DEFAULT_SLOT_MODEL_FILL)
 
+#: ``intent.ticket_intake_workflow`` (spec ams-use-case-contract R-8, #2201): the workflow a
+#: pasted ticket key/link opens in chat. Empty = off (a pasted ticket routes like any turn).
+#: Same pattern the per-turn reader enforces, so the row never stores what it would ignore.
+TICKET_INTAKE_WORKFLOW_SETTING = SettingDef(
+    key=KEY_TICKET_INTAKE_WORKFLOW, env_key="", kind="str", group="intent",
+    seed_resolver=lambda: "", pattern=WORKFLOW_ID_PATTERN, max_len=128)
+
 #: Settings this module owns itself (``card_language`` rows come from their owner).
 _OWN: dict[str, SettingDef] = {d.key: d for d in (
-    EFFECTFUL_MARGIN_SETTING, DECISION_ENABLED_SETTING, SLOT_MODEL_FILL_SETTING)}
+    EFFECTFUL_MARGIN_SETTING, DECISION_ENABLED_SETTING, SLOT_MODEL_FILL_SETTING,
+    TICKET_INTAKE_WORKFLOW_SETTING)}
 _DELEGATED = frozenset(d.key for d in card_language.INTENT_SETTINGS)
 
 #: Longest ``intent.derive_hosts.<name>`` value: a handful of hosts, not a crawl list.
@@ -187,4 +196,5 @@ def set_setting(store: Any, tenant_id: str, key: str, value: object) -> tuple[di
 
 __all__ = ["DECISION_ENABLED_SETTING", "DERIVE_HOSTS_MAX_LEN", "SLOT_MODEL_FILL_SETTING",
            "EFFECTFUL_MARGIN_MAX", "EFFECTFUL_MARGIN_MIN", "EFFECTFUL_MARGIN_SETTING",
+           "TICKET_INTAKE_WORKFLOW_SETTING",
            "list_settings", "set_setting"]

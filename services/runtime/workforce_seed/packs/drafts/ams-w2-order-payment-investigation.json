@@ -1908,6 +1908,9 @@
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso"
+        },
         "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
         "steps": [
           {
@@ -3237,7 +3240,25 @@
           },
           {
             "depends_on": [
-              "s00m_monitor_email"
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00n_order_codes",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.1n",
+            "title": "Mã đơn của lượt (Bước 2.1): ô nhập tay (nhiều mã, cách nhau dấu phẩy / khoảng trắng / xuống dòng) thắng; không nhập thì đọc mã đơn 20–25 chữ số trong tiêu đề, mô tả và comment ticket; tối đa 5 mã, vượt thì ghi rõ (#2297)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00m_monitor_email",
+              "s00n_order_codes"
             ],
             "id": "s00b_ticket_facts",
             "params": {
@@ -3254,7 +3275,8 @@
           },
           {
             "depends_on": [
-              "s00b_ticket_facts"
+              "s00b_ticket_facts",
+              "s00n_order_codes"
             ],
             "id": "s00c_requester_info",
             "params": {
@@ -3289,6 +3311,23 @@
             "depends_on": [
               "s01a_get_order_history"
             ],
+            "id": "s01b_order_list",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#1.2L",
+            "title": "Kết quả tra từng đơn của ticket: mỗi mã đơn một dòng (đọc được / không đọc được + lý do)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_order_list"
+            ],
             "id": "s01b_order_facts",
             "params": {
               "column_formats": "TODO_AUTHOR",
@@ -3305,6 +3344,23 @@
           {
             "depends_on": [
               "s01b_order_facts"
+            ],
+            "id": "s01c_order_plan",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#1.2P",
+            "title": "Kế hoạch tra tiếp của các đơn: serial voucher cần tra, đơn có voucher không serial, đơn cần lịch sử điểm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_order_plan"
             ],
             "id": "s02a_get_voucher_by_series_code",
             "params": {
@@ -3371,6 +3427,23 @@
             "depends_on": [
               "s03a_get_order_customer"
             ],
+            "id": "s03b_ledger_items",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.1L",
+            "title": "SĐT khách của từng đơn có voucher: SĐT người chạy nhập (cho mọi đơn) hoặc SĐT của đơn trên RSA; đơn không có SĐT không tra lịch sử điểm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_ledger_items"
+            ],
             "id": "s03b_get_point_transactions_by_phone",
             "params": {
               "customer_phone": "TODO_AUTHOR"
@@ -3386,6 +3459,23 @@
           {
             "depends_on": [
               "s03b_get_point_transactions_by_phone"
+            ],
+            "id": "s03c_orders",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.2L",
+            "title": "Lịch sử điểm đã đọc của từng đơn: mỗi đơn một dòng (SĐT, tên khách, các giao dịch, tổng số, số thứ tự đầu của đơn trong bảng gộp)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_orders"
             ],
             "id": "s03c_points_ledger",
             "params": {
@@ -3419,6 +3509,23 @@
           {
             "depends_on": [
               "s03d_points_marks"
+            ],
+            "id": "s03e_orders",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.5L",
+            "title": "Từng đơn kèm các dấu «giao dịch mới hơn giờ tạo đơn» của chính lịch sử điểm đơn đó",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_orders"
             ],
             "id": "s03e_points_rows",
             "params": {
@@ -3471,6 +3578,40 @@
             "depends_on": [
               "s03g_points_window"
             ],
+            "id": "s03h_points_stt",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.8S",
+            "title": "Số thứ tự giao dịch trong lịch sử điểm của TỪNG đơn (số thứ tự trong bảng gộp trừ số dòng của các đơn đứng trước)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03h_points_stt"
+            ],
+            "id": "s04a_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.1F",
+            "title": "Dữ kiện kết luận của từng đơn (mỗi đơn một dòng); ticket chưa đủ thông tin Bước 2.1 ⇒ một dòng duy nhất",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_facts"
+            ],
             "id": "s04a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
@@ -3519,6 +3660,23 @@
           {
             "depends_on": [
               "s04c_points_evidence"
+            ],
+            "id": "s04d_order_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.4O",
+            "title": "Ghi chú và câu trả lời của từng đơn (mỗi đơn một dòng): dữ kiện, voucher, lịch sử điểm, kết luận; đơn đó có cần W1-02 (PL / ảnh) hay chỉ comment",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04d_order_text"
             ],
             "id": "s04d_ticket_text",
             "params": {

@@ -324,10 +324,12 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         store._exec(
             conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
             (version_id, wf_id))
+        # AD-S5-1 / #2359: the usage strategies follow the CURRENT version's definition;
+        # an install that does not become current never writes them.
+        _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)
     else:
         logger.info("workflow %s keeps newer version %s; pack %s %s recorded only",
                     wf_id, newer, pack["pack_id"], version)
-    _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)  # AD-S5-1
     result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
     kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
     wants = (workflow.get("status") or "published") == "published"

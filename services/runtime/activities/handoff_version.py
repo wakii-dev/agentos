@@ -23,6 +23,12 @@ from typing import Any
 NO_VERSION, SAME_VERSION, VERSION_UNPARSED = "no_version", "same_version", "version_unparsed"
 LIVE, NO_END_TIME, NOT_NEWER = "live", "no_end_time", "not_newer"
 
+#: Run statuses of a hand that a step passing an ``item_version`` treats as DONE (#2345): the use
+#: case was handed to and ended; running it again for the SAME item version only repeats its
+#: comments / cards (TADS-67285: 16 rounds). Only a newer version (the requester acted) hands it
+#: again. ``failed`` / ``cancelled`` stay retryable — nothing was concluded.
+CONCLUDED_WITH_VERSION = ("degraded", "partially_failed")
+
 _CHAIN_SQL = (
     "WITH RECURSIVE chain(run_id, status, finished_at, depth) AS ("
     " SELECT run_id, status, finished_at, 0 FROM runs WHERE run_id = %s"
@@ -31,6 +37,14 @@ _CHAIN_SQL = (
     " JOIN chain c ON r.parent_run_id = c.run_id WHERE c.depth < %s)"
     " SELECT COUNT(*) FILTER (WHERE NOT (status = ANY(%s))) AS open_runs,"
     " MAX(finished_at) AS ended_at FROM chain")
+
+
+def retryable_statuses(item_version: str, retryable: tuple[str, ...]) -> tuple[str, ...]:
+    """The hand statuses that may be handed again: all of ``retryable`` without a version
+    (pre-#2345 behaviour), minus :data:`CONCLUDED_WITH_VERSION` when the step has one."""
+    if not str(item_version or "").strip():
+        return retryable
+    return tuple(s for s in retryable if s not in CONCLUDED_WITH_VERSION)
 
 
 def _aware(moment: Any) -> datetime | None:
@@ -72,5 +86,5 @@ def reuse_reason(store: Any, found: dict[str, Any], item_version: str) -> str | 
     return None if moment > ended_at else NOT_NEWER
 
 
-__all__ = ["LIVE", "NOT_NEWER", "NO_END_TIME", "NO_VERSION", "SAME_VERSION",
-           "VERSION_UNPARSED", "chain_end", "reuse_reason"]
+__all__ = ["CONCLUDED_WITH_VERSION", "LIVE", "NOT_NEWER", "NO_END_TIME", "NO_VERSION", "SAME_VERSION",
+           "VERSION_UNPARSED", "chain_end", "retryable_statuses", "reuse_reason"]

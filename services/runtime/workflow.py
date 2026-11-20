@@ -98,7 +98,7 @@ from .workflow_step_policy import (  # noqa: E402,F401
     _CQT_FETCH_ACTIVITIES,
     _FETCH_ACTIVITIES,
     _PRICE_CRAWLER_ACTIVITIES,
-    _describe_failure,
+    _describe_failure, step_error_text,
     _is_fetch_step,
     _retry_policy_for,
 )
@@ -257,7 +257,7 @@ async def record_governed_approval_step(
     payload.pop(PREVIEW_REFS_KEY, None)  # only the platform names files the card may serve
     base_payload = await approval_payload(store, run_id, payload, summary=summary)
     if candidates:  # what approving will do, shown on the card (approval-preview + R-6 files)
-        attach_plan(base_payload, store, run_id, candidates)
+        attach_plan(base_payload, store, run_id, candidates, step_id)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
         from .tools.mcp_egress_bindings import bindings_for
         from .tools.mcp_egress_guard import BINDINGS_KEY
@@ -1016,7 +1016,7 @@ async def run_skill_spec(payload: dict) -> dict:
     except Exception as exc:
         if sid is not None:
             try:
-                store.step_finished(sid, "failed", error=str(exc))
+                store.step_finished(sid, "failed", error=step_error_text(exc))
             except Exception as exc2:  # noqa: BLE001 - the raise is authoritative
                 logger.warning("step_finished(failed) write failed (sid=%s): %s", sid, exc2)
         # Surface as a TYPED failure carrying the inner error class so the workflow

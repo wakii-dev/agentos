@@ -41,12 +41,12 @@ OLD_BRANCH = ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_up
               "s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
 NEW_BRANCH = ("s06ka_jira_add_attachment", "s06kb_jira_add_comment", "s06kc_jira_update_issue",
               "s07ka_jira_get_transitions", "s07kb_transition", "s07kc_jira_transition")
-OLD_REJECT = ("s05r_rejecter", "s05r_jira_add_comment", "s05r_jira_update_issue")
-NEW_REJECT = ("s05kr_rejecter", "s05kr_jira_add_comment", "s05kr_jira_update_issue")
+OLD_REJECT = ("s05r_rejecter", "s05r_jira_update_issue")
+NEW_REJECT = ("s05kr_rejecter", "s05kr_jira_update_issue")
 OLD_WRITES = ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_update_issue",
-              "s07c_jira_transition", "s05r_jira_add_comment", "s05r_jira_update_issue")
+              "s07c_jira_transition", "s05r_jira_update_issue")
 NEW_WRITES = ("s06ka_jira_add_attachment", "s06kb_jira_add_comment", "s06kc_jira_update_issue",
-              "s07kc_jira_transition", "s05kr_jira_add_comment", "s05kr_jira_update_issue")
+              "s07kc_jira_transition", "s05kr_jira_update_issue")
 #: old step id → new step id, for the references the copied branch makes
 RENAME = {"s07a_jira_get_transitions": "s07ka_jira_get_transitions",
           "s07b_transition": "s07kb_transition", "s05r_rejecter": "s05kr_rejecter",
@@ -189,14 +189,13 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.29.0"  # #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
+    assert _wf()["version"] == "1.34.0"  # #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
-    assert s00["card_title_run"] == ("[AUTO ASSIGN][" + KEY + "] Gắn PL theo kết luận và "
-                                     "chuyển team dự án (bước 5)")
+    assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
         s00 = _run_vars(**inputs)["s00_run_inputs"]["rows_derived"][0]
         assert s00["card_title_run"] == s00["card_title"]  # scan / manual title unchanged
-        assert "Gắn trường monitor" in s00["card_title_run"]
+        assert "Gắn Monitor" in s00["card_title_run"]
     row = _steps()["s02g_card_title"]["inputs"]["rows"][0]
     assert row["card_title_base"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
 
@@ -354,7 +353,7 @@ def test_a_rejection_runs_only_the_reject_steps_of_the_card_that_ran():
     assert _verdicts(approved, NEW_REJECT) == dict.fromkeys(NEW_REJECT, False)
 
 
-def test_the_rejecter_comment_reads_the_new_card():
+def test_the_rejecter_reads_the_new_card_and_writes_no_comment():
     step = _steps()["s05kr_rejecter"]
     vars_ = {CARD: {"decided_by": "AMS Mẫu", "reason_note": "PL chưa đúng"},
              "s02a_jira_get_issue": {"reporter_name": "nv.mau02"},
@@ -362,8 +361,7 @@ def test_the_rejecter_comment_reads_the_new_card():
              "table": {"ams_monitors": [{"username": "amsmau", "label": "amsmau - AMS Mẫu"}]}}
     row = _derive(step, _resolve(step["inputs"]["rows"][0], vars_))
     assert row["rejecter_username"] == "amsmau"
-    assert row["comment_body"].startswith("[~nv.mau02] AMS đã từ chối xử lý ticket này")
-    assert "Lý do: PL chưa đúng." in row["comment_body"]
+    assert "comment_body" not in row  # B 2026-11-20: a rejection never comments
 
 
 # ── R-20: a system:auto decision of the new card stands for its enabler ──────

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/http";
 import type { Approval } from "@/lib/approvalsApi";
 import {
-  amendmentFieldErrors, approvalAmendmentsApi, changedAmendments, editableInputsOf, isOffSuggested,
+  amendmentFieldErrors, approvalAmendmentsApi, changedAmendments, displayValue, editableInputsOf, isOffSuggested, labelOf,
   type ApprovalEditableField,
 } from "@/lib/approvalAmendments";
 
@@ -54,5 +54,34 @@ describe("lib/approvalAmendments", () => {
     await approvalAmendmentsApi.options("ap/1", "jira_group", "ketoan");
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain("/approvals/ap%2F1/options/jira_group?q=ketoan&limit=20");
+  });
+});
+
+describe("lib/approvalAmendments — tên của mã (approval-picker-dropdown R-7)", () => {
+  const base = { name: "monitor", type: "text", label: "Monitor", required: true, value: "a.nguyen" };
+  const rowOf = (field: unknown) => ({ approval_id: "a", run_id: "r", step_id: "s", status: "pending",
+    editable_inputs: [field] }) as unknown as Approval;
+
+  it("editableInputsOf giữ labels đúng hình, bỏ cặp không phải chuỗi, bỏ labels sai hình", () => {
+    const ok = editableInputsOf(rowOf({ ...base, labels: { "a.nguyen": "Nguyễn Văn A", "b": 3 } }))[0];
+    expect(ok.labels).toEqual({ "a.nguyen": "Nguyễn Văn A" });
+    expect(editableInputsOf(rowOf({ ...base, labels: ["x"] }))[0].labels).toBeUndefined();
+    expect(editableInputsOf(rowOf({ ...base, labels: { b: 3 } }))[0].labels).toBeUndefined();
+    expect(editableInputsOf(rowOf(base))[0].labels).toBeUndefined();
+  });
+
+  it("labelOf chỉ trả tên thật: không có, rỗng hoặc bằng mã ⇒ null (không đoán tên từ mã)", () => {
+    const labels = { a: "Tên A", b: "  ", c: "c" };
+    expect(labelOf(labels, "a")).toBe("Tên A");
+    expect(labelOf(labels, "b")).toBeNull();
+    expect(labelOf(labels, "c")).toBeNull();
+    expect(labelOf(labels, "zz")).toBeNull();
+    expect(labelOf(undefined, "a")).toBeNull();
+  });
+
+  it("displayValue: «Tên (mã)» khi có tên, «mã» khi không", () => {
+    expect(displayValue({ a: "Tên A" }, "a")).toBe("Tên A (a)");
+    expect(displayValue({ a: "Tên A" }, "b")).toBe("b");
+    expect(displayValue(undefined, "b")).toBe("b");
   });
 });

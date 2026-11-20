@@ -121,8 +121,15 @@ def test_a_failed_read_is_one_unresolved_line_and_the_other_orders_still_conclud
     assert (top["orderCode"], top["check_id"], top["team"]) == ("B-0002", "not_paid", "payment")
     note = _rows(run["outputs"]["s03e_ticket_text"]["rows_derived"])[0]["ticket_note"]
     first, second = note.split("\n")
-    assert first.startswith("Chưa tra được đơn A-0001 trên RSA ICT (") and "503" in first
-    assert second.startswith("Đơn B-0002 (RSA ICT) — kết luận: Chưa thu — ")
+    # #2335 (R-6): ticket text for the project team — the failed read says so without the
+    # system's error (the 503 stays on the run: s03g result table, unresolved_reason)
+    assert first == ("Đơn A-0001 — chưa tra được: hệ thống chưa trả lời khi tra đơn, đội hỗ trợ "
+                     "sẽ tra lại.")
+    assert second.startswith("Đơn B-0002 — ") and second.endswith(
+        "Kết luận: chưa được ghi nhận thanh toán.")
+    unresolved = {r["orderCode"]: r["unresolved_reason"]
+                  for r in _rows(run["outputs"]["s03g_result"]["rows_templated"])}
+    assert "503" in unresolved["A-0001"]
     steps = {s["id"]: s for s in compile_workflows(_pack(), "fptshop")[
         f"{INC08}.fptshop"].definition["steps"]}
     sent = _resolve_value(steps[INC08_HANDOFF]["inputs"], {

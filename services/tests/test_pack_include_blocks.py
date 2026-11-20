@@ -173,6 +173,29 @@ def test_a_table_of_another_pack_binds_only_when_listed_external(blocks, library
     assert "ib_lookup" in ids
 
 
+def test_a_fragment_on_a_block_keeps_the_block_s_external_tables(blocks, library, tmp_path):
+    """#2333 (review P3): a hand-written fragment that ``include_blocks`` a block reading another
+    pack's table finishes — the fragment-level check counts the block's ``external_tables``
+    (before: the block step passed the block check, then the fragment check refused it)."""
+    from services.tests.test_s1d_finish import _finish_with, _fragment, _h6_overlay, _write
+
+    steps = _block()["steps"]
+    steps[0]["inputs"]["reference"] = "${table.other_pack}"
+    steps[1]["inputs"]["reference"] = "${table.other_pack}"
+    blocks(_edit(steps=steps, requires_inputs=["from_date"], external_tables=["other_pack"]))
+    frag = _fragment()
+    frag["include_blocks"] = [{"block": "toy", "params": {"label": "x"}, "before": "s02_lookup"}]
+    frags = tmp_path / "fragments"
+    frags.mkdir()
+    _write(frags, frag_a=frag)
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    pack = _finish_with(overlay, library, frags)
+    wf = next(w for w in pack["workflows"] if w["id"] == frag["workflow"]["id"])
+    assert {"ib_lookup", "ib_gate"} <= {s["id"] for s in wf["definition"]["steps"]}
+    assert "other_pack" not in {t["name"] for t in pack["tables"]}
+
+
 def test_a_server_the_pack_does_not_declare_is_refused_unless_the_block_brings_it(
         blocks, library):
     draft = _load(cli.DRAFT_DIR / f"{H6}.json")

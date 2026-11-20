@@ -1,8 +1,9 @@
-"""Anthropic tool-use request shaping per tier capability (#2306, ADR-0084).
+"""Anthropic request shaping per tier capability: tool use (#2306, ADR-0084) and
+sampling/effort (#2358, :func:`anthropic_sampling`).
 
 Some Anthropic models refuse forced tool use: ``tool_choice`` ``{type: "tool"}`` and
 ``{type: "any"}`` return HTTP 400 (claude-opus-5-5). A tier declares that with
-``LLM_TOOL_CHOICE_<TIER>=auto`` (``config_llm._llm_tool_choice``); for such a tier the
+``LLM_TOOL_CHOICE_<TIER>=auto`` (``config_llm._llm_anthropic_knob``); for such a tier the
 gateway sends ``tool_choice: auto`` (at most one call) plus one system line naming the tool,
 and ``llm_structured_fallback.tool_path_input`` recovers a reply that did not call it. A
 ``forced`` tier (the default) gets the request it always got, byte for byte.
@@ -20,6 +21,8 @@ from typing import Any
 
 #: ``tier_cfg["tool_choice"]`` value that turns a forced tool call into ``auto``.
 TOOL_CHOICE_AUTO = "auto"
+#: ``tier_cfg["sampling"]`` value that drops ``temperature`` from the request.
+SAMPLING_NONE = "none"
 _FORCED_TYPES = ("tool", "any")
 
 
@@ -40,6 +43,19 @@ def anthropic_tool_request(
     return system_prompt + line, {"type": "auto", "disable_parallel_tool_use": True}
 
 
+def anthropic_sampling(tier_cfg: dict, temperature: float | None) -> dict[str, Any]:
+    """Sampling/effort kwargs for the Messages API per tier capability (#2358): the caller's
+    ``temperature`` unless the tier is ``LLM_SAMPLING_<TIER>=none`` (Claude 5.5 answers it with
+    HTTP 400), plus ``output_config.effort`` when ``LLM_EFFORT_<TIER>`` is set. A tier with
+    neither knob gets exactly the kwargs it always got."""
+    out: dict[str, Any] = {}
+    if temperature is not None and tier_cfg.get("sampling") != SAMPLING_NONE:
+        out["temperature"] = temperature
+    if tier_cfg.get("effort"):
+        out["output_config"] = {"effort": tier_cfg["effort"]}
+    return out
+
+
 def response_text(resp: Any) -> str:
     """All ``text`` blocks of a Messages response, joined. A model with thinking always on
     puts a ``thinking`` block first, so ``content[0].text`` would read as empty."""
@@ -47,4 +63,5 @@ def response_text(resp: Any) -> str:
     return "".join(p for p in parts if isinstance(p, str))
 
 
-__all__ = ["TOOL_CHOICE_AUTO", "anthropic_tool_request", "response_text"]
+__all__ = ["SAMPLING_NONE", "TOOL_CHOICE_AUTO", "anthropic_sampling", "anthropic_tool_request",
+           "response_text"]

@@ -315,7 +315,7 @@ def test_w1_02_transition_only_shows_only_the_confirm_card():
     from services.runtime import approval_auto_rules as rules
 
     wf = _wf(W1, W1_02)
-    assert wf["version"] == "1.29.0"  # #2284: Due date → Thursday after the Wednesday train; #2241; #2226 s05c conclusion card; #2192; #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135
+    assert wf["version"] == "1.33.0"  # #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2241; #2226 s05c conclusion card; #2192; #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135
     steps = _steps(W1, W1_02)
     card = steps["s05t_confirm_approval"]
     assert card["type"] == "approval" and "editable_inputs" not in card

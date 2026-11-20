@@ -213,6 +213,8 @@ pub enum ChatCard {
         cancel_label: ::std::string::String,
         confirm_label: ::std::string::String,
         delegation_level: ChatCardDelegationLevel,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        edit_form: ::std::option::Option<ChatCardEditForm>,
         effects: ChatCardEffects,
         plan_hash: ::std::string::String,
         rows: ::std::vec::Vec<ChatCardRowsItem>,
@@ -731,6 +733,436 @@ pub enum ChatCardDiffItemOld {
     String(::std::string::String),
 }
 impl ::std::convert::From<f64> for ChatCardDiffItemOld {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "`ChatCardEditForm`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditForm {
+    pub advanced: ::std::vec::Vec<ChatCardEditFormAdvancedItem>,
+    pub card: ChatCardEditFormCard,
+    pub fields: ::std::vec::Vec<ChatCardEditFormFieldsItem>,
+    pub form_id: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub submit_label: ::std::string::String,
+    pub title: ::std::string::String,
+    pub turn_id: ::std::string::String,
+}
+#[doc = "`ChatCardEditFormAdvancedItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormAdvancedItem {
+    pub label: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_length: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+    pub name: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardEditFormAdvancedItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<ChatCardEditFormAdvancedItemSource>,
+    #[serde(rename = "type")]
+    pub type_: ChatCardEditFormAdvancedItemType,
+    pub value: ChatCardEditFormAdvancedItemValue,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardEditFormAdvancedItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormAdvancedItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
+}
+#[doc = "`ChatCardEditFormAdvancedItemSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormAdvancedItemSource {
+    #[serde(rename = "derived")]
+    Derived,
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ::std::fmt::Display for ChatCardEditFormAdvancedItemSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Derived => f.write_str("derived"),
+            Self::User => f.write_str("user"),
+            Self::Default => f.write_str("default"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormAdvancedItemSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "derived" => Ok(Self::Derived),
+            "user" => Ok(Self::User),
+            "default" => Ok(Self::Default),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormAdvancedItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormAdvancedItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormAdvancedItemType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormAdvancedItemType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "datetime")]
+    Datetime,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+    #[serde(rename = "file")]
+    File,
+}
+impl ::std::fmt::Display for ChatCardEditFormAdvancedItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+            Self::File => f.write_str("file"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormAdvancedItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            "file" => Ok(Self::File),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormAdvancedItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormAdvancedItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormAdvancedItemValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardEditFormAdvancedItemValue {
+    Null,
+    Boolean(bool),
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for ChatCardEditFormAdvancedItemValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<f64> for ChatCardEditFormAdvancedItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "`ChatCardEditFormCard`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormCard {
+    #[serde(rename = "form")]
+    Form,
+}
+impl ::std::fmt::Display for ChatCardEditFormCard {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Form => f.write_str("form"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormCard {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "form" => Ok(Self::Form),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormCard {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormCard {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormFieldsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormFieldsItem {
+    pub label: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_length: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+    pub name: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardEditFormFieldsItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<ChatCardEditFormFieldsItemSource>,
+    #[serde(rename = "type")]
+    pub type_: ChatCardEditFormFieldsItemType,
+    pub value: ChatCardEditFormFieldsItemValue,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardEditFormFieldsItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormFieldsItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
+}
+#[doc = "`ChatCardEditFormFieldsItemSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormFieldsItemSource {
+    #[serde(rename = "derived")]
+    Derived,
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ::std::fmt::Display for ChatCardEditFormFieldsItemSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Derived => f.write_str("derived"),
+            Self::User => f.write_str("user"),
+            Self::Default => f.write_str("default"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormFieldsItemSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "derived" => Ok(Self::Derived),
+            "user" => Ok(Self::User),
+            "default" => Ok(Self::Default),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormFieldsItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormFieldsItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormFieldsItemType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormFieldsItemType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "datetime")]
+    Datetime,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+    #[serde(rename = "file")]
+    File,
+}
+impl ::std::fmt::Display for ChatCardEditFormFieldsItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+            Self::File => f.write_str("file"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormFieldsItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            "file" => Ok(Self::File),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormFieldsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormFieldsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormFieldsItemValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardEditFormFieldsItemValue {
+    Null,
+    Boolean(bool),
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for ChatCardEditFormFieldsItemValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<f64> for ChatCardEditFormFieldsItemValue {
     fn from(value: f64) -> Self {
         Self::Number(value)
     }

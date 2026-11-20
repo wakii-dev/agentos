@@ -47,6 +47,7 @@ REASSIGN = ("Monitor {m} không thuộc đội AMS (ticket đang {s}) — đã c
             "Monitor (W1-02).")
 SOURCE = "Monitor {m} không thuộc đội AMS, ticket đang {s} — AMS gắn lại Monitor ở phiếu W1-02"
 CARD_HEAD = "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+CARD_HINT = "\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng."  # #2361
 CARD_NOTE = ("\n\nMonitor hiện tại trên ticket: {m} — không thuộc đội AMS, ticket đang {s}: "
              "AMS chọn Monitor mới.")
 NOT_OPEN = "Ticket đang ở trạng thái {s} (không phải Open/Re-Open) — giữ nguyên trạng thái."
@@ -313,20 +314,31 @@ def test_a_ticket_without_monitor_goes_to_w1_02_in_every_status(status):
     assert _skip_reasons(_steps(W1_01)["s07c_action"], vars_) == [NO_MONITOR]
 
 
-def test_a_use_case_without_a_fields_row_is_unchanged():
-    """OQ-2 (B 2026-11-17): R-1 only where W1-01 looks after the Monitor (``applies == 1``)."""
+def test_a_use_case_without_a_fields_row_gets_the_monitor_gate_too():
+    """OQ-2 (B 2026-11-17): R-1 only where W1-01 looks after the Monitor (``applies == 1``).
+    #2332 (spec ams-use-case-contract R-1, B 2026-11-19): W1-01 looks after the Monitor for EVERY
+    routed use case (``applies`` = has a route), not only one with an ``ams_use_case_fields`` row
+    — so an outside Monitor on an Open ticket of such a use case is re-assigned at W1-02 first
+    (was: straight to the use case, ask-back as the outsider)."""
     tables = _tables()
     configured = {r["use_case"] for r in tables["ams_use_case_fields"]}
     use_case = next(r["use_case"] for r in tables["ams_use_case_routes"]
                     if r["workflow_id"] and r["use_case"] not in configured)
     vars_ = _w1_01("0. OPEN", OUTSIDER, use_case=use_case)
     got = _fields(vars_)
-    assert got["applies"] == 0 and got["monitor_reassign"] is False
-    assert (got["monitor"], got["monitor_prev"], got["monitor_source"]) == ("", "", "")
-    assert _w1_01_guard("s07e_fields_handoff", vars_) is False
-    assert _w1_01_guard("s07c_action", vars_) is True              # straight to the use case
+    assert got["applies"] == 1 and got["monitor_reassign"] is True
+    assert (got["monitor"], got["monitor_prev"]) == ("", OUTSIDER)
+    assert got["monitor_source"].startswith(f"Monitor {OUTSIDER} không thuộc đội AMS")
+    assert (got["pl"], got["epic"], got["assignee"]) == ("", "", "")   # no fields row
+    assert got["fields_note"].startswith("chưa có cấu hình PL/Epic")
+    assert _w1_01_guard("s07e_fields_handoff", vars_) is True      # W1-02 re-assigns first
+    assert _w1_01_guard("s07c_action", vars_) is False
     blocked = _w1_01("0. OPEN", OUTSIDER, use_case=use_case, blocked=1)
-    assert [_w1_01_guard(sid, blocked) for sid in ASK_BACK] == [True, True]
+    assert [_w1_01_guard(sid, blocked) for sid in ASK_BACK] == [False, False]
+    # an AMS Monitor ⇒ straight to the use case, as before
+    ams = _w1_01("0. OPEN", AMS, use_case=use_case)
+    assert _w1_01_guard("s07e_fields_handoff", ams) is False
+    assert _w1_01_guard("s07c_action", ams) is True
 
 
 # ── R-3: the Assignee follows the new Monitor, not the old one ────────────────
@@ -378,9 +390,15 @@ def test_w1_02_drops_a_placeholder_before_any_lookup(pl, kept, dropped):
     steps = _steps(W1_02)
     assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_dropped"] == \
         "${s00_run_inputs.rows_derived.0.pl_dropped?}"
+    # #2335 (R-5 / R-6): the PL is printed on the card (s02e.card_plan_note), not the comment —
+    # from the filtered list, never the raw input
+    assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_all"] == \
+        "${s00_run_inputs.rows_derived.0.pl_all || ''}"
+    plan = next(d for d in steps["s02e_transform"]["params"]["derivations"]
+                if d["as"] == "card_plan_note")["expr"]
+    assert "cell_text(col['pl_all'])" in plan
     body = steps["s06b_jira_add_comment"]["params"]["comment_body"]
-    assert "PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'}" in body
-    assert "${pl ||" not in body                       # the raw input is never printed again
+    assert "${pl ||" not in body and "pl_all" not in body
 
 
 def test_a_placeholder_added_to_the_table_is_dropped_without_an_expression_change():
@@ -443,7 +461,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     state = _ticket_state(status, OUTSIDER)
     assert state["monitor_outside"] is True
     card = _card(_card_vars(status, OUTSIDER))
-    assert card["summary"] == CARD_HEAD + CARD_NOTE.format(m=OUTSIDER, s=status)
+    assert card["summary"] == CARD_HEAD + CARD_NOTE.format(m=OUTSIDER, s=status) + CARD_HINT
     assert card["ticket_view"]["monitor"] == OUTSIDER
 
 
@@ -451,7 +469,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     ("0. OPEN", AMS), ("1. Confirm", OUTSIDER), ("0. OPEN", "")])
 def test_the_w1_02_card_has_no_note_otherwise(status, monitor):
     assert _ticket_state(status, monitor)["monitor_outside"] is False
-    assert _card(_card_vars(status, monitor))["summary"] == CARD_HEAD
+    assert _card(_card_vars(status, monitor))["summary"] == CARD_HEAD + CARD_HINT
 
 
 # ── R-3 / R-4 / R-5 through the card: GoldenEngine._decide with amendments ────
