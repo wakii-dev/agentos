@@ -17,7 +17,9 @@ that reason; a permanent refusal such as account access leaves the field blank):
    ``single_card`` (#2259, :mod:`.handoff_single_card`): then ONE card stays open per item
    (kept and pushed up when the proposal is unchanged, cancelled and re-made when it changed);
 3. **loop / depth** — the target may not already be in the parent chain
-   (``runs.parent_run_id``), and the chain is at most :data:`MAX_DEPTH` handoffs deep;
+   (``runs.parent_run_id``), and the chain is at most :data:`MAX_DEPTH` handoffs deep — both
+   counted inside the current segment (back to the nearest ``allow_reentry`` boundary, #2373);
+   the whole chain is at most :data:`MAX_CHAIN_DEPTH`;
 4. **target permission** — tenant, ``published``, ``may_run_as_subject`` for the
    acting person, credential readiness (``assert_bindings_ready``);
 5. **input contract** — ``inputs`` against the target's ``definition.inputs``, fail-loud.
@@ -412,7 +414,7 @@ async def start_handoff_run(payload: dict) -> dict:
     return result
 
 
-__all__ = ["MAX_DEPTH", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
+__all__ = ["MAX_CHAIN_DEPTH", "MAX_DEPTH", "MAX_REENTRY", "REENTRY_KEY", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
            "ancestor_workflows", "boundaries_in_chain", "latest_hand", "live_handoff", "start_handoff",
            "start_handoff_run",
            "tenant_instance"]

@@ -107,16 +107,30 @@ def test_no_actor_or_no_store_never_looks_up(monkeypatch):
     assert ut.load_user_token(vault, tenant_id=TENANT, run_id="child", store=object()) is None
 
 
-def test_depth_is_bounded_by_the_handoff_max_depth(monkeypatch):
+def test_depth_is_bounded_by_the_whole_chain_depth(monkeypatch):
     vault, rows = FakeVault(), {"child": _run("child", "a1")}
-    for i in range(1, handoff.MAX_DEPTH + 3):
+    for i in range(1, handoff.MAX_CHAIN_DEPTH + 3):
         rows[f"a{i}"] = _run(f"a{i}", f"a{i + 1}")
     rows["root"] = _run("root")
-    last = f"a{handoff.MAX_DEPTH + 2}"
+    last = f"a{handoff.MAX_CHAIN_DEPTH + 2}"
     rows[last] = _run(last, "root")
     ut.store_user_token(vault, tenant_id=TENANT, run_id="root", token=_jwt(600))
     _runs(monkeypatch, **rows)
-    assert _load(vault) is None  # root is beyond MAX_DEPTH + 1 hops
+    assert _load(vault) is None  # root is beyond MAX_CHAIN_DEPTH + 1 hops
+
+
+def test_the_last_run_of_a_reentered_chain_still_finds_the_root_slot(monkeypatch):
+    # #2373: W1-01 → W1-02 → W1-01' → UC → W1-02' → W1-04 — the root is MAX_CHAIN_DEPTH - 1
+    # ancestors above the last run (more than the per-segment MAX_DEPTH).
+    vault, rows = FakeVault(), {"child": _run("child", "a1")}
+    n = handoff.MAX_CHAIN_DEPTH - 1
+    for i in range(1, n):
+        rows[f"a{i}"] = _run(f"a{i}", f"a{i + 1}")
+    rows[f"a{n}"] = _run(f"a{n}")
+    assert n > handoff.MAX_DEPTH + 1
+    ut.store_user_token(vault, tenant_id=TENANT, run_id=f"a{n}", token=_jwt(600))
+    _runs(monkeypatch, **rows)
+    assert _load(vault)
 
 
 # ── the card names the cause ─────────────────────────────────────────────────
