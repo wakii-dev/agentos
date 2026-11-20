@@ -46,6 +46,7 @@ from .contract import (  # noqa: F401 - MockToolError re-exported
     credential_headers,
     declares_audit_ref,
     missing_credential,
+    tool_error_code,
     tool_error_text,
     validate_fixture,
     wire_of,
@@ -408,8 +409,8 @@ def run_call(
                        writes=run_writes(run_id)), tenant)
     state.record_call(server_key, tool_name, run_id)
     error = tool_error_text(output)
-    if error is not None:  # the upstream refused: counted as a call, never as a write
-        raise MockToolError(error)
+    if error is not None:  # the upstream refusal: counted as a call, never as a write
+        raise MockToolError(error, code=tool_error_code(output))
     if not write:
         return CallOutcome(output, False, None)
     audit_ref = state.record_write(qualified, keyed=bool(idempotency_key), arguments=arguments,

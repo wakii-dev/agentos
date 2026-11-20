@@ -23,7 +23,7 @@ from prometheus_client import Counter
 
 TRIGGERS: tuple[str, ...] = ("chat", "schedule", "ticket", "handoff", "manual")
 RUN_OUTCOMES: tuple[str, ...] = ("started", "refused", "succeeded", "failed",
-                                 "skipped_open_run", "skipped_no_key")
+                                 "skipped_open_run", "skipped_no_key", "skipped_rejected")
 DECISIONS: tuple[str, ...] = ("accepted", "edited", "rejected")
 OTHER = "other"
 _EPHEMERAL_PREFIX = "wf_eph_"
@@ -80,6 +80,24 @@ def record_suggestion(*, workflow: object, decision: object) -> None:
         return
 
 
+#: Reject-blocks-ticket (spec approvals-rejected-block-failed-runs R-1/R-2/R-7): what happened
+#: to a ticket's scan block. Closed label set.
+SCAN_BLOCK_EVENTS: tuple[str, ...] = ("blocked", "kept", "released", "error")
+TICKET_SCAN_BLOCKS = Counter(
+    "agentos_ticket_scan_blocks_total",
+    "Ticket scan blocks by event (blocked, kept, released, error)",
+    ["event"],
+)
+
+
+def record_scan_block(event: object) -> None:
+    """Count one scan-block event. Never raises."""
+    try:
+        TICKET_SCAN_BLOCKS.labels(_enum(event, SCAN_BLOCK_EVENTS)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 #: Pack sync after deploy (spec pack-sync-after-deploy R-4): one count per pack per pass.
 PACK_SYNC_OUTCOMES: tuple[str, ...] = ("synced", "pending_publish", "waiting_library",
                                        "failed", "skipped")
@@ -100,6 +118,6 @@ def record_pack_sync(*, pack: object, outcome: object) -> None:
 
 __all__ = [
     "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "PACK_SYNC", "PACK_SYNC_OUTCOMES",
-    "RUN_OUTCOMES", "TRIGGERS", "record_pack_sync", "record_run", "record_suggestion",
-    "run_labels",
+    "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS", "TRIGGERS", "record_pack_sync",
+    "record_run", "record_scan_block", "record_suggestion", "run_labels",
 ]

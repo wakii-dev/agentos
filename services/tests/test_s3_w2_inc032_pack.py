@@ -63,7 +63,7 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "paid_transfer_is_confirm_number_0_voucher_used": (
             "paid_voucher_used", "PL1.2", "succeeded"),
         "payment_history_read_failed_is_not_looked_up_no_voucher_read": (
-            "lookup_error", None, "degraded"),
+            "lookup_error", None, "failed"),  # #2352: system fault ⇒ writes held
         # #2252 (R-19): amount without the code ⇒ paid; a 24-digit code on the ticket ⇒ ask
         "paid_transfer_amount_matches_without_txn_code_voucher_used": (
             "paid_voucher_used", "PL1.2", "succeeded"),

@@ -17,7 +17,7 @@ import {
 
 const TAB_PARAM = "tab";
 const DEFAULT_TAB: ApprovalTabId = "pending";
-const TAB_IDS: readonly string[] = ["pending", "approved", "rejected", "all"];
+const TAB_IDS: readonly string[] = ["pending", "approved", "rejected", "all", "failed"];
 const FILTER_PARAMS = ["q", "priority", "project", "from", "to", "by"] as const;
 const Q_DEBOUNCE_MS = 250;
 

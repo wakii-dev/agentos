@@ -34,6 +34,7 @@ NON_RETRYABLE = [
     "CredentialNotReady", "HandoffInputInvalid", "HandoffLoop", "HandoffDepthExceeded",
     "HandoffParentNotFound", "HandoffTargetNotAllowed", "TicketToolUnsupported",
     "TicketOutputUnsupported", "TicketPollNoUsage", "TicketPollForbidden", "TicketPollRefused",
+    "SystemFaultHeld",   # ``run_faults.HELD_CODE`` (literal: workflow sandbox; a test pins it)
 ]
 
 
