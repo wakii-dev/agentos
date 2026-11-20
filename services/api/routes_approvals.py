@@ -49,13 +49,21 @@ def _visible_rows(store, p: Principal, status: str | None) -> list[dict]:
 async def list_approvals(status: str | None = None, p: Principal = Depends(current_principal),
                          priority: QueryList = None, project: QueryList = None,
                          decided_by: QueryList = None, created_from: str | None = None,
-                         created_to: str | None = None, ticket: str | None = None) -> list[dict]:
+                         created_to: str | None = None, ticket: str | None = None,
+                         creds: HTTPAuthorizationCredentials | None = Depends(bearer)
+                         ) -> list[dict]:
     f = parse_filter_params(priority=priority, project=project, decided_by=decided_by,
                             created_from=created_from, created_to=created_to, ticket=ticket)
     store = _get_store()
     rows = f.apply(_visible_rows(store, p, status))  # approvals-filter R-12: only NARROWS
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
-    return with_actor_readiness(store, with_editable_inputs(store, rows))  # #2156: live
+    rows = with_editable_inputs(store, rows)
+    from .authz_evaluator import authorize
+    if authorize(p, "approvals.decide", _telemetry=False).allow:  # names read AS the approver
+        from ._approval_labels import attach_labels  # approval-picker-dropdown R-7
+        rows = await attach_labels(store, rows, token=getattr(creds, "credentials", None),
+                                   sub=str(p.username))
+    return with_actor_readiness(store, rows)  # #2156: live
 
 
 @router.get("/approvals/facets")
