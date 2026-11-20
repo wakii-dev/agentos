@@ -144,7 +144,8 @@ case "$1" in
   unlock-keychain) exit "${STUB_UNLOCK_RC:-0}" ;;
 esac
 '''
-STUB_CODESIGN = '#!/usr/bin/env bash\necho "codesign $*" >> "$STUB_DIR/codesign.log"\nexit "${STUB_CODESIGN_RC:-0}"\n'
+STUB_CODESIGN = ('#!/usr/bin/env bash\necho "codesign $*" >> "$STUB_DIR/codesign.log"\n'
+                 '[ "${STUB_CODESIGN_RC:-0}" = 0 ] || echo "stub: errSecInternalComponent" >&2\nexit "${STUB_CODESIGN_RC:-0}"\n')
 STUB_LOGGER = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$STUB_DIR/$(basename "$0").log"\nexit "${STUB_EXIT:-0}"\n'
 STUB_MINISIGN = ('#!/usr/bin/env bash\necho "minisign $*" >> "$STUB_DIR/minisign.log"\n'
                  '[ -z "${STUB_MINISIGN_FAIL:-}" ] || { echo "Signature verification failed" >&2; exit 1; }\n')
@@ -626,6 +627,7 @@ def test_password_without_a_keychain_file_is_refused(env: Env) -> None:
 def test_codesign_probe_failure_stops_before_the_build(env: Env) -> None:
     r = mac(env, "--unnotarized", env={"STUB_CODESIGN_RC": "1"})
     assert r.returncode != 0 and "keychain_sign_probe_failed" in out(r)
+    assert "stub: errSecInternalComponent" in out(r), "the message must carry codesign's own reason"
     assert env.log("release.log") == []
 
 
