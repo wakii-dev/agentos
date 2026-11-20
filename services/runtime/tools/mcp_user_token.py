@@ -115,7 +115,7 @@ def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
     A HANDOFF child is minted with no slot of its own (nobody holds the person's
     request at that moment), so when the run's own slot is empty and ``store`` +
     ``actor`` are given, the slot of the nearest ancestor (``runs.parent_run_id``, at
-    most ``handoff.MAX_DEPTH`` hops) is read instead — only an ancestor of the SAME
+    most ``handoff.MAX_CHAIN_DEPTH`` hops — the whole chain, across a #2373 boundary) is read instead — only an ancestor of the SAME
     tenant that acts for the SAME ``actor`` and whose bearer is still live (#2374). No
     match ⇒ ``None`` as before (the step parks ``awaiting_login``). Nothing is copied.
     """
@@ -129,14 +129,14 @@ def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
 
 def _lineage_slot(vault: Any, store: Any, *, tenant_id: str, run_id: str,
                   actor: str) -> str | None:
-    from ..activities.handoff import MAX_DEPTH, _inputs_of, _run_row, acting_subject
+    from ..activities.handoff import MAX_CHAIN_DEPTH, _inputs_of, _run_row, acting_subject
     from .mcp_person_session import bearer_expired
 
     try:
         row = _run_row(store, run_id)
         cursor = row.get("parent_run_id") if row else None
         seen = {run_id}
-        for _ in range(MAX_DEPTH + 1):
+        for _ in range(MAX_CHAIN_DEPTH + 1):
             if not cursor or cursor in seen:
                 return None
             seen.add(cursor)

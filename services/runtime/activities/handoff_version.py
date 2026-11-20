@@ -56,7 +56,7 @@ def _aware(moment: Any) -> datetime | None:
 def chain_end(store: Any, run_id: str) -> tuple[int, datetime | None]:
     """``(runs of the chain not terminal yet, latest finished_at of the chain)``."""
     from ..store import _RUN_TERMINAL_STATUSES
-    from .handoff import MAX_DEPTH
+    from .handoff import MAX_CHAIN_DEPTH as MAX_DEPTH
 
     with store._conn() as conn:
         row = store._fetchone(conn, _CHAIN_SQL,
