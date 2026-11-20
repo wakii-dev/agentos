@@ -56,7 +56,9 @@
     "#2366 (2026-11-20, spec ams-w1-02-aegis R-22 / AD-W2-29 / T-21, B approve 2026-11-20): W1-02 1.35.0 — lane phiếu kết luận chọn theo Monitor TRÊN TICKET, không theo Monitor của lượt. s02h_ticket_state bỏ input run_monitor (không còn đọc ${monitor}); conclusion_lane = conclusion_run and ticket_monitor đúng dạng username (^[A-Za-z0-9._-]{2,64}$) and monitor_in_ams (ticket_monitor = s02a_jira_get_issue.monitor_name, cách W1-01 đọc). Root: FADS-52363 (run_2bc45d9458ef4b81) — lượt chuyển giao từ INC-02.3 không kèm monitor nên conclusion_lane sai dù ticket có Monitor AMS ⇒ phiếu s05_approval; AMS sửa Monitor trên phiếu ⇒ s02h chạy lại ⇒ conclusion_lane đổi ⇒ guard «not conclusion_lane» của chính phiếu sai ⇒ approval_amendments.recheck_problem mở lại phiếu mãi. Nay lane không phụ thuộc Monitor của lượt nên sửa Monitor không đổi lane (s02h vẫn chạy lại vì s00_run_inputs đọc monitor, nhưng ra cùng kết quả). Đánh đổi (AD-W2-29): lượt cha truyền Monitor mà ticket chưa có Monitor ⇒ phiếu s05_approval điền sẵn Monitor (duyệt tay). Hàng actor s05cz đã lấy Monitor đang trên ticket khi lượt không chọn Monitor (#2259). Không logic theo use case. Sửa ở pack thành phẩm như #2226/#2259.",
     "#2371 (2026-11-20, spec ams-use-case-contract R-1b/R-2): thiếu dữ liệu ⇒ W1-02 giữ trạng thái. W1-01 1.53.1 — `confirmed` handed to W1-02 by s07e_fields_handoff and s07f_transition_handoff = new column_derive s08m_confirm_data.confirmed = s08k_confirm_gate.confirmed and s03_evaluator.verdict.blocked == 0 (one source, no per-use-case condition; handoff_inputs resolve paths, not expressions): FADS-52379 (data missing, no Monitor) was handed confirmed:true ⇒ W1-02 moved OPEN → 1. Confirm. W1-02 still sets Monitor + note, no transition. Edited in the finished pack only, like #2345.",
     "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)",
-    "#2373 (2026-11-20, spec ams-use-case-contract): W1-02 1.36.0 — s09_continue_w1_01 (workflow_handoff@1.4.0, allow_reentry): lượt fields_only vừa ghi Monitor lên ticket chưa có Monitor (s02a monitor_name rỗng lúc đọc, s02e monitor_ok, phiếu không bị từ chối, s06c ghi thành công; không phải transition_only/assign_only/lane kết luận) thì chuyển tiếp ngay sang wf_ams_w1_01 với ticket.key (đọc lại ticket đã có Monitor), item_key ${issue_key}:continue, item_version = s02a.updated (trước khi ghi, #2345) — thay vì chờ máy quét ~12 phút. allow_reentry khai tường minh ở đúng bước này = ranh giới đoạn: run W1-01' mở đoạn chuyển giao mới (vòng lặp/độ sâu tính trong đoạn, nên use case → W1-02 kết luận → W1-04 vẫn chạy được; tối đa một ranh giới/chuỗi). Engine MAX_DEPTH vẫn 3 mỗi đoạn."
+    "#2373 (2026-11-20, spec ams-use-case-contract): W1-02 1.36.0 — s09_continue_w1_01 (workflow_handoff@1.4.0, allow_reentry): lượt fields_only vừa ghi Monitor lên ticket chưa có Monitor (s02a monitor_name rỗng lúc đọc, s02e monitor_ok, phiếu không bị từ chối, s06c ghi thành công; không phải transition_only/assign_only/lane kết luận) thì chuyển tiếp ngay sang wf_ams_w1_01 với ticket.key (đọc lại ticket đã có Monitor), item_key ${issue_key}:continue, item_version = s02a.updated (trước khi ghi, #2345) — thay vì chờ máy quét ~12 phút. allow_reentry khai tường minh ở đúng bước này = ranh giới đoạn: run W1-01' mở đoạn chuyển giao mới (vòng lặp/độ sâu tính trong đoạn, nên use case → W1-02 kết luận → W1-04 vẫn chạy được; tối đa một ranh giới/chuỗi). Engine MAX_DEPTH vẫn 3 mỗi đoạn.",
+    "#2380 (2026-11-20, spec ams-use-case-contract, B duyệt): MỘT PHIẾU cho lượt chat. W1-01 1.54.0 — input monitor (không handoff_only); phiếu mới s06m_chat_confirm_monitor = s06_chat_confirm + ô Monitor bắt buộc (cùng danh sách ams_monitors như s05_approval của W1-02), chạy khi lượt chat + ticket chưa có Monitor (s07d applies == 1, monitor rỗng — gồm Monitor ngoài đội AMS); s06 mang điều kiện phủ định nên đúng một phiếu chạy; thiếu thông tin hay đủ thông tin đều cùng một phiếu. Monitor đã chọn (input monitor sau sửa trên phiếu, approval_amendments) là nguồn duy nhất: s07e handoff_inputs.monitor = ${monitor || s07d.monitor || ''}. s07g_chat_decided (column_derive, đường dẫn) = s06 hoặc s06m đã duyệt ⇒ s07e truyền chat_decided. Tuyến assign_pending (ticket đã có Monitor) giữ nguyên, không đặt chat_decided. s01c_jira_get_attachment: ảnh/PDF (mime không phải văn bản) bị bỏ qua không còn đánh degraded (unless thêm mime ngoài danh sách văn bản), chỉ lỗi đọc tệp văn bản thật mới degraded; câu chữ trung tính «Ảnh/tệp đính kèm sẽ do bước xử lý use case đọc.» ở tiêu đề bước. W1-02 1.37.0 — input chat_decided (boolean, advanced, handoff_only); s00_run_inputs.chat_decided_run; phiếu mới s05h_chat_approval (cùng payload/actions/on_reject_steps với s05_approval, KHÔNG editable_inputs, auto_approve_allowed — chính sách inherit_parent của engine, dòng chính sách do admin đặt sau merge; chưa có dòng ⇒ phiếu người thường) khi chat_decided_run; s05_approval thêm «and not chat_decided_run»; s05x/s05rx/s05r_rejecter chờ cả hai, các bước từ chối đọc status của cả hai, s09_continue_w1_01 không chạy khi s05h bị từ chối. Máy quét không đặt chat_decided ⇒ s05_approval như cũ. Sửa ở pack thành phẩm.",
+    "#2380 (sửa sau rà, 2026-11-20): W1-01 1.54.1 — một nguồn cho Monitor và PL: engine không đưa nguồn gốc amendment vào blackboard, nên s07g_chat_decided tính monitor_decided (= input monitor CHỈ khi s06m_chat_confirm_monitor đã duyệt VÀ giá trị thuộc ams_monitors, ngược lại rỗng) và pl_decided (= input pl chỉ khi s06 hoặc s06m đã duyệt); s07g tính monitor_hand = monitor_decided hoặc Monitor của kế hoạch s07d (và pl_hand tương tự; `||` của đường dẫn chỉ rơi khi None nên phần dự phòng nằm trong derive), s07e chuyển monitor_hand / pl_hand — input người gọi truyền sẵn ở lượt quét hay phiếu s06 không còn thắng Monitor ticket. Thẻ chat s06 và s06m có thêm ô PL (không bắt buộc, trống = PL đề xuất) vì s05h ở W1-02 không còn ô sửa."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3765,6 +3767,22 @@
                 }
               ]
             }
+          },
+          {
+            "advanced": true,
+            "label": "Monitor (username Jira)",
+            "name": "monitor",
+            "required": false,
+            "type": "string",
+            "note": "#2380: AMS chọn Monitor trên phiếu xác nhận chat (s06m_chat_confirm_monitor). Chỉ giá trị đã duyệt trên phiếu đó (thuộc danh sách ams_monitors) được chuyển sang W1-02 qua s07g_chat_decided.monitor_decided; giá trị người gọi truyền sẵn ở lượt quét / phiếu s06 không được dùng."
+          },
+          {
+            "advanced": true,
+            "label": "PL",
+            "name": "pl",
+            "required": false,
+            "type": "string",
+            "note": "#2380: AMS có thể chọn PL ngay trên phiếu xác nhận chat; PL đã duyệt trên phiếu (không phải giá trị người gọi truyền sẵn) là nguồn duy nhất chuyển sang W1-02, trống ⇒ PL đề xuất."
           }
         ],
         "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
@@ -3859,8 +3877,8 @@
           },
           {
             "degrade_when_skipped": {
-              "reason": "Tệp đính kèm của ticket không phải văn bản (ảnh/PDF…) — chưa đọc nội dung tệp, nhận diện theo tiêu đề + mô tả; AMS xem tệp khi duyệt.",
-              "unless": "not s01a_jira_get_issue.attachments.0.id"
+              "reason": "Chưa đọc được nội dung tệp đính kèm dạng văn bản — nhận diện theo tiêu đề + mô tả.",
+              "unless": "not s01a_jira_get_issue.attachments.0.id or s01a_jira_get_issue.attachments.0.mime_type not in ['text/plain', 'text/csv', 'text/markdown', 'text/html', 'text/xml', 'application/json', 'application/xml']"
             },
             "depends_on": [
               "s01b_jira_search"
@@ -3875,7 +3893,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1.3",
-            "title": "Đọc ticket mới (tiêu đề, mô tả, đính kèm) (1.3)",
+            "title": "Đọc ticket mới (tiêu đề, mô tả, đính kèm) (1.3) · ảnh/PDF không đọc ở bước này, không đánh degraded: Ảnh/tệp đính kèm sẽ do bước xử lý use case đọc. (#2380)",
             "type": "ai_generated"
           },
           {
@@ -4770,12 +4788,12 @@
               "s07d_fields",
               "s08k_confirm_gate"
             ],
-            "guard": "s00_run_mode.rows_derived.0.chat == 1",
+            "guard": "s00_run_mode.rows_derived.0.chat == 1 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
             "id": "s06_chat_confirm",
             "payload": {
               "title": "Chạy tiếp ticket ${ticket.key}?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nPL đề xuất: ${s07d_fields.rows_derived.0.pl || 'chưa có'} (chọn ở ô PL nếu muốn đổi; để trống = giữ đề xuất)\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -4788,7 +4806,77 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
             "title": "AMS xác nhận chạy tiếp lượt chat (người hỏi dán mã/link ticket): ticket → use case, dữ liệu thiếu, Monitor",
             "type": "approval",
-            "approver_role": "ams.approver"
+            "approver_role": "ams.approver",
+            "editable_inputs": [
+              {
+                "name": "pl",
+                "multiple": true,
+                "x-agentos-options-from": {
+                  "server": "jira",
+                  "tool": "jira_get_edit_fields",
+                  "arguments": {
+                    "issue_key": "${ticket.key}"
+                  },
+                  "items": "/items/[id=customfield_10530]/allowed_values",
+                  "value": "value",
+                  "label": "value"
+                }
+              }
+            ]
+          },
+          {
+            "depends_on": [
+              "s00_run_mode",
+              "s03_evaluator",
+              "s05a_ask_text",
+              "s07b_route",
+              "s07d_fields",
+              "s08k_confirm_gate"
+            ],
+            "guard": "s00_run_mode.rows_derived.0.chat == 1 and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == ''",
+            "id": "s06m_chat_confirm_monitor",
+            "payload": {
+              "title": "Chạy tiếp ticket ${ticket.key} và chọn Monitor?",
+              "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nPL đề xuất: ${s07d_fields.rows_derived.0.pl || 'chưa có'} (chọn ở ô PL nếu muốn đổi; để trống = giữ đề xuất)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "ticket_view": {
+                "issue_key": "${ticket.key}",
+                "title": "${s01a_jira_get_issue.summary?}",
+                "priority": "${s01a_jira_get_issue.priority?}",
+                "reporter": "${s01a_jira_get_issue.reporter_name || s01a_jira_get_issue.reporter || ''}",
+                "status": "${s01a_jira_get_issue.status?}",
+                "monitor": "${s01a_jira_get_issue.monitor_name?}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
+            "title": "AMS xác nhận chạy tiếp lượt chat và chọn Monitor (ticket chưa có Monitor): ticket → use case, dữ liệu thiếu, Monitor (#2380)",
+            "type": "approval",
+            "approver_role": "ams.approver",
+            "editable_inputs": [
+              {
+                "name": "monitor",
+                "required": true,
+                "x-agentos-options-from": {
+                  "table": "ams_monitors",
+                  "value": "username",
+                  "label": "label"
+                }
+              },
+              {
+                "name": "pl",
+                "multiple": true,
+                "x-agentos-options-from": {
+                  "server": "jira",
+                  "tool": "jira_get_edit_fields",
+                  "arguments": {
+                    "issue_key": "${ticket.key}"
+                  },
+                  "items": "/items/[id=customfield_10530]/allowed_values",
+                  "value": "value",
+                  "label": "value"
+                }
+              }
+            ]
           },
           {
             "depends_on": [
@@ -4822,12 +4910,65 @@
             "type": "ai_generated"
           },
           {
+            "id": "s07g_chat_decided",
+            "depends_on": [
+              "s06_chat_confirm",
+              "s06m_chat_confirm_monitor"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "plain": "${s06_chat_confirm.status?}",
+                  "with_monitor": "${s06m_chat_confirm_monitor.status?}",
+                  "monitor": "${monitor?}",
+                  "pl": "${pl?}",
+                  "team": "${table.ams_monitors}",
+                  "plan_monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                  "plan_pl": "${s07d_fields.rows_derived.0.pl || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chat_decided",
+                  "expr": "True if cell_text(col['plain']) == 'approved' or cell_text(col['with_monitor']) == 'approved' else False"
+                },
+                {
+                  "as": "monitor_decided",
+                  "expr": "cell_text(col['monitor']) if cell_text(col['with_monitor']) == 'approved' and cell_text(col['monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('team', col, []) or []) if r] else ''"
+                },
+                {
+                  "as": "pl_decided",
+                  "expr": "cell_text(col['pl']) if col['chat_decided'] else ''"
+                },
+                {
+                  "as": "monitor_hand",
+                  "expr": "col['monitor_decided'] or cell_text(col['plan_monitor'])"
+                },
+                {
+                  "as": "pl_hand",
+                  "expr": "col['pl_decided'] or cell_text(col['plan_pl'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.9",
+            "title": "#2380: `chat_decided` chuyển sang W1-02 = AMS đã duyệt phiếu xác nhận chat (s06 hoặc s06m) ⇒ W1-02 không hỏi lại ở phiếu thứ hai · monitor_decided / pl_decided: chỉ đọc input sau khi AMS duyệt đúng phiếu (s06m cho Monitor, thuộc đội ams_monitors); lượt quét hay phiếu không có ô ⇒ rỗng, giá trị người gọi truyền sẵn không được dùng",
+            "type": "ai_generated"
+          },
+          {
             "depends_on": [
               "s07d_fields",
               "s08k_confirm_gate",
               "s08m_confirm_data",
               "s03_evaluator",
               "s06_chat_confirm",
+              "s06m_chat_confirm_monitor",
               "s03v_requester_version"
             ],
             "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not s07d_fields.rows_derived.0.assign_pending",
@@ -4872,6 +5013,8 @@
               "s03_evaluator",
               "s03b_ask_reasons",
               "s06_chat_confirm",
+              "s06m_chat_confirm_monitor",
+              "s07g_chat_decided",
               "s03v_requester_version"
             ],
             "guard": "s07d_fields.rows_derived.0.applies == 1 and ((s07d_fields.rows_derived.0.monitor or '') == '' or s07d_fields.rows_derived.0.assign_pending)",
@@ -4884,16 +5027,17 @@
                 "issue_key": "${ticket.key}",
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
-                "pl": "${s07d_fields.rows_derived.0.pl || ''}",
+                "pl": "${s07g_chat_decided.rows_derived.0.pl_hand}",
                 "epic": "${s07d_fields.rows_derived.0.epic || ''}",
-                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "monitor": "${s07g_chat_decided.rows_derived.0.monitor_hand}",
                 "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
                 "fields_only": true,
                 "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
                 "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
                 "confirmed": "${s08m_confirm_data.rows_derived.0.confirmed}",
                 "ticket_note": "${s03b_ask_reasons.rows_derived.0.ask_text || ''}",
-                "assign_only": "${s07d_fields.rows_derived.0.assign_only}"
+                "assign_only": "${s07d_fields.rows_derived.0.assign_only}",
+                "chat_decided": "${s07g_chat_decided.rows_derived.0.chat_decided}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}",
@@ -4923,7 +5067,8 @@
               "s05a_ask_text",
               "s07b_route",
               "s07d_fields",
-              "s06_chat_confirm"
+              "s06_chat_confirm",
+              "s06m_chat_confirm_monitor"
             ],
             "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s04_approval",
@@ -4942,7 +5087,8 @@
               "s05a_ask_text",
               "s07b_route",
               "s07d_fields",
-              "s06_chat_confirm"
+              "s06_chat_confirm",
+              "s06m_chat_confirm_monitor"
             ],
             "for_each": {
               "as": "item",
@@ -4993,6 +5139,7 @@
               "s07d_fields",
               "s05a_ask_text",
               "s06_chat_confirm",
+              "s06m_chat_confirm_monitor",
               "s03v_requester_version"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
@@ -5153,7 +5300,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.53.1"
+      "version": "1.54.1"
     },
     {
       "data_classes": [
@@ -5370,6 +5517,15 @@
             "required": false,
             "type": "string",
             "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "AMS đã duyệt ở phiếu chat",
+            "name": "chat_decided",
+            "required": false,
+            "type": "boolean",
+            "note": "#2380: W1-01 đặt true khi AMS đã duyệt phiếu xác nhận chat (kể cả chọn Monitor trên phiếu đó) ⇒ phiếu duyệt đề xuất ở W1-02 là s05h_chat_approval (không ô sửa, có thể tự duyệt theo người duyệt phiếu cha) thay s05_approval. Trống ⇒ như cũ (máy quét không đặt)."
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -5396,7 +5552,8 @@
                   "assignee_team": "${assignee_team?}",
                   "pl_hold_cfg": "${table.ams_pl_placeholders}",
                   "reply_result": "${reply_result?}",
-                  "reply_cause": "${reply_cause?}"
+                  "reply_cause": "${reply_cause?}",
+                  "chat_decided": "${chat_decided?}"
                 }
               ]
             },
@@ -5486,6 +5643,10 @@
                 {
                   "as": "reply_ready",
                   "expr": "col['reply_run'] and col['reply_missing'] == ''"
+                },
+                {
+                  "as": "chat_decided_run",
+                  "expr": "cell_text(map_value('chat_decided', col, '')) in ['True', 'true', '1']"
                 }
               ]
             },
@@ -6186,7 +6347,7 @@
               "s02g_card_title",
               "s02h_ticket_state"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05_approval",
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
@@ -6247,7 +6408,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05x_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -6264,7 +6425,7 @@
             "depends_on": [
               "s05x_jira_get_issue"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and monitor",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
             "id": "s05y_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -6282,7 +6443,7 @@
               "s05y_monitor_email",
               "s05x_jira_get_issue"
             ],
-            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05z_actor",
             "inputs": {
               "rows": [
@@ -6327,7 +6488,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05rx_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -6344,7 +6505,7 @@
             "depends_on": [
               "s05rx_jira_get_issue"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and monitor",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
             "id": "s05ry_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -6362,7 +6523,7 @@
               "s05ry_monitor_email",
               "s05rx_jira_get_issue"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05rz_actor",
             "inputs": {
               "rows": [
@@ -6401,7 +6562,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05r_rejecter",
             "inputs": {
               "rows": [
@@ -6443,7 +6604,7 @@
               "s05r_rejecter",
               "s05rz_actor"
             ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s05r_rejecter.rows_derived.0.fields",
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields",
             "id": "s05r_jira_update_issue",
             "params": {
               "fields": "${s05r_rejecter.rows_derived.0.fields}",
@@ -6468,7 +6629,7 @@
             "depends_on": [
               "s05z_actor"
             ],
-            "guard": "(evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "(evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s06a_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -6507,7 +6668,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
             "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -6519,12 +6680,12 @@
           {
             "degrade_when_skipped": {
               "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run"
+              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run"
             },
             "depends_on": [
               "s06b_jira_add_comment"
             ],
-            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s06c_jira_update_issue",
             "params": {
               "fields": "${s02e_transform.rows_derived.0.fields}",
@@ -6549,7 +6710,7 @@
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -6566,7 +6727,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -6598,12 +6759,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s07b_transition.matched.0.id",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -6622,6 +6783,441 @@
               "max_items": 1,
               "on_item_error": "fail",
               "over": "${s05z_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "actor_source": {
+              "input": "monitor",
+              "item_input": "issue_key",
+              "read_tool": "jira_get_issue",
+              "read_arg": "issue_key",
+              "read_field": "monitor_name",
+              "resolve_tool": "jira_get_user_access",
+              "resolve_arg": "username",
+              "resolve_field": "email"
+            },
+            "approver_role": "ams.approver",
+            "depends_on": [
+              "s04_narrative",
+              "s04k_conclusion_narrative",
+              "s04e_comment_text",
+              "s04c_actor",
+              "s04d_evidence_items",
+              "s02g_card_title",
+              "s02h_ticket_state"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s05h_chat_approval",
+            "payload": {
+              "title": "${s02g_card_title.rows_derived.0.card_title}",
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
+              "ticket_view": {
+                "issue_key": "${issue_key}",
+                "title": "${s02a_jira_get_issue.summary}",
+                "priority": "${s02a_jira_get_issue.priority}",
+                "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
+                "status": "${s02a_jira_get_issue.status}",
+                "monitor": "${s02a_jira_get_issue.monitor_name?}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5",
+            "title": "AMS xác nhận đề xuất phân loại (đã duyệt ở phiếu chat — không sửa trên phiếu)",
+            "type": "approval",
+            "visible_to_roles": [
+              "ams.lead",
+              "ams.operator",
+              "ams.approver",
+              "ams.auditor"
+            ],
+            "on_reject_steps": [
+              "s05hrx_jira_get_issue",
+              "s05hry_monitor_email",
+              "s05hrz_actor",
+              "s05hr_rejecter",
+              "s05hr_jira_update_issue"
+            ],
+            "auto_approve_allowed": true
+          },
+          {
+            "depends_on": [
+              "s05h_chat_approval"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s05hx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5x",
+            "title": "Phiếu chat đã duyệt: Sau phiếu: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05hx_jira_get_issue"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
+            "id": "s05hy_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5y",
+            "title": "Phiếu chat đã duyệt: Sau phiếu: đọc email tài khoản Jira của Monitor đang có trên phiếu (input đã sửa) (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05hy_monitor_email",
+              "s05hx_jira_get_issue"
+            ],
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s05hz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05hy_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05hx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05hx_jira_get_issue.monitor_email || ''}",
+                  "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
+                  "problem": "${s02d_evidence_check.rows_derived.0.evidence_problem?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "evidence_items",
+                  "expr": "('Không đính kèm ảnh bằng chứng: ' + cell_text(col['problem'])) if cell_text(col['problem']) != '' else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5z",
+            "title": "Phiếu chat đã duyệt: Sau phiếu: người đứng tên mọi ghi Jira = Monitor AMS chọn trên phiếu, không thì Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05h_chat_approval"
+            ],
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s05hrx_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5rx",
+            "title": "Phiếu chat đã duyệt: AMS từ chối thẻ: đọc lại ticket để biết Monitor hiện tại (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05hrx_jira_get_issue"
+            ],
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and monitor",
+            "id": "s05hry_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5ry",
+            "title": "Phiếu chat đã duyệt: AMS từ chối thẻ: đọc email tài khoản Jira của Monitor đang có trên phiếu (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05hry_monitor_email",
+              "s05hrx_jira_get_issue"
+            ],
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s05hrz_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "chosen": "${monitor || ''}",
+                  "chosen_email": "${s05hry_monitor_email.email || ''}",
+                  "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "now_monitor": "${s05hrx_jira_get_issue.monitor_name || ''}",
+                  "now_email": "${s05hrx_jira_get_issue.monitor_email || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5rz",
+            "title": "Phiếu chat đã duyệt: AMS từ chối thẻ: người đứng tên comment/ghi = Monitor AMS chọn trên phiếu, không thì Monitor đang có trên ticket (#2259)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05h_chat_approval"
+            ],
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s05hr_rejecter",
+            "inputs": {
+              "rows": [
+                {
+                  "who": "${s05h_chat_approval.decided_by || ''}",
+                  "reason": "${s05h_chat_approval.reason_note || ''}",
+                  "monitors": "${table.ams_monitors}",
+                  "edit_fields": "${s02b_jira_get_edit_fields.items}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rejecter_username",
+                  "expr": "first_text([cell_text(map_value('username', m, '')) for m in (col['monitors'] or []) if cell_text(col['who']) != '' and fold_text(cell_text(map_value('label', m, '')))[-len(fold_text(' - ' + cell_text(col['who']))):] == fold_text(' - ' + cell_text(col['who']))])"
+                },
+                {
+                  "as": "monitor_ok",
+                  "expr": "bool(col['rejecter_username']) and 'customfield_11114' in dict([[map_value('id', f, ''), f] for f in (col['edit_fields'] or []) if f])"
+                },
+                {
+                  "as": "fields",
+                  "expr": "{k: v for k, v in [['assignee', ({'name': col['rejecter_username']} if col['rejecter_username'] else None)], ['customfield_11114', ({'name': col['rejecter_username']} if bool(col['monitor_ok']) else None)]] if v}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5r.1",
+            "title": "Phiếu chat đã duyệt: AMS từ chối thẻ: tìm tài khoản Jira của người từ chối (theo danh sách Monitor AMS) + soạn comment lý do",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05hr_rejecter",
+              "s05hrz_actor"
+            ],
+            "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields",
+            "id": "s05hr_jira_update_issue",
+            "params": {
+              "fields": "${s05hr_rejecter.rows_derived.0.fields}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5r.3",
+            "title": "Phiếu chat đã duyệt: AMS từ chối thẻ: gán Assignee + Monitor = người từ chối (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05hrz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s05hz_actor"
+            ],
+            "guard": "(evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s06ha_jira_add_attachment",
+            "params": {
+              "file_ref": "${item.ref}",
+              "filename": "${item.filename}",
+              "issue_key": "${item.key}",
+              "mime": "image/png"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_write_jira_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h6.1",
+            "title": "Phiếu chat đã duyệt: Đính kèm ảnh bằng chứng lên ticket (6.1)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 20,
+              "on_item_error": "fail",
+              "over": "${s05hz_actor.rows_derived.0.evidence_items || s04d_evidence_items.rows_derived.0.evidence_items}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06ha_jira_add_attachment"
+            ],
+            "id": "s06hb_jira_add_comment",
+            "params": {
+              "comment_body": "${s04e_comment_text.rows_derived.0.comment_body}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h6.2",
+            "title": "Phiếu chat đã duyệt: Cập nhật 7 trường + comment lên ticket (6.2)",
+            "type": "ai_generated",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05hz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "degrade_when_skipped": {
+              "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira.",
+              "unless": "s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or not s00_run_inputs.rows_derived.0.chat_decided_run"
+            },
+            "depends_on": [
+              "s06hb_jira_add_comment"
+            ],
+            "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s06hc_jira_update_issue",
+            "params": {
+              "fields": "${s02e_transform.rows_derived.0.fields}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h6.3",
+            "title": "Phiếu chat đã duyệt: Cập nhật 7 trường + comment lên ticket (6.3)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05hz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s06hc_jira_update_issue"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s07ha_jira_get_transitions",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h7.1",
+            "title": "Phiếu chat đã duyệt: Chuyển trạng thái ticket sang team dự án (7.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07ha_jira_get_transitions"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "id": "s07hb_transition",
+            "inputs": {
+              "entries": "${s07ha_jira_get_transitions.items}",
+              "name": "1. Confirm"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h7.2",
+            "title": "Phiếu chat đã duyệt: Lấy bước chuyển trạng thái theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
+                  "when": "not s02h_ticket_state.rows_derived.0.status_open"
+                },
+                {
+                  "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
+                },
+                {
+                  "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and not s07hb_transition.matched.0.id"
+                }
+              ],
+              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or not s00_run_inputs.rows_derived.0.chat_decided_run"
+            },
+            "depends_on": [
+              "s07hb_transition"
+            ],
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s07hb_transition.matched.0.id",
+            "id": "s07hc_jira_transition",
+            "params": {
+              "issue_key": "${item.key}",
+              "transition_id": "${s07hb_transition.matched.0.id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h7.3",
+            "title": "Phiếu chat đã duyệt: Chuyển trạng thái ticket sang team dự án (7.3)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05hz_actor.rows_derived || s04c_actor.rows_derived}"
             }
           },
           {
@@ -6676,9 +7272,10 @@
               "unless": "not s00_run_inputs.rows_derived.0.fields_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.assign_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s02a_jira_get_issue.monitor_name"
             },
             "depends_on": [
-              "s07c_jira_transition"
+              "s07c_jira_transition",
+              "s07hc_jira_transition"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s00_run_inputs.rows_derived.0.assign_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s02a_jira_get_issue.monitor_name and s02e_transform.rows_derived.0.monitor_ok and s05_approval.status != 'rejected' and s06c_jira_update_issue.succeeded",
+            "guard": "s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s00_run_inputs.rows_derived.0.assign_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s02a_jira_get_issue.monitor_name and s02e_transform.rows_derived.0.monitor_ok and s05_approval.status != 'rejected' and s05h_chat_approval.status != 'rejected' and (s06c_jira_update_issue.succeeded or s06hc_jira_update_issue.succeeded)",
             "id": "s09_continue_w1_01",
             "params": {
               "allow_reentry": true,
@@ -7576,7 +8173,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.36.0"
+      "version": "1.37.0"
     },
     {
       "data_classes": [

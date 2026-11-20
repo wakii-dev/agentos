@@ -29,6 +29,7 @@ def _vars(*, ticket_monitor: str = "", monitor_ok: bool = True, rejected: bool =
     vars_["s05_approval"] = {"status": "rejected" if rejected else "approved"}
     if written is not None:
         vars_["s06c_jira_update_issue"] = {"succeeded": written, "failed": 0 if written else 1}
+        vars_["s06hc_jira_update_issue"] = {"skipped": True}  # #2380: the chat lane's write
     return vars_
 
 
@@ -82,7 +83,7 @@ def test_the_step_is_one_explicit_reentry_into_w1_01_with_its_own_keys():
     assert own["item_key"] == "${issue_key}:continue"
     assert "single_card" not in own and own["item_version"].startswith("${s02a_jira_get_issue.")
     assert _resolve(own["handoff_inputs"], _vars()) == {"ticket": {"key": KEY}}
-    assert _steps()[SID]["depends_on"] == ["s07c_jira_transition"]
+    assert _steps()[SID]["depends_on"] == ["s07c_jira_transition", "s07hc_jira_transition"]  # #2380
 
 
 def test_the_step_compiles_to_a_handoff_that_carries_allow_reentry():
@@ -108,5 +109,5 @@ def test_no_other_w1_02_step_reenters():
 def test_version_and_changelog():
     from services.tests.test_ams_w1_02_conclusion_approval import _pack
 
-    assert _wf()["version"] == "1.36.0"
+    assert _wf()["version"] == "1.37.0"
     assert any(c.startswith("#2373") and "s09_continue_w1_01" in c for c in _pack()["_comment"])

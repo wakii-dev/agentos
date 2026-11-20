@@ -37,6 +37,7 @@ GOLDEN = ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl"
 TENANT = "long_chau"
 WF = "wf_ams_w1_01"
 CONFIRM = "s06_chat_confirm"
+CONFIRM_MON = "s06m_chat_confirm_monitor"  # #2380
 GATED = ("s04_approval", "s05_jira_add_comment", "s07c_action", "s07e_fields_handoff",
          "s07f_transition_handoff")
 ASKER = "finance.lead"  # the golden's requester = the run's initiator (no ams.approver)
@@ -78,15 +79,18 @@ def _is_write_or_handoff(step: dict) -> bool:
 def test_one_chat_approval_and_every_write_handoff_and_approval_waits_for_it():
     steps = _steps()
     order = list(steps)
-    assert _wf()["version"] == "1.53.1"  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
+    assert _wf()["version"] == "1.54.1"  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
     chat = [s for s in steps.values() if s["type"] == "approval"
             and "s00_run_mode" in str(s.get("guard"))]
-    assert [s["id"] for s in chat] == [CONFIRM]
+    # #2380: exactly one of two chat cards fires (the second one also picks the Monitor)
+    assert [s["id"] for s in chat] == [CONFIRM, CONFIRM_MON]
     s06 = steps[CONFIRM]
-    assert s06["guard"] == "s00_run_mode.rows_derived.0.chat == 1"
+    assert s06["guard"].startswith("s00_run_mode.rows_derived.0.chat == 1 and not (")
     assert s06["approver_role"] == "ams.approver"  # Pass 3: AMS decides (SoD TD-0465)
     assert "approver_from" not in s06  # never the asker: they are the run's initiator
     assert s06["approver_role"] == steps["s04_approval"]["approver_role"]
+    assert steps[CONFIRM_MON]["depends_on"] == s06["depends_on"]
+    assert steps[CONFIRM_MON]["approver_role"] == s06["approver_role"]
     assert s06["depends_on"] == ["s00_run_mode", "s03_evaluator", "s05a_ask_text", "s07b_route",
                                  "s07d_fields", "s08k_confirm_gate"]
     # every step the guard reads is decided before the barrier (else barrier_skip fails closed
@@ -97,12 +101,13 @@ def test_one_chat_approval_and_every_write_handoff_and_approval_waits_for_it():
     assert read and read <= _ancestors(steps, CONFIRM), read - _ancestors(steps, CONFIRM)
     for sid in GATED:
         assert CONFIRM in steps[sid]["depends_on"], sid
+        assert CONFIRM_MON in steps[sid]["depends_on"], sid
     # every write, hand-off and other approval is (transitively) after the confirmation
     after = [sid for sid, s in steps.items()
-             if sid != CONFIRM and (s["type"] == "approval" or _is_write_or_handoff(s))]
+             if sid not in (CONFIRM, CONFIRM_MON) and (s["type"] == "approval" or _is_write_or_handoff(s))]
     assert set(GATED) <= set(after)
     for sid in after:
-        assert CONFIRM in _ancestors(steps, sid), sid
+        assert {CONFIRM, CONFIRM_MON} <= _ancestors(steps, sid), sid
     # s00 first, no parent; list order stays topological (the in-order engines rely on it)
     assert order[0] == "s00_run_mode" and steps["s00_run_mode"]["depends_on"] == []
     for sid, s in steps.items():

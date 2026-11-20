@@ -1698,6 +1698,15 @@
           "advanced": true,
           "handoff_only": true,
           "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "AMS đã duyệt ở phiếu chat",
+          "name": "chat_decided",
+          "required": false,
+          "type": "boolean",
+          "note": "#2380: W1-01 đặt true khi AMS đã duyệt phiếu xác nhận chat (kể cả chọn Monitor trên phiếu đó) ⇒ phiếu duyệt đề xuất ở W1-02 là s05h_chat_approval (không ô sửa, có thể tự duyệt theo người duyệt phiếu cha) thay s05_approval. Trống ⇒ như cũ (máy quét không đặt)."
         }
       ],
       "intent": {
@@ -2004,7 +2013,7 @@
         }
       },
       "status": "published",
-      "version": "1.36.0"
+      "version": "1.37.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

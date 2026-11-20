@@ -47,6 +47,8 @@ from services.tests.test_ams_w1_02_conclusion_approval import (
 )
 
 ASSIGN_CARD, ASSIGN_WRITE = "s05a_assign_approval", "s06aa_jira_update_issue"
+CHAT_CARD = "s05h_chat_approval"  # #2380
+CHAT_REJECT = ("s05hr_rejecter", "s05hr_jira_update_issue")
 LIBRARY = PACKS / "library-workflow.json"
 AUTHORING = PACKS / "authoring" / "ams-w1-ticket-coordination.json"
 #: the OQ-1 keys each hand-off hands (``ticket_note`` is not one); ``assign_only`` /
@@ -69,12 +71,15 @@ CHAINS = {
     "conclusion": ("s05cx_jira_get_issue", "s05cy_monitor_email", "s05cz_actor"),
     "confirm": ("s05tx_jira_get_issue", "s05ty_monitor_email", "s05tz_actor"),
     "assign": ("s05ax_jira_get_issue", "s05ay_monitor_email", "s05az_actor"),
+    "chat": ("s05hx_jira_get_issue", "s05hy_monitor_email", "s05hz_actor"),  # #2380
 }
 REJECT_CHAINS = {
     OLD_CARD: ("s05rx_jira_get_issue", "s05ry_monitor_email", "s05rz_actor"),
     CARD: ("s05krx_jira_get_issue", "s05kry_monitor_email", "s05krz_actor"),
+    CHAT_CARD: ("s05hrx_jira_get_issue", "s05hry_monitor_email", "s05hrz_actor"),
 }
-CARD_OF = {"review": OLD_CARD, "conclusion": CARD, "confirm": CONFIRM_CARD, "assign": ASSIGN_CARD}
+CARD_OF = {"review": OLD_CARD, "conclusion": CARD, "confirm": CONFIRM_CARD, "assign": ASSIGN_CARD,
+           "chat": CHAT_CARD}
 #: the writes (and the evidence reader) each actor row feeds
 WRITES_OF = {
     "s05z_actor": ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_update_issue",
@@ -83,6 +88,9 @@ WRITES_OF = {
     "s05cz_actor": ("s06ka_jira_add_attachment", "s06kb_jira_add_comment",
                     "s06kc_jira_update_issue", "s07kc_jira_transition"),
     "s05krz_actor": ("s05kr_jira_update_issue",),
+    "s05hz_actor": ("s06ha_jira_add_attachment", "s06hb_jira_add_comment",
+                    "s06hc_jira_update_issue", "s07hc_jira_transition"),
+    "s05hrz_actor": ("s05hr_jira_update_issue",),
     "s05tz_actor": ("s07t3_jira_transition",),
     "s05az_actor": (ASSIGN_WRITE,),
 }
@@ -94,6 +102,7 @@ RUNS = {
     "conclusion": {},
     "confirm": {"transition_only": True},
     "assign": {"assign_only": True, "fields_only": True},
+    "chat": {"fields_only": True, "chat_decided": True},
 }
 
 
@@ -219,7 +228,7 @@ def test_assign_only_run_flag(case, inputs, run, fields_only, conclusion):
 @pytest.mark.parametrize("lane", sorted(RUNS))
 def test_exactly_one_card_and_one_chain_per_run(lane):
     vars_ = _vars(lane)
-    cards = _verdicts(vars_, (OLD_CARD, CARD, CONFIRM_CARD, ASSIGN_CARD))
+    cards = _verdicts(vars_, (OLD_CARD, CARD, CONFIRM_CARD, ASSIGN_CARD, CHAT_CARD))
     assert {c for c, v in cards.items() if v is True} == {CARD_OF[lane]}, cards
     reads = {name: chain[0] for name, chain in CHAINS.items()}
     got = _verdicts(vars_, reads.values())
@@ -283,8 +292,8 @@ def test_reject_steps_are_valid_and_list_the_reject_chain():
     for card, chain in REJECT_CHAINS.items():
         listed = steps[card]["on_reject_steps"]
         assert list(chain) == listed[:3], card
-        assert [s for s in listed if s.startswith(("s05r_", "s05kr_"))] == list(
-            OLD_REJECT if card == OLD_CARD else NEW_REJECT)
+        assert [s for s in listed if s.startswith(("s05r_", "s05kr_", "s05hr_"))] == list(
+            {OLD_CARD: OLD_REJECT, CARD: NEW_REJECT, CHAT_CARD: CHAT_REJECT}[card])
 
 
 # ── T-4 / R-6: every write after a card runs as the actor of ITS chain ───────────────
@@ -299,7 +308,8 @@ def test_writes_run_as_the_actor_row_of_their_chain(actor):
     for sid in WRITES_OF[actor]:
         step = steps[sid]
         fe = step["for_each"]
-        evidence = sid in ("s06a_jira_add_attachment", "s06ka_jira_add_attachment")
+        evidence = sid in ("s06a_jira_add_attachment", "s06ka_jira_add_attachment",
+                           "s06ha_jira_add_attachment")
         want = (f"${{{actor}.rows_derived.0.evidence_items || "
                 "s04d_evidence_items.rows_derived.0.evidence_items}"
                 if evidence else f"${{{actor}.rows_derived || s04c_actor.rows_derived}}")
@@ -506,7 +516,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
 
 def test_versions_and_overlay_follow():
     wf01 = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert (wf01["version"], _wf()["version"]) == ("1.53.1", "1.36.0")  # #2371: W1-01 1.53.1 (thiếu dữ liệu giữ trạng thái); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
+    assert (wf01["version"], _wf()["version"]) == ("1.54.1", "1.37.0")  # #2371: W1-01 1.53.1 (thiếu dữ liệu giữ trạng thái); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
     overlay = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
     assert overlay["version"] == _wf()["version"]
 
@@ -517,6 +527,6 @@ def test_no_use_case_code_in_the_new_steps():
     steps = _steps()
     new = {s for chain in (*CHAINS.values(), *REJECT_CHAINS.values()) for s in chain}
     new |= {ASSIGN_CARD, ASSIGN_WRITE}
-    assert len(new) == 20
+    assert len(new) == 26
     for sid in new:
         assert not re.search(r"\b(INC|SR)-\d", json.dumps(steps[sid], ensure_ascii=False)), sid

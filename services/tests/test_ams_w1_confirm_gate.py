@@ -113,6 +113,9 @@ def _gate_vars(use_case: str, facts: tuple[str, str] | None, status: str = "0. O
     final = _steps(W1_01)["s08m_confirm_data"]                      # #2371
     vars_["s08m_confirm_data"] = {"rows_derived": [
         _derive(final, _resolve(final["inputs"]["rows"][0], vars_))]}
+    decided = _steps(W1_01)["s07g_chat_decided"]                    # #2380
+    vars_["s07g_chat_decided"] = {"rows_derived": [
+        _derive(decided, _resolve(decided["inputs"]["rows"][0], vars_))]}
     return vars_
 
 
