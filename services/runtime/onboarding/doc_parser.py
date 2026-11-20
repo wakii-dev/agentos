@@ -161,9 +161,27 @@ def _parse_docx(content: bytes, size: int, max_pages: int) -> dict:
             rows.append([cell.text.strip() for cell in row.cells])
         tables.append(rows)
 
+    # Body-level blocks in document order (paragraphs + tables), so a consumer can keep a
+    # table next to the clause that introduces it. ``text``/``tables`` above are unchanged.
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    blocks: list[dict] = []
+    for child in doc.element.body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            para_text = Paragraph(child, doc).text
+            if para_text.strip():
+                blocks.append({"kind": "p", "text": para_text})
+        elif tag == "tbl":
+            tbl = Table(child, doc)
+            blocks.append(
+                {"kind": "table", "rows": [[cell.text.strip() for cell in row.cells] for row in tbl.rows]}
+            )
+
     return {
         "ok": True,
-        "content": {"text": text, "tables": tables},
+        "content": {"text": text, "tables": tables, "blocks": blocks},
         "metadata": {
             "pages": section_count,
             "format": "docx",
