@@ -95,8 +95,9 @@ def test_w1_04_every_jira_write_runs_as_the_tickets_monitor():
     )
 
     wf = _wf(W1, W1_04)
-    assert wf["version"] == "1.10.1"  # 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
-    assert wf["definition"]["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
+    assert wf["version"] == "1.11.0"  # 1.11.0: #2302 evidence_files; 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
+    assert wf["definition"]["mcp_server_strategies"] == {  # #2302: + the evidence attach (W1-02 too)
+        "jira-write": "item_actor_pat", "jira-files-write": "item_actor_pat"}
     steps = _steps(W1, W1_04)
     writers = {sid for sid, s in steps.items()
                if (s.get("skill_ref") or {}).get("skill_id", "").startswith("mcp_jira_write_")}

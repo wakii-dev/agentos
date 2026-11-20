@@ -297,3 +297,25 @@ async def test_upstream_error_text_is_redacted_before_it_becomes_the_step_error(
         await _call(seeded)
     assert err.value.reason == "http"
     assert "nguyen.van.a@fpt.com.vn" not in str(err.value)
+
+
+@pytest.mark.asyncio
+async def test_a_system_error_code_rides_the_step_error_details(seeded, monkeypatch):
+    """#2302 F-120: the hub error's bounded ``upstream_code`` reaches the step error's details
+    (what ``item_error_fields`` reads on the workflow side); a final refusal is not re-run.
+    RED when the activity raises without ``upstream_code=``."""
+    from services.runtime.tools import mcp_client_hub
+
+    async def _refuse(*_a, **_k):
+        err = mcp_client_hub.McpCallError(
+            "Hệ thống (mẫu) không trả dữ liệu", reason="not_permitted",
+            code="upstream_forbidden", upstream_code="PISCoreAPI:00404")
+        err.final = True  # as ``refused_for_item_actor`` marks it
+        raise err
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", _refuse)
+    with pytest.raises(mcp_call_mod.McpCallActivityError) as err:
+        await _call(seeded)
+    assert err.value.details[0] == {"reason": "not_permitted", "code": "upstream_forbidden",
+                                    "upstream_code": "PISCoreAPI:00404"}
+    assert err.value.non_retryable

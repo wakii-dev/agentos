@@ -121,7 +121,7 @@ def _levels() -> dict[str, dict]:
 
 def test_the_pack_appends_the_three_reads_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.7.0"  # 1.3.0 INC-21.1, 1.4.0 SR-02.1, 1.5.0 SR-23.2, 1.6.0 #2083, 1.7.0 #2129
+    assert pack["pack_version"] == "1.8.0"  # 1.3.0 INC-21.1, 1.4.0 SR-02.1, 1.5.0 SR-23.2, 1.6.0 #2083, 1.7.0 #2129, 1.8.0 #2302
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]][2:5] == [
         (sid, "1.0.0") for sid, _ in SKILLS.values()]
 

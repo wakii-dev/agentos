@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from services.runtime.workforce_seed import load_pack, seed_worker_pack
-from services.tests._dwf_finish_support import without_notice_gates
+from services.tests._dwf_finish_support import without_block_steps, without_notice_gates
 from services.tests._dwf_wire_support import (  # noqa: F401 — fixtures
     rows, store, temporal,
 )
@@ -37,11 +38,22 @@ FINISHED = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1",
 LONG_CHAU = tuple(w for w in FINISHED if w != "wf_ams_inc_12_1")
 LIBRARIES = ("library-rsa", "library-fund-report", "library-bravo", "library-jira-confluence",
              "library-mail", "library-rules", "library-table", "library-reconcile",
-             "library-workflow", "library-ar", "library-pim")
+             "library-workflow", "library-ar", "library-pim",
+             # #2302 (spec ams-inc-12-1-aegis): wf_ams_inc_12_1 2.0.0 reads through aegis
+             "library-atlassian-aegis", "library-ict-sales", "library-log-center",
+             "library-ams-intake", "library-report", "library-text")
 #: Synthetic, test-only token value (not a secret).
 PAT = "pat-w3-test-EEEE5555FFFF6666"
 #: Author-only fields of a step (everything else is the generator's structure).
 AUTHOR_STEP_KEYS = {"params", "guard", "inputs", "degrade_when_skipped"}
+#: #2302: INC-12.1 2.0.0 ALSO authors for_each, its own titles and pins skill versions, like the
+#: W2 overlays — only that workflow (G8 pass 1 F-7: every other W3 workflow stays strict).
+AUTHOR_STEP_KEYS_BY_WF = {"wf_ams_inc_12_1": AUTHOR_STEP_KEYS | {"for_each", "title", "skill_ref"}}
+
+
+def _strip_authored(steps: list, wf_id: str) -> list:
+    keys = AUTHOR_STEP_KEYS_BY_WF.get(wf_id, AUTHOR_STEP_KEYS)
+    return [{k: v for k, v in s.items() if k not in keys} for s in steps]
 
 
 def _cli(name: str):
@@ -65,19 +77,21 @@ def test_the_pack_only_fills_the_generated_draft():
     assert {w["id"] for w in draft["workflows"]} == set(FINISHED)
     drafted = {w["id"]: w for w in draft["workflows"]}
     for wf in pack["workflows"]:
-        mine = without_notice_gates(wf["definition"]["steps"])
+        mine = without_block_steps(without_notice_gates(wf["definition"]["steps"]))
         gen = drafted[wf["id"]]["definition"]["steps"]
-        strip = [{k: v for k, v in s.items() if k not in AUTHOR_STEP_KEYS} for s in mine]
-        assert strip == [{k: v for k, v in s.items() if k not in AUTHOR_STEP_KEYS}
-                         for s in gen], wf["id"]
+        assert _strip_authored(mine, wf["id"]) == _strip_authored(gen, wf["id"]), wf["id"]
         for m, g in zip(mine, gen, strict=True):
             assert set(m.get("params") or {}) >= set(g.get("params") or {})
         for key in ("name", "source_ref"):  # version, status: authored (S4: published)
             assert wf[key] == drafted[wf["id"]][key]
         assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    # #2302: INC-12.1 2.0.0 reads through aegis (ticket, images, order, PIS, provider-call log);
+    # pim / rsa-ecom (mocks only INC-12.1 1.0.x used) are gone; ar left with INC-19.1 (#2219),
+    # mail with INC-13.1 (#2293)
     assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence",
-                            "rsa-ecom", "pim"}  # + INC-12.1 reads (S4); ar left with INC-19.1 (#2219), mail with INC-13.1 (#2293)
+                            "jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read",
+                            "ict-log-read"}
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])
@@ -87,6 +101,23 @@ def test_the_pack_only_fills_the_generated_draft():
         "workflow_tenants": {**{w: [TENANT] for w in LONG_CHAU},
                              "wf_ams_inc_12_1": ["fptshop"]}}
     assert pack["worker"] == {**draft["worker"], "owner_sub": OWNER}
+
+
+def test_only_inc_12_1_may_author_for_each_titles_and_skill_versions():
+    """G8 pass 1 F-7: the widened author keys are INC-12.1's; a drift of ``skill_ref`` /
+    ``for_each`` / ``title`` in any other W3 workflow is still caught."""
+    pack = load_pack(PACK_ID)
+    draft = json.loads((PACKS / "drafts" / f"{PACK_ID}.json").read_text(encoding="utf-8"))
+    drafted = {w["id"]: w for w in draft["workflows"]}
+    assert set(AUTHOR_STEP_KEYS_BY_WF) == {"wf_ams_inc_12_1"}
+    for wf in pack["workflows"]:
+        if wf["id"] == "wf_ams_inc_12_1":
+            continue
+        mine = copy.deepcopy(without_block_steps(without_notice_gates(wf["definition"]["steps"])))
+        gen = drafted[wf["id"]]["definition"]["steps"]
+        step = next(s for s in mine if s.get("skill_ref"))
+        step["skill_ref"] = {**step["skill_ref"], "version": "9.9.9"}
+        assert _strip_authored(mine, wf["id"]) != _strip_authored(gen, wf["id"]), wf["id"]
 
 
 # ── real PostgreSQL ──────────────────────────────────────────────────────────
