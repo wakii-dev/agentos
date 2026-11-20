@@ -404,6 +404,20 @@ def test_the_chat_reads_product_ref_from_the_ticket_row_instead_of_asking():
         "iPhone 18 Pro 256GB"]
 
 
+def test_the_label_is_read_through_the_jira_markup_variants_of_the_ticket_templates():
+    """#2107 (INC-21.1): the FADS h3 template renders the label as `|h3. +_*label*_+|value|` and others as
+    `||_label_|value|`; the label's markup must not hide the row (else the chat asks again)."""
+    sku = "00930909"
+    for row in (f"||*Tên/mã sản phẩm*|{sku}|", f"||_Tên/mã sản phẩm_|{sku}|",
+                f"|h3. +_*Tên/mã sản phẩm*_+|{sku}|", f"|h3. _*Tên/mã sản phẩm*_|{sku}|",
+                f"||*Tên/mã  sản phẩm* |  {sku}  |", f"||*TÊN/MÃ SẢN PHẨM*|{sku}|"):
+        assert _product_ref_values({"summary": "", "description": row + "\n||*Mô tả*|x|"}) == [sku], row
+    # a label glued to a longer word is not the label
+    assert _product_ref_values({"description": f"||*XTên/mã sản phẩm*|{sku}|"}) == []
+    # «label: value» without a table cell is not read: the chat asks (documented limit)
+    assert _product_ref_values({"description": f"Tên/mã sản phẩm: {sku}"}) == []
+
+
 def test_the_chat_asks_when_the_ticket_has_no_row_or_two_different_ones():
     """No row, an empty row, or two different values => not one value => the platform asks (never guesses)."""
     assert _product_ref_values({"summary": "lỗi padding", "description": "||*Mô tả*|lỗi|"}) == []

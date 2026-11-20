@@ -380,7 +380,7 @@
                   "/summary",
                   "/description"
                 ],
-                "pattern": "(?i)T[êe]n/m[ãa][ \\t]*s[ảa]n[ \\t]*ph[ẩa]m\\*?[ \\t]*\\|[ \\t]*(?P<value>[^|\\s][^|\\r\\n]*?)[ \\t]*\\|"
+                "pattern": "(?i)(?<![^\\W_])T[êe]n/m[ãa][ \\t]*s[ảa]n[ \\t]*ph[ẩa]m[ \\t*_+~^]*\\|[ \\t]*(?P<value>[^|\\s][^|\\r\\n]*?)[ \\t]*\\|"
               }
             ]
           },
@@ -698,7 +698,7 @@
           }
         }
       },
-      "version": "1.4.2"
+      "version": "1.4.3"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",

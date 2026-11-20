@@ -951,7 +951,7 @@
                   "args": {
                     "issue_key": "{slot.issue_key}"
                   },
-                  "pattern": "(?i)T[êe]n/m[ãa][ \\t]*s[ảa]n[ \\t]*ph[ẩa]m\\*?[ \\t]*\\|[ \\t]*(?P<value>[^|\\s][^|\\r\\n]*?)[ \\t]*\\|",
+                  "pattern": "(?i)(?<![^\\W_])T[êe]n/m[ãa][ \\t]*s[ảa]n[ \\t]*ph[ẩa]m[ \\t*_+~^]*\\|[ \\t]*(?P<value>[^|\\s][^|\\r\\n]*?)[ \\t]*\\|",
                   "server": "jira-requester-read",
                   "take": [
                     "/summary",
@@ -1414,7 +1414,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.4.3"
     },
     {
       "data_classes": [
