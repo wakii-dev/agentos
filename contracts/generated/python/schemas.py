@@ -334,6 +334,11 @@ class Phase(StrEnum):
     cancelled = 'cancelled'
 
 
+class WaitKind(StrEnum):
+    session = 'session'
+    connection = 'connection'
+
+
 class ChatCard7(BaseModel):
     """
     A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
@@ -351,6 +356,7 @@ class ChatCard7(BaseModel):
     step_id: str | None
     status_text: str
     degraded_reason: str | None
+    wait_kind: WaitKind | None = None
     artifacts: list[str]
 
 

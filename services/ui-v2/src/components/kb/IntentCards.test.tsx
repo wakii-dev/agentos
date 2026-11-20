@@ -138,6 +138,19 @@ describe("Thẻ form + giữ lại + kết nối (access-request-chat-self-servi
     expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
   });
 
+  it("awaiting_login do phiên hết hạn (wait_kind=session) ⇒ chữ phiên, KHÔNG thẻ đăng ký kết nối (#2374)", () => {
+    renderCards([{ ...AWAITING_LOGIN, wait_kind: "session" }]);
+    expect(screen.getByText(/Phiên đăng nhập đã hết hạn/)).toBeTruthy();
+    expect(screen.queryByText(CONNECTION_GUIDE.title)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Mở Kết nối của tôi/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
+  });
+
+  it("wait_kind=connection ⇒ vẫn thẻ hướng dẫn (hành vi cũ)", () => {
+    renderCards([{ ...AWAITING_LOGIN, wait_kind: "connection" }]);
+    expect(screen.getByText(CONNECTION_GUIDE.title)).toBeTruthy();
+  });
+
   it("link next_steps tới /my-connections ⇒ thẻ hướng dẫn thay vì chip trơn", () => {
     renderCards([{ card: "next_steps", turn_id: null, options: [
       { id: "/my-connections", label: "Kết nối của tôi", kind: "link" },

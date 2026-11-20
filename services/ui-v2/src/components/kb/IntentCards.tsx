@@ -58,10 +58,12 @@ export function confirmIdempotencyKey(card: KbConfirmCard): string {
 
 export function RunStatusView({ card }: { card: KbRunStatusCard }) {
   const steps = INTENT_CARD.steps(card.step_index, card.steps_total);
+  // #2374: phiên đăng nhập hết hạn (không phải thiếu kết nối) ⇒ chữ riêng, không thẻ đăng ký PAT.
+  const sessionWait = card.phase === "awaiting_login" && card.wait_kind === "session";
   const status = (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm text-ink"
       data-card="run_status">
-      <Badge wrap className={runPhaseCls(card.phase)}>{card.status_text}</Badge>
+      <Badge wrap className={runPhaseCls(card.phase)}>{sessionWait ? INTENT_CARD.sessionWait : card.status_text}</Badge>
       {steps && <span className="text-xs text-muted">{steps}</span>}
       {card.degraded_reason && <span className="text-xs text-muted" data-i18n="user-content">{card.degraded_reason}</span>}
       <Link to={`/runs/${encodeURIComponent(card.run_id)}`}
@@ -71,7 +73,7 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
     </div>
   );
   // R-17: lượt chạy chờ người xin đăng ký kết nối cá nhân ⇒ nói rõ phải làm gì.
-  if (card.phase !== "awaiting_login") return status;
+  if (card.phase !== "awaiting_login" || sessionWait) return status;
   return <div className="flex flex-col gap-2">{status}<IntentConnectionGuide /></div>;
 }
 

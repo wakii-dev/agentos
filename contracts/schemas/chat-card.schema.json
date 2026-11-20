@@ -836,6 +836,13 @@
             "null"
           ]
         },
+        "wait_kind": {
+          "type": "string",
+          "enum": [
+            "session",
+            "connection"
+          ]
+        },
         "artifacts": {
           "type": "array",
           "items": {

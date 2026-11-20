@@ -311,7 +311,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
 
         principal_token = load_user_token(
             vault, tenant_id=tenant_id, run_id=str(run_id or ""),
-            worker_id=worker_id)
+            worker_id=worker_id, store=store, actor=principal_sub)
 
     requested = str(inputs.get("idempotency") or IDEMPOTENCY_RUN_STEP)
     request_redacted = _redact(dict(arguments), tenant_id)
