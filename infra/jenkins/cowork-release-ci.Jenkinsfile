@@ -11,8 +11,8 @@
 // stage after the other (B 2026-11-20, no Linux agent, no stash/unstash). Tools live in ~/cowork-tools
 // (scripts/ci/cowork-env.sh puts them on PATH; scripts/ci/cowork-tools.sh --install once, by a person).
 // Secrets: stage 3 (build) sees only the Apple notary key; the updater keys and the S3 credential
-// exist only inside withVault in stage 4 (publish), after the version gate. Stages 1-3 bind no Vault.
-// Never `set -x` here; the scripts never echo a value read from Vault or a credential.
+// exist only inside withCredentials in stage 4 (publish), after the version gate. Stages 1-3 bind none.
+// Never `set -x` here; the scripts never echo a credential value.
 
 // The ONE list of files that make a commit a Cowork build (§Design 13). Each entry is read by the build
 // or its tests. Ant-style globs, as `changeset` expects.
@@ -57,7 +57,7 @@ pipeline {
 
   parameters {
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
-           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault. Set 0 on purpose to publish.')
+           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no credential. Set 0 on purpose to publish.')
     string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
            description: '1 = the feed is EMPTY (no latest.json yet): publish its first release. A rehearsal (COWORK_RELEASE_DRY_RUN=1) treats a missing feed this way by itself because it writes nothing. Check the feed really is empty before a real run.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
@@ -176,7 +176,7 @@ pipeline {
         }
 
         stage('4 · kiểm khô (dry-run)') {
-          // Dry-run: same checks as stage 4 with --verify-only + feed-upload.sh --plan. No Vault, no upload.
+          // Dry-run: same checks as stage 4 with --verify-only + feed-upload.sh --plan. No credential, no upload.
           when {
             expression { return params.COWORK_RELEASE_DRY_RUN == '1' }
           }
@@ -219,33 +219,26 @@ pipeline {
               if (starters) {
                 env.COWORK_TRIGGERED_BY = starters[0].userId ?: starters[0].userName
               }
-              // Non-secret job environment (D-7): COWORK_UPDATER_KEY_PATH_CI (current key),
-              // COWORK_UPDATER_PREV_KEY_PATH_CI (old key, bridge only), COWORK_FEED_S3_ENDPOINT_CI.
-              // Vault key names inside s3-release: to be confirmed by D (D-6).
-              def secrets = [
-                [path: 'kv/agentos/cowork/s3-release', secretValues: [
-                  [envVar: 'AWS_ACCESS_KEY_ID', vaultKey: 'AWS_ACCESS_KEY_ID'],
-                  [envVar: 'AWS_SECRET_ACCESS_KEY', vaultKey: 'AWS_SECRET_ACCESS_KEY']]],
+              // Jenkins credentials (B 2026-11-20, no Vault plugin on this Jenkins), bound only here:
+              //   cowork-s3-release (Username with password -> AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY),
+              //   cowork-updater-key-ci + cowork-updater-key-password-ci (Secret text, not rollback),
+              //   cowork-updater-key-prev + cowork-updater-key-password-prev (Secret text, bridge only).
+              // COWORK_FEED_S3_ENDPOINT_CI stays a non-secret job environment variable.
+              def creds = [
+                usernamePassword(credentialsId: 'cowork-s3-release',
+                                 usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
               ]
               if (params.COWORK_RELEASE_MODE != 'rollback') {
                 // Rollback re-points latest.json to an already signed release: no updater key.
-                if (!env.COWORK_UPDATER_KEY_PATH_CI) {
-                  error('updater_key_path_unset: job environment COWORK_UPDATER_KEY_PATH_CI (D-7)')
-                }
-                secrets << [path: env.COWORK_UPDATER_KEY_PATH_CI, secretValues: [
-                  [envVar: 'TAURI_SIGNING_PRIVATE_KEY', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY'],
-                  [envVar: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']]]
+                creds << string(credentialsId: 'cowork-updater-key-ci', variable: 'TAURI_SIGNING_PRIVATE_KEY')
+                creds << string(credentialsId: 'cowork-updater-key-password-ci', variable: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD')
               }
               if (params.COWORK_RELEASE_MODE == 'bridge') {
                 // Bridge signs the same bytes twice: old key for the old feed, current key for the new one.
-                if (!env.COWORK_UPDATER_PREV_KEY_PATH_CI) {
-                  error('updater_prev_key_path_unset: job environment COWORK_UPDATER_PREV_KEY_PATH_CI (D-7)')
-                }
-                secrets << [path: env.COWORK_UPDATER_PREV_KEY_PATH_CI, secretValues: [
-                  [envVar: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY'],
-                  [envVar: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']]]
+                creds << string(credentialsId: 'cowork-updater-key-prev', variable: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY')
+                creds << string(credentialsId: 'cowork-updater-key-password-prev', variable: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD')
               }
-              withVault([vaultSecrets: secrets]) {
+              withCredentials(creds) {
                 // sign → key id → minisign -V → artifact → releases/<v>.json → latest.json (§Design 5, 7).
                 sh "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh macos ci"
               }

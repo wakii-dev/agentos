@@ -2,9 +2,9 @@
 # scripts/ci/cowork-publish.sh — stages 2, 4 and 5 of the Jenkins job cowork-release-ci (macOS agent).
 # Spec cowork-release-pipeline T-3, Design 4 (stages + error codes), 5, 7, 9, 12, 18.
 #
-#   cowork-publish.sh --gate <platform> <channel>        stage 2: version gate. NO secret, never calls vault.
+#   cowork-publish.sh --gate <platform> <channel>        stage 2: version gate. NO secret, never reads a credential.
 #                                                        exit 0 = publish, exit 3 = version_already_published
-#   cowork-publish.sh <platform> <channel>               stage 4 (inside withVault): sign → key id → minisign -V
+#   cowork-publish.sh <platform> <channel>               stage 4 (inside withCredentials): sign → key id → minisign -V
 #                                                        → artifact → releases/<v>.json → latest.json → evidence
 #   cowork-publish.sh --dry-run <platform> <channel>     --verify-only + feed-upload --plan; no secret, no upload
 #   cowork-publish.sh --smoke <platform> <channel>       stage 5: public feed only (cowork-release.sh --verify-feed)
@@ -62,7 +62,7 @@ bridge_old() {  # bridge_old <channel>: fills OLD_ENDPOINT / OLD_PUBKEY
 # ── stage 2: version gate ────────────────────────────────────────────────────
 # One gate, one implementation: `cowork-release.sh --version-gate` (public HTTP only; exit 0 = publish,
 # 3 = version_already_published, 1 = a named error). The secret variables are removed first, so
-# nothing below can read one, and no vault call exists on this path.
+# nothing below can read one, and no credential read exists on this path.
 do_gate() {
   local channel="$1"; local -a extra=()
   drop_secrets
