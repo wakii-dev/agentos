@@ -49,8 +49,8 @@ pipeline {
   }
 
   parameters {
-    string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '0',
-           description: '1 = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault.')
+    string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
+           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault. Set 0 on purpose to publish.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
            description: 'publish = normal build. bridge = one-off key rotation (§Design 18). rollback = point latest.json back (§Design 12). bridge/rollback: by hand only.')
     string(name: 'COWORK_BRIDGE_FROM', defaultValue: '',
@@ -121,9 +121,9 @@ pipeline {
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
           options {
-            // The Mac Studio is shared with the mobile team: their signing jobs must take the same lock
-            // (name agreed with IT/mobile, OQ-18). Timeout so a stuck notarization cannot hold it forever.
-            lock('mac-studio-signing')
+            // No lock(): the Lockable Resources plugin is not installed on this Jenkins, and the mobile jobs do not
+            // take such a lock either, so it would protect nothing; disableConcurrentBuilds() above already keeps
+            // this job to one run at a time. Timeout so a stuck notarization cannot hold the executor forever.
             timeout(time: 60, unit: 'MINUTES')
           }
           environment {

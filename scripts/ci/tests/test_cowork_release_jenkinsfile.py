@@ -170,9 +170,14 @@ def test_version_gate_binds_nothing(code, stages):
         assert word not in body, "R-9: stage 2 must not bind %s" % word
 
 
+def test_dry_run_is_the_default_until_the_first_verified_release(code):
+    assert re.search(r"name:\s*'COWORK_RELEASE_DRY_RUN',\s*defaultValue:\s*'1'", code), \
+        "a first run with default parameters must not publish"
+
+
 def test_macos_stage(code, stages):
     body = _stage(stages, "3 · build macOS")
-    assert re.search(r"options\s*\{[^}]*lock\('mac-studio-signing'\)", body), "shared Mac: lock around signing"
+    assert "lock(" not in body, "the Lockable Resources plugin is not installed: a lock() option breaks the whole Jenkinsfile"
     assert "timeout(" in body
     calls = re.findall(r"sh\s+'([^']+)'", body)
     assert calls and all(c.startswith("bash scripts/ci/cowork-macos-build.sh") for c in calls), calls
