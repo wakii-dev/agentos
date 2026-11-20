@@ -145,7 +145,7 @@ def test_the_reaper_never_fails_a_parked_run(store):
         store._exec(c, "UPDATE runs SET started_at=%s WHERE run_id = ANY(%s)",
                     (old, [parked, waiting_login, orphan]))
 
-    assert store.reap_stale_runs(stale_seconds=4 * 3600) == 1
+    assert store.reap_stale_runs(stale_seconds=4 * 3600) == [orphan]
 
     assert store.get_run(parked)["status"] == "awaiting_approval"
     assert store.get_approval(appr)["status"] == "pending"

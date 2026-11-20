@@ -55,7 +55,7 @@ def fresh_store(pg_store):
     ``__governance__`` sentinel worker (+ its capabilities) via the phase4c
     migration. Clear the three worker tables (links → workers → capabilities, FK
     order) so the seed-count assertions below see EXACTLY the hardcoded roster
-    (33 workers / 31 capabilities / 33 links), not roster + the sentinel.
+    (34 workers / 32 capabilities / 34 links), not roster + the sentinel.
     """
     with pg_store._conn() as c:
         pg_store._exec(c, "DELETE FROM worker_capabilities")
@@ -69,10 +69,11 @@ def fresh_store(pg_store):
 class TestSeed:
     def test_seed_populates_workers_and_capabilities(self, fresh_store):
         count = seed_workers_to_db(fresh_store)
-        # 7 bootstrap + 14 finance + 4 enterprise/bank (deduped) + 3 pure-LLM (W4)
+        # 7 bootstrap + 15 finance (HR-07b AD-7: + automation_portal_api)
+        # + 4 enterprise/bank (deduped) + 3 pure-LLM (W4)
         # + 2 price-intel (W5: An Dò Giá / An So Giá) + 4 marketing (W6: An Biên Tập /
         # An Lịch Nội Dung / An Đăng Bài / An Đo Tương Tác).
-        assert count == 33
+        assert count == 34
         with fresh_store._conn() as c:
             n_workers = dict(fresh_store._fetchall(
                 c, "SELECT COUNT(*) AS n FROM workers")[0])["n"]
@@ -80,9 +81,9 @@ class TestSeed:
                 c, "SELECT COUNT(*) AS n FROM capabilities")[0])["n"]
             n_links = dict(fresh_store._fetchall(
                 c, "SELECT COUNT(*) AS n FROM worker_capabilities")[0])["n"]
-        assert n_workers == 33
+        assert n_workers == 34
         assert n_caps > 0  # B2: capabilities catalog must NOT be empty
-        assert n_links == 33
+        assert n_links == 34
 
     def test_seed_is_idempotent(self, fresh_store):
         seed_workers_to_db(fresh_store)
@@ -92,8 +93,8 @@ class TestSeed:
                 c, "SELECT COUNT(*) AS n FROM workers")[0])["n"]
             n_links = dict(fresh_store._fetchall(
                 c, "SELECT COUNT(*) AS n FROM worker_capabilities")[0])["n"]
-        assert n_workers == 33
-        assert n_links == 33
+        assert n_workers == 34
+        assert n_links == 34
 
     def test_capability_catalog_covers_finance_caps(self, fresh_store):
         seed_workers_to_db(fresh_store)
@@ -126,12 +127,12 @@ class TestParity:
         with fresh_store._conn() as c:
             n = dict(fresh_store._fetchall(
                 c, "SELECT COUNT(*) AS n FROM workers")[0])["n"]
-        assert n == 33
+        assert n == 34
         from_db = WorkerRegistry()
         from_db.set_store(fresh_store)
         from_db.load_from_db()  # pure DB read — no seed, no hardcode fallback
         assert _shape(from_db) == _shape(build_seed_registry())
-        assert len(from_db.list_all()) == 33
+        assert len(from_db.list_all()) == 34
 
     def test_owner_role_and_risk_preserved(self, fresh_store):
         live = WorkerRegistry()
@@ -172,13 +173,13 @@ class TestFallback:
 
         live = WorkerRegistry()
         seed_and_load_registry(_BadStore(), live)
-        assert len(live.list_all()) == 33  # never empty
+        assert len(live.list_all()) == 34  # never empty
         assert _shape(live) == _shape(build_seed_registry())
 
     def test_register_all_rosters_count(self):
         reg = WorkerRegistry()
         n = register_all_rosters(reg)
-        assert n == 33
+        assert n == 34
 
     def test_load_from_db_is_a_mirror_drops_ghosts(self, fresh_store):
         """load_from_db rebuilds the live set from the DB: a worker removed from
@@ -198,15 +199,15 @@ class TestFallback:
                 c, "DELETE FROM workers WHERE worker_id=?", ("api_einvoice_resubmit",))
         reg.load_from_db()
         assert reg.lookup("api_einvoice_resubmit") is None
-        assert len(reg.list_all()) == 32
-        # A read error must leave the (now 32-worker) registry intact, not empty.
+        assert len(reg.list_all()) == 33
+        # A read error must leave the (now 33-worker) registry intact, not empty.
         class _BoomStore:
             def _conn(self):
                 raise RuntimeError("transient read error")
         reg.set_store(_BoomStore())
         with pytest.raises(RuntimeError):
             reg.load_from_db()
-        assert len(reg.list_all()) == 32  # unchanged — not wiped
+        assert len(reg.list_all()) == 33  # unchanged — not wiped
 
 
 # ── Admin roster API ─────────────────────────────────────────────────────────
