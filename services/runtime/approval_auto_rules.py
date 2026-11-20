@@ -188,6 +188,16 @@ def item_actor_refusal(conn, *, tenant_id: str, planned_actions: list | None) ->
     return None
 
 
+def _initiator_may_decide(conn, *, tenant_id: str, workflow_id: str, step_id: str,
+                          definition: dict) -> bool:
+    """#2364: the step's policy lets the run's initiator decide it (one reading,
+    ``approval_step_policy.initiator_may_decide``) — then being the initiator is no refusal."""
+    from .approval_step_policy import initiator_may_decide
+
+    return initiator_may_decide(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                definition=definition, step_id=step_id)
+
+
 def _person_refusal(store: Any, conn, *, person: str, departments: tuple, tenant_id: str,
                     workflow_id: str, step_id: str, run: dict,
                     definition: dict) -> str | None:
@@ -196,7 +206,9 @@ def _person_refusal(store: Any, conn, *, person: str, departments: tuple, tenant
     from .tools.mcp_person_pat import person_credential, system_of
     from .workers.membership import may_decide
 
-    if person == str(run.get("initiator") or "").strip():
+    if person == str(run.get("initiator") or "").strip() and not _initiator_may_decide(
+            conn, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
+            definition=definition):
         return INITIATOR
     disabled = account_refusal(person)
     if disabled:

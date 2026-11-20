@@ -86,6 +86,7 @@ def _policy_view(row: dict | None, fingerprint: str | None) -> dict | None:
     if not row:
         return None
     return {"id": row["id"], "mode": row["mode"], "fallback": row.get("fallback"),
+            "initiator_may_decide": bool(row.get("initiator_may_decide")),
             "status": row["status"], "status_reason": row.get("status_reason"),
             "set_by": row["set_by"], "set_at": _stamp(row.get("set_at")),
             "stale": fingerprint is None or fingerprint != row["step_fingerprint"]}
