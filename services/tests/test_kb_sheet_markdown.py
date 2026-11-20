@@ -139,3 +139,12 @@ def test_no_candidate_falls_back_to_first_two_cell_row():
 
     assert _header_index([["Tiêu đề"], ["01/07/2022", "5"], ["x", "y"]]) == 1
     assert _header_index([["chỉ một ô"], ["khác"]]) is None
+
+
+def test_year_header_over_numeric_data_stays_header():
+    md = xlsx_to_markdown(_xlsx({"PC": [
+        ["Loại", "2022", "2023"],
+        ["Thuê nhà", "1500000", "1600000"],
+        ["Xăng xe", "500000", "550000"],
+    ]}))
+    assert "### PC · Thuê nhà" in md and "- 2023: 1600000" in md

@@ -246,12 +246,20 @@ def _is_header_candidate(row: list[str], nxt: list[str] | None) -> bool:
     filled = [i for i, c in enumerate(row) if c]
     if len(filled) < 2:
         return False
+    if nxt is None:
+        return False
     for i in filled:
         cell = row[i]
-        if (len(cell) > HEADER_CELL_MAX_CHARS or _HEADER_DATE.match(cell)
-                or _HEADER_NUMBER.match(cell)):
+        if len(cell) > HEADER_CELL_MAX_CHARS:
             return False
-    return nxt is not None and any(i < len(nxt) and nxt[i] for i in filled)
+        if _HEADER_DATE.match(cell) or _HEADER_NUMBER.match(cell):
+            # A numeric label (a year column) is a real header only when the data
+            # under it is numeric too; a number/date beside a text row ("Thời gian
+            # áp dụng | 01/07/2022") is a statement, not a header.
+            below = nxt[i] if i < len(nxt) else ""
+            if not (_HEADER_DATE.match(below) or _HEADER_NUMBER.match(below)):
+                return False
+    return any(i < len(nxt) and nxt[i] for i in filled)
 
 
 def _header_index(rows: list[list[str]]) -> int | None:
