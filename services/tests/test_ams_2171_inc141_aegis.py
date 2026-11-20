@@ -48,7 +48,7 @@ def _ticket(desc: str, attachments: list | None = None) -> dict:
 
 def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
-    assert wf["version"] == "2.0.3" and wf["status"] == "published"  # 2.0.3: #2259 (single_card); 2.0.2: #2239; 2.0.1: #2231
+    assert wf["version"] == "2.0.4" and wf["status"] == "published"  # 2.0.3: #2259 (single_card); 2.0.2: #2239; 2.0.1: #2231  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]

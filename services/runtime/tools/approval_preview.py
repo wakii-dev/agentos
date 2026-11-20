@@ -25,8 +25,11 @@ PREVIEW_FILES_KEY = "preview_files"
 PREVIEW_REFS_KEY = "_preview_file_refs"
 #: Largest file the approver's preview serves (the Portal preview's own ceiling).
 PREVIEW_MAX_BYTES = 20 * 1024 * 1024
-#: Longest argument value kept on the card.
+#: Longest argument value kept on the card (the marker below included).
 MAX_VALUE_CHARS = 1000
+#: Ends a value cut to :data:`MAX_VALUE_CHARS`: the approver sees it is not the whole text
+#: (#2335 review: a silent cut hid the end of a ticket comment on the card).
+CUT_MARK = " …(đã cắt)"
 _KEY_ARGS = ("issue_key", "key", "ticket_key")
 #: A platform object ref in any argument (AD-34): its key never reaches the card.
 _OBJECT_REF = re.compile("(?:" + "|".join(SCHEMES) + r")[^\s'\"]+")
@@ -47,7 +50,10 @@ def actor_kind(strategy: str | None) -> str:
 
 def _text(value: Any) -> str:
     text = value if isinstance(value, str) else repr(value)
-    return _OBJECT_REF.sub(REF_MASK, text)[:MAX_VALUE_CHARS]
+    text = _OBJECT_REF.sub(REF_MASK, text)
+    if len(text) <= MAX_VALUE_CHARS:
+        return text
+    return text[:MAX_VALUE_CHARS - len(CUT_MARK)] + CUT_MARK
 
 
 def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: str,

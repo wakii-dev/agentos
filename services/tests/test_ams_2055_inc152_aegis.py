@@ -212,7 +212,8 @@ def test_the_conclusion_row_and_the_hand_off_to_w1_02():
     assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0 added this row; 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert [r for r in table["rows"] if r["use_case"] == "INC-15.2"] == [{
         "use_case": "INC-15.2", "project": "TADS", "conclusion": "points_booked", "pl": "PL2.2",
-        "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": ""}]
+        "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
+        "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]  # #2334 columns
     hand = _steps()["s04e_handoff"]
     assert hand["params"]["target_workflow"] == "wf_ams_w1_02"
     assert hand["params"]["handoff_inputs"] == {

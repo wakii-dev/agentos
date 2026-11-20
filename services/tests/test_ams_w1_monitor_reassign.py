@@ -389,9 +389,15 @@ def test_w1_02_drops_a_placeholder_before_any_lookup(pl, kept, dropped):
     steps = _steps(W1_02)
     assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_dropped"] == \
         "${s00_run_inputs.rows_derived.0.pl_dropped?}"
-    body = steps["s04e_comment_text"]["inputs"]["rows"][0]["old_body"]  # #2360: the template moved here
-    assert "PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'}" in body
-    assert "${pl ||" not in body                       # the raw input is never printed again
+    # #2335 (R-5 / R-6): the PL is printed on the card (s02e.card_plan_note), not the comment —
+    # from the filtered list, never the raw input
+    assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_all"] == \
+        "${s00_run_inputs.rows_derived.0.pl_all || ''}"
+    plan = next(d for d in steps["s02e_transform"]["params"]["derivations"]
+                if d["as"] == "card_plan_note")["expr"]
+    assert "cell_text(col['pl_all'])" in plan
+    body = steps["s06b_jira_add_comment"]["params"]["comment_body"]
+    assert "${pl ||" not in body and "pl_all" not in body
 
 
 def test_a_placeholder_added_to_the_table_is_dropped_without_an_expression_change():

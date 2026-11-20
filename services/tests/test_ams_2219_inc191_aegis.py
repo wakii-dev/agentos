@@ -80,7 +80,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card
+    assert wf["version"] == "2.1.1" and wf["status"] == "published"  # 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -157,7 +157,7 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
 
 def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.24.0"  # 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows (above ci 1.22.0 = SR-13.1 #2172)
+    assert table["version"] == "1.25.0"  # 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows (above ci 1.22.0 = SR-13.1 #2172)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-19.1"] == [
         ("no_refund_line", "PL1.1", "payment", ["PayNT"])]
     assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["no_refund_line"]

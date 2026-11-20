@@ -35,6 +35,10 @@ def test_w1_01_handoff_carries_the_missing_info_text_after_the_evaluator():
         order.index("s07e_fields_handoff")
 
 
-def test_w1_02_card_summary_shows_the_ticket_note():
-    card = _steps("wf_ams_w1_02")["s05_approval"]["payload"]["summary"]
-    assert "s02e_transform.rows_derived.0.ticket_note_block" in card
+def test_w1_02_the_ticket_note_reaches_the_card_through_the_comment_row():
+    """#2335 (spec ams-use-case-contract R-5): the card summary no longer repeats the note (Mã
+    đơn twice); the note stays on the comment, which the card shows as its planned write."""
+    steps = _steps("wf_ams_w1_02")
+    assert "ticket_note_block" not in steps["s05_approval"]["payload"]["summary"]
+    assert "s02e_transform.rows_derived.0.ticket_note_block" in \
+        steps["s06b_jira_add_comment"]["params"]["comment_body"]

@@ -56,7 +56,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.0" and wf["status"] == "published"
+    assert wf["version"] == "2.0.1" and wf["status"] == "published"  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
@@ -87,7 +87,7 @@ def test_one_state_per_order_and_one_rule_per_state():
 
 def test_mismatches_rank_for_the_ticket_and_carry_no_pl_yet():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.24.0"
+    assert table["version"] == "1.25.0"  # 1.25.0: + column epic (#2334)
     assert [(r["conclusion"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] == "INC-06.1"] == [
         ("rsa_shipment_mismatch", None, None), ("shipment_missing", None, None)]
     assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["rsa_shipment_mismatch", "shipment_missing"]

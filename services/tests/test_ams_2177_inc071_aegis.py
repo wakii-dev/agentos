@@ -83,7 +83,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # #2177 monitor chosen; #2259 (single_card); #2239
+    assert wf["version"] == "2.1.1" and wf["status"] == "published"  # #2177 monitor chosen; #2259 (single_card); #2239  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}

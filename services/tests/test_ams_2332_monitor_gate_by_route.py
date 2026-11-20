@@ -158,4 +158,4 @@ def test_every_usage_pins_the_current_definition():
                                      *_load(BLOCK)["steps"]]
             if (s.get("skill_ref") or {}).get("skill_id") == SKILL]
     assert pins == [{"skill_id": SKILL, "version": "1.1.0"}] * 3
-    assert (w1["version"], inc151["version"]) == ("1.49.0", "1.11.2")  # #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)
+    assert (w1["version"], inc151["version"]) == ("1.50.0", "1.11.3")  # #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)

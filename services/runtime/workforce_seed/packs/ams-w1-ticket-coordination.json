@@ -46,7 +46,8 @@
     "#2333 (2026-11-19, option iii): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read. W1 declares ams_required_fields 1.0.0 (= the W2 1.7.0 content); W1-01 1.49.0 s03r_required reads it.",
     "#2333 review P1 (2026-11-19): ams_required_fields promo_code / invoice_info patterns now carry the SR-22.x / SR-23.x text rules (text_codes, text_no / text_day) — ONE evaluation: W1-01 s03r_required and the SR s00r_required run the same skill on the same ticket text (summary + description + comments). Table version stays 1.0.0 (new on this branch).",
     "#2333 delta review (2026-11-19): ams_required_fields promo_code — a code without a separator only after the SR text_codes prefixes (mã KM / mã khuyến mãi / CTKM / cơ cấu KM); «chương trình» / «cơ cấu» alone still need ':' / '-' / quotes (pattern 199/200).",
-    "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.30.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI)."
+    "#2201 phase 2 (K5, 2026-11-20, spec ams-use-case-contract R-8): W1-01 1.50.0 — a chat turn that is only a ticket key / link starts W1-01 with ticket = {key} (input ticket x-agentos-derive into=key, projects ${tenant.ams_projects}, verified by jira-requester-read.jira_get_issue with the ASKER's PAT; server = generator workflow_inputs.read_servers). s00_run_mode: chat = 1 only when the server-owned _trigger.kind == 'chat' (intent/dispatch.start_run); scanner / Portal / golden ⇒ 0. s06_chat_confirm (approval, guard chat == 1, approver_role ams.approver (Pass 3: SoD TD-0465 — the asker is the run's initiator and may not decide it; the card names the asker)): card ticket → use case + route_reason, missing data, Monitor, 'chạy không?'; s04_approval, s05_jira_add_comment, s07c_action, s07e_fields_handoff, s07f_transition_handoff depend on it. Guard false ⇒ auto-skipped (scanner run unchanged); rejected ⇒ break, nothing written. s04 summary reads s01a when ticket has only a key; s07c item_version already falls back to s01a.updated. Edited in the finished pack like #2154/#2160/#2190 (overlay W1-01 predates these steps).",
+    "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.32.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -136,6 +137,22 @@
       "server_key": "jira-files-write",
       "token_strategy": "approver_pat",
       "transport": "aegis"
+    },
+    {
+      "server_key": "jira-requester-read",
+      "display_name": "Jira — đọc ticket bằng PAT của người hỏi",
+      "transport": "aegis",
+      "aegis_server": "jira",
+      "base_url": "http://mcp-mock-jira-requester-read.agentos.svc.cluster.local:8000/mcp/jira-requester-read",
+      "token_strategy": "runner_pat",
+      "credential_system": "jira",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "delegation_level": "L0",
+      "allow_tools": [
+        "jira_get_issue"
+      ]
     },
     {
       "allow_tools": [
@@ -3657,9 +3674,30 @@
             "advanced": false,
             "label": "Ticket Jira",
             "name": "ticket",
-            "note": "Một ticket do bộ quét Jira đưa vào (key, summary, status, priority, duedate, updated, assignee, reporter).",
+            "note": "Một ticket do bộ quét Jira đưa vào (key, summary, status, priority, duedate, updated, assignee, reporter), hoặc mã / link ticket người hỏi dán trong chat (chỉ key — các bước đọc lại ticket qua s01a_jira_get_issue).",
             "required": true,
-            "type": "object"
+            "type": "object",
+            "x-agentos-derive": {
+              "into": "key",
+              "projects": "${tenant.ams_projects}",
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              },
+              "from_tool": [
+                {
+                  "server": "jira-requester-read",
+                  "tool": "jira_get_issue",
+                  "args": {
+                    "issue_key": "{value}"
+                  },
+                  "take": "/key",
+                  "verify": true
+                }
+              ]
+            }
           }
         ],
         "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
@@ -3667,6 +3705,33 @@
           "jira-write": "item_actor_pat"
         },
         "steps": [
+          {
+            "depends_on": [],
+            "id": "s00_run_mode",
+            "inputs": {
+              "rows": [
+                {
+                  "trigger_kind": "${_trigger.kind?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chat",
+                  "expr": "1 if cell_text(col['trigger_kind']) == 'chat' else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
+            "title": "Lượt chạy từ chat (người hỏi dán mã/link ticket) hay từ bộ quét Jira / Portal — chỉ _trigger.kind = chat (server gán) mới là lượt chat",
+            "type": "ai_generated"
+          },
           {
             "depends_on": [],
             "id": "s01a_jira_get_issue",
@@ -4125,45 +4190,6 @@
           },
           {
             "depends_on": [
-              "s07d_fields",
-              "s08k_confirm_gate"
-            ],
-            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not s07d_fields.rows_derived.0.assign_pending",
-            "id": "s07f_transition_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${ticket.key}",
-                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
-                "issue_type": "${s01a_jira_get_issue.issuetype}",
-                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
-                "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
-                "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}",
-                "transition_only": true
-              },
-              "target_workflow": "wf_ams_w1_02",
-              "item_key": "${ticket.key}",
-              "item_version": "${ticket.updated || s01a_jira_get_issue.updated || ''}",
-              "single_card": true,
-              "business_keys": [
-                "monitor",
-                "confirmed",
-                "monitor_only",
-                "transition_only"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.6",
-            "title": "Ticket đã có Monitor, vừa được xác nhận, còn Open/Re-Open: chuyển WF-W1-02 chỉ chuyển trạng thái «1. Confirm» (không ghi trường)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
               "s08c_confirm_facts"
             ],
             "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != '' and s07a_project_key.rows_derived.0.check_jira == 1",
@@ -4617,10 +4643,105 @@
           },
           {
             "depends_on": [
+              "s03_evaluator",
+              "s03b_ask_reasons"
+            ],
+            "id": "s05a_ask_text",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${ticket.key}",
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03b_ask_reasons.rows_derived.0.ask_text}.${s07a_project_key.rows_derived.0.route_note || ''}",
+                  "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}",
+                  "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_requester_ask_text",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5.1",
+            "title": "Nội dung hỏi lại; không gửi lại nội dung đã có trên ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_run_mode",
+              "s03_evaluator",
+              "s05a_ask_text",
+              "s07b_route",
+              "s07d_fields",
+              "s08k_confirm_gate"
+            ],
+            "guard": "s00_run_mode.rows_derived.0.chat == 1",
+            "id": "s06_chat_confirm",
+            "payload": {
+              "title": "Chạy tiếp ticket ${ticket.key}?",
+              "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "ticket_view": {
+                "issue_key": "${ticket.key}",
+                "title": "${s01a_jira_get_issue.summary?}",
+                "priority": "${s01a_jira_get_issue.priority?}",
+                "reporter": "${s01a_jira_get_issue.reporter_name || s01a_jira_get_issue.reporter || ''}",
+                "status": "${s01a_jira_get_issue.status?}",
+                "monitor": "${s01a_jira_get_issue.monitor_name?}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
+            "title": "AMS xác nhận chạy tiếp lượt chat (người hỏi dán mã/link ticket): ticket → use case, dữ liệu thiếu, Monitor",
+            "type": "approval",
+            "approver_role": "ams.approver"
+          },
+          {
+            "depends_on": [
+              "s07d_fields",
+              "s08k_confirm_gate",
+              "s06_chat_confirm"
+            ],
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not s07d_fields.rows_derived.0.assign_pending",
+            "id": "s07f_transition_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${ticket.key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
+                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
+                "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}",
+                "transition_only": true
+              },
+              "target_workflow": "wf_ams_w1_02",
+              "item_key": "${ticket.key}",
+              "item_version": "${ticket.updated || s01a_jira_get_issue.updated || ''}",
+              "single_card": true,
+              "business_keys": [
+                "monitor",
+                "confirmed",
+                "monitor_only",
+                "transition_only"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.6",
+            "title": "Ticket đã có Monitor, vừa được xác nhận, còn Open/Re-Open: chuyển WF-W1-02 chỉ chuyển trạng thái «1. Confirm» (không ghi trường)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s07d_fields",
               "s08k_confirm_gate",
               "s03_evaluator",
-              "s03b_ask_reasons"
+              "s03b_ask_reasons",
+              "s06_chat_confirm"
             ],
             "guard": "s07d_fields.rows_derived.0.applies == 1 and ((s07d_fields.rows_derived.0.monitor or '') == '' or s07d_fields.rows_derived.0.assign_pending)",
             "id": "s07e_fields_handoff",
@@ -4666,42 +4787,18 @@
             "type": "ai_generated"
           },
           {
-            "depends_on": [
-              "s03_evaluator",
-              "s03b_ask_reasons"
-            ],
-            "id": "s05a_ask_text",
-            "inputs": {
-              "rows": [
-                {
-                  "key": "${ticket.key}",
-                  "comments": "${s01a_jira_get_issue.comments?}",
-                  "body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03b_ask_reasons.rows_derived.0.ask_text}.${s07a_project_key.rows_derived.0.route_note || ''}",
-                  "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}",
-                  "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "ams_requester_ask_text",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5.1",
-            "title": "Nội dung hỏi lại; không gửi lại nội dung đã có trên ticket",
-            "type": "ai_generated"
-          },
-          {
             "approver_role": "ams.approver",
             "depends_on": [
               "s05a_ask_text",
               "s07b_route",
-              "s07d_fields"
+              "s07d_fields",
+              "s06_chat_confirm"
             ],
             "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "[${ticket.key}] ${ticket.summary} — AMS xác nhận câu hỏi lại (chế độ đề xuất)${s07a_project_key.rows_derived.0.route_note || ''}"
+              "summary": "[${ticket.key}] ${ticket.summary || s01a_jira_get_issue.summary || ''} — AMS xác nhận câu hỏi lại (chế độ đề xuất)${s07a_project_key.rows_derived.0.route_note || ''}"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#4",
             "title": "AMS xác nhận câu hỏi lại (chế độ đề xuất)",
@@ -4713,7 +4810,8 @@
               "s04_approval",
               "s05a_ask_text",
               "s07b_route",
-              "s07d_fields"
+              "s07d_fields",
+              "s06_chat_confirm"
             ],
             "for_each": {
               "as": "item",
@@ -4762,7 +4860,8 @@
               "s05_jira_add_comment",
               "s07b_route",
               "s07d_fields",
-              "s05a_ask_text"
+              "s05a_ask_text",
+              "s06_chat_confirm"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
             "id": "s07c_action",
@@ -4921,7 +5020,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.49.0"
+      "version": "1.50.0"
     },
     {
       "data_classes": [
@@ -5106,6 +5205,38 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Phản hồi requester — Kết quả",
+            "name": "reply_result",
+            "required": false,
+            "type": "string",
+            "note": "#2334 (spec ams-use-case-contract R-3): kết quả của kết luận do quy trình use case chuyển sang. Có (cùng Nguyên nhân) ⇒ sau khi ghi trường, W1-02 chuyển WF-W1-04 phản hồi requester (giữ trạng thái ticket). Có kết quả mà thiếu nguyên nhân ⇒ không chuyển, lượt báo lý do. Trống cả hai ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phản hồi requester — Nguyên nhân",
+            "name": "reply_cause",
+            "required": false,
+            "type": "string",
+            "note": "#2334: nguyên nhân của kết quả (đầu vào cause của WF-W1-04)."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phản hồi requester — Việc requester cần làm",
+            "name": "reply_action",
+            "required": false,
+            "type": "string",
+            "note": "#2334: đầu vào requester_action của WF-W1-04; trống ⇒ phản hồi chỉ có kết quả + nguyên nhân."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phản hồi requester — Lời chào mở đầu",
+            "name": "reply_greeting",
+            "required": false,
+            "type": "string",
+            "note": "#2334: đầu vào greeting của WF-W1-04; trống ⇒ phản hồi không có lời chào.",
             "label": "Nội dung comment cho team dự án",
             "name": "team_comment",
             "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ.",
@@ -5135,7 +5266,9 @@
                   "transition_only": "${transition_only?}",
                   "assign_only": "${assign_only?}",
                   "assignee_team": "${assignee_team?}",
-                  "pl_hold_cfg": "${table.ams_pl_placeholders}"
+                  "pl_hold_cfg": "${table.ams_pl_placeholders}",
+                  "reply_result": "${reply_result?}",
+                  "reply_cause": "${reply_cause?}"
                 }
               ]
             },
@@ -5213,6 +5346,18 @@
                 {
                   "as": "card_title_run",
                   "expr": "('[' + col['run_mode'] + ' ASSIGN][' + cell_text(col['issue_key']) + '] Gắn PL theo kết luận và chuyển team dự án (bước 5)') if col['conclusion_run'] else col['card_title']"
+                },
+                {
+                  "as": "reply_run",
+                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and (len(split_text(cell_text(map_value('reply_result', col, '')), '\\n')) > 0 or len(split_text(cell_text(map_value('reply_cause', col, '')), '\\n')) > 0)"
+                },
+                {
+                  "as": "reply_missing",
+                  "expr": "join_text([n for n, k in [['kết quả', 'reply_result'], ['nguyên nhân', 'reply_cause']] if len(split_text(cell_text(map_value(k, col, '')), '\\n')) == 0], ', ') if col['reply_run'] else ''"
+                },
+                {
+                  "as": "reply_ready",
+                  "expr": "col['reply_run'] and col['reply_missing'] == ''"
                 }
               ]
             },
@@ -5545,11 +5690,19 @@
                 },
                 {
                   "as": "ticket_note_block",
-                  "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
+                  "expr": "('\\n\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
                 },
                 {
                   "as": "monitor_only_block",
                   "expr": "'\\n\\nLượt này chỉ gắn Monitor; PL và người phụ trách sẽ được gắn sau khi có kết luận.' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ''"
+                },
+                {
+                  "as": "epic_card_note",
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nEpic: ' + cell_text(col['epic']) if bool(col['epic_ok']) else ('\\n\\nEpic: ' + cell_text(col['epic']) + ' không ghi được (không phải mã ticket hoặc Jira không cho sửa trường Epic Link) — AMS gắn' if cell_text(col['epic']) != '' else '\\n\\nEpic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic'))"
+                },
+                {
+                  "as": "card_plan_note",
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi') + (('\\nTrường chưa ghi lên Jira: ' + col['skip_note']) if cell_text(col['skip_note']) != '' else ''))"
                 }
               ]
             },
@@ -5723,52 +5876,62 @@
             "id": "s04_narrative",
             "inputs": {
               "context": {
-                "assignee": "${s01_mapping.rows_mapped?}",
-                "description": "${s02a_jira_get_issue.description}",
-                "due": {
-                  "priority": "${s02a_jira_get_issue.priority || ''}",
-                  "sla_days": "${s02e_transform.rows_derived.0.sla_days?}",
-                  "due_date": "${s02e_transform.rows_derived.0.due_date?}",
-                  "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule?}",
-                  "due_write": "${s02e_transform.rows_derived.0.due_write?}",
-                  "assignee_final": "${s02e_transform.rows_derived.0.assignee_final?}",
-                  "team_person": "${s02e_transform.rows_derived.0.team_person?}",
-                  "pl_list": "${s02e_transform.rows_derived.0.pl_list?}",
-                  "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched?}",
-                  "chain_value": "${s02e_transform.rows_derived.0.chain_value?}",
-                  "skip_note": "${s02e_transform.rows_derived.0.skip_note?}",
-                  "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block?}",
-                  "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block?}"
-                },
                 "issue_key": "${issue_key}",
-                "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
-                "pl": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
-                "scope": "${s03_mapping.rows_mapped}",
-                "summary": "${s02a_jira_get_issue.summary}"
+                "summary": "${s02a_jira_get_issue.summary}",
+                "description": "${s02a_jira_get_issue.description}"
               }
             },
             "params": {
-              "instruction": "Tóm tắt yêu cầu của ticket cho team dự án: vấn đề, dữ liệu đã kiểm và bằng chứng, kết luận PL/Label, việc cần team dự án làm."
+              "instruction": "Tóm tắt vấn đề requester gặp trong ticket cho team dự án, ngắn gọn (1–3 câu), chỉ từ tiêu đề và mô tả ticket. Không nêu dữ liệu đã kiểm hay kết luận (lượt này chưa có kết luận của quy trình kiểm tra), không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
             },
             "skill_ref": {
               "skill_id": "text_draft",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
-            "title": "Tóm tắt yêu cầu + bằng chứng cho team dự án",
+            "title": "Tóm tắt vấn đề của ticket cho team dự án (lượt chưa có kết luận)",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run"
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.reply_ready"
           },
           {
             "depends_on": [
-              "s04_narrative"
+              "s03_mapping"
+            ],
+            "id": "s04k_conclusion_narrative",
+            "inputs": {
+              "context": {
+                "issue_key": "${issue_key}",
+                "summary": "${s02a_jira_get_issue.summary}",
+                "description": "${s02a_jira_get_issue.description}",
+                "conclusion": {
+                  "result": "${reply_result?}",
+                  "cause": "${reply_cause?}"
+                }
+              }
+            },
+            "params": {
+              "instruction": "Tóm tắt ticket cho team dự án, ngắn gọn, theo ba ý: vấn đề requester gặp (từ tiêu đề, mô tả); dữ liệu đã kiểm và kết luận (chỉ từ mục conclusion). Không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
+            },
+            "skill_ref": {
+              "skill_id": "text_draft",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4k",
+            "title": "Lượt có kết luận: tóm tắt vấn đề + dữ liệu đã kiểm + kết luận cho team dự án",
+            "type": "ai_generated",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and s00_run_inputs.rows_derived.0.reply_ready"
+          },
+          {
+            "depends_on": [
+              "s04_narrative",
+              "s04k_conclusion_narrative"
             ],
             "guard": "not s00_run_inputs.rows_derived.0.fields_only_run",
             "id": "s04e_comment_text",
             "inputs": {
               "rows": [
                 {
-                  "old_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+                  "old_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
                   "team_comment": "${team_comment || ''}"
                 }
               ]
@@ -5889,6 +6052,7 @@
             "approver_role": "ams.approver",
             "depends_on": [
               "s04_narrative",
+              "s04k_conclusion_narrative",
               "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
@@ -5900,7 +6064,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -6365,6 +6529,52 @@
             }
           },
           {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển WF-W1-04 phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
+                  "when": "s00_run_inputs.rows_derived.0.reply_run and not s00_run_inputs.rows_derived.0.reply_ready"
+                }
+              ],
+              "reason": "Chưa chuyển WF-W1-04 phản hồi requester.",
+              "unless": "not s00_run_inputs.rows_derived.0.reply_run or s02h_ticket_state.rows_derived.0.conclusion_lane"
+            },
+            "depends_on": [
+              "s07c_jira_transition"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.reply_ready and not s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "id": "s08_reply_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "business_keys": [
+                "result",
+                "cause",
+                "requester_action"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "result": "${reply_result}",
+                "cause": "${reply_cause}",
+                "requester_action": "${reply_action?}",
+                "greeting": "${reply_greeting?}",
+                "keep_status": true
+              },
+              "item_key": "${issue_key}:reply",
+              "item_version": "${s02a_jira_get_issue.updated || ''}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#8",
+            "title": "Kết luận của use case → WF-W1-04 phản hồi requester, giữ trạng thái ticket (8)",
+            "type": "ai_generated"
+          },
+          {
             "actor_source": {
               "input": "monitor",
               "item_input": "issue_key",
@@ -6734,6 +6944,7 @@
             "auto_approve_allowed": true,
             "depends_on": [
               "s04_narrative",
+              "s04k_conclusion_narrative",
               "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
@@ -6745,7 +6956,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS — PL, người phụ trách, hạn xử lý theo kết luận của quy trình kiểm tra; muốn sửa thì Từ chối rồi chạy lại tay; ghi bằng tài khoản Monitor của ticket",
-              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -7183,6 +7394,52 @@
               "on_item_error": "fail",
               "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
             }
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Kết luận của quy trình kiểm tra chưa có ${s00_run_inputs.rows_derived.0.reply_missing} — chưa chuyển WF-W1-04 phản hồi requester; AMS bổ sung kết luận rồi chạy lại.",
+                  "when": "s00_run_inputs.rows_derived.0.reply_run and not s00_run_inputs.rows_derived.0.reply_ready"
+                }
+              ],
+              "reason": "Chưa chuyển WF-W1-04 phản hồi requester.",
+              "unless": "not s00_run_inputs.rows_derived.0.reply_run or not s02h_ticket_state.rows_derived.0.conclusion_lane"
+            },
+            "depends_on": [
+              "s07kc_jira_transition"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.reply_ready and s02h_ticket_state.rows_derived.0.conclusion_lane",
+            "id": "s08k_reply_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_04"
+              ],
+              "business_keys": [
+                "result",
+                "cause",
+                "requester_action"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "result": "${reply_result}",
+                "cause": "${reply_cause}",
+                "requester_action": "${reply_action?}",
+                "greeting": "${reply_greeting?}",
+                "keep_status": true
+              },
+              "item_key": "${issue_key}:reply",
+              "item_version": "${s02a_jira_get_issue.updated || ''}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_04"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#8k",
+            "title": "Lượt có kết luận: WF-W1-04 phản hồi requester, giữ trạng thái ticket (8k)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -7222,7 +7479,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.30.0"
+      "version": "1.32.0"
     },
     {
       "data_classes": [
