@@ -262,7 +262,7 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required" in steps["s03_evaluator"]["depends_on"]
-    assert _wf()["version"] == "1.50.0"  # #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.51.0"  # #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.0.0" and "ask" in [c["name"] for c in table["columns"]]
 

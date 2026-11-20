@@ -46,7 +46,8 @@
     "#2333 (2026-11-19, option iii): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read. W1 declares ams_required_fields 1.0.0 (= the W2 1.7.0 content); W1-01 1.49.0 s03r_required reads it.",
     "#2333 review P1 (2026-11-19): ams_required_fields promo_code / invoice_info patterns now carry the SR-22.x / SR-23.x text rules (text_codes, text_no / text_day) — ONE evaluation: W1-01 s03r_required and the SR s00r_required run the same skill on the same ticket text (summary + description + comments). Table version stays 1.0.0 (new on this branch).",
     "#2333 delta review (2026-11-19): ams_required_fields promo_code — a code without a separator only after the SR text_codes prefixes (mã KM / mã khuyến mãi / CTKM / cơ cấu KM); «chương trình» / «cơ cấu» alone still need ':' / '-' / quotes (pattern 199/200).",
-    "#2201 phase 2 (K5, 2026-11-20, spec ams-use-case-contract R-8): W1-01 1.50.0 — a chat turn that is only a ticket key / link starts W1-01 with ticket = {key} (input ticket x-agentos-derive into=key, projects ${tenant.ams_projects}, verified by jira-requester-read.jira_get_issue with the ASKER's PAT; server = generator workflow_inputs.read_servers). s00_run_mode: chat = 1 only when the server-owned _trigger.kind == 'chat' (intent/dispatch.start_run); scanner / Portal / golden ⇒ 0. s06_chat_confirm (approval, guard chat == 1, approver_role ams.approver (Pass 3: SoD TD-0465 — the asker is the run's initiator and may not decide it; the card names the asker)): card ticket → use case + route_reason, missing data, Monitor, 'chạy không?'; s04_approval, s05_jira_add_comment, s07c_action, s07e_fields_handoff, s07f_transition_handoff depend on it. Guard false ⇒ auto-skipped (scanner run unchanged); rejected ⇒ break, nothing written. s04 summary reads s01a when ticket has only a key; s07c item_version already falls back to s01a.updated. Edited in the finished pack like #2154/#2160/#2190 (overlay W1-01 predates these steps)."
+    "#2201 phase 2 (K5, 2026-11-20, spec ams-use-case-contract R-8): W1-01 1.50.0 — a chat turn that is only a ticket key / link starts W1-01 with ticket = {key} (input ticket x-agentos-derive into=key, projects ${tenant.ams_projects}, verified by jira-requester-read.jira_get_issue with the ASKER's PAT; server = generator workflow_inputs.read_servers). s00_run_mode: chat = 1 only when the server-owned _trigger.kind == 'chat' (intent/dispatch.start_run); scanner / Portal / golden ⇒ 0. s06_chat_confirm (approval, guard chat == 1, approver_role ams.approver (Pass 3: SoD TD-0465 — the asker is the run's initiator and may not decide it; the card names the asker)): card ticket → use case + route_reason, missing data, Monitor, 'chạy không?'; s04_approval, s05_jira_add_comment, s07c_action, s07e_fields_handoff, s07f_transition_handoff depend on it. Guard false ⇒ auto-skipped (scanner run unchanged); rejected ⇒ break, nothing written. s04 summary reads s01a when ticket has only a key; s07c item_version already falls back to s01a.updated. Edited in the finished pack like #2154/#2160/#2190 (overlay W1-01 predates these steps).",
+    "#2053 (2026-11-19, mentor approve): INC-02.3 joins the auto flow without touching the logic of the standard process. wf_ams_w1_01 1.51.0 appends wf_ams_inc_02_3 to the allowed targets of s07c_action (the list keeps only published workflows; INC-02.3 is declared published in the W4 pack, 1.5.0); ams_use_case_keywords 1.13.0 adds five FADS rows for INC-02.3 from the AMS sheet keywords (lỗi UI / padding / layout 1, hình ảnh sản phẩm 0.5, title 0.25); INC-02.1 / 02.2 have no keyword rows yet and the SR-23.x FADS rows share none of these words. handoff_inputs of s07c_action is NOT widened with product_ref: INC-02.3 reads it from the ticket on handoff (x-agentos-derive.on_handoff), so the 50 other published workflows keep their inputs. Finished pack edited by hand like #2090 / #2259."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2818,9 +2819,51 @@
           ],
           "weight": 1,
           "project": "TADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)l[ỗo]i\\ UI\\b"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)\\bpadding\\b"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)\\blayout\\b",
+            "(?i)(\\bpadding\\b|\\btitle\\b|l[ỗo]i\\ UI\\b)"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)\\btitle\\b",
+            "(?i)(\\bpadding\\b|\\blayout\\b|l[ỗo]i\\ UI\\b)"
+          ],
+          "weight": 0.25,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)h[ìi]nh\\ [ảa]nh\\ s[ảa]n\\ ph[ẩa]m"
+          ],
+          "weight": 0.5,
+          "project": "FADS"
         }
       ],
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     {
       "columns": [
@@ -4916,7 +4959,8 @@
                 "wf_ams_sr_12_1",
                 "wf_ams_sr_17_1",
                 "wf_ams_sr_24_1",
-                "wf_ams_inc_06_1"
+                "wf_ams_inc_06_1",
+                "wf_ams_inc_02_3"
               ],
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
@@ -5019,7 +5063,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.50.0"
+      "version": "1.51.0"
     },
     {
       "data_classes": [

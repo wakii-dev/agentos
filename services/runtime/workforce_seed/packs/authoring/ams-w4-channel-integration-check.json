@@ -356,7 +356,7 @@
       "version": "1.0.3"
     },
     "wf_ams_inc_02_3": {
-      "status": "tested",
+      "status": "published",
       "data_classes": [
         "ticket",
         "ticket_attachment",
@@ -384,13 +384,24 @@
               }
             ]
           },
-          "note": "Em đọc tên/mã sản phẩm từ dòng «Tên/mã sản phẩm» trong mô tả ticket; ticket không ghi thì em hỏi anh chị."
+          "note": "Em đọc tên/mã sản phẩm từ dòng «Tên/mã sản phẩm» trong mô tả ticket; ticket không ghi thì em hỏi anh chị.",
+          "required": false,
+          "x-agentos-chat-required": true
         },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
           "name": "pl",
           "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
         }
@@ -441,7 +452,7 @@
           "inputs": {
             "rows": [
               {
-                "ref": "${product_ref}"
+                "ref": "${product_ref || ''}"
               }
             ]
           },
@@ -698,7 +709,7 @@
           }
         }
       },
-      "version": "1.4.3"
+      "version": "1.5.0"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",
