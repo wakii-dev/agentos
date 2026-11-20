@@ -36,7 +36,7 @@ OP_KIND = "workflow_call"
 STEP_TYPE = "handoff"
 OUTPUTS = ["run_id", "target_workflow"]
 _KEYS = ("target_workflow", "inputs", "item_key", "item_version", "allowed_targets",
-         "single_card", "business_keys", "allow_reentry")
+         "single_card", "business_keys", "allow_reentry", "rerun_on_target_upgrade")
 ALLOWED = "allowed_targets"
 
 
@@ -135,6 +135,11 @@ def _handoff_inputs(params: dict[str, Any], where: str) -> dict[str, Any]:
         if not isinstance(params.get("allow_reentry"), bool):
             raise HandoffStepError(f"{where}: handoff 'allow_reentry' must be true or false")
         out["allow_reentry"] = params["allow_reentry"]
+    if "rerun_on_target_upgrade" in params:   # #2379: run again when the target was upgraded
+        if not isinstance(params.get("rerun_on_target_upgrade"), bool):
+            raise HandoffStepError(
+                f"{where}: handoff 'rerun_on_target_upgrade' must be true or false")
+        out["rerun_on_target_upgrade"] = params["rerun_on_target_upgrade"]
     allowed = _allowed_targets(params, target.strip(), where)
     if allowed is not None:
         out[ALLOWED] = allowed

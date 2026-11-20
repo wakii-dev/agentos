@@ -8,7 +8,8 @@
     "Contract cases: packs/trials/library-workflow.json · test: services/tests/test_dwf_s1_library_generic.py.",
     "1.2.0 (#2190, spec ams-inc-03-1-aegis R-19): optional item_version (ISO-8601 moment of the item, e.g. Jira updated) — an item updated after the old hand's whole chain ended is handed again; same / older / absent version reuses as with item_key.",
     "1.3.0 (#2259, spec ams-w1-02-single-card D-1): optional single_card (bool, needs item_key) + business_keys (input names compared for 'same data') — one open card per (tenant, target, item_key): waiting + same ⇒ bumped to the top, waiting + different ⇒ cancelled and re-created, finished ⇒ reused only when the data is the same and the item was not updated after the old chain. Optional inputs ⇒ a minor bump of the skill; pack_version stays 1.0.0 as for 1.1.0 / 1.2.0 (versions are per skill).",
-    "1.4.0 (#2373, spec ams-use-case-contract): optional allow_reentry (bool) — this step is a CONTINUATION BOUNDARY: the run it mints roots a new hand-off segment (loop and depth checks count back only to the nearest boundary; at most one boundary per chain, a second is HandoffLoop); absent ⇒ any workflow already in the chain is refused as before. Optional input ⇒ a minor bump of the skill; pack_version stays 1.0.0."
+    "1.4.0 (#2373, spec ams-use-case-contract): optional allow_reentry (bool) — this step is a CONTINUATION BOUNDARY: the run it mints roots a new hand-off segment (loop and depth checks count back only to the nearest boundary; at most one boundary per chain, a second is HandoffLoop); absent ⇒ any workflow already in the chain is refused as before. Optional input ⇒ a minor bump of the skill; pack_version stays 1.0.0.",
+    "1.5.0 (#2379, spec ams-use-case-contract): optional rerun_on_target_upgrade (bool) — a hand that would be reused because its chain ENDED (same / older / absent item_version) is started again when the target's current published version is NEWER than the version that run pinned (reuse_reason target_upgraded); a hand whose chain still runs (live), a rejected proposal and a single_card card still open keep being reused; absent ⇒ as before. Optional input ⇒ a minor bump of the skill."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -564,6 +565,164 @@
               "single_card": "${single_card}",
               "business_keys": "${business_keys}",
               "allow_reentry": "${allow_reentry}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "action:chuyển sang workflow use"
+        }
+      }
+    },
+    {
+      "skill_id": "workflow_handoff",
+      "version": "1.5.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L1",
+      "parameters": [
+        {
+          "name": "target_workflow",
+          "description": "Workflow nhận việc (id workflow đã publish cùng tenant)",
+          "required": true
+        },
+        {
+          "name": "handoff_inputs",
+          "description": "Đầu vào cho workflow nhận việc (khoá = input đã khai của workflow đó)",
+          "required": true
+        },
+        {
+          "name": "allowed_targets",
+          "description": "Các workflow được phép nhận việc (id workflow của chính nhân viên số; bắt buộc — đích lấy từ bước trước phải nằm trong danh sách)",
+          "required": true
+        },
+        {
+          "name": "item_key",
+          "description": "Khóa gộp việc (tùy chọn): hai lần chuyển cùng (tenant, target, item_key) khi bản giao con đang chạy/đã xong thì gộp làm một; vắng thì không gộp (như cũ).",
+          "required": false
+        },
+        {
+          "name": "item_version",
+          "description": "Phiên bản của việc (tùy chọn, thời điểm ISO-8601, ví dụ trường updated của ticket Jira): việc đã cập nhật SAU lúc cả chuỗi của bản giao cũ kết thúc thì được chuyển lại; cùng phiên bản, cũ hơn hoặc vắng thì gộp như item_key.",
+          "required": false
+        },
+        {
+          "name": "single_card",
+          "description": "Một phiếu đang mở mỗi (tenant, đích, item_key) (tùy chọn, true/false; cần item_key): phiếu cũ đang chờ và dữ liệu giống thì giữ và đẩy lên đầu hộp duyệt; đang chờ nhưng dữ liệu khác thì huỷ phiếu cũ và tạo phiếu mới; phiếu cũ đã xong thì dùng lại khi dữ liệu giống và việc không được cập nhật sau lúc cả chuỗi cũ kết thúc. Vắng thì như cũ.",
+          "required": false
+        },
+        {
+          "name": "business_keys",
+          "description": "Tên các đầu vào của workflow nhận việc dùng để so «dữ liệu giống / khác» khi single_card bật (tùy chọn, danh sách tên; chỉ dùng cùng single_card).",
+          "required": false
+        },
+        {
+          "name": "allow_reentry",
+          "description": "Bước này là ranh giới đoạn (tùy chọn, true/false): run con nó sinh ra mở một đoạn chuyển giao mới (kiểm vòng lặp và độ sâu chỉ tính trong đoạn); tối đa một ranh giới trong cả chuỗi. Vắng thì như cũ.",
+          "required": false
+        },
+        {
+          "name": "rerun_on_target_upgrade",
+          "description": "Chạy lại khi use case đích lên bản mới (tùy chọn, true/false): hand cũ đã kết thúc (cùng phiên bản hoặc cũ hơn) mà bản đã publish hiện tại của đích MỚI HƠN bản của run cũ thì chạy mới (reuse_reason=target_upgraded) thay vì dùng lại kết quả cũ; hand còn chạy (kể cả con cháu) vẫn dùng lại. Vắng thì như cũ.",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "workflow_handoff",
+        "name": "Chuyển việc sang workflow khác",
+        "skill_type": "action",
+        "mission": "Chuyển việc sang một workflow đã publish của cùng tenant (đích cố định hoặc lấy từ bước trước, luôn trong danh sách được phép), kèm đầu vào; workflow đích kiểm đầu vào đã khai, chống lặp vòng; việc đã cập nhật sau lần chuyển trước thì chuyển lại; khi bật single_card, mỗi việc chỉ có một phiếu đang mở và là phiếu mới nhất. Khi khai allow_reentry, bước mở một đoạn chuyển giao mới (một lần trong chuỗi).",
+        "inputs": [
+          {
+            "name": "target_workflow",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Workflow nhận việc"
+          },
+          {
+            "name": "handoff_inputs",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Đầu vào cho workflow nhận việc"
+          },
+          {
+            "name": "allowed_targets",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các workflow được phép nhận việc"
+          },
+          {
+            "name": "item_key",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Khóa gộp việc (tùy chọn)"
+          },
+          {
+            "name": "item_version",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Phiên bản của việc (tùy chọn, thời điểm ISO-8601)"
+          },
+          {
+            "name": "single_card",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Một phiếu đang mở mỗi (tenant, đích, item_key) (tùy chọn)"
+          },
+          {
+            "name": "business_keys",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Tên các đầu vào dùng để so dữ liệu giống / khác (tùy chọn)"
+          },
+          {
+            "name": "allow_reentry",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Bước là ranh giới đoạn chuyển giao, tối đa một lần trong chuỗi (tùy chọn)"
+          },
+          {
+            "name": "rerun_on_target_upgrade",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Chạy lại khi đích lên bản mới (tùy chọn)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "run_id",
+            "type": "string"
+          },
+          {
+            "name": "target_workflow",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "handoff",
+            "kind": "workflow_call",
+            "description": "Khởi chạy workflow đích với đầu vào đã khai (handoff).",
+            "params": {
+              "target_workflow": "${target_workflow}",
+              "inputs": "${handoff_inputs}",
+              "allowed_targets": "${allowed_targets}",
+              "item_key": "${item_key}",
+              "item_version": "${item_version}",
+              "single_card": "${single_card}",
+              "business_keys": "${business_keys}",
+              "allow_reentry": "${allow_reentry}",
+              "rerun_on_target_upgrade": "${rerun_on_target_upgrade}"
             }
           }
         ],

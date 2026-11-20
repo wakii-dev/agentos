@@ -276,6 +276,10 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                            code="HandoffInputInvalid")
     item_version = str(raw_version or "").strip()
     single_card, business_keys = options(payload, item_key)
+    rerun_on_upgrade = payload.get("rerun_on_target_upgrade")
+    if rerun_on_upgrade is not None and not isinstance(rerun_on_upgrade, bool):
+        raise SpawnRefused("rerun_on_target_upgrade của bước chuyển giao phải là true/false",
+                           code="HandoffInputInvalid")
     inputs = payload.get("inputs") or {}
     if not parent_run_id or not step_id or not target_id:
         raise SpawnRefused("bước chuyển giao thiếu run cha, bước hoặc quy trình đích",
@@ -336,6 +340,13 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
             existing = live_handoff(store, tenant_id=tenant_id, target_id=target_id,
                                     item_key=item_key, inputs=inputs,
                                     item_version=item_version)
+        fresh_reason = ""
+        if existing is not None and rerun_on_upgrade:   # #2379: opt-in, per step
+            from .handoff_version import TARGET_UPGRADED, target_upgraded
+            if target_upgraded(store, existing, target_id):
+                logger.info("handoff %s→%s item %s: run %s predates the published version",
+                            parent_run_id, target_id, item_key, existing["run_id"])
+                existing, fresh_reason = None, TARGET_UPGRADED
         # ``superseded_run_ids``: the async wrapper still has to cancel their durable
         # workflows — also on an activity retry of the step that cancelled them (OWN_RETRY).
         cancelled = {"superseded_run_ids": list(superseded_runs)} if superseded_runs else {}
@@ -384,11 +395,13 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                              "child_run_id": spawned.run_id, "item_key": item_key,
                              "requester": subject, "depth": len(chain),
                              "item_version": item_version,
-                             "supersedes_run_id": (superseded or {}).get("run_id")})
+                             "supersedes_run_id": (superseded or {}).get("run_id"),
+                             **({"reuse_reason": fresh_reason} if fresh_reason else {})})
     # ``reused`` False also on an idempotent replay (``spawned.created`` False): the run is
     # THIS step's own hand (same spawn key), not one folded in from another item hand.
     return {**spawned.as_dispatch(), "dispatched": spawned.dispatched, **derive_refs,
-            **cancelled, "reused": False}
+            **cancelled, "reused": False,
+            **({"reuse_reason": fresh_reason} if fresh_reason else {})}
 
 
 @activity.defn(name="start_handoff_run")

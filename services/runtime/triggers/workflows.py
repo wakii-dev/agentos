@@ -95,6 +95,8 @@ def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
         payload["allowed_targets"] = resolved["allowed_targets"]
     if resolved.get("allow_reentry") is not None:   # #2373: explicit per-step opt-in
         payload["allow_reentry"] = resolved["allow_reentry"]
+    if resolved.get("rerun_on_target_upgrade") is not None:   # #2379: explicit per-step opt-in
+        payload["rerun_on_target_upgrade"] = resolved["rerun_on_target_upgrade"]
     # #2190: only when the step names one — a payload without a version keeps its shape.
     version = resolved.get("item_version")
     if version:

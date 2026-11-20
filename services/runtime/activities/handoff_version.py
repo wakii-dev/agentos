@@ -22,6 +22,11 @@ from typing import Any
 #: ``reuse_reason`` values written to the ``run.handoff.reused`` audit.
 NO_VERSION, SAME_VERSION, VERSION_UNPARSED = "no_version", "same_version", "version_unparsed"
 LIVE, NO_END_TIME, NOT_NEWER = "live", "no_end_time", "not_newer"
+#: The hand that would be reused ran an OLDER version of the target than the one published now
+#: (#2379): a fresh run is started; the step output / ``run.handoff`` audit carry this value.
+TARGET_UPGRADED = "target_upgraded"
+#: the ``reuse_reason`` values that mean "the hand's chain ended" — the only ones an upgrade may override.
+ENDED_REASONS = (NO_VERSION, SAME_VERSION, VERSION_UNPARSED, NOT_NEWER)
 
 #: Run statuses of a hand that a step passing an ``item_version`` treats as DONE (#2345): the use
 #: case was handed to and ended; running it again for the SAME item version only repeats its
@@ -86,5 +91,31 @@ def reuse_reason(store: Any, found: dict[str, Any], item_version: str) -> str | 
     return None if moment > ended_at else NOT_NEWER
 
 
-__all__ = ["CONCLUDED_WITH_VERSION", "LIVE", "NOT_NEWER", "NO_END_TIME", "NO_VERSION", "SAME_VERSION",
-           "VERSION_UNPARSED", "chain_end", "retryable_statuses", "reuse_reason"]
+def target_upgraded(store: Any, existing: dict[str, Any], target_id: str) -> bool:
+    """True ⇒ do NOT reuse ``existing`` (#2379). Only for a hand reused because its chain
+    ENDED (``reuse_reason`` in :data:`ENDED_REASONS`, also behind ``single_card_done:``) AND whose whole chain ended — never
+    ``live`` / a descendant still running (no duplicate chain), ``single_card_running``,
+    ``own_retry``, ``bumped`` or a rejected proposal; the run pinned a workflow version
+    OLDER than the target's current published one (``workflow_versions.resolve_pin``, the
+    version a new run pins). Same / newer / NULL / unparsable version ⇒ False (the #2345
+    ticket lock stands)."""
+    from ..workflow_versions import resolve_pin, semver
+    from ..workflow_versions.store import version_of
+
+    reason = str(existing.get("reuse_reason") or "").rsplit(":", 1)[-1]
+    if reason not in ENDED_REASONS:
+        return False
+    if chain_end(store, str(existing["run_id"]))[0] > 0:   # a descendant still runs (same_version
+        return False                                       # / no_version never look at the chain)
+    with store._conn() as conn:
+        row = store._fetchone(conn, "SELECT workflow_version FROM runs WHERE run_id = %s",
+                              (str(existing["run_id"]),))
+        cur = conn.cursor()
+        current = version_of(cur, resolve_pin(cur, target_id))
+    ran, now = semver.try_parse((row or {}).get("workflow_version")), semver.try_parse(current)
+    return ran is not None and now is not None and now > ran
+
+
+__all__ = ["CONCLUDED_WITH_VERSION", "ENDED_REASONS", "LIVE", "NOT_NEWER", "NO_END_TIME", "NO_VERSION", "SAME_VERSION",
+           "TARGET_UPGRADED", "VERSION_UNPARSED", "chain_end", "retryable_statuses", "reuse_reason",
+           "target_upgraded"]
