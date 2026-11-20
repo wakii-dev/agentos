@@ -320,11 +320,8 @@ class TestDocxBlocks:
         assert md == "Đoạn\n\n| A | B |\n\n| --- | --- |\n\n| 1 | 2 |"
 
     def test_pdf_has_no_blocks(self, tmp_path):
-        try:
-            from reportlab.lib.pagesizes import A4
-            from reportlab.pdfgen import canvas
-        except ImportError:
-            pytest.skip("reportlab not installed — cannot generate test PDF")
+        from reportlab.lib.pagesizes import A4
+        from reportlab.pdfgen import canvas
 
         path = tmp_path / "a.pdf"
         pdf = canvas.Canvas(str(path), pagesize=A4)
