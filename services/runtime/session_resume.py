@@ -198,6 +198,25 @@ def _pending_task_for_step(store: Any, *, run_id: str, step_id: str | None) -> s
     return dict(row)["id"] if row else None
 
 
+def login_wait_kind(store: Any, run_id: str) -> str | None:
+    """Why ``run_id`` waits for a person (#2374): ``"session"`` when its newest pending login
+    task is a session wait (``mcp_person_session.is_session_wait`` — the person's own sign-in
+    lapsed), ``"connection"`` for any other login wait, ``None`` with no pending task. ONE rule
+    for the chat card (``chat_stream``): the wait's ``source_system`` is the only source."""
+    from .tools.mcp_person_session import is_session_wait
+
+    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        row = store._fetchone(  # noqa: SLF001
+            conn,
+            "SELECT source_system FROM human_tasks WHERE run_id=%s AND task_type=%s "
+            "AND status='pending' ORDER BY created_at DESC LIMIT 1",
+            (run_id, LOGIN_TASK_TYPE),
+        )
+    if not row:
+        return None
+    return "session" if is_session_wait(dict(row).get("source_system")) else "connection"
+
+
 async def park_and_raise_awaiting_login(
     store: Any, *, run_id: str, tenant_id: str, step_id: str | None = None,
     on_behalf_of: str | None, source_system: str | None = None,

@@ -170,6 +170,22 @@ def _step_progress(steps: Iterable[Mapping[str, Any]]) -> tuple[int, str | None]
     return done, current or last
 
 
+def _wait_kind_reader(run_id: str) -> Callable[[], str | None]:
+    """Default ``read_wait_kind``: the runtime store's own answer (one rule, session_resume).
+    A failed read is "unknown" (``None`` ⇒ the card keeps the generic connection guide) —
+    logged, never raised into the stream."""
+    def read() -> str | None:
+        try:
+            from ..session_resume import login_wait_kind
+            from ..store import Store
+
+            return login_wait_kind(Store(), run_id)
+        except Exception:  # noqa: BLE001
+            logger.warning("chat relay: wait kind of %s not read", run_id, exc_info=True)
+            return None
+    return read
+
+
 async def relay_run_status(
     *, run_id: str, workflow_id: str, steps_total: int,
     read_run: Callable[[], Mapping[str, Any] | None],
@@ -178,6 +194,7 @@ async def relay_run_status(
     wait_for_event: Callable[[float], Awaitable[bool]] | None = None,
     max_seconds: float = RELAY_MAX_SECONDS,
     poll_seconds: float = RELAY_POLL_SECONDS,
+    read_wait_kind: Callable[[], str | None] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Yield ``run_status`` (and a final ``approval``) card for a started run.
 
@@ -198,7 +215,7 @@ async def relay_run_status(
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max(1.0, float(max_seconds))
-    last: tuple[str, int, str | None] | None = None
+    last: tuple[str, int, str | None, str | None] | None = None
     while True:
         run = await asyncio.to_thread(read_run)
         if run is None:
@@ -209,13 +226,16 @@ async def relay_run_status(
         if read_steps is not None:
             rows = await asyncio.to_thread(read_steps)
             done, current = _step_progress(rows)
-        signature = (phase, done, current)
+        wait_kind = None
+        if phase == "awaiting_login":  # why it waits: session lapse vs a connection (#2374)
+            wait_kind = await asyncio.to_thread(read_wait_kind or _wait_kind_reader(run_id))
+        signature = (phase, done, current, wait_kind)
         if signature != last:
             last = signature
             yield cards.run_status(
                 run_id=run_id, workflow_id=workflow_id, phase=phase,
                 step_index=done, steps_total=max(steps_total, done),
-                step_id=current,
+                step_id=current, wait_kind=wait_kind,
                 degraded_reason=(str(run.get("error") or "") or None)
                 if phase == "degraded" else None)
         if phase in TERMINAL_RUN_PHASES:
