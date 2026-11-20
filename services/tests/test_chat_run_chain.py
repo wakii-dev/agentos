@@ -583,3 +583,56 @@ def test_request_rows_show_a_list_input_as_a_person_reads_it():
     rows = chat_run_followup.request_rows(definition, {
         "order_codes": ["26111000001", "26111000002"], "note": [None, ""]})
     assert rows == [("Các mã đơn hàng", "26111000001, 26111000002")]
+
+
+# ── #2372: a REUSED child of another chain, waiting on an approval the asker may decide ──
+
+def _reused_rows(child_status: str = "awaiting_approval", **child_extra) -> dict:
+    parent = _run("p", to={"h": "c"}, initiator=USER)
+    parent["outputs_json"]["h"].update(reused=True)
+    child = _run("c", child_status, parent="scanner_run", inputs_json={
+        "_on_behalf_of": "factory.admin", "ticket_note": "bí mật"}, **child_extra)
+    return {"p": parent, "c": child}
+
+
+def _borrow(rows: dict, allow=lambda run: True) -> RunChain:
+    return walk(rows["p"], read_run=rows.get, read_definition=lambda r: None, may_decide=allow)
+
+
+def test_a_reused_child_waiting_on_an_approval_the_asker_may_decide_is_in_the_chain():
+    """RED when ``_borrowable`` is removed: the card of FADS-52384 (run_92ad…) never reaches the chat."""
+    chain = _borrow(_reused_rows())
+    assert _ids(chain) == ["p", "c"] and chain.borrowed == {"c"} and chain.stopped is None
+    assert chain.effective["run_id"] == "c"
+
+
+def test_a_reused_child_the_asker_may_not_decide_stays_unreadable():
+    chain = _borrow(_reused_rows(), allow=lambda run: False)
+    assert _ids(chain) == ["p"] and chain.stopped == STOP_UNREADABLE and not chain.borrowed
+    rows = _reused_rows()
+    assert _ids(walk(rows["p"], read_run=rows.get, read_definition=lambda r: None)) == ["p"]
+
+
+@pytest.mark.parametrize("child_extra", [
+    {"tenant": "long_chau"}, {"initiator": "someone"}, {"wf": "wf_other"}])
+def test_a_reused_child_failing_the_platform_checks_stays_unreadable(child_extra):
+    assert _ids(_borrow(_reused_rows(**child_extra))) == ["p"]
+
+
+def test_only_a_waiting_reused_child_is_borrowed_and_never_one_not_reused():
+    assert _ids(_borrow(_reused_rows("failed", error="bí mật"))) == ["p"]
+    assert _ids(_borrow(_reused_rows("succeeded"))) == ["p"]
+    rows = _reused_rows()
+    rows["p"]["outputs_json"]["h"].pop("reused")      # same child, but not a REUSE
+    assert _ids(_borrow(rows)) == ["p"]
+
+
+def test_a_borrowed_child_shows_only_its_status_and_pending_card(seams):
+    rows = _reused_rows()
+    store = _Store(rows["p"], rows["c"], approvals=(_approval("c"),))
+    message = kb_run_message.message_for(_Conn(), store, rows["p"], turn_id=None,
+                                         may_decide=lambda run: True)
+    assert [c["card"] for c in message.cards] == ["run_status", "approval"]
+    assert message.run_id == "c" and message.cards[1]["approval_id"] == "appr_1"
+    assert "bí mật" not in json.dumps(message.cards, ensure_ascii=False) + message.text
+    assert "•" not in message.text and "chuyển tiếp từ" not in message.text

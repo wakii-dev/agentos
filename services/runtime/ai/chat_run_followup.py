@@ -310,8 +310,9 @@ def compose(
     lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}{because}"]
     if chain and chain.from_name:
         lines.append(f"Việc này được chuyển tiếp từ «{chain.from_name}».")
-    lines += [f"• {label}: {value}" for label, value in
-              request_rows(definition, run.get("inputs_json") or run.get("inputs"))]
+    if not (chain and chain.borrowed):  # another person's run: its inputs are theirs (#2372)
+        lines += [f"• {label}: {value}" for label, value in
+                  request_rows(definition, run.get("inputs_json") or run.get("inputs"))]
     if tool_reply:
         lines.append(str(tool_reply))
     chip_offered = offer_recheck and not (chain and chain.handed)
