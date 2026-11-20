@@ -320,6 +320,8 @@ pub fn this_machine() -> Result<Installer<MemoryRegistry>, InstallError> {
     Err(InstallError::Unsupported)
 }
 
+// Only the Windows and macOS `this_machine` call it; on other targets it would be dead code.
+#[cfg(any(windows, target_os = "macos"))]
 fn current_exe() -> Result<PathBuf, InstallError> {
     std::env::current_exe().map_err(|source| InstallError::Io {
         op: "current_exe",
