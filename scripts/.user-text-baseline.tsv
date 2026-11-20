@@ -1,21 +1,13 @@
 # pack_id	workflow_id	step	pattern — user_text violations at #2361 (ratchet: only shrinks; fix per pack, then delete the row)
 ams-log-trace	wf_ams_log_trace	s07e_evidence	OMS
-ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	(bước N)
 ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	customfield
 ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	tên tool / trường
-ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	(bước N)
 ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	customfield
 ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	tên tool / trường
-ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	API
 ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	isPayment
-ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	run_id
-ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	tên tool / trường
-ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	API
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	isPayment
-ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	run_id
-ams-w2-order-payment-investigation	wf_ams_inc_03_2	s06g_evidence	tên tool / trường
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s02d_exchange_evidence	run_id
 ams-w2-order-payment-investigation	wf_ams_inc_14_1	s03c_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_14_1	s03c_evidence	isPayment
