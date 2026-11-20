@@ -59,10 +59,10 @@ if [ "$MODE" = cleanup ]; then
 fi
 
 # ── gates (before any build) ─────────────────────────────────────────────────
-# The updater key and the S3 credential belong to stage 4 on the linux agent only.
+# The updater key and the S3 credential belong to stage 4 (publish) only.
 for v in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY \
          COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
-  [ -z "${!v:-}" ] || die "channel_key_in_build_job: $v is set in the macOS build job (stage 4 only, Design 9)"
+  [ -z "${!v:-}" ] || die "channel_key_in_build_job: $v is set in the macOS build job (publish stage only, Design 9)"
 done
 
 IDENTITY="${APPLE_SIGNING_IDENTITY:-}"
@@ -91,22 +91,19 @@ else
 fi
 export APPLE_SIGNING_IDENTITY="$IDENTITY"
 
-# Toolchain kept in ONE directory owned by this job (default ~/cowork-tools: Rust under cargo/ + rustup/,
-# Node under node/). The agent is shared with the mobile team and Jenkins does not read ~/.zshrc, so the
-# job puts these on PATH itself; nothing else on the Mac (Homebrew, rbenv, fvm) is touched.
-TOOLS="${COWORK_TOOLS_DIR:-$HOME/cowork-tools}"
-if [ -d "$TOOLS" ]; then
-  [ ! -d "$TOOLS/cargo" ] || { export CARGO_HOME="$TOOLS/cargo"; PATH="$TOOLS/cargo/bin:$PATH"; }
-  [ ! -d "$TOOLS/rustup" ] || export RUSTUP_HOME="$TOOLS/rustup"
-  [ ! -d "$TOOLS/node/bin" ] || PATH="$TOOLS/node/bin:$PATH"
-  export PATH
-  say "toolchain dir: $TOOLS"
-fi
+# Toolchain: ONE directory owned by this job (cargo/, rustup/, node/, bin/), put on PATH by cowork-env.sh.
+# The agent is shared with the mobile team; nothing else on the Mac is touched.
+. "$REPO_ROOT/scripts/ci/cowork-env.sh"
+TOOLS="$COWORK_TOOLS_DIR"
+say "toolchain dir: $TOOLS"
 for t in cargo node npm; do
-  command -v "$t" >/dev/null || die "toolchain_missing: '$t' is not on PATH (expected under $TOOLS, installed by IT/mobile lead; spec T-5 agent prerequisites)"
+  command -v "$t" >/dev/null || die "toolchain_missing: '$t' is not on PATH (expected under $TOOLS; run scripts/ci/cowork-tools.sh to see the install command)"
 done
 
 mkdir -p "$OUT_DIR" "$SECRET_TMP"
+# One workspace for the whole job (no stash): drop the previous build's outputs so the publish stage can
+# never pick up a stale artifact, manifest or evidence file.
+rm -f "$OUT_DIR"/*.app.tar.gz "$OUT_DIR"/*.app.tar.gz.manifest.json "$OUT_DIR"/*.dmg "$OUT_DIR"/release-evidence.json
 chmod 700 "$SECRET_TMP"
 
 # ── signing keychain (spec decision A, OQ-17) ────────────────────────────────────────

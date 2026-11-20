@@ -12,9 +12,10 @@ import base64
 import hashlib
 import json
 import os
+import platform
+import re
 import shutil
 import subprocess
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[3]
 COPY = [
     "scripts/ci/cowork-publish.sh",
     "scripts/ci/cowork-macos-build.sh",
+    "scripts/ci/cowork-env.sh",
+    "scripts/ci/cowork-tools.sh",
     "scripts/ci/cowork-release-evidence.py",
     "scripts/cowork/feed-upload.sh",
 ]
@@ -568,6 +571,16 @@ def test_job_toolchain_dir_is_put_on_path_for_the_build(env: Env, tmp_path: Path
     assert path.startswith(f"{tools}/node/bin:{tools}/cargo/bin:") and cargo_home == f"{tools}/cargo"
 
 
+def test_build_drops_the_previous_builds_outputs(env: Env) -> None:
+    # One workspace, no stash: a stale artifact would be published by the next run. Red without the rm.
+    stale = env.build_out()
+    (stale / "rai-cowork-0.1.0-aarch64.dmg").write_text("old")
+    (stale / "release-evidence.json").write_text("{}")
+    r = mac(env, "--unnotarized")
+    assert r.returncode == 0, out(r)
+    assert not (env.repo / "out/rai-cowork-0.1.0-aarch64.dmg").exists() and not (env.repo / "out/release-evidence.json").exists()
+
+
 def test_missing_rust_or_node_stops_before_the_build(env: Env) -> None:
     (env.stub / "bin" / "cargo").unlink()
     r = mac(env, "--unnotarized", env={"PATH": f"{env.stub / 'bin'}:/usr/bin:/bin", "COWORK_TOOLS_DIR": str(env.stub / "none")})
@@ -690,14 +703,52 @@ def test_mac_cleanup_removes_temp_and_checks_the_keychain_list(env: Env) -> None
 
 # ── files the Jenkinsfile calls must exist and parse ─────────────────────────
 @pytest.mark.parametrize("rel", ["scripts/ci/cowork-publish.sh", "scripts/ci/cowork-macos-build.sh",
-                                 "scripts/ci/cowork-tools.sh", "scripts/cowork/feed-upload.sh"])
+                                 "scripts/ci/cowork-tools.sh", "scripts/ci/cowork-env.sh",
+                                 "scripts/cowork/feed-upload.sh"])
 def test_scripts_parse(rel: str) -> None:
     assert subprocess.run(["bash", "-n", str(ROOT / rel)], capture_output=True).returncode == 0
 
 
-def test_tools_script_pins_the_awscli_with_a_sha256() -> None:
+def test_tools_script_pins_aws_and_minisign_with_a_sha256() -> None:
     text = (ROOT / "scripts/ci/cowork-tools.sh").read_text()
-    assert textwrap.dedent("AWSCLI_SHA256=") in text
-    import re
-    assert re.search(r"^AWSCLI_SHA256=[0-9a-f]{64}$", text, re.M) and "sha256 mismatch" in text
-    assert re.search(r"^AWSCLI_VERSION=\d+\.\d+\.\d+$", text, re.M)
+    for name in ("AWSCLI", "MINISIGN"):
+        assert re.search(rf"^{name}_SHA256=[0-9a-f]{{64}}$", text, re.M), name
+        assert re.search(rf"^{name}_VERSION=\d+\.\d+(\.\d+)?$", text, re.M), name
+    assert text.count("verify_sha ") >= 3 and "sha256 mismatch" in text
+    code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    assert not re.search(r"\b(sudo|brew|apt-get)\b", code), "no sudo / Homebrew / apt on the Mac"
+
+
+def _tools(tmp_path: Path, present: list[str]) -> subprocess.CompletedProcess:
+    """cowork-tools.sh with a PATH that holds only stubs for `present` tools and an empty tools dir."""
+    bin_dir = tmp_path / "stubbin"
+    bin_dir.mkdir()
+    for t in ("bash", "dirname", "uname", "cat", "mktemp", "rm"):
+        (bin_dir / t).symlink_to(shutil.which(t))
+    for t in present:
+        (bin_dir / t).write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / t).chmod(0o755)
+    return subprocess.run(
+        [str(bin_dir / "bash"), str(ROOT / "scripts/ci/cowork-tools.sh")], capture_output=True, text=True,
+        env={"PATH": str(bin_dir), "HOME": str(tmp_path), "COWORK_TOOLS_DIR": str(tmp_path / "tools")})
+
+
+def test_tools_check_names_every_missing_tool_with_its_install_command(tmp_path: Path) -> None:
+    r = _tools(tmp_path, ["node", "npm"])
+    assert r.returncode != 0
+    for t in ("aws", "minisign", "cargo"):
+        assert re.search(rf"tool_missing: {t} — install: \S", r.stderr), r.stderr
+    assert "tool_missing: node" not in r.stderr and "cowork-tools.sh --install" in r.stderr
+
+
+def test_tools_check_is_green_when_all_five_are_present(tmp_path: Path) -> None:
+    r = _tools(tmp_path, ["aws", "minisign", "node", "npm", "cargo"])
+    assert r.returncode == 0, r.stderr
+
+
+def test_tools_install_refuses_off_the_mac_before_downloading(tmp_path: Path) -> None:
+    if platform.system() == "Darwin":
+        pytest.skip("this check is for non-macOS hosts")
+    r = subprocess.run(["bash", str(ROOT / "scripts/ci/cowork-tools.sh"), "--install"], capture_output=True, text=True,
+                       env={**os.environ, "COWORK_TOOLS_DIR": str(tmp_path / "t")})
+    assert r.returncode != 0 and "macOS arm64" in r.stderr and not (tmp_path / "t").exists()

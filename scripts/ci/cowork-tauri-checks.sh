@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-tauri-checks.sh — lint + test the Cowork Tauri crate on Linux (TD-0423 / #423,
+# scripts/ci/cowork-tauri-checks.sh — lint + test the Cowork Tauri crate on Linux (GitLab MR job) and macOS (Jenkins, TD-0423 / #423,
 # spec cowork-release-pipeline R-2, §Design 13).
 #
 # ONE script, two callers: the GitLab MR job `cowork-tauri-checks` (opt-in RUN_CI=true) and stage 1
-# of the Jenkins job `cowork-release-ci`. It also runs on a developer Linux box.
+# of the Jenkins job `cowork-release-ci` (macOS agent: no apt, `dpkg-query` is absent so step 1 is a no-op).
+# It also runs on a developer Linux box.
 #
+#   0. (rustup) clippy + rustfmt are added when missing: the macOS toolchain is installed --profile minimal;
 #   1. install the Debian system packages the crate links against (idempotent; skipped when
 #      present; needs root or passwordless sudo only when something is missing);
 #   2. cargo fmt --check;
@@ -25,7 +27,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CRATE="$ROOT/apps/cowork/src-tauri"
 CHANNELS_DIR="$ROOT/apps/cowork/release-channels"
-export PATH="$HOME/.cargo/bin:$PATH"
+# Job tools (macOS agent: ~/cowork-tools) first, then a developer's own ~/.cargo/bin.
+. "$ROOT/scripts/ci/cowork-env.sh"
+export PATH="$PATH:$HOME/.cargo/bin"
 
 # Tauri's Debian list + libdbus/pkg-config (Cargo.lock: libdbus-sys <- dbus <- tao) + python3
 # (matrix + --check-version). Spec §Design 13.
@@ -53,8 +57,8 @@ install_packages() {
     fi
     sudo=(sudo -n)
   fi
-  "${sudo[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-  "${sudo[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+  ${sudo[@]+"${sudo[@]}"} env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+  ${sudo[@]+"${sudo[@]}"} env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
 }
 
 # Prints one line per channel file: <name>\t<sandbox|real|placeholder>\t<reason>

@@ -7,8 +7,11 @@
 // not start by itself on merge. COWORK_TRIGGER_PATHS only matters if a trigger is added later. It PUBLISHES only when the version went up (a separate bump MR,
 // `scripts/cowork-release.sh --bump-only`). The pipeline never bumps, commits or pushes.
 //
-// Secrets: stage 3 (macOS) sees only the Apple notary key; the updater keys and the S3 credential
-// exist only inside withVault in stage 4 on the Linux agent. Stage 2 binds nothing.
+// ONE executor: every stage runs on the single macOS agent MacStudio-iOS-Agent, in ONE workspace, one
+// stage after the other (B 2026-11-20, no Linux agent, no stash/unstash). Tools live in ~/cowork-tools
+// (scripts/ci/cowork-env.sh puts them on PATH; scripts/ci/cowork-tools.sh --install once, by a person).
+// Secrets: stage 3 (build) sees only the Apple notary key; the updater keys and the S3 credential
+// exist only inside withVault in stage 4 (publish), after the version gate. Stages 1-3 bind no Vault.
 // Never `set -x` here; the scripts never echo a value read from Vault or a credential.
 
 // The ONE list of files that make a commit a Cowork build (§Design 13). Each entry is read by the build
@@ -23,10 +26,8 @@
 // takes one literal pattern per condition); test_cowork_release_jenkinsfile.py keeps the two equal.
 // COWORK_TRIGGER_PATHS: apps/cowork/**/* apps/cowork-extension/**/* services/ui-v2/**/* contracts/generated/rust/**/* services/runtime/skill_types/_schemas.py scripts/cowork-release.sh scripts/cowork/**/* scripts/ci/cowork-* infra/jenkins/cowork-release-ci.Jenkinsfile
 
-// Executors (ITBU-12603). The Linux label is the one of cowork-release-d2-d3-guide.md §2 until IT
-// gives the real one (OQ-15).
+// Executor (ITBU-12603): the one Mac Studio agent, shared with the mobile team.
 def MACOS_AGENT = 'MacStudio-iOS-Agent'
-def LINUX_AGENT = 'linux'
 
 // Pipeline from SCM sets GIT_BRANCH from the git plugin, e.g. `origin/ci`; a release build runs from
 // `ci` only (when { branch } works only in multibranch jobs, so the guard is explicit).
@@ -38,7 +39,7 @@ def assertReleaseBranch() {
 }
 
 pipeline {
-  agent none
+  agent { label MACOS_AGENT }
 
   options {
     // One build at a time for the whole job: publish, bridge and rollback never overlap; a new build
@@ -87,10 +88,8 @@ pipeline {
       stages {
         stage('1 · checks') {
           when {
-            beforeAgent true
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
-          agent { label LINUX_AGENT }
           steps {
             script { assertReleaseBranch() }
             // Same script as the GitLab MR job `cowork-tauri-checks` (#423): fmt, clippy, test matrix
@@ -103,10 +102,8 @@ pipeline {
           // No secret is bound here: GET latest.json + HEAD releases/<v>.json on the public feed.
           // exit 0 = publish, exit 3 = version_already_published (build stays green, stages 4–5 skip).
           when {
-            beforeAgent true
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
-          agent { label LINUX_AGENT }
           steps {
             script {
               def rc = sh(script: 'bash scripts/ci/cowork-publish.sh --gate macos ci', returnStatus: true)
@@ -121,10 +118,8 @@ pipeline {
 
         stage('3 · build macOS') {
           when {
-            beforeAgent true
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
-          agent { label MACOS_AGENT }
           options {
             // The Mac Studio is shared with the mobile team: their signing jobs must take the same lock
             // (name agreed with IT/mobile, OQ-18). Timeout so a stuck notarization cannot hold it forever.
@@ -162,7 +157,6 @@ pipeline {
                 runBuild()
               }
             }
-            stash name: 'macos', includes: 'out/*.app.tar.gz, out/*.dmg, out/*.manifest.json'
             archiveArtifacts artifacts: 'out/*.app.tar.gz, out/*.dmg, out/*.manifest.json', fingerprint: true
           }
           post {
@@ -175,17 +169,10 @@ pipeline {
         stage('4 · kiểm khô (dry-run)') {
           // Dry-run: same checks as stage 4 with --verify-only + feed-upload.sh --plan. No Vault, no upload.
           when {
-            beforeAgent true
             expression { return params.COWORK_RELEASE_DRY_RUN == '1' }
           }
-          agent { label LINUX_AGENT }
           steps {
             script { assertReleaseBranch() }
-            script {
-              if (params.COWORK_RELEASE_MODE != 'rollback') {
-                unstash 'macos'
-              }
-            }
             sh 'bash scripts/ci/cowork-publish.sh --dry-run macos ci'
           }
           post {
@@ -197,13 +184,11 @@ pipeline {
 
         stage('4 · ký updater + publish') {
           when {
-            beforeAgent true
             expression {
               return params.COWORK_RELEASE_DRY_RUN != '1' &&
                      (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
             }
           }
-          agent { label LINUX_AGENT }
           environment {
             // S3 FPT Cloud rejects the new default checksums (XAmzContentSHA256Mismatch, guide §2.2).
             AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'
@@ -211,12 +196,12 @@ pipeline {
           }
           steps {
             script { assertReleaseBranch() }
-            // Job-local tools, installed BEFORE any secret exists in the environment (no lifecycle script
-            // may see a key): aws CLI v2 (pinned, SHA-256) + minisign, then the Tauri CLI that signs.
-            sh 'bash scripts/ci/cowork-tools.sh "$WORKSPACE/.cowork-tools"'
+            // Tools checked BEFORE any secret exists in the environment (no lifecycle script may see a key):
+            // aws + minisign + node + cargo from ~/cowork-tools (fails loud with the install command),
+            // then the Tauri CLI that signs.
+            sh 'bash scripts/ci/cowork-tools.sh'
             script {
               if (params.COWORK_RELEASE_MODE != 'rollback') {
-                unstash 'macos'
                 sh 'cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
               }
               // Who started the build (R-13): the person or service account for a Build with Parameters run; a build with no
@@ -251,16 +236,12 @@ pipeline {
                   [envVar: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY'],
                   [envVar: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']]]
               }
-              withEnv(["PATH+COWORK=${env.WORKSPACE}/.cowork-tools/bin"]) {
-                withVault([vaultSecrets: secrets]) {
-                  // sign → key id → minisign -V → artifact → releases/<v>.json → latest.json (§Design 5, 7).
-                  sh 'bash scripts/ci/cowork-publish.sh macos ci'
-                }
+              withVault([vaultSecrets: secrets]) {
+                // sign → key id → minisign -V → artifact → releases/<v>.json → latest.json (§Design 5, 7).
+                sh 'bash scripts/ci/cowork-publish.sh macos ci'
               }
             }
             archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true
-            // Stage 5 runs in its own workspace: hand it the evidence so the smoke result lands in it.
-            stash name: 'evidence', includes: 'out/release-evidence.json', allowEmpty: true
           }
           post {
             always {
@@ -273,21 +254,16 @@ pipeline {
           // Public feed only: latest.json, artifact SHA-256, minisign -V with the pubkey that feed's
           // machines trust, PUT refused. Bridge smokes both feeds.
           when {
-            beforeAgent true
             expression {
               return params.COWORK_RELEASE_DRY_RUN != '1' &&
                      (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
             }
           }
-          agent { label LINUX_AGENT }
           steps {
-            sh 'bash scripts/ci/cowork-tools.sh "$WORKSPACE/.cowork-tools"'
+            sh 'bash scripts/ci/cowork-tools.sh'
             script {
-              unstash 'evidence'
               try {
-                withEnv(["PATH+COWORK=${env.WORKSPACE}/.cowork-tools/bin"]) {
-                  sh 'bash scripts/ci/cowork-publish.sh --smoke macos ci'
-                }
+                sh 'bash scripts/ci/cowork-publish.sh --smoke macos ci'
               } finally {
                 // The smoke result (ok or failed) is part of the evidence of this release (R-13).
                 archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true

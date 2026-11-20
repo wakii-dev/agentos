@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-publish.sh — stages 2, 4 and 5 of the Jenkins job cowork-release-ci (Linux agent).
+# scripts/ci/cowork-publish.sh — stages 2, 4 and 5 of the Jenkins job cowork-release-ci (macOS agent).
 # Spec cowork-release-pipeline T-3, Design 4 (stages + error codes), 5, 7, 9, 12, 18.
 #
 #   cowork-publish.sh --gate <platform> <channel>        stage 2: version gate. NO secret, never calls vault.
@@ -18,6 +18,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$REPO_ROOT/scripts/ci/cowork-env.sh"
 HELPER="$REPO_ROOT/scripts/ci/cowork-release-evidence.py"
 RELEASE="$REPO_ROOT/scripts/cowork-release.sh"
 UPLOAD="$REPO_ROOT/scripts/cowork/feed-upload.sh"
@@ -171,7 +172,7 @@ write_evidence() {  # write_evidence <channel> <version> <commit> <art> <dmg> <k
     --installer-sha256 "$dmg_sha" --key-id "$kid" --previous-key-id "$prev" ${fa[@]+"${fa[@]}"}
   say "evidence → $OUT_DIR/release-evidence.json"
 }
-sha_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+sha_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 do_rollback() {
   local channel="$1" cf ep kid="" commit
@@ -241,11 +242,14 @@ do_smoke() {
 # ── --cleanup ────────────────────────────────────────────────────────────────
 do_cleanup() {
   local left="" f
-  rm -rf "$WORK" 2>/dev/null || true
+  # Everything secret-bearing this job leaves in the shared workspace: the publish temp (staged feed,
+  # old-channel copy, rollback record) and the build temp. The tools dir (~/cowork-tools) is persistent, never deleted.
+  rm -rf "$WORK" "$REPO_ROOT/.cowork-build-tmp" 2>/dev/null || true
   if [ -d "$OUT_DIR" ]; then
     find "$OUT_DIR" -type f \( -name '*.key' -o -name '*.p8' -o -name '*.p12' -o -name '*.pem' \) -delete 2>/dev/null || true
   fi
-  [ -e "$WORK" ] && left="$WORK"
+  [ ! -e "$WORK" ] || left="$WORK"
+  [ ! -e "$REPO_ROOT/.cowork-build-tmp" ] || left="$REPO_ROOT/.cowork-build-tmp"
   if [ -d "$OUT_DIR" ]; then
     f="$(find "$OUT_DIR" -type f \( -name '*.key' -o -name '*.p8' -o -name '*.p12' -o -name '*.pem' \) | head -n1)"
     [ -z "$f" ] || left="$f"

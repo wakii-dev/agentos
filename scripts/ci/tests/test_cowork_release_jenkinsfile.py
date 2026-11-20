@@ -1,15 +1,18 @@
 """#1960: shape of infra/jenkins/cowork-release-ci.Jenkinsfile (spec cowork-release-pipeline, T-5).
 
 Read as text, no Jenkins needed, the same way test_ci_pytest_job_plugins.py reads .gitlab-ci.yml.
+B 2026-11-20: the WHOLE job runs on the one macOS agent MacStudio-iOS-Agent, one workspace, no stash.
 Each test pins one rule of the spec that a later edit could quietly break:
 
-* R-1  the macOS stage runs on MacStudio-iOS-Agent, only calls cowork-macos-build.sh, no
-       docker/kubectl/helm, no withVault, no updater/S3 credential, inside a lock, post { always }.
-* R-4/R-9  withVault exists ONLY in the Linux publish stage, after the version gate; stage 2 binds
-       nothing; the dry-run stage binds nothing.
-* R-5  one build at a time; the trigger globs are the ONE list of §Design 13; branch `ci` only.
-* R-10 buildDiscarder keeps 30 days.
-* R-14 bridge / rollback are by-hand modes; the bridge reads the previous key only in bridge mode.
+* the executor is the Mac Studio for every stage; no other label exists (no Linux agent);
+* R-1  the build stage only calls cowork-macos-build.sh, no docker/kubectl/helm, inside the signing lock,
+       post { always } cleanup, and holds NO Vault / S3 / updater credential (the stage separation that
+       a shared workspace makes more important, not less);
+* R-4/R-9  withVault exists ONLY in the publish stage, after the version gate; stages 1, 2, 3 and the
+       dry-run bind no Vault; the publish stage cleans up after itself;
+* R-5  one build at a time; the trigger globs are the ONE list of §Design 13; branch `ci` only;
+* R-10 buildDiscarder keeps 30 days;  R-14 bridge / rollback are by-hand modes;
+* order artifact -> releases/<v>.json -> latest.json is the script's (feed-upload.sh), not the pipeline's;
 * Out of scope today: no uat / prod / Windows stage.
 """
 from __future__ import annotations
@@ -112,15 +115,16 @@ def _stage(stages: dict[str, str], prefix: str) -> str:
     return hits[0]
 
 
-def _agent(code: str, body: str) -> str:
-    m = re.search(r"agent\s*\{\s*label\s+(\w+|'[^']+')\s*\}", body)
-    assert m, "stage has no `agent { label … }`"
-    label = m.group(1)
-    if label.startswith("'"):
-        return label.strip("'")
-    d = re.search(r"def\s+%s\s*=\s*'([^']+)'" % re.escape(label), code)
-    assert d, "agent label variable %s is not defined" % label
-    return d.group(1)
+def test_whole_job_runs_on_the_one_macos_agent(code, stages):
+    # B 2026-11-20: one executor for every stage. Red if a stage gets its own agent, `agent none` returns, or
+    # any other label (a Linux one, say) appears anywhere in the code.
+    pipeline = re.search(r"pipeline\s*\{\s*agent\s*\{\s*label\s+(\w+)\s*\}", code)
+    assert pipeline, "the pipeline must open with a single `agent { label ... }`"
+    assert re.search(r"def\s+%s\s*=\s*'%s'" % (pipeline.group(1), MACOS), code)
+    assert len(re.findall(r"\bagent\b", code)) == 1, "no per-stage agent, no `agent none`"
+    assert "label '" not in code and "linux" not in code.lower() and "LINUX_AGENT" not in code
+    assert "stash" not in code, "one workspace: nothing to stash or unstash"
+    assert "beforeAgent" not in code
 
 
 def test_stage_names_and_order(stages):
@@ -155,13 +159,11 @@ def test_release_branch_guard(code, stages):
 
 def test_checks_stage_calls_the_shared_script(code, stages):
     body = _stage(stages, "1 · checks")
-    assert _agent(code, body) == "linux"
     assert "bash scripts/ci/cowork-tauri-checks.sh" in body, "R-2: same script as the GitLab MR job"
 
 
 def test_version_gate_binds_nothing(code, stages):
     body = _stage(stages, "2 · version gate")
-    assert _agent(code, body) == "linux"
     assert "cowork-publish.sh --gate macos ci" in body
     assert "returnStatus: true" in body and "rc != 3" in body, "exit 3 = already published, not a failure"
     for word in SECRET_WORDS + ("withCredentials",):
@@ -170,7 +172,6 @@ def test_version_gate_binds_nothing(code, stages):
 
 def test_macos_stage(code, stages):
     body = _stage(stages, "3 · build macOS")
-    assert _agent(code, body) == MACOS, "R-1: macOS build only on the Mac Studio executor"
     assert re.search(r"options\s*\{[^}]*lock\('mac-studio-signing'\)", body), "shared Mac: lock around signing"
     assert "timeout(" in body
     calls = re.findall(r"sh\s+'([^']+)'", body)
@@ -185,7 +186,7 @@ def test_macos_stage(code, stages):
     assert "--unnotarized" in body, "without the notary key the build says so explicitly"
     assert "Developer ID Application: FPT DIGITAL RETAIL JOINT STOCK COMPANY (44KB27KZ38)" in body
     assert re.search(r"post\s*\{\s*always\s*\{[^}]*cowork-macos-build\.sh --cleanup", body)
-    assert "stash name: 'macos'" in body
+    assert "archiveArtifacts" in body and "out/*.app.tar.gz" in body, "the artifacts are archived for the audit trail"
 
 
 def test_keychain_credential_is_bound_only_when_asked_for(code, stages):
@@ -208,42 +209,64 @@ def test_keychain_credential_is_bound_only_when_asked_for(code, stages):
     assert run_build.count("runBuild") == 0 and "cowork-macos-build.sh --unnotarized" in run_build
 
 
-def test_vault_only_in_the_linux_publish_stage(code, stages):
+def test_vault_only_in_the_publish_stage_after_the_gate(code, stages):
     assert code.count("withVault") == 1, "withVault appears exactly once"
     publish = _stage(stages, "4 · ký updater")
     assert "withVault" in publish
-    assert _agent(code, publish) == "linux", "R-4: keys only on the Linux agent"
+    for name, body in stages.items():
+        if name == "release" or name.startswith("4 · ký updater"):
+            continue  # the parent holds the publish stage; the publish stage is the one allowed
+        assert "withVault" not in body, "%s must not bind Vault" % name
+    build = _stage(stages, "3 · build macOS")
+    for word in SECRET_WORDS:
+        assert word not in build, "the build stage must never see %s" % word
     names = list(stages)
     assert names.index(next(n for n in names if n.startswith("2 · version gate"))) < \
         names.index(next(n for n in names if n.startswith("4 · ký updater"))), "gate before any secret"
+    assert code.index("cowork-publish.sh --gate") < code.index("withVault"), "the version gate runs before any secret bind"
     when = _block_after(publish, publish.index("when"))
     assert "COWORK_PUBLISH == '1'" in when and "COWORK_RELEASE_DRY_RUN != '1'" in when
     assert re.search(r"post\s*\{\s*always\s*\{[^}]*cowork-publish\.sh --cleanup", publish)
     assert "AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'" in publish
 
 
+def test_build_and_publish_both_clean_up_after_themselves(stages):
+    for prefix, script in (("3 · build macOS", "cowork-macos-build.sh --cleanup"), ("4 · ký updater", "cowork-publish.sh --cleanup")):
+        body = _stage(stages, prefix)
+        assert re.search(r"post\s*\{\s*always\s*\{[^}]*%s" % re.escape(script), body), prefix
+
+
+def test_the_pipeline_only_calls_scripts_it_does_not_talk_to_the_bucket(code):
+    # The order artifact -> releases/<v>.json -> latest.json lives in feed-upload.sh (one implementation);
+    # the Jenkinsfile must not upload by itself.
+    assert not re.search(r"\baws\b|s3 cp|put-object", code)
+    text = (ROOT / "scripts/cowork/feed-upload.sh").read_text()
+    art, rec, latest = (text.index(m) for m in ('put_key "$key" "$f"', 'put_key "$rec_key"', 'put_key "$PREFIX/$PLATFORM/latest.json" "$LATEST"'))
+    assert art < rec < latest, "artifact first, then releases/<v>.json, latest.json last"
+
+
 def test_publish_stage_installs_its_tools_before_any_secret(code, stages):
-    # Without these the Linux agent has no aws/minisign/Tauri CLI: stage 4 would die on `aws CLI missing`.
+    # Without the check a Mac with no aws/minisign/Tauri CLI would die in the middle of stage 4.
     body = _stage(stages, "4 · ký updater")
     tools = body.index("cowork-tools.sh")
     npm = body.index("npm ci")
     assert "--ignore-scripts" in body[npm:npm + 80], "no npm lifecycle script may run next to a key"
     assert tools < body.index("withVault") and npm < body.index("withVault"), "tools first, secrets last"
-    assert ".cowork-tools/bin" in body, "the pinned aws CLI must be on PATH inside the secret block"
+    assert ".cowork-tools" not in body and "PATH+" not in body, "tools come from ~/cowork-tools via cowork-env.sh"
+    assert re.search(r"sh 'bash scripts/ci/cowork-tools\.sh'", body), "the tool check takes no argument and runs first"
     assert "COWORK_TRIGGERED_BY" in body, "R-13: the evidence names who started the build"
 
 
 def test_smoke_result_reaches_the_archived_evidence(code, stages):
-    # Stage 5 is another agent/workspace: without stash/unstash + archive the smoke result is lost (R-13).
-    publish, smoke = _stage(stages, "4 · ký updater"), _stage(stages, "5 · smoke")
-    assert "stash name: 'evidence'" in publish
-    assert "unstash 'evidence'" in smoke and "archiveArtifacts" in smoke and "finally" in smoke
+    # Same workspace as stage 4 (no stash): the smoke result is written into out/release-evidence.json and
+    # archived again in `finally`, ok or failed (R-13).
+    smoke = _stage(stages, "5 · smoke")
+    assert "archiveArtifacts" in smoke and "finally" in smoke
     assert "cowork-tools.sh" in smoke, "minisign is needed by the smoke check"
 
 
 def test_dry_run_binds_nothing(code, stages):
     body = _stage(stages, "4 · kiểm khô")
-    assert _agent(code, body) == "linux"
     assert "COWORK_RELEASE_DRY_RUN == '1'" in body
     assert "cowork-publish.sh --dry-run macos ci" in body
     for word in SECRET_WORDS + ("withCredentials",):
@@ -268,7 +291,6 @@ def test_modes_and_parameters(code):
 
 def test_smoke_runs_after_publish(code, stages):
     body = _stage(stages, "5 · smoke")
-    assert _agent(code, body) == "linux"
     assert "cowork-publish.sh --smoke macos ci" in body
     for word in SECRET_WORDS:
         assert word not in body

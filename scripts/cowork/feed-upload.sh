@@ -27,6 +27,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+. "$REPO_ROOT/scripts/ci/cowork-env.sh"
 HELPER="$REPO_ROOT/scripts/ci/cowork-release-evidence.py"
 BUCKET="${COWORK_RELEASE_BUCKET:-cowork-releases}"
 CHANNEL="" VERSION="" PLATFORM="darwin-aarch64" ENDPOINT="" RECORD="" LATEST=""
@@ -72,13 +73,13 @@ ctype_of() {
     *) echo application/octet-stream ;;
   esac
 }
-sha_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+sha_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 # ── plan ─────────────────────────────────────────────────────────────────────
 print_plan() {
   local n=0 f
   say "feed prefix: $PREFIX (bucket $BUCKET)"
-  for f in "${ARTIFACTS[@]}"; do
+  for f in ${ARTIFACTS[@]+"${ARTIFACTS[@]}"}; do
     n=$((n + 1)); printf 'PLAN %d %s/%s %s\n' "$n" "$PREFIX" "$(basename "$f")" "$(ctype_of "$f")"
   done
   n=$((n + 1)); printf 'PLAN %d %s/%s/releases/%s.json application/json\n' "$n" "$PREFIX" "$PLATFORM" "$VERSION"
@@ -89,8 +90,8 @@ if [ "$PLAN" = 1 ]; then print_plan; exit 0; fi
 # ── aws plumbing ─────────────────────────────────────────────────────────────
 S3_ENDPOINT="${COWORK_FEED_S3_ENDPOINT_CI:-}"
 [ -n "$S3_ENDPOINT" ] || die "feed_s3_endpoint_unset: job environment COWORK_FEED_S3_ENDPOINT_CI (D-7)"
-command -v aws >/dev/null || die "aws CLI missing (scripts/ci/cowork-tools.sh)"
-TMP="$(mktemp -d)"; chmod 700 "$TMP"
+command -v aws >/dev/null || die "aws CLI missing (scripts/ci/cowork-tools.sh --install, once on the Mac)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/cowork-feed.XXXXXX")"; chmod 700 "$TMP"
 # Path-style addressing for the FPT Cloud S3, without touching ~/.aws.
 printf '[default]\ns3 =\n  addressing_style = path\n' > "$TMP/aws-config"
 export AWS_CONFIG_FILE="$TMP/aws-config" AWS_EC2_METADATA_DISABLED=true
