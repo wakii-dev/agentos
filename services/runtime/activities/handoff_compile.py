@@ -30,13 +30,14 @@ from __future__ import annotations
 from typing import Any
 
 from ..skill_types import skill_type_for_op
+from ..triggers.handoff_options import OPTION_KEYS
 from ..workflow_resolve import _REF_RE
 
 OP_KIND = "workflow_call"
 STEP_TYPE = "handoff"
 OUTPUTS = ["run_id", "target_workflow"]
 _KEYS = ("target_workflow", "inputs", "item_key", "item_version", "allowed_targets",
-         "single_card", "business_keys", "allow_reentry", "rerun_on_target_upgrade")
+         *OPTION_KEYS)
 ALLOWED = "allowed_targets"
 
 
