@@ -1,6 +1,6 @@
 // RAI Cowork desktop — release pipeline, channel ci, macOS (Apple Silicon).
 // Spec: docs/specs/cowork-release-pipeline.html (§Design 3, 4, 5, 9, 13, 18) · GitLab #1960
-// IT config (job, executors, credentials): ITBU-12603 · ADR 0105 (G13 exception: native macOS build).
+// IT config (job, executors, credentials): ITBU-12603 · ADR 0109 (G13 exception: native macOS build).
 //
 // Job `cowork-release-ci`, Pipeline from SCM, branch `ci` ONLY, triggered by the GitLab webhook on
 // push/merge into `ci` and by hand ("Build with Parameters"). The job builds every merge that touches
@@ -56,6 +56,8 @@ pipeline {
            description: 'bridge: commit of the last release on the OLD feed (0.1.21 = 0fd12964).')
     string(name: 'COWORK_ROLLBACK_TO', defaultValue: '',
            description: 'rollback: version already published on the current feed (releases/<v>.json must exist).')
+    string(name: 'COWORK_UNLOCK_KEYCHAIN', defaultValue: '0',
+           description: '0 = the signing keychain is already open (the mobile jobs unlock it); the codesign probe fails loud if not. 1 = bind credential cowork-build-keychain and unlock it first.')
     string(name: 'COWORK_APPLE_NOTARIZE', defaultValue: '0',
            description: '1 = notarize + staple with credential cowork-apple-notary-api. 0 = Developer ID signed, explicitly --unnotarized (until D-11 / ITBU-12603 delivers the key; then set the default to 1).')
   }
@@ -137,14 +139,27 @@ pipeline {
           steps {
             script {
               assertReleaseBranch()
-              if (params.COWORK_APPLE_NOTARIZE == '1') {
-                // cowork-apple-notary-api = Secret file (the App Store Connect .p8). Key ID and Issuer ID
-                // are identifiers, not secrets: job environment APPLE_API_KEY / APPLE_API_ISSUER (IT).
-                withCredentials([file(credentialsId: 'cowork-apple-notary-api', variable: 'APPLE_API_KEY_PATH')]) {
-                  sh 'bash scripts/ci/cowork-macos-build.sh'
+              def runBuild = {
+                if (params.COWORK_APPLE_NOTARIZE == '1') {
+                  // cowork-apple-notary-api = Secret file (the App Store Connect .p8). Key ID and Issuer ID
+                  // are identifiers, not secrets: job environment APPLE_API_KEY / APPLE_API_ISSUER (IT).
+                  withCredentials([file(credentialsId: 'cowork-apple-notary-api', variable: 'APPLE_API_KEY_PATH')]) {
+                    sh 'bash scripts/ci/cowork-macos-build.sh'
+                  }
+                } else {
+                  sh 'bash scripts/ci/cowork-macos-build.sh --unnotarized'
+                }
+              }
+              // Decision A: the Developer ID identity sits in the mobile team's keychain, which their own jobs
+              // unlock on every run, so it is normally open. Default: bind nothing; the script's codesign probe
+              // fails loud (keychain_sign_probe_failed) if it is locked. Only then set COWORK_UNLOCK_KEYCHAIN=1:
+              // credential cowork-build-keychain (Secret text) lets the script unlock it, drop the variable, probe.
+              if (params.COWORK_UNLOCK_KEYCHAIN == '1') {
+                withCredentials([string(credentialsId: 'cowork-build-keychain', variable: 'COWORK_BUILD_KEYCHAIN_PASSWORD')]) {
+                  runBuild()
                 }
               } else {
-                sh 'bash scripts/ci/cowork-macos-build.sh --unnotarized'
+                runBuild()
               }
             }
             stash name: 'macos', includes: 'out/*.app.tar.gz, out/*.dmg, out/*.manifest.json'
@@ -196,9 +211,19 @@ pipeline {
           }
           steps {
             script { assertReleaseBranch() }
+            // Job-local tools, installed BEFORE any secret exists in the environment (no lifecycle script
+            // may see a key): aws CLI v2 (pinned, SHA-256) + minisign, then the Tauri CLI that signs.
+            sh 'bash scripts/ci/cowork-tools.sh "$WORKSPACE/.cowork-tools"'
             script {
               if (params.COWORK_RELEASE_MODE != 'rollback') {
                 unstash 'macos'
+                sh 'cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
+              }
+              // Who started the build (R-13): the person for a by-hand run; a webhook build has no
+              // UserIdCause, and cowork-publish.sh then records the author of the commit.
+              def starters = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
+              if (starters) {
+                env.COWORK_TRIGGERED_BY = starters[0].userId ?: starters[0].userName
               }
               // Non-secret job environment (D-7): COWORK_UPDATER_KEY_PATH_CI (current key),
               // COWORK_UPDATER_PREV_KEY_PATH_CI (old key, bridge only), COWORK_FEED_S3_ENDPOINT_CI.
@@ -226,12 +251,16 @@ pipeline {
                   [envVar: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY'],
                   [envVar: 'COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']]]
               }
-              withVault([vaultSecrets: secrets]) {
-                // sign → key id → minisign -V → artifact → releases/<v>.json → latest.json (§Design 5, 7).
-                sh 'bash scripts/ci/cowork-publish.sh macos ci'
+              withEnv(["PATH+COWORK=${env.WORKSPACE}/.cowork-tools/bin"]) {
+                withVault([vaultSecrets: secrets]) {
+                  // sign → key id → minisign -V → artifact → releases/<v>.json → latest.json (§Design 5, 7).
+                  sh 'bash scripts/ci/cowork-publish.sh macos ci'
+                }
               }
             }
             archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true
+            // Stage 5 runs in its own workspace: hand it the evidence so the smoke result lands in it.
+            stash name: 'evidence', includes: 'out/release-evidence.json', allowEmpty: true
           }
           post {
             always {
@@ -252,7 +281,18 @@ pipeline {
           }
           agent { label LINUX_AGENT }
           steps {
-            sh 'bash scripts/ci/cowork-publish.sh --smoke macos ci'
+            sh 'bash scripts/ci/cowork-tools.sh "$WORKSPACE/.cowork-tools"'
+            script {
+              unstash 'evidence'
+              try {
+                withEnv(["PATH+COWORK=${env.WORKSPACE}/.cowork-tools/bin"]) {
+                  sh 'bash scripts/ci/cowork-publish.sh --smoke macos ci'
+                }
+              } finally {
+                // The smoke result (ok or failed) is part of the evidence of this release (R-13).
+                archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true
+              }
+            }
           }
         }
       }
