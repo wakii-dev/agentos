@@ -996,8 +996,7 @@
           <code>read_failed</code> theo sheet: bỏ, vì chuẩn cấm đổ lỗi hệ thống cho người khác. Cột
           <code>ams_w2_conclusions</code> của <code>read_failed</code> về PL và assignee rỗng (bảng 1.26.0).
           <code>missing_info</code> vẫn giữ trong workflow (lưới an toàn khi chạy tay có ô nhập thiếu), nhưng với
-          ticket tự động thì W1-01 đã hỏi trước (R-16). Chưa kiểm: lượt W1-04 có kết thúc trạng thái
-          <code>degraded</code> hay không (INC-03.1 không có bước nào đặt trạng thái này; chờ E2E).
+          ticket tự động thì W1-01 đã hỏi trước (R-16). Từ ci #2352 (<code>run_faults</code>): lỗi <b>hệ thống</b> (timeout, 5xx, cần đăng nhập) làm lượt <code>failed</code> và nền tảng giữ mọi handoff (tab «Chạy lỗi»); handoff W1-04 của <code>read_failed</code> chỉ ra ngoài khi nguồn <b>trả lời</b> (lỗi nghiệp vụ, ví dụ cổng từ chối 403) hoặc đọc được nhưng sai dạng. Golden: <code>e</code> (504) = <code>failed</code>, handoff bị giữ; <code>j</code> (403) = <code>succeeded</code>, W1-04 đi ra. Chưa kiểm: lượt W1-04 có kết thúc <code>degraded</code> hay không (chờ E2E).
         </li>
       </ul>
     </section>
@@ -1144,21 +1143,21 @@
             kết luận <code>read_failed</code> không gán (R-15, AD-8).</td>
           <td>M</td>
           <td>T-7b</td>
-          <td>🔄 #2377</td>
+          <td>✅ offline: wf 1.1.0, bảng kết luận 1.26.0, golden a / e / g / j, test mới (<code>test_ams_2377_sr2401_standard.py</code>); E2E trên CI chưa</td>
         </tr>
         <tr>
           <td>T-8b</td>
           <td>Dòng <code>ams_required_fields</code> cho SR-24.01 (R-16) và test W1-01 = workflow cùng phán quyết.</td>
           <td>S</td>
           <td>T-7c</td>
-          <td>🔄 #2377</td>
+          <td>✅ offline: <code>ams_required_fields</code> 1.1.0 + 2 dòng, W1-01 1.55.1, test cùng phán quyết W1-01 và workflow trên 8 dạng ticket; E2E chưa</td>
         </tr>
         <tr>
           <td>T-8c</td>
           <td>Mã người tạo trong dòng giao dịch book (R-17).</td>
           <td>S</td>
           <td>T-7b</td>
-          <td>🔄 #2377</td>
+          <td>✅ offline: dòng giao dịch nêu mã người tạo (golden d, f); E2E chưa</td>
         </tr>
         <tr>
           <td>T-8d</td>
@@ -1166,7 +1165,7 @@
             <code>check_pack_versions</code>, secret scan, review.</td>
           <td>M</td>
           <td>T-8a, T-8b, T-8c</td>
-          <td>🔄 #2377</td>
+          <td>✅ pin phiên bản ở 15 file test, <code>pack_lint</code>, <code>check_pack_versions</code> rc 0, secret scan; ⬜ review G8 pass 3, test PG trên EKS, E2E</td>
         </tr>
       </table>
       <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>

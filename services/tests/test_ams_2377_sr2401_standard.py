@@ -142,3 +142,27 @@ def test_a_line_without_a_creator_does_not_invent_one():
 def test_the_conclusion_table_keeps_the_developer_only_for_the_orphan_book():
     rows = {r["conclusion"]: (r["pl"], r["assignee"]) for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
     assert rows["orphan_book"] == ("PL1.1", "105671") and rows["read_failed"] == ("", "")
+# ------------------------------------------------------------------------------- R-15 on the golden engine (ci #2352: run_faults)
+W104 = "outputs.s03e_handoff_w104.target_workflow"
+def test_a_system_fault_on_the_read_holds_the_w1_04_hand_off_the_platform_decides_not_the_pack():
+    """#2352: a 504 is a SYSTEM fault: the pack still concludes ``read_failed`` (and writes its reply), but the run is
+    failed and the hand-off is held (tab «Chạy lỗi»). The decision is the platform's (``run_faults``), never the pack's."""
+    from services.tests.test_ams_2205_sr2401_pack import _value
+    cid = "e_read_failed_504_is_not_orphan"
+    assert _value(cid, "outputs.s03a_detect.decisions.0.check_id") == "read_failed"
+    assert _value(cid, "run.status") == "failed" and _value(cid, "steps.s03e_handoff_w104.status") == "failed"
+    assert _value(cid, W104) is None and _value(cid, "steps.s03d_handoff.status") == "skipped"
+def test_a_business_answer_on_the_stock_read_still_reaches_the_monitor_through_w1_04():
+    from services.tests.test_ams_2205_sr2401_pack import _value
+    cid = "j_business_answer_on_the_stock_read_still_reaches_the_monitor"
+    assert _value(cid, "outputs.s03a_detect.decisions.0.check_id") == "read_failed"
+    assert _value(cid, "run.status") == "succeeded"  # the source system ANSWERED (403): not a platform fault, nothing is held
+    assert _value(cid, W104) == "wf_ams_w1_04" and _value(cid, "steps.s03d_handoff.status") == "skipped"
+    assert _value(cid, "outputs.s03c_ticket_text.rows_derived.0.reply_greeting") in ("", None)  # the Monitor, not the reporter
+    assert _value(cid, "outputs.s03c_ticket_text.rows_derived.0.handoff_assignee") is None  # nobody is assigned (standard §3)
+def test_the_missing_info_cases_ask_the_requester_through_w1_04_and_never_through_w1_02():
+    from services.tests.test_ams_2205_sr2401_pack import _value
+    for cid in ("a_missing_msp_and_shop_asks_back", "g_shop_missing_asks_back_without_reading"):
+        assert _value(cid, W104) == "wf_ams_w1_04" and _value(cid, "steps.s03d_handoff.status") == "skipped", cid
+        assert _value(cid, "outputs.s03c_ticket_text.rows_derived.0.reply_greeting") == "Dear anh/chị nv.mau24,", cid
+        assert _value(cid, "run.status") == "succeeded", cid

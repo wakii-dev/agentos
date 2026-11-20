@@ -20,7 +20,7 @@ from ._approval_run_ended import refuse_if_run_ended
 from ._approval_actor_ready import (
     refuse_card_if_actor_not_ready, refuse_if_actor_not_ready, with_actor_readiness)
 from ._approval_filters import QueryList, approval_facets, parse_filter_params
-from ._approval_visibility import only_assigned
+from ._approval_visibility import only_assigned, scoped_inbox, with_scan_labels
 
 logger = logging.getLogger("agentos.api.routes_approvals")
 
@@ -42,7 +42,7 @@ def _visible_rows(store, p: Principal, status: str | None) -> list[dict]:
     from . import _approval_cross_tenant as xt  # cross-tenant-person-pat R-10
     rows = xt.merge(store.list_approvals(status=status, tenant_id=tenant),
                     xt.assigned_elsewhere(store, p, status=status, home=tenant))
-    return _only_assigned(rows, p)
+    return scoped_inbox(store, p, rows, lambda pending: _only_assigned(pending, p))
 
 
 @router.get("/approvals")
@@ -55,7 +55,7 @@ async def list_approvals(status: str | None = None, p: Principal = Depends(curre
     f = parse_filter_params(priority=priority, project=project, decided_by=decided_by,
                             created_from=created_from, created_to=created_to, ticket=ticket)
     store = _get_store()
-    rows = f.apply(_visible_rows(store, p, status))  # approvals-filter R-12: only NARROWS
+    rows = with_scan_labels(store, p, f.apply(_visible_rows(store, p, status)))  # R-12
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
     rows = with_editable_inputs(store, rows)
     from .authz_evaluator import authorize

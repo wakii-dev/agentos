@@ -22,6 +22,7 @@ from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
 from .tools.approval_preview import strip_server_only as _server_only
 from .run_waits import after_run_finished, close_open_approvals  # #1616 / #2111
+from .triggers.ticket_scan_block import block_on_rejection, emit_scan_block  # #2352
 from .migrations._status_vocab import RUN_PARKED_STATUSES as _RUN_PARKED_STATUSES  # #2111
 
 logger = logging.getLogger("agentos.runtime.store")
@@ -699,12 +700,12 @@ class PgStore:
             if row is None:
                 return None
             cur = self._row(row, json_cols=["payload_json", "signatures_json"])
-            transitioned_terminal, audit_event = self._apply_decision(
+            transitioned_terminal, audit_event, blocked = self._apply_decision(
                 c, approval_id, cur, status, decided_by, comment)
             final = self._fetchone(
                 c, "SELECT * FROM approvals WHERE approval_id=%s", (approval_id,))
         return self._finalize_decision(final, approval_id, decided_by, comment,
-                                       audit_event, transitioned_terminal)
+                                       audit_event, transitioned_terminal, blocked)
 
     def get_approval(self, approval_id: str) -> dict | None:
         with self._conn() as c:
@@ -741,12 +742,12 @@ class PgStore:
 
     # ── Approval quorum helpers (shared logic; see compute_decision) ─────
     def _apply_decision(self, c, approval_id: str, current: dict, status: str,
-                        decided_by: str, comment: str | None) -> tuple[bool, str | None]:
+                        decided_by: str, comment: str | None) -> tuple[bool, str | None, Any]:
         """Apply the quorum state machine to a row already locked FOR UPDATE.
 
         Persists the new signatures + status in the same transaction. Returns
-        ``(terminal, audit_event)`` where ``audit_event`` is the event_type to
-        emit AFTER commit (None for an idempotent no-op — nothing changed)."""
+        ``(terminal, audit_event, blocked)``: ``audit_event`` is the event_type and ``blocked``
+        the scan-block event (#2352) to emit AFTER commit (None for an idempotent no-op)."""
         now = self._now()
         now_iso = now.isoformat() if hasattr(now, "isoformat") else str(now)
         outcome = compute_decision(
@@ -755,22 +756,21 @@ class PgStore:
             now_iso, current_status=current.get("status", "pending"),
         )
         if outcome["no_op"]:
-            return False, None
+            return False, None, None
         # Single guarded UPDATE; the FOR UPDATE lock already serializes writers.
         self._exec(
-            c,
-            "UPDATE approvals SET status=%s, signatures_json=%s, decided_by=%s, "
+            c, "UPDATE approvals SET status=%s, signatures_json=%s, decided_by=%s, "
             "decided_at=%s, comment=%s WHERE approval_id=%s",
             (outcome["status"], self._json(outcome["signatures"]),
              decided_by, now, comment, approval_id),
         )
         terminal = outcome["terminal"]
-        event = f"approval.{outcome['status']}" if terminal else "approval.signed"
-        return terminal, event
+        blocked = block_on_rejection(self, c, current, outcome, decided_by, comment)
+        return terminal, f"approval.{outcome['status']}" if terminal else "approval.signed", blocked
 
     def _finalize_decision(self, final_row, approval_id: str, decided_by: str,
                            comment: str | None, audit_event: str | None,
-                           transitioned_terminal: bool) -> dict | None:
+                           transitioned_terminal: bool, blocked: Any = None) -> dict | None:
         """Build the return dict (+ terminal/approvals/required) and audit.
 
         ``terminal`` in the returned dict is the SIGNAL-GATING flag: it is True
@@ -780,11 +780,11 @@ class PgStore:
         approve) returns ``terminal=False`` so the run is never resumed twice.
         ``settled`` carries the row-state (is the approval finished, for display)
         so get/list semantics are unchanged."""
+        emit_scan_block(self, blocked)  # #2352 P2-6: the decision committed before this point
         result = self._approval_view(
             self._row(final_row, json_cols=["payload_json", "signatures_json"]))
         if result is None:
             return None
-        # Row-state (settled?) for display; ``terminal`` is the signal-gating flag.
         result["settled"] = result.get("terminal", False)
         result["terminal"] = bool(transitioned_terminal)
         if audit_event:

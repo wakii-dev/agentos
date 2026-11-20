@@ -253,6 +253,22 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # existing DBs get it through ``migrations/approvals_run_ended.py``.
         "status": Enum(("pending", "approved", "rejected", "cancelled")),
     },
+    # spec approvals-rejected-block-failed-runs — migrations/approvals_ticket_guard.py.
+    "ticket_scan_blocks": {
+        # 'released' = "Cho quét lại": the row stays as history, a new rejection opens a new row.
+        "status": Enum(("active", "released")),
+    },
+    "auto_run_failures": {
+        # 'open' is the only visible state; every other value is hidden history (R-5).
+        "status": Enum(("open", "superseded", "rerun_requested", "resolved_rerun",
+                        "resolved_manual")),
+        # What a person must do for a "waiting for a person" fault (OQ-2); NULL = none.
+        "hint_code": Enum(("pat", "sso")),
+    },
+    "run_held_writes": {
+        # Which door held the write (= ``run_faults.DOORS``): an MCP write or a handoff.
+        "kind": Enum(("mcp_write", "handoff")),
+    },
     "ai_invocations": {
         "status": Enum(("success", "failure", "circuit_open")),
     },

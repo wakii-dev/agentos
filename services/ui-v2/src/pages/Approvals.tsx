@@ -30,11 +30,14 @@ import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components
 import { ApprovalFilterBar } from "@/components/approvals/ApprovalFilterBar";
 import { FILTER_MSG } from "@/components/approvals/ApprovalFilterBar.messages";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
+import { FailedRunsPanel } from "@/components/approvals/FailedRunsPanel";
+import { FAILED_MSG } from "@/components/approvals/FailedRunsPanel.messages";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
 import { decisionNotice, useApprovalDecision } from "@/components/approvals/useApprovalDecision";
 import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmationsSection";
 import { TabCountBadge } from "@/components/TabCountBadge";
 import { listLoadErrorMessage, approvalsApi, type Approval } from "@/lib/approvalsApi";
+import { FAILED_RUNS_KEY, failedRunsApi } from "@/lib/failedRunsApi";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 
 /** Nhịp đọc lại danh sách khi có phiếu chờ người phụ trách đăng ký PAT (#2156). */
@@ -73,6 +76,8 @@ const TABS = [
   { id: "approved", label: MSG.tabApproved, empty: MSG.emptyApproved },
   { id: "rejected", label: MSG.tabRejected, empty: MSG.emptyRejected },
   { id: "all", label: MSG.tabAll, empty: MSG.emptyAll },
+  // Tab "Chạy lỗi" (spec approvals-rejected-block-failed-runs R-4): nội dung do FailedRunsPanel, không có bộ lọc.
+  { id: "failed", label: FAILED_MSG.tab, empty: FAILED_MSG.empty },
 ] as const;
 
 /** Option của bộ lọc: đọc lại sau 30s là đủ (không đổi theo từng phím gõ). */
@@ -87,6 +92,7 @@ export function ApprovalsPage() {
   const { can } = useCapabilitySet();
 
   const tabStatus = tab === "all" ? undefined : tab;
+  const onFailedTab = tab === "failed";
   const rangeInvalid = dateRangeInvalid(applied);
   const filterActive = isFilterActive(applied);
 
@@ -95,8 +101,9 @@ export function ApprovalsPage() {
     queryFn: () => approvalsApi.list(tabStatus, applied),
     // Đổi bộ lọc: giữ danh sách cũ tới khi có dữ liệu mới (không nhấp nháy). ĐỔI TAB thì KHÔNG giữ
     // (tránh hiện phiếu của tab khác). Khoảng ngày sai (Từ > Đến) ⇒ KHÔNG gọi server (sẽ 422) — thanh lọc báo lỗi tại ô.
+    // Tab "Chạy lỗi" không phải trạng thái phiếu ⇒ không gọi (FailedRunsPanel tự nạp dòng của nó).
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === tab ? prev : undefined),
-    enabled: !rangeInvalid,
+    enabled: !rangeInvalid && !onFailedTab,
     // #2156: phiếu chờ người phụ trách đăng ký PAT ⇒ đọc lại định kỳ để khung vàng tự tắt khi
     // họ đăng ký xong (server tính lại mỗi lần đọc); không có phiếu như vậy ⇒ không poll.
     refetchInterval: (query) => (query.state.data ?? []).some(isWaitingForActor)
@@ -115,7 +122,15 @@ export function ApprovalsPage() {
     queryKey: ["approvals", "facets", tab],
     queryFn: () => approvalsApi.facets(tabStatus),
     staleTime: FACETS_STALE_MS,
+    enabled: !onFailedTab,
   });
+
+  // Viên đếm trên tab "Chạy lỗi": cùng khoá + hàm với FailedRunsPanel ⇒ một lần gọi, không lệch số.
+  const failedCount = useQuery({
+    queryKey: FAILED_RUNS_KEY,
+    queryFn: failedRunsApi.list,
+    select: (rows) => rows.length,
+  }).data;
 
   const decision = useApprovalDecision({
     onDecided: (result, vars) => {
@@ -180,19 +195,26 @@ export function ApprovalsPage() {
                 {count}
               </TabCountBadge>
             )}
+            {item.id === "failed" && failedCount !== undefined && failedCount > 0 && (
+              <TabCountBadge data-testid="approvals-failed-count" active={tab === item.id}>
+                {failedCount}
+              </TabCountBadge>
+            )}
           </button>
         ))}
       </div>
 
-      <div className="mb-5">
-        <ApprovalFilterBar
-          tab={tab}
-          filters={filters}
-          facets={facets.data}
-          onChange={patch}
-          onClear={clear}
-        />
-      </div>
+      {!onFailedTab && (
+        <div className="mb-5">
+          <ApprovalFilterBar
+            tab={tab}
+            filters={filters}
+            facets={facets.data}
+            onChange={patch}
+            onClear={clear}
+          />
+        </div>
+      )}
 
       {notice && (
         <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">
@@ -201,27 +223,31 @@ export function ApprovalsPage() {
       )}
 
       <div role="tabpanel" id="approvals-panel" aria-labelledby={`approvals-tab-${tab}`}>
-        {loading && <Spinner label={t(MSG.loading)} />}
-        {list.isError && <ErrorNote message={listLoadErrorMessage(list.error)} />}
-        {rangeInvalid && <ErrorNote message={t(FILTER_MSG.dateOrder)} />}
-        {!loading && !list.isError && !rangeInvalid && items.length === 0 && (
-          filterActive ? (
-            <div className="flex flex-col items-center gap-3">
-              <EmptyState title={t(MSG.emptyFiltered)} hint={t(MSG.emptyFilteredHint)} />
-              <Button type="button" variant="ghost" onClick={clear}>{t(MSG.clearFilters)}</Button>
-            </div>
-          ) : (
-            <EmptyState
-              title={t(activeTab.empty)}
-              hint={t(MSG.emptyHint)}
-            />
-          )
-        )}
-        {items.length > 0 && (
-          <ApprovalList
-            items={items}
-            onOpen={openApproval}
-          />
+        {onFailedTab ? <FailedRunsPanel /> : (
+          <>
+            {loading && <Spinner label={t(MSG.loading)} />}
+            {list.isError && <ErrorNote message={listLoadErrorMessage(list.error)} />}
+            {rangeInvalid && <ErrorNote message={t(FILTER_MSG.dateOrder)} />}
+            {!loading && !list.isError && !rangeInvalid && items.length === 0 && (
+              filterActive ? (
+                <div className="flex flex-col items-center gap-3">
+                  <EmptyState title={t(MSG.emptyFiltered)} hint={t(MSG.emptyFilteredHint)} />
+                  <Button type="button" variant="ghost" onClick={clear}>{t(MSG.clearFilters)}</Button>
+                </div>
+              ) : (
+                <EmptyState
+                  title={t(activeTab.empty)}
+                  hint={t(MSG.emptyHint)}
+                />
+              )
+            )}
+            {items.length > 0 && (
+              <ApprovalList
+                items={items}
+                onOpen={openApproval}
+              />
+            )}
+          </>
         )}
       </div>
 

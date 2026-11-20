@@ -816,6 +816,47 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li><b>Gửi link cho người khác:</b> tab đang chọn và các bộ lọc được lưu ngay trên địa chỉ trang (ví dụ <code>/approvals?tab=approved&amp;priority=High&amp;project=TADS&amp;from=2026-11-01</code>), nên tải lại trang hoặc gửi link là mở đúng chế độ xem đó. Phần nào của địa chỉ không hợp lệ thì bị bỏ qua.</li>
 </ul>
 
+<h3 id="approvals-rejected-block">Ticket bị từ chối: dừng quét và nút «Cho quét lại»</h3>
+<p>Khi người duyệt <b>Từ chối</b> một phiếu của ca làm sinh ra từ luồng <b>tự quét ticket</b> (quy trình chính hoặc quy trình con được chuyển giao), ticket đó bị <b>dừng quét</b>: tính theo <b>mã ticket trong pháp nhân của anh chị</b>, áp cho mọi quy trình quét ticket của pháp nhân, nên ticket cập nhật lần sau sẽ không sinh ca làm mới và phiếu mới. Chặn không có hạn tự hết. Một số điểm cần nhớ:</p>
+<ul>
+  <li>Phiếu <b>Đã huỷ</b> (ca làm kết thúc trước khi ai quyết định) <b>không</b> tạo chặn; ca làm anh chị khởi chạy tay cũng không tạo chặn.</li>
+  <li>Chỉ lần từ chối xảy ra <b>sau khi tính năng này lên</b> mới tạo chặn; phiếu bị từ chối trước đó không bị tính lại.</li>
+  <li>Ở tab <b>Đã từ chối</b> (và <b>Tất cả</b>), phiếu của ticket đang bị chặn có nhãn <b>Đang dừng quét ticket</b> ở chân dòng. Ai thấy phiếu cũng thấy nhãn. Nhãn là của <b>ticket</b>: mọi phiếu bị từ chối của cùng ticket mang cùng nhãn.</li>
+  <li>Nút <kbd>Cho quét lại</kbd> chỉ hiện với <b>quản trị viên</b>, <b>trưởng nhóm (lead) của mảng</b> và <b>người đã từ chối phiếu đó</b>. Người khác không thấy nút; nếu cố gọi API, máy chủ từ chối.</li>
+</ul>
+<ol class="steps">
+  <li>Ở tab <b>Đã từ chối</b>, bấm <kbd>Cho quét lại</kbd> trên dòng phiếu. Hộp thoại <b>Cho quét lại ticket &lt;mã ticket&gt;</b> mở ra.</li>
+  <li>Đọc lời giải thích: <b>Cho quét lại chỉ mở chặn</b>, ticket được quét khi nó <b>cập nhật trên Jira lần sau</b>, <b>không chạy ngay</b>.</li>
+  <li>Điền <b>Ghi chú (không bắt buộc)</b> nếu muốn (tối đa 500 ký tự), rồi bấm <kbd>Cho quét lại</kbd>. <kbd>Huỷ</kbd> hoặc <kbd>Esc</kbd> để đóng mà không làm gì.</li>
+  <li>Nhãn đổi thành <b>Đã cho quét lại bởi &lt;tài khoản&gt; lúc &lt;thời điểm&gt;</b> và nút biến mất. Bấm lần thứ hai (từ trang mở sẵn) không đổi gì. Nếu phiếu không còn ở trạng thái bị từ chối hoặc chặn đã đổi, hộp báo lỗi và danh sách được tải lại.</li>
+</ol>
+
+<h3 id="approvals-failed-runs">Tab «Chạy lỗi» — xem và chạy lại lần chạy tự động bị lỗi hệ thống</h3>
+<p>Khi một lần chạy tự động của ticket gặp <b>lỗi hệ thống</b> (công cụ hoặc hệ thống bên ngoài hỏng, trả dữ liệu sai lược đồ, hết phiên đăng nhập, thiếu PAT…), nền tảng <b>không</b> viết kết luận “Chưa tra được” hay comment vào ticket, <b>không</b> chuyển trạng thái, <b>không</b> chuyển ticket sang quy trình khác: ca làm dừng ở trạng thái lỗi và dòng lỗi hiện ở tab <b>Chạy lỗi</b> — tab thứ năm sau <b>Tất cả</b>, kèm số dòng đang mở. Lỗi nghiệp vụ (ví dụ không tìm thấy đơn, không đủ quyền xem đơn) vẫn được trả lời cho người gửi như trước.</p>
+<ul>
+  <li><b>Một dòng gồm:</b> mã ticket (bấm để mở ticket trên Jira, trong tab mới, khi môi trường có cấu hình đường dẫn; không thì chỉ hiện mã), tên quy trình, thời điểm, huy hiệu <b>Lỗi hệ thống</b> hoặc <b>Chờ người xử lý</b>, và một câu tóm tắt viết sẵn theo mã lỗi, ví dụ <i>Bước s03a_get_order_history gọi lc-rsa-order-read.getOrderHistory: dữ liệu trả về sai lược đồ.</i> Câu này do nền tảng ghép, không chép câu của hệ thống bên ngoài.</li>
+  <li><b>Lỗi chờ người</b> (huy hiệu <b>Chờ người xử lý</b>) có thêm <b>hướng dẫn xử lý</b> ngay trên dòng. Thiếu hoặc hết hạn PAT: <i>&lt;tài khoản&gt; thêm hoặc cập nhật PAT cho &lt;hệ thống&gt; ở Kết nối của tôi</i>, trong đó <b>Kết nối của tôi</b> là liên kết tới <a href="#my-connections">Kết nối của tôi</a> đã chọn sẵn hệ thống. Hết phiên đăng nhập công ty: <i>Đăng xuất rồi đăng nhập lại bằng tài khoản công ty.</i> Tên tài khoản chỉ hiện khi hệ thống biết ai cần làm.</li>
+  <li><b>Chi tiết:</b> mở hộp <b>Chi tiết lỗi — &lt;mã ticket&gt;</b>. Ai thấy dòng cũng mở được hộp này. Hộp có ba khối để anh chị biết ticket đang ở đâu và làm tay phần còn lại:
+    <ul>
+      <li><b>Đã tra được</b>: các bước gọi công cụ đã chạy xong trước khi lỗi — mã bước, <code>server.tool</code> và tóm tắt kết quả (ví dụ <code>{"orderCode": "B-0002", "isPayment": true}</code> nghĩa là đơn B đã thanh toán). Kết quả đã được che dữ liệu nhạy cảm và cắt ở 500 ký tự. Bước ghi đã gửi đi trước khi lỗi mang huy hiệu <b>Đã gửi ra ngoài</b>.</li>
+      <li><b>Lỗi</b>: bảng <b>Lỗi từng bước</b> (<b>Bước</b>, <b>Công cụ</b> dạng <code>server.tool</code>, <b>Nhóm lỗi</b>, <b>Mã lỗi</b>, <b>Lúc</b>); không có lỗi bước thì hiện <b>Thông báo của hệ thống</b> của ca làm.</li>
+      <li><b>Hệ thống đã giữ lại (chưa gửi)</b>: các lệnh nền tảng đã <b>không gửi</b> vì lỗi hệ thống. Lệnh ghi hiện <i>Bước &lt;mã&gt; — lệnh ghi &lt;server.tool&gt;</i> kèm từng tham số, ví dụ <code>comment_body</code> là <b>nguyên văn câu comment lẽ ra ghi lên Jira</b>: anh chị chọn, sao chép và dán tay lên ticket nếu cần. Chuyển giao hiện <i>Bước &lt;mã&gt; — chuyển giao sang quy trình &lt;mã quy trình&gt;</i> kèm dữ liệu lẽ ra gửi cho quy trình đó. Nội dung đã che dữ liệu nhạy cảm; chuỗi quá dài bị cắt và có ghi chú <b>Nội dung dài nên đã được cắt bớt</b>.</li>
+    </ul>
+    Mỗi khối hiện tối đa 50 mục (nhiều hơn thì có câu <b>Chỉ hiện 50 mục đầu tiên.</b>). Bên dưới là liên kết <b>Xem ca làm →</b> tới ca làm bị lỗi và <b>Lịch sử của ticket này</b> (các lần lỗi trước, ai đóng, ghi chú).</li>
+  <li><b>Ai thấy dòng nào:</b> quản trị viên thấy tất cả; trưởng nhóm và kiểm toán viên của mảng <code>ams</code> thấy dòng của mảng đó trong pháp nhân của mình (theo quyền <code>approvals.view_domain</code>, chỉnh được ở <code>/admin/rbac</code>); người khác chỉ thấy dòng của ticket mà mình là <b>Monitor</b>. Tab <b>Chờ duyệt</b> không đổi. Tab này không có ô tìm và bộ lọc.</li>
+</ul>
+
+<h4>Chạy lại và Đã xử lý tay</h4>
+<p>Hai nút này <b>chỉ hiện</b> khi anh chị thấy dòng <b>và</b> có quyền xử lý (quyền <code>approvals.failed_runs.act</code>); thiếu quyền mà gọi API thì máy chủ từ chối. Người chỉ xem vẫn có nút <kbd>Chi tiết</kbd>.</p>
+<ul>
+  <li><kbd>Chạy lại</kbd> chạy lại <b>chính quy trình của lần lỗi</b> với đúng dữ liệu đã lưu, ngay lúc bấm. Trang báo <b>Đã yêu cầu chạy lại ticket &lt;mã&gt;. Nếu chạy lại vẫn lỗi, một dòng mới sẽ hiện ở tab này.</b> và dòng cũ ẩn khỏi tab. Ca làm mới chạy dưới danh nghĩa người mà lần lỗi đã chạy thay, <b>không phải người bấm</b>; người bấm được ghi ở nhật ký. Chạy lại qua ⇒ dòng được ghi <i>Chạy lại thành công</i>; lỗi lại ⇒ dòng mới ở tab này.</li>
+  <li>Nếu quy trình đích chưa phát hành hoặc thiếu thông tin đăng nhập cần thiết, nền tảng <b>không chạy</b> và báo nguyên nhân ngay trên trang; dòng giữ nguyên để anh chị xử lý rồi bấm lại. Nếu hệ thống điều phối chưa sẵn sàng, trang báo thử lại sau ít phút; bấm lại dùng đúng ca làm đã tạo, không sinh hai ca. Nếu dòng đã được người khác chạy lại hoặc xử lý, trang báo <b>Mục này đã được xử lý hoặc đã có lần mới thay thế</b> và tải lại danh sách.</li>
+  <li><b>Ticket đang bị dừng quét:</b> nếu một phiếu duyệt của ticket này đã bị <b>Từ chối</b> (ticket đang mang nhãn <b>Đang dừng quét ticket</b>, xem <a href="#approvals-rejected-block">Ticket bị từ chối</a>), <kbd>Chạy lại</kbd> bị từ chối với câu <i>Ticket này đang dừng quét vì một phiếu duyệt của nó đã bị từ chối. Bấm «Cho quét lại» ở phiếu bị từ chối trước, rồi chạy lại.</i> Không có ca làm nào được tạo và dòng vẫn ở tab. Lý do: chạy lại khi đó sẽ đi vòng quyết định “không” của người duyệt. Người có quyền mở <b>Đã từ chối</b>, bấm <kbd>Cho quét lại</kbd> ở phiếu đó, rồi quay lại tab <b>Chạy lỗi</b> bấm <kbd>Chạy lại</kbd>.</li>
+  <li><kbd>Đã xử lý tay</kbd> mở hộp <b>Đã xử lý tay — &lt;mã ticket&gt;</b>: anh chị phải điền <b>Ghi chú</b> (ô có dấu <b>(bắt buộc)</b>, tối đa 500 ký tự; để trống thì hộp báo <b>Cần ghi chú, tối đa 500 ký tự.</b>), rồi bấm <kbd>Xác nhận đã xử lý</kbd>. Dòng ẩn khỏi tab, người xử lý, thời điểm và ghi chú được lưu và hiện ở <b>Lịch sử của ticket này</b>.</li>
+  <li>Dòng không ai xử lý thì giữ nguyên ở tab. Khi ticket được quét lại và lỗi lần nữa, dòng cũ chuyển sang <i>Đã có lần lỗi mới hơn thay thế</i> và dòng mới hiện lên.</li>
+  <li>Địa chỉ <code>/approvals?tab=failed</code> mở thẳng tab này.</li>
+</ul>
+
 <h3 id="approvals-actor-pat">Phiếu vàng — Monitor chưa đăng ký PAT</h3>
 <p>Có bước ghi chạy bằng tài khoản <b>người phụ trách của từng ticket</b> (ví dụ W1-02 comment, ghi trường và chuyển trạng thái bằng PAT của <b>Monitor</b> của ticket). Nếu Monitor đó chưa đăng ký PAT của hệ thống đó kèm ô <b>đồng ý tự động ghi</b> (hoặc PAT đã hết hạn, hoặc chỉ đăng ký PAT “dùng cho chính mình”), phiếu <b>vẫn nằm ở tab Chờ duyệt</b> và được tô vàng:</p>
 <ul>

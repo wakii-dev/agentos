@@ -13,7 +13,7 @@
 | Kết luận | Điều kiện | PL / người nhận ca |
 |---|---|---|
 | `missing_info` | thiếu MSP hoặc mã shop hợp lệ (không gọi aegis) | không / không. W1-04 hỏi lại requester (`Dear anh/chị [~reporter],`, giữ trạng thái ticket) |
-| `read_failed` | một trong hai lần đọc lỗi (không bao giờ là orphan) | không / không. W1-04 báo Monitor (không lời chào, giữ trạng thái). Bản 4.9 từng gán PL1.1 / `105671`; bỏ ở bản 4.12 (lỗi hệ thống không đổ cho người khác, chuẩn §3) |
+| `read_failed` | một trong hai lần đọc lỗi (không bao giờ là orphan) | không / không. W1-04 báo Monitor (không lời chào, giữ trạng thái); từ ci #2352 nền tảng giữ handoff khi lỗi là lỗi HỆ THỐNG (lượt `failed`, tab «Chạy lỗi»), chỉ lỗi nguồn TRẢ LỜI (vd cổng 403) mới ra W1-04. Bản 4.9 từng gán PL1.1 / `105671`; bỏ ở bản 4.12 (lỗi hệ thống không đổ cho người khác, chuẩn §3) |
 | `no_book` | đọc sạch, không kho nào có `quantityOrder` ≠ 0 (hoặc không có dòng) | không / không (chỉ báo) |
 | `orphan_book` | đọc sạch, có ít nhất một kho `quantityOrder` ≠ 0 (không cộng bù giữa kho), 0 giao dịch trong khoảng ngày | PL1.1 / `105671` (clear tay, kiểm lại tồn kho, báo Requester) |
 | `book_has_transactions` | đọc sạch, có ít nhất một kho `quantityOrder` ≠ 0, ≥ 1 giao dịch | không / không (chỉ báo Requester kèm danh sách giao dịch; bản 4.9) |

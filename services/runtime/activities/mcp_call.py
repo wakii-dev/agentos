@@ -47,6 +47,7 @@ from typing import Any
 from temporalio.exceptions import ApplicationError
 
 from . import register
+from ..run_faults import hold_write_after_fault, retry_pending
 from ..tools.mcp_args_check import call_is_final  # noqa: F401
 from ._db_uow import activity_audit, activity_connection
 
@@ -198,6 +199,7 @@ def _finish(
     store: Any, connection: Any, *, key: str, status: str,
     response_redacted: Any = None, error_reason: str | None = None,
     latency_ms: int | None = None, identity: Any = None,
+    error_code: str | None = None, degraded: bool = False, pending: bool = False,
 ) -> None:
     """Close the ledger row. Parameterised; never interpolates the status.
 
@@ -205,18 +207,20 @@ def _finish(
     requesting person, BYOT) or ``service`` (the platform, under a licensed grant)
     plus that identity's subject. Written on the SAME row as the outcome so no
     invocation can be audited without an answer to "who did this run as?".
+    ``error_code`` / ``degraded`` / ``pending`` (a repeat follows: no ``finished_at``): run_faults.
     """
     store._exec(
         connection,
         "UPDATE tool_invocations SET status = ?, response_redacted = ?, "
-        "error_reason = ?, latency_ms = ?, finished_at = NOW(), "
+        "error_reason = ?, error_code = ?, degraded = ?, latency_ms = ?, "
+        "finished_at = CASE WHEN ?::boolean THEN NULL ELSE NOW() END, "
         "identity_kind = COALESCE(?, identity_kind), "
         "identity_sub = COALESCE(?, identity_sub), "
         "credential_id = COALESCE(?, credential_id), skill_id = COALESCE(?, skill_id) "
         "WHERE idempotency_key = ?",
         (status,
          store._json(response_redacted) if response_redacted is not None else None,
-         error_reason, latency_ms,
+         error_reason, error_code, degraded, latency_ms, pending,
          getattr(identity, "kind", None), getattr(identity, "sub", None),
          getattr(identity, "credential_id", None), getattr(identity, "skill_id", None),
          key),
@@ -274,35 +278,26 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
         raise McpCallActivityError(
             "Không xác định được đơn vị (tenant) cho lời gọi công cụ.",
             reason="policy")
-    # WHO this call runs as. Resolved through the canonical run-actor door
-    # (``session_runner_gate.resolve_run_actor``) — the ONE helper that knows both ctx
-    # shapes: in-process puts the run inputs at ``ctx["inputs"]``, the Temporal worker
-    # nests them under ``ctx["inputs"]["_inputs"]``. A bare ``ctx.get("initiator")``
-    # only ever saw the in-process/test shape, so on the REAL Temporal lane every
-    # ``tool_invocations`` row landed with ``principal_sub`` and ``identity_sub`` NULL
-    # (observed in the O-6 E2E: kind='user', sub=None) — the ledger knew WHICH KIND of
-    # identity reached the company system but not WHOSE, which is the one question an
-    # audit of a BYOT call has to answer. The top-level key stays as a last fallback
-    # for any lane that stamps it directly on ctx.
+    # WHO this call runs as: the canonical run-actor door
+    # (``session_runner_gate.resolve_run_actor``) knows both ctx shapes (in-process
+    # ``ctx["inputs"]``, Temporal ``ctx["inputs"]["_inputs"]``); a bare ``ctx.get("initiator")``
+    # left ``principal_sub`` / ``identity_sub`` NULL on the Temporal lane (O-6 E2E), and an
+    # audit of a BYOT call must say WHOSE identity. ``initiator`` stays the last fallback.
     from ..session_runner_gate import resolve_run_actor
 
     principal_sub = resolve_run_actor(ctx) or (str(ctx.get("initiator") or "").strip() or None)
-    # The vault is this activity's own door to secrets (same pattern as
-    # ``activities/api_fetch.py``: the worker context does not carry one).
+    # The vault is this activity's own door to secrets (as ``activities/api_fetch.py``).
     vault = ctx.get("vault")
     if vault is None:
         from ..session_vault import SessionVault
 
         vault = SessionVault()
-    # The requesting person's token for ``token_strategy="user"``. Threaded
-    # inputs first (a caller that already holds it), then the RUN-SCOPED vault
-    # slot the dispatch wrote (``tools/mcp_user_token``) — the run row never
-    # carries a live credential. Never logged, never persisted by this activity;
-    # OQ-8 keeps the passthrough itself marked unverified.
-    # The identity the run acts as: the digital worker that owns the process.
-    # The step may name it; otherwise it comes from the run inputs the dispatch
-    # stamped. It is BOTH the vault's service-read identity and the worker id a
-    # ``client_credentials`` secret is bound to.
+    # The requesting person's token for ``token_strategy="user"``: threaded inputs first,
+    # then the RUN-SCOPED vault slot the dispatch wrote (``tools/mcp_user_token``) — the run
+    # row never carries a live credential; never logged or persisted here (OQ-8: unverified).
+    # The identity the run acts as: the digital worker that owns the process (the step may
+    # name it, else the run inputs the dispatch stamped): the vault's service-read identity
+    # and the worker id a ``client_credentials`` secret is bound to.
     worker_id = (inputs.get("worker_id")
                  or (ctx.get("inputs") or {}).get("worker_id") or None)
     principal_token = inputs.get("principal_token") or ctx.get("principal_token")
@@ -331,6 +326,11 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             key = f"once:{uuid.uuid4().hex}"
         else:
             key = idempotency_key(run_id, step_id)
+        hold_write_after_fault(  # a system fault earlier in the run: no write leaves (D-2)
+            store, connection, tenant_id=tenant_id, run_id=run_id, server_key=server_key,
+            tool_name=tool_name, compiled_effects=inputs.get("compiled_effects"), key=key,
+            own_step=step_id, request=request_redacted, refuse=lambda m: McpCallActivityError(
+                m, reason="policy", non_retryable=True))
         prior = _claim_or_reuse(
             store, connection, key=key, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id, server_key=server_key, tool_name=tool_name,
@@ -385,13 +385,15 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 redact_items=inputs.get("redact_items"), item_actor_fallback=inputs.get("_item_actor_fallback"))
         except McpCallError as exc:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
-            _finish(store, connection, key=key, status="failed",
-                    error_reason=OUTCOME_UNKNOWN if unknown else exc.reason)
+            from ..tools.mcp_soft_read import count_degraded, degrade_now, degraded_output
+            degrade = degrade_now(inputs, exc.reason)  # the read op declared it: the run goes on
+            ext = zone_lookup(connection, tenant_id)(server_key) == "external"  # T-12 zone
+            _finish(store, connection, key=key, status="failed", degraded=degrade,
+                    error_reason=OUTCOME_UNKNOWN if unknown else exc.reason,
+                    error_code=exc.code or None, pending=not degrade and retry_pending(exc, ext))
             from ..tools.mcp_credential_gate import acting_identity  # T-5/T-7: would act as
             acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
                                      run_id=run_id, requester=principal_sub, step_id=usage_id)
-            from ..tools.mcp_soft_read import count_degraded, degrade_now, degraded_output
-            degrade = degrade_now(inputs, exc.reason)  # the read op declared it: the run goes on
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
                 actor=principal_sub, event_type="tool.call.failed",
@@ -415,12 +417,9 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             # The message may quote upstream text: redacted for the step error, fail-closed.
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
-            # External zone: the retries are owned below, a Temporal re-run only repeats (T-12).
-            from ..tools.mcp_external_call import zone_lookup
-            external = zone_lookup(connection, tenant_id)(server_key) == "external"
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
             raise McpCallActivityError(str(shown), reason=exc.reason, code=exc.code,
-                                       non_retryable=external or call_is_final(exc)) from exc
+                                       non_retryable=ext or call_is_final(exc)) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",

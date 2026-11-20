@@ -102,6 +102,24 @@ describe("approvalsApi — đường dẫn & method khớp backend", () => {
   });
 });
 
+describe("approvalsApi.releaseScanBlock — «Cho quét lại» (spec approvals-rejected-block-failed-runs R-2)", () => {
+  it("POST /approvals/{id}/scan-block/release; có ghi chú ⇒ gửi {note} đã trim", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ status: "released", released_by: "lead", released_at: "2026-11-20T10:00:00Z" }));
+    await expect(approvalsApi.releaseScanBlock("ap 1", "  đã kiểm tra  ")).resolves.toMatchObject({ status: "released" });
+    const [url, init] = lastCall();
+    expect(url).toBe(`${BASE}/approvals/ap%201/scan-block/release`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ note: "đã kiểm tra" });
+  });
+
+  it("không ghi chú hoặc chỉ khoảng trắng ⇒ thân {} (không gửi note rỗng)", async () => {
+    await approvalsApi.releaseScanBlock("ap_1");
+    expect(JSON.parse(String(lastCall()[1].body))).toEqual({});
+    await approvalsApi.releaseScanBlock("ap_1", "   ");
+    expect(JSON.parse(String(lastCall()[1].body))).toEqual({});
+  });
+});
+
 describe("quorum — phân biệt hai hình dạng trả về của decide", () => {
   it("chưa đủ người duyệt ⇒ pending + còn thiếu đúng số người", () => {
     const partial = { approval_id: "ap_1", status: "pending", approvals: 1, required: 3 };
