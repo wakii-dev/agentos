@@ -4,7 +4,8 @@
   "_comment": [
     "aegis lc-inventory-read (spec ams-sr-24-01 R-1 / R-3, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): ONE tool, getInventoryItemsShops(shopCode, sku), upstream be-rsa-v2-service POST /api/ims-inventory/get-inventory-items-shops (src/modules/ims-inventory/ims-inventory.controller.ts, DTO RsaGetInventoryItemsShopsDto). whsCodes is NOT exposed: absent ⇒ the service returns every warehouse of the shop that has a non-zero number (filterInventoryLines), which is what SR-24.01 needs because the booked warehouse is unknown. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). output_schema = the platform contract = the aegis response.select (MR !320) (data → items, keys in the upstream order as answered by CI on 2026-11-17); confirmed by the aegis MR !320 review. verified_against stays null until the first real answer through AgentOS.",
     "Meaning (CI 2026-11-17, every line called): quantityAvailable = quantity − quantityOrder at line level (smallest unit, e.g. Viên) and per unit in quantityUnits[]; quantityOrder is the 'Đã đặt (book)' column of longchau.frt.vn/inventory (Có thể bán = Tổng tồn − Đã đặt). The unit ratio key is spelled quanitityExchange by the upstream (kept as is). An MSP with every number 0 is DROPPED by the service ⇒ items without that sku = stock and book are 0, never an error (R-3).",
-    "SYNTHETIC. Keyed on shopCode (fixture_by_argument); shop codes 99241–99249 do not exist, sku codes are MOCK-SKU-*. 99241 = the orphan book: one line in warehouse 99241010 with quantityOrder 2 Hộp (40 Viên) and quantityAvailable 0 Hộp, plus a second warehouse with no book; 99242 = items [] (every number 0, the line was filtered — after a clear); 99243 = negative available (book above stock, quantityAvailable −7 Vỉ like TADS-65549); 99249 = upstream 504 tool error; any other shop answers the default 99240 (every key present — the contract trial)."
+    "SYNTHETIC. Keyed on shopCode (fixture_by_argument); shop codes 99241–99249 do not exist, sku codes are MOCK-SKU-*. 99241 = the orphan book: one line in warehouse 99241010 with quantityOrder 2 Hộp (40 Viên) and quantityAvailable 0 Hộp, plus a second warehouse with no book; 99242 = items [] (every number 0, the line was filtered — after a clear); 99243 = negative available (book above stock, quantityAvailable −7 Vỉ like TADS-65549); 99249 = upstream 504 tool error; any other shop answers the default 99240 (every key present — the contract trial).",
+    "verified_against 2026-11-20: real call from wf_ams_sr_24_1 on AgentOS CI (aegis lc-inventory-read, TADS-67323, shop 80006 / sku 00001313, as the Monitor's SSO). What was seen real: the call succeeds and answers items[] whose quantityOrder is numeric (the shape the workflow reads: s02b_check passed its shape guard) and the conclusion matched the RSA stock screen. quantityUnits and the other line fields were not compared field by field."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-inventory-read",
@@ -19,7 +20,7 @@
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
-      "verified_against": null,
+      "verified_against": "2026-11-20",
       "input_schema": {
         "type": "object",
         "required": [
