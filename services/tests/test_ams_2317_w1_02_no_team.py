@@ -7,6 +7,7 @@ Bước 8 branches of INC-07.1 / INC-19.1, INC-13.1 ``missing_fields`` — so th
 feeds a text draft: an empty value only drops its line.
 
 Red when reverted: test 2 (the executor's fail-loud resolver raises on the empty ``team_person``).
+#2335: the context no longer reads s02e at all; both tests pin that (red on the old context).
 """
 from __future__ import annotations
 
@@ -28,30 +29,29 @@ def _narrative() -> dict:
     return next(s for s in _w1_02()["definition"]["steps"] if s["id"] == "s04_narrative")
 
 
-def test_every_narrative_column_is_optional_in_the_pack_and_the_overlay():
+def test_the_narrative_reads_no_transform_column_in_the_pack_and_the_overlay():
+    """#2335 (spec ams-use-case-contract R-6, coordinator decision) supersedes the #2317 fix: the
+    context no longer reads ANY ``s02e_transform`` column (the class that failed on an empty
+    ``team_person``); its hand-off values are optional references."""
     overlay = json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
-    assert _w1_02()["version"] == overlay["version"] == "1.30.0"  # #2334: reply → W1-04
-    for due in (_narrative()["inputs"]["context"]["due"],
-                overlay["steps"]["s04_narrative"]["inputs"]["context"]["due"]):
-        for col, value in due.items():
-            body = _REF.match(value).group("body")
-            assert body.endswith("?") or "||" in body, (col, value)
+    assert _w1_02()["version"] == overlay["version"] == "1.31.0"  # #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04
+    with_conclusion = next(s for s in _w1_02()["definition"]["steps"]
+                           if s["id"] == "s04k_conclusion_narrative")["inputs"]["context"]
+    for ctx in (_narrative()["inputs"]["context"],
+                overlay["steps"]["s04_narrative"]["inputs"]["context"], with_conclusion):
+        text = json.dumps(ctx, ensure_ascii=False)
+        assert "s02e_transform" not in text and "s01_mapping" not in text, text
+    for value in with_conclusion["conclusion"].values():
+        assert _REF.match(value).group("body").endswith("?"), value
 
 
-def test_a_hand_over_without_a_team_resolves_the_narrative_context():
+def test_a_hand_over_without_a_team_or_a_reply_resolves_the_narrative_context():
     from services.runtime.executor import _resolve_value
 
-    row = {c: None for c in ("sla_days", "due_date", "due_date_rule", "due_write", "assignee_final",
-                             "team_person", "pl_list", "pl_unmatched", "chain_value", "skip_note",
-                             "ticket_note_block", "monitor_only_block")}
-    row.update(due_date="2026-11-26", pl_list=["PL1.1"], team_person=None)  # no assignee_team
     vars_ = {
         "issue_key": "TADS-1",
-        "s00_run_inputs": {"rows_derived": [{"labels_in": None, "pl_all": "PL1.1"}]},
-        "s01_mapping": {"rows_mapped": []},
         "s02a_jira_get_issue": {"description": "mô tả", "summary": "tiêu đề", "priority": "High"},
-        "s02e_transform": {"rows_derived": [row]},
-        "s03_mapping": {"rows_mapped": []},
+        "s02e_transform": {"rows_derived": [{"team_person": None}]},  # no assignee_team
     }
     ctx = _resolve_value(_narrative()["inputs"], vars_, fail_loud=True)["context"]
-    assert ctx["due"]["team_person"] is None and ctx["due"]["due_date"] == "2026-11-26"
+    assert ctx == {"issue_key": "TADS-1", "summary": "tiêu đề", "description": "mô tả"}

@@ -5585,7 +5585,7 @@
                 },
                 {
                   "as": "ticket_note_block",
-                  "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
+                  "expr": "('\\n\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
                 },
                 {
                   "as": "monitor_only_block",
@@ -5593,7 +5593,11 @@
                 },
                 {
                   "as": "epic_card_note",
-                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nEpic: ' + cell_text(col['epic']) if bool(col['epic_ok']) else '\\n\\nEpic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic')"
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nEpic: ' + cell_text(col['epic']) if bool(col['epic_ok']) else ('\\n\\nEpic: ' + cell_text(col['epic']) + ' không ghi được (không phải mã ticket hoặc Jira không cho sửa trường Epic Link) — AMS gắn' if cell_text(col['epic']) != '' else '\\n\\nEpic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic'))"
+                },
+                {
+                  "as": "card_plan_note",
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi') + (('\\nTrường chưa ghi lên Jira: ' + col['skip_note']) if cell_text(col['skip_note']) != '' else ''))"
                 }
               ]
             },
@@ -5767,41 +5771,50 @@
             "id": "s04_narrative",
             "inputs": {
               "context": {
-                "assignee": "${s01_mapping.rows_mapped?}",
-                "description": "${s02a_jira_get_issue.description}",
-                "due": {
-                  "priority": "${s02a_jira_get_issue.priority || ''}",
-                  "sla_days": "${s02e_transform.rows_derived.0.sla_days?}",
-                  "due_date": "${s02e_transform.rows_derived.0.due_date?}",
-                  "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule?}",
-                  "due_write": "${s02e_transform.rows_derived.0.due_write?}",
-                  "assignee_final": "${s02e_transform.rows_derived.0.assignee_final?}",
-                  "team_person": "${s02e_transform.rows_derived.0.team_person?}",
-                  "pl_list": "${s02e_transform.rows_derived.0.pl_list?}",
-                  "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched?}",
-                  "chain_value": "${s02e_transform.rows_derived.0.chain_value?}",
-                  "skip_note": "${s02e_transform.rows_derived.0.skip_note?}",
-                  "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block?}",
-                  "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block?}"
-                },
                 "issue_key": "${issue_key}",
-                "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
-                "pl": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
-                "scope": "${s03_mapping.rows_mapped}",
-                "summary": "${s02a_jira_get_issue.summary}"
+                "summary": "${s02a_jira_get_issue.summary}",
+                "description": "${s02a_jira_get_issue.description}"
               }
             },
             "params": {
-              "instruction": "Tóm tắt yêu cầu của ticket cho team dự án: vấn đề, dữ liệu đã kiểm và bằng chứng, kết luận PL/Label, việc cần team dự án làm."
+              "instruction": "Tóm tắt vấn đề requester gặp trong ticket cho team dự án, ngắn gọn (1–3 câu), chỉ từ tiêu đề và mô tả ticket. Không nêu dữ liệu đã kiểm hay kết luận (lượt này chưa có kết luận của quy trình kiểm tra), không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
             },
             "skill_ref": {
               "skill_id": "text_draft",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
-            "title": "Tóm tắt yêu cầu + bằng chứng cho team dự án",
+            "title": "Tóm tắt vấn đề của ticket cho team dự án (lượt chưa có kết luận)",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run"
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.reply_ready"
+          },
+          {
+            "depends_on": [
+              "s03_mapping"
+            ],
+            "id": "s04k_conclusion_narrative",
+            "inputs": {
+              "context": {
+                "issue_key": "${issue_key}",
+                "summary": "${s02a_jira_get_issue.summary}",
+                "description": "${s02a_jira_get_issue.description}",
+                "conclusion": {
+                  "result": "${reply_result?}",
+                  "cause": "${reply_cause?}"
+                }
+              }
+            },
+            "params": {
+              "instruction": "Tóm tắt ticket cho team dự án, ngắn gọn, theo ba ý: vấn đề requester gặp (từ tiêu đề, mô tả); dữ liệu đã kiểm và kết luận (chỉ từ mục conclusion). Không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
+            },
+            "skill_ref": {
+              "skill_id": "text_draft",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4k",
+            "title": "Lượt có kết luận: tóm tắt vấn đề + dữ liệu đã kiểm + kết luận cho team dự án",
+            "type": "ai_generated",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and s00_run_inputs.rows_derived.0.reply_ready"
           },
           {
             "depends_on": [
@@ -5898,6 +5911,7 @@
             "approver_role": "ams.approver",
             "depends_on": [
               "s04_narrative",
+              "s04k_conclusion_narrative",
               "s04c_actor",
               "s04d_evidence_items",
               "s02g_card_title",
@@ -5908,7 +5922,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -6245,7 +6259,7 @@
             ],
             "id": "s06b_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -6788,6 +6802,7 @@
             "auto_approve_allowed": true,
             "depends_on": [
               "s04_narrative",
+              "s04k_conclusion_narrative",
               "s04c_actor",
               "s04d_evidence_items",
               "s02g_card_title",
@@ -6798,7 +6813,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS — PL, người phụ trách, hạn xử lý theo kết luận của quy trình kiểm tra; muốn sửa thì Từ chối rồi chạy lại tay; ghi bằng tài khoản Monitor của ticket",
-              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -7110,7 +7125,7 @@
             ],
             "id": "s06kb_jira_add_comment",
             "params": {
-              "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'} · Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written || 'AMS chọn'} (${s02f_assignee_line.rows_derived.0.assignee_source || 'chưa có trong masterdata'}) · Epic: ${epic || 'AMS gắn'}. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "comment_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -7321,7 +7336,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.30.0"
+      "version": "1.31.0"
     },
     {
       "data_classes": [

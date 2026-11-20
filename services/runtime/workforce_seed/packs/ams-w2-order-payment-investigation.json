@@ -5796,7 +5796,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -6096,7 +6096,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.0"
+      "version": "2.8.1"
     },
     {
       "data_classes": [
@@ -8850,7 +8850,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu và voucher qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -9149,7 +9149,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.7.1"
     },
     {
       "data_classes": [
@@ -10410,7 +10410,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [
@@ -12232,7 +12232,7 @@
               "derivations": [
                 {
                   "as": "note_line",
-                  "expr": "'Đơn ' + col['orderCode'] + ' (RSA ICT) — kết luận: ' + col['reason'] + col['note_tail'] if col['resolved'] == 1 else col['unresolved_reason']"
+                  "expr": "('Đơn ' + col['orderCode'] + ' — ' + col['money_text'] + '.' + ((' Kết luận: ' + cell_text(map_value('requester_reply_result', col, ''))) if cell_text(map_value('requester_reply_result', col, '')) != '' else '')) if col['resolved'] == 1 else ('Đơn ' + col['orderCode'] + ' — chưa tra được: ' + cell_text(map_value('unresolved_reply', col, '')))"
                 },
                 {
                   "as": "image_line",
@@ -12499,7 +12499,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [
@@ -14294,7 +14294,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     {
       "data_classes": [
@@ -15618,7 +15618,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     {
       "data_classes": [
@@ -18172,7 +18172,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.2"
+      "version": "1.11.3"
     },
     {
       "data_classes": [
@@ -19665,7 +19665,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.4"
+      "version": "2.2.5"
     },
     {
       "data_classes": [
@@ -22479,7 +22479,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.5.2"
     },
     {
       "data_classes": [
@@ -25905,7 +25905,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -27258,7 +27258,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     },
     {
       "data_classes": [
@@ -29177,7 +29177,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.3"
+      "version": "1.3.4"
     },
     {
       "data_classes": [
@@ -31044,7 +31044,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.3"
+      "version": "1.1.4"
     },
     {
       "data_classes": [
@@ -32963,7 +32963,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.1.2"
     },
     {
       "data_classes": [
@@ -34337,7 +34337,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "data_classes": [
@@ -35397,7 +35397,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [
@@ -36255,7 +36255,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
@@ -37166,7 +37166,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
@@ -38301,7 +38301,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "data_classes": [
@@ -39327,7 +39327,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     }
   ]
 }

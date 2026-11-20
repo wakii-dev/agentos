@@ -25,7 +25,9 @@
       "#2284 (2026-11-18, AMS chốt): W1-02 1.29.0 sửa biểu thức s02e_transform.train_days ở cả finished pack lẫn overlay này (overlay mang bước s02e): Due date dời tới Thứ 5 ngay sau tàu Thứ 4 — train_days = (4 - dt_weekday(base_date)) % 7 cho High/Medium/Low, Critical giữ nguyên = ngày tạo. Version ở đây nâng theo để khớp finished pack.",
       "#2266 (2026-11-18, spec ams-inc-03-1-aegis R-29 + §Design #2266): W1-04 1.10.0 — input greeting (string, advanced, handoff_only, không bắt buộc; INC-03.x s06j truyền «Dear anh/chị [~reporter],» chỉ khi hỏi reporter). Ở overlay này: version + input greeting (overlay W1-04 chưa có các bước từ 1.7.0, như #2135 / #2158). Finished pack (sửa tay như #2158 keep_status): s01b_reply_check.inputs.rows.0 thêm greeting = ${greeting?}; derivation greeting_text cùng biểu thức với result_text (đọc col['greeting']); leaks thêm ['lời chào', col['greeting_text']]; reply_text = (col['greeting_text'] + '\\n' if col['greeting_text'] != '' else '') + phần cũ — greeting trống ⇒ câu như 1.9.0 (bên chuyển giao khác không đổi).",
       "#2333 (2026-11-19, spec ams-use-case-contract R-2, option iii): bảng ams_required_fields (dữ liệu bắt buộc của MỌI use case, chủ duy nhất là pack W1; W2 SR-22.x / SR-23.x / INC-15.1 đọc theo tên qua external_tables) và W1-01 1.49.0 (s03r_required, s03b_ask_reasons, s03_evaluator một check missing_fields) CHỈ có ở finished pack packs/ams-w1-ticket-coordination.json, sửa ở đó như #2154/#2160 — overlay này cũ hơn; lần --finish kế tiếp phải mang bảng + các bước này vào overlay trước, nếu không sẽ mất bảng (W2 cài không được) và cổng dữ liệu bắt buộc.",
-      "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): W1-02 1.30.0 sửa ở finished pack (như #2226 / #2259; overlay này chưa có s00_run_inputs / s02h / s05c / s07k*): một đường kết thúc UC → W1-02 → W1-04. Inputs reply_result / reply_cause / reply_action / reply_greeting (handoff_only); s00_run_inputs reply_run (lượt chuyển giao, không monitor_only / fields_only / transition_only / assign_only, có kết quả hoặc nguyên nhân), reply_missing, reply_ready; hai bước workflow_handoff → wf_ams_w1_04 theo hai nhánh #2226: s08_reply_handoff sau s07c (nhánh thẻ thường) và s08k_reply_handoff sau s07kc (nhánh kết luận) — item_key ${issue_key}:reply, single_card + business_keys result / cause / requester_action, item_version = s02a.updated, keep_status = true (ticket giữ trạng thái cho đội dự án). Thiếu nguyên nhân / kết quả ⇒ không chuyển, lượt degraded có lý do. s02e_transform.epic_card_note: Epic rỗng ⇒ thẻ s05 / s05c ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic» (W1-02 không đọc Epic hiện có của ticket), không ghi customfield_10101. Version ở đây nâng theo để khớp finished pack."
+      "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): W1-02 1.30.0 sửa ở finished pack (như #2226 / #2259; overlay này chưa có s00_run_inputs / s02h / s05c / s07k*): một đường kết thúc UC → W1-02 → W1-04. Inputs reply_result / reply_cause / reply_action / reply_greeting (handoff_only); s00_run_inputs reply_run (lượt chuyển giao, không monitor_only / fields_only / transition_only / assign_only, có kết quả hoặc nguyên nhân), reply_missing, reply_ready; hai bước workflow_handoff → wf_ams_w1_04 theo hai nhánh #2226: s08_reply_handoff sau s07c (nhánh thẻ thường) và s08k_reply_handoff sau s07kc (nhánh kết luận) — item_key ${issue_key}:reply, single_card + business_keys result / cause / requester_action, item_version = s02a.updated, keep_status = true (ticket giữ trạng thái cho đội dự án). Thiếu nguyên nhân / kết quả ⇒ không chuyển, lượt degraded có lý do. s02e_transform.epic_card_note: Epic rỗng ⇒ thẻ s05 / s05c ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic» (W1-02 không đọc Epic hiện có của ticket), không ghi customfield_10101. Version ở đây nâng theo để khớp finished pack.",
+      "#2335 (2026-11-20, spec ams-use-case-contract R-5 / R-6, K6): W1-02 1.31.0 sửa ở finished pack (như #2334): comment s06b / s06kb = đoạn tóm tắt s04_narrative + ticket_note_block (bỏ hẳn khối cố định «Đề xuất của nhân viên số AgentOS — PL · Chuỗi · Hạn xử lý · Người phụ trách · Epic · Trường chưa ghi» — thông tin của dự án đã ở trường Jira); prompt s04_narrative chỉ ba ý vấn đề / dữ liệu đã kiểm / kết luận và nêu bốn mục AMS bỏ. Thẻ s05 / s05c bỏ ticket_note_block (Mã đơn, trùng với dòng comment của planned_actions) và giữ s02e.card_plan_note (PL · Hạn xử lý · trường chưa ghi) + epic_card_note (Epic có mà không ghi được ⇒ nói rõ). Không còn dòng Epic nào trong comment. Version ở đây nâng theo. Quyết định điều phối (G0, R-6 tất định): ngữ cảnh s04_narrative chỉ còn issue_key, summary, description và conclusion {result, cause} = reply_result / reply_cause của UC (câu cho requester, không nhãn hệ thống) — bỏ due, PL, labels, assignee (s01_mapping), scope, ticket_note_block: mô hình không còn dữ liệu để viết bốn mục AMS bỏ. Thay hợp đồng ngữ cảnh của #2139 / #2241 / #2317. s02f_assignee_line không còn bước nào đọc (chỉ giữ thứ tự DAG) — dọn ở MR sau.",
+      "#2335 rà K6 (P1/P2): ticket_note_block bỏ tiêu đề «Tóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):» (ghi chú UC nối thẳng sau đoạn tóm tắt). Đoạn tóm tắt tách hai bước: s04_narrative (lượt chưa có kết luận — reply_ready sai: chỉ vấn đề, ngữ cảnh issue_key / summary / description) và s04k_conclusion_narrative (có kết luận: thêm conclusion {result, cause}); comment đọc ${s04k_conclusion_narrative.text || s04_narrative.text}. Overlay này chưa có s00 / s04k / s05c (như #2226) — chỉ mang s04_narrative + tiêu đề ghi chú."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -1890,7 +1892,7 @@
               },
               {
                 "as": "ticket_note_block",
-                "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
+                "expr": "('\\n\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
               }
             ]
           }
@@ -1922,30 +1924,11 @@
             "context": {
               "issue_key": "${issue_key}",
               "summary": "${s02a_jira_get_issue.summary}",
-              "description": "${s02a_jira_get_issue.description}",
-              "pl": "${pl}",
-              "labels": "${labels?}",
-              "assignee": "${s01_mapping.rows_mapped?}",
-              "due": {
-                "priority": "${s02a_jira_get_issue.priority || ''}",
-                "sla_days": "${s02e_transform.rows_derived.0.sla_days?}",
-                "due_date": "${s02e_transform.rows_derived.0.due_date?}",
-                "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule?}",
-                "due_write": "${s02e_transform.rows_derived.0.due_write?}",
-                "assignee_final": "${s02e_transform.rows_derived.0.assignee_final?}",
-                "team_person": "${s02e_transform.rows_derived.0.team_person?}",
-                "pl_list": "${s02e_transform.rows_derived.0.pl_list?}",
-                "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched?}",
-                "chain_value": "${s02e_transform.rows_derived.0.chain_value?}",
-                "skip_note": "${s02e_transform.rows_derived.0.skip_note?}",
-                "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block?}",
-                "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block?}"
-              },
-              "scope": "${s03_mapping.rows_mapped}"
+              "description": "${s02a_jira_get_issue.description}"
             }
           },
           "params": {
-            "instruction": "Tóm tắt yêu cầu của ticket cho team dự án: vấn đề, dữ liệu đã kiểm và bằng chứng, kết luận PL/Label, việc cần team dự án làm."
+            "instruction": "Tóm tắt vấn đề requester gặp trong ticket cho team dự án, ngắn gọn (1–3 câu), chỉ từ tiêu đề và mô tả ticket. Không nêu dữ liệu đã kiểm hay kết luận (lượt này chưa có kết luận của quy trình kiểm tra), không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
           }
         },
         "s05_approval": {
@@ -1964,7 +1947,7 @@
         "s06b_jira_add_comment": {
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}"
+            "comment_body": "${s04_narrative.text}${s02e_transform.rows_derived.0.ticket_note_block || ''}"
           }
         },
         "s06c_jira_update_issue": {
@@ -2011,7 +1994,7 @@
         }
       },
       "status": "published",
-      "version": "1.30.0"
+      "version": "1.31.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

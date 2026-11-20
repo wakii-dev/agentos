@@ -128,7 +128,9 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
     assert {c["column"] for r in rules for c in r["conditions"]} == {"code_valid", "order_found", "complete"}
     rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC]
     assert rows == [{"use_case": UC, "project": "TADS", "conclusion": "order_read", "pl": "PL1.1",
-                     "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": ""}]
+                     "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
+                     # #2334: columns epic + requester_reply_* (empty: SR-22.1 sends no reply yet)
+                     "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]
     w1_tbl = next(t for t in _load(W1)["tables"] if t["name"] == "ams_assignee_by_pl")
     assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
 

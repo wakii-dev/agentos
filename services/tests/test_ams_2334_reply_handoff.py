@@ -150,6 +150,9 @@ def test_a_reply_missing_its_cause_or_result_degrades_with_the_reason(inputs, mi
 # ── Epic: none in the conclusion ⇒ a note on the card, no field ──────────────
 
 NO_EPIC = "\n\nEpic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic"
+#: #2335 (K4 review P3): an Epic that was passed but cannot be written says so
+BAD_EPIC = (" không ghi được (không phải mã ticket hoặc Jira không cho sửa trường Epic Link) "
+            "— AMS gắn")
 
 
 def _s02e(epic: str, editable: bool = True, monitor_only: str = "") -> dict:
@@ -170,8 +173,8 @@ def _s02e(epic: str, editable: bool = True, monitor_only: str = "") -> dict:
 @pytest.mark.parametrize(("epic", "editable", "monitor_only", "note", "written"), [
     ("", True, "", NO_EPIC, None),
     ("TADS-6634", True, "", "\n\nEpic: TADS-6634", "TADS-6634"),
-    ("TADS-6634", False, "", NO_EPIC, None),
-    ("không phải mã", True, "", NO_EPIC, None),
+    ("TADS-6634", False, "", "\n\nEpic: TADS-6634" + BAD_EPIC, None),
+    ("không phải mã", True, "", "\n\nEpic: không phải mã" + BAD_EPIC, None),
     ("", True, "true", "", None),
 ])
 def test_the_card_names_the_epic_and_only_a_writable_one_is_planned(epic, editable, monitor_only,
@@ -216,7 +219,7 @@ JARGON = ("isPayment", "OMS", "cổng thanh toán", "bảng đối chiếu", "RS
 def _inc08() -> dict[str, dict]:
     pack = json.loads(W2.read_text("utf-8"))
     wf = next(w for w in pack["workflows"] if w["id"] == INC08)
-    assert wf["version"] == "1.8.0"
+    assert wf["version"] == "1.8.1"  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 

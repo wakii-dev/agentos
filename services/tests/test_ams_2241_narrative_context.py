@@ -1,4 +1,4 @@
-"""#2241: W1-02 ``s04_narrative`` gets the columns it summarises, never the Jira editmeta.
+"""#2241: W1-02 ``s04_narrative`` never gets the Jira editmeta (#2335: nor any s02e column).
 
 ``s02e_transform`` carries the ticket's whole Jira edit metadata (``edit_fields`` + its
 index ``ef``, ~180K characters on a real TADS ticket) to look up option ids. Handing the
@@ -41,16 +41,21 @@ def _narrative_context(tmp_path) -> tuple[dict, dict]:
 
 def test_narrative_context_leaves_the_jira_editmeta_out(tmp_path):
     context, row = _narrative_context(tmp_path)
-    assert row["edit_fields"] and row["ef"]  # the metadata IS in the row the context reads
+    assert row["edit_fields"] and row["ef"]  # the metadata IS in the row W1-02 computes
     text = json.dumps(context, ensure_ascii=False, default=str)
     assert "allowed_values" not in text
-    assert not {"edit_fields", "ef", "chain_map", "pl_rows"} & set(context["due"])
+    # #2335 (spec ams-use-case-contract R-6, coordinator decision): the context reads no
+    # s02e_transform column at all any more — the #2241 class (a whole row in the prompt)
+    # cannot come back through a named column either
+    assert "due" not in context
 
 
-def test_narrative_context_keeps_what_the_summary_needs(tmp_path):
-    context, row = _narrative_context(tmp_path)
-    due = context["due"]
-    for col in ("sla_days", "due_date", "due_date_rule", "assignee_final", "pl_list",
-                "pl_unmatched", "skip_note", "ticket_note_block"):
-        assert due[col] == row[col], col
-    assert due["pl_unmatched"]  # this case: the PL is not an allowed value on Jira
+def test_narrative_context_keeps_only_problem_and_conclusion(tmp_path):
+    """#2335 replaces #2241's list of 13 s02e columns: the model drafts problem / data checked /
+    conclusion only, so it gets the ticket's own text (and, on a run with a conclusion, the use
+    case's conclusion — ``s04k_conclusion_narrative``) — no PL, due date, assignee or check note to restate
+    (those are the Jira fields / the comment)."""
+    context, _row = _narrative_context(tmp_path)
+    # this run has no conclusion (no reply from a use case) ⇒ the problem-only draft (#2335
+    # review P2): the ticket's own text and nothing else
+    assert set(context) == {"issue_key", "summary", "description"}

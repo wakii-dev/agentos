@@ -74,7 +74,7 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
     # #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert got["version"] == "1.0.4" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333
+    assert got["version"] == "1.0.5" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():

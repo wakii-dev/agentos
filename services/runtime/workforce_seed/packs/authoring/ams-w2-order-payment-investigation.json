@@ -22,7 +22,10 @@
     "#2297 D2 (spec ams-inc-15-1-aegis, stage 2): wf_ams_inc_15_1 1.11.0 stays the one bump — the lookups loop over EVERY extracted order code (cap 5): s00b lookup per code, s01a for_each max 5 (a refused read = that order not found), s01b_order_list / _facts per-order rows, s01c_order_plan, s02a/b/c voucher rows + one image per order (table_evidence_image 1.2.0 group_by), s03a / s03b_ledger_items / s03b / s03c_orders per-order SĐT + ledger, s03c_points_ledger one merged ledger, s03d marks (+ own_code, gap), s03e_orders / _points_rows per-order facts, s03f sort by row_offset, s03g table_row_window 1.1.0 group_by order_code, s03h per-order STT, s04a_facts one row per order → s04a_detect / s04b per order, s04c one image per order, s04d_order_text + s04d_ticket_text ONE merged note listing every order and the ticket-level route: WORST WINS (any order with PL / images → s04e W1-02, only all-comment-only → s04f W1-04). Edited in the finished pack like #2260.",
     "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
     "#2333: table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
-    "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): ams_w2_conclusions 1.25.0 thêm cột epic (rỗng mặc định = W1-02 ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic», không ghi trường Epic). wf_ams_inc_08_1 1.8.0: s03d_order_lines reply_result_line / reply_cause_line (xem phần «Rà K4» cuối dòng), s03e_ticket_text reply_result / reply_cause; s03h_handoff truyền reply_result / reply_cause / epic cho W1-02 (business_keys thêm reply_result / reply_cause: kết luận đổi ⇒ thẻ mới, không giữ phản hồi cũ). W1-02 1.30.0 chuyển tiếp W1-04 phản hồi requester. Rà K4 (P2-1/P2-2): phản hồi requester KHÔNG lấy lý do AMS của s03a — hai cột requester_reply_result / requester_reply_cause của ams_w2_conclusions (câu cho shop, theo kết luận; rỗng mặc định); đơn chưa tra được ⇒ «Đơn <mã>: chưa tra được» + s01b unresolved_reply (bản cho requester của unresolved_reason)."
+    "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): ams_w2_conclusions 1.25.0 thêm cột epic (rỗng mặc định = W1-02 ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic», không ghi trường Epic). wf_ams_inc_08_1 1.8.0: s03d_order_lines reply_result_line / reply_cause_line (xem phần «Rà K4» cuối dòng), s03e_ticket_text reply_result / reply_cause; s03h_handoff truyền reply_result / reply_cause / epic cho W1-02 (business_keys thêm reply_result / reply_cause: kết luận đổi ⇒ thẻ mới, không giữ phản hồi cũ). W1-02 1.30.0 chuyển tiếp W1-04 phản hồi requester. Rà K4 (P2-1/P2-2): phản hồi requester KHÔNG lấy lý do AMS của s03a — hai cột requester_reply_result / requester_reply_cause của ams_w2_conclusions (câu cho shop, theo kết luận; rỗng mặc định); đơn chưa tra được ⇒ «Đơn <mã>: chưa tra được» + s01b unresolved_reply (bản cho requester của unresolved_reason).",
+    "#2335 (K6, R-6): INC-03.1 2.8.1 / INC-03.2 2.7.1 — dòng đầu ghi chú kết quả (s06f_ticket_text) bỏ tiêu đề «Kết quả kiểm tra của nhân viên số AgentOS (RSA … qua aegis):», thay bằng «Kết luận kiểm tra:» (mục AMS yêu cầu bỏ khỏi comment W1-02; nội dung giữ nguyên).",
+    "#2335 rà K6 (P1-b): INC-08.1 ghi chú ticket (s03d note_line → s03e ticket_note) chỉ còn «Đơn <mã> — <số tiền đã kiểm>. Kết luận: <câu requester_reply_result>» / «Đơn <mã> — chưa tra được: <unresolved_reply>» — không tên hệ thống (RSA ICT, OMS, isPayment), không PL / người phụ trách, không chỉ dẫn AMS, không số đọc từ ảnh. Chi tiết đối soát cho AMS vẫn ở bảng kết quả (s03g) và ảnh bằng chứng (image_line).",
+    "#2334/#2335 (2026-11-20): patch bumps — ams_w2_conclusions 1.25.0 changed (epic, requester_reply_*); behaviour unchanged (#2066). Version-only: wf_ams_inc_07_1, inc_11_1, inc_14_1, inc_15_1, inc_15_2, inc_21_1, sr_22_1, sr_22_2, sr_22_3, sr_23_1, sr_23_2, sr_23_3, inc_19_1, inc_13_1, sr_13_1, sr_24_1, inc_06_1 (the last ten are fragments); wf_ams_inc_08_1 1.8.1 (#2335 ticket note)."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -4684,7 +4687,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
               },
               {
                 "as": "image_note",
@@ -4888,7 +4891,7 @@
           }
         }
       },
-      "version": "2.8.0",
+      "version": "2.8.1",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -6937,7 +6940,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu và voucher qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
+                "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '')"
               },
               {
                 "as": "image_note",
@@ -7148,7 +7151,7 @@
           }
         }
       },
-      "version": "2.7.0",
+      "version": "2.7.1",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -7938,7 +7941,7 @@
           }
         }
       },
-      "version": "2.1.0",
+      "version": "2.1.1",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -9028,7 +9031,7 @@
             "derivations": [
               {
                 "as": "note_line",
-                "expr": "'Đơn ' + col['orderCode'] + ' (RSA ICT) — kết luận: ' + col['reason'] + col['note_tail'] if col['resolved'] == 1 else col['unresolved_reason']"
+                "expr": "('Đơn ' + col['orderCode'] + ' — ' + col['money_text'] + '.' + ((' Kết luận: ' + cell_text(map_value('requester_reply_result', col, ''))) if cell_text(map_value('requester_reply_result', col, '')) != '' else '')) if col['resolved'] == 1 else ('Đơn ' + col['orderCode'] + ' — chưa tra được: ' + cell_text(map_value('unresolved_reply', col, '')))"
               },
               {
                 "as": "image_line",
@@ -9212,7 +9215,7 @@
           }
         }
       },
-      "version": "1.8.0",
+      "version": "1.8.1",
       "result_steps": [
         {
           "step": "s03g_result",
@@ -10144,7 +10147,7 @@
           }
         }
       },
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     "wf_ams_inc_14_1": {
       "data_classes": [
@@ -10884,7 +10887,7 @@
           }
         }
       },
-      "version": "2.0.3",
+      "version": "2.0.4",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -13252,7 +13255,7 @@
           "omit": true
         }
       },
-      "version": "2.2.4",
+      "version": "2.2.5",
       "result_steps": [
         {
           "step": "s04a_detect",
@@ -13577,7 +13580,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.5.1",
+      "version": "1.5.2",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -17037,7 +17040,7 @@
           }
         }
       },
-      "version": "1.2.4",
+      "version": "1.2.5",
       "result_steps": [
         {
           "step": "s03a_detect",
