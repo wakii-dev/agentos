@@ -667,6 +667,20 @@ def test_bridge_refuses_one_feed_for_two_keys(ctx: Ctx) -> None:
     )
 
 
+def test_first_release_of_an_empty_feed_needs_the_explicit_switch(ctx: Ctx) -> None:
+    ctx.channel(NEW_ID, OLD_BASE)
+    ctx.commit("empty feed")
+    fails(ctx.run("--channel", "ci", "--version-gate"), "feed_latest_missing")
+    r = ctx.run("--channel", "ci", "--version-gate", COWORK_FIRST_RELEASE="1")
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "first release of this feed" in r.stdout and "first_release" in r.stderr
+
+
+def test_the_switch_does_not_hide_a_feed_that_exists(ctx: Ctx) -> None:
+    ctx.put_feed(OLD_BASE, "0.1.22", OLD_ID)  # same version as the tree
+    fails(ctx.run("--channel", "ci", "--version-gate", COWORK_FIRST_RELEASE="1"), "version_already_published", rc=3)
+
+
 def test_after_the_bridge_an_unseeded_feed_is_not_publishable(ctx: Ctx) -> None:
     Bridge(ctx)
     r = ctx.run("--channel", "ci", "--version-gate")

@@ -170,9 +170,24 @@ def test_version_gate_binds_nothing(code, stages):
         assert word not in body, "R-9: stage 2 must not bind %s" % word
 
 
+def test_dry_run_is_the_default_until_the_first_verified_release(code):
+    assert re.search(r"name:\s*'COWORK_RELEASE_DRY_RUN',\s*defaultValue:\s*'1'", code), \
+        "a first run with default parameters must not publish"
+
+
+def test_first_release_switch_is_explicit_for_a_real_publish(code):
+    assert re.search(r"name:\s*'COWORK_FIRST_RELEASE',\s*defaultValue:\s*'0'", code), "the switch is off by default"
+    helper = code[code.index("def firstReleaseFlag()"):]
+    helper = helper[:helper.index("}") + 1]
+    assert "params.COWORK_FIRST_RELEASE == '1'" in helper and "params.COWORK_RELEASE_DRY_RUN == '1'" in helper
+    for cmd in ("--gate macos ci", "--dry-run macos ci", "publish.sh macos ci\""):
+        line = next(l for l in code.splitlines() if "cowork-publish.sh" in l and cmd in l)
+        assert "COWORK_FIRST_RELEASE=${firstReleaseFlag()}" in line, "stage command without the flag: " + cmd
+
+
 def test_macos_stage(code, stages):
     body = _stage(stages, "3 · build macOS")
-    assert re.search(r"options\s*\{[^}]*lock\('mac-studio-signing'\)", body), "shared Mac: lock around signing"
+    assert "lock(" not in body, "the Lockable Resources plugin is not installed: a lock() option breaks the whole Jenkinsfile"
     assert "timeout(" in body
     calls = re.findall(r"sh\s+'([^']+)'", body)
     assert calls and all(c.startswith("bash scripts/ci/cowork-macos-build.sh") for c in calls), calls

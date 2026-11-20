@@ -19,6 +19,8 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
+from .handoff_options import OPTION_KEYS
+
 #: Registered names (asserted in tests against the real registrations).
 POLL_ACTIVITY = "poll_ticket_trigger"
 MARK_ACTIVITY = "mark_spawns_dispatched"
@@ -93,10 +95,11 @@ def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
         payload["target_binding"] = raw_target
     if "allowed_targets" in resolved:
         payload["allowed_targets"] = resolved["allowed_targets"]
-    if resolved.get("allow_reentry") is not None:   # #2373: explicit per-step opt-in
-        payload["allow_reentry"] = resolved["allow_reentry"]
-    if resolved.get("rerun_on_target_upgrade") is not None:   # #2379: explicit per-step opt-in
-        payload["rerun_on_target_upgrade"] = resolved["rerun_on_target_upgrade"]
+    # Every per-step switch the compile emits (single_card, business_keys #2259,
+    # allow_reentry #2373, rerun_on_target_upgrade #2379) — one list, so none is dropped (#2376).
+    for key in OPTION_KEYS:
+        if resolved.get(key) is not None:
+            payload[key] = resolved[key]
     # #2190: only when the step names one — a payload without a version keeps its shape.
     version = resolved.get("item_version")
     if version:

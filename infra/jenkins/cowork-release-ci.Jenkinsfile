@@ -31,6 +31,13 @@ def MACOS_AGENT = 'MacStudio-iOS-Agent'
 
 // Pipeline from SCM sets GIT_BRANCH from the git plugin, e.g. `origin/ci`; a release build runs from
 // `ci` only (when { branch } works only in multibranch jobs, so the guard is explicit).
+// First release of an EMPTY feed (cowork-release.sh gate_normal): an explicit choice for a real publish. A rehearsal
+// (COWORK_RELEASE_DRY_RUN=1) writes nothing, so it only reports a missing feed instead of stopping on it.
+// Passed inline on each command, so no inherited variable can override it.
+def firstReleaseFlag() {
+  return (params.COWORK_FIRST_RELEASE == '1' || params.COWORK_RELEASE_DRY_RUN == '1') ? '1' : '0'
+}
+
 def assertReleaseBranch() {
   def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
   if (b != 'ci') {
@@ -49,8 +56,10 @@ pipeline {
   }
 
   parameters {
-    string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '0',
-           description: '1 = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault.')
+    string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
+           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault. Set 0 on purpose to publish.')
+    string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
+           description: '1 = the feed is EMPTY (no latest.json yet): publish its first release. A rehearsal (COWORK_RELEASE_DRY_RUN=1) treats a missing feed this way by itself because it writes nothing. Check the feed really is empty before a real run.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
            description: 'publish = normal build. bridge = one-off key rotation (§Design 18). rollback = point latest.json back (§Design 12). bridge/rollback: by hand only.')
     string(name: 'COWORK_BRIDGE_FROM', defaultValue: '',
@@ -106,7 +115,7 @@ pipeline {
           }
           steps {
             script {
-              def rc = sh(script: 'bash scripts/ci/cowork-publish.sh --gate macos ci', returnStatus: true)
+              def rc = sh(script: "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh --gate macos ci", returnStatus: true)
               if (rc != 0 && rc != 3) {
                 error("version gate exit ${rc} (see the named error above)")
               }
@@ -121,9 +130,9 @@ pipeline {
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
           options {
-            // The Mac Studio is shared with the mobile team: their signing jobs must take the same lock
-            // (name agreed with IT/mobile, OQ-18). Timeout so a stuck notarization cannot hold it forever.
-            lock('mac-studio-signing')
+            // No lock(): the Lockable Resources plugin is not installed on this Jenkins, and the mobile jobs do not
+            // take such a lock either, so it would protect nothing; disableConcurrentBuilds() above already keeps
+            // this job to one run at a time. Timeout so a stuck notarization cannot hold the executor forever.
             timeout(time: 60, unit: 'MINUTES')
           }
           environment {
@@ -173,7 +182,7 @@ pipeline {
           }
           steps {
             script { assertReleaseBranch() }
-            sh 'bash scripts/ci/cowork-publish.sh --dry-run macos ci'
+            sh "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh --dry-run macos ci"
           }
           post {
             always {
@@ -238,7 +247,7 @@ pipeline {
               }
               withVault([vaultSecrets: secrets]) {
                 // sign → key id → minisign -V → artifact → releases/<v>.json → latest.json (§Design 5, 7).
-                sh 'bash scripts/ci/cowork-publish.sh macos ci'
+                sh "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh macos ci"
               }
             }
             archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true

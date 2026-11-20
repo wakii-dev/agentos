@@ -943,8 +943,17 @@ PY
 # Normal publish gate (spec §5 step 1). exit 3 = nothing to publish (not an error).
 gate_normal() {
   local tree="$1" pubid
-  feed_latest "$FEED_BASE" \
-    || die "feed_latest_missing: $FEED_BASE/$PLATFORM_KEY/latest.json is not a usable feed (the first release of a feed goes through bridge mode, §18)"
+  if ! feed_latest "$FEED_BASE"; then
+    # A feed with no latest.json has no release to compare with. Bridge mode needs an OLD feed, so the very
+    # first release of an empty feed is a separate, explicit choice: COWORK_FIRST_RELEASE=1 (the Jenkins job
+    # sets it by itself only for a rehearsal, which writes nothing).
+    if [ "${COWORK_FIRST_RELEASE:-0}" = 1 ]; then
+      warn "first_release: $FEED_BASE/$PLATFORM_KEY/latest.json is not a usable feed; treating the feed as EMPTY because COWORK_FIRST_RELEASE=1. Before a real publish make sure it really is empty (a feed that exists but cannot be read would be overwritten)."
+      ok "version gate: first release of this feed, tree $tree, nothing to compare"
+      return 0
+    fi
+    die "feed_latest_missing: $FEED_BASE/$PLATFORM_KEY/latest.json is not a usable feed (an EMPTY feed needs COWORK_FIRST_RELEASE=1; a feed with earlier releases goes through bridge mode, §18)"
+  fi
   case "$(semver_cmp "$tree" "$FEED_VERSION")" in
     eq) err "version_already_published: the feed already serves $tree"; exit 3 ;;
     lt) die "version_regression: tree $tree is older than the feed's $FEED_VERSION" ;;
