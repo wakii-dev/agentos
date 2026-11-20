@@ -5,15 +5,15 @@
 > các bảng cũ hơn trong file là lịch sử của từng lần gộp. Chạy offline (xem "Chưa kiểm").
 > Khuôn: `wf_ams_sr_22_1` (fragment viết tay, cùng pack W2) + `docs/_handoff/ams-sr-22-3-aegis-stage-1w-done.md` (W1).
 
-## Workflow `wf_ams_sr_24_1` 1.0.0 (tenant `long_chau`, published, chỉ đọc, 0 bước duyệt, 0 bước ghi)
+## Workflow `wf_ams_sr_24_1` 1.1.0 (tenant `long_chau`, published, chỉ đọc, 0 bước duyệt, 0 bước ghi)
 `s00a_jira_get_issue` → `s00b_ticket_facts` (MSP + mã shop từ ô nhập hoặc tiêu đề / mô tả ticket; khoảng ngày; Monitor) →
 `s01a_get_inventory` ∥ `s02a_get_booking` (for_each trên Monitor, `item_actor_sso`, 1 mục) → `s02b_check` (dữ kiện + câu mô tả)
 → `s03a_detect` (`rule_table_decision`, 5 kết luận) → `s03b_conclusion` (`ams_w2_conclusions`) → `s03c_ticket_text` →
-`s03d_handoff` (→ `wf_ams_w1_02`, duy nhất). Không kỹ năng mới, không loại kỹ năng mới.
+`s03d_handoff` (→ `wf_ams_w1_02`: `no_book`, `orphan_book`, `book_has_transactions`) hoặc `s03e_handoff_w104` (→ `wf_ams_w1_04`: `missing_info`, `read_failed`; bản 4.12, #2377, đúng một handoff mỗi lượt). Không kỹ năng mới, không loại kỹ năng mới.
 | Kết luận | Điều kiện | PL / người nhận ca |
 |---|---|---|
-| `missing_info` | thiếu MSP hoặc mã shop hợp lệ (không gọi aegis) | không / không (chỉ hỏi lại) |
-| `read_failed` | một trong hai lần đọc lỗi (không bao giờ là orphan) | PL1.1 / `105671` |
+| `missing_info` | thiếu MSP hoặc mã shop hợp lệ (không gọi aegis) | không / không. W1-04 hỏi lại requester (`Dear anh/chị [~reporter],`, giữ trạng thái ticket) |
+| `read_failed` | một trong hai lần đọc lỗi (không bao giờ là orphan) | không / không. W1-04 báo Monitor (không lời chào, giữ trạng thái). Bản 4.9 từng gán PL1.1 / `105671`; bỏ ở bản 4.12 (lỗi hệ thống không đổ cho người khác, chuẩn §3) |
 | `no_book` | đọc sạch, không kho nào có `quantityOrder` ≠ 0 (hoặc không có dòng) | không / không (chỉ báo) |
 | `orphan_book` | đọc sạch, có ít nhất một kho `quantityOrder` ≠ 0 (không cộng bù giữa kho), 0 giao dịch trong khoảng ngày | PL1.1 / `105671` (clear tay, kiểm lại tồn kho, báo Requester) |
 | `book_has_transactions` | đọc sạch, có ít nhất một kho `quantityOrder` ≠ 0, ≥ 1 giao dịch | không / không (chỉ báo Requester kèm danh sách giao dịch; bản 4.9) |
@@ -35,7 +35,7 @@ Khoảng ngày (bản 4.7, theo sheet): 90 ngày trước ngày tạo ticket →
 | `docs/integrations/mcp-requirements.{html,xlsx}`, `mcp-tool-contracts.html` | sinh lại sau merge `ci` (82 workflow, 200 tool; chạy 2 lần cùng md5). Cũng gồm phần lệch của stage 1 (stage 1 chưa sinh lại) |
 | `docs/specs/_tools/dwf_catalog.py` | khoá `"RSA LC"` (OQ-6, stage trước) |
 | **ngoài danh sách (chỉ sửa dòng ghim, đỏ nếu không sửa):** `test_s1_w1_pack.py`, `test_ams_2054_inc031_followups.py` (W1-01 1.45.0), `test_ams_2126_sr231_pack.py`, `test_ams_2132_sr221_pack.py` (bảng W1 + W1-01), `test_s3_w2_pack.py`, `test_s3_w2_golden.py`, `test_s3_w2_inc032_pack.py` (bảng kết luận 1.20.0, số workflow 21) |
-`test_s3_w2_pack.py` còn một ghim đổi nội dung: "không dòng nào của `ams_w2_conclusions` có assignee" (#2068) thành "đúng hai dòng SR-24.01 (`read_failed`, `orphan_book`) có `105671`" (bản 4.9; trước đó ba dòng).
+`test_s3_w2_pack.py` còn một ghim đổi nội dung: "không dòng nào của `ams_w2_conclusions` có assignee" (#2068) thành "đúng hai dòng SR-24.01 (`read_failed`, `orphan_book`) có `105671`" (bản 4.9; trước đó ba dòng); từ bản 4.12 (#2377) đúng một dòng (`orphan_book`).
 Không dùng `dwf-tool-bindings.json`: workflow là fragment viết tay như SR-22.1 / SR-23.x (T-7a bỏ).
 
 Sau merge `ci`, merge sạch về chữ nhưng làm đỏ 4 test của nhánh, đã sửa: dòng `SR-24.01` trong `ams_use_case_fields` thiếu cột

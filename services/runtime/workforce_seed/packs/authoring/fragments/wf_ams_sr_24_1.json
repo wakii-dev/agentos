@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_24_1",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -430,7 +430,7 @@
               },
               {
                 "as": "txn_lines",
-                "expr": "[(cell_text(map_value('transName', t, '')) + ' ' + cell_text(map_value('transNum', t, '')) + ' (loại ' + cell_text(map_value('transType', t, '')) + '): ' + cell_text(map_value('quantityTrans', t, map_value('quantity', t, 0))) + ' lúc ' + cell_text(map_value('createdDate', t, ''))) for t in col['txn_rows'][:10]]"
+                "expr": "[(cell_text(map_value('transName', t, '')) + ' ' + cell_text(map_value('transNum', t, '')) + ' (loại ' + cell_text(map_value('transType', t, '')) + '): ' + cell_text(map_value('quantityTrans', t, map_value('quantity', t, 0))) + ' lúc ' + cell_text(map_value('createdDate', t, '')) + ((', người tạo ' + cell_text(map_value('createdBy', t, ''))) if cell_text(map_value('createdBy', t, '')) != '' else '')) for t in col['txn_rows'][:10]]"
               },
               {
                 "as": "booking_sentence",
@@ -472,7 +472,7 @@
               {
                 "id": "read_failed",
                 "severity": "info",
-                "reason": "Chưa đọc được tồn kho hoặc giao dịch book trên RSA (lỗi kết nối / hết thời gian chờ / bị từ chối) — chưa kết luận book mồ côi; chuyển người xử lý kiểm tay",
+                "reason": "Chưa đọc được tồn kho hoặc giao dịch book trên RSA (lỗi kết nối / hết thời gian chờ / bị từ chối) — chưa kết luận book mồ côi; báo Monitor kiểm tra rồi chạy lại quy trình",
                 "conditions": [
                   {
                     "column": "info_ok",
@@ -645,7 +645,9 @@
                 "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
                 "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                 "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}"
+                "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                "reporter": "${s00a_jira_get_issue.reporter?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}"
               }
             ]
           },
@@ -685,6 +687,38 @@
                 "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
               },
               {
+                "as": "who",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else cell_text(col['reporter'])"
+              },
+              {
+                "as": "reply_to",
+                "expr": "'requester' if cell_text(col['check_id']) == 'missing_info' else ('monitor' if cell_text(col['check_id']) == 'read_failed' else '')"
+              },
+              {
+                "as": "missing_parts",
+                "expr": "[x for x in ['mã sản phẩm (MSP) 6–8 chữ số' if col['sku_valid'] == 0 else '', 'mã shop 5 chữ số' if col['shop_valid'] == 0 else ''] if x != '']"
+              },
+              {
+                "as": "missing_asks",
+                "expr": "[x for x in ['mã sản phẩm (MSP)' if col['sku_valid'] == 0 else '', 'mã shop' if col['shop_valid'] == 0 else ''] if x != '']"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['reply_to'] == 'requester' else ''"
+              },
+              {
+                "as": "reply_result",
+                "expr": "('Chưa kiểm tra được book vì ticket chưa có ' + join_text(col['missing_parts'], ' và ') + '.') if col['reply_to'] == 'requester' else (('Quy trình kiểm tra book chưa kết luận được MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + '.') if col['reply_to'] == 'monitor' else '')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "join_text([x for x in [('Mô tả ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + '.') if col['sku_valid'] == 0 else '', ('Mô tả ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + '.') if col['shop_valid'] == 0 else ''] if x != ''], '\\n') if col['reply_to'] == 'requester' else (('Chưa đọc được dữ liệu RSA — ' + cell_text(col['failure_text']) + '.') if col['reply_to'] == 'monitor' and cell_text(col['failure_text']) != '' else ('Chưa đọc được dữ liệu RSA (không rõ lỗi nào).' if col['reply_to'] == 'monitor' else ''))"
+              },
+              {
+                "as": "reply_action",
+                "expr": "('Nhờ anh/chị bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket.') if col['reply_to'] == 'requester' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc RSA, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if col['reply_to'] == 'monitor' else '')"
+              },
+              {
                 "as": "ticket_note",
                 "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['ask_sentence'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), col['failure_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
@@ -707,7 +741,7 @@
           "depends_on": [
             "s03c_ticket_text"
           ],
-          "guard": "s03b_conclusion.rows_mapped.0.check_id",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['no_book', 'orphan_book', 'book_has_transactions']",
           "params": {
             "allowed_targets": [
               "wf_ams_w1_02"
@@ -731,6 +765,34 @@
             "item_version": "${s00a_jira_get_issue.updated?}",
             "single_card": true,
             "target_workflow": "wf_ams_w1_02"
+          }
+        },
+        {
+          "id": "s03e_handoff_w104",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#7",
+          "title": "Chưa kết luận: hỏi lại requester (thiếu MSP / mã shop) hoặc báo Monitor (lỗi đọc RSA) qua W1-04, giữ nguyên trạng thái ticket; không gán người, không PL (R-15)",
+          "type": "ai_generated",
+          "depends_on": [
+            "s03c_ticket_text"
+          ],
+          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['missing_info', 'read_failed']",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
+            "handoff_inputs": {
+              "cause": "${s03c_ticket_text.rows_derived.0.reply_cause}",
+              "greeting": "${s03c_ticket_text.rows_derived.0.reply_greeting}",
+              "issue_key": "${issue_key}",
+              "keep_status": true,
+              "requester_action": "${s03c_ticket_text.rows_derived.0.reply_action}",
+              "result": "${s03c_ticket_text.rows_derived.0.reply_result}"
+            },
+            "target_workflow": "wf_ams_w1_04"
           }
         }
       ],

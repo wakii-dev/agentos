@@ -206,7 +206,7 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.25.0"
+    assert extension["version"] == table["version"] == "1.26.0"  # #2377: SR-24.01 read_failed carries nobody
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

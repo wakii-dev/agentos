@@ -442,6 +442,10 @@
           <td>Bản 4.11 (#2369, không đổi phạm vi, không đổi workflow). Sau lần chạy tay đầu tiên trên CI (ticket TADS thử, MSP 00001313 / shop 80006): hai fixture <code>lc-inventory-read.json</code> và
             <code>lc-booking-read.json</code> ghi <code>verified_against</code> = 2026-11-20; T-5 cập nhật. Kết luận <code>book_has_transactions</code> khớp màn tồn kho RSA.</td>
         </tr>
+        <tr>
+          <td>2026-11-20</td>
+          <td>Bản 4.12 (#2377, baobtg: "sửa mục A B C" sau khi đối chiếu <code>ams-e2e-flow-standard.md</code> và sheet; AMS xác nhận phiếu duyệt là bắt buộc cho mọi ticket nên mục "Không cần phê duyệt" của sheet không áp dụng cho bước ghi Jira). Đổi: R-10 (đường chuyển theo kết luận), R-14; thêm R-15 (<code>missing_info</code> và <code>read_failed</code> đi W1-04, không còn gán người), R-16 (<code>ams_required_fields</code> cho SR-24.01), R-17 (người giao dịch trong comment), AD-8, T-8a…T-8d. Workflow <code>wf_ams_sr_24_1</code> 1.0.1 → 1.1.0.</td>
+        </tr>
       </table>
     </section>
 
@@ -563,13 +567,15 @@
         </tr>
         <tr>
           <td>R-10</td>
-          <td>Chuyển ca cho người xử lý qua W1-02, kèm bằng chứng (degrade-to-resolvable).</td>
-          <td>Workflow không ghi Jira và không ghi RSA. Mọi kết luận đều chuyển việc sang W1-02 kèm comment bằng chứng
-            (tồn kho theo kho, giao dịch trong khoảng ngày, kết luận, lý do). W1-02 hiện phiếu cho AMS duyệt rồi comment
-            và gán Assignee. Người nhận ca lấy từ cột <code>assignee</code> của bảng kết luận (dữ liệu, sửa ở Portal,
-            không viết cứng) và chỉ có ở hai kết luận cần người làm tay: book mồ côi (clear book, kiểm lại tồn kho, báo
-            Requester: sheet Bước 6 → Bước 8) và đọc lỗi. Thiếu thông tin, không còn book, còn book và có giao dịch book
-            (bản 4.9, theo sheet): chỉ comment cho Requester, không gán.</td>
+          <td>Chuyển việc đúng một đường theo kết luận (chuẩn <code>ams-e2e-flow-standard.md</code> §3.1), kèm bằng
+            chứng (degrade-to-resolvable).</td>
+          <td>Workflow không ghi Jira và không ghi RSA. Có kết luận nghiệp vụ (<code>no_book</code>,
+            <code>orphan_book</code>, <code>book_has_transactions</code>): chuyển sang <b>W1-02</b> kèm comment bằng
+            chứng (tồn kho theo kho, giao dịch trong khoảng ngày, kết luận, lý do). W1-02 hiện phiếu cho AMS duyệt (bắt
+            buộc cho mọi ticket) rồi comment, gắn PL / Assignee, chuyển "1. Confirm". Người nhận ca lấy từ cột
+            <code>assignee</code> của bảng kết luận (dữ liệu, không viết cứng) và chỉ có ở <code>orphan_book</code>
+            (clear book, kiểm lại tồn kho, báo Requester: sheet Bước 6 → Bước 8). Chưa kết luận: xem R-15
+            (bản 4.12: <code>missing_info</code> và <code>read_failed</code> không còn đi W1-02).</td>
           <td><span class="pill p1">Must</span></td>
         </tr>
         <tr>
@@ -608,9 +614,36 @@
           <td>Golden strict ≥ 5 ca (mỗi kết luận một ca, đủ 4 ca mock: 99241, 99242, 99243, 99249) + bản
             <code>_broken</code>
             rc ≠ 0; test pack đỏ khi bỏ luật R-13 (không kết luận khi đọc lỗi) hoặc khi đổi người nhận ca về rỗng cho
-            <code>orphan_book</code>.
+            <code>orphan_book</code>; từ bản 4.12 còn đỏ khi <code>missing_info</code> hoặc <code>read_failed</code>
+            quay về W1-02, hoặc khi <code>read_failed</code> lại gán người.
           </td>
           <td><span class="pill p1">Must</span></td>
+        </tr>
+        <tr>
+          <td>R-15</td>
+          <td>Chưa kết luận thì đi W1-04, không đi W1-02 (chuẩn §3, §3.1, §5).</td>
+          <td><code>missing_info</code>: hỏi requester qua W1-04, lời chào <code>Dear anh/chị [~reporter],</code>,
+            <code>keep_status = true</code>. <code>read_failed</code> (lỗi hệ thống không đổ cho requester): báo
+            <b>Monitor</b> qua W1-04, không lời chào, <code>keep_status = true</code>, nêu rõ lỗi nào (tồn kho hay giao
+            dịch book, bị từ chối, hết thời gian chờ hoặc lỗi kết nối) và việc Monitor cần làm. Không gán PL, không gán
+            người nhận ca, không chuyển trạng thái. Mỗi lượt đúng một handoff (W1-02 hoặc W1-04). <code>result</code>
+            và <code>cause</code> luôn có chữ (luật <code>s01b_reply_check</code> của W1-04 bỏ lượt nếu rỗng).</td>
+          <td><span class="pill p1">Must</span></td>
+        </tr>
+        <tr>
+          <td>R-16</td>
+          <td>Bảng <code>ams_required_fields</code> có dòng cho SR-24.01 (chuẩn §2.4, #2333).</td>
+          <td>Hai dòng: mã sản phẩm (MSP 6–8 chữ số) và mã shop (5 chữ số), mẫu nhận diện đúng bằng mẫu workflow dùng
+            (<code>s00b_ticket_facts</code>), có câu hỏi lại. W1-01 nhánh B tự hỏi requester trước khi vào use case;
+            cùng một ticket thì W1-01 và workflow cho cùng một phán quyết "đủ / thiếu".</td>
+          <td><span class="pill p1">Must</span></td>
+        </tr>
+        <tr>
+          <td>R-17</td>
+          <td>Comment giao dịch book nêu người giao dịch (sheet Bước 6.2).</td>
+          <td>Mỗi dòng giao dịch thêm mã người tạo (<code>createdBy</code>, chỉ mã nhân viên; aegis đã cắt tên người,
+            AD-7). Để người clear book biết ai tạo giao dịch.</td>
+          <td><span class="pill p2">Should</span></td>
         </tr>
       </table>
     </section>
@@ -749,19 +782,20 @@
           <th>#</th>
           <th>Điều kiện (đọc từ tool)</th>
           <th>Kết luận</th>
-          <th>Hành động ở W1-02</th>
+          <th>Hành động (đường chuyển)</th>
         </tr>
         <tr>
           <td>1</td>
           <td>Ticket thiếu MSP hoặc mã shop</td>
           <td><code>missing_info</code></td>
-          <td>Comment hỏi lại requester. Không gọi aegis. PL và assignee trống trong bảng: chỉ comment, không gán.</td>
+          <td><b>W1-04</b> hỏi lại requester (tag reporter, giữ trạng thái). Không gọi aegis. Không gán, không PL (R-15).</td>
         </tr>
         <tr>
           <td>2</td>
           <td>Một trong hai lần đọc (tồn kho, giao dịch book) lỗi hoặc timeout</td>
           <td><code>read_failed</code></td>
-          <td>Comment nêu lý do lỗi, không nêu số liệu. Gán người nhận ca. Không bao giờ kết luận
+          <td><b>W1-04</b> báo Monitor (không tag reporter, giữ trạng thái): nêu lỗi nào và việc Monitor cần làm.
+            Không gán người nhận ca, không PL (R-15, bản 4.12). Không bao giờ kết luận
             <code>orphan_book</code> (R-4).
           </td>
         </tr>
@@ -782,7 +816,7 @@
           <td>5</td>
           <td>Có ít nhất một kho có <code>quantityOrder</code> khác 0, có giao dịch book</td>
           <td><code>book_has_transactions</code></td>
-          <td>Comment danh sách giao dịch (loại, mã, số lượng, ngày) để Requester kiểm tra đơn; không clear book
+          <td>Comment danh sách giao dịch (loại, mã, số lượng, ngày, người tạo) để Requester kiểm tra đơn; không clear book
             (sheet), không gán người nhận ca (bản 4.9).</td>
         </tr>
       </table>
@@ -954,6 +988,17 @@
           chừng. Sau khi clear book và kiểm lại tồn kho làm tay (Bước 6, Bước 8 của sheet) người xử lý báo lại
           Requester trên ticket.
         </li>
+        <li><b>AD-8 (bản 4.12, theo <code>ams-e2e-flow-standard.md</code>)</b> Đường chuyển theo kết luận:
+          W1-02 cho ba kết luận nghiệp vụ, W1-04 cho <code>missing_info</code> (hỏi requester) và
+          <code>read_failed</code> (báo Monitor). Khuôn lấy từ INC-03.1 (<code>s06j_handoff</code>, cột
+          <code>reply_result / reply_cause / reply_action / reply_greeting</code>); <code>[~reporter]</code> lấy
+          <code>reporter_name</code>, rỗng thì <code>reporter</code>. Bản 4.9 từng gán <code>105671</code> cho
+          <code>read_failed</code> theo sheet: bỏ, vì chuẩn cấm đổ lỗi hệ thống cho người khác. Cột
+          <code>ams_w2_conclusions</code> của <code>read_failed</code> về PL và assignee rỗng (bảng 1.26.0).
+          <code>missing_info</code> vẫn giữ trong workflow (lưới an toàn khi chạy tay có ô nhập thiếu), nhưng với
+          ticket tự động thì W1-01 đã hỏi trước (R-16). Chưa kiểm: lượt W1-04 có kết thúc trạng thái
+          <code>degraded</code> hay không (INC-03.1 không có bước nào đặt trạng thái này; chờ E2E).
+        </li>
       </ul>
     </section>
 
@@ -1092,6 +1137,36 @@
           <td>✅ docs sinh lại, <code>pack_lint</code>, <code>check_pack_versions</code>, secret scan; ✅ G8 pass 1 (P1
             sửa ở bản 4.9) và pass 2 (bản 4.10),
             các P2 còn lại ghi ở Reviewer Log</td>
+        </tr>
+        <tr>
+          <td>T-8a</td>
+          <td>W1-04 cho <code>missing_info</code> / <code>read_failed</code>; W1-02 chỉ cho ba kết luận nghiệp vụ; bảng
+            kết luận <code>read_failed</code> không gán (R-15, AD-8).</td>
+          <td>M</td>
+          <td>T-7b</td>
+          <td>🔄 #2377</td>
+        </tr>
+        <tr>
+          <td>T-8b</td>
+          <td>Dòng <code>ams_required_fields</code> cho SR-24.01 (R-16) và test W1-01 = workflow cùng phán quyết.</td>
+          <td>S</td>
+          <td>T-7c</td>
+          <td>🔄 #2377</td>
+        </tr>
+        <tr>
+          <td>T-8c</td>
+          <td>Mã người tạo trong dòng giao dịch book (R-17).</td>
+          <td>S</td>
+          <td>T-7b</td>
+          <td>🔄 #2377</td>
+        </tr>
+        <tr>
+          <td>T-8d</td>
+          <td>Golden (đích handoff từng kết luận), pin phiên bản, <code>pack_lint</code>,
+            <code>check_pack_versions</code>, secret scan, review.</td>
+          <td>M</td>
+          <td>T-8a, T-8b, T-8c</td>
+          <td>🔄 #2377</td>
         </tr>
       </table>
       <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>

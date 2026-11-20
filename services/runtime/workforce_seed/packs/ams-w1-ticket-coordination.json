@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2377 (spec ams-sr-24-01 R-16, T-8b): ams_required_fields 1.1.0 + 2 rows for SR-24.01 (MSP 6–8 digits, shop 5 digits; the SAME patterns as wf_ams_sr_24_1 s00b_ticket_facts) so W1-01 branch B asks the requester before the use case; W1-01 1.55.1 re-publishes the table (a published workflow keeps the rows it was published with, #2066).",
     "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
     "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
@@ -3714,9 +3715,25 @@
           "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
           "source": "text",
           "ask": "thiếu SĐT khách hàng"
+        },
+        {
+          "use_case": "SR-24.01",
+          "field": "sku",
+          "label": "mã sản phẩm (MSP)",
+          "pattern": "\\b(?:msp|ma\\s*san\\s*pham|ma\\s*sp|sku)\\b[^a-z0-9]{0,12}\\d{6,8}\\b",
+          "source": "text",
+          "ask": "thiếu mã sản phẩm (MSP) 6–8 chữ số"
+        },
+        {
+          "use_case": "SR-24.01",
+          "field": "shop",
+          "label": "mã shop",
+          "pattern": "\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}\\d{5}\\b",
+          "source": "text",
+          "ask": "thiếu mã shop 5 chữ số"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ],
   "worker": {
@@ -5302,7 +5319,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.55.0"
+      "version": "1.55.1"
     },
     {
       "data_classes": [
