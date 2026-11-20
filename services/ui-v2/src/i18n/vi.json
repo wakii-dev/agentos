@@ -307,6 +307,10 @@
     "defaultMessage": "Đổi chế độ phân tích dữ liệu",
     "description": "Nhãn loại sự kiện nhật ký `admin.analyzer_mode.set`"
   },
+  "admin.audit.event.admin-approval-self-decision-set": {
+    "defaultMessage": "Đặt cho người khởi tự quyết phiếu",
+    "description": "Nhãn loại sự kiện nhật ký `admin.approval_self_decision.set`"
+  },
   "admin.audit.event.admin-department-created": {
     "defaultMessage": "Tạo phòng ban",
     "description": "Nhãn loại sự kiện nhật ký `admin.department.created`"
@@ -494,6 +498,10 @@
   "admin.audit.event.approval-requested": {
     "defaultMessage": "Xin duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.requested`"
+  },
+  "admin.audit.event.approval-self-decided": {
+    "defaultMessage": "Người khởi tự quyết phiếu của mình",
+    "description": "Nhãn loại sự kiện nhật ký `approval.self_decided`"
   },
   "admin.audit.event.approval-signal-failed": {
     "defaultMessage": "Chưa báo được cho quy trình",
@@ -1947,6 +1955,10 @@
     "defaultMessage": "Chế độ của bước {step} ở chuỗi {entity}",
     "description": "aria-label ô chọn chế độ; {step} = tên bước, {entity} = chuỗi"
   },
+  "admin.auto-approval.cell-self-aria": {
+    "defaultMessage": "{step} ở {entity}: cho người khởi chạy tự quyết",
+    "description": "Nhãn đọc của checkbox người khởi tự quyết; {step} tên bước, {entity} tên chuỗi"
+  },
   "admin.auto-approval.col-actions": {
     "defaultMessage": "Thao tác",
     "description": "Cột nút Lưu / Huỷ của dòng"
@@ -2070,6 +2082,14 @@
   "admin.auto-approval.saved": {
     "defaultMessage": "Đã lưu bước {step} cho: {entities}.",
     "description": "Thông báo đã lưu; {step} = tên bước, {entities} = các chuỗi"
+  },
+  "admin.auto-approval.self-decision": {
+    "defaultMessage": "Cho người khởi chạy tự quyết",
+    "description": "Checkbox ở ô chế độ của một chuỗi: người khởi lượt chạy được tự duyệt/từ chối phiếu của bước này (ngoại lệ tách vai)"
+  },
+  "admin.auto-approval.self-decision-hint": {
+    "defaultMessage": "Người khởi vẫn phải có vai trò của bước. Mọi lần quyết đều ghi nhật ký \"approval.self_decided\". Mặc định tắt.",
+    "description": "Giải thích checkbox người khởi tự quyết"
   },
   "admin.auto-approval.set-by": {
     "defaultMessage": "Bật bởi {who}, {when}",
