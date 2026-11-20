@@ -134,6 +134,10 @@ codesign "${CS_ARGS[@]}" "$PROBE" >/dev/null 2>&1 \
   || die "keychain_sign_probe_failed: codesign with '$IDENTITY' failed on a probe file (keychain locked, or the key does not allow codesign; ask the mobile team / IT)"
 rm -f "$PROBE"
 say "codesign probe OK"
+# Tauri styles the DMG window through Finder (AppleScript). A launchd/Jenkins agent has no usable Finder, so
+# the bundler stalls ("AppleEvent timed out -1712") and `tauri build` fails after the .app is already signed.
+# With CI set, tauri-bundler passes --skip-jenkins (dmg/mod.rs) and skips only that cosmetic step.
+export CI=true
 TMPDIR="$SECRET_TMP" bash "$RELEASE" --channel ci --build-only ${FLAGS[@]+"${FLAGS[@]}"} --out-dir "$OUT_DIR"
 # A notarizing run must end notarized: if Tauri signed but did not staple, the app would ship as plain
 # Developer ID with the credential bound, i.e. a silent downgrade. Stop here, named, before the stash.

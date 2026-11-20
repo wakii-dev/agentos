@@ -117,7 +117,7 @@ if "--version-gate" in a:
     sys.exit(int(os.environ.get("STUB_GATE_RC", "0")))
 if "--build-only" in a:
     open(d + "/build.env", "w").write("\\n".join(k for k in os.environ if k.startswith("APPLE_")))
-    open(d + "/build.path", "w").write(os.environ.get("PATH", "") + "\\n" + os.environ.get("CARGO_HOME", "") + "\\n" + ("LEAK" if "COWORK_BUILD_KEYCHAIN_PASSWORD" in os.environ else "clean"))
+    open(d + "/build.path", "w").write(os.environ.get("PATH", "") + "\\n" + os.environ.get("CARGO_HOME", "") + "\\n" + ("LEAK" if "COWORK_BUILD_KEYCHAIN_PASSWORD" in os.environ else "clean") + "\\n" + os.environ.get("CI", "unset"))
     out = val("--out-dir"); os.makedirs(out, exist_ok=True)
     n = out + "/rai-cowork-%s-aarch64" % ver
     open(n + ".app.tar.gz", "wb").write(b"TARBYTES"); open(n + ".dmg", "wb").write(b"DMGBYTES")
@@ -564,7 +564,7 @@ def test_job_toolchain_dir_is_put_on_path_for_the_build(env: Env, tmp_path: Path
     (tools / "rustup").mkdir()
     r = mac(env, "--unnotarized", env={"COWORK_TOOLS_DIR": str(tools)})
     assert r.returncode == 0, out(r)
-    path, cargo_home, _ = (env.stub / "build.path").read_text().split("\n")
+    path, cargo_home, _, _ = (env.stub / "build.path").read_text().split("\n")
     assert path.startswith(f"{tools}/node/bin:{tools}/cargo/bin:") and cargo_home == f"{tools}/cargo"
 
 
@@ -576,6 +576,12 @@ def test_missing_rust_or_node_stops_before_the_build(env: Env) -> None:
 
 
 KC_PW = "kc-pw-canary-93f1"
+
+
+def test_build_runs_with_ci_set_so_the_dmg_step_skips_finder(env: Env) -> None:
+    r = mac(env, "--unnotarized", env={"CI": ""})
+    assert r.returncode == 0, out(r)
+    assert (env.stub / "build.path").read_text().split("\n")[3] == "true"
 
 
 def test_keychain_is_unlocked_then_password_is_dropped_before_the_build(env: Env, tmp_path: Path) -> None:
