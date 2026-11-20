@@ -543,16 +543,17 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     # #2141: + s03_evaluator, whose missing-info text travels as ticket_note; #2333: the text
     # is s03b_ask_reasons' (evaluator reasons + the missing table rows)
     assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator",
-                                   "s03b_ask_reasons"]
+                                   "s03b_ask_reasons", "s06_chat_confirm"]  # #2201 K5
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
     assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}  # #2259
     assert early["params"]["item_key"] == "${ticket.key}"
     order = list(steps)
-    # #2141; #2333: s03b_ask_reasons (the note text) sits between them
-    assert order.index("s07e_fields_handoff") == order.index("s03b_ask_reasons") + 1 == \
-        order.index("s03_evaluator") + 2
+    # #2141; #2333: s03b_ask_reasons (the note text) sits between them; #2201 K5: the hand-off
+    # waits for the chat confirmation s06_chat_confirm (auto-skipped on a scanner run)
+    assert order.index("s03_evaluator") + 1 == order.index("s03b_ask_reasons") < \
+        order.index("s06_chat_confirm") < order.index("s07e_fields_handoff")
     w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",
