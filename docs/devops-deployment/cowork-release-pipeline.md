@@ -2,7 +2,7 @@
 
 > **Đối tượng:** DevOps · **Nguồn:** spec `docs/specs/cowork-release-pipeline.html` (R-1…R-14, §Design 3, 4, 5, 9, 12, 13, 18; #1960), ADR `docs/roadmap/decisions/0109-desktop-release-native-runners.md`, `infra/jenkins/cowork-release-ci.Jenkinsfile`, `scripts/cowork-release.sh`, `scripts/ci/cowork-*.sh`, `scripts/cowork/feed-upload.sh`
 > Phần **A** là đường macOS kênh `ci` (Jenkins). Phần **B** (từ mục "Windows" trở xuống) là đường Windows tay, giữ nguyên.
-> Tài liệu chỉ ghi **tên** biến, credential và Vault path, không bao giờ ghi giá trị.
+> Tài liệu chỉ ghi **tên** biến và credential, không bao giờ ghi giá trị. B 2026-11-20: Jenkins không có plugin HashiCorp Vault, nên stage publish đọc khoá updater và credential S3 từ **Jenkins credentials** (`withCredentials`). Giá trị hiện nằm ở Vault (`kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release`) và IT sao vào Jenkins credentials; bản ở Vault vẫn là nguồn gốc khi xoay khoá.
 
 # A. macOS, kênh `ci`: job Jenkins `cowork-release-ci`
 
@@ -22,10 +22,10 @@ Pipeline **không bump version, không commit, không push** vào `ci`. Version 
 | Stage | Agent | Chạy khi | Làm gì (script) | Bí mật |
 |---|---|---|---|---|
 | 1 · checks | **`MacStudio-iOS-Agent`** | mọi build, trừ rollback | guard nhánh `release_branch_not_ci`; `scripts/ci/cowork-tauri-checks.sh` (fmt, clippy `-D warnings`, test theo ma trận đọc từ `apps/cowork/release-channels/*.json`, `--check-version`) | không |
-| 2 · version gate | **`MacStudio-iOS-Agent`** | mọi build, trừ rollback | `scripts/ci/cowork-publish.sh --gate macos ci`: GET `latest.json` + HEAD `releases/<v>.json` qua host feed công khai. Exit 0 = publish; **exit 3 = `version_already_published` ⇒ `COWORK_PUBLISH=0`, stage 4–5 bỏ qua, build vẫn xanh** | không (script gỡ mọi biến bí mật; không gọi Vault) |
+| 2 · version gate | **`MacStudio-iOS-Agent`** | mọi build, trừ rollback | `scripts/ci/cowork-publish.sh --gate macos ci`: GET `latest.json` + HEAD `releases/<v>.json` qua host feed công khai. Exit 0 = publish; **exit 3 = `version_already_published` ⇒ `COWORK_PUBLISH=0`, stage 4–5 bỏ qua, build vẫn xanh** | không (script gỡ mọi biến bí mật; không bind credential nào) |
 | 3 · build macOS | **`MacStudio-iOS-Agent`**, không dùng lock, timeout 60 phút | mọi build, trừ rollback | `scripts/ci/cowork-macos-build.sh` (kiểm toolchain, mở khoá keychain, thử ký: mục A4a) → `cowork-release.sh --build-only`: ký Developer ID, notarize + staple khi `COWORK_APPLE_NOTARIZE=1`; ra `out/*.app.tar.gz`, `*.dmg`, `*.manifest.json` (SHA-256 + commit); `stash` + `archiveArtifacts`. `post { always }`: `--cleanup` | credential `cowork-apple-notary-api` (khi notarize) và `cowork-build-keychain` (mở khoá keychain); **không bao giờ có khoá updater hay credential S3 ở stage này** |
-| 4 · ký updater + publish | **`MacStudio-iOS-Agent`** | `COWORK_PUBLISH=1` và không dry-run (hoặc rollback) | `scripts/ci/cowork-publish.sh macos ci` trong `withVault`: manifest ↔ byte, ký updater bằng khoá kênh, so key id, `minisign -V` độc lập, rồi `scripts/cowork/feed-upload.sh` (artifact → `releases/<v>.json` → `latest.json`). `post { always }`: `--cleanup` | khoá updater + credential S3 (Vault), chỉ ở đây, sau version gate (đi qua Mac dùng chung trong lúc stage này chạy; ADR 0109 sửa đổi 2026-11-20) |
-| 4 · kiểm khô | **`MacStudio-iOS-Agent`** | `COWORK_RELEASE_DRY_RUN=1` | `cowork-publish.sh --dry-run`: `--verify-only` + `feed-upload.sh --plan`; không `withVault`, không upload | không |
+| 4 · ký updater + publish | **`MacStudio-iOS-Agent`** | `COWORK_PUBLISH=1` và không dry-run (hoặc rollback) | `scripts/ci/cowork-publish.sh macos ci` trong `withCredentials`: manifest ↔ byte, ký updater bằng khoá kênh, so key id, `minisign -V` độc lập, rồi `scripts/cowork/feed-upload.sh` (artifact → `releases/<v>.json` → `latest.json`). `post { always }`: `--cleanup` | khoá updater + credential S3 (Jenkins credentials), chỉ ở đây, sau version gate (đi qua Mac dùng chung trong lúc stage này chạy; ADR 0109 sửa đổi 2026-11-20) |
+| 4 · kiểm khô | **`MacStudio-iOS-Agent`** | `COWORK_RELEASE_DRY_RUN=1` | `cowork-publish.sh --dry-run`: `--verify-only` + `feed-upload.sh --plan`; không bind credential khoá/S3, không upload | không |
 | 5 · smoke | **`MacStudio-iOS-Agent`** | sau stage 4 | `cowork-publish.sh --smoke macos ci`: GET `latest.json`, SHA-256 artifact, `minisign -V` với pubkey mà máy của feed đó tin, PUT phải 403 | không |
 
 Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `bridge` chạy đủ stage nhưng stage 4 đọc thêm khoá cũ (mục A7).
@@ -34,7 +34,7 @@ Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `br
 
 | Tham số | Mặc định | Ý nghĩa |
 |---|---|---|
-| `COWORK_RELEASE_DRY_RUN` | `1` (đặt `0` chủ ý để phát hành thật; mặc định `1` tới khi có bản phát hành đã kiểm) | `1` = stage 1–3 thật (có build ký trên Mac), stage 4 chỉ kiểm khô; không Vault, không upload |
+| `COWORK_RELEASE_DRY_RUN` | `1` (đặt `0` chủ ý để phát hành thật; mặc định `1` tới khi có bản phát hành đã kiểm) | `1` = stage 1–3 thật (có build ký trên Mac), stage 4 chỉ kiểm khô; không bind credential khoá/S3, không upload |
 | `COWORK_FIRST_RELEASE` | `0` | `1` = feed rỗng (chưa có `latest.json`): phát hành bản đầu tiên của feed. Chạy thử (`COWORK_RELEASE_DRY_RUN=1`) tự coi feed thiếu là rỗng vì không ghi gì. Trước khi chạy thật phải chắc feed đúng là rỗng (feed có nhưng không đọc được sẽ bị ghi đè). Không đặt thì feed rỗng báo `feed_latest_missing` |
 | `COWORK_RELEASE_MODE` | `publish` | `publish` · `bridge` (xoay khoá một lần, mục A7) · `rollback` (mục A8). `bridge`/`rollback`: chỉ chạy tay |
 | `COWORK_BRIDGE_FROM` | rỗng | commit của bản cuối trên feed cũ (với 0.1.21 là `0fd12964`) |
@@ -46,7 +46,7 @@ Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `br
 
 | Việc | Nhãn | Ghi chú |
 |---|---|---|
-| Tất cả 5 stage | **`MacStudio-iOS-Agent`** | Mac Studio có sẵn, IT quản lý, dùng chung với nhóm mobile. B 2026-11-20: một agent duy nhất, không có agent Linux. Stage build (3) không có Vault/S3/khoá updater; job không dùng lock (plugin Lockable Resources chưa cài trên Jenkins; mobile cũng không dùng khoá đó nên nó không bảo vệ gì; `disableConcurrentBuilds()` của job đã đủ một lần chạy một lúc) |
+| Tất cả 5 stage | **`MacStudio-iOS-Agent`** | Mac Studio có sẵn, IT quản lý, dùng chung với nhóm mobile. B 2026-11-20: một agent duy nhất, không có agent Linux. Stage build (3) không có credential S3/khoá updater; job không dùng lock (plugin Lockable Resources chưa cài trên Jenkins; mobile cũng không dùng khoá đó nên nó không bảo vệ gì; `disableConcurrentBuilds()` của job đã đủ một lần chạy một lúc) |
 
 **Quyết định A (B, 2026-11-20):** stage 3 ký bằng định danh Developer ID **đã có** trong keychain của nhóm mobile; job **không** nhập `.p12` riêng. Keychain đó đang khoá, pipeline của nhóm mobile tự mở khoá đầu mỗi lần chạy, nên stage 3 cũng phải mở (mục A4a).
 
@@ -70,20 +70,21 @@ Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `br
 
 Script **không khoá lại** keychain (build mobile chạy cùng lúc có thể cần nó) và **không chạy** `set-key-partition-list` (không đổi ACL khoá của keychain dùng chung). **Rủi ro còn lại:** `security unlock-keychain -p` đặt mật khẩu lên argv trong vài mili giây; trên Mac dùng chung, user cục bộ khác thấy được bằng `ps` (pipeline mobile cũng làm vậy). Giảm: credential chỉ phạm vi job này và chỉ bind ở stage 3, keychain chỉ chứa định danh ký mã. Lối thoát nếu IT phản đối: keychain riêng cho Cowork. Ngoài ra log build của nhóm mobile in mật khẩu keychain ở dạng rõ (cần báo họ, OQ-22).
 
-## A5. Credential, Vault, biến môi trường
+## A5. Credential Jenkins, biến môi trường
 
 | Thứ | Loại | Stage | Ghi chú |
 |---|---|---|---|
 | `cowork-apple-notary-api` | credential Jenkins (Secret file `.p8`) → `APPLE_API_KEY_PATH` | 3 | IT tạo, phạm vi job `cowork-release-ci`; chưa cấp (OQ-16). `APPLE_API_KEY` (Key ID) và `APPLE_API_ISSUER` (Issuer ID) là định danh, không bí mật: biến môi trường của job do IT đặt |
-| `kv/agentos/cowork/updater-ci` | Vault (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) | 4 | khoá ci **cũ**, key id `BBB484C143DB1610`; giữ tới khi gỡ (mục A9) |
-| `kv/agentos/cowork/updater-ci-v2` | Vault, cùng hai khoá | 4 | khoá ci **mới** (tên đề xuất, D quyết, OQ-12) |
-| `kv/agentos/cowork/s3-release` | Vault (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) | 4 | chỉ ghi `cowork-releases/updates/*` và `cowork-releases/feeds/ci-v2/updates/*`. Tên khoá bên trong path này: D xác nhận (D-6) |
+| `cowork-updater-key-ci` | credential Jenkins (Secret text: khoá riêng updater) → `TAURI_SIGNING_PRIVATE_KEY` | 4 | khoá ci đang dùng (khoá ci **cũ** tới khi bridge xong, key id `BBB484C143DB1610`, giữ tới khi gỡ, mục A9; từ 0.2.1 là khoá **mới**). Giá trị hiện ở Vault `kv/agentos/cowork/updater-ci`, IT sao vào Jenkins |
+| `cowork-updater-key-password-ci` | Secret text → `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4 | mật khẩu của khoá trên |
+| `cowork-s3-release` | Username with password (access key id / secret) → `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | 4 | chỉ ghi `cowork-releases/updates/*` và `cowork-releases/feeds/ci-v2/updates/*`. Giá trị hiện ở Vault `kv/agentos/cowork/s3-release`, IT sao vào Jenkins |
+| `cowork-updater-key-prev`, `cowork-updater-key-password-prev` | Secret text → `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY`, `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4, **chỉ chế độ bridge** (tạo khi tới lúc bridge) | khoá cũ để ký feed cũ |
 | `cowork-build-keychain` | credential Jenkins dạng chuỗi (mật khẩu mở khoá keychain) → `COWORK_BUILD_KEYCHAIN_PASSWORD` | 3 | nhóm mobile/IT cấp, phạm vi chỉ job `cowork-release-ci`, chỉ bind ở stage 3; **chưa cấp** (OQ-21). Đường file keychain ở biến không bí mật `COWORK_BUILD_KEYCHAIN` (đặt ở môi trường job) |
 | Keychain `build` của user agent | định danh `Developer ID Application: … (44KB27KZ38)` + intermediate G2 | 3 | có sẵn (kiểm 2026-11-20); không nhập `.p12`, không đường dự phòng |
 
-`withVault` chỉ bọc đúng lệnh ký + upload của stage 4 (cùng Mac, sau version gate); `withCredentials` chỉ bọc lệnh build ở stage 3; stage 2 không bind gì; build dry-run không có `withVault`. Nếu sau này Mac không tới được Vault (hiện B xác nhận tới được, 2026-11-20), IT tạo credential Jenkins thay cho đúng các khoá trên, phạm vi job; rủi ro đã ghi trong ADR 0109.
+`withCredentials` của khoá updater và credential S3 chỉ bọc đúng lệnh ký + upload của stage 4 (cùng Mac, sau version gate); `withCredentials` ở stage 3 chỉ bọc `cowork-apple-notary-api` và `cowork-build-keychain`; stage 1-2 và dry-run không bind credential nào. Mọi credential có phạm vi job `cowork-release-ci`, được che trong log. **Rủi ro còn lại (ADR 0109):** khoá updater và credential S3 nằm trong kho credential Jenkins (quản trị viên Jenkins đọc được) thay vì Vault, và được đưa vào môi trường stage publish trên Mac dùng chung với nhóm mobile. Đường Vault không còn áp dụng; không cần Mac tới Vault.
 
-Biến **không bí mật** của job (D-7): `COWORK_UPDATER_KEY_PATH_CI` (path khoá đang dùng), `COWORK_UPDATER_PREV_KEY_PATH_CI` (path khoá cũ, chỉ bridge), `COWORK_FEED_S3_ENDPOINT_CI` (endpoint S3 FPT Cloud, xem mục 2.2 của `cowork-release-d2-d3-guide.md`), `COWORK_RELEASE_BUCKET` (mặc định `cowork-releases`), `APPLE_TEAM_ID=44KB27KZ38`, `COWORK_BUILD_KEYCHAIN` (đường file keychain), `COWORK_TOOLS_DIR` (mặc định `~/cowork-tools`), `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`, `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (Jenkinsfile đặt ở stage 4). Thiếu path khoá ⇒ `updater_key_path_unset` / `updater_prev_key_path_unset` trước khi chạm Vault; map nhầm path ⇒ cổng key id bắt trước upload. Khoá chỉ đi qua biến môi trường, không argv; không `set -x`; `post { always }` của stage 3 và 4 xoá file bí mật rồi kiểm lại (`secret_file_left`, `keychain_not_cleaned`).
+Biến **không bí mật** của job (D-7): `COWORK_FEED_S3_ENDPOINT_CI` (endpoint S3 FPT Cloud, xem mục 2.2 của `cowork-release-d2-d3-guide.md`), `COWORK_RELEASE_BUCKET` (mặc định `cowork-releases`), `APPLE_TEAM_ID=44KB27KZ38`, `COWORK_BUILD_KEYCHAIN` (đường file keychain), `COWORK_TOOLS_DIR` (mặc định `~/cowork-tools`), `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`, `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (Jenkinsfile đặt ở stage 4). Thiếu khoá ⇒ `updater_key_missing` / `updater_prev_key_missing` trước khi ký; map nhầm credential ⇒ cổng key id bắt trước upload. Khoá chỉ đi qua biến môi trường, không argv; không `set -x`; `post { always }` của stage 3 và 4 xoá file bí mật rồi kiểm lại (`secret_file_left`, `keychain_not_cleaned`).
 
 ## A6. Feed
 
@@ -98,7 +99,7 @@ Prefix bucket = path của `updater_endpoint` trong file kênh, bỏ đuôi `/co
 
 Vì sao: app chỉ tin pubkey nhúng lúc build, nên đổi khoá phải qua một bản ký **khoá cũ** nhưng mang **pubkey mới** bên trong. Bản cầu = **0.2.0**. Từ 0.2.1 ký khoá mới, chỉ lên feed mới; feed cũ đóng băng ở 0.2.0 để máy cập nhật muộn vẫn qua được.
 
-Điều kiện trước: MR bump 0.2.0 đã merge (kèm `ci.json` mới do spec `cowork-macos-signing`); feed mới đã route (OQ-11); Vault có cả `updater-ci` và `updater-ci-v2`; job đọc được cả hai.
+Điều kiện trước: MR bump 0.2.0 đã merge (kèm `ci.json` mới do spec `cowork-macos-signing`); feed mới đã route (OQ-11); Jenkins có cả `cowork-updater-key-ci` (khoá mới) và `cowork-updater-key-prev` (khoá cũ); job đọc được cả hai.
 
 Chạy tay job `cowork-release-ci` trên `ci`:
 
@@ -107,11 +108,11 @@ COWORK_RELEASE_MODE=bridge
 COWORK_BRIDGE_FROM=0fd12964
 ```
 
-(Có thể chạy trước với `COWORK_RELEASE_DRY_RUN=1` cùng tham số: log phải in đúng thứ tự object cho **cả hai** feed và không có `withVault`.)
+(Có thể chạy trước với `COWORK_RELEASE_DRY_RUN=1` cùng tham số: log phải in đúng thứ tự object cho **cả hai** feed và không bind credential khoá/S3.)
 
 Stage 4 ký **cùng byte hai lần**: khoá cũ cho feed cũ (đích upload phải là prefix của endpoint cũ), khoá mới cho feed mới; upload **feed mới trước**, rồi feed cũ; smoke cả hai feed, mỗi feed với pubkey mà máy của feed đó tin; bằng chứng ghi cả hai key id. Pubkey cũ lấy từ `ci.json` tại commit `COWORK_BRIDGE_FROM` (không thêm trường vào schema file kênh).
 
-Sau bridge, build tự động bình thường dùng khoá mới và feed mới. Nếu ai merge MR bump có pubkey mới mà chưa chạy bridge: stage 2 dừng với `feed_latest_missing` hoặc `bridge_required`, trước khi chạm Vault.
+Sau bridge, build tự động bình thường dùng khoá mới và feed mới. Nếu ai merge MR bump có pubkey mới mà chưa chạy bridge: stage 2 dừng với `feed_latest_missing` hoặc `bridge_required`, trước khi bind credential khoá.
 
 ## A8. Rollback
 
@@ -119,7 +120,7 @@ Chạy tay với `COWORK_RELEASE_MODE=rollback`, `COWORK_ROLLBACK_TO=<v>`. Scrip
 
 ## A9. Điều kiện gỡ khoá ci cũ
 
-Khoá cũ (`kv/agentos/cowork/updater-ci`) **chỉ** được gỡ khi có bằng chứng (lệnh + kết quả, ghi vào #1960) rằng **mọi máy `ci` đang hoạt động đã ở ≥ 0.2.0**. Hôm nay **chưa đo được**: `os_info.app_version` trên `edge_devices` chỉ ghi lúc bấm "Liên kết máy này", không đổi khi app tự cập nhật, nên truy vấn báo thấp hơn thật (N-1/OQ-13). Mặc định an toàn: giữ khoá cũ trong Vault cho tới khi spec `cowork-version-compat` làm app báo version mỗi lần kết nối, hoặc B xác nhận tay danh sách máy `ci`. D giữ cả hai khoá tới lúc đó. Phương án đóng cửa sổ cầu khác nếu D không route được feed mới: xem spec §Design 18 (máy ở 0.1.21 phải cài lại tay).
+Khoá cũ (credential `cowork-updater-key-prev`, nguồn gốc ở Vault) **chỉ** được gỡ khi có bằng chứng (lệnh + kết quả, ghi vào #1960) rằng **mọi máy `ci` đang hoạt động đã ở ≥ 0.2.0**. Hôm nay **chưa đo được**: `os_info.app_version` trên `edge_devices` chỉ ghi lúc bấm "Liên kết máy này", không đổi khi app tự cập nhật, nên truy vấn báo thấp hơn thật (N-1/OQ-13). Mặc định an toàn: giữ khoá cũ (ở Vault và credential Jenkins) cho tới khi spec `cowork-version-compat` làm app báo version mỗi lần kết nối, hoặc B xác nhận tay danh sách máy `ci`. D giữ cả hai khoá tới lúc đó. Phương án đóng cửa sổ cầu khác nếu D không route được feed mới: xem spec §Design 18 (máy ở 0.1.21 phải cài lại tay).
 
 ## A10. Mã lỗi: gặp thì làm gì
 
@@ -135,9 +136,9 @@ Khoá cũ (`kv/agentos/cowork/updater-ci`) **chỉ** được gỡ khi có bằn
 | `bridge_key_unchanged` | 2 | pubkey cũ = mới, không có xoay khoá | dùng chế độ publish thường |
 | `bridge_target_not_old_feed` | 2, 4 | feed cũ không phải đúng bản của commit, hoặc đích upload không phải feed cũ | kiểm `COWORK_BRIDGE_FROM`, route feed cũ |
 | `bridge_already_done` | 2 | cầu đã chạy | không chạy lại; build thường tiếp tục |
-| `bridge_previous_key_mismatch` | 4 | chữ ký "khoá cũ" không phải khoá cũ | map nhầm path Vault (`COWORK_UPDATER_PREV_KEY_PATH_CI`); không upload gì |
-| `bridge_previous_key_missing`, `updater_prev_key_missing`, `updater_prev_key_path_unset` | 4 | thiếu khoá cũ | đặt biến path, kiểm quyền Vault |
-| `updater_key_path_unset`, `updater_key_missing`, `s3_credential_missing`, `feed_s3_endpoint_unset` | 4 | thiếu biến/credential | đặt biến job (D-7), kiểm path Vault `s3-release` |
+| `bridge_previous_key_mismatch` | 4 | chữ ký "khoá cũ" không phải khoá cũ | map nhầm credential khoá cũ (`cowork-updater-key-prev`); không upload gì |
+| `bridge_previous_key_missing`, `updater_prev_key_missing` | 4 | thiếu khoá cũ | tạo credential `cowork-updater-key-prev` / `cowork-updater-key-password-prev` (chỉ bridge), kiểm phạm vi job |
+| `updater_key_missing`, `s3_credential_missing`, `feed_s3_endpoint_unset` | 4 | thiếu biến/credential | đặt biến job (D-7), kiểm credential `cowork-s3-release` |
 | `keychain_unlock_failed` | 3 | `security unlock-keychain` lỗi | kiểm credential `cowork-build-keychain` còn đúng (nhóm mobile có thể đã đổi mật khẩu) và `COWORK_BUILD_KEYCHAIN` trỏ đúng file (A4a) |
 | `developer_id_identity_missing` | 3 | không thấy định danh Developer ID sau khi mở khoá | kiểm keychain `build` của user agent (A4); cert hết hạn 2027-12-10 |
 | `keychain_sign_probe_failed` | 3 | ký thử binary tạm không được | keychain khoá lại / ACL khoá / thiếu intermediate G2; không chạy lại `tauri build` trước khi sửa (A4a) |
@@ -151,7 +152,7 @@ Khoá cũ (`kv/agentos/cowork/updater-ci`) **chỉ** được gỡ khi có bằn
 | `artifact_sha256_mismatch` | 4, rollback | byte khác manifest | không upload; build lại; ở rollback: bản đích hỏng, chọn bản khác |
 | `artifact_channel_mismatch`, `artifact_version_mismatch`, `artifact_commit_mismatch` | 4 | artifact không thuộc kênh/cây/commit này | stash lẫn build; chạy lại cả job |
 | `apple_signature_required` | 4 | `apple_signature.status` không phải `developer-id`/`notarized` | build không ký đúng; kiểm A4 |
-| `updater_key_mismatch` | 4 | chữ ký không phải khoá kênh | map nhầm path Vault `COWORK_UPDATER_KEY_PATH_CI` |
+| `updater_key_mismatch` | 4 | chữ ký không phải khoá kênh | map nhầm credential `cowork-updater-key-ci` |
 | `signature_verify_failed` | 4, rollback | `minisign -V` không qua | không upload; điều tra chữ ký/artifact |
 | `minisign_missing` | 4 | Mac thiếu `minisign` trong `~/cowork-tools/bin` và không cài được | cài lại bằng lệnh ở handoff code; không cần IT |
 | `artifact_exists_different` | 4 | key có version đã tồn tại với byte khác | **không ghi đè**; bump version mới, điều tra vì sao version cũ có byte khác |
@@ -163,7 +164,7 @@ Mã `windows_*` / `authenticode_*` của đường Windows nằm ở phần B, k
 
 ## A11. Chưa chốt (không đoán)
 
-OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; còn kiểm Mac tới Vault) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11/OQ-12 route feed mới, path Vault khoá mới · OQ-13 bằng chứng gỡ khoá cũ. Cấu hình phía IT: ITBU-12603.
+OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault không còn áp dụng) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11 route feed mới, OQ-12 tên credential khoá mới · OQ-13 bằng chứng gỡ khoá cũ. Cấu hình phía IT: ITBU-12603.
 
 ---
 
@@ -216,8 +217,8 @@ Wiring Authenticode (OQ-39, hiện **tắt**): `tauri.windows.conf.json` **khôn
 | Kênh | Authenticode | Khoá updater | Feed |
 |---|---|---|---|
 | `local` | `-Unsigned` được phép | file trên Mac của B (`~/.tauri/…`, không vào repo) | MinIO kind, script tự upload |
-| `ci` | `-Unsigned` được phép tới khi có D-4 | Vault (D-3); pubkey đã có trong `ci.json` | `https://ci-agentos.frt.vn/cowork/updates/…` (D-1) |
-| `uat`, `prod` | **bắt buộc** — `build-windows.ps1 -Unsigned` ⇒ `authenticode_required` trước khi build; `cowork-release.sh` từ chối manifest khác `Valid` (và kiểm chéo bảng chứng chỉ PE) | Vault (D-3) | host chưa có (OQ-9) ⇒ từ chối `release_channel_placeholder` |
+| `ci` | `-Unsigned` được phép tới khi có D-4 | khoá sinh vào Vault rồi sao vào Jenkins credentials (D-3); pubkey đã có trong `ci.json` | `https://ci-agentos.frt.vn/cowork/updates/…` (D-1) |
+| `uat`, `prod` | **bắt buộc** — `build-windows.ps1 -Unsigned` ⇒ `authenticode_required` trước khi build; `cowork-release.sh` từ chối manifest khác `Valid` (và kiểm chéo bảng chứng chỉ PE) | khoá ở Vault (D-3, chưa có job Windows) | host chưa có (OQ-9) ⇒ từ chối `release_channel_placeholder` |
 
 Lỗi có tên của `fetch-windows-artifact.sh`: `artifact_missing`, `artifact_sha256_mismatch`, `artifact_channel_mismatch`, `artifact_manifest_invalid`, `stage_dir_in_workspace`, `mutagen_tree_refused` (qua `win-remote.sh`). Lỗi có tên khác của `cowork-release.sh --windows-artifact`: `windows_manifest_missing|invalid`, `windows_channel_mismatch` (build kênh A, phát hành kênh B), `windows_version_mismatch` (artifact khác version của cây), `windows_sha256_mismatch` (file bị đổi sau build), `authenticode_manifest_mismatch`, `updater_key_mismatch` (chữ ký không làm bằng khoá của kênh). Của `build-windows.ps1`: `toolchain_node|npm|rust_msvc|vswhere|vc_tools|webview2`, `authenticode_signer_missing`, `signing_mode_ambiguous`, `sign_command_invalid`, `sandbox_ingress_local_only`, `npm_ci_failed:<dir>`, `tauri_build_failed`, `artifact_missing`, `mutagen_tree_refused`.
 
@@ -228,11 +229,11 @@ Lỗi có tên của `fetch-windows-artifact.sh`: `artifact_missing`, `artifact_
 | `CARGO_TARGET_DIR` | 1 | runner (cache); máy build dùng chung: `C:\build\agentos-cowork\target` |
 | `COWORK_WIN_SSH`, `COWORK_WIN_DIR` | 1, 1b | wrapper SSH tới máy build (ngoài repo); `COWORK_WIN_DIR` mặc định `C:\build\agentos-cowork\wt` |
 | `COWORK_WINDOWS_SIGN_COMMAND` | 1 | cấu hình job + bí mật của công cụ ký (D-4, chưa có) |
-| `TAURI_SIGNING_PRIVATE_KEY` (nội dung khoá) | 2 | Vault `kv/agentos/cowork/updater-<kênh>` |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 2 | Vault, cùng path (nếu khoá có mật khẩu) |
-| credential S3 ghi feed | 3 | Vault `kv/agentos/cowork/s3-release` (mỗi môi trường một bản) |
+| `TAURI_SIGNING_PRIVATE_KEY` (nội dung khoá) | 2 | giá trị ở Vault `kv/agentos/cowork/updater-<kênh>` (chưa có job Windows) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 2 | giá trị ở Vault, cùng path (nếu khoá có mật khẩu) |
+| credential S3 ghi feed | 3 | giá trị ở Vault `kv/agentos/cowork/s3-release` (mỗi môi trường một bản; macOS ci đã sao vào Jenkins credentials `cowork-s3-release`) |
 
-Vault path đề xuất (DevOps chốt theo quy ước): `kv/agentos/cowork/updater-ci`, `…/updater-uat`, `…/updater-prod`, `kv/agentos/cowork/extension-key` (khoá đóng gói tiện ích, giữ ID cố định), `kv/agentos/cowork/s3-release`. Không bao giờ in khoá ra log; script không đưa khoá lên argv.
+Vault path đề xuất cho nơi giữ giá trị gốc (DevOps chốt theo quy ước; macOS ci sao sang Jenkins credentials): `kv/agentos/cowork/updater-ci`, `…/updater-uat`, `…/updater-prod`, `kv/agentos/cowork/extension-key` (khoá đóng gói tiện ích, giữ ID cố định), `kv/agentos/cowork/s3-release`. Không bao giờ in khoá ra log; script không đưa khoá lên argv.
 
 Runner Windows cần sẵn: Git, Node 24.x, Rust stable `*-msvc`, VS 2022 Build Tools (C++ VCTools, tìm bằng `vswhere`), WebView2 runtime. Thiếu ⇒ script dừng với lỗi `toolchain_*`.
 
