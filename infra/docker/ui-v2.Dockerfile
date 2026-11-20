@@ -29,11 +29,21 @@ FROM ${BASE_REGISTRY}/nginx:1.28-alpine
 # OS packages of the base tag lag behind Alpine's security fixes (curl, openssl, zlib, brotli …);
 # take the patched ones at build time (spec prod-devops-alignment R-7, #2267).
 RUN apk upgrade --no-cache
+# Non-root on a read-only root filesystem (#2327 H-1): nginx runs as the image's own `nginx`
+# user (uid 101). The master no longer starts as root, so the `user` directive goes and the pid
+# file moves to /tmp (the chart mounts an emptyDir there; temp paths: ui-v2-nginx.conf). The
+# grep fails the build if the base image's nginx.conf ever stops matching these two edits.
+RUN sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+    && grep -q '^pid /tmp/nginx.pid;$' /etc/nginx/nginx.conf \
+    && ! grep -q '^user ' /etc/nginx/nginx.conf
 COPY --from=build /repo/services/ui-v2/dist /usr/share/nginx/html
 COPY --from=build-living-enterprise /repo/apps/living-enterprise/dist /usr/share/nginx/html/living-enterprise
 COPY infra/docker/ui-v2-nginx.conf /etc/nginx/conf.d/default.conf
 # Reuse entrypoint chung với v1 (generic — sinh /config.js runtime từ env).
 COPY infra/docker/ui-entrypoint.sh /docker-entrypoint-config.sh
 RUN chmod +x /docker-entrypoint-config.sh
-EXPOSE 80
+# Numeric so the kubelet can verify runAsNonRoot; 8080 because an unprivileged process cannot
+# bind 80 (the Service keeps port 80 → targetPort 8080).
+USER 101
+EXPOSE 8080
 CMD ["/docker-entrypoint-config.sh"]

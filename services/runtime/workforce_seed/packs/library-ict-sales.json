@@ -1,13 +1,12 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.7.0",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase, as mcp_lc_inside_hr_get_resigned_employees); tool contract = tools/mcp_mock/fixtures/<server>.json (the aegis response.select of the spec §Design). The snake-case input maps to the aegis camelCase argument, like library-inside.",
     "Read only (L0); auth lc-sso-user tenant fsh ⇒ credential required = the runner's own token (the pack's mcp_servers row says transport aegis). No customer / employee / bank / photo field reaches AgentOS (cut at aegis).",
     "Every output is OPTIONAL (SkillSpecOutput has no optional flag — name/type/schema only): the tool's output_schema has required [] and nullable types, because GJSON multipath omits a missing field; a consumer reads a field it needs through a guard / ${ref?} (a missing key resolves to None), never assumes it.",
-    "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-08.1 = fptshop).",
     "1.1.0 (spec ams-inc-08-1-aegis draft 4, R-8 / R-9, AD-20, T-11): mcp_ict_order_read_get_order_by_order_code@1.1.0 — 1.0.0 (kept byte-identical; the published W2 pack pins it) + the outputs totalCustomerDepositedAndPaid (number) and omsPayments (array: paymentCode, total, paymentType, paymentStatus, paymentDate — the OMS side of the reconcile), and inside payments[] the AD-20 fields onlineStatus / onlinePartner / methods[].paymentRequestCode / details[{amount, createdDate, transactionVendor}] (AD-21) (array items, so not separate outputs). Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR T-10 is delivered.",
     "1.2.0 (spec ams-sr-02-1-aegis R-10 / R-11, T-2): three NEW definitions @1.0.0, the published ones untouched — mcp_ict_order_read_get_order_check_snapshot (ict-order-read.getOrderCheckSnapshot: header, lines, promotions, employees by step — employee CODES only, last occurrence per step), mcp_ict_order_read_get_e_invoice_by_order_code (ict-order-read.getEInvoiceByOrderCode: version + invoice{…}; no invoice ⇒ tool error 400; the upstream GET has side effects (print-center draft / S3 upload) ⇒ a workflow calls it only behind a data flag until OQ-6), mcp_ict_payment_read_get_payment_by_trans_code (ict-payment-read, a separate aegis server because another upstream service: payment-gateway merchant request by paymentTransCode + partnerId). Types from the source DTOs (T-0, AD-28); every output optional (GJSON omits); unverified on CI until the aegis MRs T-A / T-B are delivered.",
     "1.3.0 (spec ams-inc-21-1-aegis R-1 / R-8 / R-9, T-2): three NEW definitions @1.0.0, the published ones untouched — mcp_ict_boom_read_get_boom_status and mcp_ict_boom_read_get_shop_stock (aegis ict-boom-read, ict-be-rsa-v2-service: the In Bom data of one SKU at one shop; the stock of one SKU per warehouse — read only, the print endpoints are not served) and mcp_ict_pim_category_read_get_product_categories (aegis ict-pim-category-read, be-pim-product-v2: industry / product type by level). snake-case inputs → camelCase aegis args (shop_code → shopCode, item_code → itemCode, sku → sku). Types from the source DTOs (T-1); every output optional (GJSON omits); unverified on CI until T-7.",
@@ -15,6 +14,8 @@
     "1.5.0 (spec ams-sr-23-ict-order-checks T-1, #2084): ONE new definition @1.0.0 APPENDED, every published one untouched — mcp_ict_promotion_read_get_promotion_rules_by_code (ict-promotion-read.getPromotionRulesByCode, the sibling of getPromotionByCode on the same operation, aegis MR !218: excluded programs, output conditions, last updater's employee code, creation time; no update time exists upstream). Contract = tools/mcp_mock/fixtures/ict-promotion-read.json.",
     "1.6.0 (#2083, spec ams-log-trace-worker SR-23.1; option C of #2094 / MR !504): mcp_ict_order_read_get_order_check_snapshot@1.1.0 APPENDED = 1.0.0 + op params on_tool_error = 'degrade' (tools/mcp_soft_read): wf_ams_log_trace only ADDS the order's employees per step, so a refused or failed read must not cost the log trace; the requester gate (!504) does not refuse the run for a degrading usage. 1.0.0 unchanged (W2 SR-02.1 keeps it: there the order read is mandatory).",
     "1.7.0 (#2129, spec ams-inc-21-1-aegis, B 2026-11-16): ONE new definition @1.0.0 APPENDED, every published one untouched — mcp_ict_boom_read_get_product_by_sku (ict-boom-read.getProductBySku, aegis: be-rsa-v2 GET /api/v1/sales-consultant/product-redis/{sku}, path-only, no shop): the industry / product type of one SKU as ONE flat object {skuCode, skuName, industryCode, industryName, productTypeCode, productTypeName}; unknown SKU ⇒ {}; never rootIndustry / rootProductType. wf_ams_inc_21_1 1.5.0 reads it instead of mcp_ict_pim_category_read_get_product_categories@1.0.0, which stays published (immutable) with its mock fixture but no workflow step calls it.",
+    "1.8.0 (spec ams-inc-12-1-aegis T-4, AD-3 / AD-4 / AD-5, #2302): ONE new definition @1.0.0 APPENDED, every published one untouched — mcp_ict_pis_read_get_transaction_status_by_order_code (server ict-pis-read, tool getTransactionStatusByOrderCode, aegis: PIS app GET /api/v3/transaction/{orderCode}/status): the AD-4 allowlist as one flat object {internalReferenceSystem, internalReferenceCode, internalReferenceStatus(+Name), shopCode, transactions[{type, transactionClassification, transactionCode, transactionStatus(+Name), lastModificationTime, sku, skuName, providerCode, totalPaid, quantity}]}; no customer, contract, IMEI, card, SIM, software key, creator. No transaction ⇒ HTTP 403 PISCoreAPI:00404 (a tool error the workflow reads as «không có giao dịch PIS», AD-5) — no on_tool_error: wf_ams_inc_12_1 calls it through for_each on_item_error continue so the item report keeps the error text.",
+    "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-08.1 = fptshop).",
     "Contract test: services/tests/test_ict_sales_library_defs.py."
   ],
   "deployment": {
@@ -1385,6 +1386,85 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-boom-read.getProductBySku"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_pis_read_get_transaction_status_by_order_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-pis-read",
+      "tools": [
+        "getTransactionStatusByOrderCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng FPTShop",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_pis_read_get_transaction_status_by_order_code",
+        "name": "Đọc trạng thái giao dịch PIS của đơn FPTShop (thẻ nạp, thu hộ, SIM, key) (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái giao dịch PIS của một đơn hàng FPTShop theo mã đơn (aegis ict-pis-read, PIS app GET /api/v3/transaction/{orderCode}/status — cùng nguồn màn chi tiết đơn mRSA / RSA Ecom và màn PIM › Quản lý tình trạng đơn hàng): kênh bán (internalReferenceSystem), số đơn (internalReferenceCode), trạng thái đơn trên PIS, mã shop và từng giao dịch (loại dịch vụ type, phân loại, mã giao dịch PIS transactionCode, trạng thái NCC transactionStatus + tên, giờ sửa cuối, mã / tên sản phẩm sku / skuName, mã NCC providerCode, số tiền đã trả, số lượng). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key phần mềm, người tạo / sửa (allowlist ở aegis). Không có giao dịch ⇒ PIS trả HTTP 403 kèm mã PISCoreAPI:00404 (lỗi công cụ, workflow đọc mã này là «không có giao dịch PIS», không phải lỗi quyền). Chỉ đọc.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng FPTShop"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "internalReferenceSystem",
+            "type": "string"
+          },
+          {
+            "name": "internalReferenceCode",
+            "type": "string"
+          },
+          {
+            "name": "internalReferenceStatus",
+            "type": "integer"
+          },
+          {
+            "name": "internalReferenceStatusName",
+            "type": "string"
+          },
+          {
+            "name": "shopCode",
+            "type": "string"
+          },
+          {
+            "name": "transactions",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_transaction_status_by_order_code",
+            "kind": "fetch",
+            "description": "Đọc trạng thái giao dịch PIS của một đơn hàng FPTShop theo mã đơn (aegis ict-pis-read, PIS app GET /api/v3/transaction/{orderCode}/status — cùng nguồn màn chi tiết đơn mRSA / RSA Ecom và màn PIM › Quản lý tình trạng đơn hàng): kênh bán (internalReferenceSystem), số đơn (internalReferenceCode), trạng thái đơn trên PIS, mã shop và từng giao dịch (loại dịch vụ type, phân loại, mã giao dịch PIS transactionCode, trạng thái NCC transactionStatus + tên, giờ sửa cuối, mã / tên sản phẩm sku / skuName, mã NCC providerCode, số tiền đã trả, số lượng). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key phần mềm, người tạo / sửa (allowlist ở aegis). Không có giao dịch ⇒ PIS trả HTTP 403 kèm mã PISCoreAPI:00404 (lỗi công cụ, workflow đọc mã này là «không có giao dịch PIS», không phải lỗi quyền). Chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-pis-read",
+              "tool": "getTransactionStatusByOrderCode",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-pis-read.getTransactionStatusByOrderCode"
         }
       }
     }

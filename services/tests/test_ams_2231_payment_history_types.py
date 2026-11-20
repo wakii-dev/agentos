@@ -16,8 +16,9 @@ Two faults in a row on one order paid by bank transfer:
    requester was asked for nothing they did wrong. Now a failed read of an order (the for_each
    ``report[j].status`` failed / degraded, or ``items[j]`` None while the order has a payment
    code) makes that order ``lookup_error`` ⇒ ``order_lookup_error`` ⇒ the ticket's
-   ``lookup_error`` stop (a note for the Monitor, run degraded). Generic over the report: no
-   per-order, per-tool or per-error branch.
+   ``lookup_error`` stop. Since #2352 (R-3) that stop is a system fault of the run: its note to
+   the Monitor (W1-04) is held and the run fails (a "Chạy lỗi" row instead of a comment). Generic
+   over the report: no per-order, per-tool or per-error branch.
 
 Offline, no DB: the pack's own expressions run through ``specs.expr_engine`` (as the
 ``column_derive`` op runs them) and the goldens on the shared fake engine.
@@ -176,11 +177,11 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.7.0", "wf_ams_inc_03_2": "2.6.0",  # #2305; #2304; #2266; #2259
-            "wf_ams_inc_11_1": "2.0.3", "wf_ams_inc_14_1": "2.0.3"}  # #2259; 14.1: #2239
+    want = {"wf_ams_inc_03_1": "2.10.0", "wf_ams_inc_03_2": "2.9.0",  # #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259
+            "wf_ams_inc_11_1": "2.0.4", "wf_ams_inc_14_1": "2.0.4"}  # #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         assert "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18" in path.read_text(
             encoding="utf-8"), path.name
@@ -355,8 +356,11 @@ def test_the_golden_has_the_two_new_cases(wf):
     assert failed["outputs.s06a_detect.decisions.0.check_id"] == "order_lookup_error"
     assert failed["outputs.s06c_ticket_decision.decisions.0.check_id"] == "lookup_error"
     assert failed["outputs.s06f_ticket_text.rows_derived.0.stop_to_monitor"] == 1
-    assert failed["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
-    assert failed["run.status"] == "degraded"
+    # #2352 (approvals-rejected-block-failed-runs R-3): the history read failed on a system fault
+    # (504) ⇒ the hand-off of the Monitor's note to W1-04 is held, the run fails (no comment)
+    assert failed["outputs.s06j_handoff.target_workflow"] == {"$present": False}
+    assert failed["steps.s06j_handoff.status"] == "failed"
+    assert failed["run.status"] == "failed"
 
 
 def _run(tmp_path, monkeypatch, wf: str, pack: dict) -> set[str]:

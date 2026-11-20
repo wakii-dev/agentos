@@ -103,7 +103,7 @@
     },
     {
       "skill_id": "ams_ticket_fields_plan",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "params": {},
       "inputs": {
         "rows": [
@@ -112,6 +112,36 @@
             "project_key": "MOCK",
             "use_case": "UC-A",
             "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
             "ticket_monitor": "",
             "ticket_pl": "",
             "ticket_assignee": "",
@@ -147,6 +177,142 @@
             "pl": "PL mẫu",
             "epic": "EP-1",
             "pl_source": "PL mặc định của use case",
+            "fields_note": ""
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.2.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-103",
+            "project_key": "MOCK",
+            "use_case": "",
+            "route": "",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "applies": 1,
+            "monitor": "",
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": ""
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic"
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "monitor_source": "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02",
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
             "fields_note": ""
           }
         ]
@@ -199,7 +365,7 @@
     },
     {
       "skill_id": "ams_ticket_required_check",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "params": {},
       "inputs": {
         "rows": [
@@ -343,6 +509,62 @@
             "comments": null,
             "attachments": null,
             "provided": null
+          },
+          {
+            "use_case": "UC-MAU",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "media",
+                "label": "ảnh/clip lỗi",
+                "pattern": "",
+                "source": "media_attachment"
+              }
+            ],
+            "summary": "Yêu cầu mẫu",
+            "description": "Mã shop: 12345",
+            "comments": [
+              {
+                "body": "Mong muốn: kiểm tra giúp"
+              }
+            ],
+            "attachments": [
+              {
+                "filename": "loi.mp4",
+                "mime_type": "video/mp4"
+              }
+            ],
+            "provided": {
+              "order_code": "ORD-MOCK-1"
+            }
+          },
+          {
+            "use_case": "UC-MAU",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "media",
+                "label": "ảnh/clip lỗi",
+                "pattern": "",
+                "source": "media_attachment"
+              }
+            ],
+            "summary": "Yêu cầu mẫu",
+            "description": "Mã shop: 12345",
+            "comments": [
+              {
+                "body": "Mong muốn: kiểm tra giúp"
+              }
+            ],
+            "attachments": [
+              {
+                "filename": "ghi-chu.txt",
+                "mime_type": "text/plain"
+              }
+            ],
+            "provided": {
+              "order_code": "ORD-MOCK-1"
+            }
           }
         ]
       },
@@ -369,6 +591,20 @@
             "has_rules": 0,
             "complete": 1,
             "missing_list": []
+          },
+          {
+            "has_rules": 1,
+            "complete": 1,
+            "missing_list": [],
+            "missing_text": ""
+          },
+          {
+            "has_rules": 1,
+            "complete": 0,
+            "missing_list": [
+              "ảnh/clip lỗi"
+            ],
+            "missing_text": "ảnh/clip lỗi"
           }
         ]
       },
@@ -376,6 +612,122 @@
         {
           "params": {
             "derivations": []
+          },
+          "match": "not inputs declared by the definition"
+        }
+      ]
+    },
+    {
+      "skill_id": "ams_requester_version",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-201",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "0. OPEN",
+            "comments": [
+              {
+                "author_name": "ams.bot",
+                "created": "2026-11-11T09:00:00.000+0700"
+              },
+              {
+                "author_name": "nv.r",
+                "created": "2026-11-10T10:00:00.000+0700"
+              }
+            ],
+            "attachments": [
+              {
+                "author_name": "nv.r",
+                "created": "2026-11-10T11:00:00.000+0700"
+              }
+            ],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-202",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "0. OPEN",
+            "comments": [
+              {
+                "author_name": "ams.bot",
+                "created": "2026-11-11T09:00:00.000+0700"
+              }
+            ],
+            "attachments": [],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-203",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "8. Re-Open",
+            "comments": [],
+            "attachments": [],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-204",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "0. OPEN",
+            "comments": [],
+            "attachments": [
+              {
+                "created": "2026-11-10T11:00:00.000+0700"
+              }
+            ],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "version": "2026-11-10T11:00:00.000+0700",
+            "version_reason": "requester_activity"
+          },
+          {
+            "version": "2026-11-10T08:00:00.000+0700",
+            "version_reason": "created"
+          },
+          {
+            "version": "2026-11-12T09:00:00.000+0700",
+            "version_reason": "reopen"
+          },
+          {
+            "version": "2026-11-12T09:00:00.000+0700",
+            "version_reason": "updated_fallback"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "fields": []
           },
           "match": "not inputs declared by the definition"
         }

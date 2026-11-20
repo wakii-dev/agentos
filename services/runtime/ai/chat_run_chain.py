@@ -31,14 +31,15 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
+from ..activities.handoff import MAX_CHAIN_DEPTH as _ENGINE_MAX_DEPTH
 from .chat_card_schema import PARKED_RUN_PHASES
 from .kb_persona_copy import RUN_ERROR_PUBLIC
 
 logger = logging.getLogger("agentos.runtime.ai.chat_run_chain")
 
-#: Hand-offs followed from a run (equal to ``activities/handoff.MAX_DEPTH``, the limit at
-#: which the engine refuses another one; asserted equal in tests).
-MAX_DEPTH = 3
+#: Hand-offs followed from a run: THE engine's limit (``activities/handoff.MAX_CHAIN_DEPTH``: a segment of MAX_DEPTH, one re-entry boundary; the
+#: depth at which it refuses another one) — one constant, imported (#2373).
+MAX_DEPTH = _ENGINE_MAX_DEPTH
 #: Runs in one chain: a run may hold several hand-off steps, and each child costs reads.
 MAX_RUNS = 12
 #: ``activities/handoff.INITIATOR`` (asserted equal in tests).
@@ -50,6 +51,7 @@ STOP_DEPTH = "depth"
 STOP_UNREADABLE = "unreadable"
 
 _SUCCEEDED = "succeeded"
+_AWAITING_APPROVAL = "awaiting_approval"
 #: Longest failure reason quoted in a message: a sentence, not a transcript.
 MAX_FAILURE_CHARS = 240
 #: Said when a run's error is not a sentence meant for a person (persona copy, P5.7).
@@ -90,6 +92,9 @@ class RunChain:
 
     runs: tuple[Mapping[str, Any], ...]
     stopped: str | None = None
+    #: Run ids reached only as a REUSED child of another person's chain (#2372): the chat may
+    #: show their pending approval card, nothing else of them.
+    borrowed: frozenset[str] = frozenset()
 
     @property
     def effective(self) -> Mapping[str, Any]:
@@ -119,6 +124,8 @@ class ChainContext:
     run_ids: tuple[str, ...] = ()
     #: ``run_result`` cards of the runs that led here: a run's tables stay in the chat.
     result_cards: tuple[dict[str, Any], ...] = ()
+    #: The message's run is a borrowed one (#2372): no request rows, no result, no failure text.
+    borrowed: bool = False
 
 
 def _status(run: Mapping[str, Any]) -> str:
@@ -179,11 +186,33 @@ def _genuine(child: Mapping[str, Any] | None, *, parent: Mapping[str, Any], step
         str(s.get("id")) == step_id and s.get("type") == "handoff" for s in _steps_of(definition))
 
 
+def _borrowable(child: Mapping[str, Any] | None, *, parent: Mapping[str, Any], step_id: str,
+                target: str, may_decide: Callable[[Mapping[str, Any]], bool] | None) -> bool:
+    """#2372: a child the hand-off REUSED (``live_handoff``) belongs to another chain, so
+    :func:`_genuine` refuses it. Its PENDING APPROVAL may still reach the person who asked, but
+    only when the step output says ``reused``, the platform says hand-off child of this tenant
+    and workflow, it waits on an approval, and ``may_decide`` (the decide route's own gates, for
+    the asker) says yes. Anything else stays unreadable."""
+    outputs = parent.get("outputs_json")
+    value = outputs.get(step_id) if isinstance(outputs, Mapping) else None
+    if may_decide is None or not child or not isinstance(value, Mapping) \
+            or value.get("reused") is not True or value.get("handoff") is not True:
+        return False
+    return (str(child.get("tenant_id") or "") == str(parent.get("tenant_id") or "")
+            and str(child.get("initiator") or "") == HANDOFF_INITIATOR
+            and bool(target) and str(child.get("workflow_id") or "") == target
+            and _status(child) == _AWAITING_APPROVAL and bool(may_decide(child)))
+
+
 def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any] | None],
-         read_definition: Callable[[Mapping[str, Any]], Mapping[str, Any] | None]) -> RunChain:
+         read_definition: Callable[[Mapping[str, Any]], Mapping[str, Any] | None],
+         may_decide: Callable[[Mapping[str, Any]], bool] | None = None) -> RunChain:
     """The chain from ``root`` (module docstring). A run already in the chain is not visited
-    again, which is what makes a cycle or two steps reusing one child safe."""
+    again, which is what makes a cycle or two steps reusing one child safe. ``may_decide``
+    (asker-specific; ``None`` = never) admits a reused child's pending approval, see
+    :func:`_borrowable`."""
     runs: list[Mapping[str, Any]] = [root]
+    borrowed: set[str] = set()
     seen = {str(root.get("run_id") or "")}
     stopped: list[str] = []
 
@@ -202,6 +231,13 @@ def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any]
                 stopped.append(STOP_DEPTH)
                 return
             child = read_run(child_id)
+            if _borrowable(child, parent=run, step_id=step_id, target=target,
+                           may_decide=may_decide) and not _genuine(
+                    child, parent=run, step_id=step_id, target=target, definition=definition):
+                seen.add(child_id)
+                borrowed.add(child_id)
+                runs.append(child)  # type: ignore[arg-type]  # _borrowable: not None
+                continue  # never walk on into another person's chain
             if not _genuine(child, parent=run, step_id=step_id, target=target,
                             definition=definition):
                 logger.warning("chat chain: run %s step %s names %s, not followed",
@@ -213,7 +249,8 @@ def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any]
             visit(child, depth + 1)  # type: ignore[arg-type]
 
     visit(root, 0)
-    return RunChain(runs=tuple(runs), stopped=stopped[0] if stopped else None)
+    return RunChain(runs=tuple(runs), stopped=stopped[0] if stopped else None,
+                    borrowed=frozenset(borrowed))
 
 
 def effective_run(runs: tuple[Mapping[str, Any], ...]) -> Mapping[str, Any]:
@@ -295,6 +332,8 @@ def chain_context(chain: RunChain, *,
     if not chain.handed_off and not handed and note is None:
         return None
     root = chain.runs[0]
+    if str(target.get("run_id") or "") in chain.borrowed:
+        return ChainContext(handed=True, note=note, run_ids=chain.run_ids, borrowed=True)
     moved = str(target.get("run_id") or "") != str(root.get("run_id") or "")
     return ChainContext(
         handed=handed,
@@ -315,9 +354,11 @@ def definition_of(store: Any, run: Mapping[str, Any]) -> dict[str, Any] | None:
     return definition
 
 
-def chain_from_store(store: Any, run: Mapping[str, Any]) -> RunChain:
+def chain_from_store(store: Any, run: Mapping[str, Any], *,
+                     may_decide: Callable[[Mapping[str, Any]], bool] | None = None) -> RunChain:
     """:func:`walk` over a ``Store``."""
-    return walk(run, read_run=store.get_run, read_definition=lambda r: definition_of(store, r))
+    return walk(run, read_run=store.get_run, read_definition=lambda r: definition_of(store, r),
+                may_decide=may_decide)
 
 
 def pending_approval(store: Any, run_id: str) -> dict[str, Any] | None:

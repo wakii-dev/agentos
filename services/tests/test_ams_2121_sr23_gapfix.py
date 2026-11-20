@@ -38,7 +38,9 @@ def _pack(path: Path = W2) -> dict:
 
 
 def _table(name: str, path: Path = W2) -> dict:
-    return next(t for t in _pack(path)["tables"] if t["name"] == name)
+    # #2333: the required-data table ams_required_fields is pack W1's (read by name from W2)
+    tables = _pack(path)["tables"] + (_pack(W1)["tables"] if path == W2 else [])
+    return next(t for t in tables if t["name"] == name)
 
 
 def _steps(wf_id: str) -> dict[str, dict]:
@@ -47,16 +49,77 @@ def _steps(wf_id: str) -> dict[str, dict]:
 
 
 def _derive(wf_id: str, step: str, rows: list[dict]) -> list[dict]:
-    """The step's derivations on ``rows`` through the real ``derive_column`` op."""
+    """The step's derivations on ``rows`` through the real ``derive_column`` op. #2333: a
+    ``s00b_ticket_facts`` row that still carries ``required`` is first evaluated by the shared
+    gate ``s00r_required`` (the W1-01 skill), whose rules / present s00b then reads."""
     import pandas as pd
 
     from services.runtime.operations import derive_column
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
 
+    if step == "s00b_ticket_facts":
+        rows = [_with_gate(wf_id, r) for r in rows]
     out = asyncio.run(derive_column.execute(_steps(wf_id)[step]["params"], pd.DataFrame(rows),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")
+
+
+def _text_exprs(wf_id: str) -> dict[str, str]:
+    """#2333 (delta review): THE ticket text of a SR-22/23 workflow is built by its gate
+    ``s00r_required`` (the shared skill); s00b only reads the gate's ``text`` / ``key``."""
+    from services.tests._pack_step_params import effective_step
+
+    gate = effective_step(_steps(wf_id)["s00r_required"])
+    ds = {d["as"]: d["expr"] for d in gate["params"]["derivations"]}
+    s00b = _steps(wf_id)["s00b_ticket_facts"]
+    row = s00b["inputs"]["rows"][0]
+    assert (row["text"], row["key"]) == ("${s00r_required.rows_derived.0.text}",
+                                         "${s00r_required.rows_derived.0.key}"), wf_id
+    assert not {"ticket_raw", "ticket_lines", "text", "key"} & {
+        d["as"] for d in s00b["params"]["derivations"]}, wf_id  # no second text builder
+    return {n: ds[n] for n in ("ticket_raw", "ticket_lines", "text", "key")}
+
+
+def _with_gate(wf_id: str, row: dict) -> dict:
+    """#2333 (review P1 + delta): Bước 4.1 as the workflow runs it — ``s00p_chat_inputs`` (the
+    chat inputs' validity filter, when the workflow has one), then ``s00r_required``
+    (``ams_ticket_required_check``, the same skill and table as W1-01 ``s03r_required``, which
+    also builds THE normalised ticket text), then s00b reads the gate's text / key / rules."""
+    if "required" not in row:
+        return row
+    import pandas as pd
+
+    from services.runtime.executor import _resolve_value
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+    from services.tests._pack_step_params import effective_step
+
+    def run(step: dict, one: dict) -> dict:
+        out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([one]),
+                                                OpContext(expr=ExprEngine())))
+        return out.iloc[0].to_dict()
+
+    steps = _steps(wf_id)
+    vars_ = {"s00a_jira_get_issue": {"summary": row.get("summary"),
+                                     "description": row.get("description"),
+                                     "comments": row.get("comments") or [], "attachments": []},
+             "requester_goal": row.get("goal"), "expected_promotion_code": row.get("expected"),
+             "expected_invoice_number": row.get("exp_no"),
+             "expected_invoice_date": row.get("exp_date"), "order_code": row.get("order_code")}
+    chat = {}
+    if "s00p_chat_inputs" in steps:
+        pre = steps["s00p_chat_inputs"]
+        chat = run(pre, _resolve_value(pre["inputs"]["rows"][0], vars_))
+        vars_["s00p_chat_inputs"] = {"rows_derived": [chat]}
+    gate = effective_step(steps["s00r_required"])
+    gate_row = _resolve_value({**gate["inputs"]["rows"][0], "required": None}, vars_)
+    gate_row["required"] = row["required"]
+    got = run(gate, gate_row)
+    rest = {k: v for k, v in row.items() if k != "required"}
+    return rest | chat | {"text": got["text"], "key": got["key"], "req_rules": got["rules"],
+                          "req_present": got["present"]}
 
 
 # --------------------------------------------------------------------------------- B1
@@ -74,7 +137,7 @@ M_TIME3, M_USER3 = "thời gian tạo, hoàn tất đơn hàng", "mã user thao 
 
 def _facts(wf_id: str, text: str) -> dict:
     row = {"summary": "Kiểm tra (mẫu)", "description": text, "order_code": ORDER, "goal": "",
-           "required": _table("ams_ticket_required_fields")["rows"], "ticket_error": ""}
+           "required": _table("ams_required_fields")["rows"], "ticket_error": ""}
     row |= {"expected": ""} if wf_id == SR232 else {"exp_no": "", "exp_date": ""}
     return _derive(wf_id, "s00b_ticket_facts", [row])[0]
 
@@ -132,12 +195,14 @@ def test_b1_complete_is_exactly_no_missing_item(wf_id):
 def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression_cap():
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
-    table = _table("ams_ticket_required_fields")
-    assert table["version"] == "1.6.0"  # 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
-    assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"}  # + SR-22.1 (#2132), INC-15.1 (#2275)
-    for sid in ("s00b_ticket_facts",):
+    table = _table("ams_required_fields")
+    assert table["version"] == "1.0.0"  # #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275)
+        "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
+        "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1"}  # #2333: sheet rows
+    for sid in ("s00r_required",):  # #2333: the shared gate reads the table (s00b no longer)
         for wf_id in (SR231, SR232, SR233):
-            assert "${table.ams_ticket_required_fields}" in json.dumps(_steps(wf_id)[sid]["inputs"])
+            assert "${table.ams_required_fields}" in json.dumps(_steps(wf_id)[sid]["inputs"])
     for r in table["rows"]:
         assert len(r["pattern"]) <= _MAX_REGEX_PATTERN, r  # an over-cap pattern answers False silently
         re.compile(r["pattern"])
@@ -273,16 +338,14 @@ def test_b1_f2_use_case_233_keeps_an_empty_label_missing():
 def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows():
     exprs = {}
     for wf_id in (SR231, SR232, SR233):
-        step = _steps(wf_id)["s00b_ticket_facts"]
-        names = [d["as"] for d in step["params"]["derivations"]]
-        ds = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
+        # #2333 (delta review): the text is built ONCE, by the gate s00r_required (the shared skill,
+        # same as W1-01); s00b reads its text / key and builds none of its own (_text_exprs asserts it)
+        ds = _text_exprs(wf_id)
         exprs[wf_id] = (ds["ticket_raw"], ds["ticket_lines"], ds["text"])
-        # raw ticket -> lines (marks removed) -> text, in that order; everything downstream reads `text` / `key` as before
-        assert names.index("ticket_raw") < names.index("ticket_lines") < names.index("text") < names.index("key")
         assert ds["key"] == "fold_text(col['text'])[:10000]"
-        assert "regex_match(col['key'], cell_text(map_value('pattern', r)))" in ds["missing"]
-        # the summary / description are read once, by the raw text; nothing else reads them
-        assert [n for n, e in ds.items() if "col['summary']" in e or "col['description']" in e] == ["ticket_raw"]
+        missing = next(d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"]
+                       if d["as"] == "missing")
+        assert "col['req_present']" in missing and "pattern" not in missing
     assert exprs[SR231] == exprs[SR232] == exprs[SR233]  # #2126: ONE expression for the three workflows
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
@@ -313,7 +376,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_ticket_required_fields")["version"] == "1.6.0"  # + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275)
+    assert _table("ams_required_fields")["version"] == "1.0.0"  # + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -322,7 +385,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.0.3", SR232: "1.3.2", SR233: "1.1.2"}  # #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect
+    assert versions == {SR231: "1.0.5", SR232: "1.3.4", SR233: "1.1.4"}  # #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

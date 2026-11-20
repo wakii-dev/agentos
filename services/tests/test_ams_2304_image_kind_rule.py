@@ -19,8 +19,9 @@ whose fields come from the REAL deterministic checks of the extract op
 
 (a) TADS-67272: a sure 8-digit detail number of no ticket code ⇒ the code sentence AND the
     amount sentence (the detail picture of a one-order ticket is still compared), reporter asked;
-(b) TADS-67273: a picture with a long edge < 800 px or an OCR text of only «Trống …» is low ⇒
-    ONE «gửi lại ảnh» sentence, never also «thiếu ảnh chi tiết»; the threshold is data;
+(b) TADS-67273: a picture with an OCR text of only «Trống …» is low ⇒
+    ONE «gửi lại ảnh» sentence, never also «thiếu ảnh chi tiết» (#2354 R-7: the long edge
+    < 800 px no longer makes a picture low — the threshold stays data, a hint only);
 (c) TADS-67274: the two reads of the detail number disagree ⇒ ``read_unconfirmed`` ⇒ a note for
     the Monitor naming both values (no reporter, no «chưa rõ»); the OCR agreeing ⇒ the order is ok;
 (d) the kind is the verified ``doc_type``: another screen, or a label outside the options, is not
@@ -111,7 +112,9 @@ def _s02e(steps: dict, *files: str, step: dict | None = None) -> dict:
 
 
 def _fact(steps: dict, *files: str, s02e: dict | None = None, s04i: dict | None = None) -> dict:
-    """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid) with these pictures."""
+    """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid) with these pictures.
+    #2360: no ``pending`` is wired, so these cases test the OCR-only path; the system
+    confirmation of a misread (s02e.pending → s04i) is test_ams_2360_system_confirm."""
     rows = _s02e(steps, *files, step=s02e)
     order = {"orderCode": CODE, "found": 1, "not_found": 0, "error_text": "",
              "order_status": "x", "total_bill": 184000, "created_at": "", "payment_code": "P1",
@@ -160,7 +163,7 @@ def _ticket(steps: dict, got: dict) -> dict:
 
 def test_s02d_reads_each_picture_on_the_image_against_its_own_ocr_text(steps):
     s02d = steps["s02d_image_fields"]
-    assert s02d["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.0.0"}
+    assert s02d["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.1.0"}  # #2323
     assert s02d["inputs"] == {"image": {"ref": "${img.ref}", "mime": "${img.mime}"},
                               "cross_text": "${img.text}"}
     assert s02d["for_each"]["over"] == "${s02c_image_text.rows_derived.0.read_items}"
@@ -280,8 +283,10 @@ def test_a_red_when_the_detail_picture_of_no_code_is_no_longer_compared(steps):
 
 # ── (b) TADS-67273: a low picture, one sentence ──────────────────────────────
 
-@pytest.mark.parametrize("file", [BLANK, SMALL, BLANK_BIG])
+@pytest.mark.parametrize("file", [BLANK, BLANK_BIG])
 def test_b_a_low_picture_is_asked_again_once_never_also_missing(steps, file):
+    # #2354 (document-image-read R-7): SMALL left this list — a picture read in full is usable
+    # whatever its size (test_b_a_small_picture_read_in_full_is_usable below)
     got = _fact(steps, TRANSFER, file)
     assert [i["low"] for i in got["rows"]["images"]] == [0, 1]
     assert [u["file"] for u in got["rows"]["unusable"]] == [file]
@@ -299,10 +304,13 @@ def test_b_the_67273_picture_is_low_by_both_rules():
     assert ocr_text(IMAGES, BLANK) == BLANK_SCREEN and IMAGES[BLANK]["size"] == (480, 229)
 
 
-def test_b_red_when_the_pixel_threshold_is_off(steps):
-    """The threshold is data: at 0 px the 480 px picture is read as a detail (the order ok)."""
-    off = _with(steps["s02e_image_rows"], "min_long_edge", None, "0")
-    got = _fact(steps, TRANSFER, SMALL, s02e=off)
+def test_b_a_small_picture_read_in_full_is_usable(steps):
+    """#2354 (document-image-read R-7, reverses the pixel half of #2305 R-4): the size no longer
+    makes a picture low — the 480 px detail read in full concludes the order; the threshold
+    stays data and only marks the picture small (for the «gửi ảnh gốc» hint)."""
+    got = _fact(steps, TRANSFER, SMALL)
+    assert [(i["low"], s) for i, s in zip(got["rows"]["images"], got["rows"]["small"])] == [
+        (0, 0), (0, 1)]
     assert got["fact"]["state"] == "ok" and got["rows"]["unusable"] == []
 
 

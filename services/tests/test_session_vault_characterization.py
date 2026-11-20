@@ -117,6 +117,12 @@ _EXPECTED_SIGNATURES = {
         "ttl_seconds: 'int | None' = None, source_system: 'str | None' = None, "
         "tenant_id: 'str | None' = None) -> 'None'"
     ),
+    # HR-07b R-4: the runtime write-back — conditional on the credential generation.
+    "put_if_generation": (
+        "(self, key: 'str', value: 'bytes', *, expected_generation: 'int', "
+        "tenant_id: 'str', actor: 'str', worker_id: 'str', "
+        "ttl_seconds: 'int | None') -> 'int | None'"
+    ),
     "read_meta": "(self, key: 'str', *, tenant_id: 'str | None' = None) -> 'dict | None'",
     "record_auth_gate": (
         "(self, key: 'str', side: 'str', target: 'str | None', *, "

@@ -108,6 +108,11 @@ INC032_IMAGES: dict[str, dict] = {
     # reads disagree ⇒ the Monitor looks at the picture, no voucher is read
     "chi-tiet-doc-nham-0351.png": {"screen": "detail", "order_number": "0000351",
                                    "amount": "500.000 đ", "ocr": {"order_number": "000035đ"}},
+    # #2360 (document-image-read R-10): 0000351 ends the ticket code ⇒ the picture above is
+    # confirmed by the system; this misread (0000315) ends no ticket code ⇒ still the Monitor
+    "chi-tiet-doc-nham-khac-0351.png": {"screen": "detail", "order_number": "0000315",
+                                        "amount": "500.000 đ",
+                                        "ocr": {"order_number": "000035đ"}},
 }
 
 

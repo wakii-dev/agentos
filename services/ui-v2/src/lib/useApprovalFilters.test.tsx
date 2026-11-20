@@ -46,6 +46,15 @@ describe("useApprovalFilters — URL ↔ state", () => {
     expect(result.current.h.filters.by).toEqual([]);
   });
 
+  it("accepts ?tab=failed (tab Chạy lỗi) and setTab writes it to the URL", () => {
+    const { result } = setup("/approvals?tab=failed");
+    expect(result.current.h.tab).toBe("failed");
+    const other = setup("/approvals");
+    act(() => other.result.current.h.setTab("failed"));
+    expect(other.result.current.search.get("tab")).toBe("failed");
+    expect(other.result.current.h.tab).toBe("failed");
+  });
+
   it("patch writes the URL with replace, merges groups and keeps foreign params + tab", () => {
     const { result } = setup("/approvals?tab=all&foo=1");
     act(() => result.current.h.patch({ priority: ["High"] }));

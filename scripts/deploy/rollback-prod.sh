@@ -88,8 +88,8 @@ if [ "$MODE" = plan ]; then
   exit 0
 fi
 
-command -v helm >/dev/null 2>&1 || die "helm not on PATH"
-ctx="$(prod_context_guard)" || exit 1
+ctx="$(prod_context_guard)" || exit 1   # first: a refused context runs nothing else
+prod_require_tools
 say "$ctx"
 loud_note
 # Every chosen release must exist BEFORE the first rollback: a missing one half-way (a chart the

@@ -37,12 +37,13 @@ def _seed_workflow(store, wf_id):
 # ── Test 1 ──────────────────────────────────────────────────────────────────
 
 def test_register_finance_workers_registers_14_total(tmp_path):
-    """register_finance_workers seeds exactly 15 workers (14 system + Người duyệt)."""
+    """register_finance_workers seeds exactly 16 workers (15 system + Người duyệt;
+    HR-07b AD-7 added the generic ``automation_portal_api``)."""
     from services.runtime.workers.bootstrap_finance import register_finance_workers
     registry = _fresh_registry()
     count = register_finance_workers(registry)
-    assert count == 15
-    assert len(registry.list_all()) == 15
+    assert count == 16
+    assert len(registry.list_all()) == 16
 
 
 # ── Test 2 ──────────────────────────────────────────────────────────────────

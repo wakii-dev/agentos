@@ -71,7 +71,8 @@ BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "
 #: Definitions APPENDED beside the published one (same skill_id, newer version, the old one
 #: untouched): get_issue 1.1.0 = 1.0.3 + ``on_tool_error = degrade`` — a ticket that cannot be
 #: read must not fail the whole run of SR-22.3 / SR-23.2 / SR-23.3 (#2085 review F-2).
-SOFT = {("mcp_jira_jira_get_issue", "1.1.0")}
+SOFT = {("mcp_jira_jira_get_issue", "1.1.0"),
+        ("mcp_jira_requester_read_jira_get_issue", "1.1.0")}  # ams-inc-12-1-aegis AD-12
 
 #: Definitions renamed because their input/output contract changed: R-20 makes a breaking
 #: change a NEW skill_id (the old id stays installed for its pins), so the suffix here is
@@ -311,3 +312,22 @@ def test_the_soft_get_issue_differs_from_1_0_3_only_by_the_degrade_declaration()
         assert soft["spec"][key] == hard["spec"][key]
     assert (soft["mcp_server"], soft["tools"], soft["credential"], soft["delegation_level"]) == (
         hard["mcp_server"], hard["tools"], hard["credential"], hard["delegation_level"])
+
+
+def test_the_soft_requester_get_issue_differs_from_1_0_1_only_by_the_degrade_declaration():
+    """ams-inc-12-1-aegis AD-12: the runner-PAT ticket read gets the same soft twin as
+    ``mcp_jira_jira_get_issue`` 1.1.0 — same contract as the published 1.0.1, only
+    ``on_tool_error`` (+ the sentence saying so) differs; 1.0.1 stays for every other usage."""
+    by = {e["version"]: e for e in _entries()
+          if e["skill_id"] == "mcp_jira_requester_read_jira_get_issue"}
+    assert sorted(by) == ["1.0.1", "1.1.0"]
+    hard, soft = by["1.0.1"], by["1.1.0"]
+    h_op, s_op = hard["spec"]["operations"][0], soft["spec"]["operations"][0]
+    assert "on_tool_error" not in h_op["params"] and s_op["params"]["on_tool_error"] == "degrade"
+    assert {k: v for k, v in s_op["params"].items() if k != "on_tool_error"} == h_op["params"]
+    for key in ("inputs", "outputs"):
+        assert soft["spec"][key] == hard["spec"][key]
+    assert (soft["mcp_server"], soft["tools"], soft["credential"], soft["delegation_level"],
+            soft["parameters"]) == (hard["mcp_server"], hard["tools"], hard["credential"],
+                                    hard["delegation_level"], hard["parameters"])
+    assert soft["spec"]["mission"].startswith(hard["spec"]["mission"])

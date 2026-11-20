@@ -12,8 +12,8 @@ import { defineMessages, t, tNode } from "@/lib/i18n";
 import { Badge, RequiredMark, TextInput } from "@/components/ui";
 import { ApprovalOptionPicker } from "@/components/approvals/ApprovalOptionPicker";
 import {
-  OFF_SUGGESTED_LABEL, currentValue, isOffSuggested, multiItems,
-  type ApprovalAmendments, type ApprovalEditableField,
+  OFF_SUGGESTED_LABEL, currentValue, displayValue, isOffSuggested, labelOf, multiItems,
+  type ApprovalAmendments, type ApprovalEditableField, type ApprovalOption,
 } from "@/lib/approvalAmendments";
 
 const MSG = defineMessages({
@@ -50,9 +50,17 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
   const id = `amend-${useId()}`;
   const before = currentValue(field);
   const changed = value.trim() !== before.trim();
-  // giá trị chọn từ ô chọn mà ngoài các đề xuất server trả (gồm `suggested_from`, R-11)
-  const [picked, setPicked] = useState<{ value: string; off: boolean } | null>(null);
+  // giá trị chọn từ ô chọn: ngoài / trong các đề xuất server trả (gồm `suggested_from`, R-11)
+  const [picked, setPicked] = useState<{ value: string; off: boolean; suggested: boolean } | null>(null);
+  // tên của mã: `labels` server trả (giá trị lượt chạy + đề xuất) và tên của các lựa chọn vừa bấm
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const names = { ...field.labels, ...chosen };
+  const remember = (option: ApprovalOption) => {
+    if (option.label !== option.value) setChosen((prev) => ({ ...prev, [option.value]: option.label }));
+  };
   const off = isOffSuggested(field, value) || (picked?.value === value && picked.off);
+  const suggestedHere = (field.suggested ?? []).includes(value.trim()) || (picked?.value === value && picked.suggested);
+  const singlePicker = Boolean(field.has_options) && !field.multiple;
   const hintId = `${id}-hint`;
 
   let control;
@@ -65,8 +73,11 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
           <ul className="flex flex-wrap gap-2" aria-label={field.label}>
             {items.map((item) => (
               <li key={item} className="flex items-center gap-1 rounded-full border border-line bg-card-2 px-3 py-1 text-sm text-ink">
-                <span data-i18n="user-content">{item}</span>
-                <button type="button" disabled={disabled} aria-label={t(MSG.remove, { value: item })}
+                <span data-i18n="user-content">
+                  {labelOf(names, item) ? <b>{labelOf(names, item)}</b> : item}
+                  {labelOf(names, item) && <span className="ml-1.5 text-xs text-muted">{item}</span>}
+                </span>
+                <button type="button" disabled={disabled} aria-label={t(MSG.remove, { value: displayValue(names, item) })}
                   className="rounded-full px-1 text-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   onClick={() => onChange(items.filter((x) => x !== item).join("\n"))}>×</button>
               </li>
@@ -75,8 +86,12 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
         )}
         {field.has_options ? (
           <ApprovalOptionPicker approvalId={approvalId} inputName={field.name} inputId={id} value=""
+            mode="add" selectedValues={items}
             values={edits} disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
-            onPick={(option) => onChange(multiItems([...items, option.value].join("\n")).join("\n"))}
+            onPick={(option) => {
+              remember(option);
+              onChange(multiItems([...items, option.value].join("\n")).join("\n"));
+            }}
             onTermChange={onTermChange} />
         ) : (
           <TextInput id={id} defaultValue="" disabled={disabled} aria-describedby={hintId} placeholder={t(MSG.multiHint)}
@@ -90,9 +105,11 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
   } else if (field.has_options) {
     control = (
       <ApprovalOptionPicker approvalId={approvalId} inputName={field.name} inputId={id} value={value}
+        valueLabel={labelOf(names, value)} tag={off ? "off" : suggestedHere ? "suggested" : null}
         values={edits} disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
         onPick={(option) => {
-          setPicked({ value: option.value, off: option.suggested === false });
+          remember(option);
+          setPicked({ value: option.value, off: option.suggested === false, suggested: option.suggested === true });
           onChange(option.value);
         }} onTermChange={onTermChange} />
     );
@@ -123,17 +140,17 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
         <span>
           {value
             ? tNode(MSG.value, {
-                value: field.multiple ? items.join(", ") : value,
+                value: field.multiple ? items.map((v) => displayValue(names, v)).join(", ") : displayValue(names, value),
                 b: (chunks) => <strong className="font-medium text-ink" data-i18n="user-content">{chunks}</strong>,
               })
             : t(MSG.noValue)}
         </span>
-        {changed && <span>{t(MSG.changed, { before: (field.multiple ? multiItems(before).join(", ") : before) || t(MSG.empty) })}</span>}
+        {changed && <span>{t(MSG.changed, { before: (field.multiple ? multiItems(before).map((v) => displayValue(field.labels, v)).join(", ") : displayValue(field.labels, before)) || t(MSG.empty) })}</span>}
         {field.multiple && <span>{t(MSG.multiHint)}</span>}
-        {off && <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>}
+        {off && !singlePicker && <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>}
       </div>
       {field.suggested && field.suggested.length > 0 && (
-        <p className="text-xs text-muted">{t(MSG.suggested, { list: field.suggested.join(", ") })}</p>
+        <p className="text-xs text-muted">{t(MSG.suggested, { list: field.suggested.map((v) => displayValue(field.labels, v)).join(", ") })}</p>
       )}
       {field.note && <p className="text-xs text-muted" data-i18n="user-content">{field.note}</p>}
       {error && <p className="text-xs text-status-err" role="alert">{error}</p>}

@@ -10,7 +10,8 @@
 /** Giá trị đặc biệt của priority/project = "phiếu không có giá trị" (khớp `_approval_filters.py`). */
 export const UNSET_TOKEN = "__none__";
 
-export type ApprovalTabId = "pending" | "approved" | "rejected" | "all";
+/** `failed` = tab "Chạy lỗi" (spec approvals-rejected-block-failed-runs): không phải trạng thái phiếu, không có bộ lọc. */
+export type ApprovalTabId = "pending" | "approved" | "rejected" | "all" | "failed";
 
 /** `from`/`to` = `yyyy-mm-dd` theo giờ địa phương; "" = không giới hạn đầu đó. */
 export interface ApprovalFilters {

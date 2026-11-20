@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 
 from services.tests.test_ams_2121_sr23_gapfix import (
-    SR231, SR232, SR233, _derive, _facts, _missing, _pack, _steps, _table, _ticket)
+    SR231, SR232, SR233, _derive, _facts, _missing, _pack, _steps, _table, _text_exprs, _ticket)
 from services.tests.test_ams_2077_sr223_routing import _derived, _route
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,7 +74,7 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
     # #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert got["version"] == "1.0.3" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"
+    assert got["version"] == "1.0.5" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
@@ -142,7 +142,7 @@ def test_f1_no_sentence_of_any_ticket_note_claims_a_hand_over_that_did_not_happe
 # ------------------------------------------------------------------- shared tables (B2): one pattern per field
 def test_required_field_pattern_one_per_field():
     """The same ``field`` of two use cases that ask for the same thing keeps ONE pattern (red when one is edited)."""
-    rows = _table("ams_ticket_required_fields")["rows"]
+    rows = _table("ams_required_fields")["rows"]
     for field in ("user", "goal"):
         pats = {r["pattern"] for r in rows if r["field"] == field}
         assert len(pats) == 1, (field, pats)
@@ -194,7 +194,7 @@ def test_the_sheet_fields_of_sr_23_1_are_read_one_by_one():
 
 def test_the_goal_box_of_the_chat_counts_as_stated():
     row = {"summary": "x", "description": _ticket231(CODE_LINE, ACTION_OK, USER_OK), "order_code": "ICT-MOCK-0201",
-           "goal": "kiểm tra user tạo đơn", "required": _table("ams_ticket_required_fields")["rows"], "ticket_error": ""}
+           "goal": "kiểm tra user tạo đơn", "required": _table("ams_required_fields")["rows"], "ticket_error": ""}
     assert _derive(SR231, "s00b_ticket_facts", [row])[0]["missing"] == []
 
 
@@ -236,7 +236,7 @@ def test_f2_the_closing_courtesy_is_one_anchored_pattern_not_a_phrase_list():
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     for wf_id in THREE:
-        expr = next(d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"] if d["as"] == "text")
+        expr = _text_exprs(wf_id)["text"]  # #2333: the gate s00r_required builds THE ticket text
         pats = re.findall(r"regex_match\([^,]+, '((?:[^'\\]|\\.)*)'\)", expr)
         assert len(pats) == 2 and all(len(p) <= _MAX_REGEX_PATTERN for p in pats), wf_id
         assert pats[1].endswith("\\\\b[^a-z0-9]*$")  # the WHOLE line must be the courtesy (anchored at its end)
@@ -246,7 +246,7 @@ def test_f2_the_closing_courtesy_is_one_anchored_pattern_not_a_phrase_list():
 def test_the_three_workflows_read_the_ticket_with_one_expression():
     got = {}
     for wf_id in THREE:
-        ds = {d["as"]: d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"]}
+        ds = _text_exprs(wf_id)  # #2333: the gate s00r_required builds THE ticket text
         got[wf_id] = tuple(ds[n] for n in ("ticket_raw", "ticket_lines", "text", "key"))
     assert got[SR231] == got[SR232] == got[SR233]
 
@@ -517,7 +517,7 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     assert SR231 in send["params"]["allowed_targets"]
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.10.0", "ams_use_case_fields": "1.20.0", "ams_use_case_keywords": "1.11.0"}  # #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.12.0", "ams_use_case_fields": "1.22.0", "ams_use_case_keywords": "1.14.0"}  # #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]

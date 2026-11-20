@@ -29,6 +29,8 @@ export interface AutoApprovalPolicy {
   id: number;
   mode: AutoApprovalMode;
   fallback: AutoApprovalFallback | null;
+  /** Người khởi lượt chạy được tự quyết phiếu của bước này (#2364, ngoại lệ tách vai theo chính sách). */
+  initiator_may_decide: boolean;
   status: AutoApprovalStatus;
   status_reason: string | null;
   set_by: string;
@@ -66,6 +68,7 @@ export interface AutoApprovalSetBody {
   mode: AutoApprovalMode;
   fallback: AutoApprovalFallback | null;
   confirm_own_pat: boolean;
+  initiator_may_decide?: boolean;
 }
 
 export const AUTO_APPROVAL_STEPS_KEY = ["admin", "auto-approval", "steps"] as const;

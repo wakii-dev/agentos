@@ -261,7 +261,7 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     import tools.mcp_mock as mock
 
     lib = load_pack("library-ict-sales")
-    assert lib["pack_version"] == "1.7.0"  # 1.5.0 SR-23.2; 1.6.0 (#2083) soft order read; 1.7.0 (#2129) product-by-sku
+    assert lib["pack_version"] == "1.8.0"  # 1.5.0 SR-23.2; 1.6.0 (#2083) soft order read; 1.7.0 (#2129) product-by-sku; 1.8.0 (#2302) ict-pis-read
     (entry,) = [e for e in lib["skills"]
                 if e["skill_id"] == "mcp_ict_promotion_read_get_promotion_rules_by_code"]
     assert lib["skills"][11] is entry  # appended in 1.5.0, published entries untouched
@@ -327,13 +327,14 @@ def test_no_exclusion_type_concludes_an_exclusion():
 
 
 def _ticket_codes(summary: str, description: str) -> list[str]:
-    from services.runtime.specs.expr_engine import evaluate
+    """#2333: as the workflow runs it — s00p_chat_inputs → gate s00r_required (THE ticket text)
+    → s00b_ticket_facts."""
+    from services.tests.test_ams_2121_sr23_gapfix import _derive, _table
 
-    col = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
-           "expected": None, "goal": None, "required": [], "ticket_error": None}
-    for d in _steps()["s00b_ticket_facts"]["params"]["derivations"]:
-        col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
-    return col["asked_codes"]
+    row = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
+           "expected": None, "goal": None, "ticket_error": None,
+           "required": _table("ams_required_fields")["rows"]}
+    return list(_derive("wf_ams_sr_23_2", "s00b_ticket_facts", [row])[0]["asked_codes"])
 
 
 def test_a_generic_promotion_word_before_the_label_does_not_hide_the_code():

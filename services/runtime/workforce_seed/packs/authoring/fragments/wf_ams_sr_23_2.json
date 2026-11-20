@@ -6,7 +6,10 @@
     "1.2.6 (review !530 F-1 / F-2): s00b_ticket_facts normalises the ticket text ONCE (`ticket_raw` → `ticket_lines` → `text`: wiki / markdown / table marks → space; one line break after «label:» joined when the next line is not another label), the same three derivations as SR-23.3; `key`, `text_codes`, `code_label` and the Bước 4.1 patterns read it.",
     "1.3.0 (#2126, SR-23.1 MR-B; D-9 / T-5, review !530 Δ-F2): (1) ONE way to write the substitute completion time, shared with wf_ams_sr_23_1 / wf_ams_sr_23_3 and wf_ams_log_trace: «Giờ hoàn tất (thay thế: giờ <cột finish_substitute của ams_oms_employee_steps> — OMS không lưu giờ hoàn tất)» + the time of that step (s01c is_finish), «chưa có» when the order has no such step; no step number / label in an expression. (2) The CTKM updater row says «Giờ cập nhật cơ cấu: chưa có — hiện giờ tạo CTKM + user cập nhật». (3) the closing-courtesy branch of the ticket text joins only when the WHOLE next line is a courtesy.",
     "1.3.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns.",
-    "1.3.2 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5)."
+    "1.3.2 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5).",
+    "1.3.3 (#2333): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
+    "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
+    "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate."
   ],
   "workflow": {
     "data_classes": [
@@ -548,27 +551,13 @@
           }
         },
         {
-          "depends_on": [
-            "s00a_jira_get_issue"
-          ],
-          "id": "s00b_ticket_facts",
-          "skill_ref": {
-            "skill_id": "column_derive",
-            "version": "1.0.1"
-          },
-          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#0.2",
-          "title": "Dữ kiện ticket: mã đơn (bắt buộc), mã CTKM + mong muốn đọc tất định từ ticket (và ô chat), mục sheet còn thiếu (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn)",
-          "type": "ai_generated",
+          "depends_on": [],
+          "id": "s00p_chat_inputs",
           "inputs": {
             "rows": [
               {
-                "summary": "${s00a_jira_get_issue.summary?}",
-                "description": "${s00a_jira_get_issue.description?}",
-                "order_code": "${order_code?}",
                 "expected": "${expected_promotion_code?}",
-                "goal": "${requester_goal?}",
-                "required": "${table.ams_ticket_required_fields}",
-                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+                "order_code": "${order_code?}"
               }
             ]
           },
@@ -580,6 +569,75 @@
                 "expr": "regex_extract(cell_text(col['order_code']), '^\\\\s*(.*?)\\\\s*$', 1)"
               },
               {
+                "as": "input_codes",
+                "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(cell_text(col['expected'])), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$')]"
+              },
+              {
+                "as": "chat_promo",
+                "expr": "join_text(col['input_codes'], ',')"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "title": "Bước 4.1: ô chat của lượt (mã KM / số, ngày HĐĐT) — chỉ giá trị hợp lệ mới tính là «đã có» (cùng bộ lọc trước đây ở s00b_ticket_facts)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00p_chat_inputs"
+          ],
+          "id": "s00r_required",
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "provided": {
+                  "goal": "${requester_goal?}",
+                  "promo_code": "${s00p_chat_inputs.rows_derived.0.chat_promo}"
+                },
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-23.2"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.1.0"
+          },
+          "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-23.2 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required"
+          ],
+          "id": "s00b_ticket_facts",
+          "inputs": {
+            "rows": [
+              {
+                "code": "${s00p_chat_inputs.rows_derived.0.code}",
+                "goal": "${requester_goal?}",
+                "input_codes": "${s00p_chat_inputs.rows_derived.0.input_codes}",
+                "key": "${s00r_required.rows_derived.0.key}",
+                "req_present": "${s00r_required.rows_derived.0.present?}",
+                "req_rules": "${s00r_required.rows_derived.0.rules?}",
+                "text": "${s00r_required.rows_derived.0.text}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
                 "as": "code_valid",
                 "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') else 0"
               },
@@ -590,26 +648,6 @@
               {
                 "as": "ticket_unread_text",
                 "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
-              },
-              {
-                "as": "ticket_raw",
-                "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
-              },
-              {
-                "as": "ticket_lines",
-                "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '#', ' '), '–', ' '), '—', ' '), '):', ':'), ') :', ' :'), '__', '  '), '_ ', '  '), ' _', '  '), '_:', ' :'), '_\\n', ' \\n'), '\\n_', '\\n '), '\\n')"
-              },
-              {
-                "as": "text",
-                "expr": "join_text([('' if i == 0 else (' ' if regex_match(col['ticket_lines'][i - 1], ':$') and not regex_match(fold_text(l), '^[-\\\\u2022+.\\\\s]*(?:\\\\d{1,2}[.\\\\s])?[a-z][a-z \\\\t/]{0,28}:|^(?:(?:xin\\\\s*)?cam\\\\s*on|tran\\\\s*trong|thanks?(?:\\\\s*you)?|best\\\\s*regards?)\\\\b[^a-z0-9]*$') else '\\n')) + l for i, l in enumerate(col['ticket_lines'])], '')"
-              },
-              {
-                "as": "key",
-                "expr": "fold_text(col['text'])[:10000]"
-              },
-              {
-                "as": "input_codes",
-                "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(cell_text(col['expected'])), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$')]"
               },
               {
                 "as": "text_codes",
@@ -628,12 +666,8 @@
                 "expr": "1 if len(col['asked_codes']) > 0 else 0"
               },
               {
-                "as": "computed",
-                "expr": "dict(([['promo_code', 1]] if col['has_promo'] == 1 else []) + ([['goal', 1]] if cell_text(col['goal']) != '' else []))"
-              },
-              {
                 "as": "missing",
-                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.2' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
+                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
               },
               {
                 "as": "complete",
@@ -644,7 +678,14 @@
                 "expr": "[{'order_code': col['code']}] if col['code_valid'] == 1 else []"
               }
             ]
-          }
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#0.2",
+          "title": "Dữ kiện ticket: mã đơn (bắt buộc), mã CTKM + mong muốn đọc tất định từ ticket (và ô chat), mục sheet còn thiếu (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn)",
+          "type": "ai_generated"
         },
         {
           "depends_on": [
@@ -1887,8 +1928,11 @@
         "kind": "chat"
       }
     ],
-    "version": "1.3.2"
+    "version": "1.3.4"
   },
+  "external_tables": [
+    "ams_required_fields"
+  ],
   "mcp_servers": [
     {
       "allow_tools": [

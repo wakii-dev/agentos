@@ -41,6 +41,11 @@ class DeliveryRequest:
     #: One file per distinct value of this column (spec hr-16 G-2); ``filename`` then holds
     #: ``{column}`` placeholders filled per group (``operations/report.py``).
     split_by: str | None = None
+    #: With ``split_by`` (png, #2297): at most this many files — more groups ⇒ no file and an
+    #: ``over_cap`` flag in the artifact's ``split`` (never a silent cut); and the column of the
+    #: ``header_table`` rows that holds the group value, so each file reads ITS header row.
+    max_groups: int | None = None
+    header_key: str | None = None
     #: png only (spec ams-inc-15-1-aegis R-11): label/value lines printed under the title,
     #: each ``{label, value}`` (literal) or ``{label, from}`` (a field of the op's header
     #: record); and the rows whose ``column`` reads ``equals`` drawn on ``fill``, bold.
@@ -261,6 +266,10 @@ def _update_by_key_members(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+#: Heading lines a deliverable may leave blank = no such line (#2360); the title stays required.
+_BLANK_ALLOWED_HEADINGS = frozenset({"source_note"})
+
+
 def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
     """``title`` / ``source_note`` of a deliverable: non-empty text, png only (fail loud)."""
     out: dict[str, str] = {}
@@ -270,6 +279,8 @@ def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
             continue
         if fmt != "png":
             raise ValueError(f"report {name!r} requires a png deliverable")
+        if isinstance(value, str) and not value.strip() and name in _BLANK_ALLOWED_HEADINGS:
+            continue
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"report {name!r} must be non-empty text")
         out[name] = value.strip()
@@ -350,11 +361,42 @@ def _split_by(item: dict[str, Any], channel: str, filename: str | None,
     return value.strip()
 
 
+#: Most files one grouped image deliverable may ask for (``max_groups``).
+MAX_GROUPS_LIMIT = 500
+
+
+def _split_options(item: dict[str, Any], split_by: str | None, fmt: str) -> dict[str, Any]:
+    """``max_groups`` / ``header_key`` of a grouped png deliverable (#2297), fail loud. Both are
+    ignored while ``split_by`` is unset (a skill passes its defaults either way)."""
+    key = item.get("header_key")
+    if split_by is None:
+        if key is not None:
+            raise ValueError("report 'header_key' requires 'split_by'")
+        return {}
+    out: dict[str, Any] = {}
+    cap = item.get("max_groups")
+    if cap is not None:
+        if isinstance(cap, bool) or not isinstance(cap, int) or not 1 <= cap <= MAX_GROUPS_LIMIT:
+            raise ValueError(f"report 'max_groups' must be a whole number 1..{MAX_GROUPS_LIMIT}")
+        out["max_groups"] = cap
+    if key is not None:
+        if fmt != "png" or not isinstance(key, str) or not key.strip():
+            raise ValueError("report 'header_key' must be a column name of a png deliverable")
+        out["header_key"] = key.strip()
+    return out
+
+
 def normalize_output_filename(fmt: str, value: Any) -> str:
     """Validate a Portal-selected download name and align its extension to ``fmt``."""
     if isinstance(value, str) and value.strip().endswith("."):
         raise ValueError("report filename must not end with a dot")
     return _safe_filename(value, CAPABILITIES[normalize_output_format(fmt)])
+
+
+def normalize_delivery_filename(fmt: str, value: Any) -> str:
+    """The download name of ANY registered deliverable format (png included), as
+    :func:`normalize_output_filename` does for the Portal-selectable ones."""
+    return _safe_filename(value, CAPABILITIES[normalize_report_format(fmt)])
 
 
 def normalize_output_config(value: Any, *, default_filename: Any = "report") -> dict[str, str]:
@@ -403,9 +445,10 @@ def normalize_deliverables(
                 raise ValueError(f"duplicate report download filename {filename!r}")
             download_names.add(filename)
         template = _template(item, fmt, channel)
+        split_by = _split_by(item, channel, filename, template)
         normalized.append(DeliveryRequest(
-            channel, fmt, filename, template, **_image_heading(item, fmt),
-            split_by=_split_by(item, channel, filename, template), **_image_rows(item, fmt)))
+            channel, fmt, filename, template, **_image_heading(item, fmt), split_by=split_by,
+            **_split_options(item, split_by, fmt), **_image_rows(item, fmt)))
     return tuple(normalized)
 
 

@@ -48,7 +48,9 @@ def _steps(wf_id: str = WF) -> dict[str, dict]:
 
 
 def _table(name: str) -> dict:
-    return next(t for t in _load(W2)["tables"] if t["name"] == name)
+    # #2333: the required-data table ams_required_fields is pack W1's (read by name from W2)
+    tables = _load(W2)["tables"] + _load(PACKS / "ams-w1-ticket-coordination.json")["tables"]
+    return next(t for t in tables if t["name"] == name)
 
 
 def _cases() -> dict[str, dict]:
@@ -89,10 +91,10 @@ def test_one_source_for_the_einvoice_reads_and_the_shared_tables():
     assert readers("ams_tool_error_labels") == {
         "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}  # + SR-23.1 (#2126), SR-22.2 (#2090)
     # SR-22.1 (#2132) reads the gate table too; its RSA errors are SR-22.3's report[] classification, not this table
-    assert readers("ams_ticket_required_fields") == {  # + INC-15.1 (#2275, intake block)
+    assert readers("ams_required_fields") == {  # + INC-15.1 (#2275, intake block)
         "wf_ams_inc_15_1", "wf_ams_sr_22_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}
     assert readers("ams_oms_employee_steps") == {"wf_ams_sr_02_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}
-    fields = _table("ams_ticket_required_fields")["rows"]
+    fields = _table("ams_required_fields")["rows"]
     assert [r["label"] for r in fields if r["use_case"] == "SR-23.3"] == [
         "thời gian tạo, hoàn tất đơn hàng", "thông tin hoá đơn điện tử",
         "mã user thao tác tạo / hoàn tất đơn", "mong muốn"]  # the sheet's Bước 4.1
@@ -103,7 +105,7 @@ def test_every_table_pattern_compiles_within_the_expression_cap():
     patterns are DATA here, so the static expression check never sees them: this test does."""
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
-    pats = [r["pattern"] for r in _table("ams_ticket_required_fields")["rows"] if r["pattern"]]
+    pats = [r["pattern"] for r in _table("ams_required_fields")["rows"] if r["pattern"]]
     pats += [r["match"] for r in _table("ams_tool_error_labels")["rows"] if r["match"]]
     for p in pats:
         assert len(p) <= _MAX_REGEX_PATTERN, p
@@ -277,12 +279,16 @@ def test_review_p1_2_every_vietnamese_spelling_of_the_ticket_reads_the_same():
         assert _d(case)["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [], case
         # the ticket names an invoice but no number / date ⇒ nothing is compared (review F-4)
         assert _d(case)[KEY] == "einvoice_issued_unchecked", case
-    pats = [r["pattern"] for r in _table("ams_ticket_required_fields")["rows"] if r["pattern"]]
+    pats = [r["pattern"] for r in _table("ams_required_fields")["rows"] if r["pattern"]]
     assert all(p.isascii() and p == p.lower() for p in pats)  # written on the folded key
     for wf in ("wf_ams_sr_23_2", WF):
+        from services.tests.test_ams_2121_sr23_gapfix import _text_exprs
+
         exprs = {d["as"]: d["expr"] for d in _steps(wf)["s00b_ticket_facts"]["params"]["derivations"]}
-        assert exprs["key"] == "fold_text(col['text'])[:10000]", wf  # regex text cap kept
-        assert "regex_match(col['key'], cell_text(map_value('pattern', r)))" in exprs["missing"], wf
+        assert _text_exprs(wf)["key"] == "fold_text(col['text'])[:10000]", wf  # cap kept (#2333: gate)
+        # #2333 (review P1): the rows are evaluated ONCE, by the shared gate (W1-01's skill)
+        assert "col['req_present']" in exprs["missing"], wf
+        assert _steps(wf)["s00r_required"]["skill_ref"]["skill_id"] == "ams_ticket_required_check"
 
 
 def test_review_p2_4_a_replacement_invoice_is_shown_never_passed():
@@ -299,7 +305,7 @@ def test_review_p1_2_folding_does_not_widen_the_invoice_info_pattern():
     «dạ» — the pattern anchors them (số + digits, đã + verb), so these never count as invoice info."""
     from services.runtime.specs.expr_engine import ExprEngine
 
-    pat = next(r["pattern"] for r in _table("ams_ticket_required_fields")["rows"]
+    pat = next(r["pattern"] for r in _table("ams_required_fields")["rows"]
                if r["field"] == "invoice_info")
 
     def counts(text: str) -> bool:
@@ -323,13 +329,14 @@ def test_review_p1_2_a_long_ticket_still_matches_on_its_first_ten_thousand_chara
     the first lines is still found (red without the cut)."""
     from services.runtime.specs.expr_engine import ExprEngine
 
-    pat = next(r["pattern"] for r in _table("ams_ticket_required_fields")["rows"]
+    pat = next(r["pattern"] for r in _table("ams_required_fields")["rows"]
                if r["field"] == "invoice_info")
     text = "Hóa đơn số 123 chưa xuất.\n" + "Nhật ký trao đổi. " * 800  # ~14 400 chars
     assert len(text) > 10_000
     for wf in ("wf_ams_sr_23_2", WF):
-        expr = {d["as"]: d["expr"] for d in
-                _steps(wf)["s00b_ticket_facts"]["params"]["derivations"]}["key"]
+        from services.tests.test_ams_2121_sr23_gapfix import _text_exprs
+
+        expr = _text_exprs(wf)["key"]  # #2333: the gate builds THE text / key
         key = ExprEngine().evaluate(expr, {"col": {"text": text}})
         assert len(key) <= 10_000 and key.startswith("hoa don so 123"), wf
         assert ExprEngine().evaluate("regex_match(k, p)", {"k": key, "p": pat}), wf

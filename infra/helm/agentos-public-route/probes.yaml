@@ -18,7 +18,7 @@
 - {path: /api/runs/r1/events, expect: {backend: agentos-api, path: /runs/r1/events}, live_status: null}
 - {path: /healthz, expect: {backend: agentos-api, path: /healthz}, live_status: 200}
 
-# Deny routes: /metrics and /internal/bff never reachable from the public host.
+# Deny routes: /metrics and /internal/* never reachable from the public host.
 - {path: /api/metrics, expect: {status: 403}, live_status: 403}
 - {path: /api/Metrics/, expect: {status: 403}, live_status: 403}
 - {path: //api/metrics, expect: {status: 403}, live_status: 403}
@@ -26,6 +26,18 @@
 - {path: /api/metrics/x, expect: {status: 403}, live_status: 403}
 - {path: /api/internal/bff/login/check, expect: {status: 403}, live_status: 403}
 - {path: /API/INTERNAL/BFF, expect: {status: 403}, live_status: 403}
+# Every /internal/* door is in-cluster only (#2327 H-18).
+- {path: /api/internal/edge/devices/x, expect: {status: 403}, live_status: 403}
+- {path: /api/internal/edge/jobs/x/report, expect: {status: 403}, live_status: 403}
+- {path: /api/internal/worker-invocations/x/progress, expect: {status: 403}, live_status: 403}
+- {path: /api//Internal, expect: {status: 403}, live_status: 403}
+# API schema + viewers are not public (#2327 H-4).
+- {path: /api/docs, expect: {status: 404}, live_status: 404}
+- {path: /api/docs/oauth2-redirect, expect: {status: 404}, live_status: 404}
+- {path: /api/redoc, expect: {status: 404}, live_status: 404}
+- {path: /api/openapi.json, expect: {status: 404}, live_status: 404}
+- {path: /API//OpenAPI.json, expect: {status: 404}, live_status: 404}
+- {path: //api/docs/, expect: {status: 404}, live_status: 404}
 - {path: /api%2Fmetrics, expect: {status: 400}, live_status: 400}
 - {path: /api%2fmetrics, expect: {status: 400}, live_status: 400}
 - {path: /api/internal%2Fbff/login/check, expect: {status: 400}, live_status: 400}
@@ -40,5 +52,7 @@
 - {path: /cowork/updates/latest.json, expect: {backend: cowork-updates, path: /cowork/updates/latest.json}, live_status: null}
 - {path: /, expect: {backend: agentos-ui-v2, path: /}, live_status: 200}
 - {path: /teach, expect: {backend: agentos-ui-v2, path: /teach}, live_status: 200}
-# Not a deny path: /api/metricsfoo is a (non-existent) api route, not /metrics.
+# Not deny paths: /api/metricsfoo, /api/docsfoo, /api/internalfoo are (non-existent) api routes.
+- {path: /api/docsfoo, expect: {backend: agentos-api, path: /docsfoo}, live_status: null}
+- {path: /api/internalfoo, expect: {backend: agentos-api, path: /internalfoo}, live_status: null}
 - {path: /api/metricsfoo, expect: {backend: agentos-api, path: /metricsfoo}, live_status: null}

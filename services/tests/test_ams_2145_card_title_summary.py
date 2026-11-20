@@ -12,7 +12,7 @@ from pathlib import Path
 
 PACK = (Path(__file__).resolve().parents[1]
         / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
-BASE = "[MANUAL ASSIGN][TADS-1] Gắn trường monitor và chuyển team dự án (bước 5)"
+BASE = "TADS-1 · Gắn Monitor và chuyển team dự án"  # #2361: no mode tag, no step number
 
 
 def _steps() -> dict[str, dict]:

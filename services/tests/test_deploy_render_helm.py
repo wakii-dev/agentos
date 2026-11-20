@@ -55,16 +55,16 @@ PROD_ENV = {
     "PROD_DB_HOST": "pg-rw.agentos-infra.svc.cluster.local",
     "PROD_DB_NAME": "agentos",
     "PROD_DB_DIRECT_HOST": "pg-rw.agentos-infra.svc.cluster.local",
-    "PROD_LLM_BASE_URL": "http://10.206.137.95:8090",
+    "PROD_LLM_BASE_URL": "http://192.0.2.95:8090",
     "PROD_OTEL_ENDPOINT": "http://otel-collector.agentos-infra.svc.cluster.local:4317",
     "PROD_FPTCHAT_ESCALATION_GROUP": "ops-group-id",
     "PROD_FPTCHAT_ESCALATION_EMAIL": "ops@example.com",
     "PROD_LOG_CENTER_INDEX_PREFIX": "logs-prod-agentos",
-    "PROD_EGRESS_LLM": "10.206.137.95/32:8090",
+    "PROD_EGRESS_LLM": "192.0.2.95/32:8090",
     "PROD_EGRESS_OIDC": "203.0.113.10/32:443",
     "PROD_EGRESS_S3": "198.51.100.0/28:443",
     "PROD_EGRESS_HTTPS": "192.0.2.0/24:443,203.0.113.20/32:443",
-    "PROD_EGRESS_MCP": "10.20.0.0/16:443",
+    "PROD_EGRESS_MCP": "198.51.100.128/25:443",
 }
 _EXT_SERVERS = ("acme-social", "meta-instagram", "meta-pages", "meta-whatsapp", "tiktok-ads",
                 "tiktok-shop", "zalo-oa")
@@ -149,7 +149,7 @@ def test_prod_env_renders_every_chart_and_passes(tmp_path: Path) -> None:
     api = (tmp_path / "out" / "agentos-api.yaml").read_text()
     assert "TRUST_PROXY_HOPS" not in api + bff
     assert 'AGENTOS_S3_REGION: "hn-1"' in api and 'AGENTOS_ENVIRONMENT: "production"' in api
-    assert 'LLM_BASE_URL_GUARD: "http://10.206.137.95:8090/v1"' in api
+    assert 'LLM_BASE_URL_GUARD: "http://192.0.2.95:8090/v1"' in api
 
 
 def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]]) -> None:
@@ -168,7 +168,7 @@ def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]
         assert [k for k in env if k.startswith("LLM_TOOL_CHOICE_")] == ["LLM_TOOL_CHOICE_FAQ"]
         assert providers and set(providers.values()) == {"openai_compat"}, (chart, providers)
         for tier in providers:
-            assert env.get(f"LLM_BASE_URL_{tier}") == "http://10.206.137.95:8090/v1", (chart, tier)
+            assert env.get(f"LLM_BASE_URL_{tier}") == "http://192.0.2.95:8090/v1", (chart, tier)
         (es,) = [d for d in rendered[chart] if d["kind"] == "ExternalSecret"
                  and d["metadata"]["name"] == f"{chart}-secret"]
         refs = {x["secretKey"]: x["remoteRef"] for x in es["spec"]["data"]}
@@ -192,6 +192,43 @@ def test_prod_log_center_ships_to_the_production_ingest(
         refs = [x["remoteRef"] for x in es["spec"]["data"]
                 if x["remoteRef"].get("property") == "log-center.auth"]
         assert refs == [{"key": f"/agentos/prod/{chart}", "property": "log-center.auth"}], chart
+
+
+def test_prod_sizing_follows_the_measured_use(rendered: dict[str, list[dict]]) -> None:
+    # #2322 (prod measurement 2026-11-19, tmp report infra-optimise-2026-11-19): api request =
+    # warm size so the memory HPA stops pinning max; worker CPU request covers its periodic
+    # bursts and a 120 s scaleUp window ignores them; scaleDown shaping stays from values.yaml.
+    want = {
+        "agentos-api": ({"cpu": "500m", "memory": "1280Mi"}, {"cpu": "1500m", "memory": "3Gi"},
+                        (2, 4, 70, 90)),
+        "agentos-worker": ({"cpu": "500m", "memory": "2Gi"}, {"cpu": "2", "memory": "8Gi"},
+                           (2, 5, 70, 80)),
+    }
+    for chart, (requests, limits, (lo, hi, cpu, mem)) in want.items():
+        (deploy,) = [d for d in rendered[chart]
+                     if d["kind"] == "Deployment" and d["metadata"]["name"] == chart]
+        (main,) = [c for c in deploy["spec"]["template"]["spec"]["containers"]
+                   if c["name"] == chart.removeprefix("agentos-")]
+        res = {k: dict(v) for k, v in main["resources"].items()}
+        if chart == "agentos-worker":  # #2327 H-17: the /tmp emptyDir is bounded
+            assert res["requests"].pop("ephemeral-storage") == "512Mi"
+            assert res["limits"].pop("ephemeral-storage") == "6Gi"
+        assert res == {"requests": requests, "limits": limits}, chart
+        (hpa,) = [d for d in rendered[chart] if d["kind"] == "HorizontalPodAutoscaler"]
+        spec = hpa["spec"]
+        assert (spec["minReplicas"], spec["maxReplicas"]) == (lo, hi), chart
+        targets = {m["resource"]["name"]: m["resource"]["target"]["averageUtilization"]
+                   for m in spec["metrics"]}
+        assert targets == {"cpu": cpu, "memory": mem}, chart
+    (worker_hpa,) = [d for d in rendered["agentos-worker"]
+                     if d["kind"] == "HorizontalPodAutoscaler"]
+    assert worker_hpa["spec"]["behavior"] == {
+        "scaleUp": {"stabilizationWindowSeconds": 120},
+        "scaleDown": {"stabilizationWindowSeconds": 600,
+                      "policies": [{"type": "Pods", "value": 1, "periodSeconds": 300}]},
+    }
+    (api_hpa,) = [d for d in rendered["agentos-api"] if d["kind"] == "HorizontalPodAutoscaler"]
+    assert "behavior" not in api_hpa["spec"]
 
 
 def test_no_ingress_minio_or_competing_secret(rendered: dict[str, list[dict]]) -> None:
@@ -278,12 +315,12 @@ def test_app_egress_is_an_allow_list(rendered: dict[str, list[dict]]) -> None:
                 for rule in d["spec"].get("egress", []):
                     out |= {t["ipBlock"]["cidr"] for t in rule.get("to", []) if "ipBlock" in t}
         return out
-    assert cidrs("agentos-api") == {"10.206.137.95/32", "203.0.113.10/32", "198.51.100.0/28",
+    assert cidrs("agentos-api") == {"192.0.2.95/32", "203.0.113.10/32", "198.51.100.0/28",
                                     "192.0.2.0/24", "203.0.113.20/32"}
     assert cidrs("agentos-bff") == {"203.0.113.10/32"}
-    assert {"10.206.137.95/32", "10.20.0.0/16"} <= cidrs("agentos-worker")
+    assert {"192.0.2.95/32", "198.51.100.128/25"} <= cidrs("agentos-worker")
     # #2235: the internal MCP gateway reaches only the JWKS (OIDC) and the MCP backends.
-    assert cidrs("agentos-mcp-gateway") == {"203.0.113.10/32", "10.20.0.0/16"}
+    assert cidrs("agentos-mcp-gateway") == {"203.0.113.10/32", "198.51.100.128/25"}
 
 
 def test_mcp_gateway_policy_matches_its_pods_and_callers(
@@ -324,7 +361,7 @@ def test_a_missing_required_env_fails_naming_it(tmp_path: Path, key: str) -> Non
     ("key", "value"),
     [
         ("PROD_EGRESS_HTTPS", "0.0.0.0/0:443"),
-        ("PROD_EGRESS_LLM", "10.206.137.95:8090"),
+        ("PROD_EGRESS_LLM", "192.0.2.95:8090"),
         ("PROD_ECR_PREFIX", "registry.example.com/agentos"),
         ("AGENTOS_S3_ADDRESSING_STYLE", "host"),
         ("PROD_MCP_GATEWAY_VALUES", "/nonexistent/values.yaml"),
@@ -364,7 +401,7 @@ def test_without_a_collector_tracing_is_off_and_said_so(tmp_path: Path) -> None:
 
 
 def test_with_a_collector_apps_and_gateway_export_to_it(tmp_path: Path) -> None:
-    result = _run(tmp_path)
+    result = _run(tmp_path, PROD_IMAGE_DIGESTS=_digests())  # pinned: nothing left to note
     assert result.returncode == 0, result.stderr
     assert "NOTE" not in result.stdout
     api = (tmp_path / "out" / "agentos-api.yaml").read_text()
@@ -379,16 +416,17 @@ def test_with_a_collector_apps_and_gateway_export_to_it(tmp_path: Path) -> None:
 
 def test_none_egress_groups_add_no_cidr_rule(tmp_path: Path) -> None:
     """FCI S3 / public HTTPS go through the mesh egress gateway and no MCP backend exists yet."""
-    result = _run(tmp_path, PROD_EGRESS_S3="none", PROD_EGRESS_HTTPS="none", PROD_EGRESS_MCP="none")
+    # HTTPS stays a CIDR: Log Center is on in prod and `none` would drop it (#2320, test below).
+    result = _run(tmp_path, PROD_EGRESS_S3="none", PROD_EGRESS_MCP="none")
     assert result.returncode == 0, result.stderr
-    for group in ("S3", "HTTPS", "MCP"):
+    for group in ("S3", "MCP"):
         assert f"NOTE PROD_EGRESS_{group}=none" in result.stdout
     assert _egress_cidrs(_docs(tmp_path, "agentos-api"), "agentos-api") == {
-        "10.206.137.95/32", "203.0.113.10/32"}
+        "192.0.2.95/32", "203.0.113.10/32", "192.0.2.0/24", "203.0.113.20/32"}
     # The worker's policy also carries the browser pool's public-web rule; only the groups count.
     worker = _egress_cidrs(_docs(tmp_path, "agentos-worker"), "agentos-worker")
-    assert {"10.206.137.95/32", "203.0.113.10/32"} <= worker
-    assert not worker & {"198.51.100.0/28", "192.0.2.0/24", "203.0.113.20/32", "10.20.0.0/16"}
+    assert {"192.0.2.95/32", "203.0.113.10/32"} <= worker
+    assert not worker & {"198.51.100.0/28", "198.51.100.128/25"}
     assert _egress_cidrs(_docs(tmp_path, "agentos-mcp-gateway"),
                          "agentos-mcp-gateway") == {"203.0.113.10/32"}
 
@@ -451,12 +489,12 @@ def test_a_leftover_dev_default_fails_the_gate(tmp_path: Path, key: str, value: 
     assert "unsafe development defaults" in result.stderr
 
 
-def _helm_command(tmp_path: Path, verb: str) -> dict[str, list[str]]:
+def _helm_command(tmp_path: Path, verb: str, **over: str) -> dict[str, list[str]]:
     """argv after `helm` that helm_command builds for every chart (one arg per line)."""
     script = (f'. "{LIB}"; for c in $HELM_ARGS_CHARTS; do helm_command {verb} "$c" || exit 1; '
               'printf "@@%s\\n" "$c"; printf "%s\\n" "${HELM_CMD[@]}"; done')
     res = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                         env=_env(tmp_path))
+                         env=_env(tmp_path, **over))
     assert res.returncode == 0, res.stderr
     out: dict[str, list[str]] = {}
     for block in res.stdout.split("@@")[1:]:
@@ -509,3 +547,176 @@ def test_external_gateway_rbac_rules_equal_local() -> None:
         return doc["agentgateway-standalone"]["config"]["mcp"]["policies"][
             "mcpAuthorization"]["rules"]
     assert rules("values-prod-eks.yaml") == rules("values-local.yaml")
+
+
+# ---- #2327 prod hardening (audit #2325) ------------------------------------------------------
+
+APP_CHARTS = ("agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway",
+              "agentos-ui-v2")
+_RESTRICTED_CONTAINER = {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}
+
+
+def _app_pods(rendered: dict[str, list[dict]]):
+    for chart in APP_CHARTS:
+        for name, doc, spec in _pod_specs(rendered[chart]):
+            yield chart, name, doc, spec
+
+
+def test_every_app_container_is_restricted(rendered: dict[str, list[dict]]) -> None:
+    """H-1/H-2/H-21: non-root + seccomp on every pod; no escalation, no capability on every
+    container and init container; read-only root everywhere except the browser pool
+    (Chromium needs a writable rootfs, values.yaml browserWorker)."""
+    for chart, name, _, spec in _app_pods(rendered):
+        pod = spec.get("securityContext") or {}
+        assert pod.get("runAsNonRoot") is True, (chart, name)
+        assert pod.get("seccompProfile") == {"type": "RuntimeDefault"}, (chart, name)
+        for c in spec["containers"] + spec.get("initContainers", []):
+            sc = c.get("securityContext") or {}
+            assert {k: sc.get(k) for k in _RESTRICTED_CONTAINER} == _RESTRICTED_CONTAINER, (
+                chart, name, c["name"])
+            if name != "Deployment/agentos-worker-browser":
+                assert sc.get("readOnlyRootFilesystem") is True, (chart, name, c["name"])
+                if chart != "agentos-edge-gateway":  # the Rust binary writes no file at all
+                    mounts = {m["mountPath"] for m in c.get("volumeMounts", [])}
+                    assert "/tmp" in mounts, (chart, name, c["name"])
+
+
+def test_ui_v2_runs_as_the_nginx_user_on_8080(rendered: dict[str, list[dict]]) -> None:
+    (dep,) = [d for d in rendered["agentos-ui-v2"] if d["kind"] == "Deployment"]
+    spec = dep["spec"]["template"]["spec"]
+    assert spec["securityContext"]["runAsUser"] == 101
+    (c,) = spec["containers"]
+    assert c["ports"] == [{"name": "http", "containerPort": 8080}]
+    assert c["readinessProbe"]["httpGet"]["port"] == 8080
+    (svc,) = [d for d in rendered["agentos-ui-v2"] if d["kind"] == "Service"]
+    assert svc["spec"]["ports"][0]["port"] == 80
+    assert svc["spec"]["ports"][0]["targetPort"] == "http"
+    nginx = (ROOT / "infra" / "docker" / "ui-v2-nginx.conf").read_text()
+    assert "listen 8080;" in nginx and "client_max_body_size 1m;" in nginx  # H-23
+    docker = (ROOT / "infra" / "docker" / "ui-v2.Dockerfile").read_text()
+    assert "\nUSER 101\n" in docker
+
+
+def test_worker_writes_only_to_tmp(rendered: dict[str, list[dict]]) -> None:
+    (dep,) = [d for d in rendered["agentos-worker"]
+              if d["kind"] == "Deployment" and d["metadata"]["name"] == "agentos-worker"]
+    spec = dep["spec"]["template"]["spec"]
+    (c,) = spec["containers"]
+    # One path for the worker's env, like the api: values.env → ConfigMap (no literal env:
+    # in the template that would shadow an overlay / env.ci key of the same name).
+    (cm,) = [d for d in rendered["agentos-worker"]
+             if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "agentos-worker-config"]
+    assert cm["data"]["HOME"] == "/tmp" and cm["data"]["AGENTOS_DATA_DIR"] == "/tmp/agentos"
+    literal = {e["name"] for e in c.get("env") or []}
+    assert not literal & {"HOME", "AGENTOS_DATA_DIR"}
+    assert {"configMapRef": {"name": "agentos-worker-config"}} in c["envFrom"]
+    (vol,) = [v for v in spec["volumes"] if v["name"] == "tmp"]
+    assert vol["emptyDir"] == {"sizeLimit": "4Gi"}
+
+
+def test_every_app_pod_has_its_own_sa_without_token(rendered: dict[str, list[dict]]) -> None:
+    """H-19: no API token mounted anywhere; each Deployment names a ServiceAccount of its own
+    chart (the migrate hook keeps `default`: it runs before the release's SA exists)."""
+    for chart, name, doc, spec in _app_pods(rendered):
+        assert spec.get("automountServiceAccountToken") is False, (chart, name)
+        if doc["kind"] == "Deployment":
+            sas = {d["metadata"]["name"]: d for d in rendered[chart]
+                   if d["kind"] == "ServiceAccount"}
+            sa = spec.get("serviceAccountName")
+            assert sa == doc["metadata"]["name"] and sa in sas, (chart, name, sa)
+            assert sas[sa]["automountServiceAccountToken"] is False
+
+
+def test_prestop_and_spread_on_the_serving_pods(rendered: dict[str, list[dict]]) -> None:
+    """H-16 (spread ui-v2/bff/edge like api) + H-17 (preStop sleep before SIGTERM)."""
+    for chart in ("agentos-api", "agentos-bff", "agentos-edge-gateway", "agentos-ui-v2"):
+        (dep,) = [d for d in rendered[chart]
+                  if d["kind"] == "Deployment" and d["metadata"]["name"] == chart]
+        spec = dep["spec"]["template"]["spec"]
+        main = spec["containers"][0]
+        assert main["lifecycle"] == {"preStop": {"sleep": {"seconds": 5}}}, chart
+        keys = {t["topologyKey"] for t in spec["topologySpreadConstraints"]}
+        assert keys == {"kubernetes.io/hostname", "topology.kubernetes.io/zone"}, chart
+        assert int(spec.get("terminationGracePeriodSeconds", 30)) > 5, chart
+
+
+_DIGEST = "sha256:" + "ab" * 32
+
+
+def _digests(**over: str) -> str:
+    names = ("agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway",
+             "agentos-ui-v2", "agentos-mcp-vendor-rest")
+    return ",".join(f"{n}={over.get(n, _DIGEST)}" for n in names)
+
+
+def test_pinned_images_render_by_digest(tmp_path: Path) -> None:
+    """H-12a: with PROD_IMAGE_DIGESTS every app image is <repo>:<tag>@<digest>."""
+    result = _run(tmp_path, PROD_IMAGE_DIGESTS=_digests())
+    assert result.returncode == 0, result.stderr
+    assert "PROD_IMAGE_DIGESTS unset" not in result.stdout
+    seen = 0
+    for chart in CHARTS:
+        for name, _, spec in _pod_specs(_docs(tmp_path, chart)):
+            for c in spec.get("containers", []) + spec.get("initContainers", []):
+                img = c["image"]
+                if "/agentgateway" in img:
+                    continue  # mirrored registry, not an app image
+                assert img.endswith(f":{PROD_ENV['IMAGE_TAG']}@{_DIGEST}"), (chart, name, img)
+                seen += 1
+    assert seen >= 9
+
+
+def test_unpinned_render_says_so(rendered: dict[str, list[dict]], tmp_path: Path) -> None:
+    result = _run(tmp_path)
+    assert "NOTE PROD_IMAGE_DIGESTS unset" in result.stdout
+    for chart in APP_CHARTS:
+        for _, _, spec in _pod_specs(rendered[chart]):
+            assert all("@sha256:" not in c["image"] for c in spec["containers"])
+
+
+@pytest.mark.parametrize("value", [
+    _digests(**{"agentos-bff": "sha256:short"}),
+    _digests().replace(",agentos-ui-v2=" + _DIGEST, ""),   # one app image left on a tag
+    _digests() + ",agentos-nope=" + _DIGEST,
+])
+def test_a_bad_or_partial_pin_fails(tmp_path: Path, value: str) -> None:
+    result = _run(tmp_path, PROD_IMAGE_DIGESTS=value)
+    assert result.returncode == 1
+    assert "PROD_IMAGE_DIGESTS" in result.stderr
+
+
+def test_resolve_digests_reads_every_app_image_once(tmp_path: Path) -> None:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "crane.log"
+    crane = bindir / "crane"
+    crane.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\necho {_DIGEST}\n')
+    crane.chmod(0o755)
+    script = (f'. "{LIB}" && helm_args_resolve_digests && printf "%s" "$PROD_IMAGE_DIGESTS"')
+    res = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                         env=_env(tmp_path, path=f"{bindir}:{os.environ['PATH']}",
+                                  PROD_CHARTS=",".join(WAVE_1)))
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == ",".join(f"{c}={_DIGEST}" for c in APP_CHARTS)
+    refs = [line.split()[1] for line in log.read_text().splitlines()]
+    assert refs == [f"{ECR}/{c}:{PROD_ENV['IMAGE_TAG']}" for c in APP_CHARTS]
+
+
+def test_https_none_with_log_center_on_fails(tmp_path: Path) -> None:
+    """#2320: `none` puts no CIDR rule for the Log Center ingest — the logs would vanish."""
+    result = _run(tmp_path, PROD_EGRESS_HTTPS="none")
+    assert result.returncode == 1
+    assert "PROD_EGRESS_HTTPS=none but Log Center is on for: agentos-api agentos-worker" in (
+        result.stderr)
+    assert not list((tmp_path / "out").glob("*.yaml"))
+
+
+def test_fixture_carries_no_internal_address() -> None:
+    """#2318 (P7): the fake prod env uses documentation ranges, never a real internal IP."""
+    import ipaddress
+    doc = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24",
+                                             "203.0.113.0/24")]
+    text = json.dumps(PROD_ENV)
+    import re
+    for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text):
+        assert any(ipaddress.ip_address(ip) in n for n in doc), ip

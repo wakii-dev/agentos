@@ -161,8 +161,8 @@ def test_the_pack_lints_with_no_finding():
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
-    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"] if w["id"] != SR131] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1", "wf_ams_inc_13_1", SR131]
-    for wf in pack["workflows"][:-8]:  # the last eight are the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) / INC-13.1 (#2293) / SR-13.1 (#2172, replaces its draft: overlay `deploy: false`) fragments: no draft
+    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"] if w["id"] != SR131] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1"]
+    for wf in pack["workflows"][:-10]:  # the last ten are (+ INC-06.1 #2025) the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) / INC-13.1 (#2293) / SR-24.01 (#2205) / SR-13.1 (#2172, replaces its draft: overlay `deploy: false`) fragments: no draft
         src = _wf(draft, wf["id"])
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
@@ -185,7 +185,7 @@ def test_only_author_data_differs_from_the_generator_draft():
     # author scopes SR-02.1 to fptshop and gives fptshop its data (retention; 1.3.0 no flag)
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"], SR222: ["long_chau"],
-        "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"]},  # #2132, #2219, #2293
+        "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"], "wf_ams_sr_24_1": ["long_chau"], "wf_ams_inc_06_1": ["long_chau"]},  # #2132, #2219, #2293, #2205, #2025
         # #2132: Log Center LC keeps 7 days too — the one log line of SR-22.1 reads the same key
         "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"},
                           "long_chau": {"sr021_log_retention_days": "7"}}}
@@ -235,7 +235,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_inc_13_1", SR131)]:  # own files (SR-22.1: #2132; INC-14.1: #2171; INC-13.1: #2293; SR-13.1: #2172, PL from the table)
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171; INC-13.1: #2293; SR-13.1: #2172, PL from the table)
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and s["id"][:3] != "ib_" and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -246,10 +246,8 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             continue
         elif wf["id"] in (INC15, "wf_ams_inc_15_2"):  # R-8: every conclusion hands over; PL: table
             text = "${s04d_ticket_text.rows_derived.0.handoff_pl?}"
-            # #2260 (R-25): INC-15.1 hands its missing-info conclusion to W1-04 instead
             guard = "s04b_conclusion.rows_mapped.0.check_id" + (
-                " and s04b_conclusion.rows_mapped.0.check_id != 'missing_requester_info'"
-                if wf["id"] == INC15 else "")
+                " and s04d_ticket_text.rows_derived.0.route == 'w1_02'" if wf["id"] == INC15 else "")
             assert pl == text and hand["guard"] == guard
             assert hand["params"]["handoff_inputs"]["assignee"] == \
                 "${s04d_ticket_text.rows_derived.0.handoff_assignee?}"
@@ -266,15 +264,15 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.22.0"  # 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.25.0"  # 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
-    own = ("INC-03.1", "INC-03.2", "INC-13.1", "INC-14.1", "INC-19.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")
+    own = ("INC-03.1", "INC-03.2", "INC-06.1", "INC-13.1", "INC-14.1", "INC-19.1", "INC-21.1", "SR-13.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3", "SR-24.01")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132; SR-13.1: #2172, test_ams_2172_sr131_pack.py); #2138 Loyalty SM
-    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")}  # #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
+    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")} | {("SR-24.01", "TADS", c, "105671") for c in ("read_failed", "orphan_book")}  # #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment", "not_paid": "payment"}
     assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == [] for r in table["rows"] if r["use_case"] == "INC-08.1")
@@ -306,7 +304,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls
             if c["server"] == INC08_SERVER] == \
-        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order}"})]
+        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order.code}"})]
     # the entry check reads the ticket with the runner's PAT; INC-08.1 calls nothing that writes
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls
             if c["server"] != INC08_SERVER] == [("jira-requester-read", "jira_get_issue", "read")]
@@ -333,10 +331,10 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
         "s03e_ticket_text": derive, INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
         INC08_RESULT: ("template_columns_select", "1.0.1"),
         INC08_HANDOFF: ("workflow_handoff", "1.3.0")}  # #2259: item_key + item_version + single_card
-    # R-15 / AD-53: one read per code of the run, at most 10, a failed read does not stop it
+    # R-15 / AD-53: one read per code, at most 10, a failed read goes on; #2349: as the Monitor
     assert by_id[INC08_ORDER]["for_each"] == {
-        "over": "${s00c_order_codes.rows_derived.0.run_codes}", "as": "order",
-        "max_items": 10, "on_item_error": "continue"}
+        "over": "${s00c_order_codes.rows_derived.0.lookup}", "as": "order",
+        "actor_from": "${order.monitor_email}", "max_items": 10, "on_item_error": "continue"}
     assert by_id[INC08_FOLD]["inputs"]["rows"][0]["items"] == f"${{{INC08_ORDER}.items}}"
     assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
     assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
@@ -347,7 +345,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.7.2"  # #2259: keyed single_card hand-off; #2024: result table step (AD-68)
+    assert _wf(pack, INC08)["version"] == "1.10.0"  # #2361: lean evidence image (title / 5 columns / footer, reasons without system names); #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -428,7 +426,7 @@ def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, read, reason):
     by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
     vars_ = {"pl": None, INC08_FOLD: {"rows_derived": [row]},
              "s00b_media_check": {"rows_derived": [{"has_media": True}]},
-             "s00c_order_codes": {"rows_derived": [{"run_count": 1}]}}
+             "s00c_order_codes": {"rows_derived": [{"run_count": 1, "has_monitor": 1}]}}
     step = by_id[INC08_PAYMENTS]
     assert not eval_guard_strict(step["guard"], vars_, raise_with=RuntimeError)
     declared = step["degrade_when_skipped"]
@@ -462,7 +460,7 @@ def test_inc08_without_oms_data_skips_only_the_reconcile_and_still_concludes():
         assert (row["oms_count"], row["no_oms_text"], row["gw_rows"]) == (0, "ICT-1", [])
         vars_ = {INC08_FOLD: {"rows_derived": [row]},
                  "s00b_media_check": {"rows_derived": [{"has_media": True}]},
-                 "s00c_order_codes": {"rows_derived": [{"run_count": 1}]}}
+                 "s00c_order_codes": {"rows_derived": [{"run_count": 1, "has_monitor": 1}]}}
         assert not ev(gateway["guard"], vars_), oms
         declared = gateway["degrade_when_skipped"]
         assert not ev(declared["unless"], vars_)  # its reason IS said
@@ -522,7 +520,7 @@ def test_inc08_concludes_exactly_once_and_the_oms_mismatch_first():
         if not checked:
             reason = next(r["reason"] for r in rules if r["id"] == want
                           and r["conditions"][-1]["column"] == "oms_checked")
-            assert "chưa đối chiếu OMS" in reason
+            assert "chưa đối chiếu giữa các nguồn" in reason  # #2361: no system name in a reason
     # R-10: PL is the table's now — no reason may still send AMS to conclude it
     assert not any("AMS kết luận PL" in r["reason"] or "template chưa nêu" in r["reason"]
                    for r in rules)
@@ -647,7 +645,7 @@ def test_inc08_declares_its_result_tables():
     assert head.labels["amount_unknown"] == "Chưa có số tiền để đối chiếu"  # R-11
     assert head.value_labels == {"check_id": {
         "paid": "Đã thu đủ", "partly_paid": "Thu một phần", "not_paid": "Chưa thu",
-        "oms_gateway_mismatch": "OMS lệch cổng thanh toán", "order_unresolved": "Chưa tra được"}}
+        "oms_gateway_mismatch": "Lệch ghi nhận thanh toán", "order_unresolved": "Chưa tra được"}}
     rec = meta[INC08_STATE]
     assert set(rec.labels) == set(entries[INC08_STATE])
     assert rec.value_labels["_match"] == {
@@ -674,8 +672,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    # #2259: 1.8.1 — s04e single_card (after #2260 1.8.0); #2275: 1.9.0; #2287: 1.10.1
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.10.1"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.3"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -689,24 +686,27 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts",
+        "s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes", "s00b_ticket_facts",
         *block_step_ids("ams_ticket_intake"), "s00c_requester_info",
-        "s01a_get_order_history", "s01b_order_facts", "s02a_get_voucher_by_series_code",
-        "s02b_voucher_rows", "s02c_voucher_evidence", "s03a_get_order_customer",
-        "s03b_get_point_transactions_by_phone", "s03c_points_ledger", "s03d_points_marks",
-        "s03e_points_rows", "s03f_points_sorted", "s03g_points_window", "s04a_detect",
-        "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text", "s04e_handoff",
-        "s04f_handoff"]  # s04f (→ W1-04): only missing-info, #2260 R-25; Draft 4.1: window + images
-    assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.1.0"  # decision: FULL ledger
-    assert steps["s03e_points_rows"]["inputs"]["rows"][0]["items"].startswith("${s03b_get_point")
+        "s01a_get_order_history", "s01b_order_list", "s01b_order_facts", "s01c_order_plan",
+        "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
+        "s03a_get_order_customer", "s03b_ledger_items", "s03b_get_point_transactions_by_phone",
+        "s03c_orders", "s03c_points_ledger", "s03d_points_marks", "s03e_orders", "s03e_points_rows",
+        "s03f_points_sorted", "s03g_points_window", "s03h_points_stt", "s04a_facts", "s04a_detect",
+        "s04b_conclusion", "s04c_points_evidence", "s04d_order_text", "s04d_ticket_text",
+        "s04e_handoff", "s04f_handoff"]  # s04f (→ W1-04): the comment-only conclusions (#2260 R-25, #2297); Draft 4.1: window + images
+    assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.2.0"  # decision: FULL ledger; #2297 one image per order
+    assert steps["s03c_orders"]["inputs"]["rows"][0]["reads"].startswith("${s03b_get_point")
+    assert steps["s03e_points_rows"]["inputs"]["rows"] == "${s03e_orders.rows_derived.0.orders}"
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
     assert steps["s03a_get_order_customer"]["guard"].endswith("and not customer_phone")
+    assert steps["s03a_get_order_customer"]["for_each"]["max_items"] == 5   # #2297: one read per order
     assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
-    assert {"issue_key", "order_code", "monitor"} <= required and "customer_phone" not in required
+    assert {"issue_key", "monitor"} <= required and not {"order_code", "customer_phone"} & required
     assert "omit" not in json.dumps(wf)
     w1_04 = [sid for sid, s in steps.items() if "wf_ams_w1_04" in json.dumps(s)]
-    assert w1_04 == ["s04f_handoff"]  # #2260: the one W1-04 hand-off (Bước 8, missing info)
+    assert w1_04 == ["s04f_handoff"]  # #2260: the one W1-04 hand-off (#2297: every comment-only conclusion)
 
 
 def test_inc15_concludes_exactly_once_on_every_reachable_fact_row():

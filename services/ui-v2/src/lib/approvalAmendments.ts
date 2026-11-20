@@ -11,7 +11,9 @@
  *      của thẻ form chat (`chat_cards._build_field`): `{name, type, label, required, value,
  *      note?, values?, max_length?}` + `has_options: true` khi đầu vào khai
  *      `x-agentos-options-from` (lựa chọn nạp từ server) + `suggested?: string[]` (ứng viên
- *      quy trình đề xuất, vd group trong vai trò project — R-11).
+ *      quy trình đề xuất, vd group trong vai trò project — R-11) + `labels?: {giá trị: tên}`
+ *      (tên của giá trị điền sẵn và của `suggested[]`; chỉ có khi nguồn xác nhận, vắng ⇒ hiện
+ *      mã — spec approval-picker-dropdown R-7).
  *  A2. `GET /approvals/{approval_id}/options/{input_name}?q=&limit=` → `{items:[{value,
  *      label, suggested?}], has_more?, reason?}` — giá trị quy trình đề xuất
  *      (`suggested: true`, gồm cả `suggested_from` tính lại theo ô đang sửa) đứng đầu — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
@@ -46,6 +48,21 @@ export interface ApprovalEditableField {
   suggested?: string[];
   /** `true` ⇒ ô nhiều giá trị (ams-w1-auto-access-monitor R-26): mỗi giá trị một dòng. */
   multiple?: boolean;
+  /** Tên của mã: `{giá trị: tên}` cho giá trị điền sẵn và `suggested[]` (A1; spec
+   *  approval-picker-dropdown R-7). Chỉ có khi nguồn đã xác nhận tên — vắng ⇒ hiện mã. */
+  labels?: Record<string, string>;
+}
+
+/** Tên của một giá trị theo `labels`, `null` khi không có tên khác mã (không bao giờ đoán). */
+export function labelOf(labels: Record<string, string> | undefined, value: string): string | null {
+  const name = labels?.[value];
+  return typeof name === "string" && name.trim() !== "" && name !== value ? name : null;
+}
+
+/** `Tên (mã)` khi có tên, `mã` khi không — một chỗ định dạng cho ô, chip và các dòng phụ. */
+export function displayValue(labels: Record<string, string> | undefined, value: string): string {
+  const name = labelOf(labels, value);
+  return name ? `${name} (${value})` : value;
 }
 
 /** Các giá trị của ô nhiều giá trị: mỗi dòng một giá trị, bỏ rỗng + trùng (giống server). */
@@ -103,6 +120,14 @@ function isField(value: unknown): value is ApprovalEditableField {
   return typeof f.name === "string" && f.name.trim() !== "" && typeof f.label === "string";
 }
 
+/** `labels` đọc phòng thủ: chỉ nhận cặp chuỗi → chuỗi; sai hình ⇒ `undefined`. */
+function labelsOf(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const pairs = Object.entries(raw as Record<string, unknown>)
+    .filter((e): e is [string, string] => typeof e[1] === "string");
+  return pairs.length > 0 ? Object.fromEntries(pairs) : undefined;
+}
+
 /** Ô sửa được của phiếu (A1), đọc phòng thủ: phần tử sai hình bị bỏ, không làm vỡ hộp duyệt. */
 export function editableInputsOf(approval: Approval | null | undefined): ApprovalEditableField[] {
   const own = (approval as { editable_inputs?: unknown } | null | undefined)?.editable_inputs;
@@ -114,6 +139,7 @@ export function editableInputsOf(approval: Approval | null | undefined): Approva
     required: f.required === true,
     values: Array.isArray(f.values) ? f.values.filter((v): v is string => typeof v === "string") : undefined,
     suggested: Array.isArray(f.suggested) ? f.suggested.filter((v): v is string => typeof v === "string") : undefined,
+    labels: labelsOf(f.labels),
   }));
 }
 

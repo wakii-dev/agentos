@@ -17,7 +17,9 @@ that reason; a permanent refusal such as account access leaves the field blank):
    ``single_card`` (#2259, :mod:`.handoff_single_card`): then ONE card stays open per item
    (kept and pushed up when the proposal is unchanged, cancelled and re-made when it changed);
 3. **loop / depth** — the target may not already be in the parent chain
-   (``runs.parent_run_id``), and the chain is at most :data:`MAX_DEPTH` handoffs deep;
+   (``runs.parent_run_id``), and the chain is at most :data:`MAX_DEPTH` handoffs deep — both
+   counted inside the current segment (back to the nearest ``allow_reentry`` boundary, #2373);
+   the whole chain is at most :data:`MAX_CHAIN_DEPTH`;
 4. **target permission** — tenant, ``published``, ``may_run_as_subject`` for the
    acting person, credential readiness (``assert_bindings_ready``);
 5. **input contract** — ``inputs`` against the target's ``definition.inputs``, fail-loud.
@@ -44,8 +46,16 @@ from temporalio import activity
 
 logger = logging.getLogger("agentos.runtime.activities.handoff")
 
-#: Spec §Chuyển giao: "Độ sâu tối đa 3".
+#: Spec §Chuyển giao: "Độ sâu tối đa 3" — counted inside ONE segment (see below).
 MAX_DEPTH = 3
+#: #2373: a step declaring ``allow_reentry: true`` is a CONTINUATION BOUNDARY: the child it mints
+#: is stamped ``_handoff.reentry`` and roots a new segment. The loop and depth checks walk back
+#: only to the nearest boundary, so the use-case chain of the continuation may use W1-02 again.
+#: At most this many boundaries in a whole chain (a second one is a HandoffLoop).
+MAX_REENTRY = 1
+#: Hand-offs in a whole chain: ONE source for ``ai/chat_run_chain`` (its walk depth).
+MAX_CHAIN_DEPTH = (MAX_REENTRY + 1) * MAX_DEPTH
+REENTRY_KEY = "reentry"
 ORIGIN = "handoff"
 INITIATOR = "handoff"
 
@@ -69,6 +79,26 @@ def _run_row(store: Any, run_id: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def _hold_system_fault(store: Any, run_id: str, tenant_id: str,
+                       payload: dict[str, Any] | None = None) -> None:
+    """Nothing is handed on after a system fault of the PARENT run (``SystemFaultHeld``,
+    non-retryable): a hand-off is the door a failed lookup would otherwise turn into a comment
+    (spec approvals-rejected-block-failed-runs D-2). Both engines pass here. A held hand-off is
+    recorded (target + redacted business inputs, ``run_held_writes``) for the "Chạy lỗi" detail."""
+    from ..run_faults import HELD_CODE, assert_no_system_fault
+    from ..run_held_writes import held_handoff
+    from ..triggers.targets import SpawnRefused
+
+    step = payload or {}
+    with store._conn() as conn:
+        assert_no_system_fault(store, conn, run_id, tenant_id=tenant_id, door="handoff",
+                               refuse=lambda message: SpawnRefused(message, code=HELD_CODE),
+                               held=lambda: held_handoff(
+                                   step_id=step.get("step_id"),
+                                   target_workflow=step.get("target_workflow"),
+                                   inputs=step.get("inputs"), tenant_id=tenant_id))
+
+
 def _utc_text(moment: Any) -> str | None:
     """A run's start as UTC ISO text, the shape log sources write (``…T02:15:04.120000Z``), so a
     target can compare it with a log line's time. Unknown ⇒ ``None``, never a made-up time."""
@@ -77,19 +107,38 @@ def _utc_text(moment: Any) -> str | None:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def _is_boundary(row: dict[str, Any]) -> bool:
+    stamp = _inputs_of(row.get("inputs_json")).get("_handoff")
+    return isinstance(stamp, dict) and stamp.get(REENTRY_KEY) is True
+
+
 def ancestor_workflows(store: Any, parent: dict[str, Any]) -> list[str]:
-    """Workflow ids from ``parent`` up its ``parent_run_id`` chain (parent first)."""
+    """Workflow ids from ``parent`` up its ``parent_run_id`` chain (parent first), back to the
+    nearest continuation boundary (inclusive): the CURRENT segment."""
     chain: list[str] = [parent["workflow_id"]]
     seen = {parent["run_id"]}
-    cursor = parent.get("parent_run_id")
-    while cursor and cursor not in seen and len(chain) <= MAX_DEPTH + 1:
+    row: dict[str, Any] | None = parent
+    while row is not None and not _is_boundary(row):
+        cursor = row.get("parent_run_id")
+        if not cursor or cursor in seen or len(chain) > MAX_DEPTH + 1:
+            break
         seen.add(cursor)
         row = _run_row(store, cursor)
-        if row is None:
-            break
-        chain.append(row["workflow_id"])
-        cursor = row.get("parent_run_id")
+        if row is not None:
+            chain.append(row["workflow_id"])
     return chain
+
+
+def boundaries_in_chain(store: Any, parent: dict[str, Any]) -> int:
+    """Continuation boundaries from ``parent`` up the WHOLE chain."""
+    count, seen = 0, set()
+    row: dict[str, Any] | None = parent
+    while row is not None and row["run_id"] not in seen and len(seen) <= MAX_CHAIN_DEPTH + 1:
+        seen.add(row["run_id"])
+        count += _is_boundary(row)
+        cursor = row.get("parent_run_id")
+        row = _run_row(store, cursor) if cursor else None
+    return count
 
 
 def acting_subject(parent: dict[str, Any]) -> str:
@@ -163,8 +212,11 @@ def _business_inputs(raw: Any) -> dict[str, Any]:
 
 
 def latest_hand(store: Any, *, tenant_id: str, target_id: str,
-                item_key: str) -> dict[str, Any] | None:
-    """The newest hand of ``item_key`` to ``target_id`` whose run is not retryable."""
+                item_key: str, item_version: str = "") -> dict[str, Any] | None:
+    """The newest hand of ``item_key`` to ``target_id`` whose run is not retryable. With an
+    ``item_version`` a degraded / partially_failed hand counts (#2345, handoff_version)."""
+    from .handoff_version import retryable_statuses
+
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT s.spawn_key, s.run_id, s.dispatched_at, s.item_version, r.status, "
@@ -173,7 +225,8 @@ def latest_hand(store: Any, *, tenant_id: str, target_id: str,
                   "WHERE s.tenant_id = %s AND s.origin = %s AND s.workflow_id = %s "
                   "AND s.item_key = %s AND NOT (r.status = ANY(%s)) "
                   "ORDER BY s.claimed_at DESC LIMIT 1",
-            (tenant_id, ORIGIN, target_id, item_key, list(RETRYABLE_STATUSES)))
+            (tenant_id, ORIGIN, target_id, item_key,
+             list(retryable_statuses(item_version, RETRYABLE_STATUSES))))
     return dict(row) if row else None
 
 
@@ -196,7 +249,8 @@ def live_handoff(store: Any, *, tenant_id: str, target_id: str, item_key: str,
     The returned row carries ``reuse_reason`` for the audit."""
     if not item_key:
         return None
-    found = latest_hand(store, tenant_id=tenant_id, target_id=target_id, item_key=item_key)
+    found = latest_hand(store, tenant_id=tenant_id, target_id=target_id, item_key=item_key,
+                        item_version=item_version)
     if found is None:
         return None
     if found.get("outcome") == "rejected":
@@ -242,6 +296,10 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                            code="HandoffInputInvalid")
     item_version = str(raw_version or "").strip()
     single_card, business_keys = options(payload, item_key)
+    rerun_on_upgrade = payload.get("rerun_on_target_upgrade")
+    if rerun_on_upgrade is not None and not isinstance(rerun_on_upgrade, bool):
+        raise SpawnRefused("rerun_on_target_upgrade của bước chuyển giao phải là true/false",
+                           code="HandoffInputInvalid")
     inputs = payload.get("inputs") or {}
     if not parent_run_id or not step_id or not target_id:
         raise SpawnRefused("bước chuyển giao thiếu run cha, bước hoặc quy trình đích",
@@ -252,11 +310,20 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     parent = _run_row(store, parent_run_id)
     if parent is None:
         raise SpawnRefused(f"không có run cha {parent_run_id!r}", code="HandoffParentNotFound")
+    _hold_system_fault(store, parent_run_id, parent["tenant_id"], payload)
     tenant_id = parent["tenant_id"]
     target_id = tenant_instance(store, allowed_target(payload, target_id, tenant_id),
                                 tenant_id)
     chain = ancestor_workflows(store, parent)
-    if target_id in chain:
+    allow_reentry = payload.get("allow_reentry")
+    if allow_reentry is not None and not isinstance(allow_reentry, bool):
+        raise SpawnRefused("allow_reentry của bước chuyển giao phải là true/false",
+                           code="HandoffInputInvalid")
+    if allow_reentry:   # a boundary: the child roots a new segment (once per chain)
+        if boundaries_in_chain(store, parent) >= MAX_REENTRY:
+            raise SpawnRefused(f"chuyển giao quay lại lần thứ hai trong một chuỗi: {chain}",
+                               code="HandoffLoop")
+    elif target_id in chain:
         raise SpawnRefused(f"chuyển giao lặp: {target_id!r} đã có trong chuỗi {chain}",
                            code="HandoffLoop")
     if len(chain) >= MAX_DEPTH + 1:
@@ -294,6 +361,13 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
             existing = live_handoff(store, tenant_id=tenant_id, target_id=target_id,
                                     item_key=item_key, inputs=inputs,
                                     item_version=item_version)
+        fresh_reason = ""
+        if existing is not None and rerun_on_upgrade:   # #2379: opt-in, per step
+            from .handoff_version import TARGET_UPGRADED, target_upgraded
+            if target_upgraded(store, existing, target_id):
+                logger.info("handoff %s→%s item %s: run %s predates the published version",
+                            parent_run_id, target_id, item_key, existing["run_id"])
+                existing, fresh_reason = None, TARGET_UPGRADED
         # ``superseded_run_ids``: the async wrapper still has to cancel their durable
         # workflows — also on an activity retry of the step that cancelled them (OWN_RETRY).
         cancelled = {"superseded_run_ids": list(superseded_runs)} if superseded_runs else {}
@@ -329,7 +403,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
             inputs={**inputs, "chain": tenant_id, RUN_ACTOR_INPUT_KEY: subject,
                     "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
                                  "from_workflow": parent["workflow_id"], "item_key": item_key,
-                                 "parent_started_at": _utc_text(parent.get("started_at"))}},
+                                 "parent_started_at": _utc_text(parent.get("started_at")),
+                                 **({REENTRY_KEY: True} if allow_reentry else {})}},
             initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
             parent_run_id=parent_run_id)
     if spawned.created:
@@ -341,11 +416,13 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                              "child_run_id": spawned.run_id, "item_key": item_key,
                              "requester": subject, "depth": len(chain),
                              "item_version": item_version,
-                             "supersedes_run_id": (superseded or {}).get("run_id")})
+                             "supersedes_run_id": (superseded or {}).get("run_id"),
+                             **({"reuse_reason": fresh_reason} if fresh_reason else {})})
     # ``reused`` False also on an idempotent replay (``spawned.created`` False): the run is
     # THIS step's own hand (same spawn key), not one folded in from another item hand.
     return {**spawned.as_dispatch(), "dispatched": spawned.dispatched, **derive_refs,
-            **cancelled, "reused": False}
+            **cancelled, "reused": False,
+            **({"reuse_reason": fresh_reason} if fresh_reason else {})}
 
 
 @activity.defn(name="start_handoff_run")
@@ -371,7 +448,7 @@ async def start_handoff_run(payload: dict) -> dict:
     return result
 
 
-__all__ = ["MAX_DEPTH", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
-           "ancestor_workflows", "latest_hand", "live_handoff", "start_handoff",
+__all__ = ["MAX_CHAIN_DEPTH", "MAX_DEPTH", "MAX_REENTRY", "REENTRY_KEY", "RETRYABLE_STATUSES", "acting_subject", "allowed_target",
+           "ancestor_workflows", "boundaries_in_chain", "latest_hand", "live_handoff", "start_handoff",
            "start_handoff_run",
            "tenant_instance"]

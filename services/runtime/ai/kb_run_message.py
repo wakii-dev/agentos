@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from .chat_card_schema import TERMINAL_RUN_PHASES
 from .chat_run_followup import CHAT_RUN_MESSAGE, KIND_RECAP, KIND_RESULT, KINDS, RunMessage
@@ -144,7 +144,8 @@ def write(conn: Any, *, tenant_id: str, conversation_id: str,
 
 def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str | None,
                 tool_reply: str | None = None,
-                approval_card: Mapping[str, Any] | None = None) -> RunMessage:
+                approval_card: Mapping[str, Any] | None = None,
+                may_decide: Callable[[Mapping[str, Any]], bool] | None = None) -> RunMessage:
     """Compose the message from the rows of ``run``'s EFFECTIVE run (pinned definition,
     steps): ``run`` itself unless it handed work on (``chat_run_chain``). ``approval_card``
     counts only for that run; a parked one without it gets its pending approval read here,
@@ -155,7 +156,7 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     from .chat_run_followup import compose
     from .surface_cowork import guard_answer, workflow_context
 
-    chain = chain_from_store(store, run)
+    chain = chain_from_store(store, run, may_decide=may_decide)
     run = chain.effective
     run_id = str(run.get("run_id") or "")
     workflow_id = str(run.get("workflow_id") or "")
@@ -182,7 +183,8 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     message = compose(run=run, steps=steps, definition=definition or {},
                       name=name, turn_id=turn_id, tool_reply=tool_reply,
                       approval_card=approval_card, guard=guard,
-                      result_card=_result_card(store, run, definition=definition, steps=steps),
+                      result_card=None if run_id in chain.borrowed
+                      else _result_card(store, run, definition=definition, steps=steps),
                       chain=chain_context(chain, result_cards=earlier))
     root = chain.runs[0]
     if root is not run:  # a conversation opened for the request is named after the request

@@ -118,9 +118,10 @@ def test_match_spellings_are_one_rule():
 
 
 def _w3_pack() -> dict:
-    """A shipped pilot pack with an ``in`` condition: since S1d the W1-01 missing-info
-    checks (conditions[] on rule_check_summary@1.1.0); W3 compares with ``==``/``!=``."""
-    path = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
+    """A shipped pilot pack with an ``in`` condition: the AMS log-trace checks (conditions[] on
+    rule_check_summary@1.1.0); W3 compares with ``==``/``!=``. #2333: W1-01's per-use-case
+    missing-info checks (the former fixture) are rows of ams_ticket_required_fields now."""
+    path = ROOT / "services/runtime/workforce_seed/packs/ams-log-trace.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 

@@ -19,6 +19,8 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
+from .handoff_options import OPTION_KEYS
+
 #: Registered names (asserted in tests against the real registrations).
 POLL_ACTIVITY = "poll_ticket_trigger"
 MARK_ACTIVITY = "mark_spawns_dispatched"
@@ -32,6 +34,7 @@ NON_RETRYABLE = [
     "CredentialNotReady", "HandoffInputInvalid", "HandoffLoop", "HandoffDepthExceeded",
     "HandoffParentNotFound", "HandoffTargetNotAllowed", "TicketToolUnsupported",
     "TicketOutputUnsupported", "TicketPollNoUsage", "TicketPollForbidden", "TicketPollRefused",
+    "SystemFaultHeld",   # ``run_faults.HELD_CODE`` (literal: workflow sandbox; a test pins it)
 ]
 
 
@@ -93,6 +96,11 @@ def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
         payload["target_binding"] = raw_target
     if "allowed_targets" in resolved:
         payload["allowed_targets"] = resolved["allowed_targets"]
+    # Every per-step switch the compile emits (single_card, business_keys #2259,
+    # allow_reentry #2373, rerun_on_target_upgrade #2379) — one list, so none is dropped (#2376).
+    for key in OPTION_KEYS:
+        if resolved.get(key) is not None:
+            payload[key] = resolved[key]
     # #2190: only when the step names one — a payload without a version keeps its shape.
     version = resolved.get("item_version")
     if version:

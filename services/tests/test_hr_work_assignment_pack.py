@@ -285,6 +285,30 @@ def test_each_file_fills_every_cell_and_leaves_no_marker(tmp_path):
         "Vũ Văn Mock DD 02")
 
 
+def test_one_person_with_several_job_codes_is_one_row_with_the_texts_on_separate_lines(tmp_path):
+    """R-22 (#2343, the real case 67451 of shop 58204): the API lists a person once per job code.
+    Same shop + employee code ⇒ ONE row; equal texts collapse, different texts go one per line
+    in the same cell; the order of the rows is unchanged (thu_tu, then API order)."""
+    golden = _single_case_golden(tmp_path, "hr16_multi_title", "2026-11-09")
+    _run(tmp_path, golden)
+    out = _outputs(tmp_path, "hr16_multi_title")
+    rows = _table(out["s14a_select"])
+    nfc = lambda text: unicodedata.normalize("NFC", text)  # noqa: E731 - mapping text may be NFD
+    assert [r["ho_ten"] for r in rows] == [
+        "Phạm Văn Mock BS 06", "Hoàng Thị Mock BSCM 05", "Đặng Thị Mock DD 03", "Bùi Văn Mock DS 02"]
+    by_name = {r["ho_ten"]: r for r in rows}
+    # 00992 + 01025 map to the same text ⇒ the text appears once, not twice
+    assert nfc(by_name["Hoàng Thị Mock BSCM 05"]["chuc_vu"]) == "Nhân sự khám sàng lọc"
+    assert nfc(by_name["Hoàng Thị Mock BSCM 05"]["cong_viec"]) == (
+        "Khám sàng lọc, theo dõi và xử trí phản ứng sau tiêm")
+    # 01053 + 00991 map to different texts ⇒ both, one per line, first-seen order
+    ds = by_name["Bùi Văn Mock DS 02"]
+    assert nfc(ds["chuc_vu"]) == "Dược sĩ phụ trách Kho vaccine\nNhân viên thực hành tiêm chủng"
+    assert nfc(ds["cong_viec"]) == "Phụ trách bảo quản vaccine\nThực hành tiêm chủng"
+    assert len(out["s14_fill"]["report"]["deliverables"]) == 1
+    assert out["s15_report"]["report"]["row_count"] == 4  # the GPP summary sees the same 4 people
+
+
 def test_inside_403_stops_the_run_at_the_source_never_an_empty_list(tmp_path):
     from tools.mcp_mock import load_fixture
 

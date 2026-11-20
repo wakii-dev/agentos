@@ -61,8 +61,8 @@ def close_open_approvals(store: Any, conn: Any, run_id: str, run_status: str) ->
 
 def after_run_finished(store: Any, run_id: str, run_status: str,
                        closed_approvals: list[dict]) -> None:
-    """After the terminal status committed: audit each closed approval and close the
-    run's login waits. Never raises — the status write already landed."""
+    """After the terminal status committed: audit each closed approval, close the run's
+    login waits and update its failed-run row. Never raises — the status write landed."""
     for row in closed_approvals:
         store.audit(run_id=run_id, event_type="approval.cancelled",
                     payload={**row, "reason": f"run_{run_status}"})
@@ -71,6 +71,11 @@ def after_run_finished(store: Any, run_id: str, run_status: str,
         close_login_waits(store, run_id, run_status)
     except Exception as exc:  # noqa: BLE001 — never undo the status write
         logger.warning("closing login waits of run %s failed: %s", run_id, exc)
+    try:  # the "Chạy lỗi" row of a ticket-started run (spec approvals-rejected-block-failed-runs)
+        from .auto_run_failure import on_run_finished
+        on_run_finished(store, run_id, run_status)
+    except Exception as exc:  # noqa: BLE001 — never undo the status write
+        logger.warning("failed-run row of run %s not updated: %s", run_id, exc)
 
 
 __all__ = ["RUN_ENDED_DECIDER", "after_run_finished", "close_open_approvals",

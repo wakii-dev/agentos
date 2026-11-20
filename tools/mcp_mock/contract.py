@@ -22,6 +22,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .contract_tool_error import (  # re-exported: in ``__all__`` (the canned tool-error answer, #2352)
+    TOOL_ERROR_CODE_KEY,
+    TOOL_ERROR_CODES,
+    TOOL_ERROR_KEY,
+    check_tool_errors,
+    tool_error_code,
+    tool_error_text,
+)
 from .selectors import selector_problem
 
 #: Same alphabets as the template contract + the conformance checker.
@@ -60,26 +68,14 @@ def _check_schema(schema: Any, where: str) -> None:
 OFF_CONTRACT_KEY = "off_contract_modes"
 
 
-#: A canned answer that is a TOOL ERROR, not data: ``{"$tool_error": "<text>"}``. aegis
-#: forwards an upstream failure as ``isError: true`` + text (probe 2026-10-27, e.g.
-#: ``call failed, status: 404, response: …`` for an unknown user), with no ``_meta`` code.
-TOOL_ERROR_KEY = "$tool_error"
-
-
 class MockToolError(Exception):
     """The canned answer of a call is a TOOL ERROR (:data:`TOOL_ERROR_KEY`): the transport
-    answers ``isError: true`` with :attr:`text`; nothing is written."""
+    answers ``isError: true`` with :attr:`text` (+ :attr:`code` in ``_meta`` when the answer
+    declares one); nothing is written."""
 
-    def __init__(self, text: str) -> None:
-        self.text = text
+    def __init__(self, text: str, code: str | None = None) -> None:
+        self.text, self.code = text, code
         super().__init__(text)
-
-
-def tool_error_text(output: Any) -> str | None:
-    """The text of a :data:`TOOL_ERROR_KEY` answer, else ``None`` (a data answer)."""
-    if isinstance(output, dict) and set(output) == {TOOL_ERROR_KEY}:
-        return str(output[TOOL_ERROR_KEY])
-    return None
 
 
 def _canned_outputs(tool: dict[str, Any]) -> list[tuple[str, Any]]:
@@ -407,6 +403,7 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
         check_unreflected_modes(tool, where)
         check_fixture_filter(tool, where)
         check_verified_against(tool, where)
+        check_tool_errors(tool, where)
         for label, output in (_canned_outputs(tool) if wire["output_schema"] else ()):
             try:
                 jsonschema.validate(output, tool["output_schema"])
@@ -490,7 +487,8 @@ __all__ = [
     "REFLECTS_KEY", "UNREFLECTED_MODES_KEY", "check_reflects", "check_unreflected_modes",
     "FIXTURE_FILTER_KEY", "FILTER_MATCHES", "check_fixture_filter",
     "VERIFIED_AGAINST_KEY", "check_verified_against", "tool_verified_against",
-    "declares_audit_ref", "tool_error_text",
+    "declares_audit_ref", "tool_error_text", "tool_error_code", "check_tool_errors",
+    "TOOL_ERROR_CODE_KEY", "TOOL_ERROR_CODES",
     "expected_annotations", "tool_annotations", "tool_meta",
     "WIRE_DEFAULTS", "validate_fixture", "wire_of", "wire_tool",
 ]

@@ -5,6 +5,9 @@
 #            render test also replays) with live_status != null: GET https://$PROD_HOST<path>
 #            (--path-as-is, so //api and %2F reach the gateway as written) must return exactly
 #            live_status.
+#   headers  GET https://$PROD_HOST/, /api/healthz and one denied path (/api/metrics, a gateway
+#            directResponse) carry every header of the public route's `securityHeaders`
+#            (infra/helm/agentos-public-route/values.yaml, #2327 H-8).
 #   rollout  `kubectl rollout status` of every Deployment in each release namespace.
 #   restarts every pod in those namespaces has restartCount 0 on all containers.
 # Prints a table and exits 1 on any mismatch. Read-only (GET + kubectl get/rollout status).
@@ -30,6 +33,8 @@ for arg in "$@"; do
 done
 
 PROBES_FILE="$ROOT/infra/helm/agentos-public-route/probes.yaml"
+ROUTE_VALUES="$ROOT/infra/helm/agentos-public-route/values.yaml"
+HEADER_PATHS="/ /api/healthz /api/metrics"
 ROLLOUT_TIMEOUT="${SMOKE_ROLLOUT_TIMEOUT:-120s}"
 CURL_TIMEOUT="${SMOKE_CURL_TIMEOUT:-15}"
 [ -n "${PROD_HOST:-}" ] || die "Missing required env: PROD_HOST"
@@ -40,6 +45,7 @@ ctx="$(prod_context_guard)" || exit 1
 say "$ctx"
 
 probes="$(python3 -I "$ROOT/scripts/deploy/lib/probes.py" "$PROBES_FILE")"
+headers="$(python3 -I "$ROOT/scripts/deploy/lib/probes.py" --headers "$ROUTE_VALUES")"
 
 ROWS=""; FAILED=0; N=0
 row() {  # <check> <target> <expected> <got>
@@ -58,6 +64,19 @@ while IFS="$(printf '\t')" read -r want path; do
 done <<EOF
 $probes
 EOF
+
+for path in $HEADER_PATHS; do
+  got_headers="$(curl -sS -o /dev/null -D - --max-time "$CURL_TIMEOUT" "https://$PROD_HOST$path" \
+    2>/dev/null | tr -d '\r' | sed -nE 's/^([A-Za-z0-9-]+):.*$/\1/p' | tr 'A-Z' 'a-z' || true)"
+  for h in $headers; do
+    lower="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"
+    if printf '%s\n' "$got_headers" | grep -qx -- "$lower"; then
+      row header "$path $h" present present
+    else
+      row header "$path $h" present missing
+    fi
+  done
+done
 
 for ns in $(prod_namespaces); do
   for d in $(kube get deployments -n "$ns" -o name 2>/dev/null || echo "LIST-FAILED"); do

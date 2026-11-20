@@ -42,12 +42,19 @@ logger = logging.getLogger("agentos.runtime.session_runner_gate")
 #: already carries ``initiator``.
 RUN_ACTOR_INPUT_KEY = "_on_behalf_of"
 
+#: Run-input key naming the door that started the run (``{"kind": "ticket" | "chat", …}``):
+#: stamped by the ticket poll (``triggers/ticket_poll``) and the chat start
+#: (``intent/dispatch.start_run``) — never by a caller (#2201: a workflow branches on it).
+TRIGGER_INPUT_KEY = "_trigger"
+
 #: Run-input keys only the SERVER writes: the BYOT actor above, the Temporal nesting that
-#: :func:`_from_inputs` also reads, the run-start session wiring and the hand-off stamp.
-#: ``POST /runs`` drops a caller's value (``build_run_inputs``) — a caller naming
-#: ``_on_behalf_of`` would otherwise read THAT person's login (O-5).
+#: :func:`_from_inputs` also reads, the run-start session wiring, the hand-off stamp and
+#: the trigger stamp. ``POST /runs`` drops a caller's value (``build_run_inputs``) — a
+#: caller naming ``_on_behalf_of`` would otherwise read THAT person's login (O-5), one
+#: naming ``_trigger`` would pass for a chat / scanned run.
 SERVER_OWNED_RUN_INPUT_KEYS = frozenset({
-    RUN_ACTOR_INPUT_KEY, "_inputs", "_run_chain", "_session_worker_map", "_handoff"})
+    RUN_ACTOR_INPUT_KEY, "_inputs", "_run_chain", "_session_worker_map", "_handoff",
+    TRIGGER_INPUT_KEY})
 
 #: ``ScheduledRunWorkflow`` stamps this literal as ``initiator`` — it is a machine
 #: marker, not a person, so it must never be used as the BYOT identity (that would
@@ -208,6 +215,22 @@ def awaiting_login_message(
     )
 
 
+def awaiting_login_log_message(*, source_system: str | None, target_url: str | None) -> str:
+    """The NAME-FREE text ``str(AwaitingLoginError)`` carries (#2327 H-27).
+
+    Temporal logs that string and ships it across the activity boundary, so it names only
+    the system and the address; the person is reached through the inbox task the park
+    wrote (the log line carries the run / task ids). The person's own words, name included,
+    stay :func:`awaiting_login_message` / the caller's ``message``.
+    """
+    where = source_system or "hệ thống nguồn"
+    at = f" ({target_url})" if target_url else ""
+    return (
+        f"Cần người chạy quy trình thao tác trên {where}{at} (đăng nhập lại hoặc đăng ký "
+        f"khoá truy cập) rồi ca làm chạy tiếp — việc cần làm đã gửi vào Hộp việc của người đó."
+    )
+
+
 def raise_awaiting_login(
     *, on_behalf_of: str | None, source_system: str | None = None,
     target_url: str | None = None, worker_id: str | None = None,
@@ -242,15 +265,16 @@ def raise_awaiting_login(
     from services.runtime.operations.base import AwaitingLoginError
 
     exc = AwaitingLoginError(
-        message or awaiting_login_message(on_behalf_of=on_behalf_of,
-                                          source_system=source_system,
-                                          target_url=target_url),
+        awaiting_login_log_message(source_system=source_system, target_url=target_url),
+        user_message=message or awaiting_login_message(on_behalf_of=on_behalf_of,
+                                                       source_system=source_system,
+                                                       target_url=target_url),
         op_id=op_id, worker_id=worker_id, recording_id=recording_id,
+        on_behalf_of=on_behalf_of,
     )
     exc.code = AWAITING_LOGIN_CODE
     exc.source_system = source_system
     exc.target_url = target_url
-    exc.on_behalf_of = on_behalf_of
     exc.session_key = session_key
     raise exc
 
@@ -267,9 +291,11 @@ __all__ = [
     "RUN_ACTOR_INPUT_KEY",
     "SCHEDULER_INITIATOR",
     "SERVER_OWNED_RUN_INPUT_KEYS",
+    "TRIGGER_INPUT_KEY",
     "awaiting_login_detail",
     "awaiting_login_message",
     "is_awaiting_login",
+    "awaiting_login_log_message",
     "raise_awaiting_login",
     "resolve_run_actor",
     "schedule_run_actor",

@@ -42,12 +42,22 @@ LIFTED = {
     "ams_requester_ask_text": ("s05a_ask_text", "derivations"),
 }
 CHECK = "ams_ticket_required_check"
+#: #2332 (spec ams-use-case-contract R-1): ams_ticket_fields_plan 1.1.0 — applies = has a route;
+#: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key
+VERSION = {"ams_ticket_fields_plan": "1.2.0",
+           # #2333 (D-B): + source media_attachment (image OR clip)
+           "ams_ticket_required_check": "1.1.0"}
+#: Older versions the pack still ships because a usage pins them (W2 INC-15.1 ib_fields_plan and
+#: the block ams_ticket_intake: 1.1.0 — their chatbot branch always has a route, #2357 AD-1).
+KEPT = {("ams_ticket_fields_plan", "1.1.0")}
 IMG = {"filename": "anh.png", "mime_type": "image/png"}
 ORDER = "99001000000000000001502"
 
 
 def _entries() -> dict[str, dict]:
-    return {e["skill_id"]: e for e in json.loads(LIB.read_text("utf-8"))["skills"]}
+    """The CURRENT version of every definition (``KEPT`` older ones are not in the map)."""
+    return {e["skill_id"]: e for e in json.loads(LIB.read_text("utf-8"))["skills"]
+            if (e["skill_id"], e["version"]) not in KEPT}
 
 
 def _steps(pack: Path, wf_id: str) -> dict[str, dict]:
@@ -71,10 +81,13 @@ def test_pack_loads_and_every_definition_validates():
     pack = load_pack(str(LIB))  # the ONE pack loader (schema + library checks)
     assert pack["pack_id"] == "library-ams-intake"
     entries = validate_library_entries(json.loads(LIB.read_text("utf-8")))
-    assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK])
+    assert {(e["skill_id"], e["version"]) for e in entries
+            if (e["skill_id"], e["version"]) in KEPT} == KEPT  # a pinned older version ships
+    entries = [e for e in entries if (e["skill_id"], e["version"]) not in KEPT]
+    assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK, "ams_requester_version"])  # #2345
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
-            ("1.0.0", "published", "none", "L0"), e["skill_id"]
+            (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]
         assert e["parameters"] == [], e["skill_id"]  # AD-1: logic is fixed in the definition
         assert len(e["spec"]["operations"]) == 1, e["skill_id"]  # one job each (P1.2)
         # no library key: the template generator never picks these by phrase
@@ -243,17 +256,19 @@ def test_inc151_rows_give_the_same_answer_as_s00c():
 
 
 def _sr231_rows() -> list[dict]:
-    doc = json.loads(W2.read_text("utf-8"))
-    table = next(t for t in doc["tables"] if t["name"] == "ams_ticket_required_fields")
+    doc = json.loads(W1.read_text("utf-8"))  # #2333: ams_required_fields is pack W1's
+    table = next(t for t in doc["tables"] if t["name"] == "ams_required_fields")
     return table["rows"]
 
 
 def _s00b_missing(ticket: dict, goal: str | None) -> list[str]:
-    col = {"description": ticket["description"], "summary": ticket["summary"], "goal": goal,
+    """SR-23.1's own Bước 4.1 verdict as the workflow runs it — #2333: s00r_required (this
+    skill, through the workflow's own binding) then s00b_ticket_facts."""
+    from services.tests.test_ams_2121_sr23_gapfix import _derive
+
+    row = {"description": ticket["description"], "summary": ticket["summary"], "goal": goal,
            "order_code": ORDER, "required": _sr231_rows(), "ticket_error": None}
-    for d in _steps(W2, "wf_ams_sr_23_1")["s00b_ticket_facts"]["params"]["derivations"]:
-        col[d["as"]] = evaluate(d["expr"], {"col": col})
-    return col["missing"]
+    return list(_derive("wf_ams_sr_23_1", "s00b_ticket_facts", [row])[0]["missing"])
 
 
 SR231_TICKETS = [

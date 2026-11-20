@@ -68,10 +68,21 @@ def _cases(name: str) -> list[dict]:
     return load_golden(GOLDEN / f"{name}.jsonl").cases
 
 
+def _role_tools() -> set[str]:
+    """The ict-log-read tools the log-trace role definitions read (their allowed_targets) — a
+    one-tool source of another use case (ams-inc-12-1-aegis searchPisPartnerCallLogs) is not one."""
+    from services.runtime.workforce_seed import load_pack
+
+    return {t["tool"] for e in load_pack("library-log-center")["skills"]
+            for op in e["spec"]["operations"] for t in op["params"].get("allowed_targets") or []
+            if t["server"] == "ict-log-read"}
+
+
 def _mock_phrases() -> set[str]:
     fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
     # the search tools answer every phrase; an error tool (#1879) answers only phrases with a failure
-    per_tool = [set(t["fixture_overrides"]) for t in fx["tools"] if "Error" not in t["name"]]
+    per_tool = [set(t["fixture_overrides"]) for t in fx["tools"]
+                if "Error" not in t["name"] and t["name"] in _role_tools()]
     # the read server answers per role (search / profile / views); '|'-keys are narrower picks
     return set.intersection(*per_tool)
 

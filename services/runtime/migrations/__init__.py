@@ -90,9 +90,7 @@ from ._steps_platform import (
     _apply_workflow_session_bindings_postgres,
 )
 from .portal_catalog_tenant import apply_postgres as _apply_portal_catalog_tenant
-from .portal_catalog_source_system_lowercase import (
-    apply_postgres as _apply_portal_catalog_source_system_lowercase,
-)
+from .portal_catalog_source_system_lowercase import apply_postgres as _apply_portal_catalog_source_system_lowercase
 from .sessions_policy_backfill import apply_postgres as _apply_sessions_policy_backfill
 from .reconciliation_projections import apply_postgres as _apply_reconciliation_projections
 from .unverified_resolutions import apply_postgres as _apply_unverified_resolutions
@@ -116,6 +114,7 @@ from .mcp_endpoints import apply_postgres as _apply_mcp_endpoints_postgres
 from .vendor_profiles import apply_postgres as _apply_vendor_profiles_postgres
 from .vendor_oauth import apply_postgres as _apply_vendor_oauth_postgres
 from .trigger_cursor import apply_postgres as _apply_trigger_cursor_postgres
+from .approvals_ticket_guard import apply_postgres as _apply_approvals_ticket_guard_postgres
 from .capability_cards import apply_postgres as _apply_capability_cards_postgres
 from .pack_tables import apply_postgres as _apply_pack_tables_postgres
 from .pack_sync_state import apply_postgres as _apply_pack_sync_state_postgres
@@ -439,6 +438,7 @@ def _apply_all(conn) -> None:
     _apply_vendor_profiles_postgres(conn)  # mcp-external-gateway T-4: vendors as data
     _apply_vendor_oauth_postgres(conn)  # mcp-external-gateway T-8: OAuth state rows
     _apply_trigger_cursor_postgres(conn)  # digital-worker-factory T-5: ticket_poll cursor
+    _apply_approvals_ticket_guard_postgres(conn)  # #2352: scan blocks + failed runs + ledger cols
     _apply_capability_cards_postgres(conn)  # capability-registry T-4b (stub until R1)
     _apply_pack_tables_postgres(conn)  # digital-worker-factory S1c-data: pack tables
     _apply_pack_sync_state_postgres(conn)  # pack-sync-after-deploy T-2: per-pack state

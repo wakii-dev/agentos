@@ -25,9 +25,6 @@
       "wf_ams_inc_02_3": [
         "fptshop"
       ],
-      "wf_ams_inc_06_1": [
-        "long_chau"
-      ],
       "wf_ams_inc_09_1": [
         "fptshop"
       ],
@@ -42,7 +39,6 @@
     "workflow:wf_ams_inc_02_3",
     "workflow:wf_ams_inc_04_1",
     "workflow:wf_ams_inc_04_2",
-    "workflow:wf_ams_inc_06_1",
     "workflow:wf_ams_inc_09_1",
     "workflow:wf_ams_inc_18_1"
   ],
@@ -187,7 +183,7 @@
     }
   ],
   "pack_id": "ams-w4-channel-integration-check",
-  "pack_version": "0.1.0",
+  "pack_version": "0.2.0",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1506,14 +1502,411 @@
           {
             "label": "Tên/mã sản phẩm",
             "name": "product_ref",
-            "required": true,
-            "type": "string"
+            "note": "Em đọc tên/mã sản phẩm từ dòng «Tên/mã sản phẩm» trong mô tả ticket; ticket không ghi thì em hỏi anh chị.",
+            "required": false,
+            "type": "string",
+            "x-agentos-chat-required": true,
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "pattern": "(?i)(?<![^\\W_])T[êe]n/m[ãa][ \\t]*s[ảa]n[ \\t]*ph[ẩa]m[ \\t*_+~^]*\\|[ \\t]*(?P<value>[^|\\s][^|\\r\\n]*?)[ \\t]*\\|",
+                  "server": "jira-requester-read",
+                  "take": [
+                    "/summary",
+                    "/description"
+                  ],
+                  "tool": "jira_get_issue"
+                }
+              ],
+              "on_handoff": true
+            }
           },
           {
             "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
             "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn hàng",
+            "name": "order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã chương trình khuyến mãi voucher ORCA",
+            "name": "promotion_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "date"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
           }
@@ -1571,7 +1964,8 @@
             "inputs": {
               "rows": [
                 {
-                  "ref": "${product_ref}"
+                  "desc": "${s00a_jira_get_issue.output.description || ''}",
+                  "ref": "${product_ref || ''}"
                 }
               ]
             },
@@ -1580,7 +1974,7 @@
               "derivations": [
                 {
                   "as": "ref_text",
-                  "expr": "cell_text(col['ref'])"
+                  "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1)"
                 },
                 {
                   "as": "link_slug",
@@ -1954,13 +2348,13 @@
       },
       "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"
         }
       ],
-      "version": "1.3.2"
+      "version": "1.5.1"
     },
     {
       "data_classes": [
@@ -2732,341 +3126,6 @@
       },
       "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2",
-      "status": "tested",
-      "triggers": [
-        {
-          "kind": "chat"
-        }
-      ],
-      "version": "1.0.3"
-    },
-    {
-      "data_classes": [
-        "ticket",
-        "order"
-      ],
-      "data_purpose": "Đối chiếu trạng thái giao hàng của đơn trên RSA Thuốc với trạng thái vận đơn trên portal nhà vận chuyển (đọc bằng bản ghi thao tác chạy trên máy AMS — portal không có API) để kết luận ticket lệch trạng thái giao hàng (khớp → AMS phản hồi Requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': chưa có bản ghi thao tác thật trên portal NVC.",
-      "definition": {
-        "domain": "ams",
-        "inputs": [
-          {
-            "label": "Mã ticket Jira",
-            "name": "issue_key",
-            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
-            "required": true,
-            "type": "string",
-            "x-agentos-derive": {
-              "from_url": {
-                "hosts_config": "jira",
-                "path": [
-                  "/browse/{value}"
-                ]
-              }
-            },
-            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
-          },
-          {
-            "label": "Project Jira",
-            "name": "project_key",
-            "required": true,
-            "type": "string",
-            "x-agentos-derive": {
-              "from_slot": {
-                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
-                "slot": "issue_key"
-              }
-            }
-          },
-          {
-            "label": "Loại ticket",
-            "name": "issue_type",
-            "required": true,
-            "type": "string",
-            "x-agentos-derive": {
-              "from_tool": [
-                {
-                  "args": {
-                    "issue_key": "{slot.issue_key}"
-                  },
-                  "server": "jira-requester-read",
-                  "take": "/issuetype",
-                  "tool": "jira_get_issue"
-                }
-              ]
-            }
-          },
-          {
-            "label": "Mã đơn hàng",
-            "name": "order_code",
-            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
-            "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
-          },
-          {
-            "label": "Mã vận đơn",
-            "name": "tracking_no",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "label": "Tên NVC",
-            "name": "carrier_name",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "label": "PL do AMS kết luận",
-            "name": "pl",
-            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
-        "steps": [
-          {
-            "depends_on": [],
-            "id": "s01_get_order",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#1",
-            "title": "Tra RSA Thuốc: Mã đơn hàng",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01_get_order"
-            ],
-            "id": "s02_get_order",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#2",
-            "title": "Tra RSA Thuốc: Trạng thái đơn; trạng thái giao hàng trên thanh tiến trình",
-            "type": "ai_generated"
-          },
-          {
-            "activity": "edge_dispatch",
-            "depends_on": [
-              "s02_get_order"
-            ],
-            "id": "s03a_device",
-            "inputs": {
-              "kind": "replay_web",
-              "run_id": "${run_id}",
-              "step_id": "s03a_device"
-            },
-            "outputs": [
-              "object_key",
-              "sha256",
-              "bytes"
-            ],
-            "recording": {
-              "channel": "carrier-portals",
-              "effect": "read",
-              "reason": "Cần bản ghi thao tác (recording) từ một phiên thật của người dùng trên Portal của từng NVC — chưa gắn bản ghi nào; quy trình giữ 'tested' tới khi gắn (không bao giờ tự tạo bản ghi).",
-              "required": true,
-              "system": "Portal của từng NVC"
-            },
-            "retry_policy": {
-              "initial_interval_s": 60,
-              "max_attempts": 0,
-              "max_interval_s": 900
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3.1",
-            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC (3.1)",
-            "type": "activity"
-          },
-          {
-            "depends_on": [
-              "s03a_device"
-            ],
-            "id": "s03b_read_rows",
-            "inputs": {
-              "ref": "${s03a_device.object_key}"
-            },
-            "params": {
-              "columns": [
-                "tracking_no",
-                "delivery_status"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "ref_table_read",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3.2",
-            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC (3.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03b_read_rows"
-            ],
-            "id": "s03c_reconcile",
-            "inputs": {
-              "left": [
-                {
-                  "delivery_status": "${s02_get_order.delivery_status}",
-                  "tracking_no": "${tracking_no}"
-                }
-              ],
-              "right": "${s03b_read_rows.rows}"
-            },
-            "params": {
-              "compare_fields": [
-                "delivery_status"
-              ],
-              "keys": [
-                "tracking_no"
-              ],
-              "tolerance": 0
-            },
-            "skill_ref": {
-              "skill_id": "keyed_reconcile",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#3.3",
-            "title": "Đối chiếu: Trạng thái vận đơn trên portal NVC (3.3)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03c_reconcile"
-            ],
-            "id": "s04a_detect",
-            "inputs": {
-              "facts": "${s03c_reconcile.reconciled}"
-            },
-            "params": {
-              "rules": [
-                {
-                  "conditions": [
-                    {
-                      "column": "_match",
-                      "op": "==",
-                      "value": "match"
-                    }
-                  ],
-                  "id": "carrier_match",
-                  "reason": "Bước 4.2 khớp: trạng thái NVC giống RSA → Bước 8: phản hồi Requester (khớp)",
-                  "severity": "info"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "_match",
-                      "op": "!=",
-                      "value": "match"
-                    }
-                  ],
-                  "id": "carrier_mismatch",
-                  "reason": "Bước 4.2 lệch: trạng thái NVC khác RSA → Bước 5: gán PL (lệch — PL chưa nêu, AMS chọn)",
-                  "severity": "info"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04a_detect"
-            ],
-            "guard": "s03c_reconcile.reconciled.0._match != 'match'",
-            "id": "s04b_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "pl"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${issue_key}",
-                "issue_type": "${issue_type}",
-                "pl": "${pl || s04a_detect.decisions.0.check_id}",
-                "project_key": "${project_key}"
-              },
-              "item_key": "${issue_key}:conclusion",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04b_handoff"
-            ],
-            "guard": "s03c_reconcile.reconciled.0._match == 'match'",
-            "id": "s04c_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${issue_key}"
-              },
-              "target_workflow": "wf_ams_w1_04"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
-            "type": "ai_generated"
-          }
-        ],
-        "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_06_1"
-      },
-      "description": "lệch trạng thái giao hàng, nhà vận chuyển, NVC, vận đơn. Đầu vào: Mã đơn hàng; mã vận đơn; tên NVC. Kết quả: Bước 8: phản hồi Requester (khớp); Bước 5: gán PL (lệch) – PL chưa nêu.",
-      "domain": "ams",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_06_1.jsonl",
-      "id": "wf_ams_inc_06_1",
-      "intent": {
-        "examples": [
-          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
-          "đơn Long Châu báo đã giao nhưng NVC chưa giao",
-          "vận đơn trên portal NVC khác trạng thái trên RSA",
-          "lệch trạng thái giao hàng giữa đơn hàng và nhà vận chuyển",
-          "kiểm tra giúp em mã vận đơn này trên portal NVC",
-          "RSA ghi đang giao mà NVC báo đã hoàn",
-          "đơn thuốc giao rồi nhưng thanh tiến trình chưa cập nhật",
-          "so trạng thái vận đơn NVC với đơn RSA Thuốc"
-        ],
-        "negative_examples": [
-          "đơn hàng lệch trạng thái giữa RSA và POS",
-          "comment Facebook không về Omni",
-          "đơn boltech trả hàng báo lỗi hủy hợp đồng",
-          "khuyến mãi không load ở trang thanh toán"
-        ]
-      },
-      "name": "Lỗi lệch trạng thái giao hàng giữa ĐH và NVC",
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1",
       "status": "tested",
       "triggers": [
         {

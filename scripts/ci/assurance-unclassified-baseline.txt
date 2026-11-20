@@ -10,8 +10,8 @@
 #                               instead of `extends: .assurance-required`, which
 #                               assurance_ci.validate_ci_realization rejects for manifest jobs.
 #                               Moving them onto the shared template lets them become classes.
-#   apps/cowork/             -> no CI job by design (.gitlab-ci.yml SCOPE NOTE; pre-commit only;
-#   apps/cowork-extension/      CI side tracked as TD-0423, cowork owner).
+#   apps/cowork/             -> checked by the opt-in job `cowork-tauri-checks` (TD-0423, #423; not a
+#   apps/cowork-extension/      manifest class) + the Jenkins job cowork-release-ci stage 1.
 # A family entry is stale once it covers no unclassified tracked path; a per-file row under
 # a family is stale (redundant). Any other new unclassified path still fails.
 .audit/security-skips.log

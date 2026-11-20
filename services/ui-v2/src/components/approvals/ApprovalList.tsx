@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { TicketScanBlockAction } from "@/components/approvals/TicketScanBlockAction";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { ticketViewOf } from "@/lib/approvalTicketView";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
@@ -137,6 +138,12 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           </Link>
         </div>
       </div>
+      {/* Chặn quét lại của ticket (spec approvals-rejected-block-failed-runs R-2) — ngoài <button> mở phiếu. */}
+      {approval.scan_block && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
+          <TicketScanBlockAction approval={approval} />
+        </div>
+      )}
     </li>
   );
 }

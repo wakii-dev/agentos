@@ -372,3 +372,173 @@ def test_the_lookup_blocked_flag_covers_only_the_two_sign_in_reasons():
     detect = _steps(load_pack(PACK_ID))["s03a_detect"]
     assert "lookup_blocked" in detect["guard"]
     assert detect["degrade_when_skipped"]["unless"] == "not " + HAS_MEDIA
+
+
+# ── product_ref is read from the ticket (spec AD-21) ──────────────────────────────────────────
+# FADS-52248, description as Jira returns it (wiki table of the ticket template).
+TICKET_DESCRIPTION = (
+    "||*Tên/mã sản phẩm*|https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb|\n"
+    "||*Mô tả*|Trang sản phẩm hiển thị lệch padding.|\n||*Người báo*|AI TEST|")
+
+
+def _product_ref_values(output: dict) -> list[str]:
+    from services.runtime.intent import slot_derive_spec as spec
+    declared = next(i for i in _declared_inputs() if i["name"] == "product_ref")["x-agentos-derive"]
+    (step,) = spec.parse(declared).slot_steps  # {slot.issue_key} => the second pass (R-21)
+    return spec.step_values(step, output)
+
+
+def _declared_inputs() -> list[dict]:
+    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+    return wf["definition"]["inputs"]
+
+
+def test_the_chat_reads_product_ref_from_the_ticket_row_instead_of_asking():
+    """#2053 (chat form «Tên/mã sản phẩm» asked although FADS-52248 carries it): issue_key, project_key
+    and issue_type were derived from the ticket, product_ref was not. The ticket template's row
+    «Tên/mã sản phẩm» is read by the same jira-requester-read read the workflow uses (INC-21.1 precedent)."""
+    link = "https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb"
+    assert _product_ref_values({"summary": "[AI TEST] INC-02.3", "description": TICKET_DESCRIPTION}) == [link]
+    # a SKU or a name in the same row is read as written (the workflow decides what it can resolve)
+    assert _product_ref_values({"summary": "x", "description": "||*Tên/mã sản phẩm*|00930909|\n"}) == ["00930909"]
+    assert _product_ref_values({"summary": "x", "description": "||*Tên/mã  sản phẩm*|iPhone 18 Pro 256GB|"}) == [
+        "iPhone 18 Pro 256GB"]
+
+
+def test_the_label_is_read_through_the_jira_markup_variants_of_the_ticket_templates():
+    """#2107 (INC-21.1): the FADS h3 template renders the label as `|h3. +_*label*_+|value|` and others as
+    `||_label_|value|`; the label's markup must not hide the row (else the chat asks again)."""
+    sku = "00930909"
+    for row in (f"||*Tên/mã sản phẩm*|{sku}|", f"||_Tên/mã sản phẩm_|{sku}|",
+                f"|h3. +_*Tên/mã sản phẩm*_+|{sku}|", f"|h3. _*Tên/mã sản phẩm*_|{sku}|",
+                f"||*Tên/mã  sản phẩm* |  {sku}  |", f"||*TÊN/MÃ SẢN PHẨM*|{sku}|"):
+        assert _product_ref_values({"summary": "", "description": row + "\n||*Mô tả*|x|"}) == [sku], row
+    # a label glued to a longer word is not the label
+    assert _product_ref_values({"description": f"||*XTên/mã sản phẩm*|{sku}|"}) == []
+    # «label: value» without a table cell is not read: the chat asks (documented limit)
+    assert _product_ref_values({"description": f"Tên/mã sản phẩm: {sku}"}) == []
+
+
+def test_the_chat_asks_when_the_ticket_has_no_row_or_two_different_ones():
+    """No row, an empty row, or two different values => not one value => the platform asks (never guesses)."""
+    assert _product_ref_values({"summary": "lỗi padding", "description": "||*Mô tả*|lỗi|"}) == []
+    assert _product_ref_values({"summary": "", "description": "||*Tên/mã sản phẩm*| |"}) == []
+    two = "||*Tên/mã sản phẩm*|00930909|\n||*Tên/mã sản phẩm*|00930911|"
+    assert len(_product_ref_values({"description": two})) == 2
+
+
+def test_product_ref_is_chat_required_only_and_the_derive_reads_only_the_ticket_through_the_workflows_own_server():
+    """required stays true (s00c reads ${product_ref}); the read is the one the workflow already makes
+    (jira-requester-read.jira_get_issue as the requester) and takes only summary + description."""
+    item = next(i for i in _declared_inputs() if i["name"] == "product_ref")
+    # not required for the engine (a handoff may leave it blank: s00c then concludes product_unresolved), but
+    # the chat still asks when nothing is read (as INC-21.1 shop_code)
+    assert item["required"] is False and item["x-agentos-chat-required"] is True
+    # the Jira-auto path (W1-01 hands over with the ticket key only): the target opts in to the handoff derive
+    from services.runtime.intent.run_input_derive import opted_in
+    assert "product_ref" in opted_in(_declared_inputs())
+    (step,) = item["x-agentos-derive"]["from_tool"]
+    assert (step["server"], step["tool"]) == ("jira-requester-read", "jira_get_issue")
+    assert step["take"] == ["/summary", "/description"] and step["args"] == {"issue_key": "{slot.issue_key}"}
+    assert _steps(load_pack(PACK_ID))["s00a_jira_get_issue"]["skill_ref"]["skill_id"] == (
+        "mcp_jira_requester_read_jira_get_issue")  # same server + tool as the workflow's own ticket read
+
+
+# ── the Jira auto flow (spec AD-22, #2053): W1-01 recognises the ticket and may hand it over ──────
+def _w1_pack() -> dict:
+    return load_pack("ams-w1-ticket-coordination")
+
+
+def _w1_dispatch() -> dict:
+    wf = next(w for w in _w1_pack()["workflows"] if w["id"] == "wf_ams_w1_01")
+    return next(s for s in wf["definition"]["steps"] if s["id"] == "s07c_action")["params"]
+
+
+def test_the_dispatcher_may_hand_over_to_this_workflow_and_it_accepts_what_the_dispatcher_passes():
+    """W1-01 refused the hand-over (`HandoffTargetNotAllowed`, run_7e6f7815177f49a3) because the target was
+    not in `allowed_targets`. The contract now holds in both directions: allowed, every key the dispatcher
+    passes is a declared input (else `refused at run time`), and no input is required that it does not pass."""
+    dispatch = _w1_dispatch()
+    assert WF in dispatch["allowed_targets"]
+    me = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+    declared = {i["name"]: i for i in me["definition"]["inputs"]}
+    passed = set(dispatch["handoff_inputs"])
+    assert passed <= set(declared), sorted(passed - set(declared))
+    required = {n for n, i in declared.items() if i.get("required")}
+    assert required <= passed, sorted(required - passed)
+    assert me["status"] == "published"
+
+
+def test_the_dispatcher_is_not_widened_for_this_workflow():
+    """AD-22: `product_ref` is NOT added to the dispatcher's hand-over (that would force one more input on the
+    50 other published workflows); this workflow reads it from the ticket on hand-over (on_handoff)."""
+    assert "product_ref" not in _w1_dispatch()["handoff_inputs"]
+    assert len(_w1_dispatch()["allowed_targets"]) == len(set(_w1_dispatch()["allowed_targets"]))
+
+
+FADS_TEXT = ("[AI TEST] Web/App FPTShop lỗi giao diện/thao tác – Lỗi UI thuần (padding, title, layout) "
+             "Trang sản phẩm trên web FPTShop hiển thị lệch padding, title bị cắt và layout vỡ so với thiết kế.")
+
+
+def _route(text: str) -> str:
+    from services.tests.test_s1_w1_pack import _table, _w1_01_route
+    return _w1_01_route(text, _table(_w1_pack(), "ams_use_case_keywords"))
+
+
+def test_the_ticket_text_routes_to_this_use_case_and_only_for_the_fads_project():
+    """The sheet keywords (lỗi UI / padding / layout / title / hình ảnh sản phẩm) had no rows, so W1-01 could
+    not pick the use case from a ticket text. `_w1_01_route` runs the pack's own scoring (FADS-1)."""
+    assert _route(FADS_TEXT) == "INC-02.3"
+    assert _route("lệch padding trên trang sản phẩm") == "INC-02.3"
+    assert _route("Lỗi UI ở trang chi tiết") == "INC-02.3"
+    # `layout` and `title` are generic words: alone they route nowhere (no use case is chosen)
+    assert _route("tiêu đề title") == ""
+    assert _route("lỗi layout giỏ hàng") == ""
+    assert _route("layout và padding bị lệch") == "INC-02.3"
+
+
+def test_neighbour_use_case_texts_do_not_route_here():
+    """The shared template prefix «Web/App FPTShop lỗi giao diện/thao tác» of INC-02.1 / 02.2, the SR-23.x FADS
+    texts and other projects must not land on INC-02.3 through the new rows."""
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán)") != "INC-02.3"
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Detail sản phẩm (Thiếu thông tin sản phẩm)") != "INC-02.3"
+    assert _route("kiểm tra đơn hàng giúp em, log thao tác của đơn") != "INC-02.3"
+    # INC-02.1 / 02.2 style tickets that merely mention a generic word (no rows of their own yet)
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Giỏ hàng, layout bị vỡ") != "INC-02.3"
+    assert _route("Web/App FPTShop lỗi giao diện/thao tác – Detail sản phẩm, title sai") != "INC-02.3"
+    rows = [r for r in _w1_pack()["tables"] if r["name"] == "ams_use_case_keywords"][0]["rows"]
+    mine = [r for r in rows if r["use_case"] == "INC-02.3"]
+    assert len(mine) == 5 and {r["project"] for r in mine} == {"FADS"}
+    assert sum(r["weight"] for r in mine) == 3.75  # a full template title scores far above any neighbour
+
+def _s00c(ref: str, desc: str) -> dict:
+    """Run the workflow's own ``s00c_product_ref`` derivations on one row (the pack's real expressions)."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    step = _steps(load_pack(PACK_ID))["s00c_product_ref"]
+    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([{"ref": ref, "desc": desc}]),
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+_URL = "https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb"
+
+
+def test_the_workflow_reads_the_ref_from_its_own_ticket_read_when_the_hand_over_carries_none():
+    """Real CI run (FADS-52364, 20/11): W1-01 handed over with no product_ref; the hand-over derive read Jira as
+    the system identity, found nothing, and (product_ref being optional) the run concluded `product_unresolved`
+    for a ticket that names the product. s00c now falls back to the description the workflow already reads."""
+    desc = f"||*Tên/mã sản phẩm*|{_URL}|\n||*Mô tả*|lệch padding"
+    got = _s00c("", desc)
+    assert got["ref_text"] == _URL and got["resolvable"] is True and got["slug"].startswith("may-tinh-xach-tay/")
+    assert _s00c("00930909", desc)["ref_text"] == "00930909"  # an explicit value (chat / hand-over) wins
+    assert _s00c("", "||*Tên/mã sản phẩm*|00930909|")["sku"] == "00930909"
+    blank = _s00c("", "||*Mô tả*|lệch padding")  # the ticket names no product: still unresolved, loudly
+    assert blank["ref_text"] == "" and blank["resolvable"] is False
+

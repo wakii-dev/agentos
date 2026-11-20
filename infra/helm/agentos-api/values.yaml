@@ -326,6 +326,10 @@ startupProbe:
   timeoutSeconds: 3
   failureThreshold: 60
 
+# Seconds the pod keeps serving after it is marked Terminating, so the gateway drops the
+# endpoint first (#2327 H-17). Must stay well below terminationGracePeriodSeconds (30).
+preStopSleepSeconds: 5
+
 resources:
   requests:
     cpu: 500m

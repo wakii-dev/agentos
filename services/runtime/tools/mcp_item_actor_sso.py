@@ -120,7 +120,9 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
       then fail loud);
     * the system's OWN 403 (``upstream_forbidden``) ⇒ FINAL ``not_permitted`` with a neutral
       sentence (#2082: it also covers a record the system will not show — never "the Monitor
-      lacks the permission");
+      lacks the permission"); the system's bounded business code (``upstream_code``, e.g.
+      ``PISCoreAPI:00404`` "no transaction") stays on the error beside it (#2302 F-101), so a
+      step can still tell "nothing there" from a refusal — the system's text never does;
     * any other gateway 403 / ``not_permitted`` (a real grant denial) ⇒ the R-4 sentence."""
     from .mcp_gateway_deny import (
         GATEWAY_FORBIDDEN, GATEWAY_UNAUTHENTICATED, gateway_cannot_use_sign_in,
@@ -148,6 +150,8 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
                else item_actor_forbidden_message(person, label))
     final = _final(message, reason="not_permitted")
     final.code = exc.code  # #2082: WHO refused (system vs gateway) stays readable downstream
+    if exc.code == UPSTREAM_FORBIDDEN:  # #2302 F-101: the system's bounded business code
+        final.upstream_code = getattr(exc, "upstream_code", "")  # (never its message)
     return final
 
 

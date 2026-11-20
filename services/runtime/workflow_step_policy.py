@@ -7,6 +7,7 @@ sandbox, imported plainly like ``workflow_frontier``.
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -99,15 +100,29 @@ MCP_CALL_CODES = ("invalid_arguments", "not_found", "conflict", "upstream_unauth
                   "upstream_timeout", "upstream_bad_response", "internal", "unauthenticated",
                   "forbidden", "session_expired", "pat_missing", "egress_blocked",
                   "outcome_unknown")
+#: #2302 F-101: the ONLY shape of an upstream BUSINESS error code kept beside a refusal
+#: (``McpCallError.upstream_code`` → ``report[].upstream_code``), e.g. ``PISCoreAPI:00404``:
+#: letters, ``:``, five digits — never the upstream message / details / validation errors.
+#: The aegis parser (``tools.mcp_aegis_result.upstream_code``) imports it: one definition.
+UPSTREAM_CODE_RE = re.compile(r"^[A-Za-z]{1,32}:[0-9]{5}$")
 #: ``activities.mcp_call.McpCallActivityError`` — its ``type``; its details carry these keys.
 _MCP_ERROR_TYPE, _BOUNDED = "McpCallActivityError", {"reason": MCP_CALL_REASONS,
-                                                     "code": MCP_CALL_CODES}
+                                                     "code": MCP_CALL_CODES,
+                                                     "upstream_code": UPSTREAM_CODE_RE}
+
+
+def _allowed(value: Any, allowed: Any) -> bool:
+    """``value`` inside its bound: a member of the tuple, or a whole match of the pattern."""
+    if isinstance(allowed, re.Pattern):
+        return isinstance(value, str) and allowed.fullmatch(value) is not None
+    return value in allowed
 
 
 def item_error_fields(exc: BaseException) -> dict[str, str]:
-    """The bounded MCP ``reason`` / ``code`` of a for_each item's failure (``step_for_each``
-    ``report[]``, #2082); ``{}`` when the cause is not an MCP call. Walks the cause chain
-    (``.cause`` on Temporal, ``__cause__``): a Temporal ``ApplicationError`` of type
+    """The bounded MCP ``reason`` / ``code`` (+ ``upstream_code`` when the system named a
+    business error code of :data:`UPSTREAM_CODE_RE`'s shape, #2302 F-101) of a for_each item's
+    failure (``step_for_each`` ``report[]``, #2082); ``{}`` when the cause is not an MCP call.
+    Walks the cause chain (``.cause`` on Temporal, ``__cause__``): a Temporal ``ApplicationError`` of type
     ``McpCallActivityError`` carries them in its details; an in-process ``McpCallError`` /
     ``McpCallActivityError`` (dev executor) as attributes. A value outside its bounded set
     (or empty) is dropped — never text, never a guess."""
@@ -122,7 +137,8 @@ def item_error_fields(exc: BaseException) -> dict[str, str]:
             details = getattr(cur, "details", None) or ()
             raw = details[0] if len(details) and isinstance(details[0], dict) else None
         if raw is not None and raw.get("reason") is not None:
-            return {k: raw[k] for k, allowed in _BOUNDED.items() if raw.get(k) in allowed}
+            return {k: raw[k] for k, allowed in _BOUNDED.items()
+                    if _allowed(raw.get(k), allowed)}
         cur = getattr(cur, "cause", None) or cur.__cause__
     return {}
 
@@ -228,6 +244,18 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
     )
 
 
+def step_error_text(exc: BaseException) -> str:
+    """The text a failed step's row shows: the exception's ``user_message`` when it carries
+    one, else ``str(exc)``.
+
+    #2327 H-27: ``AwaitingLoginError`` keeps ``str(exc)`` (what Temporal logs) name-free and
+    the person's own words in ``user_message``; the step row is DB data the run page reads,
+    so it keeps the name exactly as before. Pure — safe beside ``_describe_failure``.
+    """
+    text = getattr(exc, "user_message", None)
+    return text if isinstance(text, str) and text else str(exc)
+
+
 __all__ = ["MCP_CALL_CODES", "MCP_CALL_REASONS", "_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES",
            "_FETCH_ACTIVITIES", "_PRICE_CRAWLER_ACTIVITIES", "_describe_failure",
-           "_is_fetch_step", "_retry_policy_for", "item_error_fields"]
+           "_is_fetch_step", "_retry_policy_for", "item_error_fields", "step_error_text"]

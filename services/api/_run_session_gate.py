@@ -107,6 +107,7 @@ async def assert_sessions_live(
     tenant_id: str,
     workflow_id: str,
     workflow_name: str,
+    initiator: str | None = None,
 ) -> None:
     """Interactive (``POST /runs``) session gate — refuse a doomed run before dispatch.
 
@@ -118,12 +119,18 @@ async def assert_sessions_live(
     ONE keyed typed producer, so ``unknown`` (pool outage, navigation error, settle cap,
     invalid policy, nothing captured) now BLOCKS with an actionable reason instead of
     dispatching a run onto an unverified session.
+
+    HR-07b R-5: a portal read as the runner adds ``initiator``'s OWN session of it to the
+    probed keys; none ⇒ 409 ``SESSION_REQUIRED`` naming the portal, before any probe.
     """
     from ..runtime.session_gate import resolve_and_alert_dead_sessions
     from ..runtime.session_run_gate import GateLane, required_session_keys
     from ..runtime.session_run_outcome import RecommendedAction
+    from ._run_portal_sessions import portal_gate_keys
 
     keys = required_session_keys(store, inputs, defn, tenant_id=tenant_id)
+    keys |= portal_gate_keys(store, defn, inputs, tenant_id=tenant_id, initiator=initiator,
+                             workflow_id=workflow_id)
     if not keys:
         return
     verdict = await evaluate_run_session_gate(

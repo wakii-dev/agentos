@@ -71,7 +71,7 @@ def _max_bytes(schema: dict[str, Any], policy: Any) -> int:
 
 def _run_chain(conn: Any, run_id: str | None, tenant_id: str) -> set[str]:
     """``run_id`` and the runs that handed work down to it (``runs.parent_run_id``)."""
-    from ..activities.handoff import MAX_DEPTH
+    from ..activities.handoff import MAX_CHAIN_DEPTH as MAX_DEPTH
 
     chain: set[str] = set()
     cursor = run_id
@@ -183,7 +183,8 @@ def mask_content_echo(exc: Any, wire: dict[str, Any], arguments: dict[str, Any])
         return exc
     return McpCallError(_CONTENT_ECHO.sub(CONTENT_MASK, text), reason=exc.reason,
                         retryable=exc.retryable, code=exc.code,
-                        gateway_reason=_CONTENT_ECHO.sub(CONTENT_MASK, said))
+                        gateway_reason=_CONTENT_ECHO.sub(CONTENT_MASK, said),
+                        upstream_code=exc.upstream_code)
 
 
 def describe_file_inputs(conn: Any, *, tenant_id: str, server_key: str, tool_name: str,

@@ -30,6 +30,24 @@ gateway:
 virtualService:
   name: agentos-public
 
+# Response headers set on EVERY route of the host (#2327 H-8; helper in templates/_helpers.tpl).
+#   X-Frame-Options SAMEORIGIN / frame-ancestors 'self': the Portal frames only its own pages.
+#   Permissions-Policy: no camera / geolocation; the microphone stays for this origin
+#     (apps/living-enterprise speech input).
+#   CSP is REPORT-ONLY until it is measured against the real pages (the browser logs every
+#     violation, blocks nothing); enforcing it is a separate decision. No HSTS here: TLS ends
+#     at Cloudflare, which sets Strict-Transport-Security.
+securityHeaders:
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: "camera=(), geolocation=(), microphone=(self)"
+  Content-Security-Policy-Report-Only: >-
+    default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:;
+    media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https:;
+    frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+
 # In-cluster Services (same namespace as this release). Defaults = the Service each
 # chart renders: name = release name, port = that chart's service.port.
 backends:

@@ -67,7 +67,7 @@ ENTRIES = {
     INC08: Entry(INC08, "fptshop", CHECK, FOLD, ORDER, REASON, INC08_NO_MEDIA,
                  (),   # every step of s01/s03 but the read itself: see _skipped_steps
                  frozenset({"jira-requester-read", "ict-order-read"}),
-                 {"jira-requester-read": "runner_pat", "ict-order-read": "user"},
+                 {"jira-requester-read": "runner_pat", "ict-order-read": "item_actor_sso"},  # #2349
                  ((1, 0), (0, 1)),
                  {"issue_key": "FADS-9202", "issue_type": "Incident", "project_key": "FADS",
                   "order_code": "ICT-T-1", "pl": "ICT1"}, {}),

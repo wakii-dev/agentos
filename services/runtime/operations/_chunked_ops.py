@@ -94,7 +94,7 @@ def derive_is_chunkable(params: dict) -> bool:
 
 def aggregate_is_chunkable(params: dict) -> bool:
     aggs = params.get("aggregations")
-    if not isinstance(aggs, list) or not aggs:
+    if not isinstance(aggs, list) or not aggs or params.get("sort_groups", True) is False:
         return False
     for spec in aggs:
         if not isinstance(spec, dict) or spec.get("func") not in _CHUNKABLE_AGG_FUNCS:

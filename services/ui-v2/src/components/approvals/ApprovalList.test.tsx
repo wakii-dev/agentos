@@ -92,3 +92,25 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
     expect(screen.getByRole("listitem").className).toContain("border-line");
   });
 });
+
+describe("ApprovalList — chặn quét lại ticket (spec approvals-rejected-block-failed-runs R-2)", () => {
+  const rejected = (scan_block?: Approval["scan_block"]): Approval => ({
+    ...row({ title: "Phiếu bị từ chối" }), status: "rejected", decided_by: "nv.duyet", scan_block,
+  });
+
+  it("phiếu có scan_block ⇒ hiện nhãn + nút ở dòng, ngoài nút mở phiếu", () => {
+    renderList([rejected({ status: "active", item_key: "TADS-9", blocked_at: "2026-11-19T08:00:00Z", can_release: true })]);
+    expect(screen.getByText("Đang dừng quét ticket")).toBeTruthy();
+    const release = screen.getByRole("button", { name: "Cho quét lại ticket TADS-9" });
+    expect(release.closest("button[aria-label^='Mở phiếu duyệt']")).toBeNull();
+  });
+
+  it("can_release=false ⇒ chỉ nhãn; không có scan_block ⇒ không thêm gì", () => {
+    renderList([
+      rejected({ status: "active", item_key: "TADS-9", blocked_at: "2026-11-19T08:00:00Z", can_release: false }),
+      { ...rejected(), approval_id: "ap_2" },
+    ]);
+    expect(screen.getAllByText("Đang dừng quét ticket")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Cho quét lại/ })).toBeNull();
+  });
+});

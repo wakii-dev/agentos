@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HR-07b — Nhắc nhân viên ký HĐLĐ trên eContract (Flow 2), đọc eContract bằng phiên đăng nhập</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HR-07b — Nhắc nhân viên ký HĐLĐ trên eContract (Flow 2)</h1>
+  <div class="sub">Spec slug <code>hr-07b-econtract-signing-reminder</code> · Workflow <code>wf_hr_07b</code> · Worker <code>wk_hr_h5</code> "An QHLĐ Hợp Đồng Đánh Giá" · Tenant <code>long_chau</code> · Owner B · Born 2026-11-19 · Issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/work_items/2319">#2319</a></div>
+
+  <!-- ═══ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-19</td><td>Bản đầu, từ brainstorming với B. B chốt: (1) đọc eContract bằng <b>phiên đăng nhập trên AgentOS</b>, không chờ MCP; (2) nhắc theo mốc D+2 / D+3 (cách A của tài liệu BU); (3) không duyệt tay hằng ngày — dùng <b>Tự duyệt</b> theo khuôn <code>wf_ams_w1_03</code>; (4) mỗi lượt kiểm <code>access_token</code>, hết hạn thì làm mới phiên và lưu lại. Đã thêm cổng <code>econtract_fpt_com</code> vào danh mục cổng của tenant trên CI và HR đã lưu một phiên (dữ liệu, không code). <span class="gate">CHỜ approve spec hr-07b-econtract-signing-reminder</span></td></tr>
+      <tr><td>2026-11-19</td><td><b>B thêm 2 luật</b> (sau khi duyệt): (1) trước giờ chạy theo lịch, nếu nhân sự đã chạy tay quy trình xong trong ngày thì <b>không chạy lịch nữa</b>, tránh nhắc 2 lần; (2) lịch chạy lỗi thì <b>báo người phụ trách qua FChat</b>. Thêm R-18, R-19, G-7, G-8, T-14, T-15. Khảo sát: nền tảng chưa có cơ chế bỏ qua lượt lịch theo lượt chạy tay; khoá <code>notify_on</code> đã được lưu trên lịch (<code>workflow_schedules.default_inputs</code>) nhưng chưa có chỗ nào dùng. B xác nhận thiết kế R-18/R-19 ("ok", 2026-11-19).</td></tr>
+      <tr><td>2026-11-19</td><td><b>B duyệt</b> ("approve spec hr-07b-econtract-signing-reminder"), chọn chạy subagent-driven. Kế hoạch <code>docs/_handoff/hr-07b-econtract-signing-reminder.md</code>; AD-5…AD-10 ghi vào §Design (nguồn live <code>portal_session_api</code> thay cho bộ nối mới). ADR 0108. Issue #2319, nhánh <code>feat/2319-hr-07b-econtract-signing-reminder</code>.</td></tr>
+      <tr><td>2026-11-19</td><td><b>B duyệt đề xuất tin dài</b> ("ok làm theo đề xuất, bổ sung"): lớp kết nối hiện tự cắt tin dài quá 2000 ký tự. R-7 thêm <code>per_item: true</code> (mỗi hồ sơ một tin) và kiểm độ dài trước khi gửi (vượt ⇒ không gửi, lỗi <code>NOTIFY_MESSAGE_TOO_LONG</code>, không cắt). R-14 dùng <code>per_item: true</code>.</td></tr>
+      <tr><td>2026-11-20</td><td>Phần nền tảng (T-3…T-5, T-14, T-15) merge vào <code>ci</code> qua MR !659 và deploy lên dev EKS (pipeline 60547). Quy trình tạm của T-6 đã tạo trên CI; chạy bị cổng kiểm phiên chặn (<code>SESSION_NOT_READY</code>) vì phiên eContract kiểm ra <code>unknown</code> — chờ T-2. <b>B chốt người nhận thử</b> (một địa chỉ FChat công ty do B chỉ định; không ghi vào repo, nhập lúc chạy): thêm R-20 — khi thử, mọi tin chỉ tới một người nhận thử; gửi thật phải chọn tường minh.</td></tr>
+      <tr><td>2026-11-20</td><td><b>B duyệt</b> ("ok") thêm R-21 / AD-16 / T-16: pack khai cổng web mà quy trình cần (<code>portals</code>), nền tảng ghi vào danh mục cổng khi cài pack. Lý do: cổng eContract do tay thêm trên CI với <code>login_url</code> <code>/app/login</code> (kiểm phiên luôn <code>unknown</code>); sửa cổng đã có cần <code>portal_catalog.admin</code> và không ai sẵn quyền; prod cũng sẽ cần cổng này. Cổng do pack khai đi theo pack ở mọi môi trường. Bỏ hướng gửi qua aegis <code>chatbot-central</code> (đường <code>notify_send</code> trên worker đã gửi được, lượt <code>run_40d8441dbe3e4242</code>).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Nghiệp vụ (tài liệu BU "HR-07: Quy trình HR và Digital Worker", bản 10/11, mục 5)</h3>
+    <ul>
+      <li><b>UC-08.</b> Hằng ngày đọc hồ sơ chờ ký trên eContract. Hồ sơ đã đóng dấu (ngày <b>D</b>) mà nhân viên chưa ký: ngày <b>D+2</b> nhắc lần 1 qua FChat (hạn 18h00 ngày D+3); ngày <b>D+3</b> nhắc lần 2 (hạn 18h00 ngày D+4, kèm câu "Ban Nhân sự hiểu là từ chối hợp tác…"). Mỗi mốc gửi 1 lần mỗi hồ sơ, tính theo ngày lịch, người nhận theo email FPT, đã ký thì không nhắc, lỗi gửi ghi lại và báo HR.</li>
+      <li><b>UC-09.</b> Báo cáo hằng ngày: đã nhắc lần 1 / lần 2, đã ký, quá hạn, lỗi gửi. HR 12/11: chạy lúc 12h00 hằng ngày.</li>
+      <li>Nội dung nhắc lấy theo sheet <b>"Template nhắc ký"</b> của file mapping BU (lần 1, lần 2). Cả hai câu có <b>ngày ký HĐLĐ</b> (ngày hiệu lực HĐ) và hạn ký.</li>
+      <li>UC-10 (HR xác nhận, chặn Flow 3), Flow 3, Flow 4: ngoài phạm vi spec này.</li>
+    </ul>
+    <h3>Hiện trạng (đã kiểm trên <code>ci</code>, 2026-11-19)</h3>
+    <ul>
+      <li>eContract chưa có MCP thật, chỉ có mock <code>tools/mcp_mock/fixtures/econtract.json</code> và thư viện <code>library-econtract.json</code>. B chọn đọc <b>bằng phiên đăng nhập web</b>.</li>
+      <li>Cổng <code>econtract_fpt_com</code> ("eContract FPT", <code>https://econtract.fpt.com/app/login</code>) đã được thêm vào <code>portal_catalog</code> của tenant qua <code>POST /portal-catalog</code> (audit <code>portal_catalog.upsert</code>). HR đã lưu phiên <code>sess_6b26f190a103</code>: trạng thái <code>captured</code>, hạn 26/11 14:23 (7 ngày, là hạn của <code>refresh_token</code>). Kiểm phiên (<code>/sessions/{id}/probe</code>) trả <code>unknown / SETTLE_CAP_EXHAUSTED</code>.</li>
+      <li>eContract xác thực bằng cookie <code>access_token</code> (JWT, sống <b>30 phút</b>) và <code>refresh_token</code> (JWT, <b>7 ngày</b>), đọc từ claim <code>iat</code>/<code>exp</code>. Claim <code>ui.login</code> và <code>ui.orgIn</code> có trong token.</li>
+      <li>3 API danh sách (GET, xác thực bằng cookie, cùng origin <code>econtract.fpt.com</code>) do B cung cấp:
+        <ul>
+          <li>Chờ phản hồi: <code>/app/services/envelope/api/envelope/status/processing?page&amp;size&amp;sort=createdDate,desc&amp;search={"owner":…,"orgIn":…}</code></li>
+          <li>Sắp hết hạn: cùng đường, <code>search</code> thêm <code>"dueDateStatus":["d","o"]</code></li>
+          <li>Chờ xử lý: <code>/app/services/notify/api/notifications/tasks/all?…&amp;search={"terms":{"status":"processing","envelopeStatus":"processing"},"id":null}</code></li>
+        </ul>
+        <b>Cấu trúc response chưa biết.</b> Theo thiết kế, từ ngoài cluster không đọc được phiên. Cấu trúc được chốt ở T-6.</li>
+      <li>Nền tảng chưa có bước nào gọi HTTP bằng phiên cho một cổng bất kỳ. Tiền lệ <code>domain/tax_reconciliation/cqt_client.py</code> và <code>activities/live_fetch.py</code> là client viết riêng cho từng cổng thuế. Runtime chỉ <b>đọc</b> được phiên (<code>POST /runtime/sessions/{key}/storage-state</code>).</li>
+    </ul>
+    <h3>Harness component (G0)</h3>
+    <p><b>Tool</b> (nguồn mới <code>session_api</code>, gửi FChat) · <b>Security</b> (cookie chỉ ở trong cluster, đúng chủ phiên, đúng origin) · <b>Governance</b> (Tự duyệt, giới hạn người nhận) · <b>Validation</b> (kiểm phiên, kiểm cấu trúc response, fail loud) · <b>Orchestration</b> (lịch 12h00, gắn phiên khi bắt đầu lượt) · <b>Observability</b> (metric, audit). Không bước nào dùng mô hình AI.</p>
+  </section>
+
+  <!-- ═══ REQUIREMENTS ═══ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <h3>Năng lực chung của nền tảng (cổng khác dùng lại được)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nguồn <code>session_api</code>.</b> Op <code>fetch</code> với <code>params.access_method = "session_api"</code>: đọc phiên đã lưu của cổng khai ở <code>params.portal</code> (qua endpoint runtime, có <code>on_behalf_of</code>); GET <code>params.path</code> + <code>params.query</code> trên <b>đúng origin</b> của <code>login_url</code> cổng đó; gửi cookie của phiên; đọc JSON; lấy mảng theo <code>params.rows_path</code>; lật trang (<code>page</code>/<code>size</code>) tới hết hoặc tới <code>max_pages</code>; ra một bảng ở <code>fetch_data[op_id]</code>.</td>
+        <td>Unit: URL khác origin ⇒ từ chối trước khi gọi. Không có cách khai method khác GET. Vượt <code>max_pages</code> / <code>max_rows</code> ⇒ fail loud, nêu số. Không có <code>rows_path</code> ⇒ fail loud, nêu các khoá cấp 1 có trong response, không trả bảng rỗng. Response không phải JSON ⇒ fail loud. 5xx ⇒ retry có jitter qua <code>http_gateway</code>, rồi fail.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Kiểm token mỗi lượt.</b> Trước khi gọi, đọc claim <code>exp</code> của cookie JWT khai ở <code>params.token_cookie</code>; còn trên 5 phút thì dùng luôn. Giá trị <code>{{session.claim.&lt;đường&gt;}}</code> trong <code>query</code> lấy từ claim của token đó.</td>
+        <td>Unit: token còn hạn ⇒ không mở trình duyệt. Claim thiếu ⇒ fail loud, nêu tên claim, không gửi chuỗi rỗng. Cookie không phải JWT ⇒ fail loud.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Làm mới phiên khi token hết hạn.</b> Mở <code>params.refresh_url</code> (cùng origin) trong browser pool với <code>storage_state</code> của phiên; chờ có giới hạn (tối đa 30 giây) tới khi cookie <code>token_cookie</code> mới có <code>exp</code> sau thời điểm hiện tại hơn 5 phút; chụp <code>storage_state</code>, <b>ghi đè vào phiên</b> (R-4) rồi dùng token mới. Không làm mới được ⇒ <code>awaiting_login</code>: có việc "Cần đăng nhập eContract", đăng nhập lại xong thì bước chạy tiếp (cơ chế <code>session_resume</code> có sẵn). API trả 401 ⇒ làm mới <b>đúng 1 lần</b> rồi gọi lại; vẫn 401 ⇒ <code>awaiting_login</code>.</td>
+        <td>Unit với trình duyệt giả: làm mới được ⇒ ghi phiên 1 lần, gọi API bằng token mới. Hết giờ chờ ⇒ <code>AwaitingLoginError</code>. 401 → làm mới → 200. 401 → làm mới → 401 ⇒ <code>awaiting_login</code>, không lặp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Runtime ghi lại phiên.</b> Endpoint mới <code>PUT /runtime/sessions/{session_key}/storage-state</code>, chỉ cho service principal. Cùng 3 cổng kiểm của lệnh đọc: tenant theo claim <code>chain</code>, phiên gắn với <code>worker_id</code>, <code>on_behalf_of</code> = chủ phiên. Thêm: chỉ nhận cookie của đúng origin cổng; <code>expected_generation</code> phải bằng <code>credential_generation</code> hiện tại (không ghi đè lên một lần đăng nhập mới hơn của người). Hạn phiên tính lại bằng <code>_session_ttl_seconds</code>. Audit <code>session.refreshed</code>, không ghi giá trị cookie.</td>
+        <td>Unit/PG: sai tenant, không gắn, không đúng chủ ⇒ 403. Cookie khác origin ⇒ 422. Generation lệch ⇒ 409, phiên không đổi. Ghi thành công ⇒ generation +1, <code>expires_at</code> mới, 1 dòng audit.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Gắn phiên và cổng kiểm phiên nhận ra <code>session_api</code>.</b> Khi bắt đầu lượt, phiên của cổng ở <code>params.portal</code> được chọn theo người chạy: chạy tay là người bấm, chạy theo lịch là người đặt lịch (<code>schedule_run_actor</code>). Phiên được gắn với một fetch worker có năng lực chung <code>fetch.portal_api</code> và đi qua <code>session_run_gate</code> giống mọi phiên khác. Mở rộng ở tầng chung (<code>session_requirements</code>, <code>worker_registry</code>), không thêm tên trường riêng của eContract.</td>
+        <td>Unit: definition có op <code>session_api</code> ⇒ <code>derive_required_sessions</code> trả cổng đó; <code>bind_run_sessions</code> gắn phiên của chủ; người khác chạy mà không có phiên riêng ⇒ cổng kiểm từ chối (409), không dùng phiên của người khác. Các cổng thuế không đổi hành vi (test hiện có vẫn xanh).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Gửi digest theo khoá nghiệp vụ, qua nhiều lượt.</b> <code>notify_send</code> chế độ <code>digest</code> nhận <code>config.digest.once_key</code> (mẫu chuỗi từ cột của dòng, ví dụ <code>"{envelope_id}:lan1"</code>). Mỗi khoá chỉ gửi một lần cho mỗi (tenant, workflow), kể cả qua nhiều lượt và nhiều ngày. Bảng mới <code>notify_once</code> dùng cùng cách giành quyền gửi như <code>notify_sends</code>: ghi trước khi gửi; <code>sent</code> hoặc <code>sending</code> thì không gửi lại; <code>failed</code> thì lượt sau được gửi lại.</td>
+        <td>Unit/PG: chạy 2 lượt cùng dữ liệu ⇒ lượt 2 gửi 0, đếm <code>duplicate</code>. Một dòng <code>failed</code> ⇒ lượt sau gửi lại đúng dòng đó. Không có <code>once_key</code> ⇒ hành vi cũ, không đổi. Migration idempotent, chạy 2 lần không lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Digest không kèm link nội bộ, báo lỗi thay vì dừng, không cắt tin.</b>
+        <ul>
+          <li><code>config.digest.run_link: false</code> ⇒ tin không có link trang Ca làm (mặc định vẫn <code>true</code>).</li>
+          <li>Digest tôn trọng <code>config.on_failure: report</code> giống chế độ gửi tóm tắt: người nhận bị từ chối ở lần thử cuối ⇒ ghi <code>failed</code>, audit, metric <code>reported</code>, bước trả biên nhận <code>partial</code> kèm danh sách khoá lỗi, lượt chạy tiếp.</li>
+          <li><code>config.digest.per_item: true</code> ⇒ <b>mỗi dòng một tin</b> (mặc định <code>false</code>: gộp các dòng của cùng một email vào một tin như hiện nay). Khoá chống trùng của từng tin là <code>once_key</code> của dòng đó.</li>
+          <li><b>Kiểm độ dài trước khi gửi:</b> tin đã điền mẫu dài hơn giới hạn của FChat (2000 ký tự, <code>integrations/fptchat/client.py::_MAX_MESSAGE_LEN</code>) ⇒ <b>không gửi</b> tin đó, ghi lỗi <code>NOTIFY_MESSAGE_TOO_LONG</code> (nêu độ dài), xử lý theo <code>on_failure</code>. Không để lớp kết nối tự cắt tin, vì cắt sẽ làm mất câu cuối của mẫu (silent-wrong).</li>
+        </ul></td>
+        <td>Unit: <code>run_link: false</code> ⇒ nội dung không chứa <code>/runs/</code>. <code>on_failure: report</code> + 1 người lỗi ⇒ bước không raise, biên nhận nêu 1 lỗi. Mặc định <code>fail</code> ⇒ hành vi cũ. <code>per_item: true</code> + 2 dòng cùng email ⇒ 2 tin, 2 khoá. Tin 2001 ký tự ⇒ không gọi FChat, lỗi <code>NOTIFY_MESSAGE_TOO_LONG</code>; tin 2000 ký tự ⇒ gửi.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+
+    <h3>Quy trình <code>wf_hr_07b</code> (dữ liệu pack, skill có sẵn)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-8</td><td><b>Khởi chạy.</b> Trigger <code>chat</code> (Cowork, Portal) và <code>schedule</code> <code>0 12 * * *</code>, <code>Asia/Ho_Chi_Minh</code>. Input: <code>run_date</code> (Ngày chạy, kiểu ngày, không bắt buộc, mặc định là hôm nay theo múi giờ tenant), cùng <code>send_mode</code> và <code>test_recipient</code> của R-20. Workflow thuộc <code>wk_hr_h5</code>, chỉ <code>long_chau</code>.</td>
+        <td>Test pack: đúng 2 trigger, cron, múi giờ; <code>run_date</code> trống ⇒ hôm nay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Đọc 3 danh sách bằng phiên eContract</b> (R-1…R-3): <b>Chờ phản hồi</b>, <b>Sắp hết hạn</b>, <b>Chờ xử lý</b>, với <code>owner</code> = <code>{{session.claim.ui.login}}</code> và <code>orgIn</code> = <code>{{session.claim.ui.orgIn}}</code>. Không gõ cứng email hay mã tổ chức.</td>
+        <td>Golden trên cổng giả: 3 bảng đủ mọi trang; đổi người đăng nhập ⇒ <code>owner</code> đổi theo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Luật nhắc</b> (ngày lịch, theo <code>run_date</code>). Chỉ áp cho hồ sơ <b>đã đóng dấu (có D) và chưa ký</b>:
+        <ul>
+          <li><b>Nhắc lần 1:</b> D+2 ≤ ngày chạy &lt; D+3.</li>
+          <li><b>Nhắc lần 2:</b> ngày chạy ≥ D+3 và thời điểm chạy &lt; 18h00 ngày D+4 (bù được nếu lỡ một ngày).</li>
+          <li><b>Quá hạn:</b> thời điểm chạy ≥ 18h00 ngày D+4 và vẫn chưa ký ⇒ không nhắc, chỉ báo HR.</li>
+          <li>Đã ký ⇒ bỏ qua. Chưa đóng dấu (không có D) ⇒ bỏ qua, không phải lỗi.</li>
+        </ul></td>
+        <td>Golden: các ca D+1, D+2, D+3 (lần 2), D+3 khi lần 1 đã lỡ, D+4 trước 18h, D+4 sau 18h, đã ký, chưa đóng dấu, biên năm, biên tháng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Người nhận.</b> Email người phải ký lấy từ hồ sơ eContract. Nếu hồ sơ chỉ có mã NV ⇒ tra Inside qua <code>lc-hr-profile.getEmployeeProfilesByCodes</code> (đã dùng ở HR-07a), lấy <code>fptEmail</code>. Không có email ⇒ bảng <b>Lỗi dữ liệu</b> (kèm lý do), không nhắc.</td>
+        <td>Golden: có email; chỉ có mã NV; mã không có trên Inside; email ngoài <code>@fpt.com</code> ⇒ bị chính sách người nhận chặn, vào bảng Lỗi gửi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Nội dung</b> theo sheet "Template nhắc ký" (lần 1 / lần 2), điền ngày ký HĐLĐ, hạn ký, tên tài liệu. Chỉ mẫu + giá trị đã kiểm, không LLM, không link Ca làm (R-7). Lần 2 giữ câu cảnh báo của BU nguyên văn.</td>
+        <td>Golden so từng tin với mẫu; test: không có <code>/runs/</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Duyệt theo khuôn W1-03.</b> Một bước <code>approval</code> trước khi gửi: <code>guard</code> "danh sách nhắc không rỗng", <code>auto_approve_allowed: true</code>, <code>approver_role: hr.approver</code>. Quản trị bật <b>Tự duyệt</b> ở <code>/admin/auto-approval</code> cho bước này ở tenant <code>long_chau</code>. Tắt Tự duyệt ⇒ phiếu về <code>hr.approver</code> duyệt tay.</td>
+        <td>Test pack: bước duyệt có đủ 3 khoá; danh sách rỗng ⇒ bỏ qua duyệt, không gửi. E2E: chế độ <code>require</code> ⇒ phiếu ở Phiếu duyệt; chế độ <code>auto</code> ⇒ quyết định <code>system:auto</code> ở <code>/admin/auto-approval-log</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Gửi FChat</b>: 2 bước <code>notify_send</code> digest (lần 1, lần 2): <code>recipient_field</code> = email, <code>per_item: true</code> (mỗi hồ sơ một tin), <code>once_key</code> = <code>"{envelope_id}:{email}:lan1"</code> / <code>":lan2"</code> (R-20), <code>run_link: false</code>, <code>on_failure: report</code>, <code>max_recipients: 200</code> (vượt ⇒ dừng, không gửi ai, báo HR). Tin dài quá 2000 ký tự ⇒ không gửi, vào bảng Lỗi gửi (R-7).</td>
+        <td>E2E trên cổng giả: đúng người, đúng nội dung; một nhân viên có 2 hồ sơ ⇒ 2 tin; chạy lại cùng ngày ⇒ 0 tin mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Kết quả trên trang Ca làm</b> (<code>result_steps</code>), các bảng có tiêu đề: <b>Đã nhắc lần 1</b>, <b>Đã nhắc lần 2</b>, <b>Quá hạn</b>, <b>Lỗi dữ liệu</b>, <b>Lỗi gửi</b>, <b>Chờ xử lý của HR</b> (danh sách thứ 3, chỉ để HR xem). Các bảng không phụ thuộc vào kết quả bước gửi, để bảng Lỗi gửi vẫn hiện khi có người lỗi.</td>
+        <td>Test pack: đúng 6 tiêu đề, đúng cột; lượt có 1 người lỗi gửi vẫn ra đủ 6 bảng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Kiểm phiên eContract cho alive.</b> Đổi trang kiểm của cổng sang một trang trong app (đề xuất <code>https://econtract.fpt.com/app/</code>), HR lưu phiên mới, <code>/probe</code> trả <code>alive</code>. Đây là dữ liệu cổng, không sửa code kiểm phiên.</td>
+        <td>Trên CI: <code>/probe</code> phiên mới ⇒ <code>alive / VERIFIED</code>; phiên đã thu hồi ⇒ <code>dead</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Không lộ dữ liệu.</b> Không cookie, token, email hay tên nhân viên nào trong log, artifact hay audit. Metric <code>agentos_session_api_fetch_total{portal,outcome}</code> (<code>ok</code>, <code>refreshed</code>, <code>awaiting_login</code>, <code>error</code>) và histogram độ trễ; audit <code>session_api.read</code> chỉ ghi số dòng.</td>
+        <td>Unit: log của các ca lỗi không chứa giá trị cookie / JWT (test bắt chuỗi). <code>scripts/secret-scan.sh</code> sạch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>Không chạy lịch khi nhân sự đã chạy tay xong trong ngày</b> (năng lực chung, bật theo lịch). Lịch khai <code>inputs.skip_if_manual_success: "day"</code>. Lúc lịch kích hoạt (<code>create_scheduled_run</code>), nếu quy trình đó (cùng tenant) đã có một lượt <b>chạy tay</b> (người bấm, không phải <code>scheduler</code>) kết thúc <b>thành công</b> và bắt đầu trong <b>cùng ngày lịch</b> theo múi giờ của lịch, trước giờ kích hoạt ⇒ <b>không tạo lượt</b>, ghi audit <code>schedule.skipped</code> (lý do <code>manual_run_succeeded</code>, mã lượt chạy tay) và metric. Lượt chạy tay lỗi, bị huỷ, đang chạy, hoặc thành công hôm trước ⇒ lịch vẫn chạy. Không khai khoá này ⇒ hành vi cũ.</td>
+        <td>Unit: có lượt tay thành công 09:00 cùng ngày ⇒ bỏ qua, không có dòng <code>runs</code>; lượt tay lỗi ⇒ chạy; lượt tay hôm qua ⇒ chạy; lượt do lịch thành công ⇒ không tính; không khai khoá ⇒ chạy. Biên ngày theo <code>Asia/Ho_Chi_Minh</code> (lượt tay 23:30 hôm trước giờ VN ⇒ không tính).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>Lịch chạy lỗi ⇒ báo người phụ trách qua FChat</b> (năng lực chung, dùng khoá có sẵn <code>notify_on</code> của lịch). Lượt do lịch tạo kết thúc ở trạng thái <code>failed</code>, <code>partially_failed</code> hoặc <code>cancelled</code>, và lịch khai <code>notify_on</code> chứa <code>"failed"</code> (nhận cả <code>"error"</code>, <code>"failure"</code> đang có trong dữ liệu cũ) ⇒ gửi <b>một</b> tin FChat cho người phụ trách (chủ quy trình theo <code>run_owner</code>: người đặt lịch / chủ workflow), nội dung do code sở hữu: tên quy trình, thời điểm, trạng thái, lý do ngắn (mã lỗi, không có dữ liệu cá nhân, tối đa 300 ký tự), link trang Ca làm. Mỗi lượt chỉ báo một lần (sổ <code>notify_sends</code>, bước <code>_run_failed_alert</code>). Lượt bị <b>người</b> huỷ (nút huỷ, hoặc thẻ chuyển giao thay thế) thì không báo, vì đã có người thao tác. Lượt bị bộ dọn lượt treo đánh dấu <code>failed</code> vẫn phải báo. Lịch bị cổng kiểm phiên từ chối trước khi tạo lượt đã có cảnh báo riêng (AD-12) — giữ nguyên.</td>
+        <td>Unit: lượt lịch lỗi + <code>notify_on: ["failed"]</code> ⇒ 1 tin tới chủ quy trình, không chứa email/tên nhân viên; chạy lại hook ⇒ không gửi thêm; lượt chạy tay lỗi ⇒ không gửi (chỉ lịch); không khai <code>notify_on</code> ⇒ không gửi; FChat tắt cho tenant ⇒ bỏ qua có audit; không tìm được email chủ ⇒ log + audit, không làm hỏng việc ghi trạng thái lượt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td><b>Chế độ thử: mọi tin chỉ tới một người nhận thử</b> (B 2026-11-20 chốt một người nhận thử cho mọi lượt trên CI). Thêm 2 input: <code>send_mode</code> (Cách gửi: <code>test</code> = Gửi thử | <code>real</code> = Gửi thật; mặc định <code>test</code>) và <code>test_recipient</code> (Người nhận thử, email, không bắt buộc). <code>send_mode = test</code> ⇒ trước bước gửi, cột <code>email</code> của mọi dòng được thay bằng <code>test_recipient</code> (bằng op có sẵn, không code riêng); <code>test_recipient</code> trống ⇒ dừng trước khi gửi, báo "chưa nhập người nhận thử" (fail-loud, không gửi ai). Khoá chống trùng gồm người nhận: <code>"{envelope_id}:{email}:lan1"</code> / <code>":lan2"</code>, nên tin thử không chiếm khoá của người ký thật. Địa chỉ người nhận thử là dữ liệu nhập lúc chạy (hoặc input của lịch), không ghi vào pack. Trên CI: chạy tay và lịch đều dùng <code>send_mode = test</code>, <code>test_recipient</code> = địa chỉ B chốt. Đổi mặc định sang <code>real</code> chỉ khi B duyệt go-live.</td>
+        <td>Golden trên cổng giả: <code>test</code> + người nhận thử ⇒ mọi tin tới đúng một địa chỉ đó, số tin = số hồ sơ cần nhắc; <code>test</code> không có người nhận thử ⇒ 0 tin, lỗi rõ; <code>real</code> ⇒ tin tới đúng người ký; một lượt <code>test</code> rồi một lượt <code>real</code> cùng ngày ⇒ lượt <code>real</code> vẫn gửi đủ (khoá không đụng nhau).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><b>Pack khai cổng web mà quy trình cần</b> (năng lực chung của pack worker). Khoá mới cấp pack <code>portals[]</code>: mỗi mục <code>{source_system, display_name, login_url, success_pattern}</code> (+ <code>entities</code> tuỳ chọn). Cài pack (<code>seed_worker_pack</code>, cùng giao dịch với phần còn lại của pack) ghi mỗi mục vào <code>portal_catalog</code> của từng tenant của pack: chưa có ⇒ thêm; đã có cùng <code>source_system</code> và cùng host ⇒ cập nhật <code>display_name</code> / <code>login_url</code> / <code>success_pattern</code> theo pack (pack là nguồn của cổng nó khai); audit <code>portal_catalog.upsert</code> (actor <code>seed</code>, mã pack). Fail-loud trước khi ghi: <code>login_url</code> không phải https, <code>success_pattern</code> rỗng hoặc không biên dịch được, <code>source_system</code> sai mẫu slug, cổng đã có mà host khác, hoặc host đã thuộc một cổng khác ⇒ <code>PackValidationError</code>, không ghi gì. Pack HR <code>hr-h5-labor-contract-review</code> khai <code>econtract_fpt_com</code> với <code>login_url</code> <code>https://econtract.fpt.com/app/</code>.</td>
+        <td>Unit/PG: cài pack có <code>portals</code> ⇒ dòng mới; cài lại ⇒ không đổi gì (idempotent); dòng có sẵn (do người thêm) cùng host ⇒ được cập nhật theo pack + 1 audit; host khác ⇒ lỗi, dòng cũ giữ nguyên; host trùng cổng khác ⇒ lỗi; mẫu sai / http ⇒ lỗi khi kiểm pack (offline). Schema <code>worker-pack.schema.json</code> nhận <code>portals</code>; <code>pack_from_template --finish</code> chép <code>portals</code> từ pack authoring sang pack thành phẩm.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ DESIGN ═══ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng một lượt chạy</h3>
+    <div class="diagram">
+      <div class="flabel">Khởi chạy</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">HR bấm chạy / lịch 12h00</span><span class="d">người chạy hoặc người đặt lịch</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Gắn phiên + cổng kiểm phiên</span><span class="d"><code>bind_run_sessions</code>, <code>session_run_gate</code> nhận <code>session_api</code> (R-5)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Phiên chết / unknown</span><span class="d">409, cảnh báo FChat cho chủ phiên; không tạo lượt</span></div>
+      </div>
+      <div class="flabel">Đọc eContract (mỗi danh sách)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Đọc phiên</span><span class="d">runtime endpoint, <code>on_behalf_of</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Kiểm <code>access_token</code></span><span class="d">claim <code>exp</code>, không gọi mạng (R-2)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Hết hạn ⇒ làm mới</span><span class="d">mở <code>/app/</code> trong browser pool, chụp phiên, ghi lại (R-3, R-4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">GET API, lật trang</span><span class="d">cùng origin, qua <code>http_gateway</code>; JSON → bảng (R-1)</span></div>
+      </div>
+      <div class="flabel">Xử lý và gửi</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Đổi tên cột, tra email</span><span class="d"><code>template_columns_select</code>, <code>table_lookup</code> + Inside</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Tính mốc, chia nhóm</span><span class="d"><code>column_derive</code>, <code>row_rule_check</code>, <code>rule_partition</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Duyệt</span><span class="d">Tự duyệt (<code>system:auto</code>) hoặc <code>hr.approver</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">FChat từng người</span><span class="d">mỗi hồ sơ một tin, <code>once_key</code>, không link, kiểm độ dài, <code>report</code> (R-6, R-7)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Trang Ca làm</span><span class="d">6 bảng (R-15)</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Thay đổi ở nền tảng</span><span class="l-err">Dừng (fail loud)</span></div>
+    </div>
+
+    <h3>G-1 · Nguồn <code>session_api</code> (R-1, R-2, R-3)</h3>
+    <ul>
+      <li><b>Vị trí (sửa theo AD-5).</b> Nguồn là capability <b>live</b> <code>portal_session_api</code> trong sổ <code>services/runtime/specs/live_capabilities.py</code>, chạy bởi bộ nối có sẵn <code>activities/live_resolver.resolve_live_fetch_data</code> (đã nằm trong <code>run_skill_spec</code>). Activity <code>services/runtime/activities/portal_session_api.py</code> trả <code>{"records": [...]}</code>, khuôn theo <code>prior_run_table</code>. Không thêm bộ nối mới vào <code>workflow.py</code>, không đổi schema <code>params_fetch</code>. Phần đọc JSON thành bảng và lật trang là hàm thuần (unit test không cần mạng).</li>
+      <li><b>Cấu hình op</b> (khai trong pack, tham số kiểm bằng <code>validate_live_config</code>; <code>LiveParam</code> có thêm kiểu <code>object</code> — AD-6):</li>
+    </ul>
+<pre>{"kind": "fetch", "id": "s01a_cho_phan_hoi", "params": {
+  "source": "live", "access_method": "portal_session_api",
+  "params": {
+    "portal": "econtract_fpt_com",          // slug trong portal_catalog; origin = origin của login_url
+    "token_cookie": "access_token",         // cookie JWT để kiểm exp và đọc claim
+    "refresh_url": "https://econtract.fpt.com/app/",   // phải cùng origin
+    "path": "/app/services/envelope/api/envelope/status/processing",
+    "query": {"sort": "createdDate,desc",
+              "search": {"owner": "{{session.claim.ui.login}}", "orgIn": "{{session.claim.ui.orgIn}}"}},
+                                            // giá trị dict/list được JSON-encode gọn trước khi URL-encode
+    "rows_path": ".",                       // T-6: cả 3 API trả mảng JSON trần ⇒ "." = cả thân
+    "page_size": 50, "max_pages": 20, "max_rows": 1000}}}</pre>
+    <ul>
+      <li><b>Gọi HTTP</b> qua <code>tools/http_gateway.fetch</code> với <code>allowed_hosts = {host của cổng}</code>, <code>redirect = "reject"</code>, cap dung lượng, timeout. Cookie gửi ở header <code>Cookie</code> chỉ gồm cookie của đúng domain cổng. Gateway đã bỏ <code>cookie</code> khi chuyển hướng sang origin khác.</li>
+      <li><b>Làm mới</b> chạy trên worker có trình duyệt (cùng hàng đợi với <code>browser_recording</code>): Playwright mở <code>refresh_url</code> với <code>storage_state</code>, lấy mẫu cookie mỗi 500 ms tới tối đa 30 giây. Không thao tác gì trên trang. Không đọc DOM.</li>
+      <li><b>Lỗi:</b> người chạy không có phiên trên cổng, phiên của người khác, hoặc làm mới thất bại ⇒ <code>park_and_raise_awaiting_login</code> (BYOT #490, có sẵn); lỗi cấu trúc, cấu hình, 4xx của API phiên, hoặc gateway từ chối (<code>ssrf</code>/<code>redirect</code>/<code>oversize</code>) ⇒ <code>PortalSessionError</code> (OperationError, không retry); 5xx hoặc lỗi mạng ⇒ thử lại trong activity tối đa 3 lần có jitter (<code>store_boot.jittered_delay</code>; <code>http_gateway</code> không tự thử lại), hết lượt ⇒ lỗi retry được của Temporal. Phiên sau khi làm mới chỉ giữ cookie khớp host cổng và origin của cổng trước khi ghi lại.</li>
+    </ul>
+
+    <h3>G-2 · Runtime ghi lại phiên (R-4)</h3>
+    <ul>
+      <li>Route mới cạnh lệnh đọc trong <code>services/api/routes_portal_catalog.py</code> (file đang có route runtime). File này đã đúng 400 LOC (budget route 400) ⇒ tách sang <code>services/api/routes_runtime_sessions.py</code> cả hai lệnh đọc và ghi, giữ nguyên đường dẫn và hành vi lệnh đọc.</li>
+      <li>Ghi bằng <code>SessionVault.put</code> có sẵn, trong một transaction kiểm <code>credential_generation = expected_generation</code>. Lệnh đọc trả thêm <code>credential_generation</code> để runtime gửi lại khi ghi.</li>
+      <li>Client runtime: thêm hàm ghi vào <code>services/runtime/runtime_session_client.py</code> (đường duy nhất runtime gọi API phiên).</li>
+    </ul>
+
+    <h3>G-3 · Gắn phiên và cổng kiểm phiên (R-5)</h3>
+    <ul>
+      <li><code>services/runtime/session_requirements.py</code>: ngoài bảng tên trường <code>_FETCH_CAPABILITY_BY_FIELD</code> (giữ nguyên cho luồng thuế), thêm một đường quét theo op: mọi op <code>fetch</code> có <code>access_method = session_api</code> ⇒ năng lực <code>fetch.portal_api</code>, cổng = <code>params.portal</code>. <code>derive_required_sessions</code> và <code>definition_fetch_capabilities</code> dùng chung đường này.</li>
+      <li>Phiên được chọn theo (tenant, cổng, chủ = người chạy) bằng resolver có sẵn <code>session_binding_resolver.runner_session_for_worker</code> (BYOT, #490). Không có phiên của người chạy ⇒ cổng kiểm từ chối trước khi tạo lượt.</li>
+      <li><code>services/runtime/workers/bootstrap_finance.py</code> đang là danh sách worker gõ cứng của luồng thuế. Thêm một worker chung <code>automation_portal_api</code> với năng lực <code>fetch.portal_api</code> vào chính roster đó (AD-7).</li>
+    </ul>
+
+    <h3>G-4 · Digest (R-6, R-7)</h3>
+    <ul>
+      <li>Migration mới <code>services/runtime/migrations/notify_once.py</code>: bảng <code>notify_once(tenant_id, workflow_id, once_key_hash, status, attempts, run_id, step_id, message_id, error, created_at, updated_at)</code>, khoá chính <code>(tenant_id, workflow_id, once_key_hash)</code>, <code>once_key_hash</code> = sha256 của khoá (không lưu mã hồ sơ thô), <code>TIMESTAMPTZ</code>, <code>IF NOT EXISTS</code>, đăng ký trong registry migration.</li>
+      <li><code>services/runtime/activities/notify_digest.py</code>: khi có <code>once_key</code>, việc chống trùng đi theo từng dòng: một tin của một người chỉ gồm các dòng chưa gửi của người đó; dòng đã <code>sent</code>/<code>sending</code> bị loại trước khi dựng tin. Phần đọc/ghi bảng <code>notify_once</code> đặt ở module riêng <code>notify_once.py</code> (một việc một file, như <code>notify_targets.py</code>); <code>notify_digest.py</code> hiện 222 LOC, budget 500.</li>
+      <li><code>run_link</code>, <code>per_item</code>, kiểm độ dài và <code>on_failure: report</code> sửa trong <code>run_digest</code> (hàm <code>render</code> trả cả độ dài; giới hạn 2000 đọc từ hằng số của lớp kết nối FChat, không gõ lại số), kiểm cấu hình ở <code>digest_config_problems</code> (dùng chung cho lint lúc cài pack và activity).</li>
+    </ul>
+
+    <h3>G-5 · Trang kiểm phiên eContract (R-16)</h3>
+    <p>Lý giải (khớp code, chưa xác minh trên trình duyệt): <code>/app/login</code> khớp <code>is_idp_login</code> (<code>session_probe_urls.py</code>), nên máy kiểm không được kết luận dead chỉ bằng URL, còn alive cần URL khớp mẫu và không phải trang đăng nhập. SPA không rời <code>/app/login</code> trong 10 giây ⇒ <code>SETTLE_CAP_EXHAUSTED</code>. Cách sửa bằng dữ liệu: quản trị (<code>portal_catalog.admin</code>) sửa <code>login_url</code> của cổng sang <code>https://econtract.fpt.com/app/</code> (chưa đăng nhập thì SPA chuyển về <code>/app/login</code>, dead), HR tạo phiên mới. Sửa xong mà vẫn <code>unknown</code> ⇒ dừng, mở issue cho máy kiểm phiên (G4.3), không vá riêng cho eContract.</p>
+
+    <h3>G-7 · Bỏ qua lượt lịch khi đã chạy tay xong (R-18)</h3>
+    <ul>
+      <li>Khai trong pack ở trigger lịch: <code>{"kind":"schedule","cron":"0 12 * * *","time_zone":"Asia/Ho_Chi_Minh","inputs":{"skip_if_manual_success":"day","notify_on":["failed"]}}</code>. <code>inputs</code> của trigger đã đi sẵn tới <code>workflow_schedules.default_inputs</code> → <code>ScheduledRunWorkflow</code> → <code>create_scheduled_run</code> (<code>triggers/arming.py</code>), nên không cần cột hay migration mới.</li>
+      <li>Kiểm trong activity <code>create_scheduled_run</code> (<code>services/runtime/workflow.py</code>), sau khi đã có tenant và <code>schedule_now</code> (múi giờ của lịch), trước <code>store.create_run</code>: một câu SQL tham số hoá tìm lượt của cùng <code>workflow_id</code> + <code>tenant_id</code>, <code>status = 'succeeded'</code>, người khởi chạy là người (không phải <code>scheduler</code>/<code>trial</code>/handoff — dùng <code>run_owner.is_person_initiator</code>), <code>started_at</code> trong [đầu ngày, bây giờ) theo múi giờ lịch. Logic thuần (tính khoảng ngày, quyết định bỏ qua) tách thành module riêng <code>services/runtime/schedule_skip.py</code>.</li>
+      <li>Có ⇒ activity trả <code>{"skipped": true, "reason": "manual_run_succeeded", "manual_run_id": …}</code>; <code>ScheduledRunWorkflow</code> không khởi chạy lượt con. Thay đổi thân workflow đặt sau <code>workflow.patched("schedule-skip-manual-success")</code> để lượt đang chạy dở khi deploy không lỗi tái hiện. Audit <code>schedule.skipped</code>, metric <code>agentos_schedule_skipped_total{reason}</code>.</li>
+      <li>Giá trị khác <code>"day"</code> ⇒ pack lint báo lỗi (<code>pack_v2._check_schedule_inputs</code>); lúc chạy gặp giá trị lạ ⇒ không bỏ qua và log cảnh báo (an toàn: thà chạy, vì <code>once_key</code> vẫn chặn gửi trùng).</li>
+    </ul>
+    <h3>G-8 · Báo lỗi lịch chạy qua FChat (R-19)</h3>
+    <ul>
+      <li>Hook kết thúc lượt mới trong worker, cùng chỗ với hook tóm tắt lượt (<code>services/runtime/worker.py::_with_run_summary</code>): trạng thái kết thúc là lỗi ⇒ chạy <code>services/runtime/run_failure_alert.run_end_hook(run_id)</code> trên luồng phụ, không bao giờ raise, không chặn việc ghi trạng thái.</li>
+      <li>Ba đường ghi trạng thái không đi qua activity <code>set_run_status</code> (review Task 13): nút huỷ (<code>routes_runs</code>), thẻ chuyển giao thay thế (<code>handoff_single_card</code>) và bộ dọn lượt treo (<code>store</code>). Hai đường đầu là người thao tác ⇒ không báo. Bộ dọn lượt treo ⇒ nơi gọi nó chạy <code>run_end_hook</code> cho từng lượt bị dọn trên luồng phụ.</li>
+      <li>Điều kiện: lượt có người khởi chạy là <code>scheduler</code> và <code>inputs.notify_on</code> (đã có trong run inputs từ <code>default_inputs</code>) chứa một trong <code>failed</code>/<code>error</code>/<code>failure</code>.</li>
+      <li>Người nhận: <code>run_owner(run, workflow)</code> → email theo đúng cách <code>notify_send</code> lấy email chủ lượt (dòng owner đã lưu, rồi Keycloak, ngoài transaction). Gửi qua <code>services/notifications/service.send_text</code> (đường gửi FChat duy nhất), tôn trọng công tắc FChat của tenant. Chống gửi lặp bằng <code>notify_sends</code> với <code>step_id = "_run_failed_alert"</code>. Audit <code>notify.run_failed_alert</code> chỉ ghi kết quả gửi.</li>
+      <li>Nội dung (tiếng Việt, code sở hữu): "Lịch chạy «&lt;tên quy trình&gt;» lúc &lt;HH:mm dd/MM&gt; bị lỗi (&lt;trạng thái&gt;): &lt;mã lỗi&gt;. Anh chị xem chi tiết: &lt;link Ca làm&gt;". Lý do là phần mã lỗi đầu của <code>runs.error</code>, cắt ở 300 ký tự, không bao giờ là dữ liệu bảng.</li>
+    </ul>
+
+    <h3>G-6 · Fragment <code>wf_hr_07b</code></h3>
+    <p>File <code>services/runtime/workforce_seed/packs/authoring/fragments/wf_hr_07b.json</code>, ghép vào pack <code>hr-h5-labor-contract-review</code> bằng <code>scripts/pack_from_template.py --finish</code> (không sửa tay file pack đã ghép). Khuôn: <code>wf_hr_07a.json</code> (cùng pack) và <code>wf_ams_w1_03</code> (lịch, duyệt, gửi).</p>
+    <table>
+      <tr><th>Bước</th><th>Skill</th><th>Làm gì</th></tr>
+      <tr><td>s01a / s01b / s01c</td><td><b>mới</b> <code>fetch</code> + <code>session_api</code></td><td>Chờ phản hồi · Sắp hết hạn · Chờ xử lý</td></tr>
+      <tr><td>s02</td><td><code>template_columns_select</code></td><td>Đổi tên trường eContract sang cột làm việc: <code>envelope_id</code>, <code>ten_tai_lieu</code>, <code>ngay_dong_dau</code>, <code>ngay_hieu_luc</code>, <code>ma_nv</code>, <code>email</code>, <code>da_ky</code> (tên trường gốc chốt ở T-6)</td></tr>
+      <tr><td>s03</td><td><code>mcp_lc_hr_profile_get_employee_profiles_by_codes</code> + <code>table_lookup</code></td><td>Chỉ dòng không có email: tra Inside theo <code>ma_nv</code>, lấy <code>fptEmail</code> (bỏ qua nếu T-6 cho thấy luôn có email)</td></tr>
+      <tr><td>s04</td><td><code>column_derive</code></td><td><code>d2 = dt_add_days(D,2)</code>, <code>d3</code>, <code>han_lan1 = dt_at_time(dt_add_days(D,3),"18:00:00")</code>, <code>han_lan2</code> (D+4)</td></tr>
+      <tr><td>s05</td><td><code>row_rule_check</code> + <code>rule_partition</code></td><td>Lỗi dữ liệu (thiếu D, thiếu email) · Nhắc lần 1 · Nhắc lần 2 · Quá hạn · bỏ qua (đã ký, chưa đóng dấu)</td></tr>
+      <tr><td>s06</td><td><code>approval</code></td><td>R-13</td></tr>
+      <tr><td>s06b</td><td><code>column_derived</code> (+ kiểm có sẵn)</td><td>R-20: <code>send_mode = test</code> ⇒ <code>email := test_recipient</code>; thiếu người nhận thử ⇒ dừng trước khi gửi (op cụ thể chốt ở T-9, chỉ dùng op có sẵn)</td></tr>
+      <tr><td>s07a / s07b</td><td><code>notify_send</code> digest</td><td>R-14</td></tr>
+      <tr><td>s08*</td><td><code>template_columns_select</code></td><td>6 bảng kết quả (R-15); phụ thuộc s05, không phụ thuộc s07</td></tr>
+    </table>
+
+    <h3>Boundary contracts (đọc cả hai phía khi sửa)</h3>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Kiểm</th></tr>
+      <tr><td>Op live <code>portal_session_api</code> ↔ executor</td><td><code>live_capabilities.py</code> (<code>validate_live_config</code>) ↔ <code>portal_session_api.py</code></td><td>Unit cấu hình hợp lệ / sai; pack lint</td></tr>
+      <tr><td>Runtime ↔ API phiên</td><td><code>runtime_session_client.py</code> ↔ <code>routes_runtime_sessions.py</code></td><td>Test cùng một payload (<code>storage_state</code>, <code>credential_generation</code>, <code>on_behalf_of</code>)</td></tr>
+      <tr><td>Definition ↔ gắn phiên / cổng kiểm</td><td><code>session_requirements.py</code> ↔ <code>_run_start_service.bind_run_sessions</code>, <code>session_run_gate</code></td><td>Unit + test cổng thuế cũ</td></tr>
+      <tr><td>Digest config ↔ activity</td><td>pack (<code>config.digest</code>) ↔ <code>notify_digest.py</code></td><td><code>digest_config_problems</code> dùng ở cả lint và activity</td></tr>
+      <tr><td>eContract JSON ↔ s02</td><td>response thật (T-6) ↔ fixture cổng giả ↔ <code>template_columns_select</code></td><td>Fixture sinh từ cấu trúc thật, chỉ dữ liệu giả</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1.</b> Đọc phiên bằng HTTP + làm mới bằng trình duyệt, không gọi API bên trong trang: gọi qua <code>http_gateway</code> giữ được allowlist host, cap dung lượng và metric chung; trình duyệt chỉ dùng cho bước SPA tự làm mới token.</li>
+      <li><b>AD-2.</b> Không gõ cứng endpoint refresh của eContract (chưa biết, và mỗi cổng khác nhau).</li>
+      <li><b>AD-3.</b> Một ADR mới <code>docs/roadmap/decisions/0108-portal-api-source-via-session.md</code>: cách truy cập mới, giới hạn (chỉ GET, cùng origin, đúng chủ phiên, không cookie ra khỏi cluster), quan hệ với đường MCP (MCP vẫn là đường ưu tiên khi hệ thống có API cho service).</li>
+      <li><b>AD-4.</b> <code>max_recipients: 200</code> theo trần <code>MAX_RECIPIENTS_CEILING</code> hiện có.</li>
+      <li><b>AD-5 (kế hoạch, 2026-11-19).</b> Nguồn eContract là capability live <code>portal_session_api</code> (<code>generic_resolvable=True</code>, <code>needs_session=True</code>, <code>session_role="fetch.portal_api"</code>, <code>allow_empty=True</code>), op khai <code>source: "live"</code>. Căn cứ: <code>live_resolver</code> đã nối trong <code>run_skill_spec</code>; schema <code>params_fetch.source</code> không có <code>portal</code> và <code>query</code> chỉ nhận chuỗi.</li>
+      <li><b>AD-6.</b> <code>LiveParam</code> có thêm kiểu <code>object</code>; trong <code>query</code>, giá trị dict/list được <code>json.dumps</code> gọn trước khi URL-encode. Bỏ khoá <code>query_json_keys</code>.</li>
+      <li><b>AD-7.</b> Worker <code>automation_portal_api</code> (năng lực <code>fetch.portal_api</code>) thêm vào roster có sẵn <code>workers/bootstrap_finance.py</code>, vì hàm đăng ký roster được gọi ở 6 chỗ. Tên file "finance" lệch nghĩa ⇒ issue tech-debt riêng.</li>
+      <li><b>AD-8.</b> Phiên của cổng chọn theo (tenant, <code>source_system</code> = <code>params.portal</code>, chủ = người chạy) bằng hàm mới <code>session_binding_resolver.own_portal_session_key</code>, dùng lại <code>_own_session_sql</code>; gọi ở run start, cổng kiểm phiên và cổng kiểm lượt theo lịch; activity chọn lại mỗi lần chạy.</li>
+      <li><b>AD-9.</b> Lệnh đọc và ghi phiên runtime ở <code>services/api/routes_runtime_sessions.py</code>; <code>routes_portal_catalog.py</code> re-export <code>runtime_read_session</code>. Lệnh đọc trả thêm <code>credential_generation</code>.</li>
+      <li><b>AD-10.</b> Digest: <code>per_item: false</code> + <code>once_key</code> ⇒ loại dòng đã gửi trước khi gộp; <code>per_item: true</code> ⇒ mỗi dòng một tin, khoá ledger <code>&lt;step_id&gt;#&lt;sha256(once_key)[:12]&gt;</code>. Không có các khoá mới ⇒ hành vi cũ.</li>
+      <li><b>ADR:</b> <code>docs/roadmap/decisions/0108-portal-api-source-via-session.md</code> (B ký 2026-11-19).</li>
+      <li><b>AD-11 (Task 3, review).</b> Ghi phiên: không có ngoại lệ <code>service_eligible</code>, <code>on_behalf_of</code> bắt buộc và phải là chủ phiên; <code>put_if_generation</code> ghim tenant, generation, chủ phiên, binding và chưa thu hồi trong cùng một UPDATE; không đặt <code>status='active'</code> (cổng kiểm sẽ coi là chết) và không gỡ thu hồi; chỉ thay <code>cookies</code>/<code>origins</code>, giữ các trường khác của blob (trường <code>jwt</code> cũ có thể còn); từ chối key <code>api_cred:</code>/<code>social_token:</code>, origin khác cổng, domain một nhãn, quá 300 cookie hoặc quá 1.000.000 byte (422).</li>
+      <li><b>AD-12 (Task 1, review).</b> Lượt theo lịch chỉ dùng phiên <b>đã gắn</b> với <code>automation_portal_api</code>; chưa gắn ⇒ từ chối <code>SESSION_REQUIRED</code> với câu "Chưa gắn phiên đăng nhập &lt;cổng&gt; cho lịch chạy. Anh chị chạy tay quy trình một lần (hoặc bấm Đăng nhập lại trên trang Phiên đăng nhập) để gắn phiên." và cảnh báo FChat cho chủ phiên; runtime không tự gắn phiên. Gắn phiên lúc đặt lịch: việc sau (tech-debt).</li>
+      <li><b>AD-14 (Task 12, review).</b> Trong <code>create_scheduled_run</code>, <code>schedule_now</code> chạy trước <code>apply_schedule_identity</code> để kiểm bỏ qua lượt diễn ra trước mọi metric, cổng kiểm và việc tạo lượt. Hệ quả: lịch vừa sai múi giờ vừa mất phân công báo lỗi múi giờ trước (cả hai đều không retry).</li>
+      <li><b>AD-15 (Task 13, review).</b> Lý do lỗi trong tin chỉ giữ mã dạng tên kiểu lỗi (<code>PortalSessionError</code>) hoặc mã viết hoa (<code>NOTIFY_SEND_FAILED</code>); mọi phần còn lại qua lớp che (email, số dài, tên đăng nhập có dấu chấm, chuỗi dạng token) và <code>scrub_error</code>. <code>Store.reap_stale_runs</code> trả danh sách mã lượt bị dọn; nơi gọi nó (<code>_app_bootstrap</code>) gửi cảnh báo trên pool 2 luồng.</li>
+      <li><b>AD-16 (R-21, B duyệt 2026-11-20).</b> Cổng web là tài nguyên của pack, như <code>mcp_servers</code>: pack khai, bộ cài ghi. Quyền <code>portal_catalog.admin</code> vẫn giữ cho đường sửa tay qua API (không đổi luật quyền); cài pack chạy bằng quyền nền tảng lúc khởi động (<code>seed_demo_packs</code> / <code>pack_sync</code>), như mọi tài nguyên khác của pack. Pack chỉ cập nhật đúng cổng nó khai và chỉ khi cùng host, nên không chiếm được cổng của hệ khác. Không thêm khoá <code>portals</code> vào fragment (chưa cần — không gold-plate); khai ở pack authoring cấp pack. Đã loại: (1) migration sửa riêng dòng eContract (vá per-case, đi vòng cổng quyền); (2) cho người tạo cổng tự sửa <code>login_url</code> (đổi luật quyền, cần ADR); (3) ô "Địa chỉ mở" trong hộp Tạo phiên mới (BU phải tự biết gõ <code>/app/</code>, cổng vẫn sai mặc định).</li>
+      <li><b>AD-13 (Task 4+5, review).</b> Tin quá dài không gửi, không cắt, ghi <code>failed</code>, không chặn các tin khác; chế độ <code>fail</code> raise <code>NOTIFY_MESSAGE_TOO_LONG</code> sau vòng gửi (có người bị từ chối thì <code>NOTIFY_SEND_FAILED</code> thắng để còn gửi lại) — áp cả cho digest AMS W1-03 hiện có (trước đây bị cắt). Giành quyền mọi <code>once_key</code> của một tin trong một transaction, ghi kết quả hai sổ trong một transaction; dòng kẹt <code>sending</code> tính là <code>ambiguous</code>. <code>per_item: true</code> cần <code>once_key</code>; biên nhận chế độ <code>report</code> là <code>failed</code> khi không gửi được tin nào.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Mới nhất</th><th>Ghi chú</th></tr>
+      <tr><td>playwright (Python)</td><td>1.59.0 (pin, <code>services/requirements.txt</code>)</td><td>1.65.2 (PyPI, 2026-11-19)</td><td>Không thêm phụ thuộc; dùng <code>new_context(storage_state=…)</code> và <code>context.storage_state()</code> như code hiện có. Nâng bản là việc riêng (mở issue tech-debt), không làm trong spec này.</td></tr>
+      <tr><td>httpx</td><td><code>&gt;=0.28.1,&lt;0.29</code></td><td>0.28.1</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>PyJWT (đọc claim, không kiểm chữ ký)</td><td>bản đang dùng ở <code>_sessions_helpers._session_ttl_seconds</code></td><td>—</td><td>Dùng lại, không thêm thư viện. Chưa kiểm bản mới nhất (unverified).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ TASKS ═══ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Issue GitLab (<code>kind::feature</code>, <code>P2</code>, <code>area::worker</code>), milestone <code>hr-07b-econtract-signing-reminder</code>, nhận việc bằng <code>scripts/gitlab/claim.sh</code>.</td><td>M</td><td>—</td><td>✅ #2319, nhánh <code>feat/2319-hr-07b-econtract-signing-reminder</code> (2026-11-19)</td></tr>
+      <tr><td>T-1</td><td>ADR 0108 (AD-3).</td><td>M, B ký</td><td>T-0</td><td>✅ <code>docs/roadmap/decisions/0108-portal-api-source-via-session.md</code>, B ký 2026-11-19</td></tr>
+      <tr><td>T-2</td><td>G-5: <code>login_url</code> cổng eContract thành <code>/app/</code> (nay qua T-16, không cần quản trị sửa tay); HR tạo phiên mới; <code>/probe</code> alive (R-16).</td><td>M (T-16), HR</td><td>T-16</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>G-1: capability <code>portal_session_api</code> (<code>live_capabilities.py</code>, <code>portal_session_api.py</code>, <code>portal_session_refresh.py</code>) + unit test (R-1, R-2, R-3, R-17).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh (79+ test), review sạch; chờ chạy trên EKS (T-6)</td></tr>
+      <tr><td>T-4</td><td>G-2: route ghi phiên (tách <code>routes_runtime_sessions.py</code>) + client runtime + test PG (R-4).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG (máy không có kubeconfig)</td></tr>
+      <tr><td>T-5</td><td>G-3: <code>session_requirements</code> + worker <code>fetch.portal_api</code> + test (R-5).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG</td></tr>
+      <tr><td>T-6</td><td><b>Lượt dò cấu trúc trên EKS:</b> deploy T-3…T-5; một workflow tạm (chỉ s01a/b/c, không gửi gì) chạy bằng phiên của T-2; lấy <b>tên trường, kiểu, số dòng</b> của 3 response (không giá trị); chốt <code>rows_path</code>, OQ-1, OQ-2; xoá workflow tạm.</td><td>M, HR chạy</td><td>T-2…T-5</td><td>🔄 phiên 15:06 alive; lượt 1 (run_dde62c0fc2a64910) lỗi <code>rows_path_missing:content; khoá cấp 1: list</code> ⇒ cả 3 API trả mảng trần; thêm <code>rows_path: "."</code> (helper <code>_walk</code>), chạy lại sau deploy</td></tr>
+      <tr><td>T-7</td><td>G-4: <code>notify_once</code> (migration + module) + <code>run_link</code> + <code>per_item</code> + kiểm độ dài tin + <code>on_failure: report</code> cho digest + test (R-6, R-7).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG</td></tr>
+      <tr><td>T-8</td><td>Cổng eContract giả trong cluster (khuôn <code>byot-mock-portal</code>, <code>scripts/e2e/teach_byot_portal.py</code>): trang đăng nhập, <code>/app/</code> tự làm mới token (access 2 phút), 3 API trả dữ liệu giả theo cấu trúc T-6; cổng giả đăng ký trong danh mục của tenant test.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Fragment <code>wf_hr_07b</code> + <code>--finish</code>; golden <code>wf_hr_07b.jsonl</code> + <code>_broken</code>; test pack; intent golden (≥ 5 dòng, agent độc lập viết). Gồm chế độ thử R-20.</td><td>M</td><td>T-6, T-7</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>RAI hr-h5 + <code>pack_version</code>; A ký.</td><td>M, A</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Senior review (G8), scan (G9).</td><td>M</td><td>T-3…T-10</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>E2E EKS qua ingress (Verification); Tự duyệt bật ở chế độ <code>require</code> rồi <code>auto</code>; lịch do chủ phiên đặt; B chạy thử trên eContract thật ở chế độ thử (không gửi).</td><td>M, B</td><td>T-11</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>B test → commit (tham chiếu issue) → MR vào <code>ci</code> (push khi B bảo).</td><td>B, M</td><td>T-12</td><td>⬜</td></tr>
+      <tr><td>T-14</td><td>G-7: bỏ qua lượt lịch khi đã chạy tay xong (<code>schedule_skip.py</code>, <code>create_scheduled_run</code>, <code>ScheduledRunWorkflow</code> + <code>workflow.patched</code>, lint trigger) + test (R-18).</td><td>M</td><td>—</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG</td></tr>
+      <tr><td>T-15</td><td>G-8: báo lỗi lịch chạy qua FChat (<code>run_failure_alert.py</code>, hook trong <code>worker.py</code>) + test (R-19).</td><td>M</td><td>—</td><td>🔄 code + test offline xanh, review sạch (1 vòng sửa); test PG đã viết, chưa chạy PG</td></tr>
+      <tr><td>T-16</td><td>R-21 / AD-16: khoá <code>portals</code> của pack (schema + <code>contracts-gen</code>, kiểm offline, ghi khi cài, <code>--finish</code> chép sang pack thành phẩm, <code>pack_sync</code> nhận ra thay đổi) + test; pack HR khai <code>econtract_fpt_com</code> <code>/app/</code>; merge + deploy, đọc lại danh mục cổng trên CI.</td><td>M</td><td>—</td><td>🔄 code + test offline xanh (275 passed), pack lint 0, contracts-check OK; 4 test PG đã viết, chưa chạy PG; chờ merge + deploy</td></tr>
+    </table>
+    <p><b>DAG:</b> Stage 1: T-3, T-4, T-5, T-7 song song (không trùng file: <code>live_capabilities.py</code> + <code>portal_session_api.py</code> + <code>portal_session_refresh.py</code> · <code>routes_runtime_sessions.py</code> + <code>runtime_session_client.py</code> + <code>routes_portal_catalog.py</code> · <code>session_requirements.py</code> + <code>session_binding_resolver.py</code> + <code>bootstrap_finance.py</code> · <code>notify_digest.py</code> + <code>notify_once.py</code> + migration). T-2 song song phía người. Stage 2: T-6 (cần deploy). Stage 3: T-8, T-9. Stage 4: T-10 → T-11 → T-12 → T-13.</p>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>Offline:</b> <code>.venv/bin/python -m pytest --noconftest -o addopts='' &lt;file&gt;</code> cho phần thuần (đọc JSON, lật trang, claim, luật nhắc, digest render); <code>scripts/lint-guardrails.sh</code>; pack lint; <code>scripts/wf_readiness.py</code>.</li>
+      <li><b>PG trên EKS:</b> <code>bash scripts/test-eks.sh</code> cho route ghi phiên, <code>notify_once</code>, migration chạy 2 lần (<code>test_fresh_db_migrate_pg.py</code>). Có test đỏ sẵn thì so danh sách với <code>ci</code> sạch.</li>
+      <li><b>Golden:</b> <code>wf_hr_07b.jsonl</code> trên dữ liệu giả (các ca ở R-10, R-11), strict 1.0; <code>_broken</code> exit 1.</li>
+      <li><b>E2E dev EKS qua ingress, đăng nhập thật</b> (<code>./scripts/deploy-fast.sh api worker</code>):
+        <ol>
+          <li>Cổng giả (T-8): HR lưu phiên qua trang Phiên đăng nhập; chạy tay; access token đã hết hạn ⇒ lượt tự làm mới, phiên có <code>credential_generation</code> mới; FChat tới đúng tài khoản test; 6 bảng trên Ca làm; chạy lại cùng ngày ⇒ 0 tin mới.</li>
+          <li>Cổng giả, phiên bị thu hồi ⇒ lượt bị cổng kiểm từ chối, chủ phiên nhận cảnh báo.</li>
+          <li>Cổng giả, refresh token hết hạn giữa lượt ⇒ <code>awaiting_login</code>; HR đăng nhập lại ⇒ lượt chạy tiếp.</li>
+          <li>Lịch <code>test_cron</code> (5 phút) do chủ phiên đặt ⇒ một lượt chạy theo lịch thành công; người khác đặt lịch mà không có phiên ⇒ bị từ chối.</li>
+          <li>Tự duyệt: chế độ <code>require</code> ⇒ phiếu ở Phiếu duyệt; chế độ <code>auto</code> ⇒ <code>system:auto</code> trong nhật ký.</li>
+          <li>eContract thật: B chạy ở chế độ thử (<code>initiator = trial</code>, <code>notify_send</code> trả <code>dry_run</code>, không gửi ai) ⇒ 3 danh sách đọc được, bảng "Sẽ nhắc" khớp màn hình eContract (B đối chiếu).</li>
+        </ol></li>
+      <li><b>Đo được:</b> thời gian một lượt; số tin gửi / trùng / lỗi mỗi ngày (metric); số lần làm mới phiên; so với việc HR nhắc tay (OQ-6).</li>
+    </ul>
+  </section>
+
+  <!-- ═══ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>Response eContract có ngày đóng dấu D, ngày hiệu lực HĐ (ngày ký HĐLĐ), người ký (email hoặc mã NV), trạng thái đã ký, mảng dòng ở khoá nào? Có cần gọi thêm API chi tiết từng hồ sơ không?</td><td>Chốt ở T-6. Nếu cần API chi tiết ⇒ thêm một op <code>session_api</code> theo từng hồ sơ (cùng năng lực, có giới hạn số hồ sơ), cập nhật spec trước khi làm.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Một hồ sơ có nhiều người ký (nhân viên + đại diện công ty): nhắc ai?</td><td>Chỉ người ký là nhân viên trong HĐ (theo email/mã NV của nhân viên), không nhắc đại diện công ty.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Quản trị viên nào bật Tự duyệt (người đứng tên <code>system:auto</code>)?</td><td>Quản trị nền tảng của Long Châu; cấu hình ở <code>/admin/auto-approval</code>, không ảnh hưởng code.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Ai đặt lịch 12h00 (phải là chủ phiên eContract)? Danh sách lấy theo <code>owner</code> = người đăng nhập: một tài khoản có thấy đủ hồ sơ của cả đơn vị không?</td><td>Một tài khoản HR QHLĐ phụ trách đợt ký; nếu một tài khoản không thấy đủ ⇒ OQ mới (nhiều phiên).</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Lần 2 "Thông báo nhắc nhở … đã được gửi ngày 01-12-2025 (ngày ký HĐLĐ)": ngày nào điền vào chỗ đó?</td><td>Ngày ký HĐLĐ (ngày hiệu lực) như mẫu BU ghi.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>HR hiện nhắc tay mất bao lâu mỗi ngày, bao nhiêu người? (đo hiệu quả)</td><td>Hỏi BU.</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Gửi báo cáo UC-09 qua email (HR 12/11) hay chỉ trang Ca làm?</td><td>Lần này chỉ trang Ca làm + FChat cho chủ quy trình; email làm sau (chưa có đường gửi email chung, chưa kiểm).</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Tài liệu BU (ngoài repo): <code>04_huong_dan_flow_hr_agent.html</code> bản 10/11 (mục 5 Flow 2), <code>Template Econtract.PPX. Mapping (2).xlsx</code> (sheet "Template nhắc ký").</li>
+      <li>Luồng HR-07: <code>docs/architecture/hr-07-labor-contract-flow.html</code> (mục 4 Flow 2); spec <code>docs/specs/hr-07a-econtract-import-prep.html</code> (OQ-B-BU-flow).</li>
+      <li>Khuôn: <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (<code>wf_ams_w1_03</code>), <code>docs/specs/ams-w1-03-sla-remind.html</code>, <code>packs/authoring/fragments/wf_hr_07a.json</code>.</li>
+      <li>Nền tảng: <code>activities/recording_fetch.py</code>, <code>activities/live_fetch.py</code>, <code>session_runner_gate.py</code>, <code>session_resume.py</code>, <code>session_run_gate.py</code>, <code>session_requirements.py</code>, <code>session_probe_settle.py</code>, <code>session_vault.py</code>, <code>api/routes_portal_catalog.py</code>, <code>api/_run_start_service.py</code>, <code>tools/http_gateway.py</code>, <code>activities/notify_send.py</code>, <code>activities/notify_digest.py</code>, <code>approval_auto_rules.py</code>, <code>approval_step_policy.py</code>; spec <code>docs/specs/approval-policy-admin.html</code>.</li>
+      <li>Rule: <code>.kiro/steering/rules.md</code> G0, G4, G6, G10, G11, G13, P1, P2.3, P3.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ REVIEWER LOG (append-only) ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-11-19 (tự kiểm của M trong brainstorming)</h3>
+    <p>Hai lượt "double check" do B yêu cầu, đối chiếu thiết kế với code trên <code>ci</code>. Đã sửa: digest khi chưa duyệt thì raise <code>NOTIFY_DIGEST_NOT_APPROVED</code> (không bỏ ngầm); phiên chết trước lượt bị cổng kiểm từ chối (không phải <code>awaiting_login</code>); gắn phiên đang gõ cứng theo tên trường (G-3); probe <code>unknown</code> chặn mọi lượt (G-5); digest luôn kèm link Ca làm và bỏ qua <code>on_failure: report</code> (G-4); người đứng tên Tự duyệt là quản trị viên lưu chính sách; phiên đã lưu không sửa được <code>target_url</code>. Chưa có review của senior (G8) — làm ở T-11.</p>
+  </section>
+
+</div>
+</body>
+</html>

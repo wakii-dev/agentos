@@ -112,5 +112,18 @@ def _definition_for(store: Any, run_id: str) -> dict:
 
     return _definition(store, run)
 
+def scoped_inbox(store: Any, p: Any, rows: Sequence[dict], pending_rule: Any) -> list[dict]:
+    """approvals-rejected-block-failed-runs R-6 (#2352): pending rows keep ``pending_rule``
+    (the assignee/role rule above); decided rows follow ``_approval_scope.scope_rows``."""
+    from ._approval_scope import scope_rows
+    return scope_rows(store, p, rows, pending_rule)
 
-__all__ = ["DECIDE_BLOCKED_REASON", "VISIBLE_TO_ROLES_KEY", "only_assigned", "readmit_by_role"]
+
+def with_scan_labels(store: Any, p: Any, rows: Sequence[dict]) -> list[dict]:
+    """R-2 (#2352): a rejected row of a blocked ticket carries ``scan_block``."""
+    from ._approval_scan_block import with_scan_blocks
+    return with_scan_blocks(store, p, rows)
+
+
+__all__ = ["DECIDE_BLOCKED_REASON", "VISIBLE_TO_ROLES_KEY", "only_assigned", "readmit_by_role",
+           "scoped_inbox", "with_scan_labels"]

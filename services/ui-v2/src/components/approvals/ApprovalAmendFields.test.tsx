@@ -1,7 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
-import { multiItems, type ApprovalEditableField } from "@/lib/approvalAmendments";
+import { approvalAmendmentsApi, multiItems, type ApprovalAmendments, type ApprovalEditableField } from "@/lib/approvalAmendments";
+
+vi.mock("@/lib/approvalAmendments", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/approvalAmendments")>();
+  return { ...actual, approvalAmendmentsApi: { options: vi.fn() } };
+});
 
 const PL: ApprovalEditableField = {
   name: "pl", type: "text", label: "PL", required: true, value: "PL8. Hệ thống khác", multiple: true,
@@ -28,5 +35,102 @@ describe("ams-w1 R-26: ô nhiều giá trị trên phiếu duyệt", () => {
 
   it("multiItems bỏ rỗng + trùng, giữ thứ tự", () => {
     expect(multiItems(" a \n\nb\na ")).toEqual(["a", "b"]);
+  });
+});
+
+/** Hộp có state thật — chọn xong ô đóng phải giữ TÊN của lựa chọn (R-4). */
+function Harness({ fields }: { fields: ApprovalEditableField[] }) {
+  const [edits, setEdits] = useState<ApprovalAmendments>({});
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ApprovalAmendFields approvalId="a1" fields={fields} edits={edits}
+        onChange={(name, value) => setEdits((prev) => ({ ...prev, [name]: value }))} />
+    </QueryClientProvider>
+  );
+}
+
+const MON: ApprovalEditableField = {
+  name: "monitor", type: "text", label: "Monitor", required: true, value: "a.nguyen", has_options: true,
+  suggested: ["a.nguyen", "b.tran"], labels: { "a.nguyen": "Nguyễn Văn A", "b.tran": "Trần B" },
+};
+
+describe("approval-picker-dropdown: tên của mã trên ô sửa", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(approvalAmendmentsApi.options).mockResolvedValue({
+      items: [
+        { value: "a.nguyen", label: "Nguyễn Văn A", suggested: true },
+        { value: "c.le", label: "Lê C", suggested: false },
+      ],
+      has_more: false, reason: null,
+    });
+  });
+
+  it("R-1/R-2/R-5: ô đóng hiện tên + mã + nhãn 'Đề xuất'; dòng Giá trị và Đề xuất hiện «Tên (mã)»", () => {
+    render(<Harness fields={[MON]} />);
+    const box = screen.getByRole("combobox", { name: /Monitor/ });
+    expect(box.textContent).toContain("Nguyễn Văn A");
+    expect(box.textContent).toContain("a.nguyen");
+    expect(box.textContent).toContain("Đề xuất");
+    expect(screen.getByText("Nguyễn Văn A (a.nguyen)")).toBeTruthy();
+    expect(screen.getByText("Đề xuất: Nguyễn Văn A (a.nguyen), Trần B (b.tran)")).toBeTruthy();
+  });
+
+  it("không có labels ⇒ chỉ hiện mã ở mọi chỗ (không đoán tên)", () => {
+    render(<Harness fields={[{ ...MON, labels: undefined }]} />);
+    expect(screen.getByRole("combobox").textContent).not.toContain("Nguyễn");
+    expect(screen.getByText("Đề xuất: a.nguyen, b.tran")).toBeTruthy();
+  });
+
+  it("R-4: chọn người khác ⇒ ô đóng giữ tên; ngoài đề xuất ⇒ nhãn cảnh báo; dòng 'trước' lấy tên từ labels của phiếu", async () => {
+    render(<Harness fields={[MON]} />);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("button", { name: /Lê C/ }));
+    const box = screen.getByRole("combobox");
+    expect(box.textContent).toContain("Lê C");
+    expect(box.textContent).toContain("c.le");
+    expect(box.textContent).toContain("Ngoài danh sách đề xuất");
+    expect(screen.getByText(/Đã sửa \(trước: Nguyễn Văn A \(a\.nguyen\)\)/)).toBeTruthy();
+  });
+
+  it("R-4: 'Dùng giá trị đã gõ' ⇒ chỉ hiện đúng chữ đã gõ, không có tên", async () => {
+    render(<Harness fields={[{ ...MON, suggested: undefined, labels: undefined, value: "" }]} />);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "x.moi" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Dùng giá trị đã gõ: «x\.moi»/ }));
+    expect(screen.getByRole("combobox").textContent).toContain("x.moi");
+    expect(screen.getByRole("combobox").textContent).not.toContain("Đề xuất");
+  });
+
+  it("R-6: chip hiện tên + mã; × có aria-label đủ tên + mã; '+ Thêm' mở danh sách có ✓ và không tạo bản trùng", async () => {
+    const field: ApprovalEditableField = {
+      name: "pl", type: "text", label: "Người", required: false, value: "a.nguyen", multiple: true,
+      has_options: true, labels: { "a.nguyen": "Nguyễn Văn A" },
+    };
+    render(<Harness fields={[field]} />);
+    const chips = screen.getByRole("list", { name: "Người" });
+    expect(within(chips).getByText("Nguyễn Văn A")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bỏ Nguyễn Văn A (a.nguyen)" })).toBeTruthy();
+    const add = screen.getByRole("combobox");
+    expect(add.textContent).toContain("+ Thêm");
+    fireEvent.click(add);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("button", { name: /Nguyễn Văn A/ }));
+    expect(within(screen.getByRole("list", { name: "Người" })).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("button", { name: /Lê C/ }));
+    expect(within(screen.getByRole("list", { name: "Người" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Bỏ Lê C (c.le)" })).toBeTruthy();
+  });
+
+  it("R-8: hai ô khác tên / nguồn đi qua cùng một ô chọn (cùng đường dữ liệu)", async () => {
+    const role: ApprovalEditableField = { ...MON, name: "role", label: "Vai trò", value: "", labels: undefined, suggested: undefined };
+    render(<Harness fields={[MON, role]} />);
+    const boxes = screen.getAllByRole("combobox");
+    expect(boxes).toHaveLength(2);
+    fireEvent.click(boxes[1]);
+    await waitFor(() => expect(approvalAmendmentsApi.options).toHaveBeenCalledWith("a1", "role", "", {}));
+    expect(approvalAmendmentsApi.options).not.toHaveBeenCalledWith("a1", "monitor", expect.anything(), expect.anything());
   });
 });

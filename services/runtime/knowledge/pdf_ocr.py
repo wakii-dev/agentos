@@ -58,6 +58,7 @@ from .metrics_extra import (  # declared once (T-3); imported, never redeclared
     OCR_TOKENS,
 )
 from .object_keys import KB_PREFIX, ObjectKeyError, safe_filename, validate_kb_object_key
+from .ocr_degenerate import OCR_RETRY_HINT, resolve_degenerate
 
 logger = logging.getLogger("agentos.knowledge.pdf_ocr")
 
@@ -269,6 +270,28 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
             f"AGENTOS_IMAGE_MAX_BYTES: {image_bytes} byte) ⇒ gateway sẽ bỏ ảnh và "
             "model sẽ 'đọc' trang bằng suy diễn.",
             reason="image_undelivered")
+    text, tokens = _complete_page(service, image_url, page_no=page_no, total=total,
+                                  tenant_id=tenant_id)
+
+    def _retry() -> tuple[str, int] | None:
+        try:
+            return _complete_page(service, image_url, page_no=page_no, total=total,
+                                  tenant_id=tenant_id, hint=OCR_RETRY_HINT)
+        except OcrUnavailable as exc:  # the first read is still there to be cut
+            logger.warning("kb ocr page %d/%d: degenerate-retry failed (%s)", page_no,
+                           total, exc.reason)
+            return None
+
+    # R-8 (#2354): a looping read is retried ONCE, then cut — never kept whole.
+    text, tokens = resolve_degenerate(text, tokens, _retry, page_no=page_no, total=total)
+    OCR_PAGES.labels(outcome="ok" if text else "empty").inc()
+    return text, tokens
+
+
+def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
+                   tenant_id: str, hint: str = "") -> tuple[str, int]:
+    """ONE gateway call for one page → ``(sanitized markdown, tokens)``. ``hint`` extends
+    the user prompt (the degenerate retry); every other parameter is identical."""
     started = time.perf_counter()
     try:
         resp = service.complete(
@@ -277,6 +300,7 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
             user_prompt=(
                 f"Đây là ảnh trang {page_no}/{total} của một văn bản nội bộ. "
                 "Ghi lại nguyên văn nội dung trang này dưới dạng Markdown."
+                + (f" {hint}" if hint else "")
             ),
             model_tier="vision",
             images=[image_url],
@@ -317,7 +341,6 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
         OCR_SANITIZED.labels(kind="fabricated_image").inc(dropped)
         logger.warning("kb ocr page %d/%d: dropped %d markdown image embed(s) the model "
                        "produced — a scan carries no image URLs", page_no, total, dropped)
-    OCR_PAGES.labels(outcome="ok" if text else "empty").inc()
     return text, tokens_in + tokens_out
 
 

@@ -23,7 +23,7 @@ Fail-closed: a gate that cannot answer gives a read-only card, and the transcrip
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .auth import Principal
 
@@ -65,6 +65,25 @@ def _approval_card(card: Mapping[str, Any], principal: Principal, store: Any) ->
         logger.warning("approval %s: viewer gate failed", approval_id, exc_info=True)
         return approval_for_viewer(card, can_decide=False, blocked_reason=_UNKNOWN)
     return approval_for_viewer(live, can_decide=refusal is None, blocked_reason=refusal)
+
+
+def asker_may_decide(store: Any, principal: Principal) -> Callable[[Mapping[str, Any]], bool]:
+    """``chat_run_chain.walk``'s ``may_decide`` for ``principal`` (#2372): the run's pending
+    approval passes the decide route's own gates (``decide_refusal``). Fail-closed."""
+    from services.runtime.ai.chat_run_chain import pending_approval
+
+    from .routes_approvals import decide_refusal
+
+    def check(run: Mapping[str, Any]) -> bool:
+        try:
+            row = pending_approval(store, str(run.get("run_id") or ""))
+            return bool(row) and decide_refusal(store, str(row["approval_id"]), principal) is None
+        except Exception:  # noqa: BLE001 — unknown ⇒ not shown
+            logger.warning("run %s: borrowed approval gate failed", run.get("run_id"),
+                           exc_info=True)
+            return False
+
+    return check
 
 
 def viewer_cards(cards: Iterable[Mapping[str, Any]], principal: Principal, *,

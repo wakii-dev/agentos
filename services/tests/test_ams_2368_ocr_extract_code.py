@@ -1,0 +1,252 @@
+"""#2368 — INC-03.1 2.10.0 / INC-03.2 2.9.0: when the read on the picture (``s02d``, skill
+document_image_extract) leaves the order code of a transfer EMPTY, ``s02e`` takes it from the
+OCR text of the SAME picture, deterministically, with no model call (spec document-image-read
+R-14).
+
+Failure (E2E TADS-67352, run_b5d72072e36b43be): the OCR of the transfer reads «Nội dung:
+<13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» (the same 23 digits twice) but ``s02d``
+answered order_code = null ⇒ the transfer had no code ⇒ ``transfer_unconfirmed`` ⇒ the reporter
+was asked needlessly. Root: ``s02e`` used the OCR text only to CONFIRM a value already read
+(R-3 cross_check, R-10 system data), never to fill an empty one. Why not caught: every double
+of a transfer without a code (#2266) was a picture whose OCR text prints no code either.
+
+R-14 (data of ``s02e``): ``ocr_extract`` = the fields that may be taken (order_code, kind
+transfer, labels ``order_code_labels``, pattern ``code_pattern``); after a label
+(``label_value``: digits, spaces / line breaks / . / -) every candidate, ``code_strip``
+removed, that is exactly 23 digits; ONE distinct value ⇒ used (evidence source
+``ocr_extract``), 0 or ≥ 2 ⇒ empty as before. A read value (verified or unverified) is never
+replaced. The ticket is never read to fill it. The code then follows the ticket rules
+unchanged (a code on no ticket order ⇒ ``code_mismatch``). ``order_number`` of the detail
+picture is NOT taken: the RSA screen prints it with no label.
+
+The pack's OWN expressions on the overlay AND the finished pack, both workflows, on pictures
+whose fields come from the REAL deterministic checks of the extract op (synthetic values). Each
+rule is also reverted and the case must then fail.
+"""
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from services.tests._w2_inc031_doubles import image_extraction, ocr_text
+from services.tests.test_ams_2158_inc03_unviewable_order_code import (
+    W2,
+    W2_OVERLAY,
+    WORKFLOWS,
+    _derive,
+)
+from services.tests.test_ams_2175_ewallet_txn_code import _wf_steps
+from services.tests.test_ams_2360_system_confirm import CODE, PAID, TXN, _route, _with
+
+#: synthetic: CODE (99001000000000006875008) printed 14 + 9 and 13 + 10 digits, as TADS-67352
+CODE_14_9, CODE_13_10 = "99001000000000 006875008", "9900100000000 0006875008"
+OTHER = "99001000000000001111111"            # 23 digits, on no ticket order
+CK_EMPTY, CK_LABEL, CK_22, CK_24, CK_TWO, CK_READ, CK_MISREAD, CK_OTHER = (
+    "ck-ma-trong-2368.png", "ck-nhan-ma-don-2368.png", "ck-22-so-2368.png",
+    "ck-24-so-2368.png", "ck-hai-ma-2368.png", "ck-da-doc-ma-2368.png",
+    "ck-doc-nham-ma-2368.png", "ck-ma-khac-2368.png")
+DETAIL = "chi-tiet-2368.png"
+
+
+def _ck(ocr: dict, **extra) -> dict:
+    """A transfer the image read answers WITHOUT an order code unless ``extra`` gives one;
+    ``ocr`` = what the OCR text prints («Nội dung» = content, «Mã đơn hàng» = order_code)."""
+    return {"screen": "transfer", "amount": "184.000đ", "paid_at": "12:23 27/10/2026",
+            "transaction_ref": TXN, "ocr": ocr, **extra}
+
+
+IMAGES = {
+    CK_EMPTY: _ck({"content": CODE_13_10, "order_code": CODE_14_9}),       # TADS-67352
+    CK_LABEL: _ck({"order_code": CODE_14_9}),                               # «Mã đơn hàng» only
+    CK_22: _ck({"order_code": "9900100000000 006875008"}),                  # 13 + 9 = 22
+    CK_24: _ck({"order_code": "99001000000000 0068750081"}),                # 14 + 10 = 24
+    CK_TWO: _ck({"content": OTHER, "order_code": CODE_14_9}),               # two codes
+    CK_READ: _ck({"content": OTHER}, order_code=CODE),                      # read on the image
+    CK_MISREAD: _ck({"order_code": CODE_14_9}, order_code="99001000000000006875009"),
+    CK_OTHER: _ck({"order_code": "99001000000000 001111111"}),             # = OTHER
+    DETAIL: {"screen": "detail", "order_number": "6875008", "amount": "184,000 đ"},
+}
+PACKS = [(path, wf) for path in (W2, W2_OVERLAY) for wf in WORKFLOWS]
+
+
+@pytest.fixture(params=PACKS, ids=[f"{p.parent.name}-{wf}" for p, wf in PACKS])
+def pack(request) -> tuple[str, dict]:
+    path, wf = request.param
+    return wf, _wf_steps(path, wf)
+
+
+def _patched(step: dict, name: str, old: str, new: str) -> dict:
+    """A copy of one step with ``old`` replaced by ``new`` in derivation ``name``."""
+    step = copy.deepcopy(step)
+    d = next(d for d in step["params"]["derivations"] if d["as"] == name)
+    assert old in d["expr"], (name, old)
+    d["expr"] = d["expr"].replace(old, new)
+    return step
+
+
+def _s02e(steps: dict, *files: str, step: dict | None = None) -> dict:
+    fields = steps["s02d_image_fields"]["params"]["fields"]
+    read = [{"file": f, "text": ocr_text(IMAGES, f)} for f in files]
+    ex = [{"extraction": image_extraction(IMAGES, f, fields, r["text"])}
+          for f, r in zip(files, read)]
+    return _derive(step or steps["s02e_image_rows"], {
+        "read": read, "ex": ex, "not_read": [], "ocr_unread": [], "fetch_failed": []})
+
+
+def _s04i(steps: dict, *files: str, s02e: dict | None = None) -> dict:
+    """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid), no reporter
+    confirmation, wired as the step's own ``inputs`` declare."""
+    rows = _s02e(steps, *files, step=s02e)
+    order = {"orderCode": CODE, "found": 1, "not_found": 0, "error_text": "",
+             "order_status": "x", "total_bill": 184000, "created_at": "", "payment_code": "P1",
+             "order_is_payment": True, "h": None, "serials": [], "total_voucher": 0,
+             "order_txns": [{"code": TXN, "amounts": [184000]}]}
+    got = _derive(steps["s04i_order_facts"], {
+        "orders": [order], "usable": rows["usable"], "details": rows["details"],
+        "unusable": rows["unusable"], "unusable_count": rows["unusable_count"],
+        "unconfirmed": rows["unconfirmed"], "confirmed_codes": [],
+        "fetch_failed_count": rows["fetch_failed_count"], "multi": 0, "tolerance": 5000,
+        "use_case": "x", "project": "TADS", "monitor": "m@mock.example",
+        "pending": rows["pending"]})
+    return {"rows": rows, "s04i": got, "fact": got["facts"][0]}
+
+
+# ── the rule is data, reads only the picture's own OCR text ──────────────────
+
+def test_the_rule_is_data_and_the_step_reads_no_ticket(pack):
+    _wf, steps = pack
+    step = steps["s02e_image_rows"]
+    data = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
+    assert data["order_code_labels"] == (
+        "['Mã đơn hàng', 'Mã đơn', 'Nội dung chuyển khoản', 'Nội dung']")
+    assert data["ocr_extract"] == ("[{'field': 'order_code', 'kinds': ['transfer'], "
+                                   "'labels': col['order_code_labels'], "
+                                   "'pattern': col['code_pattern']}]")
+    assert "order_number" not in data["ocr_extract"]      # no label on the detail screen
+    # the step's inputs: the OCR texts and the image reads only — no ticket code, no RSA
+    assert set(step["inputs"]["rows"][0]) == {"read", "ex", "not_read", "ocr_unread",
+                                              "fetch_failed"}
+    assert "s00b" not in data["fields_raw"] and "s03" not in data["fields_raw"]
+
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
+def test_the_overlay_and_the_finished_pack_carry_the_same_expressions(wf):
+    touched = {"s02e_image_rows": {"order_code_labels", "label_value", "scan_chars",
+                                   "ocr_extract", "fields_read", "fields_raw", "images"},
+               "s04i_order_facts": {"usable_all"}}
+    for sid, names in touched.items():
+        exprs = [{d["as"]: d["expr"] for d in _wf_steps(p, wf)[sid]["params"]["derivations"]
+                  if d["as"] in names} for p in (W2, W2_OVERLAY)]
+        assert set(exprs[0]) == names and exprs[0] == exprs[1], (wf, sid)
+
+
+# ── (a) TADS-67352: the code is empty on the image, printed in the OCR ⇒ paid ─
+
+@pytest.mark.parametrize("ck", [CK_EMPTY, CK_LABEL])
+def test_a_an_empty_code_is_taken_from_the_ocr_text_of_the_same_picture(pack, ck):
+    _wf, steps = pack
+    rows = _s02e(steps, ck)
+    (f,) = rows["fields_raw"]
+    assert f["extracted"] == ["order_code"]
+    assert f["d"]["order_code"] == CODE
+    assert (f["ev"]["order_code"]["status"], f["ev"]["order_code"]["source"]) == (
+        "verified", "ocr_extract")
+    (img,) = rows["images"]
+    assert (img["code"], img["code_state"], img["code_source"]) == (CODE, "valid",
+                                                                     "ocr_extract")
+    assert rows["unconfirmed"] == [] and [u["file"] for u in rows["usable"]] == [ck]
+
+
+def test_a_the_tads_67352_case_concludes_paid(pack):
+    wf, steps = pack
+    got = _s04i(steps, CK_EMPTY, DETAIL)
+    assert [i["confirm"] for i in got["s04i"]["usable_all"]] == ["ocr_extract"]
+    fact = got["fact"]
+    assert (fact["state"], fact["pay_flag"], fact["detail_files"]) == ("ok", "yes", DETAIL)
+    route = _route(wf, steps, got)
+    assert (route["check"], route["ticket"]) == (PAID[wf][1], PAID[wf][1])
+    assert route["to_w1_02"] is True
+
+
+def test_a_red_when_no_field_may_be_taken_from_the_ocr(pack):
+    _wf, steps = pack
+    off = _with(steps["s02e_image_rows"], "ocr_extract", "[]")
+    got = _s04i(steps, CK_EMPTY, DETAIL, s02e=off)
+    assert got["rows"]["images"][0]["code"] == ""
+    assert got["fact"]["state"] == "transfer_unconfirmed"
+
+
+# ── (b) 22 / 24 digits after the label ⇒ not taken ───────────────────────────
+
+@pytest.mark.parametrize("ck", [CK_22, CK_24])
+def test_b_digits_that_are_not_23_are_not_taken(pack, ck):
+    _wf, steps = pack
+    rows = _s02e(steps, ck)
+    assert rows["fields_raw"][0]["extracted"] == []
+    assert rows["images"][0]["code"] == "" and rows["images"][0]["code_source"] == ""
+    assert _s04i(steps, ck, DETAIL)["fact"]["state"] == "transfer_unconfirmed"
+
+
+@pytest.mark.parametrize("ck", [CK_22, CK_24])
+def test_b_red_when_the_pattern_is_not_the_23_digit_one(pack, ck):
+    _wf, steps = pack
+    off = _patched(steps["s02e_image_rows"], "ocr_extract", "'pattern': col['code_pattern']",
+                   "'pattern': '^[0-9]{22,24}$'")
+    assert _s02e(steps, ck, step=off)["fields_raw"][0]["extracted"] == ["order_code"]
+
+
+# ── (c) two different 23-digit codes after the labels ⇒ not taken ────────────
+
+def test_c_two_different_codes_are_not_taken(pack):
+    _wf, steps = pack
+    rows = _s02e(steps, CK_TWO)
+    assert rows["fields_raw"][0]["extracted"] == [] and rows["images"][0]["code"] == ""
+    assert _s04i(steps, CK_TWO, DETAIL)["fact"]["state"] == "transfer_unconfirmed"
+
+
+def test_c_red_when_any_number_of_values_is_accepted(pack):
+    _wf, steps = pack
+    off = _patched(steps["s02e_image_rows"], "fields_raw", "if len(vs) == 1",
+                   "if len(vs) >= 1")
+    # the first label in the text («Nội dung») carries the other code
+    assert _s02e(steps, CK_TWO, step=off)["images"][0]["code"] == OTHER
+
+
+# ── (d) a code read on the image is never replaced ───────────────────────────
+
+def test_d_a_code_read_on_the_image_is_unchanged(pack):
+    _wf, steps = pack
+    got = _s04i(steps, CK_READ, DETAIL)
+    assert got["rows"]["fields_raw"][0]["extracted"] == []
+    img = got["rows"]["images"][0]
+    assert (img["code"], img["code_source"]) == (CODE, "image")
+    assert [i["confirm"] for i in got["s04i"]["usable_all"]] == ["ocr"]
+    assert got["fact"]["state"] == "ok"
+
+
+def test_d_a_read_the_ocr_does_not_confirm_is_not_replaced_by_the_ocr(pack):
+    _wf, steps = pack
+    got = _s04i(steps, CK_MISREAD, DETAIL)
+    rows = got["rows"]
+    assert rows["fields_raw"][0]["extracted"] == [] and rows["images"][0]["code"] == ""
+    assert [(u["file"], u["field"]) for u in rows["unconfirmed"]] == [(CK_MISREAD,
+                                                                      "order_code")]
+    assert got["fact"]["state"] == "read_unconfirmed"      # the Monitor, as before
+
+
+# ── (e) the code taken is on no ticket order ⇒ code_mismatch ─────────────────
+
+def test_e_a_code_taken_from_the_ocr_on_no_ticket_order_is_a_code_mismatch(pack):
+    _wf, steps = pack
+    got = _s04i(steps, CK_OTHER, DETAIL)
+    assert got["rows"]["images"][0]["code"] == OTHER
+    fact = got["fact"]
+    assert (fact["state"], fact["mismatch_field"], fact["image_order_codes"]) == (
+        "code_mismatch", "mã đơn", OTHER)
+
+
+def test_e_red_when_no_field_may_be_taken_from_the_ocr(pack):
+    _wf, steps = pack
+    off = _with(steps["s02e_image_rows"], "ocr_extract", "[]")
+    assert _s04i(steps, CK_OTHER, DETAIL, s02e=off)["fact"]["state"] == "transfer_unconfirmed"

@@ -307,6 +307,10 @@
     "defaultMessage": "Đổi chế độ phân tích dữ liệu",
     "description": "Nhãn loại sự kiện nhật ký `admin.analyzer_mode.set`"
   },
+  "admin.audit.event.admin-approval-self-decision-set": {
+    "defaultMessage": "Đặt cho người khởi tự quyết phiếu",
+    "description": "Nhãn loại sự kiện nhật ký `admin.approval_self_decision.set`"
+  },
   "admin.audit.event.admin-department-created": {
     "defaultMessage": "Tạo phòng ban",
     "description": "Nhãn loại sự kiện nhật ký `admin.department.created`"
@@ -494,6 +498,10 @@
   "admin.audit.event.approval-requested": {
     "defaultMessage": "Xin duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.requested`"
+  },
+  "admin.audit.event.approval-self-decided": {
+    "defaultMessage": "Người khởi tự quyết phiếu của mình",
+    "description": "Nhãn loại sự kiện nhật ký `approval.self_decided`"
   },
   "admin.audit.event.approval-signal-failed": {
     "defaultMessage": "Chưa báo được cho quy trình",
@@ -1299,6 +1307,18 @@
     "defaultMessage": "Từ chối bật kích hoạt tự động",
     "description": "Nhãn loại sự kiện nhật ký `trigger.arm_refused`"
   },
+  "admin.audit.event.trigger-ticket-block-kept": {
+    "defaultMessage": "Giữ nguyên chặn quét ticket",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.block_kept`"
+  },
+  "admin.audit.event.trigger-ticket-failed-run-rerun": {
+    "defaultMessage": "Chạy lại ca làm lỗi của ticket",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.failed_run_rerun`"
+  },
+  "admin.audit.event.trigger-ticket-failed-run-resolved": {
+    "defaultMessage": "Đánh dấu ca làm lỗi đã xử lý tay",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.failed_run_resolved`"
+  },
   "admin.audit.event.trigger-ticket-polled": {
     "defaultMessage": "Quét ticket mới",
     "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.polled`"
@@ -1306,6 +1326,10 @@
   "admin.audit.event.trigger-ticket-refused": {
     "defaultMessage": "Từ chối ticket",
     "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.refused`"
+  },
+  "admin.audit.event.trigger-ticket-unblocked": {
+    "defaultMessage": "Cho quét lại ticket",
+    "description": "Nhãn loại sự kiện nhật ký `trigger.ticket.unblocked`"
   },
   "admin.audit.event.unknown": {
     "defaultMessage": "Sự kiện khác",
@@ -1947,6 +1971,10 @@
     "defaultMessage": "Chế độ của bước {step} ở chuỗi {entity}",
     "description": "aria-label ô chọn chế độ; {step} = tên bước, {entity} = chuỗi"
   },
+  "admin.auto-approval.cell-self-aria": {
+    "defaultMessage": "{step} ở {entity}: cho người khởi chạy tự quyết",
+    "description": "Nhãn đọc của checkbox người khởi tự quyết; {step} tên bước, {entity} tên chuỗi"
+  },
   "admin.auto-approval.col-actions": {
     "defaultMessage": "Thao tác",
     "description": "Cột nút Lưu / Huỷ của dòng"
@@ -2070,6 +2098,14 @@
   "admin.auto-approval.saved": {
     "defaultMessage": "Đã lưu bước {step} cho: {entities}.",
     "description": "Thông báo đã lưu; {step} = tên bước, {entities} = các chuỗi"
+  },
+  "admin.auto-approval.self-decision": {
+    "defaultMessage": "Cho người khởi chạy tự quyết",
+    "description": "Checkbox ở ô chế độ của một chuỗi: người khởi lượt chạy được tự duyệt/từ chối phiếu của bước này (ngoại lệ tách vai)"
+  },
+  "admin.auto-approval.self-decision-hint": {
+    "defaultMessage": "Người khởi vẫn phải có vai trò của bước. Mọi lần quyết đều ghi nhật ký \"approval.self_decided\". Mặc định tắt.",
+    "description": "Giải thích checkbox người khởi tự quyết"
   },
   "admin.auto-approval.set-by": {
     "defaultMessage": "Bật bởi {who}, {when}",
@@ -11803,9 +11839,21 @@
     "defaultMessage": "Chọn việc anh chị muốn làm",
     "description": "aria-label nhóm lựa chọn việc"
   },
+  "kb.labels.intent-edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa thông tin trên thẻ xác nhận chạy"
+  },
+  "kb.labels.intent-edit-back": {
+    "defaultMessage": "Quay lại thẻ xác nhận",
+    "description": "Nút bỏ sửa, về thẻ xác nhận chạy"
+  },
   "kb.labels.intent-open-run": {
     "defaultMessage": "Xem lượt chạy",
     "description": "Nút mở ca làm của thẻ ý định"
+  },
+  "kb.labels.intent-session-wait": {
+    "defaultMessage": "Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, việc sẽ tự chạy tiếp.",
+    "description": "Trạng thái thẻ khi lượt chạy chờ người đăng nhập lại do phiên hết hạn"
   },
   "kb.labels.intent-steps": {
     "defaultMessage": "Bước {done}/{total}",
@@ -21703,6 +21751,346 @@
     "defaultMessage": "(đã rút gọn) — nội dung dài, chỉ hiện phần đầu.",
     "description": "Tham số đã bị rút gọn vì quá dài"
   },
+  "work.approvals.failed.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ trong các hộp của tab Chạy lỗi và hộp Cho quét lại"
+  },
+  "work.approvals.failed.chip-person": {
+    "defaultMessage": "Chờ người xử lý",
+    "description": "Huy hiệu dòng lỗi cần một người làm việc trước (thêm PAT hoặc đăng nhập lại)"
+  },
+  "work.approvals.failed.chip-system": {
+    "defaultMessage": "Lỗi hệ thống",
+    "description": "Huy hiệu dòng lỗi do công cụ hoặc hệ thống hỏng"
+  },
+  "work.approvals.failed.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng hộp chi tiết lỗi"
+  },
+  "work.approvals.failed.col-call": {
+    "defaultMessage": "Công cụ",
+    "description": "Tiêu đề cột server.tool trong bảng lỗi"
+  },
+  "work.approvals.failed.col-code": {
+    "defaultMessage": "Mã lỗi",
+    "description": "Tiêu đề cột code (mã lỗi) trong bảng lỗi"
+  },
+  "work.approvals.failed.col-group": {
+    "defaultMessage": "Nhóm lỗi",
+    "description": "Tiêu đề cột reason (nhóm lỗi) trong bảng lỗi"
+  },
+  "work.approvals.failed.col-step": {
+    "defaultMessage": "Bước",
+    "description": "Tiêu đề cột mã bước trong bảng lỗi"
+  },
+  "work.approvals.failed.col-time": {
+    "defaultMessage": "Lúc",
+    "description": "Tiêu đề cột thời điểm trong bảng lỗi"
+  },
+  "work.approvals.failed.cut-note": {
+    "defaultMessage": "Nội dung dài nên đã được cắt bớt (đánh dấu «…[đã cắt]»).",
+    "description": "Ghi chú dưới nội dung lệnh bị giữ đã bị cắt vì quá dài"
+  },
+  "work.approvals.failed.detail": {
+    "defaultMessage": "Chi tiết",
+    "description": "Nút mở chi tiết một dòng ở tab Chạy lỗi"
+  },
+  "work.approvals.failed.detail-aria": {
+    "defaultMessage": "Xem chi tiết lỗi của ticket {key}",
+    "description": "aria-label nút Chi tiết; {key} = mã ticket"
+  },
+  "work.approvals.failed.detail-title": {
+    "defaultMessage": "Chi tiết lỗi — {key}",
+    "description": "Tiêu đề hộp chi tiết lỗi; {key} = mã ticket"
+  },
+  "work.approvals.failed.empty": {
+    "defaultMessage": "Không có lượt chạy lỗi nào cần xử lý.",
+    "description": "Trống: tab Chạy lỗi không có dòng nào"
+  },
+  "work.approvals.failed.empty-hint": {
+    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống, dòng lỗi hiện ở đây để anh chị xem và chạy lại.",
+    "description": "Gợi ý dưới thông báo trống của tab Chạy lỗi"
+  },
+  "work.approvals.failed.err-conflict": {
+    "defaultMessage": "Mục này đã được xử lý hoặc đã có lần mới thay thế — danh sách đã được tải lại.",
+    "description": "Lỗi 409 khi bấm nút ở tab Chạy lỗi hoặc Cho quét lại"
+  },
+  "work.approvals.failed.err-forbidden": {
+    "defaultMessage": "Anh chị không có quyền làm thao tác này.",
+    "description": "Lỗi 403 khi bấm nút ở tab Chạy lỗi hoặc Cho quét lại"
+  },
+  "work.approvals.failed.err-not-found": {
+    "defaultMessage": "Không tìm thấy mục này — có thể nó vừa được xử lý.",
+    "description": "Lỗi 404 khi bấm nút ở tab Chạy lỗi hoặc Cho quét lại"
+  },
+  "work.approvals.failed.err-retry": {
+    "defaultMessage": "Không thực hiện được — vui lòng thử lại.",
+    "description": "Lỗi chung của các nút ở tab Chạy lỗi và nút Cho quét lại"
+  },
+  "work.approvals.failed.err-ticket-blocked": {
+    "defaultMessage": "Ticket này đang dừng quét vì một phiếu duyệt của nó đã bị từ chối. Bấm «Cho quét lại» ở phiếu bị từ chối trước, rồi chạy lại.",
+    "description": "Lỗi 409 khi bấm Chạy lại mà ticket đang bị chặn quét do có phiếu bị từ chối"
+  },
+  "work.approvals.failed.err-unavailable": {
+    "defaultMessage": "Chưa gửi được yêu cầu chạy lại vì hệ thống điều phối chưa sẵn sàng — thử lại sau ít phút.",
+    "description": "Lỗi 503 khi bấm Chạy lại"
+  },
+  "work.approvals.failed.errors-heading": {
+    "defaultMessage": "Lỗi",
+    "description": "Tiêu đề khối lỗi trong hộp chi tiết lỗi"
+  },
+  "work.approvals.failed.faults-empty": {
+    "defaultMessage": "Lần chạy này không ghi nhận lỗi công cụ nào.",
+    "description": "Hộp chi tiết khi dòng lỗi không có lỗi bước nào"
+  },
+  "work.approvals.failed.faults-heading": {
+    "defaultMessage": "Lỗi từng bước",
+    "description": "Tiêu đề bảng lỗi theo từng bước trong hộp chi tiết"
+  },
+  "work.approvals.failed.held-at": {
+    "defaultMessage": "Giữ lúc {time}",
+    "description": "Thời điểm hệ thống giữ lại lệnh; {time} = thời điểm"
+  },
+  "work.approvals.failed.held-empty": {
+    "defaultMessage": "Không có lệnh nào bị giữ lại.",
+    "description": "Khối Hệ thống đã giữ lại trống"
+  },
+  "work.approvals.failed.held-handoff": {
+    "defaultMessage": "Bước {step} — chuyển giao sang quy trình {workflow}",
+    "description": "Tên một lần chuyển giao bị giữ; {step} = mã bước, {workflow} = mã quy trình lẽ ra nhận việc"
+  },
+  "work.approvals.failed.held-heading": {
+    "defaultMessage": "Hệ thống đã giữ lại (chưa gửi)",
+    "description": "Tiêu đề khối các lệnh ghi / chuyển giao bị giữ lại sau lỗi hệ thống; cũng là aria-label danh sách"
+  },
+  "work.approvals.failed.held-intro": {
+    "defaultMessage": "Ca làm gặp lỗi hệ thống nên các lệnh dưới đây chưa được gửi. Nội dung hiện nguyên văn (đã che dữ liệu nhạy cảm) để anh chị làm tay nếu cần.",
+    "description": "Lời dẫn khối Hệ thống đã giữ lại"
+  },
+  "work.approvals.failed.held-write": {
+    "defaultMessage": "Bước {step} — lệnh ghi {tool}",
+    "description": "Tên một lệnh ghi bị giữ; {step} = mã bước, {tool} = server.tool"
+  },
+  "work.approvals.failed.hint-pat": {
+    "defaultMessage": "Thêm hoặc cập nhật PAT cho {system} ở <link>Kết nối của tôi</link>.",
+    "description": "Hướng dẫn xử lý lỗi thiếu PAT; {system} = hệ thống; <link> = liên kết tới trang Kết nối của tôi"
+  },
+  "work.approvals.failed.hint-pat-person": {
+    "defaultMessage": "{person} thêm hoặc cập nhật PAT cho {system} ở <link>Kết nối của tôi</link>.",
+    "description": "Hướng dẫn xử lý lỗi thiếu PAT khi biết người cần làm; {person} = tài khoản người đó, {system} = hệ thống; <link> = liên kết tới trang Kết nối của tôi"
+  },
+  "work.approvals.failed.hint-sso": {
+    "defaultMessage": "Đăng xuất rồi đăng nhập lại bằng tài khoản công ty.",
+    "description": "Hướng dẫn xử lý lỗi hết phiên đăng nhập công ty"
+  },
+  "work.approvals.failed.hint-sso-person": {
+    "defaultMessage": "{person} đăng xuất rồi đăng nhập lại bằng tài khoản công ty.",
+    "description": "Hướng dẫn xử lý lỗi hết phiên đăng nhập công ty khi biết người cần làm; {person} = tài khoản người đó"
+  },
+  "work.approvals.failed.hint-system-fallback": {
+    "defaultMessage": "hệ thống cần dùng",
+    "description": "Thay cho tên hệ thống trong hướng dẫn thêm PAT khi dòng lỗi không nêu hệ thống nào"
+  },
+  "work.approvals.failed.history-by": {
+    "defaultMessage": "bởi {name}",
+    "description": "Người đóng một dòng lịch sử; {name} = tài khoản"
+  },
+  "work.approvals.failed.history-empty": {
+    "defaultMessage": "Chưa có lần xử lý nào trước đó.",
+    "description": "Lịch sử trống trong hộp chi tiết lỗi"
+  },
+  "work.approvals.failed.history-heading": {
+    "defaultMessage": "Lịch sử của ticket này",
+    "description": "Tiêu đề danh sách các lần lỗi trước của cùng ticket"
+  },
+  "work.approvals.failed.list-aria": {
+    "defaultMessage": "Danh sách lần chạy lỗi",
+    "description": "aria-label danh sách các dòng ở tab Chạy lỗi"
+  },
+  "work.approvals.failed.list-cut": {
+    "defaultMessage": "Chỉ hiện {max} mục đầu tiên.",
+    "description": "Ghi chú dưới khối khi có nhiều mục hơn giới hạn; {max} = số mục tối đa"
+  },
+  "work.approvals.failed.loading": {
+    "defaultMessage": "Đang tải các lượt chạy lỗi…",
+    "description": "Spinner khi tải tab Chạy lỗi"
+  },
+  "work.approvals.failed.note-label": {
+    "defaultMessage": "Ghi chú",
+    "description": "Nhãn ô ghi chú của hộp Đã xử lý tay (bắt buộc)"
+  },
+  "work.approvals.failed.note-required": {
+    "defaultMessage": "Cần ghi chú, tối đa {max} ký tự.",
+    "description": "Lỗi dưới ô ghi chú khi để trống; {max} = số ký tự tối đa"
+  },
+  "work.approvals.failed.ph-bad-response": {
+    "defaultMessage": "hệ thống trả về dữ liệu không đọc được",
+    "description": "Nguyên nhân của mã lỗi upstream_bad_response, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-blocked": {
+    "defaultMessage": "lời gọi bị chính sách chặn",
+    "description": "Nguyên nhân của mã lỗi ssrf / policy, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-egress-blocked": {
+    "defaultMessage": "lệnh gửi ra ngoài bị chặn",
+    "description": "Nguyên nhân của mã lỗi egress_blocked, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-http": {
+    "defaultMessage": "không kết nối được tới hệ thống đích",
+    "description": "Nguyên nhân của mã lỗi http, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-internal": {
+    "defaultMessage": "hệ thống gặp lỗi nội bộ",
+    "description": "Nguyên nhân của mã lỗi internal, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-login": {
+    "defaultMessage": "phiên đăng nhập không còn hiệu lực",
+    "description": "Nguyên nhân của mã lỗi session_expired / sso_required / sso_relogin, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-outcome-unknown": {
+    "defaultMessage": "chưa biết lệnh ghi đã thành công hay chưa",
+    "description": "Nguyên nhân của mã lỗi outcome_unknown, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-pat": {
+    "defaultMessage": "chưa có PAT dùng được",
+    "description": "Nguyên nhân của mã lỗi pat_missing, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-rate-limited": {
+    "defaultMessage": "hệ thống từ chối vì gọi quá nhiều lần",
+    "description": "Nguyên nhân của mã lỗi upstream_rate_limited, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-schema": {
+    "defaultMessage": "dữ liệu trả về sai lược đồ",
+    "description": "Nguyên nhân của mã lỗi schema, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-timeout": {
+    "defaultMessage": "hệ thống trả lời quá chậm",
+    "description": "Nguyên nhân của mã lỗi timeout / upstream_timeout, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-unauthorized": {
+    "defaultMessage": "chưa đăng nhập hoặc PAT hết hiệu lực",
+    "description": "Nguyên nhân của mã lỗi upstream_unauthorized / unauthenticated / auth, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-unavailable": {
+    "defaultMessage": "hệ thống tạm thời không dùng được",
+    "description": "Nguyên nhân của mã lỗi upstream_unavailable, chèn vào câu tóm tắt"
+  },
+  "work.approvals.failed.ph-unknown": {
+    "defaultMessage": "lỗi hệ thống (mã {code})",
+    "description": "Nguyên nhân khi mã lỗi chưa có câu riêng; {code} = mã lỗi"
+  },
+  "work.approvals.failed.reads-empty": {
+    "defaultMessage": "Ca làm chưa tra được kết quả nào.",
+    "description": "Khối Đã tra được trống"
+  },
+  "work.approvals.failed.reads-heading": {
+    "defaultMessage": "Đã tra được",
+    "description": "Tiêu đề khối trong hộp chi tiết lỗi: kết quả các lời gọi công cụ đã thành công trước khi lỗi"
+  },
+  "work.approvals.failed.reads-list-aria": {
+    "defaultMessage": "Kết quả các bước đã tra được",
+    "description": "aria-label danh sách trong khối Đã tra được"
+  },
+  "work.approvals.failed.reads-written": {
+    "defaultMessage": "Đã gửi ra ngoài",
+    "description": "Huy hiệu trên một lời gọi thành công của công cụ ghi: lệnh đó đã được gửi trước khi lỗi"
+  },
+  "work.approvals.failed.rerun": {
+    "defaultMessage": "Chạy lại",
+    "description": "Nút chạy lại ngay lần chạy lỗi của ticket"
+  },
+  "work.approvals.failed.rerun-aria": {
+    "defaultMessage": "Chạy lại ticket {key}",
+    "description": "aria-label nút Chạy lại; {key} = mã ticket"
+  },
+  "work.approvals.failed.rerun-done": {
+    "defaultMessage": "Đã yêu cầu chạy lại ticket {key}. Nếu chạy lại vẫn lỗi, một dòng mới sẽ hiện ở tab này.",
+    "description": "Thông báo sau khi bấm Chạy lại thành công; {key} = mã ticket"
+  },
+  "work.approvals.failed.resolve": {
+    "defaultMessage": "Đã xử lý tay",
+    "description": "Nút đánh dấu một dòng lỗi đã được người xử lý ngoài hệ thống; cũng là nhãn trạng thái của dòng đã đóng kiểu này"
+  },
+  "work.approvals.failed.resolve-aria": {
+    "defaultMessage": "Đánh dấu ticket {key} đã xử lý tay",
+    "description": "aria-label nút Đã xử lý tay; {key} = mã ticket"
+  },
+  "work.approvals.failed.resolve-confirm": {
+    "defaultMessage": "Xác nhận đã xử lý",
+    "description": "Nút xác nhận trong hộp ghi chú Đã xử lý tay"
+  },
+  "work.approvals.failed.resolve-done": {
+    "defaultMessage": "Đã đánh dấu ticket {key} là đã xử lý tay.",
+    "description": "Thông báo sau khi lưu Đã xử lý tay; {key} = mã ticket"
+  },
+  "work.approvals.failed.resolve-intro": {
+    "defaultMessage": "Ghi lại anh chị đã xử lý ticket này thế nào. Dòng lỗi sẽ ẩn khỏi danh sách, lịch sử vẫn được giữ.",
+    "description": "Lời dẫn trong hộp Đã xử lý tay"
+  },
+  "work.approvals.failed.resolve-title": {
+    "defaultMessage": "Đã xử lý tay — {key}",
+    "description": "Tiêu đề hộp Đã xử lý tay; {key} = mã ticket"
+  },
+  "work.approvals.failed.run-error-heading": {
+    "defaultMessage": "Thông báo của hệ thống",
+    "description": "Tiêu đề khối thông báo lỗi của ca làm khi không có lỗi bước nào"
+  },
+  "work.approvals.failed.saving": {
+    "defaultMessage": "Đang lưu…",
+    "description": "Chữ nút khi đang lưu ghi chú"
+  },
+  "work.approvals.failed.sending": {
+    "defaultMessage": "Đang gửi…",
+    "description": "Chữ nút khi đang gửi yêu cầu"
+  },
+  "work.approvals.failed.st-open": {
+    "defaultMessage": "Đang mở",
+    "description": "Trạng thái dòng lỗi: đang chờ xử lý"
+  },
+  "work.approvals.failed.st-rerun-requested": {
+    "defaultMessage": "Đã yêu cầu chạy lại",
+    "description": "Trạng thái dòng lỗi: đã bấm Chạy lại, đang chờ kết quả"
+  },
+  "work.approvals.failed.st-resolved-rerun": {
+    "defaultMessage": "Chạy lại thành công",
+    "description": "Trạng thái dòng lỗi: lần chạy sau đã qua"
+  },
+  "work.approvals.failed.st-superseded": {
+    "defaultMessage": "Đã có lần lỗi mới hơn thay thế",
+    "description": "Trạng thái dòng lỗi: ticket quét lại và lỗi lần nữa nên dòng này bị thay"
+  },
+  "work.approvals.failed.summary-bare": {
+    "defaultMessage": "Lỗi: {phrase}.",
+    "description": "Câu tóm tắt lỗi khi không biết bước; {phrase} = nguyên nhân viết sẵn theo mã lỗi"
+  },
+  "work.approvals.failed.summary-run-failed": {
+    "defaultMessage": "Ca làm dừng vì lỗi hệ thống, chưa có kết quả tin cậy.",
+    "description": "Câu tóm tắt khi ca làm thất bại mà không có lỗi công cụ nào"
+  },
+  "work.approvals.failed.summary-step": {
+    "defaultMessage": "Bước {step}: {phrase}.",
+    "description": "Câu tóm tắt lỗi khi chỉ biết bước; {step} = mã bước, {phrase} = nguyên nhân viết sẵn theo mã lỗi"
+  },
+  "work.approvals.failed.summary-step-tool": {
+    "defaultMessage": "Bước {step} gọi {tool}: {phrase}.",
+    "description": "Câu tóm tắt lỗi; {step} = mã bước, {tool} = server.tool, {phrase} = nguyên nhân viết sẵn theo mã lỗi"
+  },
+  "work.approvals.failed.tab": {
+    "defaultMessage": "Chạy lỗi",
+    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket bị lỗi hệ thống cần người xem và chạy lại"
+  },
+  "work.approvals.failed.ticket-link": {
+    "defaultMessage": "Mở ticket {key} trong tab mới",
+    "description": "aria-label liên kết mã ticket sang Jira; {key} = mã ticket"
+  },
+  "work.approvals.failed.view-run": {
+    "defaultMessage": "Xem ca làm →",
+    "description": "Liên kết từ hộp chi tiết tới ca làm bị lỗi"
+  },
+  "work.approvals.failed.workflow": {
+    "defaultMessage": "Quy trình: {name}",
+    "description": "Tên quy trình của dòng lỗi; {name} = tên quy trình"
+  },
   "work.approvals.filter.active-region": {
     "defaultMessage": "Bộ lọc đang áp dụng",
     "description": "Tên (aria-label) của hàng chip bộ lọc đang bật"
@@ -21931,6 +22319,18 @@
     "defaultMessage": "Phiếu duyệt",
     "description": "Tiêu đề trang Phiếu duyệt"
   },
+  "work.approvals.picker.add": {
+    "defaultMessage": "+ Thêm",
+    "description": "Chữ nút mở danh sách của ô nhiều giá trị (thêm một giá trị)"
+  },
+  "work.approvals.picker.choose": {
+    "defaultMessage": "— Chọn —",
+    "description": "Chữ của ô chọn khi chưa chọn giá trị nào"
+  },
+  "work.approvals.picker.group-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tiêu đề nhóm các lựa chọn còn lại (sau nhóm Đề xuất)"
+  },
   "work.approvals.picker.has-more": {
     "defaultMessage": "Còn nữa — gõ thêm để thu hẹp.",
     "description": "Còn nhiều kết quả hơn — gõ thêm để lọc"
@@ -21947,21 +22347,25 @@
     "defaultMessage": "Gõ để tìm…",
     "description": "Placeholder ô tìm lựa chọn"
   },
-  "work.approvals.picker.placeholder-selected": {
-    "defaultMessage": "Đang chọn: {value} — gõ để tìm giá trị khác…",
-    "description": "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn"
-  },
   "work.approvals.picker.results": {
     "defaultMessage": "Kết quả tìm",
     "description": "aria-label danh sách kết quả tìm"
+  },
+  "work.approvals.picker.search-label": {
+    "defaultMessage": "Tìm trong danh sách",
+    "description": "aria-label ô tìm trong khung lựa chọn"
   },
   "work.approvals.picker.searching": {
     "defaultMessage": "Đang tìm…",
     "description": "Spinner khi đang tìm lựa chọn"
   },
+  "work.approvals.picker.selected-mark": {
+    "defaultMessage": "Đang chọn",
+    "description": "Chữ cho trình đọc màn hình ở dấu ✓ của lựa chọn đang chọn"
+  },
   "work.approvals.picker.suggested": {
     "defaultMessage": "Đề xuất",
-    "description": "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)"
+    "description": "Nhãn / tiêu đề nhóm các lựa chọn do quy trình đề xuất"
   },
   "work.approvals.picker.typed-hint": {
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
@@ -21991,6 +22395,10 @@
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
   },
+  "work.approvals.planned.if-rejected": {
+    "defaultMessage": "Nếu từ chối: {label}",
+    "description": "Việc chỉ chạy khi từ chối phiếu (vd gán người từ chối làm Assignee/Monitor); {label} = câu mô tả việc đó"
+  },
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
     "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
@@ -22011,9 +22419,37 @@
     "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
     "description": "Quyền dùng để ghi"
   },
+  "work.approvals.planned.technical": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
+  },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",
     "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.scan-block.dialog-body": {
+    "defaultMessage": "Ticket {key} đang bị dừng quét vì một phiếu duyệt của nó đã bị từ chối. Cho quét lại chỉ mở chặn: ticket được quét khi nó cập nhật trên Jira lần sau, không chạy ngay.",
+    "description": "Giải thích trong hộp Cho quét lại: chỉ mở chặn, không chạy ngay; {key} = mã ticket"
+  },
+  "work.approvals.scan-block.label-active": {
+    "defaultMessage": "Đang dừng quét ticket",
+    "description": "Nhãn trên phiếu bị từ chối: ticket đang bị chặn quét lại"
+  },
+  "work.approvals.scan-block.label-released": {
+    "defaultMessage": "Đã cho quét lại bởi <b>{name}</b> lúc {time}",
+    "description": "Nhãn trên phiếu bị từ chối: chặn đã được mở; {name} = tài khoản người mở (in đậm qua <b>), {time} = thời điểm"
+  },
+  "work.approvals.scan-block.note-label": {
+    "defaultMessage": "Ghi chú (không bắt buộc)",
+    "description": "Nhãn ô ghi chú tuỳ chọn của hộp Cho quét lại"
+  },
+  "work.approvals.scan-block.release": {
+    "defaultMessage": "Cho quét lại",
+    "description": "Nút mở chặn quét lại của ticket bị từ chối"
+  },
+  "work.approvals.scan-block.release-title": {
+    "defaultMessage": "Cho quét lại ticket {key}",
+    "description": "Tiêu đề hộp Cho quét lại và aria-label nút; {key} = mã ticket"
   },
   "work.approvals.ticket-view.empty": {
     "defaultMessage": "chưa có",

@@ -97,6 +97,7 @@ import pandas as pd
 from ._comment_staleness_text import (  # noqa: F401  (re-exported for callers/tests)
     _OWN_REMINDER, _fold, _is_own_reminder, _parse_instant, _reminded_today,
 )
+from ._requester_activity import requester_activity, username as _username
 from .base import OpContext, OperationError, register
 
 logger = logging.getLogger(__name__)
@@ -200,21 +201,8 @@ def _awaiting_requester(comments: list, attachments: list, *, askers: set[str],
             anchor_at = created
     if anchor_at is None:
         return False  # nobody asked ⇒ nothing is awaited
-    for c in comments:
-        if isinstance(c, dict) and _username(c, "author") == requester and (
-                _parse_instant(c.get("created"), field="comment.created") > anchor_at):
-            return False
-    for a in attachments:
-        if not isinstance(a, dict):
-            continue
-        author, added = _clean(a.get("author_name")), _clean(a.get("created"))
-        if author is None or added is None:
-            # Unknown owner (no username) or time ⇒ cannot be used to drop the ticket: keep it
-            # (fail-safe). ``author`` (the DISPLAY name) is never compared with the reporter's
-            # username — it would be silently wrong.
-            return False
-        if author == requester and (
-                _parse_instant(added, field="attachment.created") > anchor_at):
+    for at, _raw in requester_activity(comments, attachments, requester):
+        if at is None or at > anchor_at:  # None = unknown owner/time ⇒ keep the ticket (fail-safe)
             return False
     return True
 
@@ -457,21 +445,3 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         base_cols = list(data.columns)
         return pd.DataFrame(columns=base_cols + [c for c in _OUT_COLUMNS if c not in base_cols])
     return pd.DataFrame(rows)
-
-
-def _clean(value: object) -> str | None:
-    """A username or ``None`` (empty / missing / pandas NaN all collapse to None)."""
-    if value is None:
-        return None
-    if isinstance(value, float) and pd.isna(value):
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def _username(row: dict, field: str) -> str | None:
-    """The Jira USERNAME of ``row[field]``: ``<field>_name`` when the row carries it (the
-    aegis ``jira_get_issue`` contract: ``assignee`` = display name, ``assignee_name`` =
-    username), else ``field`` itself. A mention ``[~x]`` and the routing compare
-    usernames (OQ-3); a display name tags no one (GitLab #1822)."""
-    return _clean(row.get(f"{field}_name")) or _clean(row.get(field))

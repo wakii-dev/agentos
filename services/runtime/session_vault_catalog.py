@@ -9,6 +9,24 @@ still reached only through ``SessionVault``. Uses ``self._conn()`` from the owne
 """
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
+
+def canonical_portal_host(login_url: str) -> str:
+    """Canonical host used for BOTH dedup and slug derivation. Lowercased, leading
+    dots stripped, and the ``www.`` prefix ONLY removed (every other subdomain is a
+    distinct portal — ``hcm.x.vn`` ≠ ``x.vn``). Empty when the URL has no host.
+
+    The ONE rule for "which portal is this URL": ``POST /portal-catalog`` (spec
+    portal-catalog-self-service R-4/R-8) and the pack installer (hr-07b R-21) share it."""
+    try:
+        host = (urlparse(login_url.strip()).hostname or "").lower().strip(".")
+    except (ValueError, AttributeError):
+        host = ""
+    if host.startswith("www."):
+        host = host[4:]
+    return host
+
 
 def normalize_source_system(value: object) -> str:
     """Canonical catalog key for a portal ``source_system``: strip + lowercase (TD-0078).

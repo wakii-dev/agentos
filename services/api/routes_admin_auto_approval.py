@@ -48,6 +48,9 @@ class StepPolicyWrite(BaseModel):
     mode: Literal["require", "auto", "inherit_parent"]
     fallback: Literal["require", "auto"] | None = None
     confirm_own_pat: bool = False
+    # #2364 (ADR-0109): let the run's INITIATOR decide this step's approvals. None = keep the
+    # step's current setting (default off).
+    initiator_may_decide: bool | None = None
 
 
 def _refused(reason: str, detail: str, detail_en: str, step_id: str,
@@ -142,14 +145,22 @@ async def put_auto_approval_step(flow_key: str, step_id: str, body: StepPolicyWr
             conn, tenants=tenants, flow_key=flow_key, step_id=step_id, mode=body.mode,
             fallback=body.fallback, fingerprints=fingerprints,
             uses_own_pat=own_pat and body.confirm_own_pat, by=p.username,
-            departments=getattr(p, "departments", ()) or ())
+            departments=getattr(p, "departments", ()) or (),
+            initiator_may_decide=body.initiator_may_decide)
         view = cat.step_view(conn, flow_key=flow_key, step_id=step_id)
     for row in rows:
         store.audit(event_type="approval.step_policy.changed", actor=p.username,
                     tenant_id=row["tenant_id"],
                     payload={"policy_id": row["id"], "flow_key": flow_key, "step_id": step_id,
                              "mode": row["mode"], "fallback": row["fallback"],
-                             "previous_mode": row["previous_mode"]})
+                             "previous_mode": row["previous_mode"],
+                             "initiator_may_decide": row["initiator_may_decide"]})
+        if row["initiator_may_decide"] != row["previous_initiator_may_decide"]:
+            store.audit(event_type=policy.EVENT_SELF_DECISION_SET, actor=p.username,
+                        tenant_id=row["tenant_id"],
+                        payload={"policy_id": row["id"], "flow_key": flow_key,
+                                 "step_id": step_id,
+                                 "initiator_may_decide": row["initiator_may_decide"]})
     return view or {}
 
 

@@ -8,12 +8,19 @@ import { EMPTY_FILTERS, type ApprovalFacets, type ApprovalFilters } from "@/lib/
 import { deviceWriteApi } from "@/lib/deviceWriteApi";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
+import { failedRunsApi, type FailedRunItem } from "@/lib/failedRunsApi";
 import type { RunDetail } from "@/lib/types";
 
 // Giữ nguyên nhãn + bộ bóc lỗi thật (muốn test CẢ chúng); chỉ chặn phần mạng.
 vi.mock("@/lib/approvalsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalsApi")>();
-  return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn(), facets: vi.fn() } };
+  return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn(), facets: vi.fn(), releaseScanBlock: vi.fn() } };
+});
+
+// Tab "Chạy lỗi" (spec approvals-rejected-block-failed-runs): giữ hằng khoá query, chỉ chặn phần mạng.
+vi.mock("@/lib/failedRunsApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/failedRunsApi")>();
+  return { ...actual, failedRunsApi: { list: vi.fn(), detail: vi.fn(), rerun: vi.fn(), resolve: vi.fn() } };
 });
 
 // Tên quy trình cho tiêu đề dự phòng (phiếu không có title/summary) — chỉ chặn mạng.
@@ -81,6 +88,7 @@ async function openAndFillReason() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(failedRunsApi.list).mockResolvedValue([]);
   vi.mocked(approvalsApi.list).mockResolvedValue([PENDING]);
   vi.mocked(approvalsApi.facets).mockResolvedValue(FACETS);
   vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "approved", terminal: true });
@@ -537,5 +545,52 @@ describe("ApprovalsPage — deep-link ?id= từ thông báo (spec portal-notific
     renderPage("/approvals?id=ap_missing");
     await screen.findByText("Duyệt bảng đối soát tháng 9");
     expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+  });
+});
+
+const FAILED: FailedRunItem = {
+  id: 7, item_key: "TADS-67321", ticket_url: "https://jira.example/browse/TADS-67321",
+  workflow_id: "wf_ams_inc_03_1", workflow_name: "Đơn hàng TTOL thành công không đẩy thẳng shop (INC-03.1)",
+  run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
+  summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
+  can_act: true, created_at: "2026-11-20T09:12:00Z",
+};
+
+describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-failed-runs R-4)", () => {
+  it("tab Chạy lỗi đứng sau Tất cả và hiện số dòng đang mở", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED, { ...FAILED, id: 8, item_key: "TADS-2" }]);
+    renderPage();
+    const tabs = (await screen.findAllByRole("tab")).map((el) => el.textContent ?? "");
+    expect(tabs.findIndex((x) => x.startsWith("Chạy lỗi"))).toBe(tabs.findIndex((x) => x === "Tất cả") + 1);
+    expect((await screen.findByTestId("approvals-failed-count")).textContent).toBe("2");
+  });
+
+  it("danh sách rỗng ⇒ không có viên đếm", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    await waitFor(() => expect(failedRunsApi.list).toHaveBeenCalled());
+    expect(screen.queryByTestId("approvals-failed-count")).toBeNull();
+  });
+
+  it("?tab=failed mở tab, hiện dòng lỗi, ẩn thanh lọc và KHÔNG gọi list/facets của phiếu", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED]);
+    renderPage("/approvals?tab=failed");
+    expect(await screen.findByText("TADS-67321")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Chạy lỗi/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("button", { name: /^Bộ lọc/ })).toBeNull();
+    expect(approvalsApi.list).not.toHaveBeenCalledWith("failed", expect.anything());
+    expect(approvalsApi.facets).not.toHaveBeenCalledWith("failed");
+    expect(screen.queryByText("Duyệt bảng đối soát tháng 9")).toBeNull();
+  });
+
+  it("bấm tab Chạy lỗi rồi quay lại Chờ duyệt: thanh lọc và danh sách phiếu trở lại", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    fireEvent.click(screen.getByRole("tab", { name: /Chạy lỗi/ }));
+    expect(await screen.findByText("Không có lượt chạy lỗi nào cần xử lý.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Bộ lọc/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Chờ duyệt/ }));
+    expect(await screen.findByText("Duyệt bảng đối soát tháng 9")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Bộ lọc/ })).toBeTruthy();
   });
 });

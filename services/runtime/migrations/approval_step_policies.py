@@ -65,6 +65,10 @@ def statements() -> tuple[str, ...]:
         """,
         f"CREATE INDEX IF NOT EXISTS idx_{TABLE}_flow ON {TABLE}(flow_key, step_id)",
         f"CREATE INDEX IF NOT EXISTS idx_{TABLE}_set_at ON {TABLE}(set_at)",
+        # #2364 (ADR-0109): the flow's owner lets the run's INITIATOR decide this step's
+        # approvals (separation-of-duties exception by policy). Off unless an admin turns it on.
+        f"ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS initiator_may_decide "
+        "BOOLEAN NOT NULL DEFAULT FALSE",
         *tenant_rls_statements(TABLE),
         # The retire INSERT names audit_events.tenant_id; same idempotent ALTER as
         # ``_steps_core`` so this step does not depend on the order of the two.

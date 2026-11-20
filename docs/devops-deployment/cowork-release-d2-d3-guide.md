@@ -2,7 +2,8 @@
 
 > **Đối tượng:** DevOps · **Trạng thái môi trường CI (2026-10-22):** D-1 đã xong (service `cowork-updates` và bucket đã deploy, access key S3 đã nằm trong Vault).
 > **Tài liệu liên quan:** `cowork-updates-runbook.md` (feed), `cowork-release-pipeline.md` (chi tiết script, mã lỗi).
-> Không bao giờ ghi giá trị khoá hay mật khẩu vào tài liệu, ticket, log hay chat. Chỉ ghi **tên** và **Vault path**.
+> Không bao giờ ghi giá trị khoá hay mật khẩu vào tài liệu, ticket, log hay chat. Chỉ ghi **tên** (credential, Vault path).
+> **Cập nhật 2026-11-20:** Jenkins không có plugin HashiCorp Vault (không có lệnh `withVault`). Job `cowork-release-ci` đọc khoá updater và credential S3 từ **Jenkins credentials** (`withCredentials`). Vault vẫn là nơi giữ **giá trị gốc** (nguồn khi xoay khoá); IT sao các giá trị đó vào Jenkins credentials ở mục 2.2.
 
 ---
 
@@ -43,7 +44,7 @@ npx tauri signer generate -w /tmp/cowork-updater-ci.key
 # Kết quả: /tmp/cowork-updater-ci.key (RIÊNG) và /tmp/cowork-updater-ci.key.pub (CÔNG KHAI)
 ```
 
-Đưa vào Vault (đường dẫn theo quy ước của anh/chị; bên dev đề xuất `kv/agentos/cowork/updater-ci`):
+Đưa vào Vault, làm nơi giữ giá trị gốc (đường dẫn theo quy ước của anh/chị; bên dev đề xuất `kv/agentos/cowork/updater-ci`):
 
 | Khoá trong Vault | Giá trị |
 |---|---|
@@ -57,10 +58,10 @@ vault kv put kv/agentos/cowork/updater-ci \
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD=@/tmp/cowork-updater-ci.pass
 ```
 
-- Gửi bên dev **nội dung file `.key.pub`**. Dev mở MR điền vào `apps/cowork/release-channels/ci.json` (`updater_pubkey`). Sau khi MR merge, kênh `ci` hết lỗi `updater_not_configured`.
+- Gửi bên dev **nội dung file `.key.pub`**. Dev mở MR điền vào `apps/cowork/release-channels/ci.json` (`updater_pubkey`). `ci.json` đã có pubkey từ trước (kênh `ci` không còn gặp `updater_not_configured`); bước này còn áp cho `uat`/`prod`.
 - Xoá file tạm: `rm -P /tmp/cowork-updater-ci.key /tmp/cowork-updater-ci.pass` (Linux: `shred -u`).
 - Lặp lại cho `uat` và `prod`, mỗi kênh một khoá và một mật khẩu **khác nhau**.
-- **Không làm mất khoá.** Mất khoá riêng của một kênh thì app đã cài ở kênh đó không tin bản cập nhật mới nữa: user phải cài lại tay. Vault phải có backup. **Không xoay khoá tuỳ tiện**: đổi khoá cũng phải phát hành lại app.
+- **Không làm mất khoá.** Mất khoá riêng của một kênh thì app đã cài ở kênh đó không tin bản cập nhật mới nữa: user phải cài lại tay. Vault phải có backup. **Không thay khoá trực tiếp trong Vault**: máy đã cài chỉ tin pubkey nhúng trong app. Xoay khoá đi qua bản cầu nối (bridge), xem mục 3.
 
 ### 1.2 Khoá đóng gói extension (giữ ID extension cố định) — một khoá dùng chung mọi kênh
 
@@ -78,92 +79,61 @@ openssl rsa -in /tmp/cowork-extension.pem -pubout -outform DER | base64 | tr -d 
 
 | Path | Ai đọc |
 |---|---|
-| `kv/agentos/cowork/updater-ci` | chỉ job phát hành kênh `ci` |
+| `kv/agentos/cowork/updater-ci` (giá trị gốc; bản sao ở Jenkins credentials `cowork-updater-key-ci`) | chỉ job phát hành kênh `ci` |
 | `kv/agentos/cowork/updater-uat`, `…-prod` | chỉ job `uat` / `prod` (chạy tay, có người duyệt) |
 | `kv/agentos/cowork/extension-key` | job đóng gói extension (sau này) |
 | credential S3 ghi feed (D-1, anh/chị đã tạo) | job phát hành của đúng môi trường |
 
 ---
 
-## 2. D-2 — Job phát hành (Jenkins, giống các job deploy hiện có)
+## 2. D-2 — Job phát hành macOS kênh `ci`: Jenkins `cowork-release-ci`
+
+Job đã có Jenkinsfile thật trong repo: `infra/jenkins/cowork-release-ci.Jenkinsfile` (Pipeline from SCM, **chỉ nhánh `ci`**). Mô tả đầy đủ stage, tham số, mã lỗi: `cowork-release-pipeline.md` phần A. Mục này chỉ nêu việc DevOps/IT phải dựng (ticket ITBU-12603). **macOS ci chỉ phát hành qua job này, không có lệnh tay.** Windows vẫn đi đường tay (`cowork-release-pipeline.md` phần B).
 
 ### 2.1 Máy cần có
 
-| Máy | Cài sẵn | Ghi chú |
+| Máy | Cần | Trạng thái đã kiểm (2026-11-20, chỉ đọc) |
 |---|---|---|
-| **Jenkins agent Windows** (Windows 11 hoặc Server 2022, nhãn ví dụ `windows-cowork`) | Git, Node 24 LTS, Rust stable **`x86_64-pc-windows-msvc`** (`rustup default stable-msvc`), VS 2022 Build Tools với workload C++ (VCTools), WebView2 runtime, PowerShell 5.1 | Bộ công cụ này đã build thành công trên máy thử. Script tự kiểm và báo `toolchain_*` nếu thiếu. Để nguyên thư mục cache `CARGO_TARGET_DIR` giữa các lần build cho nhanh (build lạnh khoảng 10–15 phút). |
-| **Jenkins agent Linux** (có sẵn) | `python3`, `curl`, Node 24, công cụ upload S3 (aws cli hoặc mc), đọc được Vault | Ký bản cập nhật và upload. |
+| **`MacStudio-iOS-Agent`** (Mac Studio, IT quản lý, dùng chung với nhóm mobile). **Tất cả 5 stage chạy trên máy này** (B 2026-11-20); không có agent Linux | Node 24.x, Rust ≥ 1.90 (aarch64-apple-darwin), `aws`, `minisign` trong một thư mục `~/cowork-tools` của user agent (`cargo/`, `rustup/`, `node/`, `bin/`; biến `COWORK_TOOLS_DIR`; không Homebrew, không sudo, không `~/.zshrc`; lệnh cài ở `docs/_handoff/cowork-release-pipeline-all-on-mac-code-done.md`), Xcode CLT, `notarytool`/`stapler`, python3, định danh Developer ID trong keychain `build` của user agent | Chứng chỉ **Developer ID Application, team `44KB27KZ38`, đã có** trong keychain tên `build` (không phải `login`) của user chạy agent, là keychain của nhóm mobile. Agent chạy bằng đúng user đó (suy ra từ việc workspace khớp đường dẫn trong log build mobile). Xcode CLT, `notarytool`, `stapler` đã có; Mac tới được host tải Rust/Node. Công cụ trong `~/cowork-tools` do script cài, IT không phải làm. Mac đã upload lên cùng dịch vụ S3 trong các job mobile (đã kiểm); đường tới Vault không còn áp dụng (Jenkins không có plugin Vault). Máy còn nhiều tiến trình agent Jenkins của node/user khác. |
 
-Agent Windows **không cần** quyền Vault hay S3: nó chỉ build.
+Stage build (stage 3) **không** nhận khoá updater hay credential S3 và không bind khoá updater hay credential S3 nào. Khoá updater ci và credential S3 chỉ được bind ở stage 4 (publish), sau version gate, trên cùng Mac (rủi ro ghi ở ADR 0109, sửa đổi 2026-11-20). Stage build chỉ dùng định danh Developer ID có sẵn trong keychain `build` (quyết định A của B, 2026-11-20: không nhập `.p12`), credential `cowork-build-keychain` để mở khoá keychain đó (keychain đang khoá; xem `cowork-release-pipeline.md` mục A4a) và (khi notarize) credential `cowork-apple-notary-api`. Plugin Jenkins cần: Pipeline, Credentials Binding (không cần HashiCorp Vault). Job không dùng lock (plugin Lockable Resources chưa cài trên Jenkins; mobile cũng không dùng khoá đó nên nó không bảo vệ gì; `disableConcurrentBuilds()` của job đã đủ một lần chạy một lúc).
 
-### 2.2 Các bước của job `cowork-release-ci`
+### 2.2 Việc IT/DevOps làm
 
-Kích hoạt: chạy tay, hoặc khi merge vào `ci` có đổi dưới `apps/cowork/**` hoặc `apps/cowork-extension/**`.
+Máy Mac (`MacStudio-iOS-Agent`) đã có định danh Developer ID và đã build/ký thử đạt; công cụ do script cài vào `~/cowork-tools`: IT không phải cài gì.
 
-```groovy
-// Phác thảo — DevOps chỉnh theo thư viện Jenkins của mình
-pipeline {
-  agent none
-  stages {
-    stage('Build Windows') {
-      agent { label 'windows-cowork' }
-      steps {
-        checkout scm   // nhánh ci, đúng commit
-        powershell '''
-          $env:CARGO_TARGET_DIR = "C:\\jenkins\\cache\\cowork-target"
-          powershell -ExecutionPolicy Bypass -File scripts\\cowork\\build-windows.ps1 -Channel ci -Unsigned
-        '''
-        // gom setup.exe + manifest.json để chuyển sang agent Linux
-        powershell 'Copy-Item "$env:CARGO_TARGET_DIR\\release\\bundle\\nsis\\*-setup.exe*" -Destination out\\ -Force'
-        stash name: 'win', includes: 'out/*-setup.exe, out/*-setup.exe.manifest.json'
-      }
-    }
-    stage('Sign + publish') {
-      agent { label 'linux' }
-      steps {
-        checkout scm
-        unstash 'win'
-        withVault([vaultSecrets: [[path: 'kv/agentos/cowork/updater-ci', secretValues: [
-            [envVar: 'TAURI_SIGNING_PRIVATE_KEY', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY'],
-            [envVar: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', vaultKey: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']]]]]) {
-          sh '''
-            (cd apps/cowork && npm ci)
-            # tên file có dấu cách ("RAI Cowork_<v>_x64-setup.exe"): bắt buộc đúng 1 file, luôn để trong ngoặc kép
-            set -- out/*-setup.exe; [ $# -eq 1 ] || { echo "expected exactly one setup.exe" >&2; exit 1; }; EXE="$1"
-            scripts/cowork-release.sh --channel ci --windows-artifact "$EXE" --dry-run --out-dir feed
-          '''
-        }
-        // Upload: FILE CÀI TRƯỚC, latest.json SAU (để app không thấy manifest trỏ tới file chưa có)
-        withVault(/* credential S3 ghi feed của CI */) {
-          sh '''
-            V=$(python3 -c "import json;print(json.load(open('apps/cowork/src-tauri/tauri.conf.json'))['version'])")
-            # thay bằng aws s3 cp / mc cp theo công cụ của anh/chị:
-            upload feed/updates/windows-x86_64/rai-cowork-$V-x64-setup.exe  cowork-releases/updates/windows-x86_64/  application/octet-stream
-            upload feed/updates/windows-x86_64/latest.json                    cowork-releases/updates/windows-x86_64/  application/json
-          '''
-        }
-        sh '''
-          curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' https://ci-agentos.frt.vn/cowork/updates/windows-x86_64/latest.json
-        '''
-      }
-    }
-  }
-}
-```
+**Cần để chạy dry-run đầu tiên** (khớp ticket ITBU-12603):
 
-Điểm quan trọng:
-- **S3 FPT Cloud và SDK mới:** boto3 ≥ 1.36 / AWS CLI v2 bản mới mặc định gửi checksum CRC kiểu mới, S3 FPT Cloud từ chối với `XAmzContentSHA256Mismatch` (đã gặp 2026-10-22). Đặt `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` và `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (hoặc `request_checksum_calculation="when_required"` trong `botocore.config.Config`), dùng path-style, endpoint `https://s3-sgn10.fptcloud.com`.
-- Bước ký + phát hành mới chạy thử trên macOS; chạy trên agent Linux sẽ được bên dev kiểm trước khi job chạy thật.
-- `cowork-release.sh` **tự kiểm**: SHA-256 của bộ cài khớp manifest, kênh khớp, chữ ký khớp đúng khoá của kênh. Sai là dừng với lỗi có tên (`windows_sha256_mismatch`, `updater_key_mismatch`…). Job chỉ cần dừng khi script báo lỗi, không cần tự kiểm thêm.
-- `-Unsigned` chỉ dùng cho `ci`, cho tới khi có chứng chỉ Authenticode (bên B sẽ xử lý tuần sau). Job `uat`/`prod` sẽ bị script từ chối nếu chưa ký; điều này là cố ý.
-- Không in biến khoá ra log (`set +x`). Script không đưa khoá lên dòng lệnh.
-- Hiện kênh `ci` sẽ dừng ở `updater_not_configured` cho tới khi D-3 xong (pubkey đã merge vào `release-channels/ci.json`). **Dựng job trước được**, sau D-3 là chạy thông.
+1. Tạo job `cowork-release-ci` (Pipeline from SCM, repo agentos, nhánh `ci`, đường dẫn Jenkinsfile như trên), không bật webhook GitLab: kích hoạt bằng Build with Parameters như các job khác (người bấm, cổng OneClick hoặc tài khoản CI `rai`); job không tự chạy khi merge.
+2. Tạo các Jenkins credentials, phạm vi chỉ job `cowork-release-ci`, từ giá trị hiện ở Vault (`kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release`): `cowork-updater-key-ci` (Secret text, khoá riêng updater), `cowork-updater-key-password-ci` (Secret text), `cowork-s3-release` (Username with password: access key id / secret). Job chỉ bind chúng ở stage 4, sau version gate. Biến môi trường job không bí mật: `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`. Hai biến path Vault cũ (`COWORK_UPDATER_…_PATH_CI`) không còn tồn tại.
+3. Bảo đảm Mac `MacStudio-iOS-Agent` tới được S3 (đã kiểm: job mobile đã upload lên cùng dịch vụ từ Mac này). Không cần agent Linux: tất cả chạy trên MacStudio-iOS-Agent.
+
+**Làm sau, không chặn dry-run:**
+
+- Notarize: credential `cowork-apple-notary-api` (Secret file `.p8`, phạm vi job này) và biến `APPLE_API_KEY`, `APPLE_API_ISSUER`. Key do admin Apple Developer cấp, không phải IT. Chưa có thì giữ `COWORK_APPLE_NOTARIZE=0`.
+- Credential `cowork-build-keychain` (mật khẩu keychain `build`): chỉ khi lần chạy thật báo `keychain_sign_probe_failed`, rồi đặt `COWORK_UNLOCK_KEYCHAIN=1` (OQ-21).
+- Bridge khi xoay khoá (mục 3): Jenkins credentials `cowork-updater-key-prev` và `cowork-updater-key-password-prev` (khoá cũ; khi đó `cowork-updater-key-ci` đổi sang khoá mới; giá trị gốc ở Vault), route ingress `https://ci-agentos.frt.vn/feeds/ci-v2` với policy đọc ẩn danh (OQ-11).
+- Ghi chú S3 FPT Cloud: Jenkinsfile đã đặt `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` (xem lỗi `XAmzContentSHA256Mismatch`, 2026-10-22); không cần IT làm gì.
 
 ### 2.3 Nghiệm thu
 
-1. `GET https://ci-agentos.frt.vn/cowork/updates/windows-x86_64/latest.json` ra `200 application/json`.
-2. File cài tải về có SHA-256 trùng trường `platforms.windows-x86_64.sha256` trong `latest.json`.
-3. Trang **Thiết bị** trên Portal CI hiện nút **"Tải RAI Cowork"** kèm số phiên bản.
-4. Máy Windows đã cài bản cũ tự nhận bản mới (bên dev kiểm trên máy thử).
+1. **Dry-run:** chạy tay trên `ci` với `COWORK_RELEASE_DRY_RUN=1`: stage 1–3 thật, stage 4 chỉ `--verify-only` + `feed-upload.sh --plan`; log không bind credential khoá/S3, stage 3 không bind credential nào ngoài `cowork-apple-notary-api`.
+2. `GET <feed>/darwin-aarch64/latest.json` ra `200 application/json`, version = bản vừa phát hành, SHA-256 artifact khớp bản ghi; PUT qua feed ra 403.
+3. Mac đã cài bản N (≥ 0.2.0) tự lên N+1 từ feed (bên dev kiểm).
+4. Rollback drill: N+1 → `COWORK_RELEASE_MODE=rollback`, `COWORK_ROLLBACK_TO=N` ⇒ `latest.json` = N, smoke xanh; publish lại N+1 ⇒ `version_already_published`.
 
-Báo bên dev khi xong bước 1.1 (gửi 3 pubkey + pubkey extension) và khi job chạy được lần đầu.
+Khi job lỗi, tra bảng mã lỗi ở `cowork-release-pipeline.md` mục A10.
+
+---
+
+## 3. Xoay khoá updater kênh `ci` (bridge)
+
+Dùng khi đổi khoá ci (lần đầu: khoá cũ → khoá mới; giá trị gốc ở Vault `kv/agentos/cowork/updater-ci` và `kv/agentos/cowork/updater-ci-v2`, sao vào Jenkins credentials). Máy chỉ tin pubkey nhúng trong app, nên phải có **một bản cầu nối (0.2.0)**: ký bằng khoá cũ cho feed cũ, nhưng nhúng pubkey và endpoint mới.
+
+1. D sinh khoá mới (mục 1.1), cất vào Vault `updater-ci-v2` (giá trị gốc), gửi pubkey cho dev. Dev merge MR đổi `ci.json` (pubkey + endpoint mới) cùng MR bump 0.2.0.
+2. D dựng route + policy cho feed mới và tạo credential Jenkins `cowork-updater-key-prev` / `cowork-updater-key-password-prev` từ khoá cũ và đổi `cowork-updater-key-ci` / `cowork-updater-key-password-ci` sang khoá mới.
+3. Chạy tay job `cowork-release-ci` trên `ci` với `COWORK_RELEASE_MODE=bridge`, `COWORK_BRIDGE_FROM=<commit của bản cuối trên feed cũ>` (với 0.1.21 là `0fd12964`). Nên chạy dry-run cùng tham số trước.
+4. Job ký cùng byte hai lần, upload feed mới trước rồi feed cũ, smoke cả hai. Từ 0.2.1 build thường ký khoá mới, chỉ lên feed mới; feed cũ đóng băng ở 0.2.0.
+5. **Chỉ gỡ khoá cũ** khi có bằng chứng mọi máy `ci` đang hoạt động đã ≥ 0.2.0. Hôm nay chưa đo được (app chỉ báo version lúc liên kết máy, OQ-13) nên **giữ cả hai khoá** tới khi có cách đo hoặc B xác nhận tay.
+
+Lỗi thường gặp của bridge (`bridge_required`, `bridge_previous_key_mismatch`, `bridge_already_done`…) và cách xử lý: `cowork-release-pipeline.md` mục A7, A10.

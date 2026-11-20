@@ -24,10 +24,33 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # Own ServiceAccount, no API token in the pod: nginx never calls the Kubernetes API
+      # (#2327 H-19).
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      # Spread replicas across zones, then nodes (soft, same shape as agentos-api; #2327 H-16).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ .Release.Name }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ .Release.Name }}
+      # Non-root nginx (uid 101 of the image, ui-v2.Dockerfile) on a read-only root: #2327 H-1.
+      securityContext:
+        {{- toYaml .Values.securityContext.pod | nindent 8 }}
       containers:
         - name: ui
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext.container | nindent 12 }}
           # Runtime endpoint config — entrypoint bake vào /config.js lúc start.
           env:
             - name: AGENTOS_API_BASE
@@ -35,15 +58,16 @@ spec:
             - name: AGENTOS_WS_BASE
               value: {{ .Values.endpoints.wsBase | quote }}
           ports:
-            - containerPort: 80
+            - name: http
+              containerPort: {{ .Values.containerPort }}
           {{- if .Values.probes.enabled }}
           # spec prod-readiness R-11. /config.js is written by ui-entrypoint.sh at start and
-          # served by its own exact nginx location (`try_files $uri =404`, no SPA fallback),
+          # served by its own exact nginx location (alias to /tmp, no SPA fallback),
           # so a 200 proves nginx is up AND the runtime config was baked. Static, no backend.
           readinessProbe:
             httpGet:
               path: {{ .Values.probes.path }}
-              port: 80
+              port: {{ .Values.containerPort }}
             initialDelaySeconds: {{ .Values.probes.readinessInitialDelaySeconds }}
             periodSeconds: {{ .Values.probes.readinessPeriodSeconds }}
             timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
@@ -51,11 +75,25 @@ spec:
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.path }}
-              port: 80
+              port: {{ .Values.containerPort }}
             initialDelaySeconds: {{ .Values.probes.livenessInitialDelaySeconds }}
             periodSeconds: {{ .Values.probes.livenessPeriodSeconds }}
             timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
             failureThreshold: {{ .Values.probes.livenessFailureThreshold }}
           {{- end }}
+          # Let the gateway drop this endpoint before nginx stops (the image's STOPSIGNAL is
+          # SIGQUIT = graceful): no 502 on a rollout or scale-down (#2327 H-17).
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.preStopSleepSeconds }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          # The only writable paths: pid, nginx temp dirs and /tmp/ui-runtime/config.js.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

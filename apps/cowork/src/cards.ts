@@ -127,6 +127,8 @@ export interface ConfirmCard {
   readonly rows: readonly ConfirmRow[];
   readonly confirm_label: string;
   readonly cancel_label: string;
+  /** "Sửa" form (contract field; Portal renders it, Cowork ignores it for now). */
+  readonly edit_form?: FormCard;
 }
 
 export interface RunStatusCard {
