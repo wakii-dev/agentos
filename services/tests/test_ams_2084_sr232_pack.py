@@ -327,13 +327,14 @@ def test_no_exclusion_type_concludes_an_exclusion():
 
 
 def _ticket_codes(summary: str, description: str) -> list[str]:
-    from services.runtime.specs.expr_engine import evaluate
+    """#2333: as the workflow runs it — s00p_chat_inputs → gate s00r_required (THE ticket text)
+    → s00b_ticket_facts."""
+    from services.tests.test_ams_2121_sr23_gapfix import _derive, _table
 
-    col = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
-           "expected": None, "goal": None, "required": [], "ticket_error": None}
-    for d in _steps()["s00b_ticket_facts"]["params"]["derivations"]:
-        col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
-    return col["asked_codes"]
+    row = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
+           "expected": None, "goal": None, "ticket_error": None,
+           "required": _table("ams_required_fields")["rows"]}
+    return list(_derive("wf_ams_sr_23_2", "s00b_ticket_facts", [row])[0]["asked_codes"])
 
 
 def test_a_generic_promotion_word_before_the_label_does_not_hide_the_code():

@@ -43,7 +43,9 @@ LIFTED = {
 }
 CHECK = "ams_ticket_required_check"
 #: #2332 (spec ams-use-case-contract R-1): ams_ticket_fields_plan 1.1.0 — applies = has a route
-VERSION = {"ams_ticket_fields_plan": "1.1.0"}
+VERSION = {"ams_ticket_fields_plan": "1.1.0",
+           # #2333 (D-B): + source media_attachment (image OR clip)
+           "ams_ticket_required_check": "1.1.0"}
 IMG = {"filename": "anh.png", "mime_type": "image/png"}
 ORDER = "99001000000000000001502"
 
@@ -245,17 +247,19 @@ def test_inc151_rows_give_the_same_answer_as_s00c():
 
 
 def _sr231_rows() -> list[dict]:
-    doc = json.loads(W2.read_text("utf-8"))
-    table = next(t for t in doc["tables"] if t["name"] == "ams_ticket_required_fields")
+    doc = json.loads(W1.read_text("utf-8"))  # #2333: ams_required_fields is pack W1's
+    table = next(t for t in doc["tables"] if t["name"] == "ams_required_fields")
     return table["rows"]
 
 
 def _s00b_missing(ticket: dict, goal: str | None) -> list[str]:
-    col = {"description": ticket["description"], "summary": ticket["summary"], "goal": goal,
+    """SR-23.1's own Bước 4.1 verdict as the workflow runs it — #2333: s00r_required (this
+    skill, through the workflow's own binding) then s00b_ticket_facts."""
+    from services.tests.test_ams_2121_sr23_gapfix import _derive
+
+    row = {"description": ticket["description"], "summary": ticket["summary"], "goal": goal,
            "order_code": ORDER, "required": _sr231_rows(), "ticket_error": None}
-    for d in _steps(W2, "wf_ams_sr_23_1")["s00b_ticket_facts"]["params"]["derivations"]:
-        col[d["as"]] = evaluate(d["expr"], {"col": col})
-    return col["missing"]
+    return list(_derive("wf_ams_sr_23_1", "s00b_ticket_facts", [row])[0]["missing"])
 
 
 SR231_TICKETS = [

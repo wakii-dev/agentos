@@ -518,6 +518,32 @@ def test_a_fragment_is_refused_loud(library, tmp_path, mutate, match):
         _finish_with(overlay, library, tmp_path)
 
 
+def test_a_fragment_binds_another_pack_s_table_only_through_external_tables(library, tmp_path):
+    """#2333: a fragment reading a table another pack owns (W2 SR-22/23 → W1's
+    ams_required_fields) lists it in ``external_tables`` — the SAME rule as a block's
+    (``_pack_from_template_blocks``): not declared and not listed ⇒ refused; listed ⇒ bound by
+    name, not copied into the pack; the key never lands on the finished workflow."""
+    frag = _fragment()
+    frag.pop("tables")
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    for listed in (None, ["another_table"]):
+        if listed is not None:
+            frag["external_tables"] = listed
+        _write(tmp_path, frag_a=frag)
+        with pytest.raises(fin.FinishError, match=r"binds table\(s\) \['fragment_codes'\]"):
+            _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    frag["external_tables"] = ["fragment_codes"]
+    _write(tmp_path, frag_a=frag)
+    pack = _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    assert "fragment_codes" not in [t["name"] for t in pack["tables"]]
+    assert pack["workflows"][1] == frag["workflow"] and "external_tables" not in pack["workflows"][1]
+    frag["external_tables"] = ["fragment_codes", "fragment_codes"]
+    _write(tmp_path, frag_a=frag)
+    with pytest.raises(fin.FinishError, match="distinct non-empty names"):
+        _finish_with(copy.deepcopy(overlay), library, tmp_path)
+
+
 def test_a_fragment_replaces_a_draft_workflow_only_when_the_overlay_held_it_back(
         library, tmp_path):
     """#2172 (spec ams-sr-13-1): a hand-written body may take over the id of a draft workflow,

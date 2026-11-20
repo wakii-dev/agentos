@@ -135,11 +135,12 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
 
 # ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
 def test_the_gate_rows_are_sr_23_1_s_and_the_ticket_is_read_with_its_expressions():
-    rows = _table("ams_ticket_required_fields")["rows"]
+    rows = _table("ams_required_fields")["rows"]
     mine = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == UC]
     theirs = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == "SR-23.1"]
     assert mine == theirs and [r["field"] for r in mine] == ["action", "user", "goal"]
-    for name in ("ticket_raw", "ticket_lines", "text", "key", "computed", "complete", "ticket_unread"):
+    # #2333: no `computed`; the ticket text is the gate's (s00r_required), the same for both
+    for name in ("complete", "ticket_unread"):
         assert _expr(WF, "s00b_ticket_facts", name) == _expr(SR231, "s00b_ticket_facts", name), name
     assert _expr(WF, "s00b_ticket_facts", "missing") == _expr(SR231, "s00b_ticket_facts", "missing").replace(
         "'SR-23.1'", "'SR-22.1'")
@@ -195,7 +196,7 @@ def test_times_are_vn_wall_clock_shown_as_sent():
 def _ticket_facts(text: str) -> dict:
     return _derive(WF, "s00b_ticket_facts", [{"summary": "Check log thao tác (mẫu)", "description": text,
                                               "order_code": "99001000000000000002101", "goal": "", "required":
-                                              _table("ams_ticket_required_fields")["rows"], "ticket_error": "",
+                                              _table("ams_required_fields")["rows"], "ticket_error": "",
                                               "monitor_email": "m@mock.example"}])[0]
 
 
@@ -288,7 +289,7 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.48.0"  # #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.49.0"  # #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
     assert _w1_table("ams_use_case_keywords")["version"] == "1.12.0"  # #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge

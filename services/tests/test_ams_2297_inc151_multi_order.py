@@ -71,7 +71,7 @@ def _s00n(typed=None, summary="", description="", comments=None) -> dict:
 
 def test_the_order_code_input_is_optional_and_s00n_is_the_one_reader():
     wf = _wf(load_pack_file(PACK_FILE))
-    assert wf["version"] == "1.11.1"  # #2332: 1.11.1 (fields_plan@1.1.0)
+    assert wf["version"] == "1.11.2"  # #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)
     inp = next(i for i in wf["definition"]["inputs"] if i["name"] == "order_code")
     assert inp["required"] is False and "pattern" not in inp   # a list of codes is not one pattern
     steps = _steps()
@@ -153,8 +153,8 @@ def test_s00c_counts_the_order_code_from_s00n_whatever_the_block_said():
 
 
 def test_the_intake_table_row_for_the_order_code_stays_the_label_s00c_filters_on():
-    pack = load_pack_file(PACK_FILE)
-    table = next(t for t in pack["tables"] if t["name"] == "ams_ticket_required_fields")
+    pack = install_view(load_pack_file(PACK_FILE))  # #2333: + W1's ams_required_fields
+    table = next(t for t in pack["tables"] if t["name"] == "ams_required_fields")
     row = next(r for r in table["rows"] if (r["use_case"], r["field"]) == ("INC-15.1", "order_code"))
     label = next(d for d in _steps()["s00c_requester_info"]["params"]["derivations"]
                  if d["as"] == "order_label")

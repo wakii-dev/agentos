@@ -20,7 +20,8 @@
     "#2172 (spec ams-sr-13-1 R-1…R-9): wf_ams_sr_13_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the new body, scripts/_pack_from_template_include.py): project scope from ams_w2_conclusions, input check (phone + date), window ±2h / whole day, list_messages 1.1.0, decision by message count, PL2.3 + VietHQ3 for TADS and VADS from ams_w2_conclusions 1.22.0 (2 rows; 1.20.0 is INC-19.1 #2219, 1.21.0 INC-13.1 #2293), W1-04 gets the message list as `result`. The run input `pl` is gone.",
     "#2297 (spec ams-inc-15-1-aegis, stage 1): wf_ams_inc_15_1 1.11.0 — order_code optional (label / note authored here, the draft's pattern removed with null); new step s00n_order_codes (in the draft, values here) reads the typed code(s) else the 20-25 digit codes of summary + description + comments, cap 5; s00b lookup, s00c (has_order = s00n found a code), every ${order_code} reads s00n first_code; s04d is_reply + reply_* for the four comment-only conclusions, s04e guard excludes them, s04f guard takes them (WF-W1-04, keep_status true). Edited in the finished pack like #2260.",
     "#2297 D2 (spec ams-inc-15-1-aegis, stage 2): wf_ams_inc_15_1 1.11.0 stays the one bump — the lookups loop over EVERY extracted order code (cap 5): s00b lookup per code, s01a for_each max 5 (a refused read = that order not found), s01b_order_list / _facts per-order rows, s01c_order_plan, s02a/b/c voucher rows + one image per order (table_evidence_image 1.2.0 group_by), s03a / s03b_ledger_items / s03b / s03c_orders per-order SĐT + ledger, s03c_points_ledger one merged ledger, s03d marks (+ own_code, gap), s03e_orders / _points_rows per-order facts, s03f sort by row_offset, s03g table_row_window 1.1.0 group_by order_code, s03h per-order STT, s04a_facts one row per order → s04a_detect / s04b per order, s04c one image per order, s04d_order_text + s04d_ticket_text ONE merged note listing every order and the ticket-level route: WORST WINS (any order with PL / images → s04e W1-02, only all-comment-only → s04f W1-04). Edited in the finished pack like #2260.",
-    "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
+    "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
+    "#2333: table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -72,7 +73,7 @@
       "#2120 (2026-11-15, B): wf_ams_inc_21_1 1.4.0 — INC-21.1 step 4.5 (AMS sheet «Bước»): the pair (Ngành hàng, Loại hàng) is looked up in the new table ams_boom_masterdata 1.0.0 (197 pairs, keys = PIM codes without leading zeros) inside s03d; a group the pair does not define is Bước 8d (no_masterdata), a defined group the boom data lacks is Data (not_in_boom_data), price ≤ 0 on a defined BoomGia stays price_not_positive; when the ticket names no boom type the SKU is judged on the groups its pair defines. ams_w2_conclusions 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, team '' (the person comes from wf_ams_w1_02 ams_assignee_by_pl, PL Data), as the AMS sheet says (OQ-9). One new result column «Định nghĩa in boom». Fix 2 (same 1.4.0): the pair join trims + normalises BOTH sides (a table row typed \"05\" / \" 124\" joins the PIM \"5\" / \"124\"); an EMPTY ams_boom_masterdata (md_loaded = 0) never makes 8d — the SKU that would have become 8d is lookup_failed with the text «Bảng tra cứu định nghĩa in boom (ams_boom_masterdata) đang rỗng».",
       "#2129 (2026-11-16, B): wf_ams_inc_21_1 1.5.0 — INC-21.1 step 4.2 (AMS sheet «Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng») is read through the be-rsa-v2 layer, not PIM direct: s02_get_product_by_sku calls mcp_ict_boom_read_get_product_by_sku@1.0.0 (aegis ict-boom-read.getProductBySku = GET /api/v1/sales-consultant/product-redis/{sku}, path-only, flat {skuCode, skuName, industryCode, industryName, productTypeCode, productTypeName}; {} = unknown SKU; productSector.uniqueId / productType.uniqueId = PIM level 1 / 2, never rootIndustry / rootProductType — on a laptop rootIndustry is 04 while the industry is 05). The step was s02_get_product_categories (ict-pim-category-read); the server entry is removed with it (no step calls it; allow_tools of ict-boom-read is derived), the published PIM library skill and its mock fixture stay. s03d keeps every column name and reads the flat keys; pim_found = the answer carries skuCode; the SKU lookup error label is «Ngành/loại hàng (RSA):». Evidence: POST …/product/get-by-sku = HTTP 500 for every real SKU on CI (rejected: a 500 also trips Kong AI's per-API breaker for all be-rsa tools); product-redis = 200 on 6/6 SKUs.",
       "#2158 (spec ams-inc-03-1-aegis R-15…R-18 + ams-inc-03-2-aegis R-10…R-13, B approve 2026-11-16, TADS-67046): INC-03.1 2.2.0 + INC-03.2 2.1.0 — (1) an order read refused with for_each report[].reason = not_permitted (any code: the gateway's forbidden or RSA's own upstream_forbidden) is its own order state unviewable ⇒ order_unviewable ('chưa xem được đơn — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng', B: neither a sure permission gap nor not found); never classified from error TEXT (the denied_text regex and the '403' regex are gone); order_not_found only on an answer with no order; no reason ⇒ lookup_error. (2) ticket order_unviewable ⇒ WF-W1-04 (comment as the Monitor, Monitor PAT, no requester tag), never a bare degraded run; the other stops stay degraded for AMS. (3) every WF-W1-04 hand-off (needs_requester, no_order_code, order_unviewable) passes keep_status = true ⇒ W1-04 1.9.0 keeps the ticket's status. (4) s02e reads the image's order code by the R-8 rule (23 digits standalone, after removing spaces / dots / dashes): valid / invalid (digits but not 23) / none; s04i order_imgs: an image coded for another ticket order is not this order's, a valid code on no ticket order ⇒ code_mismatch (order_code_mismatch, 'mã đơn'), an invalid code ⇒ code_invalid (order_code_invalid, 'mã đơn trên ảnh không hợp lệ'), both needs_requester; an image without a code is never an error; a matching image still wins (state order ok → fetch_failed → code_mismatch → code_invalid → unreadable / no_image).",
-    "#2158 issue item 2 (2026-11-16): EVERY stop of INC-03.1 / INC-03.2 (text_too_long, too_many_codes, no_image, too_many_images, order_unviewable, lookup_error, fetch_failed, no_voucher, no_result — one list, s06f stop_ids) with a Monitor on the ticket (s06f stop_to_monitor) hands WF-W1-04 a note FOR THE MONITOR through the same s06j_handoff (comment as the Monitor with the Monitor's PAT, no requester tag, keep_status = true): result 'Quy trình kiểm tra thanh toán chưa kết luận được …', cause = the ticket rule's reason + the order details, action 'Monitor kiểm tra và xử lý theo lý do trên …' (order_unviewable keeps its own sentences). The run still ends degraded with the same reason for AMS (s06i_handoff degrade case on stop_to_monitor). no_monitor (nobody to write as) and a stop without a Monitor keep the old degraded run, no hand-off.",
+      "#2158 issue item 2 (2026-11-16): EVERY stop of INC-03.1 / INC-03.2 (text_too_long, too_many_codes, no_image, too_many_images, order_unviewable, lookup_error, fetch_failed, no_voucher, no_result — one list, s06f stop_ids) with a Monitor on the ticket (s06f stop_to_monitor) hands WF-W1-04 a note FOR THE MONITOR through the same s06j_handoff (comment as the Monitor with the Monitor's PAT, no requester tag, keep_status = true): result 'Quy trình kiểm tra thanh toán chưa kết luận được …', cause = the ticket rule's reason + the order details, action 'Monitor kiểm tra và xử lý theo lý do trên …' (order_unviewable keeps its own sentences). The run still ends degraded with the same reason for AMS (s06i_handoff degrade case on stop_to_monitor). no_monitor (nobody to write as) and a stop without a Monitor keep the old degraded run, no hand-off.",
       "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12, B 2026-11-17, TADS-67115; the fields arrive with aegis#305): INC-03.1 2.2.1 + INC-03.2 2.1.1 — s04i_order_facts orders_tx reads a wallet's transaction codes (getPaymentHistory eWallets[] / eWalletsOnline[]) from the element's transactionId and referenceId, as the QR / transfer lists read theirs; transactionVendor is the wallet's NAME (MoMo, Zalopay), no longer a code. Before: an order paid by a wallet always read 'mã giao dịch' mismatch (the picture's wallet code ≠ 'MoMo') and a picture that printed 'MoMo' as its code matched. An element without either field has no code (the picture then finds none ⇒ txn_missing, never a silent match). One expression, no per-wallet branch; the other sources (qr txnCode / referenceId, transfers, payoo, order transactionId) are unchanged.",
       "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI).",
       "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME), not .monitor (the display name, which W1-02 s04b_monitor_email rejects against ^[A-Za-z0-9._@-]{1,128}$). pack_version stays 0.4.0.",
@@ -1191,189 +1192,6 @@
             "match": "",
             "server": "ict-einvoice-read",
             "label": "hệ thống HĐĐT trả 403 — chưa có hoá đơn hoặc lỗi hệ thống HĐĐT (FIS trả cùng một mã cho cả hai)"
-          }
-        ]
-      },
-      {
-        "name": "ams_ticket_required_fields",
-        "version": "1.6.0",
-        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có.",
-        "columns": [
-          {
-            "name": "use_case",
-            "type": "string"
-          },
-          {
-            "name": "field",
-            "type": "string"
-          },
-          {
-            "name": "label",
-            "type": "string"
-          },
-          {
-            "name": "pattern",
-            "type": "string"
-          },
-          {
-            "name": "source",
-            "type": "string"
-          }
-        ],
-        "rows": [
-          {
-            "field": "action",
-            "label": "mô tả hành động thao tác trên đơn",
-            "pattern": "\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b[^\\n]{0,25}?\\bdon\\b|\\bdon\\b[^\\n]{0,25}?\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b",
-            "use_case": "SR-22.1",
-            "source": "text"
-          },
-          {
-            "field": "user",
-            "label": "mã user thao tác",
-            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
-            "use_case": "SR-22.1",
-            "source": "text"
-          },
-          {
-            "field": "goal",
-            "label": "mong muốn",
-            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
-            "use_case": "SR-22.1",
-            "source": "text"
-          },
-          {
-            "field": "action",
-            "label": "mô tả hành động thao tác trên đơn",
-            "pattern": "\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b[^\\n]{0,25}?\\bdon\\b|\\bdon\\b[^\\n]{0,25}?\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b",
-            "use_case": "SR-23.1",
-            "source": "text"
-          },
-          {
-            "field": "user",
-            "label": "mã user thao tác",
-            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
-            "use_case": "SR-23.1",
-            "source": "text"
-          },
-          {
-            "field": "goal",
-            "label": "mong muốn",
-            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
-            "use_case": "SR-23.1",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.2",
-            "field": "user",
-            "label": "mã user thao tác",
-            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.2",
-            "field": "promo_code",
-            "label": "mã / tên cơ cấu khuyến mãi",
-            "pattern": "(?:ctkm|chuong\\s*trinh(?:\\s*(?:km|khuyen\\s*mai))?|co\\s*cau(?:\\s*(?:km|khuyen\\s*mai))?)[ \\t\\xa0]*(?:[:-][ \\t\\xa0]*[\\u201c\\u00ab\\\"']?|[\\u201c\\u00ab\\\"'])[a-z0-9]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.2",
-            "field": "time",
-            "label": "thời gian áp dụng",
-            "pattern": "(?:ap\\s*dung|thoi\\s*gian|ngay|luc)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:ap\\s*dung|thoi\\s*gian|ngay|luc)",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.2",
-            "field": "goal",
-            "label": "mong muốn",
-            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.3",
-            "field": "time",
-            "label": "thời gian tạo, hoàn tất đơn hàng",
-            "pattern": "(?:thoi\\s*gian|ngay|luc|tao\\s*don|hoan\\s*tat)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:thoi\\s*gian|ngay|luc|tao\\s*don|hoan\\s*tat)",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.3",
-            "field": "invoice_info",
-            "label": "thông tin hoá đơn điện tử",
-            "pattern": "so\\s*(hoa\\s*don|hd\\b)|ky\\s*hieu|mau\\s*so|ngay\\s*(hoa\\s*don|hd\\b)|tra\\s*cuu|(\\bhd(dt)?\\b|hoa\\s*don)[^.\\n]{0,40}?\\b(so\\s*[:#]?\\s*\\d|(chua|khong|loi|sai|thieu|xuat|cap|da\\s+(co|len|nhan|phat))\\b)",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.3",
-            "field": "user",
-            "label": "mã user thao tác tạo / hoàn tất đơn",
-            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-23.3",
-            "field": "goal",
-            "label": "mong muốn",
-            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-22.2",
-            "field": "user",
-            "label": "mã user thao tác",
-            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-22.2",
-            "field": "promo_code",
-            "label": "mã / tên cơ cấu khuyến mãi",
-            "pattern": "(?:ctkm|chuong\\s*trinh(?:\\s*(?:km|khuyen\\s*mai))?|co\\s*cau(?:\\s*(?:km|khuyen\\s*mai))?)[ \\t\\xa0]*(?:[:-][ \\t\\xa0]*[\\u201c\\u00ab\\\"']?|[\\u201c\\u00ab\\\"'])[a-z0-9]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-22.2",
-            "field": "time",
-            "label": "thời gian áp dụng",
-            "pattern": "(?:ap\\s*dung|thoi\\s*gian|ngay|luc)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:ap\\s*dung|thoi\\s*gian|ngay|luc)",
-            "source": "text"
-          },
-          {
-            "use_case": "SR-22.2",
-            "field": "goal",
-            "label": "mong muốn",
-            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
-            "source": "text"
-          },
-          {
-            "use_case": "INC-15.1",
-            "field": "order_code",
-            "label": "mã đơn hàng",
-            "pattern": "",
-            "source": "text"
-          },
-          {
-            "use_case": "INC-15.1",
-            "field": "customer_phone",
-            "label": "SĐT khách hàng",
-            "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
-            "source": "text"
-          },
-          {
-            "use_case": "INC-15.1",
-            "field": "points",
-            "label": "điểm cần hoàn",
-            "pattern": "(?<![\\d.,])\\d[\\d.,]*[ \\t]*diem|diem(?:[ \\t]+can[ \\t]+hoan)?[ \\t*|]*[:=\\-]?[ \\t*|]*\\d",
-            "source": "text"
-          },
-          {
-            "use_case": "INC-15.1",
-            "field": "image",
-            "label": "ảnh đính kèm",
-            "pattern": "",
-            "source": "image_attachment"
           }
         ]
       },
@@ -10886,7 +10704,7 @@
         "customer_reference",
         "ticket_content"
       ],
-      "data_purpose": "Đọc ticket Jira (bằng kết nối Jira của chủ nhân viên số, như SR-10.1), đơn hàng Long Châu trên RSA (trạng thái, giờ huỷ, tổng tiền voucher, serial voucher), trạng thái từng serial voucher trên Promotion, SĐT + tên khách của đơn (chỉ khi người chạy không nhập SĐT) và lịch sử tích / tiêu điểm của khách qua aegis bằng token của người chạy, để kết luận đơn huỷ đã được hoàn điểm voucher chưa; chỉ đọc. Hai ảnh bằng chứng dựng từ dữ liệu của lượt, có phần đầu (mã đơn, trạng thái / giờ huỷ; SĐT + tên khách và kết luận ở ảnh lịch sử điểm, không che — OQ-4) và ảnh lịch sử điểm chỉ gồm các dòng của đơn (tô vàng) cùng tối đa 10 dòng quanh, chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt. Khối tiếp nhận (#2275): kiểm ticket đủ thông tin theo bảng ams_ticket_required_fields (mọi lượt); lượt chạy tay / KB Chat còn nhận diện use case từ tiêu đề + mô tả ticket trên tier LLM tự host (lệch ⇒ AMS quyết trên thẻ) và chuyển WF-W1-02 gắn Monitor sớm khi ticket đang Open, chưa có Monitor AMS.",
+      "data_purpose": "Đọc ticket Jira (bằng kết nối Jira của chủ nhân viên số, như SR-10.1), đơn hàng Long Châu trên RSA (trạng thái, giờ huỷ, tổng tiền voucher, serial voucher), trạng thái từng serial voucher trên Promotion, SĐT + tên khách của đơn (chỉ khi người chạy không nhập SĐT) và lịch sử tích / tiêu điểm của khách qua aegis bằng token của người chạy, để kết luận đơn huỷ đã được hoàn điểm voucher chưa; chỉ đọc. Hai ảnh bằng chứng dựng từ dữ liệu của lượt, có phần đầu (mã đơn, trạng thái / giờ huỷ; SĐT + tên khách và kết luận ở ảnh lịch sử điểm, không che — OQ-4) và ảnh lịch sử điểm chỉ gồm các dòng của đơn (tô vàng) cùng tối đa 10 dòng quanh, chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt. Khối tiếp nhận (#2275): kiểm ticket đủ thông tin theo bảng ams_required_fields (mọi lượt); lượt chạy tay / KB Chat còn nhận diện use case từ tiêu đề + mô tả ticket trên tier LLM tự host (lệch ⇒ AMS quyết trên thẻ) và chuyển WF-W1-02 gắn Monitor sớm khi ticket đang Open, chưa có Monitor AMS.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_15_1.jsonl",
       "inputs": [
         {
@@ -12035,7 +11853,7 @@
               }
             ]
           },
-          "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — đọc kết quả kiểm đủ của khối tiếp nhận (bảng ams_ticket_required_fields, #2275); mã đơn hàng = mã nhập tay hoặc mã đọc từ ticket (s00n, #2297); thiếu thì Bước 8 (#2150)"
+          "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — đọc kết quả kiểm đủ của khối tiếp nhận (bảng ams_required_fields, #2275); mã đơn hàng = mã nhập tay hoặc mã đọc từ ticket (s00n, #2297); thiếu thì Bước 8 (#2150)"
         },
         "s01b_order_list": {
           "inputs": {
