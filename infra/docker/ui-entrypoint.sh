@@ -6,6 +6,8 @@
 #
 # Empty values are fine — the FE then falls back to VITE_* (build-time) then
 # same-origin "/api" (single-host deploy / local dev). See src/lib/runtimeConfig.ts.
+# Same-origin "/api" is served by the edge's /api route, never by this pod's nginx
+# (it no longer proxies /api — spec prod-istio-routing T-4).
 set -eu
 
 # These come from a trusted k8s ConfigMap, not user input. Even so, strip any
@@ -17,18 +19,11 @@ _sanitize() { printf '%s' "$1" | tr -d '"\\<\r\n'; }
 API_BASE=$(_sanitize "${AGENTOS_API_BASE:-}")
 WS_BASE=$(_sanitize "${AGENTOS_WS_BASE:-}")
 
-# ui-v2 nginx conf carries an API upstream placeholder (v1 conf does not → no-op).
-CONF=/etc/nginx/conf.d/default.conf
-if [ -f "$CONF" ] && grep -q '__AGENTOS_API_UPSTREAM__' "$CONF"; then
-  UPSTREAM="${AGENTOS_API_UPSTREAM:-agentos-api.agentos.svc.cluster.local}"
-  case "$UPSTREAM" in
-    *[!A-Za-z0-9.:-]*|'') echo "ui-entrypoint: invalid AGENTOS_API_UPSTREAM='$UPSTREAM'" >&2; exit 1 ;;
-  esac
-  sed -i "s/__AGENTOS_API_UPSTREAM__/$UPSTREAM/g" "$CONF"
-  echo "ui-entrypoint: api upstream = $UPSTREAM"
-fi
-
-cat > /usr/share/nginx/html/config.js <<EOF
+# The web root is read-only (#2327 H-1): the file lives under /tmp and nginx serves it at
+# /config.js by alias (ui-v2-nginx.conf).
+CONFIG_DIR=/tmp/ui-runtime
+mkdir -p "$CONFIG_DIR"
+cat > "$CONFIG_DIR/config.js" <<EOF
 window.__APP_CONFIG__ = {
   apiBase: "${API_BASE}",
   wsBase: "${WS_BASE}"

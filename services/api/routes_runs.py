@@ -134,7 +134,7 @@ async def start_run(
 
     from ._dataset_read_access import assert_raw_dataset_access
     assert_raw_dataset_access(p, _defn)
-    req.inputs = start_service.typed_inputs(_defn, req.inputs)
+    req.inputs = start_service.typed_inputs(_defn, req.inputs, store=store, tenant_id=_tid)
     # R-2 fail-loud gate: refuse to run a workflow that has NO executable steps.
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
     start_service.assert_credentials_ready(store, wf_data, _defn, _tid, req.workflow_id,
@@ -160,7 +160,7 @@ async def start_run(
         _defn,
         tenant_id=_tid,
         workflow_id=req.workflow_id,
-        workflow_name=str(wf_data.get("name") or req.workflow_id),
+        workflow_name=str(wf_data.get("name") or req.workflow_id), initiator=p.username,
     )
 
     # R-03 live_fetch cutover: bind referenced fetch sessions to their per-portal
@@ -182,8 +182,8 @@ async def start_run(
     # Issue #8 Defect B fail-fast: a required portal session with no bound, live
     # session for its portal must be refused BEFORE dispatch (guard-aware).
     start_service.assert_required_sessions_bound(
-        _defn, req.inputs, _bound_keys, req.workflow_id
-    )
+        _defn, req.inputs, _bound_keys, req.workflow_id, store=store,
+        tenant_id=_tid, initiator=p.username)
 
     run_inputs, record_inputs = start_service.build_run_inputs(
         req.inputs,

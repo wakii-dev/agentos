@@ -173,23 +173,23 @@ def person_credential(conn, *, tenant_id: str, person: str, server_key: str,
 
 
 def actor_can_comment(conn, *, tenant_id: str, person: str | None, server_key: str) -> bool:
-    """Whether ``person`` can have an UNATTENDED ``item_actor_pat`` comment attributed to
-    them on ``server_key`` (spec ams-w1-03-monitor-pat-auto R-5): they named a sub AND hold
-    a live PAT for the server's system carrying :data:`AUTO_COMMENT_CONSENT_VERSION`. ONE
-    reading shared by the pre-approval split (``operations/actor_readiness``) and the
-    run-time identity (:func:`item_actor_identity`), so the readiness check and the credential
-    read can never disagree (a ticket marked auto-ready that then fails at comment time, or
-    vice-versa). Only a person the platform knows (they registered the PAT) can pass — so
-    "is a real user" is answered by the PAT's existence, not a separate directory lookup."""
+    """Whether ``person`` may have an UNATTENDED ``item_actor_pat`` write attributed to them on
+    ``server_key`` (spec ams-w1-03-monitor-pat-auto R-5): a sub AND a live PAT of the server's
+    system carrying :data:`AUTO_COMMENT_CONSENT_VERSION` — run tenant first, else the HOME PAT
+    the call itself would use (OQ-9 #2156). ONE reading shared by ``actor_readiness``, the
+    decide gate and :func:`item_actor_identity`, so readiness and the call never disagree."""
     from ..directory_subject import subject_of
 
     sub = subject_of(person)  # an email (Jira Monitor) ⇒ its AgentOS username (R-10)
     if not sub:
         return False
     system = system_of(conn, tenant_id=tenant_id, server_key=server_key)
-    return person_credential(conn, tenant_id=tenant_id, person=sub, server_key=server_key,
-                             system=system,
-                             consent_text_version=AUTO_COMMENT_CONSENT_VERSION) is not None
+    if person_credential(conn, tenant_id=tenant_id, person=sub, server_key=server_key,
+                         system=system, consent_text_version=AUTO_COMMENT_CONSENT_VERSION):
+        return True
+    from .mcp_person_pat_home import home_ready  # same order as item_actor_identity (AD-1)
+    return home_ready(conn, tenant_id=tenant_id, person=sub, server_key=server_key,
+                      system=system, consent=AUTO_COMMENT_CONSENT_VERSION)
 
 
 def _needs_bearer(policy: Any) -> bool:

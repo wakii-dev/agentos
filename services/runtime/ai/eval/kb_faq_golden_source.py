@@ -9,7 +9,7 @@ Two boundaries, both fail-loud:
   issued, always parameterized.
 * **object storage** — GET of the original files from the source bucket, and
   PUT/GET of the golden bundle in the access-controlled ``eval`` bucket (OQ-3). One
-  boto3 factory (:func:`s3_client`) serves both, path-style addressing, TLS verify
+  factory (:func:`s3_client`, via ``get_s3_client_for``) serves both, path-style addressing, TLS verify
   on unless the endpoint is the local plain-HTTP port-forward.
 
 Credentials never appear on ``argv``: the CLI reads them from named environment
@@ -116,16 +116,15 @@ def reference_set(created_at: Any, periods: Mapping[str, Mapping[str, Any]]) -> 
 
 
 def s3_client(endpoint: str, access_key: str, secret_key: str) -> Any:
-    """One boto3 factory for both buckets. TLS verify stays on for https endpoints."""
-    import boto3
-    from botocore.config import Config
+    """One client for both buckets, through the canonical gateway (prod-readiness R-1):
+    region from ``AGENTOS_S3_REGION``, path addressing, bounded retries/timeouts. TLS
+    verify stays on for https endpoints."""
+    from services.infra.s3_client import get_s3_client_for
 
-    return boto3.client(
-        "s3", endpoint_url=endpoint, aws_access_key_id=access_key,
-        aws_secret_access_key=secret_key, region_name="us-east-1",
-        config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 4,
-                                                                "mode": "standard"},
-                      connect_timeout=15, read_timeout=120))
+    return get_s3_client_for(
+        endpoint, access_key, secret_key, addressing_style="path",
+        retries={"max_attempts": 4, "mode": "standard"},
+        connect_timeout=15, read_timeout=120)
 
 
 def get_object(client: Any, bucket: str, key: str) -> bytes:

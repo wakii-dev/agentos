@@ -45,7 +45,8 @@ def _shape(choices: list[Choice]) -> list[dict[str, Any]]:
 
 def _reason_code(exc: Exception) -> str:
     """Machine code of a load failure: the hub's ``McpCallError.reason`` (``CALL_REASONS``,
-    e.g. ``sso_required``), or ``source_invalid`` for a source the platform refused
+    e.g. ``sso_required``; a pack table's ``TableSourceError.reason`` =
+    ``table_unavailable``), or ``source_invalid`` for a source the platform refused
     (``OptionsSourceError``: malformed / not a read / output off its declaration)."""
     return str(getattr(exc, "reason", None) or "source_invalid")
 
@@ -79,10 +80,13 @@ async def input_options(store: Any, workflow: Mapping[str, Any], *, wf_id: str,
     without one is absent; a source that cannot be loaded gives that input no choices
     and the reason — the other inputs keep theirs (never a 500). ``reason`` is the
     machine code of the failure (``sso_required`` = a password sign-in; retrying will not
-    help) so the form can act on it without parsing the sentence (#1711)."""
+    help) so the form can act on it without parsing the sentence (#1711). A pack-table
+    source (``tools.table_options``, R-24) gives the same shape; its failure codes are
+    ``table_unavailable`` (table not installed / unreadable) and ``source_invalid``."""
     from services.runtime.intent.slot_options import load_failure_reason, workflow_worker
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import OptionsSourceError, parse_source
+    from services.runtime.tools.table_options import is_table_source, load_table_choices
 
     sources = _sources(workflow.get("inputs"))
     if not sources:
@@ -90,11 +94,26 @@ async def input_options(store: Any, workflow: Mapping[str, Any], *, wf_id: str,
         return {"options": {}}
     options: dict[str, dict[str, Any]] = {}
     cache: dict[OptionsSource, Any] = {}
+    # #2167 F8: the served definition carries the workflow's option_exclusions, which an
+    # ``exclude_policy`` source resolves against (same contract as pack_checks/slot_options).
+    definition = workflow.get("definition")
+    definition = definition if isinstance(definition, Mapping) else {}
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
         worker = workflow_worker(conn, f"workflow:{wf_id}", tenant_id=tenant_id)
         for name, (raw, title) in sources.items():
+            if is_table_source(raw):  # R-24: rows of a pack table (tenant, newest active)
+                try:
+                    choices = load_table_choices(conn, raw, tenant_id=tenant_id, store=store)
+                except OptionsSourceError as exc:  # reason: table_unavailable/source_invalid
+                    _count("failed")
+                    options[name] = {"choices": [], "error": load_failure_reason(exc, title),
+                                     "reason": _reason_code(exc)}
+                    continue
+                _count("loaded")
+                options[name] = {"choices": _shape(choices), "error": None, "reason": None}
+                continue
             try:
-                source = parse_source(raw, default_server=None)
+                source = parse_source(raw, default_server=None, definition=definition)
                 choices = await _load_once(conn, source, cache, tenant_id=tenant_id,
                                            token=token, sub=sub, worker_id=worker)
             except (OptionsSourceError, McpCallError) as exc:

@@ -1,0 +1,32 @@
+/** Chữ hiển thị của `ApprovalFilterBar.tsx` + `ApprovalFilterPopover.tsx` (spec approvals-filter R-1…R-8, R-11; tách file vì budget 300 LOC của tsx). */
+import { defineMessages } from "@/lib/i18n";
+
+export const FILTER_MSG = defineMessages({
+  searchLabel: { id: "work.approvals.filter.search-label", defaultMessage: "Tìm phiếu theo mã ticket", description: "Nhãn (chỉ cho trình đọc màn hình) của ô tìm phiếu duyệt" },
+  searchPlaceholder: { id: "work.approvals.filter.search-placeholder", defaultMessage: "Mã ticket, ví dụ TADS-123", description: "Placeholder ô tìm phiếu duyệt; TADS-123 là mã ticket Jira mẫu, giữ nguyên" },
+  trigger: { id: "work.approvals.filter.trigger", defaultMessage: "Bộ lọc", description: "Nút mở bảng bộ lọc phiếu duyệt khi chưa bật bộ lọc nào" },
+  triggerCount: { id: "work.approvals.filter.trigger-count", defaultMessage: "Bộ lọc ({count})", description: "Nút mở bảng bộ lọc phiếu duyệt; {count} = số nhóm bộ lọc đang bật" },
+  popoverTitle: { id: "work.approvals.filter.popover-title", defaultMessage: "Bộ lọc phiếu duyệt", description: "Tên (aria-label) của bảng bộ lọc phiếu duyệt" },
+  activeRegion: { id: "work.approvals.filter.active-region", defaultMessage: "Bộ lọc đang áp dụng", description: "Tên (aria-label) của hàng chip bộ lọc đang bật" },
+  groupPriority: { id: "work.approvals.filter.group-priority", defaultMessage: "Priority", description: "Tên nhóm lọc theo mức ưu tiên Jira (priority); giữ nguyên chữ Priority như trên Jira" },
+  groupProject: { id: "work.approvals.filter.group-project", defaultMessage: "Project", description: "Tên nhóm lọc theo mã project Jira (TADS, FADS…); giữ nguyên chữ Project như trên Jira" },
+  groupDate: { id: "work.approvals.filter.group-date", defaultMessage: "Ngày tạo", description: "Tên nhóm lọc theo ngày tạo phiếu" },
+  groupDecider: { id: "work.approvals.filter.group-decider", defaultMessage: "Người duyệt", description: "Tên nhóm lọc theo người đã duyệt/từ chối phiếu (chỉ ở tab đã quyết định và tab Tất cả)" },
+  unset: { id: "work.approvals.filter.unset", defaultMessage: "Không xác định", description: "Lựa chọn lọc các phiếu không có giá trị priority / project (không phải phiếu ticket)" },
+  presetToday: { id: "work.approvals.filter.preset-today", defaultMessage: "Hôm nay", description: "Nút chọn nhanh khoảng ngày tạo: hôm nay" },
+  preset7: { id: "work.approvals.filter.preset-7", defaultMessage: "7 ngày", description: "Nút chọn nhanh khoảng ngày tạo: 7 ngày gần nhất tính cả hôm nay" },
+  preset30: { id: "work.approvals.filter.preset-30", defaultMessage: "30 ngày", description: "Nút chọn nhanh khoảng ngày tạo: 30 ngày gần nhất tính cả hôm nay" },
+  dateFrom: { id: "work.approvals.filter.date-from", defaultMessage: "Từ ngày", description: "Nhãn ô ngày bắt đầu của khoảng ngày tạo" },
+  dateTo: { id: "work.approvals.filter.date-to", defaultMessage: "Đến ngày", description: "Nhãn ô ngày kết thúc của khoảng ngày tạo" },
+  dateOrder: { id: "work.approvals.filter.date-order", defaultMessage: "“Từ ngày” phải trước hoặc bằng “Đến ngày”. Bộ lọc ngày chưa được áp dụng.", description: "Lỗi dưới ô ngày khi Từ ngày lớn hơn Đến ngày" },
+  noOptions: { id: "work.approvals.filter.no-options", defaultMessage: "Chưa có giá trị nào để chọn.", description: "Chữ trong một nhóm lọc khi không có lựa chọn nào (danh sách rỗng)" },
+  clearAll: { id: "work.approvals.filter.clear-all", defaultMessage: "Xoá tất cả", description: "Nút xoá toàn bộ bộ lọc phiếu duyệt" },
+  done: { id: "work.approvals.filter.done", defaultMessage: "Xong", description: "Nút đóng bảng bộ lọc phiếu duyệt" },
+  chipPriority: { id: "work.approvals.filter.chip-priority", defaultMessage: "Priority: {value}", description: "Chip bộ lọc đang bật theo priority; {value} = mức ưu tiên" },
+  chipProject: { id: "work.approvals.filter.chip-project", defaultMessage: "Project: {value}", description: "Chip bộ lọc đang bật theo project; {value} = mã project" },
+  chipDecider: { id: "work.approvals.filter.chip-decider", defaultMessage: "Người duyệt: {value}", description: "Chip bộ lọc đang bật theo người duyệt; {value} = tên tài khoản" },
+  chipDateRange: { id: "work.approvals.filter.chip-date-range", defaultMessage: "Ngày tạo: {from} – {to}", description: "Chip bộ lọc khoảng ngày tạo có cả hai đầu; {from}/{to} = ngày dd/mm/yyyy" },
+  chipDateFrom: { id: "work.approvals.filter.chip-date-from", defaultMessage: "Ngày tạo: từ {from}", description: "Chip bộ lọc ngày tạo chỉ có đầu bắt đầu; {from} = ngày dd/mm/yyyy" },
+  chipDateTo: { id: "work.approvals.filter.chip-date-to", defaultMessage: "Ngày tạo: đến {to}", description: "Chip bộ lọc ngày tạo chỉ có đầu kết thúc; {to} = ngày dd/mm/yyyy" },
+  chipRemove: { id: "work.approvals.filter.chip-remove", defaultMessage: "Gỡ bộ lọc {label}", description: "aria-label/tooltip của chip bộ lọc; bấm để gỡ bộ lọc đó; {label} = chữ trên chip" },
+});

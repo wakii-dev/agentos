@@ -4,6 +4,12 @@ image:
   tag: dev
   pullPolicy: Never
 env:
+  # The root filesystem is read-only (#2327 H-2), so everything the worker writes goes to the
+  # /tmp emptyDir: HOME covers libraries that write under ~ (Chromium profile, fontconfig /
+  # matplotlib caches); AGENTOS_DATA_DIR is the uploads/workspaces root (services/api/config.py
+  # DATA_DIR, default ~/.agentos) — same key, same value and same path (ConfigMap) as the api.
+  HOME: "/tmp"
+  AGENTOS_DATA_DIR: "/tmp/agentos"
   # v3-device-execution: WSS URL handed to a machine at enrolment + signing key id.
   # NO hostPort here — the kind ingress port (:8443) is in values-local.yaml, for
   # the same reason as AGENTOS_S3_EXTERNAL_URL below.
@@ -118,11 +124,36 @@ env:
 #   true (PROD)            — templates/secret.yaml is NOT rendered;
 #     templates/externalsecret.yaml creates the SAME {release}-secret from Vault.
 externalSecrets:
+  # Master ESO switch (spec prod-readiness R-3); same shape as the api chart.
+  #   false (LOCAL / dev EKS, default) — templates/secret.yaml renders {release}-secret.
+  #   true (PROD) — templates/externalsecret.yaml creates the SAME {release}-secret from
+  #     Vault (key list + layout in that file); templates/secret.yaml is NOT rendered.
   useExternalSecrets: false
-  # Reserved for parity with the api chart's dedicated-CRD pattern. The MAIN
-  # worker ExternalSecret targets {release}-secret directly (see
-  # templates/externalsecret.yaml); the worker has no separate MinIO CRD.
-  externalSecretName: agentos-worker-secret
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  keyPrefix: kv/agentos
+  # Secret layout (spec prod-devops-alignment R-1; refs built by agentos.esRemoteRef in
+  # templates/_helpers.tpl). "" (default) = one secret per path: key <keyPrefix>/<path>,
+  # property <property>. Set (prod: the release name) = ONE secret for this service: key
+  # <keyPrefix>/<bundle>, property <path>.<property> in a nested JSON value.
+  bundle: ""
+  # path → secret name read flat (key <keyPrefix>/<name>, property <property>); wins over
+  # bundle. Prod: {s3: s3/agentos-prod} (the bucket secret DevOps owns).
+  pathOverrides: {}
+  refreshInterval: 1h
+  # DSN parts for AGENTOS_DB_URL (credentials from <keyPrefix>/db). host/name have NO
+  # default (environment facts) — `required` when ESO is on.
+  db:
+    host: ""
+    port: "5432"
+    name: ""
+  # One runtime Keycloak client per chain: AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN> from
+  # <keyPrefix>/keycloak property client_secret_<chain> (config_infra.get_keycloak_client_secret).
+  keycloakChains: [fptshop, long_chau]
+  # Conditional keys, same format as the api chart: [{env, path, property}].
+  # ANTHROPIC_API_KEY ← <keyPrefix>/llm anthropic_api_key. false = no Anthropic tier.
+  anthropicApiKey: true
+  extraData: []
 secrets:
   # ─── PLACEHOLDERS ONLY — NEVER commit a real secret value here ───────────────
   # LOCAL: real values come from a gitignored override passed with -f (on dev EKS:
@@ -146,9 +177,8 @@ secrets:
   # Stage 3I: per-chain runtime Keycloak client secrets — the runtime reads a
   # session via the client matching the run's chain so the token carries a
   # verifiable `chain` claim (API enforces tenant on the service read). PROD:
-  # Vault kv/agentos/keycloak (properties client_secret / client_secret_fptshop
-  # / client_secret_long_chau).
-  AGENTOS_KEYCLOAK_CLIENT_SECRET: "REPLACE-ME-RUNTIME-CLIENT-SECRET"
+  # Vault kv/agentos/keycloak (properties client_secret_fptshop / client_secret_long_chau).
+  # No un-suffixed AGENTOS_KEYCLOAK_CLIENT_SECRET: no code reads it.
   AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "REPLACE-ME-RUNTIME-FPTSHOP-SECRET"
   AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "REPLACE-ME-RUNTIME-LONG-CHAU-SECRET"
   # ADR-0097 / spec kb-doc-faq-lifecycle R-16: KB notifications resolve "Cấp 2 of
@@ -156,7 +186,8 @@ secrets:
   # keycloak_client.get_keycloak_admin_client) — and they are delivered HERE, in the
   # worker (events + the kb-lifecycle-daily job). Same confidential `agentos-admin`
   # client as agentos-api; MUST be the SAME value. Unset ⇒ every lead notification
-  # fails loud with directory_unavailable. PROD: Vault kv/agentos/keycloak.
+  # fails loud with directory_unavailable. PROD: Vault kv/agentos/keycloak
+  # (property admin_client_secret — distinct from the per-chain client secrets).
   AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "REPLACE-ME-ADMIN-CLIENT-SECRET"
   # Shared bearer the browser worker sends on its internal progress/finish
   # callbacks (Authorization: Bearer). The API verifies it via
@@ -196,14 +227,49 @@ resources:
   requests:
     cpu: 250m
     memory: 2Gi
+    # The /tmp emptyDir + container logs count here (#2327 H-17); the limit sits above
+    # tmpSizeLimit so the emptyDir cap, not this one, is what a runaway spill hits first.
+    ephemeral-storage: 512Mi
   limits:
     cpu: "2"
+    ephemeral-storage: 6Gi
     # 8Gi (was 4Gi): headroom for a browser-recording fetch (Chromium ~1.3GB) plus a
     # real-volume export parse. Paired with the csv_io sample-detect fix (the robust
     # reader now parses a large CSV ONCE, not up to 16× over the encoding×delimiter
     # grid — which OOM-killed even an 8Gi pod on the old code) and the concurrency cap
     # above. Node has ample RAM headroom on the target clusters.
     memory: 8Gi
+
+# Pod + container hardening of the Temporal worker (#2327 H-2), same baseline as agentos-api:
+# non-root uid 1000 (the image's pooluser), seccomp, no privilege escalation, no capability,
+# read-only root. Writable: the /tmp emptyDir only (HOME + AGENTOS_DATA_DIR point there).
+securityContext:
+  pod:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  container:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+# Size cap of the worker's /tmp emptyDir (spill files of a real-volume transform, downloads).
+tmpSizeLimit: 4Gi
+
+# startupProbe on /health (:9101). The health thread starts after the Temporal connect
+# (bounded retry) and the boot Store (connect + migrations, whose advisory lock is polled
+# up to 120s), so both sit inside this window. Issue #2230: 60 × 5s = 300s, same as the
+# api (was a hardcoded 40 × 5s = 200s). Liveness/readiness are unchanged.
+startupProbe:
+  enabled: true
+  path: /health
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
 
 # TBD: SRE confirm via load test — tune thresholds after baseline benchmarks.
 hpa:

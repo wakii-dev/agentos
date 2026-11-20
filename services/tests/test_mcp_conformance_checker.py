@@ -240,8 +240,12 @@ def test_contract_keys_select_by_wire_data():
     keys = set(_contract_keys())
     assert {"inside", "ssc"} <= keys
     assert not {"lc-leave", "lc-leave-request", "lc-inside-hr", "ict-order-read",
+                "ict-product-read", "ict-product-search",
                 "lc-order-read", "lc-payment-read", "lc-rsa-order-read",
                 "lc-rsa-order-customer-read", "lc-voucher-read", "lc-loyalty-point-read",
+                "lc-rsa-order-invoice-read", "lc-rsa-order-invoice-buyer-read", "lc-promotion-read",
+                "lc-inventory-read", "lc-booking-read",
+                "lc-loyalty-exchange-read",
                 "ict-boom-read", "ict-pim-category-read", "ict-einvoice-read",
-                "ict-promotion-read"} & keys
+                "ict-promotion-read", "vac-order-read"} & keys
 

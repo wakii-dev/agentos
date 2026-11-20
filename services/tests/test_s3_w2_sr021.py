@@ -3,10 +3,13 @@
 Pinned (red when the property is broken):
   * FADS only (AD-5); every read goes through aegis with the REQUESTER's token (R-12) —
     ict-payment-read.getPaymentByTransCode, ict-order-read.getOrderCheckSnapshot /
-    getOrderByOrderCode, ict-einvoice-read (R-15), ict-promotion-read (R-16) — and nothing
+    getOrderByOrderCode — and nothing (2.0.0, #2084: the CTKM condition check,
+    ict-promotion-read, moved to SR-23.2; 2.1.0, #2085: the HĐĐT reads, ict-einvoice-read,
+    moved to SR-23.3)
     reads rsa-by-project (R-1) nor the side-effecting rsa-v2 getEInvoiceByOrderCode (R-15);
   * the golden covers every conclusion of R-8 and the payment-transaction lookup (R-7);
-  * R-15 / R-16 (1.3.0) — pinned in ``test_s3_w2_sr021_einvoice_promotion.py``;
+  * R-15 / R-16 are SR-23.3's / SR-23.2's now — pinned in ``test_s3_w2_sr021_einvoice_promotion.py``
+    (SR-23.3 golden cases p_*) and ``test_ams_2084_sr232_pack.py``;
   * the log retention is DATA (AD-4 / R-5): the same run concludes log_expired once the
     tenant's retention is shorter than the order's age, and then hands nothing off;
   * the hand-off to wf_ams_log_trace passes only inputs that workflow declares, with the
@@ -35,11 +38,8 @@ CONCLUSIONS = {"order_not_found", "mismatch_found", "log_expired", "needs_log_tr
                "all_match"}
 READS = [("ict-payment-read", "getPaymentByTransCode"),
          ("ict-order-read", "getOrderCheckSnapshot"),
-         ("ict-order-read", "getOrderByOrderCode"),
-         ("ict-einvoice-read", "getEInvoiceByTransCode"),
-         ("ict-einvoice-read", "getTempEInvoiceByTransCode"),
-         ("ict-promotion-read", "getPromotionByCode")]
-TRACE, FACTS = "s01r_log_trace_handoff", "s01q_check_facts"
+         ("ict-order-read", "getOrderByOrderCode")]
+TRACE, FACTS = "s01j_log_trace_handoff", "s01i_check_facts"
 
 
 def _pack() -> dict:
@@ -48,6 +48,15 @@ def _pack() -> dict:
 
 def _cases() -> dict[str, dict]:
     return {c["id"]: c for c in load_golden(GOLDEN).cases}
+
+
+def _conclusion(decisions: dict) -> dict:
+    """The conclusion row a case pins: the whole row, or — a case with no ``as_of``, whose row
+    carries the day the run starts (the input's default, GitLab #2128) — its fields one by one."""
+    whole = decisions.get(CONCLUSION)
+    prefix = CONCLUSION + "."
+    return whole if whole is not None else {
+        k[len(prefix):]: v for k, v in decisions.items() if k.startswith(prefix)}
 
 
 def _steps() -> dict[str, dict]:
@@ -84,8 +93,12 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
-    # 1.3.0: HĐĐT via ict-einvoice-read, promotion conditions via ict-promotion-read (R-15/16)
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.3.0"
+    # 2.0.0: promotion conditions moved to SR-23.2; 2.1.0: HĐĐT moved to SR-23.3 (#2085);
+    # 2.1.1: chat text no longer claims the log-trace sentences (#2085 review, routing);
+    # 2.1.2: the plain OMS-snapshot sentences stay SR-02.1's (merge of ci 561e3956: !528 owns only
+    # the «log» ones, its negatives point back at these)
+    # #2259: 2.1.3 — the W1-02 hand-off carries item_key + item_version + single_card
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.1.3"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \
@@ -103,11 +116,12 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
 def test_the_golden_covers_every_conclusion_and_the_transaction_lookup():
     cases = _cases()
-    got = {c["expect"]["decisions"][CONCLUSION]["check_id"] for c in cases.values()}
+    got = {_conclusion(c["expect"]["decisions"])["check_id"] for c in cases.values()}
     assert got == CONCLUSIONS
     by_txn = [c for c in cases.values() if "payment_trans_code" in c["trigger"]["inputs"]]
-    assert {c["expect"]["decisions"][CONCLUSION]["check_id"] for c in by_txn} == \
-        {"needs_log_trace", "mismatch_found", "order_not_found"}
+    assert {_conclusion(c["expect"]["decisions"])["check_id"] for c in by_txn} == \
+        {"needs_log_trace", "mismatch_found", "order_not_found", "all_match"}  # 2.0.2: a code
+    # the requester names is SR-23.2's to check (one rule, #2084) — no longer a mismatch here
     for c in cases.values():
         d = c["expect"]["decisions"]
         assert d["calls.ict-order-read.getEInvoiceByOrderCode"] == 0, c["id"]  # R-15: never
@@ -137,14 +151,14 @@ def test_the_log_trace_handoff_carries_the_snapshot_employees():
     assert set(params["handoff_inputs"]) <= declared
     assert params["handoff_inputs"]["expected_events"] == \
         "${s01d_expected_events.rows_templated?}"
-    assert step["guard"] == ("s01q_check_facts.rows_derived.0.found == 1 and "
-                             "s01q_check_facts.rows_derived.0.log_expired == 0")
+    assert step["guard"] == ("s01i_check_facts.rows_derived.0.found == 1 and "
+                             "s01i_check_facts.rows_derived.0.log_expired == 0")
     columns = [c["as"] for c in _steps()["s01d_expected_events"]["params"]["columns"]]
     assert columns == ["process_step", "employee_code", "ts"]  # wf_ams_log_trace's table
     for c in _cases().values():
         d = c["expect"]["decisions"]
-        issued = d["steps.s01r_log_trace_handoff.status"] == "succeeded"
-        row = d[CONCLUSION]
+        issued = d["steps.s01j_log_trace_handoff.status"] == "succeeded"
+        row = _conclusion(d)
         assert issued == (row["found"] == 1 and row["log_expired"] == 0), c["id"]
         if issued:
             assert d["outputs.s01d_expected_events.rows_templated.0"]["ts"].endswith("+07:00")
@@ -154,7 +168,6 @@ def test_the_log_trace_handoff_carries_the_snapshot_employees():
     ("mismatch_amount_vs_total_bill",
      "requester nêu 5990000, hệ thống ghi totalBill 5680000 đ (trước voucher "
      "totalBillWithoutVoucher 5680000 đ)"),
-    ("mismatch_promotion_not_on_order", "requester nêu KM-MOCK-99, hệ thống ghi KM-MOCK-01"),
     ("mismatch_sku_not_on_order", "requester nêu MOCK-SKU-001, hệ thống ghi MOCK-SKU-003"),
     ("mismatch_transaction_of_another_order",
      "requester nêu ICT-MOCK-0201, hệ thống ghi ICT-MOCK-0299"),
@@ -221,7 +234,7 @@ def test_the_reply_names_the_vendor_and_never_claims_a_transaction_code():
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
     assert "mã giao dịch đối tác" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
     reply = _cases()["all_match_sku_promotion_amount"]["expect"]["decisions"][
-        "outputs.s01q_check_facts.rows_derived.0.reply"]
+        "outputs.s01i_check_facts.rows_derived.0.reply"]
     assert "(đối tác: MoMo)" in reply
 
 

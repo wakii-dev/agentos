@@ -28,6 +28,14 @@ tolerations:
 # needs HTTPS egress to public addresses; private ranges stay closed. (Not enforced on this
 # cluster today — aws-node --enable-network-policy=false, TD ledger — declared all the same.)
 networkPolicy:
+  # Public entry = the Istio external gateway (spec prod-istio-routing T-6: Envoy → the app
+  # Services directly, no ingress-nginx hop). Rolling back to nginx
+  # (install-all.sh --public-route-rollback) MUST revert these two keys (→ "ingress-nginx", {})
+  # and re-deploy with --helm. (Policies are declared but not enforced on this cluster today —
+  # aws-node --enable-network-policy=false.)
+  ingressControllerNamespace: "istio-system"
+  ingressControllerPodLabels:
+    istio: external-gateway
   extraEgress:
     - to:
         - ipBlock:

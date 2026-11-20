@@ -1,0 +1,20 @@
+{{- if (.Values.pdb).enabled }}
+{{- $pdbMin := int ((.Values.pdb).minAvailable | default 1) }}
+{{- if le (int .Values.replicaCount) $pdbMin }}
+{{- fail (printf "pdb.enabled with replicaCount %v <= pdb.minAvailable %v would block every node drain — raise replicaCount" .Values.replicaCount $pdbMin) }}
+{{- end }}
+# spec prod-readiness R-11: voluntary-disruption budget (node drain / AZ maintenance).
+# Off unless pdb.enabled; enable only with replicaCount >= 2, else minAvailable blocks drains.
+# Selector = the Deployment's spec.selector.matchLabels.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  minAvailable: {{ $pdbMin }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+{{- end }}

@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApprovalList } from "@/components/approvals/ApprovalList";
+import type { Approval } from "@/lib/approvalsApi";
+import { fmtDateTime } from "@/lib/format";
+
+function row(payload: Record<string, unknown>): Approval {
+  return { approval_id: "ap_1", run_id: "run_1", step_id: "s05_approval", status: "pending", payload };
+}
+
+function renderList(items: Approval[]) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ApprovalList items={items} onOpen={() => {}} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => {
+  it("phiếu có ticket_view.title ⇒ dòng hiện mã + tiêu đề ticket", () => {
+    renderList([row({
+      title: "[AUTO ASSIGN][TADS-1] Gắn trường monitor",
+      ticket_view: { issue_key: "TADS-1", title: "Voucher hoàn điểm sai" },
+    })]);
+    expect(screen.getByText("TADS-1 · Voucher hoàn điểm sai")).toBeTruthy();
+  });
+
+  it("ticket_view có priority ⇒ mức ưu tiên đứng đầu dòng ticket (#2151)", () => {
+    renderList([row({
+      title: "[AUTO ASSIGN][TADS-1] Gắn trường monitor",
+      ticket_view: { issue_key: "TADS-1", title: "Voucher hoàn điểm sai", priority: "High" },
+    })]);
+    const line = screen.getByText("High · TADS-1 · Voucher hoàn điểm sai");
+    // #2152: icon ưu tiên đứng đầu dòng TIÊU ĐỀ thay icon trạng thái; dòng phụ chỉ còn chữ.
+    const titleRow = screen.getByText("[AUTO ASSIGN][TADS-1] Gắn trường monitor").parentElement;
+    expect(titleRow?.querySelector('svg[data-priority="High"]')).toBeTruthy();
+    expect(line.querySelector("svg")).toBeNull();
+  });
+
+  it("mức ưu tiên lạ ⇒ chữ vẫn hiện, không có biểu tượng (#2151)", () => {
+    renderList([row({
+      title: "[AUTO ASSIGN][TADS-2] Gắn trường monitor",
+      ticket_view: { issue_key: "TADS-2", title: "Đơn huỷ", priority: "P9" },
+    })]);
+    screen.getByText("P9 · TADS-2 · Đơn huỷ");
+    // Mức lạ ⇒ giữ icon trạng thái ở đầu tiêu đề, không có icon ưu tiên.
+    const titleRow = screen.getByText("[AUTO ASSIGN][TADS-2] Gắn trường monitor").parentElement;
+    expect(titleRow?.querySelector("svg[data-priority]")).toBeNull();
+    expect(titleRow?.querySelector("svg")).toBeTruthy();
+  });
+
+  it("ticket_view có monitor ⇒ hiện dòng Monitor; vắng ⇒ không hiện (#2144)", () => {
+    renderList([row({ title: "Phiếu A", ticket_view: { issue_key: "TADS-3", title: "Đơn lỗi", monitor: "svc.monitor" } })]);
+    expect(screen.getByText("Monitor: svc.monitor")).toBeTruthy();
+    renderList([row({ title: "Phiếu B", ticket_view: { issue_key: "TADS-4", title: "Đơn khác" } })]);
+    expect(screen.getAllByText(/^Monitor:/)).toHaveLength(1);
+  });
+
+  it("phiếu không có ticket_view ⇒ không thêm dòng", () => {
+    renderList([row({ title: "Phiếu thường" })]);
+    expect(screen.queryByText(/·/)).toBeNull();
+  });
+
+  it("#2259 D-2: dòng hiện thời điểm surfaced_at (phiếu được đẩy lên), vắng ⇒ created_at", () => {
+    const created = "2026-11-01T08:00:00Z";
+    const surfaced = "2026-11-18T05:00:00Z";
+    renderList([{ ...row({ title: "Phiếu đẩy lên" }), created_at: created, surfaced_at: surfaced }]);
+    expect(screen.getByText(fmtDateTime(surfaced))).toBeTruthy();
+    expect(screen.queryByText(fmtDateTime(created))).toBeNull();
+    renderList([{ ...row({ title: "Phiếu thường" }), created_at: created, surfaced_at: null }]);
+    expect(screen.getByText(fmtDateTime(created))).toBeTruthy();
+  });
+
+  it("#2156: phiếu chờ người phụ trách đăng ký PAT ⇒ viền + nền vàng (token) + huy hiệu", () => {
+    renderList([{ ...row({ title: "Gắn Monitor TADS-1" }),
+      actor_readiness: { ready: false, missing: [{ actor: "anhhh30", system: "jira", system_label: "Jira" }] },
+    } as Approval]);
+    expect(screen.getByText("Chờ người phụ trách đăng ký PAT")).toBeTruthy();
+    const item = screen.getByRole("listitem");
+    expect(item.getAttribute("data-waiting-pat")).toBe("true");
+    expect(item.className).toContain("border-status-warn");
+    expect(item.className).not.toContain("border-line");
+  });
+
+  it("#2156: ready=true hoặc khoá vắng ⇒ dòng như cũ", () => {
+    renderList([{ ...row({ title: "A" }), actor_readiness: { ready: true, missing: [] } } as Approval]);
+    expect(screen.queryByText("Chờ người phụ trách đăng ký PAT")).toBeNull();
+    expect(screen.getByRole("listitem").className).toContain("border-line");
+  });
+});

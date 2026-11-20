@@ -67,7 +67,12 @@ def _current_identity(username: str) -> tuple[set[str], str] | None:
     places sign-in reads (``auth_claims._extract_roles``: ``realm_access`` +
     ``resource_access[<audience>]``), through the one app-role reader
     (``api._admin_users_roles``). Realm-only missed client roles of the shared ain-*
-    realm, so a person holding ``agentos-api``/``ams.approver`` was refused (#1974)."""
+    realm, so a person holding ``agentos-api``/``ams.approver`` was refused (#1974).
+
+    ``tenant`` = the LOGIN rule (``auth_claims._derive_chain`` for a human): membership of
+    exactly one ``/chains/<t>`` group, read through ``_admin_users_chain.chain_of_groups``;
+    zero or ≥ 2 ⇒ ``""``. The ``chain`` attribute is not a tenant source (#2070)."""
+    from services.api._admin_users_chain import chain_of_groups
     from services.api._admin_users_roles import read_app_roles, resolve_namespaces
     from services.runtime.keycloak_client import (
         directory_errors, find_enabled_user, get_keycloak_admin_client)
@@ -78,9 +83,8 @@ def _current_identity(username: str) -> tuple[set[str], str] | None:
         client = get_keycloak_admin_client()
         realm_roles = client.get_user_realm_roles(user["id"])
         app_roles = read_app_roles(client, user["id"], resolve_namespaces(client))
+        tenant = chain_of_groups(client.get_user_groups(user["id"]))
     roles = {str(r.get("name")) for r in realm_roles if r.get("name")} | set(app_roles)
-    chain = (user.get("attributes") or {}).get("chain")
-    tenant = str(chain[0] if isinstance(chain, list) and chain else chain or "")
     return roles, tenant
 
 

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-13.1 lệch quỹ — Compare Báo Cáo Quỹ Long Châu</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .new { font-size: 11px; font-weight: 600; color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-13.1 lệch quỹ — ticket Compare Báo Cáo Quỹ Long Châu</h1>
+  <div class="sub">Spec slug <code>ams-inc-13-1-lech-quy</code> · Issue GitLab #2293 · Born 2026-11-19 · Tenant <code>long_chau</code>, project TADS · chỉ Jira, không aegis</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-19</td><td>Bản nháp đầu, theo trả lời của AMS 18/11 (21:18–21:23) và 19/11 (09:04). <b>Duyệt</b>: chiennd22 «đủ rồi á, dựng SPEC và làm đi» (19/11) — phạm vi: đọc ticket, kiểm 5 thông tin, chuyển dự án / trả AMS; đặt ở W2; Monitor do người chạy chọn. T-1…T-4 xong cùng ngày.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Hằng ngày FRT.Report gửi mail «Compare Báo Cáo Quỹ Long Châu Ngày …» (so sánh dữ liệu thu tiền Payment với Báo cáo quỹ của ngày D-1) tới FRT.AMS và dev Payment. Có dòng lệch thì AMS log ticket TADS: Requester = Monitor = AMS, label PayNT, rồi tag anh KhiemHT (Payment). Khoảng 32 ticket trong 180 ngày (TADS-67028, 66785, 66728, 66654, 66533…).</p>
+    <p><b>Mô tả ticket = bảng của mail</b> (Jira wiki, mỗi dòng một hàng; Jira thoát <code>{</code> thành <code>\{</code>):</p>
+    <pre>|Ngày so sánh|2026-11-14|
+|Số dòng khớp|800310|
+|Số dòng lệch|1|
+|Chi tiết lệch|[ \{ "createdDate": "2026-11-14 14:49:28", "diffReason": "MISS", "fundAmound": null,
+               "paymentAmount": 70000, "paymentMethodId": 1, "transactionId": "0c00c594-…" } ]|
+|Thời gian so sánh (UTC+7)|2026-11-15 12:10:59|</pre>
+    <p><b>AMS chốt (chat với chiennd22).</b> 18/11: «phải có đủ 5 thông tin đó, đó là input đầu vào đủ, cần verify, chứ không phải mỗi nhóm nguyên nhân là đi 1 PL»; «mỗi ngày AMS sẽ check outlook nhận mail monitor D-1 … nếu có lệch ⇒ AMS sẽ log ticket jira … Requester = Monitor = AMS»; «đọc ticket và phân loại, verify input đủ thông tin ⇒ rồi đưa về dự án là oki». 19/11: dòng mô tả thiếu / trống (AMS copy sót) ⇒ «assign về AMS để remind AMS edit lại desc»; dữ liệu mail sai (số dòng lệch ≠ số giao dịch, giao dịch thiếu transactionId) ⇒ «vẫn sinh ra ticket bình thường, vẫn gửi về dự án để verify vì sao dự án bắn mail cho AMS bị thiếu». Người nhận của dự án: KhiemHT (chiennd22 19/11).</p>
+    <p><b>Hiện trạng trên <code>ci</code>.</b> <code>wf_ams_inc_13_1</code> 1.2.2 ở pack W3, sinh từ sheet, mock: tìm mail → <code>fund-report.get_daily_fund_compare</code> → tin FPT Chat → tạo ticket label Payment, lịch 08:00. Không khớp cách AMS làm: AMS tự đọc mail và log ticket; không có nguồn compare để đọc (mail là nguồn duy nhất); việc phân loại theo nguyên nhân là của Payment.</p>
+    <p><b>Harness (G0).</b> Tool (Jira đọc, chủ worker) · Context (mô tả ticket là nguồn sự thật) · Validation (biểu thức tất định trên văn bản, không LLM) · Governance (chỉ đọc; mọi ghi Jira qua phiếu duyệt W1-02; đội nhận là dữ liệu bảng) · Orchestration (W1-01 → INC-13.1 → W1-02).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Chỉ đọc Jira.</b> Không đọc mail, không aegis, không tạo ticket, không FPT Chat; bỏ server <code>mail</code>, <code>fund-report.get_daily_fund_compare</code>, <code>jira-confluence.jira_create_issue</code> của bản W3.</td><td>Golden: chỉ <code>jira.jira_get_issue</code>; writes 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Đọc 5 dòng</b> theo nhãn (bỏ dấu, không phân biệt hoa thường): Ngày so sánh (<code>YYYY-MM-DD</code>), Số dòng khớp, Số dòng lệch (số), Chi tiết lệch (danh sách JSON đóng <code>[ … ]</code>, ≥ 1 giao dịch), Thời gian so sánh (<code>YYYY-MM-DD HH:MM</code>…). Dòng không có <code>|</code> thì tách theo TAB (bảng dán từ Outlook).</td><td>Golden a, b, h.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Kết luận tất định</b> (<code>rule_table_decision</code>, đúng một luật):
+        <ol>
+          <li><code>missing_fields</code>: thiếu / trống / sai định dạng một trong 5 dòng ⇒ W1-02 giao lại Monitor đã chọn, không đội, không label; ghi chú nêu dòng thiếu.</li>
+          <li><code>data_mismatch</code>: đủ 5 dòng nhưng Số dòng lệch ≠ số giao dịch, hoặc giao dịch thiếu <code>transactionId</code> / <code>paymentAmount</code> / <code>paymentMethodId</code> / <code>diffReason</code> / <code>createdDate</code> ⇒ vẫn team <code>payment</code>, PayNT; ghi chú nêu chỗ lệch.</li>
+          <li><code>ready</code>: đủ và khớp ⇒ team <code>payment</code> (KhiemHT theo <code>ams_team_pic</code>), PayNT.</li>
+        </ol></td><td>Golden c, d, g (missing_fields), e, f (data_mismatch), a, b, h (ready); <code>_broken</code> đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Một chuyển giao WF-W1-02</b> (<code>single_card</code>, <code>item_version</code> = <code>updated</code> của ticket). Ghi chú: dòng đầu 5 thông tin, mỗi giao dịch một dòng (tối đa 20, phần dư ghi số lượng), câu kết luận. Không PL (AMS không nêu PL).</td><td>Golden: <code>ticket_note</code> từng ca.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Monitor do người chạy chọn</b> (khuôn #2218): ô <code>monitor</code> bắt buộc (bảng <code>ams_monitors</code>); W1-01 có dòng route + từ khoá «compare báo cáo quỹ» (trọng số 3, chỉ TADS) + <code>monitor_only</code> / <code>monitor_ams_required</code>.</td><td>Pin bảng W1; route tới <code>wf_ams_inc_13_1</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-6</td><td><b>E2E thật</b> trên ticket <code>[AI TEST]</code> TADS: đủ, nhiều giao dịch, thiếu dòng, số dòng lệch sai, thiếu transactionId, JSON cắt.</td><td>≥ 3 lượt thật; từ chối phiếu W1-02 các ca giao KhiemHT.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Đọc ticket</span><span class="d">jira_get_issue (chủ worker)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Kiểm 5 dòng</span><span class="d">s00b column_derive</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Bảng luật</span><span class="d">missing_fields / data_mismatch / ready</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-02 (một lần)</span><span class="d">Payment · PayNT, hoặc trả Monitor</span></div>
+      </div>
+    </div>
+    <table>
+      <tr><th>Thành phần</th><th>Nơi</th><th>Thay đổi</th></tr>
+      <tr><td>Workflow</td><td><code>packs/authoring/fragments/wf_ams_inc_13_1.json</code> (include W2)</td><td>2.0.0, 6 bước: <code>s00a</code> → <code>s00b_ticket_facts</code> → <code>s01a_detect</code> → <code>s01b_conclusion</code> → <code>s01c_ticket_text</code> → <code>s01d_handoff</code>.</td></tr>
+      <tr><td>W2</td><td>overlay + pack thành phẩm</td><td>0.6.0; <code>ams_w2_conclusions</code> 1.21.0 + 3 dòng TADS · INC-13.1.</td></tr>
+      <tr><td>W3</td><td>draft + overlay + pack thành phẩm</td><td>0.3.0; gỡ <code>wf_ams_inc_13_1</code> 1.2.2 (server <code>mail</code> không còn ai dùng; lịch 08:00 mất). Dòng sheet <code>ams_w3_conclusions</code> INC-13.1 giữ (bảng sinh từ sheet).</td></tr>
+      <tr><td>W1</td><td>pack thành phẩm</td><td><code>ams_use_case_routes</code> 1.10.0, <code>ams_use_case_keywords</code> 1.11.0, <code>ams_use_case_fields</code> 1.20.0, W1-01 1.46.1 (+ đích <code>s07c_action</code>).</td></tr>
+      <tr><td>Golden + test</td><td><code>workflow_golden/wf_ams_inc_13_1(.jsonl|_broken.jsonl)</code>, <code>services/tests/test_ams_2293_inc131_lech_quy.py</code></td><td>9 ca; ca đỏ khi gỡ luật.</td></tr>
+    </table>
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Đặt ở W2, gỡ khỏi W3</td><td>Cùng đích team payment · PayNT với INC-14.1 / INC-19.1 và khuôn Monitor đã chọn; W3 còn lại là các WF mock theo sheet.</td></tr>
+      <tr><td>AD-2</td><td>Không đọc mail, không lịch chạy</td><td>AMS chốt: AMS đọc mail D-1 và log ticket; WF bắt đầu từ ticket.</td></tr>
+      <tr><td>AD-3</td><td>Không PL; người nhận = team <code>payment</code> qua <code>ams_team_pic</code> (KhiemHT)</td><td>AMS không nêu PL; đổi người là sửa dữ liệu bảng, không sửa WF.</td></tr>
+      <tr><td>AD-4</td><td>Đọc bằng biểu thức văn bản (không parse JSON)</td><td>Ngôn ngữ biểu thức không có hàm JSON; tách <code>}</code> + regex từng khoá đủ cho dạng mail cố định; JSON cắt cụt rơi vào <code>missing_fields</code>.</td></tr>
+      <tr><td>AD-5</td><td>Không có bước <code>s00m_monitor_email</code></td><td>Không tra aegis nên không cần email SSO; Monitor chỉ là người nhận lại ticket và trường Monitor của W1-02.</td></tr>
+    </table>
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện, skill hay server mới</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Chốt phạm vi + người nhận + 3 nhánh với AMS.</td><td>M + AMS</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Fragment W2, gỡ W3, bảng kết luận, dòng W1.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Golden 9 ca + <code>_broken</code>, test, pin version.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>MR vào <code>ci</code> (không merge, chờ review người).</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Sau merge: E2E thật (R-6) trên ticket <code>[AI TEST]</code>; AMS so với cách làm tay.</td><td>M + AMS</td><td>T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1…R-4: golden <code>wf_ams_inc_13_1</code> (scorer exit 0), <code>_broken</code> exit 1; <code>test_ams_2293_inc131_lech_quy.py</code>.</li>
+      <li>R-5: pin bảng W1 + đích W1-01.</li>
+      <li>R-6: E2E qua ingress dev EKS, W1-01 → INC-13.1 → W1-02.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Người trả lời</th><th>Đề xuất</th></tr>
+      <tr><td>OQ-1</td><td>Chi tiết lệch có mà JSON bị cắt (thiếu <code>]</code>), không đọc được: trả AMS hay chuyển Payment?</td><td>AMS</td><td>Trả AMS (thường do copy cắt) — đang làm vậy.</td></tr>
+      <tr><td>OQ-2</td><td>Ticket chuyển Payment có cần PL không (hiện để trống)?</td><td>AMS</td><td>Không — giữ như ticket tay hiện nay (chỉ PayNT + KhiemHT).</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-19-1-aegis.html</code> (khuôn fragment W2, chuyển W3 → W2)</li>
+      <li><code>docs/specs/ams-inc-15-1-aegis.html</code> R-24 (#2218, Monitor do người chạy chọn)</li>
+      <li>Ticket TADS: 67028, 66785, 66728, 66654, 66533</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">—</p>
+  </section>
+</div>
+</body>
+</html>

@@ -35,16 +35,19 @@ from typing import Any, Mapping
 
 if __package__:
     from . import chat_card_run_result as _rr
-else:  # loaded by FILE PATH, stdlib only (scripts/contracts/dump-owned.py): same for the sibling
+    from ..migrations._status_vocab import RUN_PARKED_STATUSES as _PARKED
+else:  # loaded by FILE PATH, stdlib only (scripts/contracts/dump-owned.py): same for the siblings
     import importlib.util as _iu
     import sys as _sys
     from pathlib import Path as _Path
 
-    _spec = _iu.spec_from_file_location(
-        "_owned_chat_card_run_result", _Path(__file__).with_name("chat_card_run_result.py"))
-    _rr = _iu.module_from_spec(_spec)  # type: ignore[arg-type]
-    _sys.modules[_spec.name] = _rr  # type: ignore[union-attr]
-    _spec.loader.exec_module(_rr)  # type: ignore[union-attr]
+    def _sibling(name: str, rel: str):
+        spec = _iu.spec_from_file_location(name, _Path(__file__).parent / rel)
+        _sys.modules[name] = mod = _iu.module_from_spec(spec)  # type: ignore[arg-type]
+        spec.loader.exec_module(mod)  # type: ignore[union-attr]
+        return mod
+    _rr = _sibling("_owned_chat_card_run_result", "chat_card_run_result.py")
+    _PARKED = _sibling("_owned_status_vocab", "../migrations/_status_vocab.py").RUN_PARKED_STATUSES
 
 # ── card kinds ───────────────────────────────────────────────────────────────
 CARD_THINKING = "thinking"
@@ -135,8 +138,7 @@ TERMINAL_RUN_PHASES: frozenset[str] = frozenset(
 #: open. ``awaiting_approval`` waits for a manager; ``awaiting_login`` waits for
 #: the person the run acts for to sign in (v3-teach-byot O-5). Keeping both in one
 #: set is why a new park state cannot be left out of the relay's exit condition.
-PARKED_RUN_PHASES: frozenset[str] = frozenset(
-    {"awaiting_approval", "awaiting_login"})
+PARKED_RUN_PHASES: frozenset[str] = frozenset(_PARKED)  # ONE source: _status_vocab
 #: ``approval.state`` — the subset of ``approvals.status`` a requester sees
 #: (``withdrawn`` is an admin lifecycle value, never pushed to a chat card).
 APPROVAL_STATES: tuple[str, ...] = ("pending", "approved", "rejected")
@@ -249,6 +251,12 @@ _ORIGIN = {"type": "string", "pattern": r"^https?://[^/\s]+$"}
 _RECOVERY_ACTION = _obj({"id": _STR, "label": _STR, "kind": _enum(RECOVERY_ACTION_KINDS)},
                         ("id", "label", "kind"))
 
+_FORM_CARD = _obj(
+    {"card": _enum((CARD_FORM,)), "form_id": _STR, "turn_id": _STR, "plan_hash": _STR,
+     "title": _STR, "submit_label": _STR, "fields": {"type": "array", "items": _FIELD},
+     "advanced": {"type": "array", "items": _FIELD}},
+    ("card", "form_id", "turn_id", "plan_hash", "title", "submit_label", "fields", "advanced"))
+
 #: card kind → JSON Schema of that card. The ONE table everything derives from.
 _CARDS: dict[str, dict[str, Any]] = {
     CARD_THINKING: _obj(
@@ -273,19 +281,14 @@ _CARDS: dict[str, dict[str, Any]] = {
          "turn_id": _STR_OR_NULL,
          "options": {"type": "array", "items": _NEXT_OPTION, "minItems": 1}},
         ("card", "options")),
-    CARD_FORM: _obj(
-        {"card": _enum((CARD_FORM,)), "form_id": _STR, "turn_id": _STR,
-         "plan_hash": _STR, "title": _STR, "submit_label": _STR,
-         "fields": {"type": "array", "items": _FIELD},
-         "advanced": {"type": "array", "items": _FIELD}},
-        ("card", "form_id", "turn_id", "plan_hash", "title", "submit_label",
-         "fields", "advanced")),
+    CARD_FORM: _FORM_CARD,
     CARD_CONFIRM: _obj(
         {"card": _enum((CARD_CONFIRM,)), "turn_id": _STR, "plan_hash": _STR,
          "title": _STR, "effects": _enum(EFFECTS),
          "delegation_level": {"type": "string", "pattern": "^L[0-5]$"},
          "rows": {"type": "array", "items": _ROW},
-         "confirm_label": _STR, "cancel_label": _STR},
+         "confirm_label": _STR, "cancel_label": _STR,
+         "edit_form": _FORM_CARD},  # "Sửa" (R-27): optional, absent ⇒ no edit button
         ("card", "turn_id", "plan_hash", "title", "effects",
          "delegation_level", "rows", "confirm_label", "cancel_label")),
     CARD_RUN_STATUS: _obj(

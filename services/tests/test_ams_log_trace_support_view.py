@@ -82,7 +82,7 @@ def _reply(got: dict) -> str:
 def _conclude(**facts) -> list[str]:
     base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unlike_type_expected": 0,
-            "unverifiable_expected": 0, "incomplete_parts": 0, **facts}
+            "unverifiable_expected": 0, "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     return out["check_id"].tolist()
@@ -251,7 +251,7 @@ def test_a_system_outcome_is_not_a_user_action_for_the_conclusion():
     base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "view_rows": 0,
             "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
-            "incomplete_parts": 0, **facts}
+            "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     assert "chỉ có kết quả phía hệ thống" in out["reason"].iloc[0]
     # with a user action beside it the finding stands

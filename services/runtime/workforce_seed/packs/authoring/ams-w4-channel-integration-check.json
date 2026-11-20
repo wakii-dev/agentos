@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack.",
+    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1)."
   ],
   "pack": {
     "_comment": [
@@ -9,11 +10,24 @@
       "Every 'khớp' branch hands back to WF-W1-04 (reply to the requester, generator reply_handback); the other branch to WF-W1-02 with the decision id when AMS gave no PL.",
       "Approver role ams.approver = AMS (approver-executor-split R-9, as W1; was the platform.admin stand-in of OQ-W1-2).",
       "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
-      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16)."
+      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+      "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "worker": {
       "owner_sub": "khoipd"
+    },
+    "mcp_servers": {
+      "ict-product-read": {
+        "base_url": "http://mcp-mock-ict-product-read.agentos.svc.cluster.local:8000/mcp/ict-product-read",
+        "token_strategy": "user",
+        "transport": "aegis"
+      },
+      "ict-product-search": {
+        "base_url": "http://mcp-mock-ict-product-search.agentos.svc.cluster.local:8000/mcp/ict-product-search",
+        "token_strategy": "user",
+        "transport": "aegis"
+      }
     }
   },
   "workflows": {
@@ -152,13 +166,22 @@
         },
         "s08b_handoff": {
           "guard": "s08a_detect.decisions.0.check_id != 'config_ok'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s08a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s08c_handoff": {
@@ -170,7 +193,7 @@
           }
         }
       },
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "wf_ams_inc_02_2": {
       "status": "tested",
@@ -303,13 +326,22 @@
         },
         "s03b_handoff": {
           "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s03a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s03c_handoff": {
@@ -321,15 +353,16 @@
           }
         }
       },
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_02_3": {
       "status": "tested",
       "data_classes": [
         "ticket",
+        "ticket_attachment",
         "sales_data"
       ],
-      "data_purpose": "Đọc giao diện sản phẩm trên Web/App FPTShop như khách và config hình ảnh trên CMS để kết luận ticket lỗi UI (CMS khớp UI → AMS phản hồi Requester; khác → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop chưa có (planned).",
+      "data_purpose": "Đọc ticket (tệp đính kèm) bằng PAT của người chạy, rồi đọc trang chi tiết sản phẩm trên Web/App FPTShop (tên, ảnh) và cấu hình ảnh trên CMS qua aegis (dữ liệu sản phẩm công khai) để kết luận ticket lỗi UI ở mức dữ liệu: không xác định được sản phẩm, web không có ảnh, CMS chưa publish → chuyển WF-W1-02 gán PL; dữ liệu đủ → AMS phản hồi Requester; chỉ đọc. Ticket chưa có ảnh/clip thì dừng, không tra.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_3.jsonl",
       "inputs": [
         {
@@ -360,119 +393,291 @@
         ]
       },
       "steps": {
-        "s01_get_product_page": {
+        "s00a_jira_get_issue": {
           "params": {
-            "product_ref": "${product_ref}"
+            "issue_key": "${issue_key}"
           }
         },
-        "s02a_get_product_config": {
-          "params": {
-            "sku": "${s01_get_product_page.product.sku}"
-          }
-        },
-        "s02b_compare": {
+        "s00b_media_check": {
           "inputs": {
-            "left": [
+            "rows": [
               {
-                "sku": "${s01_get_product_page.product.sku}"
-              }
-            ],
-            "right": [
-              {
-                "sku": "${s01_get_product_page.product.sku}",
-                "cms_images": "${s02a_get_product_config.images.0 || ''}"
+                "ticket_attachments": "${s00a_jira_get_issue.attachments?}"
               }
             ]
           },
           "params": {
-            "keys": [
-              "sku"
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "has_media",
+                "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['ticket_attachments'] or []) if a])"
+              }
+            ]
+          }
+        },
+        "s00c_product_ref": {
+          "inputs": {
+            "rows": [
+              {
+                "ref": "${product_ref}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "ref_text",
+                "expr": "cell_text(col['ref'])"
+              },
+              {
+                "as": "link_slug",
+                "expr": "regex_extract(col['ref_text'], '(?i)^https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/([^?#\\\\s]+?)/?(?:[?#]|$)', 1)"
+              },
+              {
+                "as": "link_sku",
+                "expr": "regex_extract(col['ref_text'], '[?&]sku=([0-9]+)', 1)"
+              },
+              {
+                "as": "plain_sku",
+                "expr": "col['ref_text'] if regex_match(col['ref_text'], '^[0-9]{6,12}$') else ''"
+              },
+              {
+                "as": "slug",
+                "expr": "col['link_slug'] if col['link_slug'] != '' else None"
+              },
+              {
+                "as": "sku",
+                "expr": "col['link_sku'] if col['link_sku'] != '' else col['plain_sku']"
+              },
+              {
+                "as": "need_lookup",
+                "expr": "col['link_slug'] == '' and col['sku'] != ''"
+              },
+              {
+                "as": "resolvable",
+                "expr": "col['link_slug'] != '' or col['sku'] != ''"
+              }
+            ]
+          }
+        },
+        "s01a_get_products_by_skus": {
+          "params": {
+            "sku": "${s00c_product_ref.rows_derived.0.sku}"
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.need_lookup"
+        },
+        "s01b_get_product_variant": {
+          "params": {
+            "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.slug}"
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.slug)"
+        },
+        "s01c_get_product_images": {
+          "params": {
+            "slug": "${s01b_get_product_variant.slug}"
+          },
+          "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug"
+        },
+        "s02a_get_product_description": {
+          "params": {
+            "slug": "${s01b_get_product_variant.slug}"
+          },
+          "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug"
+        },
+        "s02b_facts": {
+          "inputs": {
+            "rows": [
+              {
+                "variant_code": "${s01b_get_product_variant.code?}",
+                "primary": "${s01c_get_product_images.primaryImage?}",
+                "attrs": "${s01c_get_product_images.variant.variantAttributes?}",
+                "multi": "${s01c_get_product_images.variants?}",
+                "published": "${s02a_get_product_description.isPublished?}",
+                "variant_slug": "${s01b_get_product_variant.slug?}",
+                "variant_error": "${s01b_get_product_variant.tool_error?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "found",
+                "expr": "'yes' if cell_text(col['variant_code']) != '' and cell_text(col['variant_slug']) != '' else 'no'"
+              },
+              {
+                "as": "primary_image",
+                "expr": "cell_text(map_value('url', col['primary'] or {}, '')) != ''"
+              },
+              {
+                "as": "attr_image",
+                "expr": "any([cell_text(map_value('url', map_value('primaryImage', a, {}), '')) != '' or len(map_value('slideImages', a, [])) > 0 for a in (col['attrs'] or [])])"
+              },
+              {
+                "as": "multi_image",
+                "expr": "any([cell_text(map_value('url', map_value('primaryImage', a, {}), '')) != '' or len(map_value('slideImages', a, [])) > 0 for g in (col['multi'] or []) for a in map_value('variantAttributes', g, [])])"
+              },
+              {
+                "as": "web_image",
+                "expr": "'yes' if col['found'] == 'yes' and (col['primary_image'] or col['attr_image'] or col['multi_image']) else 'no'"
+              },
+              {
+                "as": "cms",
+                "expr": "'yes' if col['found'] == 'yes' and col['published'] == True else 'no'"
+              },
+              {
+                "as": "lookup_blocked",
+                "expr": "cell_text(col['variant_error']) == 'sso_relogin' or cell_text(col['variant_error']) == 'sso_required'"
+              }
+            ]
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_media",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "not s00b_media_check.rows_derived.0.has_media",
+                "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra Web/App FPTShop và CMS cho sản phẩm ${product_ref}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
+              }
             ],
-            "compare_fields": [],
-            "tolerance": 0
+            "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra Web/App FPTShop và CMS. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
           }
         },
         "s03a_detect": {
           "inputs": {
             "facts": [
               {
-                "match": "${s02b_compare.reconciled.0._match}",
-                "cms_images": "${s02a_get_product_config.images.0 || ''}"
+                "found": "${s02b_facts.rows_derived.0.found}",
+                "web_image": "${s02b_facts.rows_derived.0.web_image}",
+                "cms": "${s02b_facts.rows_derived.0.cms}"
               }
             ]
           },
           "params": {
             "rules": [
               {
-                "id": "cms_matches_ui",
+                "id": "product_unresolved",
                 "conditions": [
                   {
-                    "column": "match",
+                    "column": "found",
                     "op": "==",
-                    "value": "match"
-                  },
-                  {
-                    "column": "cms_images",
-                    "op": "!=",
-                    "value": ""
+                    "value": "no"
                   }
                 ],
-                "reason": "Bước 4.2: CMS có cấu hình hình ảnh sản phẩm khớp sản phẩm trên giao diện → Bước 8: phản hồi Requester (CMS khớp UI)",
+                "reason": "Chưa xác định được sản phẩm trên Web/App FPTShop (đầu vào cần link trang sản phẩm hoặc mã SKU; hoặc sản phẩm không có trên web, hoặc không đọc được trang sản phẩm) → chưa đối chiếu được ảnh; chuyển WF-W1-02 để AMS xử lý — AMS chọn PL",
                 "severity": "info"
               },
               {
-                "id": "cms_differs",
+                "id": "web_image_missing",
                 "conditions": [
                   {
-                    "column": "match",
-                    "op": "!=",
-                    "value": "match"
+                    "column": "found",
+                    "op": "==",
+                    "value": "yes"
+                  },
+                  {
+                    "column": "web_image",
+                    "op": "==",
+                    "value": "no"
                   }
                 ],
-                "reason": "Bước 4.2: sản phẩm trên giao diện không có cấu hình tương ứng trên CMS → Bước 5: gán PL (khác) — AMS chọn PL",
+                "reason": "Sản phẩm có trên Web/App FPTShop nhưng trang không có ảnh sản phẩm nào → Bước 5: gán PL (khác) — AMS chọn PL",
                 "severity": "info"
               },
               {
-                "id": "cms_missing_config",
+                "id": "cms_not_published",
                 "conditions": [
                   {
-                    "column": "match",
+                    "column": "found",
                     "op": "==",
-                    "value": "match"
+                    "value": "yes"
                   },
                   {
-                    "column": "cms_images",
+                    "column": "web_image",
                     "op": "==",
-                    "value": ""
+                    "value": "yes"
+                  },
+                  {
+                    "column": "cms",
+                    "op": "==",
+                    "value": "no"
                   }
                 ],
-                "reason": "Bước 4.2: CMS chưa có cấu hình hình ảnh sản phẩm → Bước 5: gán PL (khác) — AMS chọn PL",
+                "reason": "Sản phẩm và ảnh có trên web nhưng UPC chưa có hoặc chưa publish trên CMS (theo dữ liệu CMS đã publish tại thời điểm chạy) → Bước 5: gán PL (khác) — AMS chọn PL",
                 "severity": "info"
+              },
+              {
+                "id": "data_ok",
+                "conditions": [
+                  {
+                    "column": "found",
+                    "op": "==",
+                    "value": "yes"
+                  },
+                  {
+                    "column": "web_image",
+                    "op": "==",
+                    "value": "yes"
+                  },
+                  {
+                    "column": "cms",
+                    "op": "==",
+                    "value": "yes"
+                  }
+                ],
+                "reason": "Sản phẩm, ảnh trên web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm chạy); lỗi nằm ở phần hiển thị → Bước 8: phản hồi Requester, AMS xem ảnh ticket",
+                "severity": "info"
+              }
+            ]
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_media and not s02b_facts.rows_derived.0.lookup_blocked",
+          "degrade_when_skipped": {
+            "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop vì phiên đăng nhập SSO (tài khoản công ty) chưa dùng được nên chưa kết luận. Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty, sau đó chạy lại.",
+            "unless": "not s00b_media_check.rows_derived.0.has_media",
+            "recheck": true,
+            "cases": [
+              {
+                "when": "s02b_facts.rows_derived.0.lookup_blocked",
+                "reason": "Hệ thống công ty chưa nhận phiên đăng nhập SSO (tài khoản công ty) của anh chị khi đọc trang sản phẩm ${product_ref}, nên chưa kết luận (không phải sản phẩm không có trên web). Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
+                "recheck": true
               }
             ]
           }
         },
         "s03b_handoff": {
-          "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+          "guard": "s03a_detect.decisions.0.check_id and s03a_detect.decisions.0.check_id != 'data_ok'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s03a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true
           }
         },
         "s03c_handoff": {
-          "guard": "s03a_detect.decisions.0.check_id == 'cms_matches_ui'",
+          "guard": "s03a_detect.decisions.0.check_id == 'data_ok'",
           "params": {
             "handoff_inputs": {
-              "issue_key": "${issue_key}"
+              "issue_key": "${issue_key}",
+              "result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
+              "cause": "Lỗi nằm ở phần hiển thị của trang, không phải dữ liệu sản phẩm; AMS sẽ xem ảnh trong ticket để xử lý tiếp"
             }
           }
         }
       },
-      "version": "1.0.2"
+      "version": "1.3.2"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",
@@ -629,14 +834,23 @@
         },
         "s05c_handoff": {
           "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
               "labels": "${s05b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s05d_handoff": {
@@ -671,7 +885,7 @@
           "required": true
         }
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_04_2": {
       "status": "tested",
@@ -828,14 +1042,23 @@
         },
         "s05c_handoff": {
           "guard": "s05b_conclusion.rows_mapped.0._join_status == 'both'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s05b_conclusion.rows_mapped.0.conclusion}",
               "labels": "${s05b_conclusion.rows_mapped.0.labels}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s05d_handoff": {
@@ -870,136 +1093,7 @@
           "required": true
         }
       ],
-      "version": "1.0.2"
-    },
-    "wf_ams_inc_06_1": {
-      "status": "tested",
-      "data_classes": [
-        "ticket",
-        "order"
-      ],
-      "data_purpose": "Đối chiếu trạng thái giao hàng của đơn trên RSA Thuốc với trạng thái vận đơn trên portal nhà vận chuyển (đọc bằng bản ghi thao tác chạy trên máy AMS — portal không có API) để kết luận ticket lệch trạng thái giao hàng (khớp → AMS phản hồi Requester; lệch → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': chưa có bản ghi thao tác thật trên portal NVC.",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_06_1.jsonl",
-      "inputs": [
-        {
-          "advanced": true,
-          "label": "PL do AMS kết luận",
-          "name": "pl",
-          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
-          "required": false,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "trạng thái giao hàng của đơn khác với portal nhà vận chuyển",
-          "đơn Long Châu báo đã giao nhưng NVC chưa giao",
-          "vận đơn trên portal NVC khác trạng thái trên RSA",
-          "lệch trạng thái giao hàng giữa đơn hàng và nhà vận chuyển",
-          "kiểm tra giúp em mã vận đơn này trên portal NVC",
-          "RSA ghi đang giao mà NVC báo đã hoàn",
-          "đơn thuốc giao rồi nhưng thanh tiến trình chưa cập nhật",
-          "so trạng thái vận đơn NVC với đơn RSA Thuốc"
-        ],
-        "negative_examples": [
-          "đơn hàng lệch trạng thái giữa RSA và POS",
-          "comment Facebook không về Omni",
-          "đơn boltech trả hàng báo lỗi hủy hợp đồng",
-          "khuyến mãi không load ở trang thanh toán"
-        ]
-      },
-      "steps": {
-        "s01_get_order": {
-          "params": {
-            "order_code": "${order_code}"
-          }
-        },
-        "s02_get_order": {
-          "params": {
-            "order_code": "${order_code}"
-          }
-        },
-        "s03b_read_rows": {
-          "params": {
-            "columns": [
-              "tracking_no",
-              "delivery_status"
-            ]
-          }
-        },
-        "s03c_reconcile": {
-          "inputs": {
-            "left": [
-              {
-                "tracking_no": "${tracking_no}",
-                "delivery_status": "${s02_get_order.delivery_status}"
-              }
-            ]
-          },
-          "params": {
-            "keys": [
-              "tracking_no"
-            ],
-            "compare_fields": [
-              "delivery_status"
-            ],
-            "tolerance": 0
-          }
-        },
-        "s04a_detect": {
-          "inputs": {
-            "facts": "${s03c_reconcile.reconciled}"
-          },
-          "params": {
-            "rules": [
-              {
-                "id": "carrier_match",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "==",
-                    "value": "match"
-                  }
-                ],
-                "reason": "Bước 4.2 khớp: trạng thái NVC giống RSA → Bước 8: phản hồi Requester (khớp)",
-                "severity": "info"
-              },
-              {
-                "id": "carrier_mismatch",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "!=",
-                    "value": "match"
-                  }
-                ],
-                "reason": "Bước 4.2 lệch: trạng thái NVC khác RSA → Bước 5: gán PL (lệch — PL chưa nêu, AMS chọn)",
-                "severity": "info"
-              }
-            ]
-          }
-        },
-        "s04b_handoff": {
-          "guard": "s03c_reconcile.reconciled.0._match != 'match'",
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}",
-              "project_key": "${project_key}",
-              "issue_type": "${issue_type}",
-              "pl": "${pl || s04a_detect.decisions.0.check_id}"
-            }
-          }
-        },
-        "s04c_handoff": {
-          "guard": "s03c_reconcile.reconciled.0._match == 'match'",
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "wf_ams_inc_09_1": {
       "status": "published",
@@ -1111,17 +1205,26 @@
         },
         "s06b_handoff": {
           "guard": "s04_approval.status == 'approved'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${pl || s06a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         }
       },
-      "version": "1.0.6"
+      "version": "1.0.7"
     },
     "wf_ams_inc_18_1": {
       "status": "published",
@@ -1226,13 +1329,22 @@
         },
         "s03b_handoff": {
           "guard": "s02b_compare.reconciled.0._match != 'match'",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
           "params": {
+            "business_keys": [
+              "pl"
+            ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "project_key": "${project_key}",
               "issue_type": "${issue_type}",
               "pl": "${s03a_detect.decisions.0.check_id}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
           }
         },
         "s03c_handoff": {
@@ -1244,7 +1356,7 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.1.6"
     }
   }
 }

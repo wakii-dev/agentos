@@ -5,42 +5,32 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/deploy/render-helm.sh [--output DIR]
 
-Renders the AgentOS v3 Helm charts (api, worker, ui-v2, bff, edge-gateway)
-with production env-driven overrides, then runs the G4 unsafe-default scan.
-Secret values are replaced with placeholders so rendered manifests can be
-reviewed without exposing production credentials.
+G4 of the prod deploy: renders every AgentOS v3 prod chart (api, worker, bff, edge-gateway,
+ui-v2, mcp-gateway, mcp-external-gateway, public-route) with `helm template` and the SAME
+arguments the deploy passes to `helm upgrade` — both come from scripts/deploy/lib/helm-args.sh
+(values.yaml → values-prod-eks.yaml → environment env). Then it runs the unsafe-default scan.
+No cluster is contacted. Secrets are not rendered: every chart runs with ExternalSecrets on.
 
-Required env: PROD_HOST, API_IMAGE, UI_IMAGE, WORKER_IMAGE,
-  BROWSER_WORKER_IMAGE, BFF_IMAGE, EDGE_GATEWAY_IMAGE, AGENTOS_DB_URL,
-  AGENTOS_TEMPORAL_HOST, AGENTOS_KEYCLOAK_ISSUER, AGENTOS_KEYCLOAK_JWKS_URL,
-  AGENTOS_S3_ENDPOINT, AGENTOS_S3_EXTERNAL_URL, AGENTOS_S3_BUCKET,
-  AGENTOS_ENVIRONMENT.
-  AGENTOS_S3_EXTERNAL_URL is the browser-reachable object-store URL; its host
-  also becomes the presigned-download ingress host (one value, one name).
-Optional env: APP_NAMESPACE, OUTPUT_DIR, INGRESS_CLASS, API_REPLICAS,
-  UI_REPLICAS, WORKER_REPLICAS, BROWSER_WORKER_REPLICAS, BROWSER_WORKER_MODE,
-  BFF_REPLICAS, EDGE_GATEWAY_REPLICAS.
+Env: the contract is documented at the top of scripts/deploy/lib/helm-args.sh (PROD_HOST,
+  PROD_ECR_PREFIX, IMAGE_TAG, AGENTOS_KEYCLOAK_*, AGENTOS_TEMPORAL_HOST, AGENTOS_S3_*,
+  PROD_DB_*, PROD_LLM_BASE_URL, PROD_OTEL_ENDPOINT, PROD_EGRESS_*, PROD_MCP_*_VALUES,
+  PROD_OIDC_JWKS_FILE, PUBLIC_ROUTE_GATEWAY_REF, …). A missing or malformed value fails
+  before anything renders, naming the env var. Optional: OUTPUT_DIR, TRUST_PROXY_HOPS.
 
-G4 fails (exit 1) when any rendered, non-comment line still carries a
-local/dev default: an image with pullPolicy Never or a :dev/:latest tag, a
-*.test / *.localhost / localhost / loopback / host.docker.internal host, or a
-known demo credential. Chart defaults are kind-shaped on purpose, so every
-host-bearing key must be overridden here.
+G4 fails (exit 1) when any rendered, non-comment line still carries a local/dev default: an
+image with pullPolicy Never or a :dev/:latest tag, a REPLACE-ME placeholder, a *.test /
+*.localhost / localhost / loopback / host.docker.internal host, or a known demo credential.
+
+On PASS it prints the secret table for whoever loads Secrets Manager: every secret the rendered
+ExternalSecrets read (spec.data[].remoteRef.key) → the properties read from it
+(remoteRef.property; "(whole value)" when none). Names only — nothing here sees a value.
 USAGE
 }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
+# shellcheck source=scripts/deploy/lib/helm-args.sh
+. "$ROOT/scripts/deploy/lib/helm-args.sh"
 OUTPUT_DIR="${OUTPUT_DIR:-${TMPDIR:-/tmp}/agentos-rendered}"
-INGRESS_CLASS="${INGRESS_CLASS:-nginx}"
-API_REPLICAS="${API_REPLICAS:-2}"
-UI_REPLICAS="${UI_REPLICAS:-2}"
-WORKER_REPLICAS="${WORKER_REPLICAS:-2}"
-BROWSER_WORKER_REPLICAS="${BROWSER_WORKER_REPLICAS:-1}"
-BROWSER_WORKER_MODE="${BROWSER_WORKER_MODE:-real}"
-BFF_REPLICAS="${BFF_REPLICAS:-2}"
-EDGE_GATEWAY_REPLICAS="${EDGE_GATEWAY_REPLICAS:-2}"
-AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -50,18 +40,10 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-need_env() { [ -n "${!1:-}" ] || { echo "Missing required env: $1" >&2; exit 1; }; }
-split_image_repo() { printf '%s' "${1%:*}"; }
-split_image_tag() { printf '%s' "${1##*:}"; }
-render_chart() {
-  local release="$1" chart="$2" output="$3"; shift 3
-  helm template "$release" "$chart" -n "$APP_NAMESPACE" "$@" > "$output"
-  echo "Rendered $output"
-}
-
 # Lines that are YAML comments are ignored (chart templates document the kind
 # setup in comments); every other line is scanned.
 UNSAFE_DEFAULT_RE='pullPolicy: Never|:dev([^A-Za-z0-9_-]|$)|:latest([^A-Za-z0-9_-]|$)'
+UNSAFE_DEFAULT_RE+='|REPLACE-ME'
 UNSAFE_DEFAULT_RE+='|[A-Za-z0-9-]\.(test|localhost)([^A-Za-z0-9_-]|$)'
 UNSAFE_DEFAULT_RE+='|(^|[^A-Za-z0-9_.-])localhost([^A-Za-z0-9_-]|$)'
 UNSAFE_DEFAULT_RE+='|127\.0\.0\.1|\[::1\]|host\.docker\.internal'
@@ -75,103 +57,18 @@ scan_unsafe_defaults() {
     return 1
   fi
 }
-url_host() { local h="${1#*://}"; h="${h%%/*}"; printf '%s' "${h%%:*}"; }
 
-for var in PROD_HOST API_IMAGE UI_IMAGE WORKER_IMAGE BROWSER_WORKER_IMAGE \
-  BFF_IMAGE EDGE_GATEWAY_IMAGE \
-  AGENTOS_DB_URL AGENTOS_TEMPORAL_HOST AGENTOS_KEYCLOAK_ISSUER \
-  AGENTOS_KEYCLOAK_JWKS_URL AGENTOS_S3_ENDPOINT AGENTOS_S3_EXTERNAL_URL \
-  AGENTOS_S3_BUCKET AGENTOS_ENVIRONMENT; do
-  need_env "$var"
-done
-S3_PUBLIC_HOST="$(url_host "$AGENTOS_S3_EXTERNAL_URL")"
-[ -n "$S3_PUBLIC_HOST" ] || { echo "AGENTOS_S3_EXTERNAL_URL has no host" >&2; exit 1; }
-# In-cluster address of the core API in the namespace this render targets.
-CORE_API_URL="http://agentos-api.$APP_NAMESPACE.svc.cluster.local:8000"
-[ "$AGENTOS_DEV_AUTH" = "0" ] || { echo "AGENTOS_DEV_AUTH must be 0" >&2; exit 1; }
 command -v helm >/dev/null || { echo "Missing helm" >&2; exit 1; }
+# shellcheck disable=SC2086  # the chart list is a word list by design
+helm_args_check $HELM_ARGS_CHARTS || exit 1
+helm_args_notes
 
 mkdir -p "$OUTPUT_DIR"
-
-render_chart agentos-api "$ROOT/infra/helm/agentos-api" "$OUTPUT_DIR/agentos-api.yaml" \
-  --set replicaCount="$API_REPLICAS" \
-  --set image.repository="$(split_image_repo "$API_IMAGE")" \
-  --set image.tag="$(split_image_tag "$API_IMAGE")" \
-  --set image.pullPolicy=IfNotPresent \
-  --set ingress.host="$PROD_HOST" \
-  --set ingress.className="$INGRESS_CLASS" \
-  --set-string env.AGENTOS_CORS_ALLOWED_ORIGINS="https://$PROD_HOST" \
-  --set env.AGENTOS_DEV_AUTH="$AGENTOS_DEV_AUTH" \
-  --set-string env.AGENTOS_ENVIRONMENT="$AGENTOS_ENVIRONMENT" \
-  --set-string env.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set env.AGENTOS_TEMPORAL_HOST="$AGENTOS_TEMPORAL_HOST" \
-  --set env.AGENTOS_KEYCLOAK_ISSUER="$AGENTOS_KEYCLOAK_ISSUER" \
-  --set env.AGENTOS_KEYCLOAK_JWKS_URL="$AGENTOS_KEYCLOAK_JWKS_URL" \
-  --set env.AGENTOS_S3_ENDPOINT="$AGENTOS_S3_ENDPOINT" \
-  --set env.AGENTOS_S3_BUCKET="$AGENTOS_S3_BUCKET" \
-  --set-string env.AGENTOS_S3_EXTERNAL_URL="$AGENTOS_S3_EXTERNAL_URL" \
-  --set-string env.AGENTOS_EDGE_GATEWAY_URL="wss://$PROD_HOST/edge/connect" \
-  --set-string minio.ingress.host="$S3_PUBLIC_HOST" \
-  --set-string minio.ingress.corsAllowOrigin="https://$PROD_HOST" \
-  --set-string secrets.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set-string secrets.AGENTOS_S3_ACCESS_KEY='__SET_BY_SECRET_MANAGER__' \
-  --set-string secrets.AGENTOS_S3_SECRET_KEY='__SET_BY_SECRET_MANAGER__'
-
-render_chart agentos-worker "$ROOT/infra/helm/agentos-worker" "$OUTPUT_DIR/agentos-worker.yaml" \
-  --set replicaCount="$WORKER_REPLICAS" \
-  --set image.repository="$(split_image_repo "$WORKER_IMAGE")" \
-  --set image.tag="$(split_image_tag "$WORKER_IMAGE")" \
-  --set image.pullPolicy=IfNotPresent \
-  --set browserWorker.replicaCount="$BROWSER_WORKER_REPLICAS" \
-  --set browserWorker.mode="$BROWSER_WORKER_MODE" \
-  --set browserWorker.image.repository="$(split_image_repo "$BROWSER_WORKER_IMAGE")" \
-  --set browserWorker.image.tag="$(split_image_tag "$BROWSER_WORKER_IMAGE")" \
-  --set browserWorker.image.pullPolicy=IfNotPresent \
-  --set env.AGENTOS_DEV_AUTH="$AGENTOS_DEV_AUTH" \
-  --set-string env.AGENTOS_ENVIRONMENT="$AGENTOS_ENVIRONMENT" \
-  --set-string env.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set env.AGENTOS_TEMPORAL_HOST="$AGENTOS_TEMPORAL_HOST" \
-  --set env.AGENTOS_KEYCLOAK_ISSUER="$AGENTOS_KEYCLOAK_ISSUER" \
-  --set env.AGENTOS_KEYCLOAK_JWKS_URL="$AGENTOS_KEYCLOAK_JWKS_URL" \
-  --set env.AGENTOS_S3_ENDPOINT="$AGENTOS_S3_ENDPOINT" \
-  --set env.AGENTOS_S3_BUCKET="$AGENTOS_S3_BUCKET" \
-  --set-string env.AGENTOS_S3_EXTERNAL_URL="$AGENTOS_S3_EXTERNAL_URL" \
-  --set-string env.AGENTOS_EDGE_GATEWAY_URL="wss://$PROD_HOST/edge/connect" \
-  --set-string env.AGENTOS_API_BASE="$CORE_API_URL" \
-  --set-string env.AGENTOS_API_INTERNAL_URL="$CORE_API_URL" \
-  --set-string secrets.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set-string secrets.AGENTOS_S3_ACCESS_KEY='__SET_BY_SECRET_MANAGER__' \
-  --set-string secrets.AGENTOS_S3_SECRET_KEY='__SET_BY_SECRET_MANAGER__'
-
-render_chart agentos-ui-v2 "$ROOT/infra/helm/agentos-ui-v2" "$OUTPUT_DIR/agentos-ui-v2.yaml" \
-  --set replicaCount="$UI_REPLICAS" \
-  --set image.repository="$(split_image_repo "$UI_IMAGE")" \
-  --set image.tag="$(split_image_tag "$UI_IMAGE")" \
-  --set image.pullPolicy=IfNotPresent \
-  --set ingress.host="$PROD_HOST" \
-  --set ingress.className="$INGRESS_CLASS" \
-  --set-string endpoints.apiUpstream="agentos-api.$APP_NAMESPACE.svc.cluster.local"
-
-render_chart agentos-bff "$ROOT/infra/helm/agentos-bff" "$OUTPUT_DIR/agentos-bff.yaml" \
-  --set replicaCount="$BFF_REPLICAS" \
-  --set image.repository="$(split_image_repo "$BFF_IMAGE")" \
-  --set image.tag="$(split_image_tag "$BFF_IMAGE")" \
-  --set image.pullPolicy=IfNotPresent \
-  --set ingress.host="$PROD_HOST" \
-  --set ingress.className="$INGRESS_CLASS" \
-  --set-string env.AGENTOS_BFF_CORE_BASE_URL="$CORE_API_URL"
-
-render_chart agentos-edge-gateway "$ROOT/infra/helm/agentos-edge-gateway" \
-  "$OUTPUT_DIR/agentos-edge-gateway.yaml" \
-  --set replicaCount="$EDGE_GATEWAY_REPLICAS" \
-  --set image.repository="$(split_image_repo "$EDGE_GATEWAY_IMAGE")" \
-  --set image.tag="$(split_image_tag "$EDGE_GATEWAY_IMAGE")" \
-  --set image.pullPolicy=IfNotPresent \
-  --set ingress.host="$PROD_HOST" \
-  --set ingress.className="$INGRESS_CLASS" \
-  --set-string env.AGENTOS_EDGE_CORE_API_URL="$CORE_API_URL" \
-  --set-string secrets.AGENTOS_EDGE_INTERNAL_TOKEN='__SET_BY_SECRET_MANAGER__' \
-  --set-string secrets.AGENTOS_EDGE_SIGNING_PUBKEY='__SET_BY_SECRET_MANAGER__'
+for chart in $HELM_ARGS_CHARTS; do
+  helm_command template "$chart" || exit 1
+  helm "${HELM_CMD[@]}" > "$OUTPUT_DIR/$chart.yaml"
+  echo "Rendered $OUTPUT_DIR/$chart.yaml"
+done
 
 scan_unsafe_defaults "$OUTPUT_DIR" || exit 1
 
@@ -181,4 +78,42 @@ if grep -R "sqlite:\|sqlite3:" "$OUTPUT_DIR" | grep -i "AGENTOS_DB_URL" >/dev/nu
   exit 1
 fi
 
+# secret_table <rendered.yaml…> — the Secrets Manager table: one row per secret
+# (spec.data[].remoteRef.key of every ExternalSecret document) → its properties, both sorted
+# and unique (C locale: the same order on every machine). Parses the render and assumes no key
+# layout; a remoteRef without a key, or an ExternalSecret using spec.dataFrom (whole-secret
+# extract/find, not parsed here), fails loud (the table would silently miss a secret).
+secret_table() {
+  awk '
+    function val(s) { sub(/^[^:]*:[[:space:]]*/, "", s); gsub(/["\047]/, "", s); return s }
+    function flush() {
+      if (!inref) return
+      inref = 0
+      if (key == "") { print FILENAME ": ExternalSecret " name ": remoteRef without key" > "/dev/stderr"; bad = 1; return }
+      rows[key "\t" (prop == "" ? "(whole value)" : prop)] = 1
+    }
+    FNR == 1 { flush(); kind = ""; name = ""; indata = 0 }
+    /^---/ { flush(); kind = ""; name = ""; indata = 0; next }
+    inref { match($0, /^ */); if (RLENGTH <= ind) flush(); else if ($1 == "key:") key = val($0); else if ($1 == "property:") prop = val($0) }
+    /^kind:/ { kind = val($0) }
+    /^  name:/ && name == "" { name = val($0) }
+    /^  dataFrom:/ && kind == "ExternalSecret" { print FILENAME ": ExternalSecret " name ": spec.dataFrom is not listed in the secret table" > "/dev/stderr"; bad = 1 }
+    /^[^ #-]/ || /^  [^ #-]/ { indata = (kind == "ExternalSecret" && $0 ~ /^  data:/) }
+    indata && /^[ -]*remoteRef:/ { match($0, /^ */); ind = RLENGTH; inref = 1; key = ""; prop = "" }
+    END {
+      flush()
+      if (bad) exit 1
+      for (r in rows) print r
+    }
+  ' "$@" | LC_ALL=C sort | awk -F'\t' '
+    { if ($1 != k) { n++; keys[n] = $1; k = $1; props[n] = $2 } else props[n] = props[n] ", " $2
+      if (length($1) > w) w = length($1) }
+    END { for (i = 1; i <= n; i++) printf "  %-" w "s  %s\n", keys[i], props[i] }
+  '
+}
+
+table="$(secret_table "$OUTPUT_DIR"/*.yaml)" || exit 1
 echo "G4 render gate PASS: manifests are in $OUTPUT_DIR"
+echo
+echo "SECRETS MANAGER — secret → required properties (from the rendered ExternalSecrets; names only)"
+printf '%s\n' "${table:-  (none — no ExternalSecret remoteRef in the render)}"

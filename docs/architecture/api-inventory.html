@@ -335,6 +335,9 @@
       <tr><td class="m put">PUT</td><td class="p">/admin/rbac-permissions/{permission_key}</td><td><span class="a-perm">require_permission("rbac.admin")</span></td><td>Override a permission's roles (DB SoT).</td></tr>
       <tr><td class="m get">GET</td><td class="p">/admin/policies</td><td><span class="a-perm">require_permission("rbac.admin")</span></td><td>Get approval policies.</td></tr>
       <tr><td class="m post">POST</td><td class="p">/admin/policies</td><td><span class="a-perm">require_permission("rbac.admin")</span></td><td>Set approval policies.</td></tr>
+      <tr><td class="m get">GET</td><td class="p">/admin/auto-approval/steps</td><td><span class="a-perm">require_permission("auto_approval.admin")</span></td><td>Approval-step catalog with the auto-approval policy per tenant (spec approval-policy-admin).</td></tr>
+      <tr><td class="m put">PUT</td><td class="p">/admin/auto-approval/steps/{flow_key}/{step_id}</td><td><span class="a-perm">require_permission("auto_approval.admin")</span></td><td>Set one mode for the ticked tenants, all or nothing.</td></tr>
+      <tr><td class="m get">GET</td><td class="p">/admin/auto-approval/log</td><td><span class="a-perm">require_permission("auto_approval.admin")</span></td><td>Mode changes / auto decisions, cursor-paged.</td></tr>
       <tr><td class="m get">GET</td><td class="p">/admin/tenant-flags</td><td><span class="a-perm">require_permission("admin_flags.manage")</span></td><td>List per-tenant feature flags + source.</td></tr>
       <tr><td class="m put">PUT</td><td class="p">/admin/tenant-flags</td><td><span class="a-perm">require_permission("admin_flags.manage")</span></td><td>Set a feature flag.</td></tr>
       <tr><td class="m get">GET</td><td class="p">/tenants</td><td><span class="a-princ">current_principal</span></td><td>List tenants (registry, not a security boundary).</td></tr>

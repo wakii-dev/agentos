@@ -6,15 +6,24 @@ from a database (``--keys-dsn-env``; normally the EKS DB right after the row mir
 CI is only touched for the bytes) — see ``_objects_keys`` for the discovery rules.
 
     --plan    discovered keys per column, present / to copy / missing at source
-    --apply   copy what is missing or different (size + source ETag), verify each
-              upload's SHA-256 by reading it back
+    --apply   copy what is missing or different (size + source ETag), streamed through a
+              temp file (multipart upload, never a whole object in memory), verify each
+              upload's SHA-256 by streaming it back. Resumable: a re-run skips objects
+              already copied (same size + remembered source ETag)
     --verify  every discovered key present at the destination with the same size;
               exit 1 otherwise
 
-Source = endpoint/bucket/keys from env vars NAMED on the command line. Destination =
-the EKS MinIO through a ``kubectl --context eks-agentos-dev port-forward`` this script
-starts on 127.0.0.1 and stops on exit (or ``--target-endpoint-env`` for an endpoint you
-forwarded yourself). Nothing secret is printed; keys are counted, not listed.
+Source = bucket/keys from env vars NAMED on the command line, endpoint from
+``--source-endpoint-env`` or — when omitted — the dev EKS MinIO through a port-forward.
+Destination = ``--target-endpoint-env`` or the dev EKS MinIO through a
+``kubectl port-forward`` this script starts on 127.0.0.1 and stops on exit.
+``--source-region`` / ``--target-region`` feed ``get_s3_client_for``. A missing target
+bucket fails loud unless ``--create-bucket``. Non-prod only (spec prod-data-relay R-1):
+``--target-context`` must be the dev EKS context and (every mode) resolve to a non-prod
+cluster; the keys DSN and every named endpoint must classify as non-prod
+(``_mirror_guard`` zones) — prod AND unknown hosts are refused; prod objects move only in
+a relay bundle.
+Nothing secret is printed; keys are counted, not listed.
 """
 from __future__ import annotations
 
@@ -23,15 +32,18 @@ import hashlib
 import socket
 import subprocess
 import sys
+import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parents[1]))
 
+import _mirror_guard as guard  # noqa: E402
 import _objects_keys as ok  # noqa: E402
+import mirror_config as mcfg  # noqa: E402
 from mirror_config import (  # noqa: E402
     EKS_CONTEXT,
     ConfigError,
@@ -41,7 +53,9 @@ from mirror_config import (  # noqa: E402
 )
 
 MB = 1024 * 1024
-META_SHA256 = "mirror-sha256"
+META_SHA256 = guard.META_SHA256
+#: Upload/download through boto3's managed transfer: multipart above 8 MiB, bounded RAM.
+CHUNK = 8 * MB
 
 
 def _parse(argv):
@@ -52,7 +66,10 @@ def _parse(argv):
     mode.add_argument("--verify", action="store_true")
     ap.add_argument("--keys-dsn-env", required=True, metavar="NAME",
                     help="env var: DB whose rows name the objects (EKS after the mirror)")
-    ap.add_argument("--source-endpoint-env", required=True, metavar="NAME")
+    ap.add_argument("--source-endpoint-env", default="", metavar="NAME",
+                    help="source endpoint (default: port-forward the dev EKS MinIO)")
+    ap.add_argument("--source-region", default=None)
+    ap.add_argument("--source-local-port", type=int, default=19001)
     ap.add_argument("--source-bucket-env", required=True, metavar="NAME")
     ap.add_argument("--source-access-key-env", required=True, metavar="NAME")
     ap.add_argument("--source-secret-key-env", required=True, metavar="NAME")
@@ -63,6 +80,13 @@ def _parse(argv):
                          "rows name it, so EKS must serve the same bucket)")
     ap.add_argument("--target-endpoint-env", default="", metavar="NAME",
                     help="use this endpoint instead of starting a port-forward")
+    ap.add_argument("--target-region", default=None)
+    ap.add_argument("--target-context", default=None,
+                    help="kube context of the TARGET — must be eks-agentos-dev (default)")
+    ap.add_argument("--kubeconfig", default=None,
+                    help="kubeconfig holding --target-context (default: the dev EKS one)")
+    ap.add_argument("--create-bucket", action="store_true",
+                    help="create the target bucket when it does not exist (else fail loud)")
     ap.add_argument("--local-port", type=int, default=19000)
     ap.add_argument("--no-scan-refs", action="store_true",
                     help="only key columns, skip the embedded-ref scan")
@@ -82,13 +106,13 @@ def _wait_port(port: int, proc, timeout: float = 30.0) -> None:
 
 
 @contextmanager
-def minio_forward(port: int):
-    """``kubectl port-forward svc/minio`` on the dev EKS cluster ONLY (named context)."""
+def minio_forward(port: int, context: str = EKS_CONTEXT, kubeconfig: str | None = None):
+    """``kubectl port-forward svc/minio`` on the NAMED context (default: dev EKS)."""
     if port in (80, 443, 8080, 8443, 9000):
         raise ConfigError(f"--local-port {port} is reserved (kind / v2 / local MinIO)")
-    env = kubectl_env()
+    env = kubectl_env(kubeconfig)
     proc = subprocess.Popen(
-        ["kubectl", "--context", EKS_CONTEXT, "-n", "agentos-infra", "port-forward",
+        ["kubectl", "--context", context, "-n", "agentos-infra", "port-forward",
          "--address", "127.0.0.1", "svc/minio", f"{port}:9000"],
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -102,31 +126,73 @@ def minio_forward(port: int):
             proc.kill()
 
 
-def _client(endpoint: str, access: str, secret: str):
+def _client(endpoint: str, access: str, secret: str, region: str | None = None):
     from services.infra.s3_client import get_s3_client_for
 
-    return get_s3_client_for(endpoint, access, secret)
+    return get_s3_client_for(endpoint, access, secret, region=region)
 
 
-def _ensure_bucket(client, bucket: str) -> None:
+_ABSENT = ("404", "NoSuchBucket", "NotFound")
+
+
+def _error_code(exc: BaseException) -> str:
+    return str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
+
+
+def bucket_exists(client, bucket: str) -> bool:
+    """``True``/``False`` for present/absent; any other error (auth, network) raises."""
     try:
         client.head_bucket(Bucket=bucket)
-    except Exception:  # noqa: BLE001 — absent ⇒ create; a real error resurfaces below
-        client.create_bucket(Bucket=bucket)
+        return True
+    except Exception as exc:  # noqa: BLE001 — classified: only "absent" is an answer
+        if _error_code(exc) in _ABSENT:
+            return False
+        raise
+
+
+def ensure_bucket(client, bucket: str, create: bool) -> None:
+    """Create the target bucket ONLY when asked (``--create-bucket``); else fail loud."""
+    if bucket_exists(client, bucket):
+        return
+    if not create:
+        raise guard.GuardError(f"target bucket {bucket!r} does not exist — create it with "
+                               "the platform's IaC or pass --create-bucket")
+    client.create_bucket(Bucket=bucket)
+    print(f"created bucket {bucket}")
+
+
+class _HashingSink:
+    """Write-only file object: SHA-256 + byte count of what boto3 streams into it."""
+
+    def __init__(self, inner=None) -> None:
+        self.sha, self.size, self._inner = hashlib.sha256(), 0, inner
+
+    def write(self, data: bytes) -> int:
+        self.sha.update(data)
+        self.size += len(data)
+        return self._inner.write(data) if self._inner is not None else len(data)
 
 
 def copy_one(src, src_bucket: str, dst, dst_bucket: str, key: str) -> int:
+    """Stream one object source → temp file → destination; SHA-256 checked on read-back."""
     head = src.head_object(Bucket=src_bucket, Key=key)
-    body = src.get_object(Bucket=src_bucket, Key=key)["Body"].read()
-    digest = hashlib.sha256(body).hexdigest()
-    extra = {"ContentType": head["ContentType"]} if head.get("ContentType") else {}
-    dst.put_object(Bucket=dst_bucket, Key=key, Body=body, **extra,
-                   Metadata={META_SHA256: digest,
-                             ok.META_SOURCE_ETAG: head.get("ETag") or ""})
-    back = dst.get_object(Bucket=dst_bucket, Key=key)["Body"].read()
-    if hashlib.sha256(back).hexdigest() != digest:
+    with tempfile.TemporaryFile() as spool:
+        sink = _HashingSink(spool)
+        src.download_fileobj(src_bucket, key, sink)
+        expected = head.get("ContentLength")
+        if expected is not None and int(expected) != sink.size:
+            raise RuntimeError("source size changed during the copy")
+        digest = sink.sha.hexdigest()
+        extra = {"Metadata": {META_SHA256: digest, ok.META_SOURCE_ETAG: head.get("ETag") or ""}}
+        if head.get("ContentType"):
+            extra["ContentType"] = head["ContentType"]
+        spool.seek(0)
+        dst.upload_fileobj(spool, dst_bucket, key, ExtraArgs=extra)
+    back = _HashingSink()
+    dst.download_fileobj(dst_bucket, key, back)
+    if back.sha.hexdigest() != digest:
         raise RuntimeError("checksum mismatch after upload")
-    return len(body)
+    return sink.size
 
 
 def with_retry(fn, *, attempts: int = 5, sleep=time.sleep):
@@ -153,9 +219,30 @@ def report_discovery(found: ok.Discovery) -> None:
     print(f"unique objects referenced: {len(found.objects)}")
 
 
+class _AbsentBucket:
+    """``--plan`` against a bucket that does not exist yet: every head is a 404."""
+
+    def head_object(self, Bucket, Key):  # noqa: N803 — boto3 signature
+        raise _Missing()
+
+
+class _Missing(Exception):
+    response = {"Error": {"Code": "404"}}
+
+
 def run(args, src, src_bucket: str, dst, dst_bucket: str, found: ok.Discovery) -> int:
     keys = {k for _, k in found.objects}
-    plan = ok.plan_objects(keys, src, src_bucket, dst, dst_bucket)
+    create = getattr(args, "create_bucket", False)
+    exists = bucket_exists(dst, dst_bucket)
+    if args.plan:
+        print(f"target bucket {dst_bucket}: " + ("exists" if exists else
+              "MISSING — --apply " + ("creates it" if create else "refuses without "
+                                      "--create-bucket")))
+    elif args.apply:
+        ensure_bucket(dst, dst_bucket, create)
+        exists = True
+    plan = ok.plan_objects(keys, src, src_bucket, dst if exists else _AbsentBucket(),
+                           dst_bucket)
     print(f"present {plan.present} · to copy {len(plan.copy)} "
           f"({plan.bytes_to_copy / MB:.1f} MB) · missing at source {plan.missing_at_source}")
     if args.plan:
@@ -165,7 +252,6 @@ def run(args, src, src_bucket: str, dst, dst_bucket: str, found: ok.Discovery) -
         print("verify: " + ("all referenced objects present" if ok_ else
                             f"{len(plan.copy)} object(s) missing or different"))
         return 0 if ok_ else 1
-    _ensure_bucket(dst, dst_bucket)
     failed = done = moved = 0
     for i, (key, _size) in enumerate(plan.copy, 1):
         try:
@@ -180,19 +266,47 @@ def run(args, src, src_bucket: str, dst, dst_bucket: str, found: ok.Discovery) -
     return 1 if failed else 0
 
 
+def _endpoint(stack: ExitStack, env_name: str, what: str, port: int, context: str,
+              kubeconfig: str | None) -> str:
+    """The named endpoint env var, or a port-forward to that context's MinIO."""
+    if env_name:
+        return env_value(env_name, what=what)
+    return stack.enter_context(minio_forward(port, context, kubeconfig))
+
+
+def check_zones(args, target: guard.Target, keys_dsn: str, *, run=None,
+                table=None) -> None:
+    """Non-prod → dev only, every mode (before any connect): the dev context resolves to a
+    non-prod cluster; the keys DSN and every named endpoint are non-prod (loopback takes
+    the zone of that context)."""
+    guard.require_dev_target(target)
+    if not args.source_endpoint_env and not args.target_endpoint_env:
+        raise ConfigError("source and target would both be the dev EKS MinIO — name "
+                          "--source-endpoint-env or --target-endpoint-env")
+    via, cluster = guard.context_zone(target, run=run, table=table)
+    guard.require_zone(f"context {target.context} (cluster {cluster.cluster})", via,
+                       (mcfg.NONPROD,))
+    guard.require_zone("--keys-dsn-env", guard.dsn_zone(keys_dsn, via, table),
+                       (mcfg.NONPROD,))
+    for flag, name in (("--source-endpoint-env", args.source_endpoint_env),
+                       ("--target-endpoint-env", args.target_endpoint_env)):
+        if name:
+            guard.require_zone(f"{flag} {name}", guard.endpoint_zone(
+                env_value(name, what=flag), via, table), (mcfg.NONPROD,))
+
+
 def main(argv=None) -> int:
     args = _parse(argv)
+    target = guard.target_from_args(args.target_context, args.kubeconfig)
     try:
         keys_dsn = dsn_from_env(args.keys_dsn_env, what="--keys-dsn-env")
-        s_end = env_value(args.source_endpoint_env, what="--source-endpoint-env")
         s_bucket = env_value(args.source_bucket_env, what="--source-bucket-env")
         s_acc = env_value(args.source_access_key_env, what="--source-access-key-env")
         s_sec = env_value(args.source_secret_key_env, what="--source-secret-key-env")
         t_acc = env_value(args.target_access_key_env, what="--target-access-key-env")
         t_sec = env_value(args.target_secret_key_env, what="--target-secret-key-env")
-        t_end = (env_value(args.target_endpoint_env, what="--target-endpoint-env")
-                 if args.target_endpoint_env else "")
-    except ConfigError as exc:
+        check_zones(args, target, keys_dsn)
+    except (ConfigError, guard.GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     import psycopg
@@ -206,11 +320,17 @@ def main(argv=None) -> int:
         print(f"error: key discovery failed ({type(exc).__name__})", file=sys.stderr)
         return 2
     report_discovery(found)
-    src = _client(s_end, s_acc, s_sec)
-    if t_end:
-        return run(args, src, s_bucket, _client(t_end, t_acc, t_sec), dst_bucket, found)
-    with minio_forward(args.local_port) as endpoint:
-        return run(args, src, s_bucket, _client(endpoint, t_acc, t_sec), dst_bucket, found)
+    try:
+        with ExitStack() as stack:
+            s_end = _endpoint(stack, args.source_endpoint_env, "--source-endpoint-env",
+                              args.source_local_port, EKS_CONTEXT, None)
+            t_end = _endpoint(stack, args.target_endpoint_env, "--target-endpoint-env",
+                              args.local_port, EKS_CONTEXT, None)
+            return run(args, _client(s_end, s_acc, s_sec, args.source_region), s_bucket,
+                       _client(t_end, t_acc, t_sec, args.target_region), dst_bucket, found)
+    except (ConfigError, guard.GuardError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@
     }
   ],
   "pack_id": "hr-h5-labor-contract-review",
-  "pack_version": "1.3.0",
+  "pack_version": "1.5.0",
   "requested_by": "khoipd",
   "schema": 2,
   "worker": {
@@ -62,7 +62,7 @@
             "advanced": false,
             "label": "Danh sách ký HĐLĐ (file 9 cột)",
             "name": "contract_list",
-            "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại); cặp Mã loại HĐ mới – Mã mẫu phải có trong sheet HĐ (HDTV, HD12T, HD24T, HD24T_PLBN — xem sheet 'Mã mẫu'). Tối đa 500 dòng.",
+            "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ, thời hạn; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại). Mã mẫu: HDTV, HD12T, HD24T hoặc HD24T_PLBN. Tối đa 500 dòng.",
             "owner": "HR QHLĐ",
             "provenance": "real",
             "required": true,
@@ -74,7 +74,7 @@
             "advanced": false,
             "label": "File quy đổi (sheet Chức danh, HĐ)",
             "name": "hdld_mapping",
-            "note": "File mapping của BU, gồm sheet 'Chức danh' và 'HĐ'.",
+            "note": "File mapping của BU, gồm sheet 'Chức danh' và 'HĐ' (mã loại HĐ, ký hiệu HĐ).",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -263,10 +263,6 @@
                   "field": "Mã loại HĐ mới"
                 },
                 {
-                  "as": "khoa_ma_mau",
-                  "field": "Mã mẫu"
-                },
-                {
                   "as": "ma_nv_goc",
                   "field": "Mã NV"
                 }
@@ -373,8 +369,7 @@
             "params": {
               "required_columns": [
                 "Mã loại Hợp đồng",
-                "Ký hiệu Hợp đồng",
-                "Template chuẩn sẽ tạo trên Agent (flow 0)"
+                "Ký hiệu Hợp đồng"
               ],
               "sheet": "HĐ",
               "text_columns": [
@@ -385,7 +380,7 @@
               "skill_id": "uploaded_table_intake",
               "version": "1.2.0"
             },
-            "title": "Đọc sheet HĐ của file quy đổi (mỗi dòng một cặp mã loại HĐ – mẫu dùng được)",
+            "title": "Đọc sheet HĐ của file quy đổi (mã loại HĐ, ký hiệu HĐ)",
             "type": "ai_generated"
           },
           {
@@ -402,10 +397,6 @@
                 {
                   "as": "Mã loại Hợp đồng",
                   "expr": "regex_extract(cell_text(col['Mã loại Hợp đồng']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
-                },
-                {
-                  "as": "Template chuẩn sẽ tạo trên Agent (flow 0)",
-                  "expr": "regex_extract(cell_text(col['Template chuẩn sẽ tạo trên Agent (flow 0)']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
                 }
               ]
             },
@@ -413,7 +404,7 @@
               "skill_id": "column_derive",
               "version": "1.1.0"
             },
-            "title": "Bỏ khoảng trắng đầu / cuối của mã loại HĐ và mẫu chuẩn trong sheet HĐ (khoá gom = khoá nối)",
+            "title": "Bỏ khoảng trắng đầu / cuối của mã loại HĐ trong sheet HĐ (khoá gom = khoá nối)",
             "type": "ai_generated"
           },
           {
@@ -446,34 +437,6 @@
               "version": "1.0.1"
             },
             "title": "Gom sheet HĐ theo mã loại HĐ: ký hiệu HĐ (một dòng mỗi mã)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04j_contract_key"
-            ],
-            "id": "s04m_contract_pair",
-            "inputs": {
-              "rows": "${s04j_contract_key.rows_derived}"
-            },
-            "params": {
-              "aggregations": [
-                {
-                  "as": "so_dong_cap",
-                  "field": "Mã loại Hợp đồng",
-                  "func": "count"
-                }
-              ],
-              "group_by": [
-                "Mã loại Hợp đồng",
-                "Template chuẩn sẽ tạo trên Agent (flow 0)"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "table_group_summary",
-              "version": "1.0.1"
-            },
-            "title": "Gom sheet HĐ theo cặp (mã loại HĐ, mẫu chuẩn): một dòng mỗi cặp dùng được",
             "type": "ai_generated"
           },
           {
@@ -553,38 +516,11 @@
           },
           {
             "depends_on": [
-              "s05c_join_contract_type",
-              "s04m_contract_pair"
-            ],
-            "id": "s05d_join_contract_pair",
-            "inputs": {
-              "reference": "${s04m_contract_pair.summary}",
-              "rows": "${s05c_join_contract_type.rows_mapped}"
-            },
-            "params": {
-              "left_on": [
-                "khoa_loai_hd",
-                "khoa_ma_mau"
-              ],
-              "right_on": [
-                "Mã loại Hợp đồng",
-                "Template chuẩn sẽ tạo trên Agent (flow 0)"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "title": "Nối cặp (mã loại HĐ, mẫu) của sheet HĐ theo mã loại HĐ và mã mẫu HR ghi",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s05d_join_contract_pair"
+              "s05c_join_contract_type"
             ],
             "id": "s06a_dates",
             "inputs": {
-              "rows": "${s05d_join_contract_pair.rows_mapped}"
+              "rows": "${s05c_join_contract_type.rows_mapped}"
             },
             "params": {
               "column_formats": {
@@ -596,7 +532,7 @@
               "derivations": [
                 {
                   "as": "ma_hd_ky",
-                  "expr": "cell_text(ma_loai_hd)"
+                  "expr": "regex_extract(cell_text(ma_loai_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
                 },
                 {
                   "as": "thoi_han",
@@ -612,7 +548,7 @@
                 },
                 {
                   "as": "mau_dung_duoc",
-                  "expr": "'1' if (cell_text(so_dong_cap) not in ['', '0'] and cell_text(ma_mau) != '' and cell_text(khoa_ma_mau) == cell_text(ma_mau)) else ''"
+                  "expr": "'1' if cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] else ''"
                 },
                 {
                   "as": "ky_hieu_hd",
@@ -620,7 +556,7 @@
                 },
                 {
                   "as": "loai_hd_ten",
-                  "expr": "map_value(ma_hd_ky, {'0006': 'Hợp đồng lao động xác định thời hạn 24 tháng', '0007': 'Hợp đồng lao động xác định thời hạn 36 tháng', '0008': 'Hợp đồng lao động không xác định thời hạn'}, '')"
+                  "expr": "map_value(ma_hd_ky, {'0024': 'Hợp đồng lao động xác định thời hạn 12 tháng', '0005': 'Hợp đồng lao động xác định thời hạn 12 tháng', '0006': 'Hợp đồng lao động xác định thời hạn 24 tháng', '0007': 'Hợp đồng lao động xác định thời hạn 36 tháng', '0008': 'Hợp đồng lao động không xác định thời hạn'}, '')"
                 },
                 {
                   "as": "so_thang",
@@ -796,24 +732,16 @@
                   "expr": "'1' if (cell_text(ma_nv) != '' and cell_text(ma_nv_goc) != cell_text(ma_nv)) else ''"
                 },
                 {
-                  "as": "loai_hd_ngoai_danh_muc",
-                  "expr": "'1' if (cell_text(ma_loai_hd) != '' and cell_text(ma_loai_hd) not in ['0018', '0004', '0024', '0005', '0006', '0007', '0008']) else ''"
-                },
-                {
                   "as": "cap_hop_le",
-                  "expr": "'1' if (cell_text(mau_dung_duoc) != '' and loai_hd_ngoai_danh_muc == '' and cell_text(khoa_loai_hd) == cell_text(ma_loai_hd)) else ''"
+                  "expr": "'1' if (cell_text(mau_dung_duoc) != '' and cell_text(ma_hd_ky) != '') else ''"
                 },
                 {
                   "as": "trung_ky_hieu",
                   "expr": "'1' if (cell_text(so_ky_hieu_theo_ma) not in ['', '0', '1']) else ''"
                 },
                 {
-                  "as": "mau_sai",
-                  "expr": "'1' if (cell_text(ma_mau) != '' and cell_text(ma_loai_hd) != '' and loai_hd_ngoai_danh_muc == '' and cell_text(mau_dung_duoc) == '') else ''"
-                },
-                {
                   "as": "chua_co_nhanh",
-                  "expr": "'1' if (cap_hop_le != '' and cell_text(ma_mau) not in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN']) else ''"
+                  "expr": "'1' if (cell_text(ma_mau) != '' and cell_text(ma_mau) not in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN']) else ''"
                 },
                 {
                   "as": "level_sai",
@@ -836,8 +764,12 @@
                   "expr": "'1' if (cell_text(currentContractEndDate) != '' and cell_text(ngay_het_han_txt) == '') else ''"
                 },
                 {
+                  "as": "can_ngay_het_han",
+                  "expr": "'1' if cell_text(thoi_han) not in ['', 'Theo chức danh'] else ''"
+                },
+                {
                   "as": "ngay_bat_dau_thieu",
-                  "expr": "'1' if (cap_hop_le != '' and cell_text(ngay_bat_dau_ec) == '' and cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] and not ((thoi_han == 'Theo chức danh' and cell_text(ma_mau) in ['HDTV']) or (thoi_han != 'Theo chức danh' and cell_text(ma_mau) in ['HD12T', 'HD24T', 'HD24T_PLBN']))) else ''"
+                  "expr": "'1' if (cap_hop_le != '' and cell_text(ngay_bat_dau_ec) == '' and cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] and not (thoi_han == 'Theo chức danh' and cell_text(ma_mau) in ['HDTV']) and not (can_ngay_het_han != '' and (cell_text(currentContractEndDate) == '' or ngay_het_han_sai != ''))) else ''"
                 },
                 {
                   "as": "ten_lech",
@@ -953,18 +885,6 @@
                 {
                   "conditions": [
                     {
-                      "column": "loai_hd_ngoai_danh_muc",
-                      "op": "!=",
-                      "value": ""
-                    }
-                  ],
-                  "id": "e_file_loai_hd",
-                  "reason": "Dòng file sai: Mã loại HĐ '§ma_loai_hd§' không thuộc 7 mã (0018, 0004, 0024, 0005, 0006, 0007, 0008)",
-                  "severity": "error"
-                },
-                {
-                  "conditions": [
-                    {
                       "column": "sai_muc_luong",
                       "op": "!=",
                       "value": ""
@@ -1025,25 +945,13 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_sai",
-                      "op": "!=",
-                      "value": ""
-                    }
-                  ],
-                  "id": "e_template_mau",
-                  "reason": "Mẫu '§ma_mau§' không dùng được cho HĐ §ma_hd_ky§ (sheet HĐ không có cặp này)",
-                  "severity": "error"
-                },
-                {
-                  "conditions": [
-                    {
                       "column": "chua_co_nhanh",
                       "op": "!=",
                       "value": ""
                     }
                   ],
                   "id": "e_template_nhanh",
-                  "reason": "Mẫu '§ma_mau§' chưa có nhánh điền trong quy trình",
+                  "reason": "Mẫu '§ma_mau§' không có trong 4 mẫu của quy trình (HDTV, HD12T, HD24T, HD24T_PLBN)",
                   "severity": "error"
                 },
                 {
@@ -1060,7 +968,7 @@
                     }
                   ],
                   "id": "e_template_ky_hieu",
-                  "reason": "Thiếu ký hiệu Hợp đồng của HĐ §ma_hd_ky§ ở sheet HĐ",
+                  "reason": "Sheet HĐ không có ký hiệu Hợp đồng của mã loại HĐ '§ma_hd_ky§'",
                   "severity": "error"
                 },
                 {
@@ -1085,7 +993,7 @@
                     }
                   ],
                   "id": "e_template_ten_loai",
-                  "reason": "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của HĐ §ma_hd_ky§ trong quy trình",
+                  "reason": "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của mã loại HĐ '§ma_hd_ky§' trong quy trình",
                   "severity": "error"
                 },
                 {
@@ -1102,7 +1010,7 @@
                     }
                   ],
                   "id": "e_template_thoi_han",
-                  "reason": "Chưa có thời hạn của HĐ §ma_hd_ky§ trong quy trình",
+                  "reason": "Chưa có thời hạn của mã loại HĐ '§ma_hd_ky§' trong quy trình",
                   "severity": "error"
                 },
                 {
@@ -1119,7 +1027,7 @@
                     }
                   ],
                   "id": "e_template_ky_hieu_ten_tl",
-                  "reason": "Chưa có ký hiệu tên tài liệu của HĐ §ma_hd_ky§ trong quy trình",
+                  "reason": "Chưa có ký hiệu tên tài liệu của mã loại HĐ '§ma_hd_ky§' trong quy trình",
                   "severity": "error"
                 },
                 {
@@ -1518,32 +1426,6 @@
                       ]
                     },
                     {
-                      "column": "currentContractEndDate",
-                      "op": "==",
-                      "value": ""
-                    }
-                  ],
-                  "id": "v1_currentContractEndDate",
-                  "reason": "Thiếu ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside",
-                  "severity": "error"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "_join_status",
-                      "op": "==",
-                      "value": "both"
-                    },
-                    {
-                      "column": "ma_mau",
-                      "op": "in",
-                      "value": [
-                        "HD12T",
-                        "HD24T",
-                        "HD24T_PLBN"
-                      ]
-                    },
-                    {
                       "column": "fptLevel",
                       "op": "==",
                       "value": ""
@@ -1639,13 +1521,31 @@
                       "value": "both"
                     },
                     {
-                      "column": "ma_mau",
-                      "op": "in",
-                      "value": [
-                        "HD12T",
-                        "HD24T",
-                        "HD24T_PLBN"
-                      ]
+                      "column": "can_ngay_het_han",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "currentContractEndDate",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_currentContractEndDate",
+                  "reason": "Thiếu ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "can_ngay_het_han",
+                      "op": "!=",
+                      "value": ""
                     },
                     {
                       "column": "ngay_het_han_sai",
@@ -3738,7 +3638,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.6.0"
     }
   ]
 }

@@ -13,6 +13,9 @@ from typing import Any
 from ..object_refs import SCHEMES
 
 PLANNED_KEY = "planned_actions"
+#: A PAT-attributed per-item card row's raw acting-person reference (``item_actor_pat``,
+#: e.g. the Monitor's email) — what the decide gate checks the PAT of (#2156).
+ACTOR_REF_KEY = "actor_ref"
 #: A card row's files the approver can open (spec run-form-inputs-image-preview R-6):
 #: ``[{file_id, filename, content_type}]`` — only on a row that attaches a readable file.
 PREVIEW_FILES_KEY = "preview_files"
@@ -36,6 +39,12 @@ _ACTOR_BY_STRATEGY = {"skill_owner_secret": "owner", "approver_pat": "approver",
                       "item_actor_sso": "item"}
 
 
+def actor_kind(strategy: str | None) -> str:
+    """Whose credential a write of token ``strategy`` acts with — ``owner`` | ``approver`` |
+    ``runner`` | ``service`` | ``item`` | ``unknown`` (the card's ``actor``; also the admin
+    auto-approval catalog, spec approval-policy-admin R-9)."""
+    return _ACTOR_BY_STRATEGY.get(str(strategy), "unknown")
+
 def _text(value: Any) -> str:
     text = value if isinstance(value, str) else repr(value)
     return _OBJECT_REF.sub(REF_MASK, text)[:MAX_VALUE_CHARS]
@@ -50,7 +59,7 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
     the id, name and type only (the ref stays server side)."""
     files = files or {}
     arguments = candidate.get("arguments") or {}
-    actor = _ACTOR_BY_STRATEGY.get(str(strategy), "unknown")
+    actor = actor_kind(strategy)
     key = next((str(arguments[k]) for k in _KEY_ARGS if arguments.get(k)), "")
     link = browse_url.replace("{key}", key) if key and "{key}" in browse_url else ""
     row = {"step_id": str(candidate.get("step_id") or ""), "server": candidate.get("server"),
@@ -61,6 +70,10 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
             "actor_name": {"owner": owner, "runner": runner,
                            "item": _item_actor_name(candidate)}.get(actor, ""),
             "ticket": key, "ticket_url": link}
+    if strategy == "item_actor_pat" and str(candidate.get("actor") or "").strip():
+        # #2156: the raw per-item reference of a PAT-attributed write, read by the decide
+        # gate (``_approval_actor_ready``) — the same value ``actor_name`` already shows.
+        row[ACTOR_REF_KEY] = str(candidate["actor"]).strip()
     if previews:
         row[PREVIEW_FILES_KEY] = [{k: p[k] for k in ("file_id", "filename", "content_type")}
                                   for p in previews]

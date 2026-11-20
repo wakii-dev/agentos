@@ -21,6 +21,9 @@ It then MUST come with ``allowed_targets`` — the explicit list of workflow ids
 step may hand to (the worker's own workflows; lint checks that) — and ``start_handoff_run``
 refuses any resolved value outside it (``HandoffTargetNotAllowed``, no default). A
 literal target may carry ``allowed_targets`` too; it must then be in the list.
+
+``single_card: true`` (+ ``business_keys``, #2259) opts the step into one open card per
+``(tenant, target, item_key)`` — ``handoff_single_card``. Not declared ⇒ the hand as before.
 """
 from __future__ import annotations
 
@@ -32,8 +35,43 @@ from ..workflow_resolve import _REF_RE
 OP_KIND = "workflow_call"
 STEP_TYPE = "handoff"
 OUTPUTS = ["run_id", "target_workflow"]
-_KEYS = ("target_workflow", "inputs", "item_key", "allowed_targets")
+_KEYS = ("target_workflow", "inputs", "item_key", "item_version", "allowed_targets",
+         "single_card", "business_keys")
 ALLOWED = "allowed_targets"
+
+
+def business_keys_problem(keys: Any) -> str | None:
+    """Why a DECLARED ``business_keys`` is malformed, else ``None`` — ONE rule for the compile
+    (:func:`_single_card_inputs`), the run-time read (``handoff_single_card.options``) and the
+    schema (``operation_kinds.schema.json``: ``minItems: 1``, non-blank items). Absent is not
+    declared (every business input is compared); an empty list is refused, never "absent"."""
+    if (not isinstance(keys, list) or not keys
+            or not all(isinstance(k, str) and k.strip() for k in keys)):
+        return "must be a non-empty list of input names"
+    return None
+
+
+def _single_card_inputs(params: dict[str, Any], item_key: str, where: str) -> dict[str, Any]:
+    """#2259 (spec ams-w1-02-single-card D-1): ``single_card`` (bool) keeps ONE open card per
+    ``(tenant, target, item_key)`` and ``business_keys`` (input names) say what "the same
+    proposal" means — see ``handoff_single_card``. Absent ⇒ the pre-#2259 hand, unchanged."""
+    out: dict[str, Any] = {}
+    single = params.get("single_card")
+    if "single_card" in params:
+        if not isinstance(single, bool):
+            raise HandoffStepError(f"{where}: handoff 'single_card' must be true or false")
+        out["single_card"] = single
+    if "business_keys" in params:
+        keys = params.get("business_keys")
+        problem = business_keys_problem(keys)
+        if problem:
+            raise HandoffStepError(f"{where}: handoff 'business_keys' {problem}")
+        if single is not True:
+            raise HandoffStepError(f"{where}: 'business_keys' needs 'single_card': true")
+        out["business_keys"] = [k.strip() for k in keys]
+    if single is True and not item_key.strip():
+        raise HandoffStepError(f"{where}: 'single_card' needs an 'item_key' (the card's key)")
+    return out
 
 
 def is_dynamic_target(target: object) -> bool:
@@ -84,6 +122,14 @@ def _handoff_inputs(params: dict[str, Any], where: str) -> dict[str, Any]:
     if not isinstance(item_key, str):
         raise HandoffStepError(f"{where}: handoff 'item_key' must be a string")
     out = {"target_workflow": target.strip(), "inputs": inputs, "item_key": item_key}
+    # #2190: the item's version (an ISO-8601 moment, e.g. Jira ``updated``) — optional;
+    # ``start_handoff_run`` hands an item again only when it changed after the old hand.
+    if "item_version" in params:
+        item_version = params.get("item_version") or ""
+        if not isinstance(item_version, str):
+            raise HandoffStepError(f"{where}: handoff 'item_version' must be a string")
+        out["item_version"] = item_version
+    out.update(_single_card_inputs(params, item_key, where))
     allowed = _allowed_targets(params, target.strip(), where)
     if allowed is not None:
         out[ALLOWED] = allowed
@@ -128,5 +174,5 @@ def compile_handoff_steps(steps: list[dict]) -> list[dict]:
     return [compile_handoff_step(s) if isinstance(s, dict) else s for s in steps]
 
 
-__all__ = ["ALLOWED", "HandoffStepError", "OP_KIND", "STEP_TYPE", "compile_handoff_step",
-           "compile_handoff_steps", "is_dynamic_target"]
+__all__ = ["ALLOWED", "HandoffStepError", "OP_KIND", "STEP_TYPE", "business_keys_problem",
+           "compile_handoff_step", "compile_handoff_steps", "is_dynamic_target"]

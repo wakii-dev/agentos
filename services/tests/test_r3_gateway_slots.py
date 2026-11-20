@@ -3,7 +3,8 @@
 Red when reverted:
   * the gateway fills a typed workflow input from the turn (pinned label, real
     ``workflows`` row on PG) and records where each value came from;
-  * an ambiguous turn leaves the input missing ⇒ the turn asks (missing_params);
+  * an ambiguous turn leaves the input missing ⇒ the turn asks (missing_params) — an
+    OPTIONAL input the turn states an ambiguous code for too, once (#2076);
   * the confirm card flags a value read from the chat so the person checks it;
   * R-21: a ticket typed in the sentence fills the project (key prefix) and the ticket
     type (read as the requester) in the same turn — neither is asked; with no ticket the
@@ -171,13 +172,52 @@ def test_a_form_without_the_ticket_lets_its_inputs_be_left_blank(intent_db, monk
     fields = {f["name"]: f for f in card["fields"]}
     assert fields["issue_key"]["required"] is True
     assert [fields[n]["required"] for n in ("project_key", "issue_type")] == [False, False]
-    assert fields["issue_type"]["note"] == "Để trống, em tự lấy từ «Mã ticket Jira»."
+    # #2113: one note per source, on the first field read from it — never repeated.
+    assert fields["project_key"]["note"] == (
+        "Để trống ô này và «Loại ticket», em tự lấy từ «Mã ticket Jira».")
+    assert "note" not in fields["issue_type"]
     second = turn("", inputs={"order_code": "314381061191793593393161",
                               "issue_key": "FADS-1234", "project_key": "",
                               "issue_type": ""})
     assert second.plan.missing == ()
     assert (second.plan.params["project_key"], second.plan.params["issue_type"]) == (
         "FADS", "Service Request")
+
+
+def test_an_ambiguous_optional_code_is_asked_once_then_never_dropped(intent_db):
+    """#2076: the AMS log-trace inputs (order + payment codes share one pattern). A cue
+    fills the order code; a bare code asks BOTH optional slots on the form; the form's
+    answer runs with the code where the person put it, and is not asked again."""
+    import json
+    from pathlib import Path
+
+    pack = json.loads((Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
+                       / "ams-log-trace.json").read_text(encoding="utf-8"))
+    definition = pack["workflows"][0]["definition"]
+    with intent_db.cursor() as cur:
+        cur.execute(
+            "INSERT INTO workflows (id, tenant_id, name, description, owner_sub,"
+            " visibility, status, definition_json) VALUES ('wf_trace', %s, 'Truy vết',"
+            " '', %s, 'tenant', 'published', %s::jsonb) ON CONFLICT (id) DO NOTHING",
+            (TENANT, OWNER, json.dumps(definition)))
+    intent_db.commit()
+    code = "312811048811794648221253"
+
+    def turn(text, inputs=None):
+        return intent_gateway.gateway_turn(
+            intent_db, principal=FakePrincipal(), surface="cowork", text=text,
+            tenant_id=TENANT, chosen_label="workflow:wf_trace", audit=False, inputs=inputs)
+
+    cued = turn(f"truy vết thao tác log center cho đơn {code} ticket TEST-3").plan
+    assert (cued.params["order_code"], cued.params["ticket_key"]) == (code, "TEST-3")
+    assert "payment_trans_code" not in (*cued.params, *cued.missing)
+    bare = turn(f"truy vết log center cho {code} ticket TEST-3")
+    assert bare.reason == "missing_params"
+    assert {"order_code", "payment_trans_code"} <= set(bare.plan.missing)
+    answered = turn(f"truy vết log center cho {code} ticket TEST-3",
+                    inputs={"as_of": "2026-10-25", "order_code": code}).plan
+    assert answered.missing == () and answered.params["order_code"] == code
+    assert "payment_trans_code" not in answered.params
 
 
 def test_stage_b_needs_the_tier_and_the_tenant_switch(monkeypatch):

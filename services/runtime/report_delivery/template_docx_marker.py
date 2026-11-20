@@ -21,7 +21,8 @@ the marker's FIRST run (its formatting is kept) and the rest of the marker text 
 * ONLY ``word/document.xml`` changes. Every other zip part is copied byte-for-byte in the same
   order, re-checked on the produced bytes.
 
-Values are plain text (XML-escaped by the serializer, XML-illegal control characters dropped);
+Values are plain text (XML-escaped by the serializer, XML-illegal control characters dropped,
+a newline written as a Word line break inside the cell);
 the spreadsheet formula guard does not apply to Word. Pure bytes → bytes. Generic: no
 form-specific names here.
 """
@@ -121,15 +122,27 @@ def _names(paragraph: Any) -> list[str]:
 
 
 def _set_run_text(run: Any, text: str) -> None:
+    """Write ``text`` into the run's first ``<w:t>``. A newline in the value becomes a Word
+    line break (``<w:br/>``) inside the same run, so a cell can hold several lines; a literal
+    newline in ``<w:t>`` would render as a space."""
     texts = run.findall(_w("t"))
     if not texts:
         if not text:
             return
         texts = [etree.SubElement(run, _w("t"))]
-    texts[0].text = text
-    texts[0].set(f"{{{_XML}}}space", "preserve")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     for extra in texts[1:]:
         run.remove(extra)
+    anchor = texts[0]
+    anchor.text = lines[0]
+    anchor.set(f"{{{_XML}}}space", "preserve")
+    for line in lines[1:]:
+        brk = etree.Element(_w("br"))
+        anchor.addnext(brk)
+        anchor = etree.Element(_w("t"))
+        brk.addnext(anchor)
+        anchor.text = line
+        anchor.set(f"{{{_XML}}}space", "preserve")
 
 
 def _drop_highlight(element: Any) -> None:

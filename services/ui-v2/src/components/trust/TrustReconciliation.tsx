@@ -8,7 +8,6 @@ const MSG = defineMessages({
   loading: { id: "misc.trust.reconciliation.loading", defaultMessage: "Đang tải đối soát…", description: "Spinner khi tải đối soát" },
   building: { id: "misc.trust.reconciliation.building", defaultMessage: "Đang tính đối soát…", description: "Đối soát đang được tính" },
   failed: { id: "misc.trust.reconciliation.failed", defaultMessage: "Tính đối soát thất bại.", description: "Tính đối soát lỗi" },
-  disabled: { id: "misc.trust.reconciliation.disabled", defaultMessage: "Quy trình này chưa bật đối soát.", description: "Quy trình chưa bật đối soát" },
   heading: { id: "misc.trust.reconciliation.heading", defaultMessage: "Đối soát", description: "Tiêu đề thẻ đối soát" },
   discrepancy: { id: "misc.trust.reconciliation.discrepancy", defaultMessage: "Có chênh lệch — cần kiểm", description: "Huy hiệu có chênh lệch" },
   match: { id: "misc.trust.reconciliation.match", defaultMessage: "Khớp", description: "Huy hiệu số liệu khớp" },
@@ -65,11 +64,12 @@ export function TrustReconciliation({ runId }: { runId: string }) {
   if (error) return null;
   if (!data) return null;
 
+  // Workflow without reconciliation ("not_available"): no card at all (#2278); building/failed stay visible.
+  // Quy trình không bật đối soát: không vẽ thẻ; đang tính hoặc lỗi vẫn hiện để không giấu lỗi.
+  if (data.projection_status === "not_available") return null;
+
   if (data.projection_status !== "ready") {
-    const msg =
-      data.projection_status === "building" ? t(MSG.building)
-      : data.projection_status === "failed" ? t(MSG.failed)
-      : t(MSG.disabled);
+    const msg = data.projection_status === "building" ? t(MSG.building) : t(MSG.failed);
     return (
       <Card>
         <h2 className="mb-1 font-semibold text-ink">{t(MSG.heading)}</h2>

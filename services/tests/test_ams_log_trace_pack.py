@@ -183,7 +183,8 @@ def test_tables_are_data_with_the_contract_columns():
                        "max_error_message_chars": 200, "pre_buffer_minutes": 5,
                        "post_buffer_minutes": 30, "slice_target_hits": 300, "max_slices": 40,
                        "es_timeout_seconds": 10, "bisect_depth": 2, "max_detail_rows": 3000,
-                       "max_view_groups": 300, "session_gap_minutes": 15}]
+                       "max_view_groups": 300, "session_gap_minutes": 15,
+                       "max_image_rows": 20, "max_image_cell_chars": 80}]  # 1.6.0 (#2083): PNG
 
 
 def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
@@ -363,13 +364,18 @@ def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.9.0"
+    assert versions["log_action_catalog"] == "1.10.0"  # #2083: legend points at order_employee_steps
     assert versions["log_source_identity"] == "1.1.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert versions["log_trace_limits"] == "1.5.0"
+    assert versions["log_trace_limits"] == "1.7.0"  # 1.6.0 (#2083) max_image_rows; 1.7.0 (#2102) it counts the remainder line
+    assert versions["order_read_reasons"] == "1.0.0"  # #2102: hub reason → sentence, the one table
     assert versions["log_index_registry"] == "2.0.0"
     # 2.0.1: s07a last_ts exprs changed after 2.0.0 was already published on dev EKS
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.0.1"
+    # 2.1.0 (#2081): s06b_result + s07c_main_actions, the result shown in the chat
+    # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
+    assert versions["order_employee_steps"] == "1.1.0"  # #2123: + finish_substitute
+    # 2.2.1: review fixes + soft OMS read (option C) on the same branch
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.4.0"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run); 2.3.2 (review-528); 2.4.0 (#2123, OMS first)
 
 
 @pytest.mark.parametrize("bad", [
@@ -441,10 +447,10 @@ def test_shadow_mode_guards_the_approval_and_the_write():
     pack = _pack()
     assert pack["deployment"]["tenant_params"][TENANT]["log_trace_mode"] == "shadow"
     steps = {s["id"]: s for s in _steps(pack)}
-    for sid in ("s08a_comment_approval", "s08b_jira_add_comment"):
+    for sid in ("s08a_comment_approval", "s08b_jira_add_comment", "s08c_jira_add_attachment"):
         assert steps[sid]["guard"].startswith(LIVE_GUARD + " and "), sid
     bound = _bound_steps()
-    for sid in ("s08a_comment_approval", "s08b_jira_add_comment"):
+    for sid in ("s08a_comment_approval", "s08b_jira_add_comment", "s08c_jira_add_attachment"):
         assert bound[sid]["guard"].startswith("'shadow' == 'live' and "), sid
 
 
@@ -453,10 +459,13 @@ def test_the_only_write_runs_after_an_approval():
     library = _library()
     writes = [s for s in steps.values() if s.get("skill_ref") and library[(
         s["skill_ref"]["skill_id"], s["skill_ref"]["version"])]["spec"]["skill_type"] == "action"]
-    assert [s["id"] for s in writes] == ["s08b_jira_add_comment"]
-    approval = steps[writes[0]["depends_on"][0]]
-    assert approval["type"] == "approval" and approval["approver_role"]
-    assert approval["guard"] == writes[0]["guard"]
+    # #2083: the evidence PNG is attached (s08c) before the comment (s08b), both after s08a
+    assert sorted(s["id"] for s in writes) == ["s08b_jira_add_comment", "s08c_jira_add_attachment"]
+    for write in writes:
+        approval = steps[write["depends_on"][0]]
+        assert approval["type"] == "approval" and approval["approver_role"]
+        assert write["guard"] == approval["guard"] or write["guard"].startswith(
+            approval["guard"] + " and ")
 
 
 def test_log_tools_get_only_fixed_arguments():
@@ -528,15 +537,25 @@ def _identify(rows: list[dict]) -> pd.DataFrame:
     return _run(path_template_lookup.execute(steps["s04_identify"]["params"], frames, CTX))
 
 
+def _gate(anchor: str, steps: dict, *, chain: str = TENANT) -> dict:
+    """``s01n_gate`` — what the read and the scope both start from (one step, one source)."""
+    row = {"anchor": anchor, "chain": chain, "log_chain": "",
+           "registry": _tables()["log_index_registry"]}
+    got = _run(derive_column.execute(steps["s01n_gate"]["params"], pd.DataFrame([row]), CTX))
+    return got.iloc[0].to_dict()
+
+
 def _scope(anchor: str, as_of: str, window_from: str, window_to: str, *,
-           saved: list | None = None, env: str = "ci") -> dict:
+           saved: list | None = None, env: str = "ci", **over) -> dict:
     steps = _bound_steps(env)
     tables = _tables()
-    row = {"anchor": anchor, "as_of": as_of, "chain": TENANT, "log_chain": "",
-           "limits": tables["log_trace_limits"], "registry": tables["log_index_registry"],
+    gate = _gate(anchor, steps)
+    row = {"anchor": anchor, "as_of": as_of,
+           **{k: gate[k] for k in ("log_chain", "anchor_ok", "chain_ok", "env_ok", "chain_rows", "stop")},
+           "limits": tables["log_trace_limits"],
            "window_from": window_from, "window_to": window_to,
            "saved": {"records": saved or []},  # s00_saved.rows as the run hands it on
-           "order_created_at": "", "events": None, "started_at": ""}
+           "order_created_at": "", "oms_created_at": "", "events": None, "started_at": "", **over}
     derived = _run(derive_column.execute(steps["s01a_scope"]["params"], pd.DataFrame([row]), CTX))
     decisions = partition(derived, steps["s01b_scope"]["params"]["rules"], "exceptions",
                           CTX.expr, check_form="conditions")

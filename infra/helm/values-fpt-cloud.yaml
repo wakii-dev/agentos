@@ -1,3 +1,5 @@
+# SUPERSEDED by infra/helm/<chart>/values-prod-eks.yaml + scripts/deploy/lib/helm-args.sh
+# (spec prod-readiness R-5). Kept only because docs still reference it; do not use for prod.
 # FPT Cloud (Managed Platform) — Helm values overlay
 # Usage: helm upgrade agentos-api infra/helm/agentos-api -f infra/helm/values-fpt-cloud.yaml
 # See: docs/architecture/deployment-options.html

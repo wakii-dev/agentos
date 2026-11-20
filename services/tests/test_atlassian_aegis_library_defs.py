@@ -68,6 +68,11 @@ def _tool(server: str, tool: str) -> dict:
 BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "1.0.2",
           "mcp_jira_requester_read_jira_get_issue": "1.0.1"}  # pl (#1966)
 
+#: Definitions APPENDED beside the published one (same skill_id, newer version, the old one
+#: untouched): get_issue 1.1.0 = 1.0.3 + ``on_tool_error = degrade`` — a ticket that cannot be
+#: read must not fail the whole run of SR-22.3 / SR-23.2 / SR-23.3 (#2085 review F-2).
+SOFT = {("mcp_jira_jira_get_issue", "1.1.0")}
+
 #: Definitions renamed because their input/output contract changed: R-20 makes a breaking
 #: change a NEW skill_id (the old id stays installed for its pins), so the suffix here is
 #: not a second job on the tool and the library_key stays the tool's own (GitLab #2020).
@@ -87,6 +92,8 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
         assert e["spec"]["provenance"]["library_key"] == f"mcp:{server}.{tool}" + \
             ("" if renamed else job.replace("_", "."))
         version = BUMPED.get(e["skill_id"], "1.0.0")
+        if (e["skill_id"], e["version"]) in SOFT:
+            version = e["version"]
         assert (e["status"], e["version"], e["credential"]) == ("published", version, "required")
         assert e["delegation_level"] == t["delegation_level"]
         (op,) = e["spec"]["operations"]
@@ -194,7 +201,7 @@ def test_an_unknown_role_name_gives_nothing_never_a_guess():
 
 
 def _sr10(pack: dict) -> dict[str, dict]:
-    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_10_1")
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_access_grant")  # #2167
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
@@ -288,3 +295,19 @@ def test_the_read_back_follow_up_is_guarded_like_the_read_it_follows():
     assert _lint(pack) == []
     steps["s04f_role_actor"]["guard"] = "jira_role"
     assert "guarded" in _lint(pack)[0].message
+
+
+def test_the_soft_get_issue_differs_from_1_0_3_only_by_the_degrade_declaration():
+    """#2085 F-2: ONE shared definition for the three ticket readers. Same inputs / outputs /
+    tool / arguments as the published 1.0.3 (a contract change would be a new skill_id, R-20);
+    only ``on_tool_error`` (+ the sentence saying so) differs, and every other usage keeps 1.0.3."""
+    by = {e["version"]: e for e in _entries() if e["skill_id"] == "mcp_jira_jira_get_issue"}
+    assert sorted(by) == ["1.0.3", "1.1.0"]
+    hard, soft = by["1.0.3"], by["1.1.0"]
+    h_op, s_op = hard["spec"]["operations"][0], soft["spec"]["operations"][0]
+    assert "on_tool_error" not in h_op["params"] and s_op["params"]["on_tool_error"] == "degrade"
+    assert {k: v for k, v in s_op["params"].items() if k != "on_tool_error"} == h_op["params"]
+    for key in ("inputs", "outputs"):
+        assert soft["spec"][key] == hard["spec"][key]
+    assert (soft["mcp_server"], soft["tools"], soft["credential"], soft["delegation_level"]) == (
+        hard["mcp_server"], hard["tools"], hard["credential"], hard["delegation_level"])

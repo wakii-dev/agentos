@@ -11,8 +11,11 @@ from services.tests.test_s1_w1_pack import GOLDEN, PACK_PATH, TENANT, _pack, _ta
 
 #: Every Jira write W1-02 can make, in the order AD-35 requires after the approval.
 W1_02_WRITES = ("jira_add_attachment", "jira_add_comment", "jira_update_issue", "jira_transition")
-W1_02_FINISHED_STEPS = ["s05_approval", "s06a_jira_add_attachment", "s06b_jira_add_comment",
+W1_02_FINISHED_STEPS = ["s05z_actor", "s06a_jira_add_attachment", "s06b_jira_add_comment",
                         "s06c_jira_update_issue", "s07a_jira_get_transitions"]
+#: #2259 (spec ams-w1-02-single-card D-3): after the card W1-02 reads the ticket again and
+#: names the actor (the Monitor now) before the first write.
+W1_02_REREAD_CHAIN = ["s05_approval", "s05x_jira_get_issue", "s05y_monitor_email"]
 W1_02_NARRATIVE = "s04_narrative"
 EVIDENCE_REF = "minio://agentos-artifacts/tenants/long_chau/runs/r1/s/payment-evidence-r1.png"
 EVIDENCE_FILE = "payment-evidence-r1.png"
@@ -77,7 +80,7 @@ def _proposal(writes: list[tuple[str, dict]]) -> str:
                                                       ("payment", "KhiemHT", "SM team Payment")])
 def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp_path, monkeypatch,
                                                                 team, person, role):
-    """R-10: the PL of this case maps to doannt19; the team's person wins, on the Jira field AND
+    """R-10: the PL of this case maps to DoanNT19; the team's person wins, on the Jira field AND
     on the comment. No PL lookup ran, so no step can read the PL person."""
     writes = _w1_02_writes(definitions, tmp_path, monkeypatch, "no_team_no_evidence_stays_as_before",
                            inputs={"assignee_team": team},
@@ -88,7 +91,7 @@ def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp
                                    "steps.s02c_team_pic.status": "succeeded",
                                    "calls.jira-files-write.jira_add_attachment": 0})
     assert f"Người phụ trách: {person} ({role}) ·" in _proposal(writes)
-    assert "doannt19" not in str(writes)
+    assert "DoanNT19" not in str(writes)
 
 
 @pytest.mark.parametrize(("team", "project", "reason_team"), [("ops", "FADS", "ops"),
@@ -155,7 +158,7 @@ def test_a_team_of_spaces_assigns_nobody_not_the_pl_person(definitions, tmp_path
                            expect={"outputs.s02e_transform.rows_derived.0.note_team": None})
     assert "assignee" not in _sent(writes, "jira_update_issue")["fields"]
     assert "Người phụ trách: AMS chọn (chưa có trong masterdata) ·" in _proposal(writes)
-    assert "chưa có người phụ trách đội" in _proposal(writes) and "doannt19" not in str(writes)
+    assert "chưa có người phụ trách đội" in _proposal(writes) and "DoanNT19" not in str(writes)
 
 
 def test_a_padded_team_still_finds_its_row(definitions, tmp_path, monkeypatch):
@@ -189,12 +192,12 @@ def test_no_team_no_evidence_writes_exactly_as_before(definitions, tmp_path, mon
     assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
     assert _proposal(writes) == (
         "Đề xuất của nhân viên số AgentOS — PL: ICT2.1 · Chuỗi: fptshop · Hạn xử lý: 2026-11-05 · "
-        "Người phụ trách: doannt19 (Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS) · "
+        "Người phụ trách: DoanNT19 (Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS) · "
         "Epic: AMS gắn. · Trường chưa ghi lên Jira: chưa có ánh xạ Project+PL → Chuỗi cho "
         "FADS/ICT2.1 (chờ AMS) — không ghi Chuỗi · không có username Monitor hợp lệ — không ghi "
         "Monitor.")
     assert _sent(writes, "jira_update_issue")["fields"] == {**ANSWER_ICT21,
-                                                            "assignee": {"name": "doannt19"}}
+                                                            "assignee": {"name": "DoanNT19"}}
 
 
 def test_after_approval_the_order_is_attach_comment_fields_transition(definitions, tmp_path,
@@ -214,6 +217,9 @@ def test_the_attachment_step_chain_is_declared_in_that_order():
     steps = {s["id"]: s for s in wf["definition"]["steps"]}
     for before, after in zip(W1_02_FINISHED_STEPS, W1_02_FINISHED_STEPS[1:], strict=False):
         assert steps[after]["depends_on"] == [before]
+    for before, after in zip(W1_02_REREAD_CHAIN, W1_02_REREAD_CHAIN[1:], strict=False):
+        assert steps[after]["depends_on"] == [before]
+    assert set(steps["s05z_actor"]["depends_on"]) == {"s05y_monitor_email", "s05x_jira_get_issue"}
 
 
 def test_an_attachment_failure_stops_every_other_write(definitions, tmp_path, monkeypatch):
@@ -374,7 +380,14 @@ DUE_COLUMNS_BEFORE = {
     "due_date_rule", "duedate_override", "edit_fields", "ef", "fields", "labels", "monitor",
     "monitor_ok", "note_chain", "note_monitor", "note_pl", "note_text", "pl", "pl_option",
     "priority", "project_key", "skip_note", "sla_days", "ticket_note", "ticket_note_block",
-    "train_days"}
+    "train_days",
+    # #2139: the PL rows already in the context as ``assignee``; only one person ⇒ assigned
+    "pl_rows", "pl_people", "pl_assignee", "assignee_final"}
+#: #2241: the columns of ``s02e_transform`` the narrative names (W1-02 1.25.0).
+DUE_COLUMNS_NOW = {
+    "priority", "sla_days", "due_date", "due_date_rule", "due_write", "assignee_final",
+    "team_person", "pl_list", "pl_unmatched", "chain_value", "skip_note", "ticket_note_block",
+    "monitor_only_block"}
 ATTACHED_MARK = "ten-tep-rieng-cua-ticket.png"
 
 
@@ -427,35 +440,41 @@ def test_a_team_run_never_shows_the_model_another_teams_row(definitions, tmp_pat
     rows = {r["team"]: r for r in _table(_pack(), "ams_team_pic")}
     assert rows[other]["assignee"] not in text and rows[other]["assignee_role"] not in text
     assert rows[own]["assignee"] in text  # the person actually used
-    assert "doannt19" not in text and ATTACHED_MARK not in text and "evidence-" not in text
+    assert "DoanNT19" not in text and ATTACHED_MARK not in text and "evidence-" not in text
     assert "ams_team_pic" not in text and "team_map" not in text
 
 
 def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_path, monkeypatch):
-    """Compared with W1-02 1.6.1 (:data:`DUE_COLUMNS_BEFORE`): added columns are all empty, no
-    table row of a team, no attachment name."""
+    """Compared with W1-02 1.6.1 (:data:`DUE_COLUMNS_BEFORE`): every column the model gets was
+    there or restates it, added columns are empty, no table row of a team, no attachment name.
+    #2241: ``due`` names its columns — never the whole ``s02e_transform`` row (Jira editmeta)."""
     context = _narrative_context(definitions, tmp_path, monkeypatch,
                                  "no_team_no_evidence_stays_as_before")
     assert set(context) == {"assignee", "description", "due", "issue_key", "labels", "pl", "scope",
                             "summary"}
-    due = context["due"]["records"][0]
+    due = context["due"]
+    assert set(due) == DUE_COLUMNS_NOW
+    assert not {"edit_fields", "ef", "chain_map", "pl_rows"} & set(due)
     # R-24/25 (several PL) restate the ONE PL 1.6.1 already showed — nothing new for the model
-    multi_pl = {"pl_all": due["pl"], "pl_list": [due["pl"]], "pl_options": [due["pl_option"]],
-                "pl_unmatched": []}
+    multi_pl = {"pl_list": [context["pl"]], "pl_unmatched": []}
     assert {k: due[k] for k in multi_pl} == multi_pl
-    added = {k: v for k, v in due.items() if k not in DUE_COLUMNS_BEFORE and k not in multi_pl}
-    assert set(DUE_COLUMNS_BEFORE) <= set(due)
+    # #2157: ``due_write`` is what the run writes as the due date — the rule's date (``due_date``)
+    # on this conclusion run, empty on a monitor_only run; nothing new for the model
+    restated = {"due_write": due["due_date"]}
+    assert {k: due[k] for k in restated} == restated
+    added = {k: v for k, v in due.items()
+             if k not in DUE_COLUMNS_BEFORE and k not in multi_pl and k not in restated}
     assert added and all(not v for v in added.values()), added
     text = json.dumps(context, ensure_ascii=False, default=str)
     assert ATTACHED_MARK not in text
-    assert all(r["assignee"] not in text for r in _table(_pack(), "ams_team_pic"))
+    assert all(r["assignee"] not in text for r in _table(_pack(), "ams_team_pic") if r["assignee"])
 
 
 def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.15.0"  # #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.29.1"  # #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
@@ -469,13 +488,35 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
                                                                  "filename": EVIDENCE_FILE_2}]})
 
 
+def test_pl_data_on_fads_maps_to_the_data_person_from_the_one_source():
+    """#2120 (AMS sheet: PL Data): FADS · Data → the Jira username of the person the sheet names
+    (33409 — "ThaoPTT32" is no Jira user), carried from ``ams_assignee_by_pl`` only; the team table
+    has no `data` row any more (INC-21.1's Data conclusions hand over a PL, no team); the long_chau
+    admin edit of TADS · PL1.1 is carried. The golden case pins the Jira write."""
+    pack = _pack()
+    assert "ThaoPTT32" not in json.dumps(pack["tables"])  # the wrong username is in no table
+    by_pl = next(t for t in pack["tables"] if t["name"] == "ams_assignee_by_pl")
+    assert by_pl["version"] == "1.5.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
+    assignee = {(r["project"], r["pl"]): r["assignee"] for r in by_pl["rows"]}
+    assert assignee[("FADS", "Data")] == "33409"
+    sms = {r["assignee"] for r in by_pl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")}
+    assert sms == {"DungDV18", "TrungTM7", "KhiemHT"}  # #2139: one row per SM, W1-02 assigns none
+    assert "data" not in {r["team"] for r in _table(pack, "ams_team_pic") if r["project"] == "FADS"}
+    golden = [json.loads(x) for x in (GOLDEN / "wf_ams_w1_02.jsonl").read_text(
+        "utf-8").splitlines()[1:]]
+    case = next(c for c in golden if c["id"] == "pl_data_fads_assigns_the_data_person")
+    assert case["trigger"]["inputs"]["pl"] == "Data" and case["trigger"]["inputs"]["project_key"] == "FADS"
+    assert case["expect"]["decisions"]["outputs.s02e_transform.rows_derived.0.fields"][
+        "assignee"] == {"name": "33409"}
+
+
 def test_team_table_and_write_server_are_declared():
     from services.runtime.workforce_seed.pack_tables import table_problems
 
     pack = _pack()
     assert table_problems(pack) == []
     table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
-    assert table["version"] == "1.1.0"  # + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11)
+    assert table["version"] == "1.5.0"  # 1.5.0 carries long_chau admin edit 1.4.1 (loyalty, promotion, notification; #2164); 1.4.0 module rows (#2138); 1.3.0 + TADS payment / rsa_ecom_be; 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
     assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
     assert (server["token_strategy"], server["transport"], server["credential_system"],

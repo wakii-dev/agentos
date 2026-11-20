@@ -20,6 +20,7 @@ from services.runtime.activities import mcp_call as activity
 from services.runtime.ai.mcp_step import McpStepError, compile_mcp_step
 from services.runtime.tools import mcp_credentials_resolve as resolve
 from services.runtime.tools.mcp_client_hub import McpCallError
+from services.runtime.tools.mcp_client_hub import _resolve_token as REAL_RESOLVE_TOKEN
 from services.runtime.tools.mcp_client_hub import call_tool as REAL_CALL_TOOL
 from services.runtime.tools.mcp_soft_read import (TOOL_ERROR_FIELD, degrade_now, degraded_output,
                                                   degrades)
@@ -47,7 +48,7 @@ def test_the_compiler_refuses_a_write_or_another_value():
 def test_a_failure_of_a_write_never_degrades():
     assert not degrades({"on_tool_error": "degrade", "compiled_effects": "write"})
     assert not degrades({"compiled_effects": "read"})
-    assert degraded_output("") == {TOOL_ERROR_FIELD: "unknown"}
+    assert degraded_output("") == {TOOL_ERROR_FIELD: "unknown", "degraded": True}
 
 
 @pytest.fixture
@@ -108,6 +109,63 @@ def test_a_declared_read_ends_with_the_reason_and_stays_audited_as_failed(failin
 def test_an_undeclared_read_still_fails_the_step(failing_call):
     with pytest.raises(activity.McpCallActivityError):
         failing_call(compiled_effects="read")
+
+
+def _token(**claims) -> str:
+    import jwt
+
+    return jwt.encode({"sub": "u", **claims}, "test-only-signing-key-0123456789abcdef",
+                      algorithm="HS256")
+
+
+def _aegis_user_policy():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(zone="internal", token_strategy="user", transport="aegis",
+                           server_key="ict-order-read", tool_name="getOrderCheckSnapshot",
+                           tenant_id="t1")
+
+
+def test_a_sso_required_refusal_ends_a_declared_read_degraded_and_marked(failing_call,
+                                                                          monkeypatch):
+    """#2094 (b), the ACTIVITY's shape only: ``_resolve_token`` stands in for ``call_tool``, so
+    this proves what the activity does with the hub's ``sso_required`` refusal (ledger
+    ``failed``, audit marked ``degraded``, result ``tool_error``), NOT that nothing is sent.
+    "Never dials for a password sign-in" is pinned through the real hub and wire by
+    ``test_mcp_aegis_transport.py::test_aegis_password_sign_in_is_sso_required_and_never_dials``."""
+    from prometheus_client import REGISTRY
+
+    def degraded_count() -> float:
+        return REGISTRY.get_sample_value("agentos_mcp_degraded_total",
+                                         {"reason": "sso_required"}) or 0.0
+
+    before = degraded_count()
+    from services.runtime.tools import mcp_client_hub
+
+    async def hub(*_a, **_k):
+        return await mcp_client_hub._resolve_token(
+            _aegis_user_policy(), principal_token=_token(), vault=None, worker_id=None)
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", hub)
+    result = failing_call(compiled_effects="read", on_tool_error="degrade")
+    assert result[TOOL_ERROR_FIELD] == "sso_required"
+    assert [(a["payload"]["reason"], a["payload"]["degraded"])
+            for a in failing_call.written["audit"]] == [("sso_required", True)]
+    assert [f["status"] for f in failing_call.written["finish"]] == ["failed"]
+    assert result["degraded"] is True
+    assert degraded_count() == before + 1
+    with pytest.raises(activity.McpCallActivityError) as exc:  # undeclared: the step fails
+        failing_call(compiled_effects="read")
+    assert exc.value.non_retryable  # only a new sign-in helps: Temporal must not repeat it
+    assert failing_call.written["audit"][-1]["payload"]["degraded"] is False
+
+
+def test_a_company_sign_in_forwards_the_bearer_of_a_declared_read():
+    """#2094 (c): the declaration changes nothing when the requester signed in by SSO."""
+    token = _token(identity_provider="frt-identity")
+    ident = asyncio.run(REAL_RESOLVE_TOKEN(_aegis_user_policy(), principal_token=token,
+                                           vault=None, worker_id=None, principal_sub="u"))
+    assert (ident.kind, ident.token) == ("user", token)
 
 
 def _definition() -> dict:

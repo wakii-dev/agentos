@@ -13,6 +13,9 @@ Phases (``argv[1]``):
   deny      a person with no grant named as approver (``resolve_assignee``) and as the
             per-item Monitor whose PAT / session is missing (``park_if_person_wait``) on a
             run of another tenant → the refusal, and whether a wait was parked (E2E-5)
+  lead_list for each lead role of ``person``'s departments, whether ``department_people``
+            (the list behind "Nhân sự của phòng") of ``home`` lists the person — used
+            when the lane has no lead account of that department (E2E-7)
 """
 import asyncio
 import json
@@ -109,4 +112,23 @@ def deny():
     out(result)
 
 
-{"probe": probe, "home_pat": home_pat, "deny": deny}[PHASE]()
+def lead_list():
+    from services.api._admin_users_roles import read_app_roles, resolve_namespaces
+    from services.api._people_directory import department_people
+    from services.api._people_permissions import LEAD_ROLES
+    from services.runtime.keycloak_client import find_enabled_user, get_keycloak_admin_client
+
+    person, home = REQ["person"], REQ["home"]
+    client = get_keycloak_admin_client()
+    user = find_enabled_user(person)
+    roles = read_app_roles(client, user["id"], resolve_namespaces(client)) if user else []
+    depts = {r.split(".", 1)[0] for r in roles}
+    leads = [r for r in LEAD_ROLES if r.split(".", 1)[0] in depts]
+    seen = {}
+    for role in leads:
+        lead = SimpleNamespace(roles=[role], is_admin=False, username=f"e2e.probe.{role}")
+        seen[role] = any(p["username"] == person for p in department_people(lead, home=home))
+    out({"roles": roles, "leads": leads, "seen": seen})
+
+
+{"probe": probe, "home_pat": home_pat, "deny": deny, "lead_list": lead_list}[PHASE]()

@@ -303,7 +303,6 @@
   "misc.trust.reconciliation.alert": "The figures do not fully match. Check the items highlighted in red before treating this as done.",
   "misc.trust.reconciliation.building": "Computing reconciliation…",
   "misc.trust.reconciliation.coverage": "Coverage",
-  "misc.trust.reconciliation.disabled": "Reconciliation is not enabled for this workflow.",
   "misc.trust.reconciliation.discrepancy": "Discrepancies — needs checking",
   "misc.trust.reconciliation.failed": "Reconciliation failed.",
   "misc.trust.reconciliation.heading": "Reconciliation",

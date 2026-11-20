@@ -8,7 +8,7 @@
  *   2. Mở `/workflows/wf_hr_07a.long_chau` → "Chạy quy trình": 6 ô tệp hiện "Đang dùng mẫu đã
  *      lưu" (mapping + 5 mẫu), chỉ ô "danh sách ký" cần chọn tệp.
  *   3. Chọn tệp danh sách ký synthetic → "Đã tải lên 1 tệp." → "Chạy" → trang lượt chạy.
- *   4. Lượt chạy kết thúc "succeeded"; thẻ "Kết quả" có bảng "Bị loại" 14 dòng, "Cảnh báo" 2.
+ *   4. Lượt chạy kết thúc "succeeded"; thẻ "Kết quả" có bảng "Bị loại" 11 dòng, "Cảnh báo" 2.
  *   5. Thẻ "Báo cáo" có đúng 5 nút "Tải hr07a-…"; mỗi file: `/artifacts/{id}/download-url` 200
  *      và bấm nút tải thật ⇒ trình duyệt nhận một file > 0 byte.
  *
@@ -17,7 +17,7 @@
  * `s3.<host>` của link ký sẵn (xem `helpers/api.ts`). So từng ô với golden ở nửa Python (AD-7:
  * ui-v2 không có thư viện xlsx).
  *
- * Cần sẵn (T-9): pack hr-h5 1.3.0 đã nạp ở long_chau, 6 tệp lưu sẵn đã lưu (AD-12), mock
+ * Cần sẵn (T-9): pack hr-h5 1.5.0 đã nạp ở long_chau, 6 tệp lưu sẵn đã lưu (AD-12), mock
  * `lc-hr-profile` đang chạy (AD-27). Dữ liệu chỉ là synthetic (R-17).
  *
  * Chạy: `bash scripts/e2e-local.sh --only hr_07a` (hoặc `npx playwright test --project=hr-07a`).
@@ -52,7 +52,7 @@ const STORED_INPUTS = 6;
 /** Tiêu đề bảng kết quả (tên bước khai ở `result_steps`) → số dòng của lô synthetic. */
 const RESULT_ROWS: Record<string, number> = EXPECT
   ? { "Bị loại": Number(EXPECT["Bị loại"]), "Cảnh báo": Number(EXPECT["Cảnh báo"]) }
-  : { "Bị loại": 14, "Cảnh báo": 2 };
+  : { "Bị loại": 11, "Cảnh báo": 2 };
 /** Nhãn cột của từng bảng (`result_steps[].labels`, theo thứ tự `columns`) — R-10 "đúng cột". */
 const RESULT_HEADERS: Record<string, string[]> = {
   "Bị loại": ["Mã NV", "Tên NV", "Mã mẫu", "Lý do"],
@@ -125,7 +125,7 @@ async function downloadedBytes(page: Page, button: Locator): Promise<number> {
 }
 
 test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => {
-  test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 14, Cảnh báo 2, 5 file tải được", async ({ browser }) => {
+  test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 11, Cảnh báo 2, 5 file tải được", async ({ browser }) => {
     const page = SSO ? await ssoSession(browser, SSO) : await guideSession(browser, HR);
     await page.goto(`/workflows/${WORKFLOW}`);
     await page.getByRole("button", { name: "Chạy quy trình" }).click();
@@ -141,6 +141,16 @@ test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => 
 
     await page.locator("#run-contract_list").setInputFiles(CONTRACT_LIST);
     await expect(page.getByText("Đã tải lên 1 tệp.")).toBeVisible({ timeout: 60_000 });
+    // Nút nổi «Báo lỗi» (fixed, góc phải dưới) không được đè nút «Chạy» khi cuộn tới cuối trang.
+    await page.evaluate(() => window.scrollTo(0, document.scrollingElement?.scrollHeight ?? 0));  // trang cuộn ở document
+    const fab = page.getByRole("button", { name: /Báo lỗi & góp ý/ });
+    if (await fab.isVisible().catch(() => false)) {
+      const [run, bug] = [await page.getByRole("button", { name: "Chạy", exact: true }).boundingBox(),
+        await fab.boundingBox()];
+      const apart = !run || !bug || run.y + run.height <= bug.y || bug.y + bug.height <= run.y
+        || run.x + run.width <= bug.x || bug.x + bug.width <= run.x;
+      expect(apart, `nút «Chạy» ${JSON.stringify(run)} bị nút «Báo lỗi» ${JSON.stringify(bug)} đè`).toBe(true);
+    }
     await page.getByRole("button", { name: "Chạy", exact: true }).click();
     await expect(page).toHaveURL(/\/runs\/[^/]+$/, { timeout: 60_000 });
     const runId = new URL(page.url()).pathname.split("/runs/")[1];

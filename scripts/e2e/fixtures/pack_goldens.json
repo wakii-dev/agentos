@@ -11,7 +11,25 @@
       "workflow_id": "wf_ams_sr_02_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-sr-02-1-aegis R-13 (#1911): SR-02.1 (FADS, FPTShop) on the aegis ict-order-read + ict-payment-read mocks; 1.3.0 (#2061, R-15 / R-16) + ict-einvoice-read + ict-promotion-read"
+      "ref": "spec ams-sr-02-1-aegis R-13 (#1911): SR-02.1 (FADS, FPTShop) on the aegis ict-order-read + ict-payment-read mocks; 1.3.0 (#2061, R-15 / R-16) + ict-einvoice-read + ict-promotion-read; 2.0.0 (#2084) the CTKM conditions moved to SR-23.2; 2.1.0 (#2085) the HĐĐT moved to SR-23.3"
+    },
+    {
+      "workflow_id": "wf_ams_sr_23_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_1.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-sr-23-ict-order-checks R-8 (#2126): SR-23.1 (FADS, FPTShop) on the aegis jira + ict-order-read mocks (OMS main source; the log worker only an addition)"
+    },
+    {
+      "workflow_id": "wf_ams_sr_23_2",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_2.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-sr-23-ict-order-checks R-1..R-7 (#2084): SR-23.2 (FADS, FPTShop) on the aegis jira + ict-order-read + ict-promotion-read mocks (getPromotionByCode + getPromotionRulesByCode)"
+    },
+    {
+      "workflow_id": "wf_ams_sr_23_3",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_3.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-sr-23-ict-order-checks R-5..R-8 (#2085): SR-23.3 (FADS, FPTShop) on the aegis jira + ict-order-read + ict-einvoice-read mocks (official, then temporary invoice)"
     },
     {
       "workflow_id": "wf_ams_sr_05_1",
@@ -29,7 +47,37 @@
       "workflow_id": "wf_ams_log_trace",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_log_trace.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-log-trace-multi-chain R-9/R-14..R-16 (#2034): log-trace 2.0.0 on the ict-log-read / ict-log-errors mocks"
+      "ref": "spec ams-log-trace-multi-chain R-9/R-14..R-16 (#2034): log-trace 2.0.0 on the ict-log-read / ict-log-errors mocks; 2.1.0 (#2081) result tables in the chat; 2.2.2 (#2083, SR-23.1): OMS employee per step — ict-order-read is NOT a declared mock here (a user-token server would make this lane skip the whole golden without an SSO persona); on CI the soft read degrades and the run names the reason; 2.3.0 (#2102, OQ-2083a): the log-expired / saved-journal runs read the order too — pinned by the count of s01p_order_snapshot, which holds with or without an SSO persona"
+    },
+    {
+      "workflow_id": "wf_ams_sr_22_2",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-22-2-lc-promotion R-9 (#2090): SR-22.2 (TADS, Long Châu) on the aegis lc-rsa-order-read + lc-promotion-read mocks"
+    },
+    {
+      "workflow_id": "wf_ams_sr_22_3",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_22_3.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-22-3-aegis R-8 (#2077): SR-22.3 (TADS, Long Châu) on the aegis lc-rsa-order-read + lc-rsa-order-invoice-read mocks"
+    },
+    {
+      "workflow_id": "wf_ams_sr_22_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_22_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-22-1-aegis R-9 (#2132): SR-22.1 (TADS, Long Châu) on the aegis jira + lc-rsa-order-read mocks (as the ticket's Monitor)"
+    },
+    {
+      "workflow_id": "wf_ams_inc_11_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-inc-11-1-aegis R-8 (#2091): INC-11.1 (TADS, Long Châu) 2.0.1 (#2097: paymentStatus 1 open / 2 canceled / 4 paid, VAC-MOCK-1112) on the aegis jira-requester-read + vac-order-read + lc-payment-read mocks, the order and the payment read as the ticket's Monitor"
+    },
+    {
+      "workflow_id": "wf_ams_sr_24_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-24-01 R-13 (#2205): SR-24.01 (TADS, Long Châu) on the aegis jira + lc-inventory-read + lc-booking-read mocks, stock and booking read as the ticket's Monitor"
     }
   ]
 }

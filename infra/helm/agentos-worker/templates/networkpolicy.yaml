@@ -73,4 +73,20 @@ spec:
     {{- with .Values.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+    {{- /* Environment egress to off-cluster private/public endpoints (spec prod-readiness R-4,
+    devops-prod-requirements N7): a list of {cidr, port} that scripts/deploy/lib/helm-args.sh
+    builds from PROD_EGRESS_*. Empty by default ⇒ nothing rendered. A /0 is refused: prod
+    egress is an allow-list, never "anywhere". */}}
+    {{- range (.Values.networkPolicy.egressCidrs | default list) }}
+    {{- $cidr := required "networkPolicy.egressCidrs[].cidr is required" .cidr | toString }}
+    {{- if hasSuffix "/0" $cidr }}
+    {{- fail (printf "networkPolicy.egressCidrs: %s opens egress to everything — list the exact CIDRs (N7)" $cidr) }}
+    {{- end }}
+    - to:
+        - ipBlock:
+            cidr: {{ $cidr | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ required "networkPolicy.egressCidrs[].port is required" .port }}
+    {{- end }}
 {{- end }}

@@ -45,16 +45,32 @@ test("mục nằm trong khu quản trị; sinh thẻ còn thiếu rồi thấy t
 
 test("sửa bản EN của một thẻ nháp thành bản nháp mới rồi từ chối nó (đảo được)", async ({ page }) => {
   await openPage(page);
+  // "Sinh thẻ" upserts the system cards LAST: if it reaches the server after the save below it
+  // supersedes the reviewer's EN draft with a fresh system draft (#2232). Edit only once it has
+  // answered — its response is the condition, not a delay.
+  const generated = page.waitForResponse((r) => r.request().method() === "POST"
+    && new URL(r.url()).pathname.endsWith("/capabilities/cards/generate"));
   await page.getByRole("button", { name: "Sinh thẻ còn thiếu" }).click();
+  expect((await generated).ok(), "POST /capabilities/cards/generate").toBe(true);
+  await expect(page.getByText(/Đã sinh bản nháp/)).toBeVisible();
   await page.getByLabel("Loại").selectOption("smalltalk");
   const card = page.getByRole("article").first();
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: /^Sửa thẻ/ }).click();
-  const enName = card.locator("input[id$='-en-name']");
-  await enName.fill(`Small talk (E2E ${Date.now()})`);
-  await card.getByRole("button", { name: "Lưu thành bản nháp" }).click();
+  // Exactly one card is in edit mode; pin the form, not "the first article" (the list refetches).
+  const form = page.locator("form").filter({ has: page.locator("input[id$='-en-name']") });
+  const enName = `Small talk (E2E ${Date.now()})`;
+  await form.locator("input[id$='-en-name']").fill(enName);
+  const revised = page.waitForResponse((r) => r.request().method() === "PUT"
+    && /\/capabilities\/cards\/[^/]+$/.test(new URL(r.url()).pathname));
+  await form.getByRole("button", { name: "Lưu thành bản nháp" }).click();
+  expect((await revised).ok(), "PUT /capabilities/cards/{id}").toBe(true);
   await expect(page.getByText(/bản nháp mới/)).toBeVisible();
-  const fresh = page.getByRole("article").filter({ hasText: "Đã duyệt bản EN" }).first();
+  // The new draft is the article carrying the EN name just typed (the list shows it once its
+  // refetch lands) — not any older draft that also has a reviewed EN half.
+  const fresh = page.getByRole("article").filter({ hasText: enName });
+  await expect(fresh).toHaveCount(1);
+  await expect(fresh.getByText(/Đã duyệt bản EN/)).toBeVisible();
   await fresh.getByRole("button", { name: /^Từ chối thẻ/ }).click();
   await fresh.getByLabel(/Lý do từ chối/).fill(REASON);
   await fresh.getByRole("button", { name: "Xác nhận từ chối" }).click();

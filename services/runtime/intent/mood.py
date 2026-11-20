@@ -155,8 +155,9 @@ def asks_beyond_topic(text: str) -> bool:
 
 
 #: The Vietnamese "has it happened yet?" frame: "đã <verb> … chưa", or a turn that
-#: ENDS on "chưa" (+ a closing particle): "… được duyệt chưa?", "… có chưa ạ?".
-_DONE_YET_RE = re.compile(r"\bda\b.*\bchua\b")
+#: ENDS on "chưa" (+ a closing particle): "… được duyệt chưa?", "… có chưa ạ?". A "chưa"
+#: MID-turn is a negation ("đơn đã hủy nhưng hệ thống chưa hoàn điểm"), not a question (#2174).
+_DONE_YET_RE = re.compile(r"\bda\b.*\bchua(?:\s+(?:a|nhi|vay|ha|em|anh|chi|nhe))*$")
 _YET_END_RE = re.compile(r"\bchua(?:\s+(?:a|nhi|vay|ha|em|anh|chi|nhe))*$")
 
 

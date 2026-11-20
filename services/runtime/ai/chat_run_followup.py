@@ -40,6 +40,8 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Sequence
 
 from prometheus_client import Counter
 
+from services.runtime.session_runner_gate import SERVER_OWNED_RUN_INPUT_KEYS
+
 if TYPE_CHECKING:
     from .chat_run_chain import ChainContext
 
@@ -56,12 +58,15 @@ KIND_RESULT = "run_result"
 KIND_RECAP = "run_recap"
 KINDS: tuple[str, ...] = (KIND_FOLLOW, KIND_RESULT, KIND_RECAP)
 
-#: Run input keys the platform stamps (``intent/dispatch.start_run``) — not the request.
+#: Run input keys the platform stamps (``intent/dispatch.start_run``) — not the request:
+#: the attribution keys + every server-owned key (``session_runner_gate``, ONE list —
+#: ``_trigger`` / ``_on_behalf_of`` of a chat run, #2201). Feeds the recheck hash.
 SERVER_INPUT_KEYS: frozenset[str] = frozenset(
-    {"chain", "initiator", "plan_hash", "worker_id", "run_id", "_param_clock"})
+    {"chain", "initiator", "plan_hash", "worker_id", "run_id", "_param_clock"}
+) | SERVER_OWNED_RUN_INPUT_KEYS
 #: Stamped on a hand-off child's inputs (``activities/handoff.start_handoff``): not the
-#: request, so never a row of the message. Not in ``SERVER_INPUT_KEYS``, which also feeds
-#: the recheck hash of a person's own run.
+#: request, so never a row of the message (both are server-owned, hence also stripped
+#: from the recheck hash by ``SERVER_INPUT_KEYS``).
 HANDOFF_STAMP_KEYS: frozenset[str] = frozenset({"_handoff", "_on_behalf_of"})
 #: Rows of "what was asked" in a message (the confirm card's own cap).
 MAX_REQUEST_ROWS = 12
@@ -177,7 +182,9 @@ def skip_notice(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
     predicted = {str(s.get("id")): {"skipped": True} for s in certain}
     _status, _out, reason = terminal_run_status(certain, predicted, degrade_enabled=True,
                                                 vars_=vars_)
-    return reason or None
+    from .chat_run_chain import public_reason  # the chat quotes a reason one way (#2113)
+
+    return public_reason(reason) or None
 
 
 def recheck_offered(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
@@ -261,7 +268,9 @@ def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
         reason = str(_as_dict(run.get("outcome_detail")).get("reason") or "").strip()
         return REJECTED_TEXT + (f" Lý do: {reason}" if reason else "")
     if phase == "degraded":
-        reason = str(run.get("error") or "").strip()
+        from .chat_run_chain import public_reason
+
+        reason = public_reason(run.get("error"))
         lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
         return lead + (f" {reason}" if reason else "")
     if phase == "awaiting_approval":

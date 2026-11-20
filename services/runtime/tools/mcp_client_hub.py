@@ -57,7 +57,7 @@ from typing import Any
 
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
-from .mcp_arg_validate import validate_schema as _validate  # both directions (T-2c)
+from .mcp_arg_validate import drop_undeclared, validate_schema as _validate  # T-2c · #2348
 from .mcp_args_check import _reject_blank_required, checked_arguments  # noqa: F401
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
@@ -328,14 +328,14 @@ async def _dial(
     repeatable = not policy.is_write
     attempts = 1 + (mcp_wire.MAX_RETRIES if repeatable else 0)
     # a WRITE whose contract accepts ``{}`` may succeed with no body (upstream 204)
-    from .mcp_wire import accepts_empty
-    empty_ok = policy.is_write and accepts_empty(policy.output_schema)
+    empty_ok = policy.is_write and mcp_wire.accepts_empty(policy.output_schema)
     for attempt in range(attempts):
         try:
             output = await mcp_wire.call_tool(
                 endpoint, name, arguments, token=token, timeout_s=policy.timeout_s,
-                repeatable=repeatable, idempotency_key=idempotency_key,
-                extra_headers=extra_headers, empty_ok=empty_ok, tool_error=tool_error)
+                repeatable=repeatable, idempotency_key=idempotency_key, empty_ok=empty_ok,
+                extra_headers=extra_headers, tool_error=tool_error,  # #2244: the gateway judges
+                anonymous_ok=policy.token_strategy == "item_actor_sso")  # an absent SSO bearer
             return output, 200
         except McpCallError as exc:
             if not (exc.retryable and repeatable) or attempt == attempts - 1:
@@ -362,7 +362,7 @@ async def call_tool(
     workflow_id: str | None = None,
     egress: Any = None,
     keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
-    item_actor_fallback: str | None = None,
+    item_actor_fallback: str | None = None, step_config: Any = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -412,6 +412,11 @@ async def call_tool(
         arguments = checked_arguments(  # names the tool + argument (T-2c); final (R-7)
             arguments, schema,
             lambda a: _validate(a, schema, what=f"Tham số đầu vào của {tool}"))
+        from .option_exclusions import declared_constraints, guard_write  # #2167 R-4
+        constraints = declared_constraints(step_config)  # the engine's ``_step_config``
+        if policy.is_write and constraints is not None:  # undeclared: no extra query
+            guard_write(conn, run_id=run_id, workflow_id=workflow_id,
+                        constraints=constraints, arguments=arguments)
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,
@@ -443,8 +448,8 @@ async def call_tool(
                 raise
             raise masked from None
         if policy.output_schema:
-            from .mcp_wire import contract_view
-            output = contract_view(output, policy.output_schema)  # R-4: name → value map
+            from .mcp_wire import contract_view  # R-4; #2348: a read drops undeclared
+            output = drop_undeclared(contract_view(output, policy.output_schema), policy)
             _validate(output, policy.output_schema, what="Kết quả trả về")
         output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
         if redact_items:  # NER: off the event loop

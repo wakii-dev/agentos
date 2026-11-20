@@ -5,11 +5,15 @@ Data gaps, no code change (offline, no DB):
 
 * ``ams_use_case_keywords`` — "[RSA Ecom] Lỗi thanh toán … chưa đẩy shop" scored INC-20.1 = 1
   (rule "RSA Ecom") and INC-03.1 = 0; the new INC-03.1 rule (weight 2) makes INC-03.1 win.
+  #2253 (AMS 2026-11-17): INC-20.1 is merged into INC-03.1 — its keyword rows and its route
+  are gone, its «không map tiền» is an INC-03.1 row («RSA Ecom» is not carried).
 * ``ams_use_case_fields`` — W1-01 ``s07d_fields`` only blocks "no Monitor" for a use case that
   has a row there (before: TADS · SR-10.1 only); TADS · INC-03.1 now has one (blank PL / Epic).
 * ``s03_evaluator`` check ``missing_payment_image`` (B 2026-11-13): an INC-03.1 ticket with
   no image attached is "missing info" — the existing ask-back (s05a → s04 → s05, written as
   the ticket Monitor) asks for the payment screenshot; it is not handed to INC-03.1.
+  #2333 (R-2): the rule is now the INC-03.1 ``image`` row (source ``image_attachment``) of
+  ``ams_required_fields`` (pack W1), read by ``s03r_required``; s03 keeps one ``missing_fields``.
 
 Red when reverted: each test below.
 """
@@ -22,6 +26,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+
+from services.tests._pack_step_params import effective_steps
 
 PACK = (Path(__file__).resolve().parents[1]
         / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
@@ -41,7 +47,7 @@ def _wf() -> dict:
 
 
 def _steps() -> dict[str, dict]:
-    return {s["id"]: s for s in _wf()["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(_wf()["definition"]["steps"])}
 
 
 def _is_new_rule(row: dict) -> bool:
@@ -82,15 +88,31 @@ def _guard(expr: str, vars_: dict) -> bool | None:
     return eval_guard_tristate(expr, vars_)
 
 
-def test_paid_but_not_pushed_ticket_routes_to_inc_03_1_not_inc_20_1():
+def test_paid_but_not_pushed_ticket_routes_to_inc_03_1():
     got = _route(TITLE)
     assert got["use_case"] == "INC-03.1"
     assert got["scores"]["INC-03.1"] == 2
     assert all(v < 2 for u, v in got["scores"].items() if u != "INC-03.1")
-    # without the new rule the "RSA Ecom" word alone wins (the bug)
-    old = _route(TITLE, [r for r in _table("ams_use_case_keywords")["rows"]
-                         if not _is_new_rule(r)])
-    assert old["use_case"] == "INC-20.1"
+    # #2253: INC-20.1 is merged into INC-03.1 — no keyword row scores it any more
+    assert "INC-20.1" not in got["scores"]
+    assert not [r for r in _table("ams_use_case_keywords")["rows"] if r["use_case"] == "INC-20.1"]
+
+
+def test_a_not_mapped_money_ticket_routes_to_inc_03_1():
+    """#2253 (AMS 2026-11-17): the INC-20.1 wording «không map tiền» is an INC-03.1 row; the
+    route table and the dispatcher no longer name INC-20.1 / wf_ams_inc_20_1."""
+    got = _route("[RSA Ecom] Đơn không map tiền, không đẩy đơn")
+    assert got["use_case"] == "INC-03.1"
+    assert got["scores"]["INC-03.1"] == max(got["scores"].values())
+    assert [u for u, v in got["scores"].items() if v == got["scores"]["INC-03.1"]] == ["INC-03.1"]
+    rows = [r for r in _table("ams_use_case_keywords")["rows"] if r["use_case"] == "INC-03.1"]
+    assert {"use_case": "INC-03.1", "all_of": ["(?i)không\\ map\\ tiền"], "weight": 1,
+            "project": ""} in rows
+    assert not [r for r in rows if "RSA" in json.dumps(r["all_of"])]  # «RSA Ecom» not carried
+    routes = _table("ams_use_case_routes")["rows"]
+    assert not [r for r in routes if r["use_case"] == "INC-20.1"
+                or r["workflow_id"] == "wf_ams_inc_20_1"]
+    assert "wf_ams_inc_20_1" not in _steps()["s07c_action"]["params"]["allowed_targets"]
 
 
 @pytest.mark.parametrize("text,fires", [
@@ -201,21 +223,28 @@ def test_image_count_is_read_from_the_ticket_attachments(attachments, want):
     assert _image_count(attachments) == want
 
 
-def test_image_count_reaches_the_completeness_step_from_an_always_run_step():
+def test_the_image_reaches_the_completeness_step_from_an_always_run_step():
+    """#2333: the attachments go to s03r_required (always runs, no extra API call); the INC-03.1
+    image rule is a table row whose question is the old reason verbatim."""
     steps = _steps()
-    assert "guard" not in steps["s07a_project_key"]          # runs for every ticket
-    row = steps["s07a_project_key"]["inputs"]["rows"][0]
+    assert "guard" not in steps["s03r_required"]             # runs for every ticket
+    row = steps["s03r_required"]["inputs"]["rows"][0]
     assert row["attachments"] == "${s01a_jira_get_issue.attachments?}"   # no extra API call
+    assert row["use_case"] == "${s07a_project_key.rows_derived.0.use_case || ''}"
+    image = next(r for r in _required_rows() if r["use_case"] == "INC-03.1"
+                 and r["field"] == "image")
+    assert (image["source"], image["ask"]) == ("image_attachment", REASON)
     facts = steps["s03_evaluator"]["inputs"]["facts"][0]
-    assert facts["image_count"] == "${s07a_project_key.rows_derived.0.image_count || 0}"
-    check = next(c for c in steps["s03_evaluator"]["params"]["checks"]
-                 if c["id"] == "missing_payment_image")
-    assert check == {"conditions": [
-        {"column": "route_workflow", "op": "==", "value": INC031},
-        {"column": "image_count", "op": "==", "value": 0}],
-        "id": "missing_payment_image", "match": "all", "reason": REASON, "severity": "error"}
+    assert facts["missing_fields"] == "${s03r_required.rows_derived.0.missing_text || ''}"
     # the route is the deterministic one (code OR keyword rule), the same as s07c's target
     assert facts["route_workflow"] == "${s07b_route.rows_mapped.0.workflow_id || ''}"
+
+
+def test_the_required_step_reads_the_image_from_the_attachments():
+    assert _missing([]) == [REASON[len("thiếu "):]]
+    assert _missing([{"id": "1", "filename": "ck.png", "mime_type": "image/png"}]) == []
+    assert _missing([{"id": "1", "filename": "hoa-don.pdf",
+                      "mime_type": "application/pdf"}]) == [REASON[len("thiếu "):]]
 
 
 @pytest.fixture(scope="module")
@@ -228,6 +257,25 @@ def lint_ctx():
     from _pack_lint_context import build_context
 
     return build_context()
+
+
+CODE = "99000000000000000000301"  # synthetic 23-digit order code
+
+
+def _required_rows() -> list[dict]:
+    return _table("ams_required_fields")["rows"]  # #2333: pack W1 owns it
+
+
+def _missing(attachments) -> list[str]:
+    """``s03r_required`` on an INC-03.1 ticket that names its order code (#2333)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    col = {"use_case": "INC-03.1", "required": _required_rows(), "summary": "",
+           "description": f"Mã đơn {CODE}", "comments": [], "attachments": attachments,
+           "provided": {}}
+    for d in _steps()["s03r_required"]["params"]["derivations"]:
+        col[d["as"]] = evaluate(d["expr"], {"col": col})
+    return list(col["missing_list"])
 
 
 def _verdict(lint_ctx, **facts) -> dict:
@@ -258,6 +306,7 @@ def _ask_row(verdict: dict, reporter_name: str = "nvmau02", comments=None) -> di
              "s01a_jira_get_issue": {"comments": comments, "monitor_email": "mon@example.com",
                                      "reporter_name": reporter_name},
              "s03_evaluator": {"verdict": verdict},
+             "s03b_ask_reasons": {"rows_derived": [{"ask_text": REASON}]},  # #2333
              "s07a_project_key": {"rows_derived": [{"route_note": ""}]}}
     row = _resolve_value(step["inputs"]["rows"][0], vars_)
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
@@ -273,11 +322,12 @@ def _branch_vars(verdict: dict, monitor: str, ask: dict | None = None) -> dict:
 
 
 def test_a_monitor_and_no_image_asks_back_as_the_monitor_and_does_not_route(lint_ctx):
-    """(a) INC-03.1 + Monitor + 0 image ⇒ missing_payment_image ⇒ s04 card + s05 comment
-    (body holds the reason, tags the reporter, written as the Monitor) ⇒ s07c skipped."""
-    verdict = _verdict(lint_ctx, use_case="INC-03.1", route_workflow=INC031, image_count=0)
-    assert verdict["blocked"] == 1 and verdict["by_check"]["missing_payment_image"] == 1
-    assert verdict["reasons_text"] == REASON
+    """(a) INC-03.1 + Monitor + 0 image ⇒ the image row is missing (#2333: s03r_required ⇒
+    missing_fields) ⇒ s04 card + s05 comment (body holds the reason, tags the reporter, written
+    as the Monitor) ⇒ s07c skipped."""
+    missing = ", ".join(_missing([]))
+    verdict = _verdict(lint_ctx, route_workflow=INC031, missing_fields=missing)
+    assert verdict["blocked"] == 1 and verdict["by_check"]["missing_fields"] == 1
     ask = _ask_row(verdict)
     assert ask["body"].startswith("[~nvmau02] AMS đã tiếp nhận ticket TADS-1.")
     assert REASON in ask["body"] and ask["posted_before"] == 0
@@ -301,10 +351,9 @@ def test_with_an_image_the_ticket_goes_to_inc_03_1(lint_ctx):
     """(b) an image attached ⇒ not blocked ⇒ s07c hands to wf_ams_inc_03_1, no comment."""
     from services.runtime.executor import _resolve_value
 
-    verdict = _verdict(lint_ctx, use_case="INC-03.1", route_workflow=INC031,
-                       image_count=_image_count([{"filename": "ck.png",
-                                                  "mime_type": "image/png"}]))
-    assert verdict["blocked"] == 0 and verdict["by_check"].get("missing_payment_image", 0) == 0
+    missing = ", ".join(_missing([{"filename": "ck.png", "mime_type": "image/png"}]))
+    verdict = _verdict(lint_ctx, route_workflow=INC031, missing_fields=missing)
+    assert verdict["blocked"] == 0 and verdict["by_check"]["missing_fields"] == 0
     steps = _steps()
     vars_ = _branch_vars(verdict, "66096")
     assert _guard(steps["s07c_action"]["guard"], vars_) is True
@@ -315,7 +364,7 @@ def test_with_an_image_the_ticket_goes_to_inc_03_1(lint_ctx):
 
 def test_no_monitor_goes_to_w1_02_and_does_not_comment(lint_ctx):
     """(c) no Monitor ⇒ only W1-02 (s07e) — even with the image missing, no comment."""
-    verdict = _verdict(lint_ctx, use_case="INC-03.1", route_workflow=INC031, image_count=0)
+    verdict = _verdict(lint_ctx, route_workflow=INC031, missing_fields=", ".join(_missing([])))
     assert verdict["blocked"] == 1
     steps = _steps()
     vars_ = _branch_vars(verdict, "")
@@ -325,11 +374,15 @@ def test_no_monitor_goes_to_w1_02_and_does_not_comment(lint_ctx):
     assert _guard(steps["s07c_action"]["guard"], vars_) is False
 
 
-def test_other_routes_ignore_the_image_count(lint_ctx):
-    for route in ("wf_ams_inc_03_2", "wf_ams_inc_05_1", ""):
-        verdict = _verdict(lint_ctx, use_case="INC-05.1", order_code="DH-MAU-1",
-                           route_workflow=route, image_count=0)
-        assert verdict["by_check"].get("missing_payment_image", 0) == 0, route
+def test_only_use_cases_with_an_image_row_ask_for_an_image():
+    """#2333: which use case needs an image is table data (sheet «Thông tin đầu vào»), not a
+    route compare in the evaluator; INC-05.1 has none (its order code only)."""
+    rows = _required_rows()
+    with_image = {r["use_case"] for r in rows if r["source"] == "image_attachment"}
+    assert {"INC-03.1", "INC-03.2"} <= with_image  # INC-08.1: media_attachment (image or clip)
+    assert "INC-05.1" not in with_image
+    assert not [c for c in _steps()["s03_evaluator"]["params"]["checks"]
+                for cond in c["conditions"] if cond["column"] in ("image_count", "use_case")]
 
 
 @pytest.mark.parametrize("body_start,reporter,want_start", [

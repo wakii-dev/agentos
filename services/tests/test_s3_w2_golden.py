@@ -42,7 +42,7 @@ def _run(tmp_path: Path, golden: Path, tenant: str, **engine_kw) -> tuple[int, d
 
 
 def test_every_workflow_names_its_golden_and_the_files_load():
-    assert len(WORKFLOWS) == 14 and len(RUNS) == 15  # + INC-21.1 (fptshop)
+    assert len(WORKFLOWS) == 24 and len(RUNS) == 25  # + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
     for wf in _pack()["workflows"]:
         assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{wf['id']}.jsonl"
         for name in (wf["id"], f"{wf['id']}_broken"):
@@ -79,31 +79,25 @@ def _cases(workflow: str) -> dict[str, dict]:
 
 
 def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
-    """ams-inc-03-1-aegis R-10/R-14: unknown code ⇒ needs_requester ⇒ W1-04, never W1-02."""
-    case = _cases(INC031)["txn_mismatch_needs_requester"]
+    """ams-inc-03-1-aegis R-10/R-14: a picture that does not match ⇒ needs_requester ⇒ W1-04,
+    never W1-02. #2252: the mismatch is the AMOUNT (the code no longer decides; the case was
+    txn_mismatch_needs_requester)."""
+    case = _cases(INC031)["amount_mismatch_needs_requester"]
     assert case["trigger"]["inputs"]["pl"]
     decisions = case["expect"]["decisions"]
     assert decisions["outputs.s06a_detect.decisions.0.check_id"] == "image_mismatch"
+    assert decisions["outputs.s06a_detect.decisions.0.mismatch_field"] == "số tiền"
     assert decisions["outputs.s06c_ticket_decision.decisions.0.check_id"] == "needs_requester"
     assert (decisions["steps.s06i_handoff.status"], decisions["steps.s06j_handoff.status"]) == (
         "skipped", "succeeded")
     assert decisions["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
 
 
-def test_inc14_rejected_approval_runs_no_payment_check():
-    case = _cases("wf_ams_inc_14_1")["ams_rejects_no_check"]
-    assert case["approvals"] == [{"as_user": "approver", "decision": "rejected",
-                                  "step_id": "s02_approval"}]
-    assert case["expect"]["decisions"]["calls.rsa-pharmacy.check_order_payment"] == 0
-
-
-def test_inc07_pl_comes_from_the_template_table():
-    cases = _cases("wf_ams_inc_07_1")
-    got = {cid: c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
-           for cid, c in cases.items()}
-    assert got == {"voucher_booked_pl2_2": "pl_pl2_2", "voucher_used_pl1": "pl_pl1",
-                   "voucher_not_on_promotion": "info_mismatch"}
-    assert all("pl" not in c["trigger"]["inputs"] for c in cases.values())
+def test_inc14_reads_only_and_concludes_on_ispayment():  # #2171: no 'bấm Thanh toán', no approval
+    cases = _cases("wf_ams_inc_14_1").values()
+    got = [c["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") for c in cases]
+    assert {"missing_info", "order_not_found", "paid", "not_paid"} <= {g for g in got if isinstance(g, str)}
+    assert all(c["approvals"] == [] and c["expect"]["decisions"]["writes"] == 0 for c in cases)
 
 
 INC08 = "wf_ams_inc_08_1"
@@ -783,7 +777,7 @@ def _serial_only_voucher_line(steps: dict) -> None:
 @pytest.mark.parametrize(("mutate", "red"), [
     (_refund_any_code, {"d_cancelled_not_refunded_no_serial", "manual_pl_wins_on_not_refunded"}),
     (_short_ignores_dates, {"long_ledger_covers_order"}),
-    (_serial_only_voucher_line, {"d_cancelled_not_refunded_no_serial", "e_no_phone_anywhere",
+    (_serial_only_voucher_line, {"d_cancelled_not_refunded_no_serial", "e2_phone_on_ticket_only",
                                  "g_ledger_newer_than_order"}),
 ])
 def test_inc15_golden_is_red_when_a_reviewed_rule_is_reverted(tmp_path, mutate, red):

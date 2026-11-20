@@ -33,8 +33,8 @@ whose first character is a spreadsheet formula trigger (``= + - @`` or a leading
 tab/CR) is prefixed with ``'`` so Excel/Sheets/LibreOffice render it as literal
 text instead of executing it (OWASP CSV Injection / DDE). The backlog carries
 ``question_redacted`` — text an EMPLOYEE typed into chat — so it is untrusted by
-construction. Same trigger set and same ``'`` prefix as the report exporter
-(``services/runtime/report_delivery/renderers.py``), and ``xlsx`` needs it just as
+construction. ONE guard for every exporter (``report_delivery.cell_safety.safe_text``,
+also behind ``renderers.py``), and ``xlsx`` needs it just as
 much as ``csv``: openpyxl types a bare ``"=1+1"`` string as a FORMULA (verified,
 ``data_type == 'f'``), while ``"'=1+1"`` stays text (``'s'``).
 """
@@ -47,6 +47,8 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+
+from services.runtime.report_delivery.cell_safety import safe_text as _safe_text
 
 from . import _kb_db as kbdb
 from . import _kb_read_scope as read_scope_http
@@ -96,16 +98,6 @@ _EXPORT_COLUMNS = (
     ("Thời điểm hỏi", "created_at"),
     ("Đã xử lý lúc", "resolved_at"),
 )
-
-#: OWASP CSV-injection / DDE triggers — a spreadsheet executes any cell whose text
-#: starts with one of these. Leading tab/CR are included because some parsers treat
-#: them as a formula lead-in.
-_FORMULA_TRIGGERS = frozenset("=+-@\t\r")
-
-#: C0 control characters openpyxl refuses to write (``IllegalCharacterError``),
-#: i.e. everything below 0x20 except tab / LF / CR. Stripped rather than raised on:
-#: one odd byte pasted into chat must not 500 the whole export.
-_ILLEGAL = {c: None for c in range(0x20) if c not in (0x09, 0x0A, 0x0D)}
 
 
 def _window(date_from: str | None, date_to: str | None) -> tuple[date | None, date | None]:
@@ -236,12 +228,6 @@ async def unanswered_diagnosis(
 
 
 # ── GET /kb/unanswered/export ────────────────────────────────────────────────
-
-
-def _safe_text(value: str) -> str:
-    """One untrusted string → a cell a spreadsheet will never execute."""
-    text = value.translate(_ILLEGAL)
-    return f"'{text}" if text[:1] in _FORMULA_TRIGGERS else text
 
 
 def _cell(row: dict[str, Any], key: str) -> Any:

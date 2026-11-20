@@ -68,7 +68,16 @@ const TAB_LABEL: Record<TabKey, MessageDescriptor> = {
  */
 export function RunsPage() {
   const navigate = useNavigate();
-  const me = api.currentUser()?.name ?? api.currentUser()?.username ?? "";
+  // Danh tính lấy từ CHÍNH query ["auth","me"] (cùng key với useCapabilitySet → không fetch trùng)
+  // để trang render lại khi /auth/me về. `initiator` của run do server ghi = `username`
+  // (routes_runs.py), nên so khớp theo username — KHÔNG theo tên hiển thị.
+  const meQ = useQuery({
+    queryKey: ["auth", "me"], queryFn: () => api.me(), staleTime: 5 * 60 * 1000,
+    retry: false, enabled: api.isAuthed(),
+  });
+  const meUser = meQ.data ?? api.currentUser();
+  const me = meUser?.username ?? "";
+  const meLoading = meQ.isLoading;
 
   const [tab, setTab] = useState<TabKey>("mine");
   const [workflowFilter, setWorkflowFilter] = useState("__all__");
@@ -178,10 +187,10 @@ export function RunsPage() {
       </div>
 
       {error && <ErrorNote message={t(MSG.loadError)} />}
-      {isLoading && <Spinner />}
+      {(isLoading || (tab === "mine" && meLoading)) && <Spinner />}
       {/* Chỉ kết luận "không có ca nào khớp" khi ĐÃ có phản hồi thành công (kể cả items=[]);
           GET lỗi mà chưa có dữ liệu thì chỉ hiện lỗi tải (#1653). */}
-      {!isLoading && !loadFailed && filtered.length === 0 && <EmptyState title={t(MSG.empty)} />}
+      {!isLoading && !(tab === "mine" && meLoading) && !loadFailed && filtered.length === 0 && <EmptyState title={t(MSG.empty)} />}
 
       {filtered.length > 0 && (
         <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">

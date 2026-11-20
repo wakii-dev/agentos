@@ -20,7 +20,7 @@ TABLES: dict[str, set[str]] = {
     "platform_feedback": {
         "feedback_id", "code", "tenant_id", "reporter_sub", "category", "severity",
         "status", "description", "context", "ai_category", "ai_summary", "jira_key",
-        "created_at", "updated_at"},
+        "created_at", "updated_at", "reporter_domains"},
     "platform_feedback_events": {
         "event_id", "feedback_id", "tenant_id", "actor_sub", "actor_kind", "kind",
         "from_status", "to_status", "body", "created_at"},
@@ -351,3 +351,25 @@ def test_the_retention_index_exists(pg_conn):
                     "'idx_platform_feedback_attachments_status_created'")
         row = cur.fetchone()
     assert row and "(status, created_at, attachment_id)" in row["indexdef"]
+
+
+# ── 1c (R-18, AD-33): reporter_domains ──────────────────────────────────────
+
+def test_reporter_domains_is_declared_idempotent_and_unindexed():
+    """Added in place (``ADD COLUMN IF NOT EXISTS``), and no index names it (B 2026-11-17)."""
+    assert ("ALTER TABLE platform_feedback ADD COLUMN IF NOT EXISTS reporter_domains "
+            "TEXT[] NOT NULL DEFAULT '{}'") in platform_feedback.STATEMENTS
+    assert not any("INDEX" in s and "reporter_domains" in s
+                   for s in platform_feedback.STATEMENTS)
+
+
+def test_a_db_created_before_1c_gains_reporter_domains_defaulting_empty(pg_conn):
+    _feedback(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("ALTER TABLE platform_feedback DROP COLUMN reporter_domains")
+    pg_conn.commit()
+    platform_feedback.apply_postgres(pg_conn)
+    platform_feedback.apply_postgres(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT reporter_domains FROM platform_feedback")
+        assert cur.fetchone()["reporter_domains"] == []

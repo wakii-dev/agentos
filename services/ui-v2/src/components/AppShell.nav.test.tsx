@@ -80,3 +80,14 @@ describe("AppShell — mục điều hướng đang mở", () => {
     expect(currentLabels()).toEqual(["Chạy quy trình"]);
   });
 });
+
+describe("AppShell — nút nổi «Báo lỗi» không đè nội dung cuối trang", () => {
+  it("vùng cuộn <main> chừa khoảng trống đáy bằng FAB_CLEARANCE_CLASS (đỏ khi gỡ)", async () => {
+    const { FAB_CLEARANCE_CLASS } = await import("@/components/feedback/FeedbackButton");
+    renderAt("/workflows/wf-42");
+    const main = screen.getByRole("main");
+    expect(main.className.split(/\s+/)).toContain(FAB_CLEARANCE_CLASS);
+    // không còn py-* ghi đè padding đáy
+    expect(main.className).not.toMatch(/(^|\s)(lg:)?py-/);
+  });
+});

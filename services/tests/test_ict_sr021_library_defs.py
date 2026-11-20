@@ -103,7 +103,10 @@ def _tool(server: str, name: str) -> dict:
 
 
 def _entry(skill_id: str) -> dict:
-    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == skill_id]
+    """The SR-02.1 definition @1.0.0 (the order snapshot also has @1.1.0, the soft read of
+    #2083 — pinned in test_ams_log_trace_oms_steps)."""
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"]
+                if e["skill_id"] == skill_id and e["version"] == "1.0.0"]
     return entry
 
 
@@ -118,7 +121,7 @@ def _levels() -> dict[str, dict]:
 
 def test_the_pack_appends_the_three_reads_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.4.0"  # 1.3.0 INC-21.1, 1.4.0 SR-02.1 R-15/R-16 reads after these
+    assert pack["pack_version"] == "1.7.0"  # 1.3.0 INC-21.1, 1.4.0 SR-02.1, 1.5.0 SR-23.2, 1.6.0 #2083, 1.7.0 #2129
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]][2:5] == [
         (sid, "1.0.0") for sid, _ in SKILLS.values()]
 

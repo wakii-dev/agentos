@@ -19,6 +19,7 @@ from typing import Any, Callable, Awaitable
 from .dsl import WorkflowDefinition, WorkflowStep
 from .executor_governance import _ApprovalRejected, GovernanceDenied
 from .map_step import MAP_COLLECT_KIND, MAP_KIND
+from .reject_steps import reject_step_ids, skip_record
 
 logger = logging.getLogger("agentos.dag_scheduler")
 
@@ -64,6 +65,9 @@ class DAGScheduler:
         self.wf = wf
         self._step_executor = step_executor
         self.nodes: dict[str, DAGNode] = {}
+        #: ``(approval step id, reason)`` of a rejected approval that declared
+        #: ``on_reject_steps`` (#2149): the run ends rejected once its reject steps finish.
+        self.rejected: tuple[str, str] | None = None
         self.graph: dict[str, list[str]] = defaultdict(list)  # parent -> children
         self.reverse_graph: dict[str, list[str]] = defaultdict(list)  # child -> parents
         self._build_graph()
@@ -132,6 +136,25 @@ class DAGScheduler:
                 child.error = f"blocked by upstream failure: {failed_id}"
                 queue.extend(self.graph[child_id])
 
+    def _settle_approval(self, node: DAGNode) -> None:
+        """#2149: an approval with ``on_reject_steps`` finished. Rejected ⇒ every pending
+        step except its reject steps is skipped (the reject steps then run on the normal
+        ready-set); otherwise its reject steps are skipped. Same rule as the Temporal
+        frontier (``reject_steps.settle_frontier``)."""
+        ids = set(reject_step_ids(node.step))
+        if not ids:
+            return
+        res = node.result if isinstance(node.result, dict) else {}
+        rejected = res.get("status") == "rejected"
+        if rejected:
+            self.rejected = (node.step.id, str(res.get("comment") or "rejected"))
+        for nid, other in self.nodes.items():
+            if other.status != NodeStatus.PENDING or nid == node.step.id:
+                continue
+            if (rejected and nid not in ids) or (not rejected and nid in ids):
+                other.status = NodeStatus.SKIPPED
+                other.error = skip_record(node.step.id, rejected)["reason"]
+
     async def run(self) -> str:
         """Execute the DAG. Returns final run status."""
         running_tasks: dict[str, asyncio.Task] = {}
@@ -178,6 +201,7 @@ class DAGScheduler:
                         pass
                     elif node.status != NodeStatus.SUCCEEDED:
                         node.status = NodeStatus.SUCCEEDED
+                        self._settle_approval(node)
                 except _ControlSignal:
                     # MR-H (Hazard-3) parity: a governance/approval CONTROL
                     # exception (``_ApprovalRejected`` / ``GovernanceDenied``) is
@@ -209,7 +233,11 @@ class DAGScheduler:
 
         # Determine final status
         statuses = [n.status for n in self.nodes.values()]
-        if all(s == NodeStatus.SUCCEEDED for s in statuses):
+        if self.rejected and not any(
+                s in (NodeStatus.FAILED, NodeStatus.BLOCKED) for s in statuses):
+            # #2149: the reject steps ran; the run still ends rejected (like a plain reject).
+            raise _ApprovalRejected(step_id=self.rejected[0], reason=self.rejected[1])
+        if all(s in (NodeStatus.SUCCEEDED, NodeStatus.SKIPPED) for s in statuses):
             return "succeeded"
         if all(s in (NodeStatus.FAILED, NodeStatus.BLOCKED) for s in statuses):
             return "failed"

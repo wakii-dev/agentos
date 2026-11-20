@@ -26,6 +26,7 @@ from .config import (
     get_temporal_namespace,
     settings,
 )
+from .config_environments import api_docs_kwargs
 from ._app_bootstrap import (
     bootstrap_store,
     include_v3_routers,
@@ -38,7 +39,7 @@ from ._app_bootstrap import (
 from ..runtime import Executor, Store
 from ..runtime.bus import bus
 from ..runtime.observability import span
-from ..runtime.store_boot import store_with_retry
+from ..runtime.store_boot import boot_step, boot_step_begin, boot_step_end, store_with_retry
 from ..infra.log_center import configure_logging
 
 configure_logging("api")  # stdout + Log Center when enabled (#1865)
@@ -53,17 +54,10 @@ if not _db_target:
     raise SystemExit("AGENTOS_DB_URL must be set. Format: postgresql://<user>:<password>@<host>:5432/<database>")
 
 
-# Boot the Store with bounded, jittered backoff on a TRANSIENT Postgres
-# unavailability (PG OOM / restart window) — the retry loop lives in the shared
-# ``store_boot`` helper so the api and the Temporal worker share ONE tested
-# implementation (P1-C consistency / DRY). Passing ``Store`` explicitly keeps the
-# api on its exact (resolved-DSN) constructor while the worker uses the no-arg one.
+# Bounded, jittered backoff on a TRANSIENT PG outage — ONE helper shared with the worker (P1-C).
 _store = store_with_retry(_db_target, store_factory=Store)
 
-# Lazy migrations + SoT / usecase-team / domain-pack seeds (extracted to
-# ``_app_bootstrap`` in P7a — same import-time execution, same fail-loud migrations
-# / fail-safe seeds semantics).
-bootstrap_store(_store)
+bootstrap_store(_store)  # migrations (fail-loud) + SoT / team / pack seeds (fail-safe)
 
 _executor = Executor(_store, WORKSPACE_DIR)
 _temporal_client = None
@@ -275,7 +269,11 @@ async def _lifespan(_app: "FastAPI"):
     # wizard/run event reaches the pod holding the client's SSE stream (replicas>1).
     # The fail-loud policy lives in the bus module (start_sse_bridge).
     from .sse_bus import start_sse_bridge, stop_sse_bridge
-    await start_sse_bridge(logger)
+    with boot_step("lifespan.sse_bridge"):
+        await start_sse_bridge(logger)
+    from ..runtime.ai.redactor_ner import prewarm as _ner_prewarm  # #2327 H-28: not on turn 1
+    with boot_step("lifespan.ner_prewarm"):
+        await asyncio.to_thread(_ner_prewarm)
     try:
         yield
     finally:
@@ -297,7 +295,7 @@ async def _lifespan(_app: "FastAPI"):
             logger.warning("DB pool shutdown cleanup failed: %s", exc)
 
 
-app = FastAPI(title="HO AgentOS API", version="0.1.0", lifespan=_lifespan)
+app = FastAPI(title="HO AgentOS API", version="0.1.0", lifespan=_lifespan, **api_docs_kwargs())
 
 from .error_handlers import register_error_handlers  # noqa: E402
 
@@ -362,9 +360,10 @@ async def healthz() -> dict:
 
 
 # ── Include routers ─────────────────────────────────────────────────────────
+_routers_started = boot_step_begin("routers")  # import + include (heavy imports)
 from . import routes_ai, routes_recording, routes_recording_library, routes_workflows, routes_workflows_schedule, routes_runs, routes_runs_views, routes_ws_tickets  # noqa: E402
 from . import routes_runs_reports  # noqa: E402 — read/reporting run views split out of routes_runs_views (TD-0058)
-from . import routes_workers, routes_sessions, routes_tasks, routes_portal_catalog, routes_inbox, routes_builder  # noqa: E402
+from . import routes_workers, routes_sessions, routes_tasks, routes_portal_catalog, routes_runtime_sessions, routes_inbox, routes_builder  # noqa: E402
 from . import (  # noqa: E402 — session routers split out of routes_sessions (MR394 2A.1)
     routes_sessions_probe,
     routes_sessions_bindings,
@@ -431,9 +430,8 @@ app.include_router(routes_workers.router)
 from . import routes_org_chart  # noqa: E402
 app.include_router(routes_org_chart.router)
 app.include_router(routes_sessions.router)
-# Split siblings of routes_sessions (MR394 2A.1) — included immediately after the
-# owner so the registration order (and therefore the specificity sort below) is
-# byte-identical to the pre-split single-router registration.
+# Split siblings of routes_sessions (MR394 2A.1) — included right after the owner so
+# the registration order (hence the specificity sort below) matches the single router.
 app.include_router(routes_sessions_probe.router)
 app.include_router(routes_sessions_bindings.router)
 app.include_router(routes_sessions_ws.router)
@@ -441,6 +439,7 @@ app.include_router(routes_ws_tickets.router)  # TD-0148 WS-ticket mint endpoints
 app.include_router(routes_session_remediations.router)
 app.include_router(routes_tasks.router)
 app.include_router(routes_portal_catalog.router)
+app.include_router(routes_runtime_sessions.router)  # runtime session read/write (HR-07b AD-9)
 app.include_router(routes_inbox.router)
 app.include_router(routes_builder.router)
 app.include_router(routes_notification.router)
@@ -489,6 +488,7 @@ include_tail_routers(app)
 # v3 chặng 1 — skills (T-27) · issues (T-29) · intent (T-15); in _app_bootstrap
 # for the app.py LOC budget, like include_tail_routers above.
 include_v3_routers(app)
+boot_step_end("routers", _routers_started)
 # Post-include boot seeds (tool catalog, base-skill_type metadata overlay, worker
 # roster) — extracted to ``_app_bootstrap.seed_registries`` in P7a. Same ordering
 # (after the routers are registered), same fail-safe semantics.

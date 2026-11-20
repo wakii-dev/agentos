@@ -162,7 +162,22 @@ def use_test_cadence() -> bool:
     return get_ticket_test_cadence() == "fast"
 
 
+# ── Portal notification feed bounds (spec portal-notifications, §Autonomous Decisions) ──
+# The bell lists what happened in the last WINDOW days; a page holds DEFAULT (≤ MAX) items;
+# per-key "read" marks older than PRUNE days are dropped on write (> window, so a mark
+# never vanishes while its item is still listed). A ``since`` cursor re-sends the last
+# OVERLAP seconds so an event committed just after a poll is never skipped (FE dedupes
+# by key). Code constants, not env: nothing here varies per environment.
+NOTIFICATIONS_WINDOW_DAYS = 7
+NOTIFICATIONS_LIMIT_DEFAULT = 30
+NOTIFICATIONS_LIMIT_MAX = 50
+NOTIFICATIONS_READ_PRUNE_DAYS = 14
+NOTIFICATIONS_CURSOR_OVERLAP_SECONDS = 60
+
+
 __all__ = [
+    "NOTIFICATIONS_CURSOR_OVERLAP_SECONDS", "NOTIFICATIONS_LIMIT_DEFAULT",
+    "NOTIFICATIONS_LIMIT_MAX", "NOTIFICATIONS_READ_PRUNE_DAYS", "NOTIFICATIONS_WINDOW_DAYS",
     "ARTIFACT_RETENTION_DAYS_DEFAULT", "FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT",
     "FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT",
     "MAP_MAX_ROWS_DEFAULT", "get_artifact_retention_days",

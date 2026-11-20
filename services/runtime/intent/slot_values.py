@@ -19,6 +19,13 @@ Matching runs on the accent-folded lowercase text (``text_utils.strip_accents_vi
 keeps the length, so spans line up with the original); codes and quoted text are cut
 from the ORIGINAL characters so case is never rewritten.
 
+A value is read only from what the person WROTE (#2099): a time word matches when its
+original characters are that word with its own accents or with none at all — «khuyến
+mãi», «thương mại» are not «mai» (tomorrow); a code is a whole word, never the ASCII
+part of an accented one («có» is not a code ``c``, «kiểm» is not ``ki`` + ``m``,
+«KM-Tết» is not ``KM``). The turn is read in NFC (composed accents). A misspelt accent
+(«bửa nay») is no time word: it is asked, never guessed.
+
 A pasted link (``http(s)://…``, spec access-request-chat-self-service R-4) is ONE value
 of kind ``url``: its characters are claimed first, so nothing inside it (a ticket code,
 a date in a path, a page id) is offered as a separate token, number or date — a link
@@ -28,6 +35,7 @@ names what the person wants to reach, and only a declared ``x-agentos-derive`` r
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -36,9 +44,10 @@ from services.runtime.text_utils import strip_accents_vi
 #: Redaction placeholders (``«NAME_1»``) are never a value: the real text was masked.
 _SENTINEL = re.compile(r"«[^»]*»")
 
+#: Relative day words as written WITH their accents (matched as written, or unaccented).
 _RELATIVE_DAYS: tuple[tuple[str, int], ...] = (
-    ("hom nay", 0), ("bua nay", 0), ("hom qua", -1), ("hom kia", -2),
-    ("ngay mai", 1), ("ngay kia", 2),
+    ("hôm nay", 0), ("bữa nay", 0), ("hôm qua", -1), ("hôm kia", -2),
+    ("ngày mai", 1), ("ngày kia", 2),
 )
 #: A bare ``mai`` (tomorrow) right after these words is a person's name (``chị Mai``).
 _NAME_TITLES = ("anh", "chi", "em", "ban", "co", "chu", "bac", "ong", "ba", "a", "c")
@@ -60,7 +69,10 @@ _VAGUE_DATE = re.compile(
 _VAGUE_MONTH = re.compile(r"\bthang (\d{1,2})\b(?!\s*(?:/|nam)\s*\d)")
 _RANGE_GAP = re.compile(r"^\s*(?:den|toi|-|–|—)\s*(?:ngay\s*)?$")
 _NUMBER = re.compile(r"(?<![\w.,/-])(\d{1,9})(?![\w.,/-])")
-_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+#: A code is a whole word: no letter of any script (an accented one) glued to either end,
+#: and the run is atomic so a ``-`` never cuts one short («KM-Tết» is no code ``KM``); a
+#: run glued after a ``-`` is not read either («ĐH-3128…»): it is asked, never guessed.
+_TOKEN = re.compile(r"(?<![\w-])[A-Za-z0-9][A-Za-z0-9_-]*+(?!\w)")
 _QUOTED = re.compile(r"\"([^\"]{1,200})\"|“([^”]{1,200})”")
 #: A link the person pasted: scheme + everything up to whitespace, a quote, an angle
 #: bracket or a redaction mark. Sentence punctuation stuck to its end is not part of it.
@@ -140,12 +152,18 @@ def _urls(original: str, spans: _Spans) -> list[Found]:
     return out
 
 
+def _as_written(original: str, span: tuple[int, int], word: str) -> bool:
+    """The person wrote ``word`` itself — with its accents, or with none (#2099)."""
+    written = original[span[0]:span[1]].lower()
+    return written in (word, fold(word))
+
+
 def _bare_mai(original: str, folded: str, spans: _Spans, today: date) -> list[Found]:
     out: list[Found] = []
     for match in re.finditer(r"\bmai\b", folded):
         start, end = match.span()
-        if not spans.free(start, end):
-            continue
+        if not spans.free(start, end) or not _as_written(original, (start, end), "mai"):
+            continue  # «khuyến mãi», «thương mại»: another word, not "tomorrow"
         before = folded[:start].rstrip().split()
         if before and before[-1] in _NAME_TITLES:
             continue  # "chị Mai" is a person
@@ -170,8 +188,8 @@ def _dates(original: str, folded: str, spans: _Spans, today: date) -> list[Found
                 spans.take(*match.span())
                 out.append(Found("date", value, match.span()))
     for word, delta in _RELATIVE_DAYS:
-        for match in re.finditer(rf"\b{word}\b", folded):
-            if spans.free(*match.span()):
+        for match in re.finditer(rf"\b{fold(word)}\b", folded):
+            if spans.free(*match.span()) and _as_written(original, match.span(), word):
                 spans.take(*match.span())
                 out.append(Found("date", (today + timedelta(days=delta)).isoformat(),
                                  match.span()))
@@ -225,7 +243,10 @@ def _range(folded: str, dates: list[Found]) -> tuple[str, str] | None:
 
 def extract(text: str, *, today: date) -> Candidates:
     """Every value the turn states (see module docstring). Pure."""
-    original = _SENTINEL.sub(lambda m: " " * len(m.group(0)), text or "")
+    # NFC first: a decomposed turn (combining accents) would fold shorter than it is, so
+    # spans would not line up and an accent mark would end a word (#2099).
+    original = unicodedata.normalize(
+        "NFC", _SENTINEL.sub(lambda m: " " * len(m.group(0)), text or ""))
     folded = fold(original)
     spans = _Spans()
     urls = _urls(original, spans)  # first: nothing inside a link is another value

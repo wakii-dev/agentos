@@ -31,6 +31,8 @@ from .config import (
     get_require_temporal,
     get_signal_reconciler_interval_seconds,
 )
+from ..runtime import run_failure_alert
+from ..runtime.store_boot import boot_step
 
 logger = logging.getLogger("agentos.api")
 
@@ -63,6 +65,7 @@ def init_otel() -> None:
         logger.warning("OTel tracer init failed: %s", exc)
 
 
+@boot_step("bootstrap_store")
 def bootstrap_store(store) -> None:
     """Run the lazy migrations + SoT/usecase/domain seeds against ``store``.
 
@@ -134,15 +137,15 @@ def bootstrap_store(store) -> None:
         logger.error("Domain-pack application FAILED (continuing boot): %s", exc)
 
 
+@boot_step("seed_registries")
 def seed_registries(store) -> None:
     """Seed the MCP tool catalog, base-skill_type metadata overlay, and worker roster.
 
     Runs AFTER the routers are included (mirrors app.py ordering). All three are
     FAIL-SAFE: a DB error logs + falls back to the code-registered defaults so the
     registries are never empty."""
-    # Authoring-loop R-A1: seed the MCP tool catalog at boot so /mcp + /tools
-    # are populated regardless of first-request timing. Idempotent (register is a
-    # dict upsert keyed by name+version).
+    # Authoring-loop R-A1: seed the MCP tool catalog at boot so /mcp + /tools are populated
+    # regardless of first-request timing. Idempotent (dict upsert keyed by name+version).
     try:
         from ..runtime.tools.builtin_tools import register_builtin_tools as _register_builtin_tools
         _register_builtin_tools()
@@ -179,13 +182,11 @@ def seed_registries(store) -> None:
     # adapter) — FAIL-SAFE like the seeders above, but a refusal logs at ERROR.
     seed_vendor_profiles(store)
 
-    # Golden 2 (R-17): install the tracked DEMO packs — a digital worker + its
-    # published process + its MCP tool registry (workforce pack), and the
-    # synthetic policy document + intent examples (KB pack). Both are DATA; the
-    # loaders know nothing about any particular use case (rules.md §3.2). OFF by
-    # default (``AGENTOS_SEED_DEMO_PACKS``) so no production tenant grows demo
-    # rows by accident, and FAIL-SAFE like every other seeder above: a bad pack
-    # logs and boot continues.
+    # Golden 2 (R-17): install the tracked DEMO packs — a digital worker + its published
+    # process + its MCP tool registry (workforce pack), and the synthetic policy document +
+    # intent examples (KB pack). Both are DATA; the loaders know nothing about any use case
+    # (rules.md §3.2). OFF by default (``AGENTOS_SEED_DEMO_PACKS``) so no production tenant
+    # grows demo rows by accident; FAIL-SAFE like every seeder above (bad pack ⇒ log, go on).
     from .config_flags import seed_demo_packs_enabled
     demo = start_demo_pack_seed(store) if seed_demo_packs_enabled() else None
     start_pack_sync(store, after=demo)  # pack-sync-after-deploy: shipped packs that changed
@@ -318,12 +319,11 @@ async def signal_reconciler_loop() -> None:
     while True:
         try:
             await asyncio.sleep(interval)
-            # Backstop reaper: fail runs stuck NON-terminal way past any real duration
-            # (orphaned by a worker/Postgres crash) so they never sit 'running' forever
-            # and are findable as 'done'. Pure DB op — runs regardless of Temporal mode.
-            # Best-effort: a reap error must not kill the loop.
+            # Backstop reaper (pure DB op, any Temporal mode; an error never kills the loop):
+            # fail orphaned NON-terminal runs; their G-8 failure alerts go to a background thread.
             try:
-                _app_mod._store.reap_stale_runs(stale_seconds=_STALE_RUN_REAP_SECONDS)
+                run_failure_alert.alert_reaped(
+                    _app_mod._store.reap_stale_runs(stale_seconds=_STALE_RUN_REAP_SECONDS))
             except Exception as exc:  # noqa: BLE001 — reaper is a backstop, never fatal
                 logger.warning("stale-run reaper failed: %s", exc)
             # Gate on prod-durable mode: in dev (no required Temporal) the

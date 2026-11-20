@@ -8,9 +8,9 @@ this workflow's three intake steps and five marked templates.
 Pinned (red when the property breaks):
   * R-1 / R-12: the H5 worker, ``long_chau`` only, chat trigger, two-column form, one
     workflow deployed; the run form is one upload + six stored files;
-  * the 37 steps of the plan with their library skills (v12: sheet HĐ code + template trimmed
-    by s04j, grouped by ``table_group_summary`` s04k (symbol by code) / s04m (one row per
-    pair), joined s05c / s05d); no approval, no model step;
+  * the 35 steps of the plan with their library skills (1.5.0, AD-34: sheet HĐ code trimmed
+    by s04j, symbol by code grouped by ``table_group_summary`` s04k, joined s05c; no pair
+    steps); no approval, no model step;
   * R-3: ONE read call of ``lc-hr-profile.getEmployeeProfilesByCodes`` with the non-blank
     codes; the server block (AD-27: aegis server of its own) is reached like hr-h6's
     ``lc-inside-hr`` (aegis, the requester's token, L0, the mock at /mcp/<server_key>);
@@ -62,13 +62,14 @@ BRANCHES = {"hdtv": ("tpl_hdtv", 55, "hr07a-econtract-hdtv.xlsx"),
 #: the Mã mẫu codes of the contract list (the first four templates, in order)
 BRANCH_CODES = ["HDTV", "HD12T", "HD24T", "HD24T_PLBN"]
 #: the columns of sheet HĐ (BU's file 13/11, headers trimmed — v12, OQ-T25) the workflow
-#: reads: A code, B symbol, D template (the pair)
-SHEET_HD_COLUMNS = ["Mã loại Hợp đồng", "Ký hiệu Hợp đồng",
-                    "Template chuẩn sẽ tạo trên Agent (flow 0)"]
-#: the two sheet HĐ columns the workflow does not read (C internal name, E eContract template
-#: name — only help HR pick the file on eContract; B 2026-11-13, run-input-sample-file R-7)
-SHEET_HD_UNREAD = ["Tên Hợp đồng", "Template hợp đồng Econtract"]
-STEPS = [  # (step id, skill_id, version) — the plan's table as built (v12: 37)
+#: reads: A code, B symbol (1.5.0, AD-34: no (code, template) pair, so D is no longer read)
+SHEET_HD_COLUMNS = ["Mã loại Hợp đồng", "Ký hiệu Hợp đồng"]
+#: the sheet HĐ columns the workflow does not read: C internal name, E eContract template name
+#: (B 2026-11-13, run-input-sample-file R-7) and D the template (BU 14/11, AD-34: "cột C em
+#: đừng ràng rule gì cả" — the template HR writes is only checked to be one of the 4)
+SHEET_HD_UNREAD = ["Tên Hợp đồng", "Template chuẩn sẽ tạo trên Agent (flow 0)",
+                   "Template hợp đồng Econtract"]
+STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.5.0: 35)
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
@@ -77,11 +78,9 @@ STEPS = [  # (step id, skill_id, version) — the plan's table as built (v12: 37
     ("s04h_contract_type_table", "uploaded_table_intake", "1.2.0"),
     ("s04j_contract_key", "column_derive", "1.1.0"),
     ("s04k_contract_symbol", "table_group_summary", "1.0.1"),
-    ("s04m_contract_pair", "table_group_summary", "1.0.1"),
     ("s05a_join_inside", "table_lookup", "1.0.0"),
     ("s05b_join_job_title", "table_lookup", "1.0.0"),
     ("s05c_join_contract_type", "table_lookup", "1.0.0"),
-    ("s05d_join_contract_pair", "table_lookup", "1.0.0"),
     ("s06a_dates", "column_derive", "1.1.0"),
     ("s06b_texts", "column_derive", "1.1.0"),
     ("s07_errors", "row_rule_check", "1.2.0"),
@@ -139,8 +138,8 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.3.1", "published", WF)
-    assert pack["pack_version"] == "1.3.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+        "1.6.0", "published", WF)
+    assert pack["pack_version"] == "1.5.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
@@ -167,20 +166,23 @@ def test_the_run_form_is_one_upload_and_six_stored_files():
     assert all(f"({c})" in inputs[i]["label"] for i, c in zip(TEMPLATES, BRANCH_CODES))
 
 
-def test_sheet_hd_requires_only_the_three_columns_the_workflow_reads():
-    """v12 (AD-32, OQ-T25): sheet HĐ is BU's file 13/11 — of its 5 columns the workflow reads
-    A, B, D, declared with the headers trimmed (BU's file has a trailing space on the first
-    three); the code is read as text. C and E are never read (B 2026-11-13), so a sheet
-    without them must not stop the run."""
+def test_sheet_hd_requires_only_the_two_columns_the_workflow_reads():
+    """1.5.0 (AD-34): sheet HĐ is BU's file 13/11 — of its 5 columns the workflow reads A and B,
+    declared with the headers trimmed (BU's file has a trailing space on the first three);
+    the code is read as text. C, D and E are never read, so a sheet without them must not
+    stop the run, and no step names them (red when a pair on column D comes back)."""
     params = _steps()["s04h_contract_type_table"]["params"]
     assert params["required_columns"] == SHEET_HD_COLUMNS
     assert params["text_columns"] == ["Mã loại Hợp đồng"]
     assert all(c == c.strip() for c in SHEET_HD_COLUMNS)
+    text = json.dumps(_wf()["definition"]["steps"], ensure_ascii=False)
+    assert not [c for c in SHEET_HD_UNREAD if c in text]
+    assert "khoa_ma_mau" not in text
 
 
 def test_column_c_of_the_contract_list_is_the_contract_to_sign():
     """v12 (OQ-B24): the header of column C is "Mã loại HĐ mới" in the step and in every
-    contract-list fixture; the run form note names the pairs, not a conversion."""
+    contract-list fixture; the run form note names neither a conversion nor a pair (AD-34)."""
     from openpyxl import load_workbook
 
     params = _steps()["s01_contract_list"]["params"]
@@ -189,14 +191,14 @@ def test_column_c_of_the_contract_list_is_the_contract_to_sign():
         assert load_workbook(path, read_only=True).active.cell(1, 3).value == "Mã loại HĐ mới"
     note = {i["name"]: i for i in _wf()["definition"]["inputs"]}["contract_list"]["note"]
     assert "mũi tên" not in note and "quy đổi theo" not in note
-    assert "mã HĐ sẽ ký" in note and "sheet HĐ" in note
+    assert "mã HĐ sẽ ký" in note and "cặp" not in note
 
 
-def test_the_steps_are_the_37_of_the_plan_with_their_skills():
+def test_the_steps_are_the_35_of_the_plan_with_their_skills():
     steps = _wf()["definition"]["steps"]
     assert [(s["id"], s["skill_ref"]["skill_id"], s["skill_ref"]["version"])
             for s in steps] == STEPS
-    assert len(steps) == 37 and not any(s.get("type") == "approval" for s in steps)
+    assert len(steps) == 35 and not any(s.get("type") == "approval" for s in steps)
     compiled = compiled_definition(_pack(), WF)
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
@@ -371,7 +373,7 @@ def test_the_golden_passes_every_gate_in_long_chau(batch):
     metrics = scores["metrics"]
     assert metrics["decision_strict"] == 1.0 and metrics["evidence_rate"] == 1.0
     assert metrics["unapproved_writes"] == 0 and metrics["pii_hits"] == 0
-    assert len(scores["cases"]) == 10
+    assert len(scores["cases"]) == 9
 
 
 def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
@@ -457,13 +459,14 @@ def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path
     assert not {s["step_id"] for s in run["steps"]} & {f"s11_{b}" for b in BRANCHES}
 
 
-def test_a_sheet_hd_without_columns_c_and_e_runs_the_golden_batch(tmp_path, batch):
-    """B 2026-11-13: the BU mapping with C and E deleted gives the batch case exactly: its
-    own expectations pass (strict) and the same files with the same rows are filled.
-    Red when s04h requires C or E again (the run stops at s04h)."""
+def test_a_sheet_hd_without_columns_c_d_and_e_runs_the_golden_batch(tmp_path, batch):
+    """B 2026-11-13 / AD-34: the BU mapping with C, D and E deleted gives the batch case
+    exactly: its own expectations pass (strict) and the same files with the same rows are
+    filled. Red when s04h requires C, D or E again (the run stops at s04h) or a step reads D
+    (a pair: the run fails or its rows change)."""
     code, scores, run = _edited_mapping_run(
         tmp_path, [("HĐ", column) for column in SHEET_HD_UNREAD],
-        "h07a_batch_rules_and_rejections", "h07a_batch_without_c_e")
+        "h07a_batch_rules_and_rejections", "h07a_batch_without_c_d_e")
     assert (code, run["status"], run["error"]) == (0, "succeeded", None), (
         run["error"], [c for c in scores["cases"] if not c["strict"]])
     full = batch[2]["h07a_batch_rules_and_rejections"]["run"]

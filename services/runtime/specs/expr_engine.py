@@ -39,7 +39,8 @@ from typing import Any, Callable, Mapping
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
 from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
-                        _regex_extract, _regex_match, _split_text, _text_replace)
+                        _regex_extract, _regex_match, _split_text, _text_replace,
+                        _upper_text, _fold_text)
 from .expr_rows import ROW_CALL_SHAPES, ROW_FUNCTIONS, ROW_VOCAB, limit_message
 from .expr_dates import DATE_CALL_SHAPES, DATE_FUNCTIONS, DATE_VOCAB
 from .expr_language import (
@@ -484,7 +485,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     # Excel `&`-faithful cell text (null → "", `12.0` → "12") so a composed key matches.
     "cell_text": _cell_text,
     "first_text": _first_text,  # first non-blank text of a maybe-list cell (#1876)
-    "text_replace": _text_replace,
+    "text_replace": _text_replace, "upper_text": _upper_text, "fold_text": _fold_text,
     "join_text": _join_text, "split_text": _split_text, **ROW_FUNCTIONS,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
@@ -531,7 +532,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
     "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),), **ROW_CALL_SHAPES,
-    "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
+    "text_replace": (_C(3, 4, allowed_keywords=("count",)),), "upper_text": (_C(1, 1),), "fold_text": (_C(1, 1),),
     **dict.fromkeys(("join_text", "split_text"), (_C(1, 2, allowed_keywords=("sep",)),)),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
     "dt_year": (_C(1, 1),), "dt_month": (_C(1, 1),), "dt_day": (_C(1, 1),),
@@ -566,6 +567,12 @@ SAFE_FUNCTION_DOCS.update({
         "Replace a substring in a text value.",
         "text_replace(col['Mã'], '-', '')", _CALL_SHAPES["text_replace"],
     ),
+    "upper_text": VocabEntry("upper_text(value)", "text", "propagate", "Viết hoa một giá trị văn bản.",
+                             "Upper-case a text value.", "upper_text(col['Mã'])", _CALL_SHAPES["upper_text"]),
+    "fold_text": VocabEntry("fold_text(value)", "text", "propagate",
+                            "Bỏ dấu + viết thường để so khớp (Hóa / Hoá / hoa như nhau).",
+                            "Accent-fold + lower-case a text for matching.", "fold_text(col['Mô tả'])",
+                            _CALL_SHAPES["fold_text"]),
     "join_text": VocabEntry(
         "join_text(items, sep=', ')", "text", "propagate",
         "Nối danh sách giá trị thành một chuỗi (bỏ ô rỗng, phẳng 1 cấp).",

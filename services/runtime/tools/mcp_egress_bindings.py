@@ -77,8 +77,10 @@ def _item_candidates(step: dict, inputs: dict, vars_: dict[str, Any],
                      resolve: Callable[..., Any]) -> list[dict[str, Any]]:
     """The rows of a ``for_each`` write: each item's resolved arguments and its acting
     person (``for_each.actor_from``, ``step_for_each.actor_sub_of``) — the same reading the
-    child call makes. Pure (the workflow body calls it). A list or an item that cannot be
-    resolved yet is left out (the card then shows fewer rows; nothing is sent from here)."""
+    child call makes. Pure (the workflow body calls it). A list that cannot be resolved yet
+    gives no rows; an ARGUMENT that cannot be resolved yet (e.g. an id a later step picks)
+    is left off its row, so the row still names the ticket and who the write is attributed
+    to (#2156: the card checks that person's PAT before the decision). Nothing is sent here."""
     from ..step_for_each import actor_sub_of, child_id, item_var, resolve_items
 
     try:
@@ -87,17 +89,30 @@ def _item_candidates(step: dict, inputs: dict, vars_: dict[str, Any],
         return []
     as_var, out = item_var(step), []
     for index, item in enumerate(items):
-        try:
-            arguments = resolve(inputs.get("arguments") or {}, {**vars_, as_var: item},
-                                fail_loud=True)
-        except Exception:  # noqa: BLE001 - this item's row is left out
-            continue
+        arguments = _resolved_arguments(inputs.get("arguments"), {**vars_, as_var: item},
+                                        resolve)
         if isinstance(arguments, dict):
             out.append({"step_id": child_id(str(step["id"]), index),
                         "server": str(inputs.get("server") or ""),
                         "conditional": bool(step.get("guard")),
                         "tool": str(inputs.get("tool") or ""), "arguments": arguments,
                         "actor": actor_sub_of(step, item) or "", ITEM_FLAG: True})
+    return out
+
+
+def _resolved_arguments(raw: Any, vars_: dict[str, Any],
+                        resolve: Callable[..., Any]) -> dict[str, Any] | None:
+    """``raw`` (a step's ``arguments``) with each top-level argument resolved now; one that
+    cannot be resolved yet is dropped (display only — the call resolves it itself later).
+    ``None`` when ``raw`` is not a mapping."""
+    if not isinstance(raw, dict):
+        return {} if raw is None else None
+    out: dict[str, Any] = {}
+    for key, value in raw.items():
+        try:
+            out[key] = resolve(value, vars_, fail_loud=True)
+        except Exception:  # noqa: BLE001 - not resolvable before the decision
+            continue
     return out
 
 

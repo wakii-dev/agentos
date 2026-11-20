@@ -3340,6 +3340,108 @@ paths:
         '404': { $ref: '#/components/responses/KbNotFound' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
+  /feedback/domain:
+    get:
+      operationId: list_feedback_domain
+      summary: Reports of the domains the caller leads (read-only, phase 1c).
+      description: |
+        Requires the `feedback.view_domain` permission (default: every domain lead
+        role, derived from the legacy role map); a service principal is `403`; a
+        token without a tenant is `403`. Returns the caller's tenant's reports whose
+        `reporter_domains` (the reporter's domains frozen at submit) meet the domains
+        the caller holds at lead rank. No such domain ⇒ an empty page. Filtering
+        happens in SQL before the page limit. A lead may open these reports with
+        `get_feedback` and download their files (audited
+        `feedback.viewed_by_domain_lead`) and reply on them (`actor_kind=lead`, R-27),
+        but never change their status.
+        A caller holding `feedback.view_all` (default `ams.lead`, R-24) gets every
+        tenant's reports instead (any domain, including none); same reply rule.
+      tags: [feedback]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackCategory'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of the domain's reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /feedback/export:
+    get:
+      operationId: export_feedback
+      summary: The filtered reports as an xlsx / csv file, for the AI team (phase 1d).
+      description: |
+        Requires `feedback.triage` (a human; service principals are `403`). Same
+        filters as `list_feedback_triage`, newest first, the WHOLE matched set capped
+        at 5000 rows: over the cap the request fails with
+        `422 FEEDBACK_EXPORT_TOO_LARGE` (`total`, `max_rows` in the body) — never a
+        silent truncation. `422 FEEDBACK_INVALID` for a bad `format` / filter value.
+        One row per report: code, tenant, created / updated (Asia/Ho_Chi_Minh
+        `YYYY-MM-DD HH:MM`), category, severity, status, reporter domains, reporter,
+        route, the redacted description, the number of stored files, `jira_key`, the
+        report link `<portal>/feedback/{feedback_id}` and one link per active file
+        `<portal>/bff/api/feedback/{feedback_id}/attachments/{attachment_id}` (the
+        authenticated download route — never a presigned URL, object key or file
+        content; `<portal>` = `AGENTOS_PORTAL_PUBLIC_URL`, unset ⇒ site-relative).
+        `xlsx` has three sheets: "Báo cáo" (the rows), "Tệp đính kèm" (one line per
+        file with a clickable link) and "Tổng hợp" (counts by status,
+        category, severity, domain, tenant and ISO week of creation, computed from the
+        same rows). Text cells starting with `= + - @`, TAB or CR are prefixed with
+        `'`. CSV is UTF-8 with BOM. Headers: `Content-Disposition: attachment;
+        filename="feedback-YYYYMMDD.<format>"`, `Cache-Control: no-store`. Audited as
+        `feedback.exported` (filters + row count).
+      tags: [feedback]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [xlsx, csv], default: xlsx }
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackCategory'
+        - name: tenant_id
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: The spreadsheet.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
   /feedback/triage:
     get:
       operationId: list_feedback_triage
@@ -3388,9 +3490,12 @@ paths:
       operationId: get_feedback
       summary: One report with its timeline and attachments.
       description: |
-        The reporter (`feedback.submit`, own reports only) or triage
-        (`feedback.triage`); a service principal is `403` in phase 1. Someone
-        else's report is `404 FEEDBACK_NOT_FOUND` (no existence oracle).
+        The reporter (`feedback.submit`, own reports only), a lead of the reporter's
+        domain in the same tenant (`feedback.view_domain`, audited
+        `feedback.viewed_by_domain_lead`), a `feedback.view_all` holder (any report,
+        same audit) or triage (`feedback.triage`); a service
+        principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
+        (no existence oracle).
       tags: [feedback]
       responses:
         '200':
@@ -3441,8 +3546,11 @@ paths:
       operationId: create_feedback_reply
       summary: Reply on a report (with optional files).
       description: |
-        The reporter or triage (`feedback.triage`; a service principal is `403` in
-        phase 1). Multipart, same file rules as `create_feedback`.
+        Anyone who may open the report with `get_feedback` (R-27): the reporter
+        (`actor_kind=reporter`), triage (`feedback.triage`, `team`) or a domain lead /
+        `feedback.view_all` holder (`lead`); a service principal is `403` in phase 1;
+        any other report is `404`.
+        Multipart, same file rules as `create_feedback`.
         The reporter replying while `need_info` moves the report back to
         `triaging` (a `system` event). A `closed` report ⇒ `409`.
       tags: [feedback]
@@ -10593,7 +10701,7 @@ components:
     FeedbackSummary:
       type: object
       description: |
-        A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+        A list row (`list_my_feedback`, `list_feedback_domain`, `list_feedback_triage`): every `Feedback`
         property except `context` (up to 64 KiB per report — read it from `get_feedback`).
       required: [feedback_id, code, tenant_id, reporter_sub, category, severity, status,
                  description, ai_category, ai_summary, jira_key, created_at, updated_at]
@@ -10630,7 +10738,7 @@ components:
       properties:
         event_id: { type: string, pattern: '^fbe_[0-9a-f]{16}$' }
         feedback_id: { type: string }
-        actor_kind: { type: string, enum: [reporter, team, system] }
+        actor_kind: { type: string, enum: [reporter, team, system, lead] }
         kind: { type: string, enum: [created, status_changed, reply] }
         from_status:
           oneOf: [{ $ref: '#/components/schemas/FeedbackStatus' }, { type: 'null' }]
@@ -10669,9 +10777,15 @@ components:
       additionalProperties: false
     FeedbackSettings:
       type: object
-      required: [enabled, limits]
+      required: [enabled, limits, transitions]
       properties:
         enabled: { type: boolean, const: true }
+        transitions:
+          type: object
+          description: 'Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`.'
+          additionalProperties:
+            type: array
+            items: { $ref: '#/components/schemas/FeedbackStatus' }
         limits:
           type: object
           required: [max_files, max_total_bytes, max_description, max_reply, max_recording_seconds, allowed_types, attachment_retention_days, closed_retention_days]

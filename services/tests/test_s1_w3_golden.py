@@ -22,10 +22,11 @@ from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w3-finance-reconciliation"
 TENANT = "long_chau"  # the W3 pilot use cases are TADS/VADS (template Project)
-#: S4-close: INC-12.1 (fptshop, FADS) and INC-19.1 (long_chau) finished once Wave L
-#: defined their reads; each golden runs in the workflow's own tenant (workflow_tenants).
-WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1", "wf_ams_inc_13_1",
-             "wf_ams_inc_16_1", "wf_ams_inc_16_2", "wf_ams_inc_19_1")
+#: S4-close: INC-12.1 (fptshop, FADS) finished once Wave L defined its reads; each golden runs
+#: in the workflow's own tenant (workflow_tenants). #2219: INC-19.1 moved to W2 (its golden is
+#: run by test_ams_2219_inc191_aegis). #2293: INC-13.1 moved to W2 too (test_ams_2293_inc131_lech_quy).
+WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1",
+             "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 
 
 def load_w3_pack() -> dict:
@@ -70,58 +71,6 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path, workflow):
                            tenant=_tenant(workflow))
     assert code == 1
     assert scores["metrics"]["decision_strict"] == 0.0
-
-
-def test_inc13_templated_ticket_is_not_an_unapproved_write(tmp_path):
-    """INC-13.1 writes ``jira_create_issue`` (catalog L2, a new templated ticket) behind the
-    generated personal-data approval (TD-2035) — the golden approves it; the gate is green
-    and the write ledger shows the ticket."""
-    code, scores, engine = _run(tmp_path, GOLDEN / "wf_ams_inc_13_1.jsonl")
-    assert code == 0, scores["gates"]
-    mismatch = next(c for c in scores["cases"]
-                    if c["id"] == "inc13_one_mismatch_notify_and_ticket")
-    assert mismatch["strict"] and mismatch["unapproved_writes"] == 0
-    records = [json.loads(line) for line in
-               (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines()]
-    final = next(r for r in records if r["id"] == mismatch["id"])["mock"]["final"]
-    assert [w["tool"] for w in final["jira-confluence"]["writes"]] == [
-        "jira-confluence.jira_create_issue"]
-    assert len(engine.notified) == 1  # only the mismatch day notifies
-
-
-def test_inc13_ticket_is_gated_by_the_generated_personal_data_approval():
-    """TD-2035 (Changelog 2026-10-24): INC-13.1 declares personal data, so ``--finish``
-    puts an approval right before the templated ticket, guarded like it (no mismatch ⇒
-    both skipped). Remove it and the pack lint (the publish-time check) goes red."""
-    import sys
-
-    scripts = str(Path(__file__).resolve().parents[2] / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import pack_lint
-    from _pack_lint_context import build_context
-
-    steps = next(w for w in load_w3_pack()["workflows"]
-                 if w["id"] == "wf_ams_inc_13_1")["definition"]["steps"]
-    by_id = {s["id"]: s for s in steps}
-    gate, ticket = by_id["s03_jira_create_issue_notice_approval"], by_id["s03_jira_create_issue"]
-    assert ticket["depends_on"] == [gate["id"]] and gate["guard"] == ticket["guard"]
-    assert gate["approver_role"] == "ams.approver"  # approver-executor-split R-9
-    pack = copy.deepcopy(load_w3_pack())
-    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_13_1")
-    wf["definition"]["steps"] = [copy.deepcopy(s) for s in steps if s["id"] != gate["id"]]
-    next(s for s in wf["definition"]["steps"]
-         if s["id"] == ticket["id"])["depends_on"] = gate["depends_on"]
-    found = pack_lint.lint_pack(pack, build_context())
-    assert [f.where for f in found if f.check == "approval"] == [
-        "$.workflows[3].step[s03_jira_create_issue]"]
-
-
-def test_zero_mismatch_creates_no_ticket_and_sends_no_message(tmp_path):
-    _, scores, platform = _run(tmp_path, GOLDEN / "wf_ams_inc_13_1.jsonl")
-    quiet = next(c for c in scores["cases"] if c["id"] == "inc13_no_mismatch_no_ticket")
-    assert quiet["strict"] and quiet["unapproved_writes"] == 0
-    assert {n["run_id"] for n in platform.notified} == {"run_002"}
 
 
 def test_a_rule_table_that_drifts_from_the_sheet_is_caught(tmp_path):

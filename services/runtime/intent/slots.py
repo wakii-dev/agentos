@@ -17,11 +17,16 @@ Order, for each REQUIRED-or-optional input the caller did not already supply:
    longer a reading of any single-value slot (one stated value fills one slot; the list is
    the slot made for every value of that shape); a value two list slots read leaves both
    asked (ambiguous).
+   A code named by the words right before it (``đơn 3128…``, ``giao dịch TXN-1``) belongs
+   to the one slot whose label starts with those words (:mod:`.slot_cues`, #2076); a code
+   the caller gave one input is no longer a reading of another.
 2. **IR-7** (:mod:`.slot_model`, light tier, tenant switch ``intent.slot_model_fill``,
    default off): only for string / enum / number slots that step 1 left EMPTY (never an
    ambiguous one, never a date), and every value it returns is re-validated and must
    appear in the turn.
-3. Whatever is still missing stays in ``plan.missing`` ⇒ the turn asks (form card).
+3. Whatever is still missing stays in ``plan.missing`` ⇒ the turn asks (form card) — and
+   so does an AMBIGUOUS slot the turn states a value for (:attr:`SlotFill.ask`), required
+   or not: a stated value is never dropped in silence (#2076).
 
 Runs only AFTER the label is chosen (R-0 exception: this is not routing). Values from
 the caller (form / clarify answer) always win and are never re-read from the text.
@@ -35,6 +40,7 @@ from typing import Any, Mapping, Sequence
 
 from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
 
+from . import slot_cues
 from .slot_values import Candidates, extract, fold
 
 KIND_DATE = "date"
@@ -61,6 +67,16 @@ HANDOFF_ONLY_KEY = "handoff_only"
 #: does not match the input's ``pattern`` (spec access-request-chat-self-service R-20/G1)
 #: — data of the target, so no surface writes its own refusal per input.
 PATTERN_REASON_KEY = "x-agentos-pattern-reason"
+#: Input keyword (#2074): a chat surface asks this OPTIONAL input like a required one (its
+#: plan counts it missing, the form marks it required) — the run door and a hand-off keep
+#: it optional, so an automatic hand-off that lacks it still runs (the run says what is
+#: missing). For a value a person can give in chat but a dispatcher may not have.
+CHAT_REQUIRED_KEY = "x-agentos-chat-required"
+
+
+def chat_required(item: Any) -> bool:
+    """The input asks to be required on a chat surface (:data:`CHAT_REQUIRED_KEY`)."""
+    return isinstance(item, Mapping) and item.get(CHAT_REQUIRED_KEY) is True
 
 
 @dataclass(frozen=True)
@@ -187,6 +203,9 @@ class SlotFill:
     sources: dict[str, str] = field(default_factory=dict)
     ambiguous: tuple[str, ...] = ()
     refused: tuple[str, ...] = ()
+    #: Ambiguous slots whose readings include a value the person STATED (not only plain
+    #: words a loose pattern accepts): asked even when optional (#2076, ``compile_plan``).
+    ask: tuple[str, ...] = ()
 
     def context_refs(self) -> dict[str, Any]:
         refs: dict[str, Any] = {"slot_sources": dict(self.sources)}
@@ -338,6 +357,11 @@ def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
     lists = [s for s in specs if s.kind == KIND_PATTERN_LIST]
     open_specs = [s for s in open_specs if s.kind != KIND_PATTERN_LIST]
     taken = _fill_lists(lists, found, params, sources, ambiguous, given=given)
+    ask = [s.name for s in lists if s.name in ambiguous
+           and slot_cues.stated(candidate_values(s, found))]
+    # one stated code fills one slot: a code the caller gave one input is not another's
+    codes = {v for k, v in given.items() if isinstance(v, str)
+             and any(s.name == k and s.kind == KIND_PATTERN for s in specs)}
 
     dates = [s for s in open_specs if s.kind == KIND_DATE]
     if len(dates) == 2 and found.date_range is not None:
@@ -346,10 +370,14 @@ def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
         open_specs = [s for s in open_specs if s not in dates]
     elif len(dates) > 1:
         ambiguous += [s.name for s in dates if candidate_values(s, found)]
+        ask += [s.name for s in dates if candidate_values(s, found)]
         open_specs = [s for s in open_specs if s not in dates]
 
-    picks = _exclusive({s.name: [v for v in candidate_values(s, found) if v not in taken]
-                        for s in open_specs})
+    readings = {s.name: [v for v in candidate_values(s, found) if v not in taken
+                         and not (s.kind == KIND_PATTERN and v in codes)] for s in open_specs}
+    readings, named = slot_cues.resolve([s for s in open_specs if s.kind == KIND_PATTERN],
+                                        readings, found, vague=VAGUE)
+    picks = _exclusive(readings)
     claimed: dict[Any, list[str]] = {}
     for name, values in picks.items():
         if len(values) == 1:
@@ -358,9 +386,12 @@ def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
         values = picks[spec.name]
         if len(values) > 1 or (len(values) == 1 and len(claimed[values[0]]) > 1):
             ambiguous.append(spec.name)  # two readings, or one value two slots could take
+            if spec.kind != KIND_PATTERN or slot_cues.stated(
+                    values, named.get(spec.name, ()), vague=VAGUE):
+                ask.append(spec.name)  # a stated value: asked, never dropped (#2076)
         elif len(values) == 1:
             params[spec.name], sources[spec.name] = values[0], SOURCE_TEXT
-    return SlotFill(params, sources, tuple(ambiguous))
+    return SlotFill(params, sources, tuple(ambiguous), ask=tuple(ask))
 
 
 def tenant_today(tenant_id: str | None, *, now: datetime | None = None) -> date:
@@ -403,14 +434,15 @@ def fill(specs: Sequence[SlotSpec], text: str, *, tenant_id: str,
     params, sources = dict(result.params), dict(result.sources)
     for name, value in values.items():
         params[name], sources[name] = value, SOURCE_MODEL
-    return SlotFill(params, sources, result.ambiguous, tuple(refused))
+    return replace(result, params=params, sources=sources, refused=tuple(refused))
 
 
 __all__ = [
-    "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE", "KIND_NUMBER", "KIND_PATTERN",
-    "KIND_PATTERN_LIST", "KIND_TEXT",
+    "CHAT_REQUIRED_KEY", "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE",
+    "KIND_NUMBER", "KIND_PATTERN", "KIND_PATTERN_LIST", "KIND_TEXT",
     "SOURCE_CALLER", "SOURCE_MODEL", "SOURCE_TEXT", "SlotFill", "SlotSpec",
-    "candidate_values", "fill", "fill_deterministic", "item_ok", "list_values",
+    "candidate_values", "chat_required", "fill", "fill_deterministic", "item_ok",
+    "list_values",
     "spec_from_input",
     "spec_from_property", "tenant_today",
 ]

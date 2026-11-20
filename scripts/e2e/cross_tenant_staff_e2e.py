@@ -375,6 +375,12 @@ def e2e_7(http) -> None:
             R.check(cid, seen.get("source") == "migration" and "last_used_at" in seen,
                     f"{lead.username} sees {m['id']} source={seen.get('source')} "
                     f"last_used_at={'present' if 'last_used_at' in seen else 'MISSING'}")
+        elif (probe := inpod("lead_list", {"person": m["person_sub"],
+                                           "home": m["tenant_id"]}))["leads"]:
+            # no lane persona leads the person's department: the real list code in the pod
+            R.check(cid, all(probe["seen"].values()),
+                    f"{m['id']}: no lane lead of {probe['roles']}; in the pod "
+                    f"department_people({m['tenant_id']}) as {probe['leads']} → {probe['seen']}")
         elif m["person_sub"] in dry["admin_only"]:
             R.add(cid, "SKIP", f"{m['id']}: person holds no lead department role (OQ-11: "
                   "platform.admin only) and the env has no platform.admin account of "

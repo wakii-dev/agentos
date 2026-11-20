@@ -312,7 +312,11 @@ async def test_activity_parks_the_run_for_the_person_without_pat(pg_store, db, v
         await mcp_call_mod.mcp_call(_ctx(pg_store, vault), run_id=RUN, step_id="s_read",
                                     server=SERVER, tool="search", arguments={"q": "x"},
                                     idempotency="none")
-    assert "Vào Kết nối của tôi → Tracker để đăng ký" in str(caught.value)
+    # What the person reads (step row, inbox): the instruction. #2327 H-27: str() — what
+    # Temporal logs — names nobody; the person's words ride on user_message.
+    from services.runtime.workflow_step_policy import step_error_text
+    assert "Vào Kết nối của tôi → Tracker để đăng ký" in step_error_text(caught.value)
+    assert REQUESTER not in str(caught.value)
     with pg_store._conn() as conn:
         task = pg_store._fetchone(conn, "SELECT assignee, source_system, step_id, title "
                                   "FROM human_tasks WHERE run_id = ?", (RUN,))

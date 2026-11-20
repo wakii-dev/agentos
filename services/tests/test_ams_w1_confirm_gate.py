@@ -45,6 +45,10 @@ def _table(name: str) -> dict:
     return next(t for t in _pack()["tables"] if t["name"] == name)
 
 
+def _tables() -> dict[str, list]:
+    return {t["name"]: t["rows"] for t in _pack()["tables"]}
+
+
 def _route_row(use_case: str) -> dict:
     return next(r for r in _table("ams_use_case_routes")["rows"] if r["use_case"] == use_case)
 
@@ -87,15 +91,19 @@ MISSING = ("", "")
 
 def _gate_vars(use_case: str, facts: tuple[str, str] | None, status: str = "0. OPEN",
                monitor: str = "") -> dict:
-    """W1-01 blackboard after ``s08k_confirm_gate``; ``facts=None`` ⇒ the s08 steps skipped."""
-    vars_ = {"ticket": {"key": "TADS-1"},
+    """W1-01 blackboard after ``s08k_confirm_gate``; ``facts=None`` ⇒ the s08 steps skipped.
+    ``table`` = the pack's rows, as the install binds ``${table.X}`` (#2160: the Open group)."""
+    vars_ = {"ticket": {"key": "TADS-1"}, "table": _tables(),
              "s01a_jira_get_issue": {"status": status, "issuetype": "Incident"},
              "s07a_project_key": {"rows_derived": [{"project_key": "TADS"}]},
              "s07b_route": {"rows_mapped": [_route_row(use_case)]},
              "s07d_fields": {"rows_derived": [{"applies": 1, "monitor": monitor,
                                                "monitor_only": False, "pl": "", "epic": "",
                                                "assignee": monitor,
-                                               "assignee_from_monitor": True}]},
+                                               "assignee_from_monitor": True,
+                                               # #2259: s07d derives assign_only (R-8) and
+                                               # s07e hands it; no Monitor ⇒ False
+                                               "assign_only": False}]},
              "s08c_confirm_facts": ({"skipped": True, "guard": "x"} if facts is None
                                     else _confirm_facts(*facts))}
     step = _steps(W1_01)["s08k_confirm_gate"]
@@ -143,7 +151,7 @@ def test_the_fields_hand_off_waits_for_the_gate_and_passes_confirmed():
     assert set(w1["s08k_confirm_gate"]["depends_on"]) >= {"s08c_confirm_facts"}
     order = list(w1)
     assert order.index("s08c_confirm_facts") < order.index("s08k_confirm_gate") \
-        < order.index("s07e_fields_handoff") < order.index("s03_evaluator")
+        < order.index("s03_evaluator") < order.index("s07e_fields_handoff")  # #2141
 
 
 @pytest.mark.parametrize("facts,want", [(VALID, True), (SELF, False), (MISSING, False)])
@@ -181,8 +189,17 @@ def _w1_02_inputs(**kw) -> dict:
     return _derive(_steps(W1_02)["s00_run_inputs"], row)
 
 
+def _ticket_state(status: str) -> dict:
+    """``s02h_ticket_state`` (#2160) on the ticket read: the Open group from its table."""
+    step = _steps(W1_02)["s02h_ticket_state"]
+    vars_ = {"table": _tables(),
+             "s02a_jira_get_issue": {"status": status, "monitor_name": "66096"}}
+    return {"rows_derived": [_derive(step, _resolve(step["inputs"]["rows"][0], vars_))]}
+
+
 def _w1_02_vars(status: str = "0. OPEN", **kw) -> dict:
     return {"s02a_jira_get_issue": {"status": status},
+            "s02h_ticket_state": _ticket_state(status),
             "s00_run_inputs": {"rows_derived": [_w1_02_inputs(**kw)]},
             "s07b_transition": {"matched": [{"id": "161"}]},
             "s02e_transform": {"rows_derived": [{"fields": {
@@ -277,7 +294,9 @@ def test_a_transition_only_run_writes_no_field_and_no_comment():
                   vars_) is True                      # expected skip, not a degraded run
     for sid in ("s04_narrative", "s06b_jira_add_comment"):
         assert _guard(steps[sid]["guard"], vars_) is False, sid
-    assert _transitions(vars_) == {sid: True for sid in TRANSITION_STEPS}
+    # #2135: transition_only runs the own branch behind s05t, never s07a/b/c behind s05
+    assert _transitions(vars_) == {sid: False for sid in TRANSITION_STEPS}
+    assert _skip_reasons(vars_) == []                 # expected skip, not a degraded run
     # a normal run still writes its fields
     assert _guard(steps["s06c_jira_update_issue"]["guard"], _w1_02_vars()) is True
 
@@ -286,5 +305,5 @@ def test_the_versions_moved():
     def ver(text: str) -> tuple[int, ...]:
         return tuple(int(x) for x in text.split("."))
 
-    assert ver(_wf(W1_01)["version"]) >= (1, 31, 0)
-    assert ver(_wf(W1_02)["version"]) >= (1, 15, 0)
+    assert ver(_wf(W1_01)["version"]) >= (1, 42, 0)   # #2160: Open group from ams_open_statuses
+    assert ver(_wf(W1_02)["version"]) >= (1, 20, 0)

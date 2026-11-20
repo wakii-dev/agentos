@@ -2,10 +2,14 @@
 
 Scope model
 -----------
-A report is visible to its **reporter** (same tenant AND same ``reporter_sub``)
-and to **triage** (humans holding ``feedback.triage`` — the ONE cross-tenant read,
-like the admin surfaces; service principals are refused in phase 1). Anyone else gets
-:class:`FeedbackNotFound` — indistinguishable from a missing id.
+A report is visible to its **reporter** (same tenant AND same ``reporter_sub``),
+to a **domain lead** of its tenant (1c: ``Viewer.lead_domains`` meets the report's
+``reporter_domains`` — READ only: detail + attachment download) and to **triage**
+(humans holding ``feedback.triage`` — the ONE cross-tenant read, like the admin
+surfaces; service principals are refused in phase 1). Anyone else gets
+:class:`FeedbackNotFound` — indistinguishable from a missing id. The read rule lives
+in ONE place (:func:`_load`); the write doors (:func:`add_reply`, :func:`patch`) never
+honour ``lead_domains``. Lists live in :mod:`.listing` (re-exported here).
 
 Write order (R-8): validate → redact → object store (``attachments.put_all``) →
 ONE DB transaction (report + ``created`` event + attachment rows) → audit +
@@ -20,11 +24,10 @@ all ``additionalProperties: false``.
 """
 from __future__ import annotations
 
-import base64
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Any
+from typing import Any, Iterable
 from uuid import uuid4
 
 from . import (
@@ -32,10 +35,13 @@ from . import (
     SEVERITIES, STATUSES, TRANSITIONS, FeedbackConflict, FeedbackNotFound,
     FeedbackValidationError, attachments, count, utf8_bytes,
 )
+from .listing import (
+    DEFAULT_LIMIT, MAX_LIMIT, SUMMARY_COLUMNS, decode_cursor, encode_cursor, export_rows,
+    list_domain, list_mine, list_triage, serialize_summary,
+)
+from .listing import iso as _iso
+from .listing import require_enum as _require_enum
 from .redaction import redact_context, redact_text, validate_context_shape
-
-MAX_LIMIT = 200
-DEFAULT_LIMIT = 50
 _PATCH_TEXT_FIELDS = ("ai_category", "ai_summary", "jira_key")
 #: Two events written in one transaction get distinct timestamps so the timeline
 #: order (created_at, event_id) is the write order, not a random-id tie-break.
@@ -44,29 +50,18 @@ _TICK = timedelta(microseconds=1)
 
 @dataclass(frozen=True)
 class Viewer:
-    """Who is asking: ``tenant_id`` may be ``None`` only for a triager (``is_triage``)."""
+    """Who is asking: ``tenant_id`` may be ``None`` only for a triager (``is_triage``).
+
+    ``lead_domains`` (1c): the domains the caller leads — widens the read rule to
+    reports of the same tenant whose ``reporter_domains`` meet it.
+    ``view_all`` (R-24): the read rule covers every report of every tenant.
+    Replies follow the SAME rule (R-27); status changes stay triage-only (``patch``)."""
 
     sub: str
     tenant_id: str | None
     is_triage: bool = False
-
-
-def _iso(value: Any) -> Any:
-    return value.isoformat() if hasattr(value, "isoformat") else value
-
-
-#: ``platform_feedback`` columns of a list row — contract ``FeedbackSummary`` =
-#: ``Feedback`` without ``context`` (up to 64 KiB each; review pass 1 finding 9).
-SUMMARY_COLUMNS = ("feedback_id", "code", "tenant_id", "reporter_sub", "category",
-                   "severity", "status", "description", "ai_category", "ai_summary",
-                   "jira_key", "created_at", "updated_at")
-
-
-def serialize_summary(row: Any) -> dict:
-    """A ``platform_feedback`` row → contract ``FeedbackSummary`` (exact key set)."""
-    data = dict(row)
-    return {col: (_iso(data[col]) if col in ("created_at", "updated_at") else data.get(col))
-            for col in SUMMARY_COLUMNS}
+    lead_domains: frozenset[str] = field(default_factory=frozenset)
+    view_all: bool = False
 
 
 def serialize(row: Any) -> dict:
@@ -101,29 +96,7 @@ def serialize_attachment(row: Any) -> dict:
     }
 
 
-def encode_cursor(row: dict) -> str:
-    """Opaque keyset cursor over ``(created_at, feedback_id)``."""
-    raw = f"{_iso(row['created_at'])}|{row['feedback_id']}"
-    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii")
-
-
-def decode_cursor(cursor: str) -> tuple[str, str]:
-    """Inverse of :func:`encode_cursor`; any malformed value is ONE 422."""
-    try:
-        raw = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8")
-        created_at, feedback_id = raw.rsplit("|", 1)
-    except Exception as exc:  # noqa: BLE001 — every malformed cursor is the same 422
-        raise FeedbackValidationError("cursor không hợp lệ") from exc
-    return created_at, feedback_id
-
-
 # ── Validation ───────────────────────────────────────────────────────────────
-
-def _require_enum(field: str, value: str | None, allowed: tuple[str, ...]) -> str:
-    if value not in allowed:
-        raise FeedbackValidationError(f"{field} không hợp lệ: {value!r} (cho phép: {allowed})")
-    return value
-
 
 def _require_text(field: str, value: str | None, limit: int) -> str:
     cleaned = (value or "").strip()
@@ -195,8 +168,13 @@ def _ensure_open(row: dict, *, reopening: bool = False) -> None:
 
 def create(store, tenant_id: str, *, reporter_sub: str, category: str, severity: str,
            description: str, context: Any = None,
-           files: list[attachments.IncomingFile] | None = None) -> dict:
-    """Record one report (R-8) → contract ``Feedback`` with its ``FB-xxxx`` code."""
+           files: list[attachments.IncomingFile] | None = None,
+           reporter_domains: Iterable[str] = ()) -> dict:
+    """Record one report (R-8) → contract ``Feedback`` with its ``FB-xxxx`` code.
+
+    ``reporter_domains`` (R-18): the reporter's domains NOW (the caller derives them
+    from the authz scope — this layer never imports the API); frozen on the row."""
+    domains = sorted({d for d in reporter_domains if d})
     category = _require_enum("category", category, CATEGORIES)
     severity = _require_enum("severity", severity, SEVERITIES)
     description = _require_text("description", description, MAX_DESCRIPTION)
@@ -215,10 +193,10 @@ def create(store, tenant_id: str, *, reporter_sub: str, category: str, severity:
             store._exec(
                 c,
                 "INSERT INTO platform_feedback (feedback_id, code, tenant_id, reporter_sub, "
-                "category, severity, status, description, context, created_at, updated_at) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "category, severity, status, description, context, reporter_domains, "
+                "created_at, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::text[],%s,%s)",
                 (feedback_id, code, tenant_id, reporter_sub, category, severity,
-                 "received", description, store._json(context), now, now))
+                 "received", description, store._json(context), domains, now, now))
             event_id = _insert_event(store, c, row, actor_sub=reporter_sub,
                                      actor_kind="reporter", kind="created", now=now,
                                      to_status="received")
@@ -239,13 +217,16 @@ def create(store, tenant_id: str, *, reporter_sub: str, category: str, severity:
 
 def _load(store, feedback_id: str, viewer: Viewer | None, *, c=None,
           for_update: bool = False) -> dict:
-    """The raw row the viewer may see (``viewer=None`` = internal read)."""
+    """The raw row the viewer may see (``viewer=None`` = internal read): THE read rule
+    — own report, or (same tenant AND ``reporter_domains`` meets ``lead_domains``), or
+    any report for ``view_all``."""
     sql, params = "SELECT * FROM platform_feedback WHERE feedback_id = %s", [feedback_id]
-    if viewer is not None and not viewer.is_triage:
+    if viewer is not None and not (viewer.is_triage or viewer.view_all):
         if not viewer.tenant_id:
             raise FeedbackNotFound(f"Không tìm thấy báo cáo {feedback_id}")
-        sql += " AND tenant_id = %s AND reporter_sub = %s"
-        params += [viewer.tenant_id, viewer.sub]
+        sql += (" AND tenant_id = %s AND (reporter_sub = %s"
+                " OR reporter_domains && %s::text[])")
+        params += [viewer.tenant_id, viewer.sub, sorted(viewer.lead_domains)]
     if for_update:
         sql += " FOR UPDATE"
     if c is None:
@@ -262,6 +243,7 @@ def detail(store, feedback_id: str, viewer: Viewer) -> dict:
     """Contract ``FeedbackDetail``: the report + its timeline + active attachments + the
     count of attachments the retention sweep expired (R-16)."""
     row = _load(store, feedback_id, viewer)
+    _audit_lead_read(store, row, viewer, "detail")
     with store._conn() as c:
         events = store._fetchall(
             c, "SELECT * FROM platform_feedback_events WHERE feedback_id = %s "
@@ -277,60 +259,31 @@ def detail(store, feedback_id: str, viewer: Viewer) -> dict:
             "expired_attachments": int(dict(expired)["n"]) if expired else 0}
 
 
-def _page(store, where: str, params: list, cursor: str | None, limit: int
-          ) -> tuple[list[dict], str | None, bool]:
-    limit = max(1, min(int(limit), MAX_LIMIT))
-    if cursor:
-        created_at, last_id = decode_cursor(cursor)
-        where += " AND (created_at, feedback_id) < (%s::timestamptz, %s)"
-        params = [*params, created_at, last_id]
-    with store._conn() as c:
-        rows = store._fetchall(
-            c, f"SELECT {', '.join(SUMMARY_COLUMNS)} FROM platform_feedback WHERE {where} "
-               "ORDER BY created_at DESC, feedback_id DESC LIMIT %s",
-            tuple([*params, limit + 1]))
-    page = [dict(r) for r in rows]
-    has_more = len(page) > limit
-    page = page[:limit]
-    next_cursor = encode_cursor(page[-1]) if has_more and page else None
-    return [serialize_summary(r) for r in page], next_cursor, has_more
-
-
-def list_mine(store, tenant_id: str, reporter_sub: str, *, cursor: str | None = None,
-              limit: int = DEFAULT_LIMIT) -> tuple[list[dict], str | None, bool]:
-    """The caller's own reports, newest first (contract ``FeedbackPage`` of
-    ``FeedbackSummary`` — no ``context``)."""
-    return _page(store, "tenant_id = %s AND reporter_sub = %s", [tenant_id, reporter_sub],
-                 cursor, limit)
-
-
-def list_triage(store, *, status: str | None = None, category: str | None = None,
-                tenant_id: str | None = None, cursor: str | None = None,
-                limit: int = DEFAULT_LIMIT) -> tuple[list[dict], str | None, bool]:
-    """Every tenant's reports for the AI team, optionally filtered (summaries)."""
-    where, params = "TRUE", []
-    if status is not None:
-        where += " AND status = %s"
-        params.append(_require_enum("status", status, STATUSES))
-    if category is not None:
-        where += " AND category = %s"
-        params.append(_require_enum("category", category, CATEGORIES))
-    if tenant_id:
-        where += " AND tenant_id = %s"
-        params.append(tenant_id)
-    return _page(store, where, params, cursor, limit)
-
-
 def attachment_row(store, feedback_id: str, attachment_id: str, viewer: Viewer) -> dict:
     """The active attachment row (with ``object_key``) the viewer may download."""
-    _load(store, feedback_id, viewer)
+    report = _load(store, feedback_id, viewer)
     with store._conn() as c:
         row = store._fetchone(
             c, "SELECT * FROM platform_feedback_attachments WHERE attachment_id = %s "
                "AND feedback_id = %s AND status = 'active'", (attachment_id, feedback_id))
     if not row:
         raise FeedbackNotFound(f"Không tìm thấy tệp đính kèm {attachment_id}")
+    _audit_lead_read(store, report, viewer, "attachment", attachment_id=attachment_id)
     return dict(row)
+
+
+def _audit_lead_read(store, row: dict, viewer: Viewer, action: str, **extra: str) -> None:
+    """R-20: a lead (not the reporter, not triage) opening someone else's report or
+    file leaves ``feedback.viewed_by_domain_lead`` — who read which report, and how."""
+    if viewer.is_triage or (row["reporter_sub"] == viewer.sub
+                            and row["tenant_id"] == viewer.tenant_id):
+        return
+    store.audit(event_type="feedback.viewed_by_domain_lead", actor=viewer.sub,
+                tenant_id=row["tenant_id"],
+                payload={"feedback_id": row["feedback_id"], "action": action,
+                         "lead_domains": sorted(viewer.lead_domains),
+                         "view_all": viewer.view_all,
+                         "viewer_tenant": viewer.tenant_id, **extra})
 
 
 # ── Write: reply, triage patch ───────────────────────────────────────────────
@@ -355,13 +308,16 @@ def _audit_status(store, row: dict, to_status: str, actor_sub: str, actor_kind: 
 
 def add_reply(store, feedback_id: str, viewer: Viewer, *, body: str,
               files: list[attachments.IncomingFile] | None = None) -> dict:
-    """A reply (+ optional files). The reporter answering ``need_info`` moves the
-    report back to ``triaging`` (a ``system`` event). Closed ⇒ 409."""
+    """A reply (+ optional files) by anyone who may OPEN the report (R-27: the reply
+    door IS the read rule ``_load``): the reporter, the AI team or a domain lead /
+    view-all holder (``actor_kind`` ``reporter`` / ``team`` / ``lead``). Only the
+    reporter answering ``need_info`` moves the report back to ``triaging`` (a
+    ``system`` event); status changes stay triage-only (``patch``). Closed ⇒ 409."""
     body = _require_text("body", body, MAX_REPLY)
     row = _load(store, feedback_id, viewer)
     _ensure_open(row)
     is_reporter = row["reporter_sub"] == viewer.sub and row["tenant_id"] == viewer.tenant_id
-    actor_kind = "reporter" if is_reporter else "team"
+    actor_kind = "reporter" if is_reporter else ("team" if viewer.is_triage else "lead")
     prepared = attachments.prepare(files or [])
     body = redact_text(body)
     keys = attachments.put_all(row["tenant_id"], feedback_id, prepared)
@@ -448,7 +404,7 @@ def patch(store, feedback_id: str, *, actor_sub: str, changes: dict) -> dict:
 
 __all__ = [
     "DEFAULT_LIMIT", "MAX_LIMIT", "Viewer", "add_reply", "attachment_row", "create",
-    "SUMMARY_COLUMNS", "decode_cursor", "detail", "encode_cursor", "list_mine",
-    "list_triage", "patch", "serialize", "serialize_attachment", "serialize_event",
+    "SUMMARY_COLUMNS", "decode_cursor", "detail", "encode_cursor", "export_rows",
+    "list_domain", "list_mine", "list_triage", "patch", "serialize", "serialize_attachment", "serialize_event",
     "serialize_summary", "validate_context",
 ]

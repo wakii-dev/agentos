@@ -2,6 +2,8 @@
  * Chi tiết một báo cáo trên `/feedback/:feedbackId` (spec platform-feedback R-9, R-10, AD-11): Modal trên
  * trang danh sách — mô tả, loại/mức độ/trạng thái, dòng thời gian + tệp tải được, form trả lời.
  * `GET /feedback/{id}` trả LỒNG `{feedback, events, attachments}`; không phải của mình ⇒ 404.
+ * Ai mở được báo cáo thì trả lời được (R-27): người báo, team AI, lead mảng / người xem mọi báo cáo — backend
+ * dùng cùng luật đọc cho lượt trả lời. Chỉ team AI đổi được trạng thái (không có ở Modal này).
  */
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +18,7 @@ import { CATEGORY_LABELS, SEVERITY_LABELS } from "@/components/feedback/feedback
 import { FeedbackStatusBadge } from "@/components/feedback/FeedbackStatusBadge";
 import { FeedbackTimeline } from "@/components/feedback/FeedbackTimeline";
 import { FeedbackReplyForm } from "@/components/feedback/FeedbackReplyForm";
+import { FeedbackTriagePanel } from "@/components/feedback/FeedbackTriagePanel";
 import { FEEDBACK_KEYS, isFeedbackEnabled, useFeedbackSettings } from "@/components/feedback/useFeedbackSettings";
 
 const MSG = defineMessages({
@@ -41,7 +44,25 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function FeedbackDetailModal({ feedbackId, onClose }: { feedbackId: string; onClose: () => void }) {
+/**
+ * `viewerSub`: `username` của `/auth/me` (cùng giá trị server ghi vào `reporter_sub`); `null` khi chưa biết.
+ * `othersReport`: dùng khi chưa biết người xem — mở từ tab "Của mảng" / "Tất cả" ⇒ coi là báo cáo người khác
+ * (dòng thời gian ghi "Người báo" thay vì "Bạn").
+ */
+function isOwnReport(reporterSub: string, viewerSub: string | null | undefined, othersReport: boolean): boolean {
+  return viewerSub ? reporterSub === viewerSub : !othersReport;
+}
+
+export function FeedbackDetailModal({
+  feedbackId, onClose, viewerSub = null, othersReport = false, canTriage = false,
+}: {
+  feedbackId: string;
+  onClose: () => void;
+  viewerSub?: string | null;
+  othersReport?: boolean;
+  /** Người xem có `feedback.triage` (fail-closed ở trang gọi) ⇒ hiện khối "Xử lý (team AI)" (R-28). */
+  canTriage?: boolean;
+}) {
   const detail = useQuery({
     queryKey: FEEDBACK_KEYS.detail(feedbackId),
     queryFn: () => feedbackApi.get(feedbackId),
@@ -49,6 +70,7 @@ export function FeedbackDetailModal({ feedbackId, onClose }: { feedbackId: strin
   });
   const settings = useFeedbackSettings();
   const fb = detail.data?.feedback;
+  const isReporter = fb ? isOwnReport(fb.reporter_sub, viewerSub, othersReport) : false;
 
   return (
     <Modal open onClose={onClose} size="lg" title={fb ? t(MSG.title, { code: fb.code }) : t(MSG.titleLoading)}>
@@ -68,14 +90,23 @@ export function FeedbackDetailModal({ feedbackId, onClose }: { feedbackId: strin
               {fb.description}
             </p>
           </div>
-          <FeedbackTimeline feedbackId={fb.feedback_id} events={detail.data.events} attachments={detail.data.attachments} />
+          <FeedbackTimeline
+            feedbackId={fb.feedback_id} events={detail.data.events} attachments={detail.data.attachments}
+            viewerIsReporter={isReporter}
+          />
           {detail.data.expired_attachments > 0 && (
             <p className="text-sm text-muted">{t(MSG.expired, { n: detail.data.expired_attachments })}</p>
+          )}
+          {canTriage && settings.data && isFeedbackEnabled(settings) && (
+            <FeedbackTriagePanel
+              key={fb.feedback_id} feedback={fb}
+              transitions={settings.data.transitions ?? {}} maxReply={settings.data.limits.max_reply}
+            />
           )}
           {fb.status === "closed" ? (
             <p className="text-sm text-muted">{t(MSG.closed)}</p>
           ) : settings.data && isFeedbackEnabled(settings) ? (
-            <FeedbackReplyForm feedbackId={fb.feedback_id} limits={settings.data.limits} needInfo={fb.status === "need_info"} />
+            <FeedbackReplyForm feedbackId={fb.feedback_id} limits={settings.data.limits} needInfo={isReporter && fb.status === "need_info"} asReporter={isReporter} />
           ) : null}
         </div>
       )}

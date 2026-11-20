@@ -12,7 +12,8 @@ error. Instead it is refused up front with a sentence telling the person to sign
 again through one of the company SSO buttons (the labels are DATA,
 ``sso_provider_store``, so the message names exactly the buttons on the login page).
 
-Two doors, one rule:
+Two doors, one rule (a read declared ``on_tool_error = "degrade"`` is not checked at the run
+door — it is refused at its call and degrades, ``tools/mcp_soft_read``, #2094):
 
 * run start (chat confirm, ``POST /runs``) — :func:`assert_requester_identity`, from
   ``Principal.identity_provider`` (the verified access token's ``identity_provider``);
@@ -21,8 +22,9 @@ Two doors, one rule:
 
 A company sign-in can also be refused AFTER the call (#1877): the gateway reads the company
 token Keycloak stored at login, and answers 403 ``token exchange failed`` when it cannot use
-it — :func:`stale_sign_in_refusal`. Nothing AgentOS holds can predict this: the bearer carries
-no expiry of that stored token, so it is classified from the gateway's answer, never guessed
+it — :func:`stale_sign_in_refusal` (the reason list: ``mcp_gateway_deny``
+``UNUSABLE_SIGN_IN_REASONS``). Nothing AgentOS holds can predict this: the bearer carries no
+expiry of that stored token, so it is classified from the gateway's answer, never guessed
 from the age of the session.
 
 Not an authorisation decision: the company system still authorises the person. This only
@@ -42,9 +44,6 @@ REASON_SSO_REQUIRED = "sso_required"
 REASON_SSO_RELOGIN = "sso_relogin"
 #: Both are fixed only by the person signing in again: a retry cannot help.
 SIGN_IN_REASONS = frozenset({REASON_SSO_REQUIRED, REASON_SSO_RELOGIN})
-#: The aegis refusal for a stored company token it could not read or use, EXACTLY (authz-svc:
-#: ``ExchangeDenied`` adds ``: <cause>`` — e.g. ``client_pat_missing``, which a sign-in cannot fix).
-_GATEWAY_UNUSABLE_SIGN_IN = "token exchange failed"
 #: The wire path whose servers authorise the real person (spec mcp-aegis-inside).
 COMPANY_TRANSPORT = "aegis"
 
@@ -143,10 +142,9 @@ def stale_sign_in_refusal(exc: Any, conn: Any, policy: Any) -> Any:
     tells the person how to resolve it. The gateway's reason stays on ``gateway_reason`` for
     the log; the sentence carries none of the gateway's text and nothing of the token."""
     from .mcp_client_hub import McpCallError
-    from .mcp_gateway_deny import GATEWAY_FORBIDDEN
+    from .mcp_gateway_deny import gateway_cannot_use_sign_in  # the ONE reason list (#2082)
 
-    if (exc.code != GATEWAY_FORBIDDEN or policy.token_strategy != "user"
-            or exc.gateway_reason.strip().lower() != _GATEWAY_UNUSABLE_SIGN_IN
+    if (not gateway_cannot_use_sign_in(exc) or policy.token_strategy != "user"
             or not requires_company_identity(token_strategy="user", transport=policy.transport,
                                              zone=policy.zone)):
         return exc
@@ -201,7 +199,8 @@ def _company_servers(conn: Any, *, tenant_id: str, workflow_id: str) -> dict[str
 def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
                               definition: Any, identity_provider: str | None) -> None:
     """Run-door form: raise ``CredentialNotReady`` (reason ``sso_required``) when the
-    requester signed in without a company IdP and a step calls a company system.
+    requester signed in without a company IdP and a step calls a company system — unless
+    that step is a read declared ``on_tool_error = "degrade"`` (it degrades at its call).
 
     ``target`` = Store or connection (as ``mcp_credential_gate.assert_run_ready``)."""
     from .mcp_credential_gate import (
@@ -210,7 +209,13 @@ def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
 
     if identity_provider or not tenant_id:
         return
-    usages = _usages_or_refuse(_as_definition(definition) or {}, workflow_id=workflow_id)
+    # A read that declared it degrades (``optional``, ``tools/mcp_soft_read``) is not this
+    # door's business, exactly as for the owner-credential door: its call is still refused at
+    # the hub (nothing is sent), audited, and the step ends with ``tool_error`` (#2094).
+    from .mcp_soft_read import mandatory_usages
+
+    usages = mandatory_usages(_usages_or_refuse(_as_definition(definition) or {},
+                                                workflow_id=workflow_id))
     if not usages:
         return
     with _conn_of(target) as conn:

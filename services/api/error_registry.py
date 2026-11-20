@@ -263,6 +263,18 @@ _DEFINITIONS = (
                     ErrorCategory.PERMISSION, 403, False,
                     "Không thể tự duyệt việc của chính mình",
                     "You cannot decide an approval on your own request"),
+    # #2111: the run behind the approval ended (cancelled / failed / …) — nothing waits
+    # for this decision any more, so the approval is closed, never decided.
+    ErrorDefinition("APPROVAL_RUN_ENDED", "approval-run-ended",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Ca làm của phiếu này đã kết thúc",
+                    "The shift behind this approval has ended"),
+    # #2156: approving would act as a person (per-item ``item_actor_pat``) who has no PAT
+    # with the unattended-write consent — the approval stays pending, nothing is written.
+    ErrorDefinition("APPROVAL_ACTOR_NOT_READY", "approval-actor-not-ready",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Người đứng tên chưa đăng ký PAT",
+                    "The person the writes act as has no PAT yet"),
     # Service-identity licensing (TD-0539 — ``routes_service_grants``)
     ErrorDefinition("TENANT_REQUIRED", "tenant-required", ErrorCategory.PERMISSION, 403, False,
                     "Tài khoản chưa gắn với đơn vị", "The account is not attached to a tenant"),

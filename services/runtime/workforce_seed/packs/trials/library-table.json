@@ -1,7 +1,9 @@
 {
   "_comment": [
     "Contract cases of library-table (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
-    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
+    "ams-inc-15-1-aegis #2297: table_row_window@1.1.0 — group_by windows each order's rows apart (A: a2 with 1 above, B: b3 with 1 above).",
+    "hr-16-work-assignment-decision #2343: table_group_summary@1.1.0 — join_unique merges one person's duplicate titles (same text once, different text on a new line); sort_groups=false keeps shop order of first appearance."
   ],
   "cases": [
     {
@@ -1210,6 +1212,72 @@
       }
     },
     {
+      "skill_id": "comment_staleness",
+      "version": "1.5.0",
+      "params": {
+        "bot_username": "bot.mau"
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Loi dong bo",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-03T08:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-1 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Sai so lieu",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-02T17:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-2 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 1,
+            "mention_usernames": [
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "table_totals",
       "version": "1.0.0",
       "params": {
@@ -1895,6 +1963,81 @@
       ]
     },
     {
+      "skill_id": "table_row_window",
+      "version": "1.1.0",
+      "params": {
+        "match_column": "code",
+        "before": 1,
+        "after": 0,
+        "flag_column": "main",
+        "group_by": "ord"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ord": "A",
+            "code": "a1"
+          },
+          {
+            "ord": "A",
+            "code": "a2"
+          },
+          {
+            "ord": "B",
+            "code": "b1"
+          },
+          {
+            "ord": "A",
+            "code": "a3"
+          },
+          {
+            "ord": "B",
+            "code": "b2"
+          },
+          {
+            "ord": "B",
+            "code": "b3"
+          }
+        ],
+        "match_value": "a2,b3",
+        "nearest_value": ""
+      },
+      "expect": {
+        "rows_window": [
+          {
+            "ord": "A",
+            "code": "a1",
+            "main": ""
+          },
+          {
+            "ord": "A",
+            "code": "a2",
+            "main": "x"
+          },
+          {
+            "ord": "B",
+            "code": "b2",
+            "main": ""
+          },
+          {
+            "ord": "B",
+            "code": "b3",
+            "main": "x"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "match_column": "code",
+            "before": "two",
+            "after": 0
+          },
+          "match": "rules/0/before"
+        }
+      ]
+    },
+    {
       "skill_id": "plan_time_slices",
       "version": "1.0.0",
       "params": {
@@ -1983,6 +2126,73 @@
           "match": "interval_seconds"
         }
       ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.1.0",
+      "params": {
+        "group_by": [
+          "shopCode",
+          "employeeCode"
+        ],
+        "sort_groups": false,
+        "aggregations": [
+          {
+            "field": "chuc_vu",
+            "func": "join_unique",
+            "as": "chuc_vu"
+          },
+          {
+            "field": "cong_viec",
+            "func": "join_unique",
+            "as": "cong_viec"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "shopCode": "B",
+            "employeeCode": "2",
+            "chuc_vu": "Dược sĩ",
+            "cong_viec": "Kho"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc",
+            "cong_viec": "Khám"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc",
+            "cong_viec": "Khám"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Điều dưỡng",
+            "cong_viec": "Tiêm"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "shopCode": "B",
+            "employeeCode": "2",
+            "chuc_vu": "Dược sĩ",
+            "cong_viec": "Kho"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc\nĐiều dưỡng",
+            "cong_viec": "Khám\nTiêm"
+          }
+        ]
+      }
     }
   ]
 }

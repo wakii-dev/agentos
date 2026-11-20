@@ -47,13 +47,13 @@ _WORKFLOW_SQL_TEMPLATE = """
       AND NOT ephemeral
       AND (visibility = ANY(%(shared)s::text[]) OR owner_sub = %(sub)s
            OR (coalesce(owner_sub, '') = '' AND created_by = %(sub)s))
-      AND {assignment}
+      AND {assignment}{only}
     ORDER BY id
     LIMIT %(cap)s
 """
 
 
-def _workflow_sql() -> str:
+def _workflow_sql(only: bool = False) -> str:
     """The workflow label query, with the worker-assignment predicate composed in.
 
     Spec O-3: a workflow whose owning digital worker is not assigned to this
@@ -72,7 +72,8 @@ def _workflow_sql() -> str:
     """
     from services.runtime.workers.membership import assignment_predicate
 
-    return _WORKFLOW_SQL_TEMPLATE.format(assignment=assignment_predicate("w"))
+    return _WORKFLOW_SQL_TEMPLATE.format(assignment=assignment_predicate("w"),
+                                         only="\n      AND id = %(wid)s" if only else "")
 
 _SKILL_SQL = """
     SELECT DISTINCT skill_type
@@ -180,22 +181,13 @@ def allowed_labels(
     ``departments`` and ``is_admin`` are read, so an eval harness can pass a
     lightweight stand-in with the same attribute names.
     """
-    sub = str(getattr(principal, "username", "") or "")
     departments = list(getattr(principal, "departments", ()) or ())
     pairs: list[tuple[str, str]] = list(_kb_labels(departments))
     capped: list[str] = []
 
-    params = {"tenant": tenant_id, "status": _RUNNABLE_STATUS,
-              "shared": list(_SHARED_VISIBILITY), "sub": sub,
-              "cap": MAX_PER_FAMILY + 1}
+    params = _base_params(principal, tenant_id)
 
-    # Spec O-3: the worker-assignment half of the run rule, resolved ONCE per turn
-    # and bound into the workflow query below (``_workflow_sql``). Resolving the
-    # principal's org units costs one read; doing it per candidate row would not.
-    from services.runtime.workers.membership import assignment_params
-
-    workflow_params = {**params,
-                       **assignment_params(conn, principal, tenant_id=tenant_id)}
+    workflow_params = _workflow_params(conn, principal, tenant_id=tenant_id, params=params)
 
     names: dict[str, str] = {}
     workflows = _rows(conn, _workflow_sql(), workflow_params)
@@ -236,6 +228,36 @@ def allowed_labels(
                          capped=tuple(capped), names=names)
 
 
+def _base_params(principal: Any, tenant_id: str) -> dict[str, Any]:
+    return {"tenant": tenant_id, "status": _RUNNABLE_STATUS,
+            "shared": list(_SHARED_VISIBILITY),
+            "sub": str(getattr(principal, "username", "") or ""), "cap": MAX_PER_FAMILY + 1}
+
+
+def _workflow_params(conn: Any, principal: Any, *, tenant_id: str,
+                     params: dict[str, Any]) -> dict[str, Any]:
+    """Spec O-3: the worker-assignment half of the run rule, resolved ONCE per query and
+    bound into the workflow query (``_workflow_sql``) — one org-unit read, not one per row."""
+    from services.runtime.workers.membership import assignment_params
+
+    return {**params, **assignment_params(conn, principal, tenant_id=tenant_id)}
+
+
+def admits(conn: Any, principal: Any, allowed: AllowedLabels, label: str, *,
+           tenant_id: str) -> bool:
+    """``label`` is in ``allowed`` — or (#2201) the workflow family hit
+    :data:`MAX_PER_FAMILY` and the SAME workflow query, narrowed to that one id, returns
+    it. A refusal is given only on certain evidence, never because of the cap."""
+    if label in allowed:
+        return True
+    if not (label.startswith("workflow:") and "workflow" in allowed.capped) or conn is None:
+        return False
+    params = _workflow_params(conn, principal, tenant_id=tenant_id,
+                              params=_base_params(principal, tenant_id))
+    return bool(_rows(conn, _workflow_sql(only=True),
+                      {**params, "wid": label.split(":", 1)[1]}))
+
+
 _BARE_TITLES: dict[str, str] = {
     "teach": "Dạy việc cho một nhân viên số",
     "brain": "Tra sổ tay cá nhân của tôi",
@@ -255,4 +277,4 @@ def _skill_title(type_id: str) -> str:
         return type_id
 
 
-__all__ = ["MAX_PER_FAMILY", "AllowedLabels", "allowed_labels"]
+__all__ = ["MAX_PER_FAMILY", "AllowedLabels", "admits", "allowed_labels"]

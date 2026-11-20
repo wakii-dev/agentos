@@ -12,10 +12,12 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from temporalio import workflow
 from temporalio.exceptions import ApplicationError
 
 from .map_step import MAP_COLLECT_KIND, MAP_KIND, collect as _map_collect
 from .map_step import run_map_item as _map_item_call  # H6 collect-mode children
+from .reject_steps import settle_frontier
 
 # R-09 / Lane F2 — REGISTRY-DRIVEN barrier classification.
 #
@@ -252,6 +254,10 @@ class FrontierSchedulerMixin:
                 fetch_task_queue=fetch_task_queue,
             )
             done.add(barrier_step["id"])
+            # #2149: a rejected approval that declares ``on_reject_steps`` does NOT end the
+            # frontier — the other pending steps are skipped and its reject steps run next.
+            if settle_frontier(barrier_step, ctl, steps, done, vars_, outputs, workflow.patched):
+                continue
             if ctl in ("break", "return"):
                 return ctl
             # "continue" → proceed; the loop re-derives the ready frontier.

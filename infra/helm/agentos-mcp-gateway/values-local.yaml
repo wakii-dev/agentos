@@ -92,6 +92,8 @@ agentgateway-standalone:
             # S4-close (W3 INC-12.1 / INC-19.1 finished): PIM and AR reads.
             - 'mcp.tool.target == "ar" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "pim" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            # MKT-03 (mkt-m1-store-profile): Hệ thống quản trị Marketing, mock until it is on aegis.
+            - 'mcp.tool.target == "mkt-admin" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # … and PER-TOOL rules on inside/ssc, which also serve user-token (BYOT) calls:
             # the service identity reaches only the tools an owner pack declares.
             - 'mcp.tool.target == "inside" && mcp.tool.name in ["attach_contract", "download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_employee_changes", "list_leave_records", "list_resigned_employees"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
@@ -209,6 +211,12 @@ agentgateway-standalone:
         - name: mail
           mcp:
             host: http://mcp-mock.agentos.svc.cluster.local:8000/mail/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        - name: mkt-admin
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/mkt-admin/mcp
           policies:
             backendAuth:
               passthrough: {}

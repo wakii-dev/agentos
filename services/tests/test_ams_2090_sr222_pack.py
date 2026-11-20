@@ -1,0 +1,128 @@
+"""#2090 — spec ams-sr-22-2-lc-promotion R-2..R-9: SR-22.2 «Check thông tin khuyến mãi» Long Châu
+(``wf_ams_sr_22_2``), the LC port of ``wf_ams_sr_23_2``.
+
+Pinned (red when the property is broken):
+  * the workflow ships in the W2 pack for ``long_chau`` only, read only (no write tool), and asks
+    for ``published`` like every W2 workflow: W1's hand-off needs a published target, and the
+    seed's ``set_published`` hooks keep it ``tested`` until lc-promotion-read is bound (spec R-10);
+  * every aegis read (lc-rsa-order-read, lc-promotion-read) carries the ticket Monitor's SSO
+    (``for_each.actor_from``), never the runner's — as SR-22.3;
+  * a CTKM code is validated ``^[A-Za-z0-9_-]{1,40}$`` before it reaches the Promotion service
+    (the service builds a Dynamic LINQ filter from it);
+  * conclusions = the SR-23.2 rule table (one source), and ``ams_w2_conclusions`` holds the
+    five Bước-5 rows of SR-22.2 / TADS with PL1.1 (assignee left to WF-W1-02's
+    ``ams_assignee_by_pl``);
+  * ``ams_ticket_required_fields`` holds the same four sheet fields as SR-23.2;
+  * LC times are formatted, never zone-converted (SR-22.3 AD-16): no ``dt_in_zone`` anywhere.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from services.runtime.workforce_seed import load_pack
+
+ROOT = Path(__file__).resolve().parents[2]
+PACK_ID = "ams-w2-order-payment-investigation"
+FRAGMENT = ROOT / "services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_sr_22_2.json"
+WF, ICT = "wf_ams_sr_22_2", "wf_ams_sr_23_2"
+AEGIS_READS = {
+    "s01a_get_order_history": "mcp_lc_rsa_order_read_get_order_history",
+    "s02a_find_promotion_by_code": "mcp_lc_promotion_read_find_promotion_by_code",
+    "s02c_get_promotion_condition": "mcp_lc_promotion_read_get_promotion_condition_by_id",
+}
+
+
+def _pack() -> dict:
+    return load_pack(PACK_ID)
+
+
+def _wf(pack: dict, wid: str = WF) -> dict:
+    return next(w for w in pack["workflows"] if w["id"] == wid)
+
+
+def _steps(pack: dict, wid: str = WF) -> dict[str, dict]:
+    return {s["id"]: s for s in _wf(pack, wid)["definition"]["steps"]}
+
+
+def _table(pack: dict, name: str) -> list[dict]:
+    return next(t for t in pack["tables"] if t["name"] == name)["rows"]
+
+
+def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
+    pack = _pack()
+    wf = _wf(pack)
+    assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
+    # 1.1.0: Monitor do người chạy chọn (khuôn #2218); #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
+    assert wf["status"] == "published" and wf["version"] == "1.1.1"  # #2333: 1.1.1 (ams_required_fields)
+    assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
+    assert f"workflow:{WF}" in pack["intent_labels"]
+    server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")
+    assert server["allow_tools"] == ["findPromotionByCode", "getPromotionConditionById"]
+    assert (server["delegation_level"], server["transport"]) == ("L0", "aegis")
+
+
+def test_every_aegis_read_carries_the_monitor_sso_and_nothing_writes():
+    steps = _steps(_pack())
+    for sid, skill in AEGIS_READS.items():
+        s = steps[sid]
+        assert s["skill_ref"]["skill_id"] == skill
+        fe = s["for_each"]
+        assert fe["actor_from"].endswith(".monitor_email}") and fe["on_item_error"] == "continue"
+    skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
+    assert (
+        skills & {"mcp_jira_jira_add_comment", "mcp_jira_files_write_jira_add_attachment"} == set()
+    )
+    assert steps["s03e_handoff"]["params"]["target_workflow"] == "wf_ams_w1_02"
+
+
+def test_a_ticket_without_monitor_degrades_instead_of_reading_as_someone_else():
+    s = _steps(_pack())["s01b_order_facts"]
+    assert s["guard"] == "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
+    reasons = " ".join(c["reason"] for c in s["degrade_when_skipped"]["cases"])
+    assert "Monitor" in reasons and "không bao giờ bằng người khác" in reasons
+
+
+def test_a_promotion_code_is_validated_before_the_call():
+    d = {x["as"]: x["expr"] for x in _steps(_pack())["s01b_order_facts"]["params"]["derivations"]}
+    assert "regex_match(cell_text(c), '^[A-Za-z0-9_-]{1,40}$')" in d["promo_all"]
+    assert d["max_promo_codes"] == "5"
+
+
+def test_the_conclusions_are_the_sr232_rule_table():
+    pack = _pack()
+    ours = _steps(pack)["s03a_detect"]["params"]["rules"]
+    ict = _steps(pack, ICT)["s03a_detect"]["params"]["rules"]
+    assert [(r["id"], r["conditions"]) for r in ours] == [(r["id"], r["conditions"]) for r in ict]
+    assert all("ICT" not in r["reason"] for r in ours)
+    rows = [r for r in _table(pack, "ams_w2_conclusions") if r["use_case"] == "SR-22.2"]
+    assert sorted(r["conclusion"] for r in rows) == sorted(
+        [
+            "mismatch_found",
+            "not_compared",
+            "conditions_not_met",
+            "promotion_not_read",
+            "conditions_met",
+        ]
+    )
+    assert {(r["project"], r["pl"], r["assignee"]) for r in rows} == {("TADS", "PL1.1", "")}
+
+
+def test_the_sheet_fields_are_the_sr232_ones():
+    rows = _table(load_pack("ams-w1-ticket-coordination"), "ams_required_fields")  # #2333: W1 owns it
+    ours = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-22.2"]
+    ict = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-23.2"]
+    assert ours == ict and [f for f, _ in ours] == ["user", "promo_code", "time", "goal"]
+
+
+def test_lc_times_are_never_zone_converted():
+    text = json.dumps(_wf(_pack()), ensure_ascii=False)
+    assert "dt_in_zone" not in text and "run_zone" not in text
+    assert "07:00)?$" in FRAGMENT.read_text(encoding="utf-8")  # VN local, optional offset stripped
+
+
+def test_the_fragment_is_what_the_pack_ships():
+    fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
+    assert fragment["workflow"]["definition"]["steps"] == _wf(_pack())["definition"]["steps"]
+    assert fragment["tenants"] == ["long_chau"]

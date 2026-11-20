@@ -1,0 +1,608 @@
+{
+  "server_key": "lc-rsa-order-invoice-read",
+  "display_name": "Long Châu — hoá đơn điện tử của đơn hàng (aegis lc-rsa-order-invoice-read)",
+  "_comment": [
+    "aegis lc-rsa-order-invoice-read (spec ams-sr-22-3-aegis R-4 / T-1, aegis MR !216): ONE tool, getOrderInvoice(orderCode), upstream lc-rsa-ecom-api GET /api/v1/invoice-integration/{orderCode} (RSA reads the e-invoice from FIS through lc-einvoice-integration-api; read only, AD-5). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml origin/main, 2026-11-14), keys in the select's order (statusCQT = datas.status_CQT); GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the openapi snapshot InvoiceIntegrationResponse200 (written from real CI answers); verified_against stays null until the first real answer through AgentOS on CI.",
+    "No buyer field (cut at aegis: custName, custBuy, custCode, bname, taxCode, phone, email, address, idNumber, passportNumber) — the buyer is lc-rsa-order-invoice-buyer-read (its own PII-high server; wf_ams_sr_22_3 1.2.0 reads it for the evidence form only — spec ams-sr-22-3-aegis bản sửa 2, AD-12). No official invoice ⇒ the backend answers 403 EInvoiceIntegrationAPI:008 and the service swallows it into a 200 with a REDUCED object (no numBill / symBill / invoiceDate): absent numBill = 'RSA could not read an official invoice', never 'not issued' (AD-3). The answer may be a preview (invoiceFormType 1). An unknown order is the upstream 403 + message (a TOOL error). datas.orderCode may be 24 digits (path code + one digit) — match by the path code (AD-9).",
+    "SYNTHETIC. Order codes are 23 digits like a real Long Châu order code but start with the non-existent shop 99001 (99001 + zero padding + the case number); invoice numbers 000<case>, symbol C26MLC, search codes MOCK<case>ABC, item codes MOCK-SKU-*. Keyed on orderCode (fixture_by_argument): …2201 official invoice (invoiceFormType 2, status 3, nature 1, numBill 0000123) whose orderCode is the 24-digit path code + '1'; …2202 the reduced answer (orderCode, shopCode, currency, totalBill only — no numBill); …2203 preview only (invoiceFormType 1, status 1, no numBill / invoiceDate); …2204 official but status 4 (đã huỷ), nature 2 (thay thế); …2205 official with the unknown status code 9; …2209 upstream 403 tool error; any other code answers the default …2200 (official, every key present — the contract trial)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-rsa-order-invoice-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getOrderInvoice",
+      "description": "Đọc hoá đơn điện tử của một đơn Long Châu theo mã đơn như RSA đọc từ hệ thống HĐĐT: mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType, transType), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng (lines), tổng theo thuế suất (tax). Không có numBill ⇒ RSA không đọc được HĐ chính thức (không kết luận chưa cấp). Không có thông tin người mua. Đơn không tồn tại / không có quyền ⇒ lỗi 403. Trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng Long Châu, 23 chữ số, không dấu cách"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn như HĐĐT ghi (có thể dài 24 chữ số = mã ở đường dẫn + 1 chữ số; so khớp theo mã đã gửi)"
+          },
+          "searchCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã tra cứu hoá đơn"
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhà thuốc"
+          },
+          "typeBill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mẫu hoá đơn (thấy trên CI: 01GTKT, 01/MTT)"
+          },
+          "form": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mẫu số"
+          },
+          "symBill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ký hiệu hoá đơn"
+          },
+          "numBill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số hoá đơn (vắng ⇒ RSA không đọc được HĐ chính thức, KHÔNG có nghĩa là chưa cấp)"
+          },
+          "invoiceDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ngày hoá đơn (YYYY-MM-DD)"
+          },
+          "invoiceType": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Loại hoá đơn (mã số, chưa có bảng nghĩa; thấy trên CI: 1, 4)"
+          },
+          "nature": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tính chất (mã số: 1 tạo mới, 2 thay thế, 3 huỷ, 4 điều chỉnh, 5/6/7 sửa đổi)"
+          },
+          "invoiceFormType": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Hình thức (mã số: 1 bản xem trước, 2 chính thức)"
+          },
+          "transType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loại giao dịch"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Trạng thái HĐ (mã số: 1 chờ cấp số, 2 chờ duyệt, 3 đã duyệt, 4 đã huỷ, 6 chờ huỷ)"
+          },
+          "statusCQT": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Trạng thái cơ quan thuế (mã số, chưa có bảng nghĩa; thấy trên CI: 0)"
+          },
+          "paymentMethod": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hình thức thanh toán"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tiền tệ"
+          },
+          "totalBeforVAT": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tiền trước thuế (tên trường giữ nguyên chính tả của hệ thống)"
+          },
+          "vatAmount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tiền thuế"
+          },
+          "totalBill": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền hoá đơn"
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Dòng hàng trên hoá đơn",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "lineNum": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Số dòng"
+                },
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã hàng"
+                },
+                "itemName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên hàng"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng"
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đơn vị"
+                },
+                "price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Đơn giá"
+                },
+                "vat": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thuế suất (%)"
+                },
+                "vatAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền thuế"
+                },
+                "total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền"
+                }
+              }
+            }
+          },
+          "tax": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Tổng theo thuế suất",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "vat": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thuế suất (%)"
+                },
+                "totalBeforVAT": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền trước thuế"
+                },
+                "vatAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tiền thuế"
+                },
+                "total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tổng tiền"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "99001000000000000002200",
+          "searchCode": "MOCK2200ABC",
+          "shopCode": "99001",
+          "typeBill": "01GTKT",
+          "form": "1",
+          "symBill": "C26MLC",
+          "numBill": "0002200",
+          "invoiceDate": "2026-11-02",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 2,
+          "transType": "1",
+          "status": 3,
+          "statusCQT": 0,
+          "paymentMethod": "TM/CK",
+          "currency": "VND",
+          "totalBeforVAT": 140000,
+          "vatAmount": 8200,
+          "totalBill": 148200,
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2200A",
+              "itemName": "Sản phẩm mẫu A",
+              "quantity": 2,
+              "unit": "Hộp",
+              "price": 50000,
+              "vat": 5,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "lineNum": 2,
+              "itemCode": "MOCK-SKU-2200B",
+              "itemName": "Sản phẩm mẫu B",
+              "quantity": 1,
+              "unit": "Chai",
+              "price": 40000,
+              "vat": 8,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ],
+          "tax": [
+            {
+              "vat": 5,
+              "totalBeforVAT": 100000,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "vat": 8,
+              "totalBeforVAT": 40000,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "99001000000000000002201": {
+          "orderCode": "990010000000000000022011",
+          "searchCode": "MOCK2201ABC",
+          "shopCode": "99001",
+          "typeBill": "01GTKT",
+          "form": "1",
+          "symBill": "C26MLC",
+          "numBill": "0000123",
+          "invoiceDate": "2026-11-02",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 2,
+          "transType": "1",
+          "status": 3,
+          "statusCQT": 0,
+          "paymentMethod": "TM/CK",
+          "currency": "VND",
+          "totalBeforVAT": 140000,
+          "vatAmount": 8200,
+          "totalBill": 148200,
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2201A",
+              "itemName": "Sản phẩm mẫu A",
+              "quantity": 2,
+              "unit": "Hộp",
+              "price": 50000,
+              "vat": 5,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "lineNum": 2,
+              "itemCode": "MOCK-SKU-2201B",
+              "itemName": "Sản phẩm mẫu B",
+              "quantity": 1,
+              "unit": "Chai",
+              "price": 40000,
+              "vat": 8,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ],
+          "tax": [
+            {
+              "vat": 5,
+              "totalBeforVAT": 100000,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "vat": 8,
+              "totalBeforVAT": 40000,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ]
+        },
+        "99001000000000000002202": {
+          "orderCode": "99001000000000000002202",
+          "shopCode": "99001",
+          "currency": "VND",
+          "totalBill": 148200
+        },
+        "99001000000000000002203": {
+          "orderCode": "99001000000000000002203",
+          "searchCode": "MOCK2203ABC",
+          "shopCode": "99001",
+          "typeBill": "01GTKT",
+          "form": "1",
+          "symBill": "C26MLC",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 1,
+          "transType": "1",
+          "status": 1,
+          "statusCQT": 0,
+          "paymentMethod": "TM/CK",
+          "currency": "VND",
+          "totalBeforVAT": 140000,
+          "vatAmount": 8200,
+          "totalBill": 148200,
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2203A",
+              "itemName": "Sản phẩm mẫu A",
+              "quantity": 2,
+              "unit": "Hộp",
+              "price": 50000,
+              "vat": 5,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "lineNum": 2,
+              "itemCode": "MOCK-SKU-2203B",
+              "itemName": "Sản phẩm mẫu B",
+              "quantity": 1,
+              "unit": "Chai",
+              "price": 40000,
+              "vat": 8,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ],
+          "tax": [
+            {
+              "vat": 5,
+              "totalBeforVAT": 100000,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "vat": 8,
+              "totalBeforVAT": 40000,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ]
+        },
+        "99001000000000000002204": {
+          "orderCode": "99001000000000000002204",
+          "searchCode": "MOCK2204ABC",
+          "shopCode": "99001",
+          "typeBill": "01GTKT",
+          "form": "1",
+          "symBill": "C26MLC",
+          "numBill": "0002204",
+          "invoiceDate": "2026-11-02",
+          "invoiceType": 1,
+          "nature": 2,
+          "invoiceFormType": 2,
+          "transType": "1",
+          "status": 4,
+          "statusCQT": 0,
+          "paymentMethod": "TM/CK",
+          "currency": "VND",
+          "totalBeforVAT": 140000,
+          "vatAmount": 8200,
+          "totalBill": 148200,
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2204A",
+              "itemName": "Sản phẩm mẫu A",
+              "quantity": 2,
+              "unit": "Hộp",
+              "price": 50000,
+              "vat": 5,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "lineNum": 2,
+              "itemCode": "MOCK-SKU-2204B",
+              "itemName": "Sản phẩm mẫu B",
+              "quantity": 1,
+              "unit": "Chai",
+              "price": 40000,
+              "vat": 8,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ],
+          "tax": [
+            {
+              "vat": 5,
+              "totalBeforVAT": 100000,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "vat": 8,
+              "totalBeforVAT": 40000,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ]
+        },
+        "99001000000000000002205": {
+          "orderCode": "99001000000000000002205",
+          "searchCode": "MOCK2205ABC",
+          "shopCode": "99001",
+          "typeBill": "01GTKT",
+          "form": "1",
+          "symBill": "C26MLC",
+          "numBill": "0002205",
+          "invoiceDate": "2026-11-02",
+          "invoiceType": 1,
+          "nature": 1,
+          "invoiceFormType": 2,
+          "transType": "1",
+          "status": 9,
+          "statusCQT": 0,
+          "paymentMethod": "TM/CK",
+          "currency": "VND",
+          "totalBeforVAT": 140000,
+          "vatAmount": 8200,
+          "totalBill": 148200,
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2205A",
+              "itemName": "Sản phẩm mẫu A",
+              "quantity": 2,
+              "unit": "Hộp",
+              "price": 50000,
+              "vat": 5,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "lineNum": 2,
+              "itemCode": "MOCK-SKU-2205B",
+              "itemName": "Sản phẩm mẫu B",
+              "quantity": 1,
+              "unit": "Chai",
+              "price": 40000,
+              "vat": 8,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ],
+          "tax": [
+            {
+              "vat": 5,
+              "totalBeforVAT": 100000,
+              "vatAmount": 5000,
+              "total": 105000
+            },
+            {
+              "vat": 8,
+              "totalBeforVAT": 40000,
+              "vatAmount": 3200,
+              "total": 43200
+            }
+          ]
+        },
+        "99001000000000000002209": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc không có quyền (mock)\"}}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

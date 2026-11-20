@@ -11,6 +11,7 @@ import logging
 
 from .approval_decision import APPROVAL_DISPATCH, APPROVAL_PROCEED, approval_branch
 from .bus import bus
+from .reject_steps import DECISION_KEYS, reject_step_ids
 from .workers.runtime import _compute_invocation_id
 from .worker_observability import enrich_governance_span
 
@@ -429,6 +430,9 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
             raise
         except Exception:
             logger.exception("on_reject handler failed")
+    if reject_step_ids(step):  # #2149: the run goes on with the reject steps (DAGScheduler)
+        return {"approval_id": approval_id, "status": "rejected",
+                **{k: decision.get(k) for k in DECISION_KEYS}}
     raise _ApprovalRejected(step_id=step.id, reason=decision.get("comment") or "rejected")
 
 

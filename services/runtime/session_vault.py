@@ -249,6 +249,47 @@ class SessionVault(
         finally:
             con.close()
 
+    def put_if_generation(self, key: str, value: bytes, *, expected_generation: int,
+                          tenant_id: str, actor: str, worker_id: str,
+                          ttl_seconds: int | None) -> int | None:
+        """Overwrite ``key``'s credential ONLY while it is still ``expected_generation``
+        (HR-07b R-4: a runtime token refresh written back). Returns the new generation,
+        or ``None`` when nothing matched (another write landed first, other tenant,
+        revoked, missing, owner changed, worker unbound) — the row is then untouched.
+
+        ONE conditional UPDATE, so the compare and the write are atomic. The owner
+        (``actor``) and the worker binding the route's gate approved are re-pinned IN
+        that UPDATE, so an ownership transfer or an unbind landing between the gate and
+        the write cannot slip through (TOCTOU). Credential columns change exactly as in
+        :meth:`put` (``encrypted``, generation + 1, ``last_probe_alive_at`` cleared,
+        ``expires_at`` COALESCE'd with the new TTL); ``actor`` / ``source_system`` /
+        ``status`` are kept — a refresh is not a new capture, so the session stays
+        ``captured`` for the run gate. A revoked row never matches: a refresh must not
+        undo the person's revoke."""
+        if not tenant_id:
+            raise ValueError("put_if_generation requires tenant scope")
+        if not actor or not worker_id:
+            raise ValueError("put_if_generation requires the owner and the bound worker")
+        encrypted = self._enc(value)
+        expires_at = (time.time() + ttl_seconds) if ttl_seconds else None
+        con = self._conn()
+        try:
+            row = con.execute(
+                "UPDATE sessions SET encrypted=%s, "
+                "expires_at=COALESCE(to_timestamp(%s), expires_at), "
+                "credential_generation=credential_generation + 1, last_probe_alive_at=NULL "
+                "WHERE key=%s AND tenant_id=%s AND credential_generation=%s "
+                "AND COALESCE(revoked, FALSE) = FALSE AND actor = %s "
+                "AND EXISTS (SELECT 1 FROM session_worker_binding b "
+                "WHERE b.session_key = sessions.key AND b.worker_id = %s) "
+                "RETURNING credential_generation",
+                (encrypted, expires_at, key, tenant_id, expected_generation, actor, worker_id),
+            ).fetchone()
+            con.commit()
+        finally:
+            con.close()
+        return int(row["credential_generation"]) if row else None
+
     def get(self, key: str, *, actor: str | None = None, roles: list[str] | None = None,
             task_id: str | None = None, action: str = "read",
             tenant_id: str | None = None,

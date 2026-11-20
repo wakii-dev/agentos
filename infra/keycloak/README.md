@@ -302,10 +302,17 @@ offline dump; offline is now the no-flag default.)
   - both v3 clients: mappers `chain-groups` (full path), `identity-provider` (session note),
     `agentos-api-audience`, `departments`. A mapper matches by name, else by shape, so a v2
     `groups` mapper counts as `chain-groups` (printed `(as groups)`).
-  - legacy clients `agentos-web` / `agentos-api` / `agentos-runtime-<chain>` /
-    `agentos-admin`: **create-if-absent only** (an existing client is not re-shaped — kind's
-    bearer-only `agentos-api` stays so); groups `/chains/{fptshop,long_chau}`;
-    `agentos-admin` service-account roles incl. `view-clients` + `query-clients`.
+  - legacy clients `agentos-api` / `agentos-runtime-<chain>` / `agentos-admin`:
+    **create-if-absent only** (an existing client is not re-shaped — kind's bearer-only
+    `agentos-api` stays so); groups `/chains/{fptshop,long_chau}`; `agentos-admin`
+    service-account roles incl. `view-clients` + `query-clients`.
+  - `agentos-web` is **not managed** (spec prod-readiness R-10): the Portal logs in via
+    `agentos-bff`, Cowork via `rai-cowork`. The script never sends DELETE, so an existing
+    `agentos-web` (ain-dev) is left as is and a realm without one (ain-prod) never gets it.
+    `_chain_groups.HUMAN_CLIENTS` = `agentos-bff` + `rai-cowork` likewise.
+  - Verify a remote realm end to end with `verify-pkce-login.py --issuer
+    https://<keycloak>/realms/<realm> --app-host <portal-host> [--me-path /api/auth/me]`
+    (password prompted, TLS verified, only those two hosts may be contacted).
   - Users are not touched.
 
 Kind (local only — never `ain-dev`):

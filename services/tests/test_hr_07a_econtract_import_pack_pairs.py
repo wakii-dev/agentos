@@ -1,18 +1,21 @@
-"""WF-HR-07a ``wf_hr_07a`` v12 — no conversion: the HR code is the contract to sign, the usable
-(code, template) pairs are read from sheet HĐ of BU's file 13/11, a fixed table keyed by the
-code, the 500 cap (spec ``hr-07a-econtract-import-prep`` AD-32 / AD-30 / AD-31, R-1 / R-2 / R-4 /
-R-7; OQ-B20, OQ-B22 … B25, OQ-T25, OQ-T26).
+"""WF-HR-07a ``wf_hr_07a`` 1.5.0 — no conversion and no rule on column C: the HR code is the
+contract to sign, its symbol comes from sheet HĐ of BU's file 13/11, a fixed table keyed by the
+code, the 500 cap (spec ``hr-07a-econtract-import-prep`` AD-34 / AD-32 / AD-30 / AD-31, R-1 /
+R-2 / R-4 / R-7; BU 14/11 "chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng
+ràng rule gì cả"; B: a code the workflow cannot look up is still refused).
 
 Pinned (each check red when it is removed from a COPY of the pack — the row then passes
 silently, which is what the check prevents):
-  * the contract to sign is the code HR wrote, for every template; the fixed table keyed by it
-    (thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu, Loai_HD) is exactly the spec's table, cell by
-    cell; a pair-valid row whose code has no value there ⇒ E-TEMPLATE, never a blank guess;
-  * a pair missing from sheet HĐ ⇒ E-TEMPLATE naming template and code; adding the pair
-    0006 + HD24T_PLBN to the mapping file makes that row valid, removing 0005 + HD12T refuses
-    those rows — no workflow change (R-4); sheet HĐ giving one code two symbols ⇒ E-FILE;
-  * s04j trims code and template, so the group keys are the joins' trimmed keys: a spaced copy
-    of a pair is the same pair and never doubles an HR row;
+  * the contract to sign is the code HR wrote (trimmed), for every template; the fixed table
+    keyed by it (thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu, Loai_HD) is exactly the spec's
+    table, cell by cell; a code with no value there ⇒ E-TEMPLATE naming the code, never a
+    blank guess — and never "outside the 7 codes";
+  * any code with any of the 4 templates is valid (0005 + HD24T, BU's case: PR4, HĐ12TH,
+    Loai_HD 12 tháng) — no (code, template) pair; the 4 templates are the fill branches;
+  * sheet HĐ without a code ⇒ every row of that code is refused naming it, no workflow change
+    (R-4); sheet HĐ giving one code two symbols ⇒ E-FILE;
+  * s04j trims the code, so the group key is the join's trimmed key: a spaced copy of a code
+    in sheet HĐ never doubles an HR row;
   * Inside ``currentContract`` is still answered (OQ-T26) but no step reads it;
   * 500 rows run (time and largest step payload printed), 501 stop at s01.
 The per-row tests re-run the REAL compiled steps on the frames the golden batch bound, as
@@ -32,27 +35,30 @@ from services.tests.test_hr_07a_econtract_import_pack import (  # noqa: F401 - f
     rows,
 )
 from services.tests.test_hr_07a_econtract_import_pack_golden import (
-    JOINED, SPACED_IDS, _chain, _is_valid, _outputs, _reasons, _run_steps, _verdicts,
-    _with_inside, _without_check,
+    JOINED, SPACED_IDS, UNKNOWN_TEMPLATE, _chain, _is_valid, _outputs, _reasons, _run_steps,
+    _verdicts, _with_inside, _without_check,
 )
 from services.tests.test_hr_bhxh_decrease_pack import _records, _run
 
-#: spec §Design "v12" table: contract to sign → (thời hạn, chặn, ký hiệu tên TL, Loai_HD)
+#: spec §Design table (1.5.0): contract to sign → (thời hạn, chặn, ký hiệu tên TL, Loai_HD)
 SPEC_TABLE = {
     "0018": ("Theo chức danh", "Không", "HĐTV", ""),
     "0004": ("Theo chức danh", "Không", "HĐTV", ""),
-    "0024": ("12", "Có", "HĐ12TH", ""),
-    "0005": ("12", "Có", "HĐ12TH", ""),
+    "0024": ("12", "Có", "HĐ12TH", "Hợp đồng lao động xác định thời hạn 12 tháng"),
+    "0005": ("12", "Có", "HĐ12TH", "Hợp đồng lao động xác định thời hạn 12 tháng"),
     "0006": ("24", "Có", "HĐ24TH", "Hợp đồng lao động xác định thời hạn 24 tháng"),
     "0007": ("36", "Có", "HĐ36TH", "Hợp đồng lao động xác định thời hạn 36 tháng"),
     "0008": ("Không thời hạn", "Không", "HĐKXĐTH", "Hợp đồng lao động không xác định thời hạn"),
 }
-#: the 8 pairs of sheet HĐ of BU's file 13/11 (the synthetic mapping copies them)
-BU_PAIRS = {("0018", "HDTV"), ("0004", "HDTV"), ("0024", "HD12T"), ("0005", "HD12T"),
-            ("0006", "HD24T"), ("0007", "HD24T"), ("0008", "HD24T"), ("0008", "HD24T_PLBN")}
+TEMPLATE_CODES = ["HDTV", "HD12T", "HD24T", "HD24T_PLBN"]
 ROW = "NV-MOCK-0702"  # r02: 0005 + HD12T, valid
-A, D = "Mã loại Hợp đồng", "Template chuẩn sẽ tạo trên Agent (flow 0)"
-NO_PAIR = "Mẫu '{}' không dùng được cho HĐ {} (sheet HĐ không có cặp này)"
+BU_CASE = "NV-MOCK-0719"  # r21: 0005 + HD24T (BU's screenshot 14/11), valid
+A = "Mã loại Hợp đồng"
+NO_SYMBOL = "Sheet HĐ không có ký hiệu Hợp đồng của mã loại HĐ '{}'"
+NO_TERM = "Chưa có thời hạn của mã loại HĐ '{}' trong quy trình"
+NO_DOC_NAME = "Chưa có ký hiệu tên tài liệu của mã loại HĐ '{}' trong quy trình"
+NO_LOAI_HD = "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của mã loại HĐ '{}' trong quy trình"
+AFTER_JOIN = SPACED_IDS[SPACED_IDS.index(JOINED) + 1:]  # s06a … s09_*
 
 
 def _derived(got: dict, code: str, step: str = "s06a_dates") -> dict:
@@ -69,16 +75,27 @@ def _filed(outputs: dict, branch: str) -> dict[str, dict]:
     return {r[key].split("/")[0]: r for r in rows(outputs[f"s10_{branch}"]["rows_templated"])}
 
 
-# ── the fixed table keyed by the code HR wrote (OQ-B20, OQ-B22, OQ-B23) ──────
+def _edited_step(step_id: str, column: str, expr) -> dict:
+    """A COPY of the pack with one s06 derivation's expression rewritten by ``expr``."""
+    pack = copy.deepcopy(_pack())
+    step = next(s for s in pack["workflows"][0]["definition"]["steps"] if s["id"] == step_id)
+    [der] = [d for d in step["params"]["derivations"] if d["as"] == column]
+    der["expr"] = expr(der["expr"])
+    return pack
 
 
-@pytest.mark.parametrize("sign", [*SPEC_TABLE, "0012", "0014", ""])
-def test_the_fixed_table_is_the_spec_table(batch, sign):
+# ── the fixed table keyed by the code HR wrote (OQ-B20, OQ-B22, OQ-B23, AD-34) ─
+
+
+@pytest.mark.parametrize(("typed", "sign"), [
+    *((c, c) for c in SPEC_TABLE), (" 0005 ", "0005"), ("0007 ", "0007"),
+    ("0012", "0012"), ("0014", "0014"), ("5", "5"), ("", "")])
+def test_the_fixed_table_is_the_spec_table(batch, typed, sign):
     """Every cell of the table, read the way s06a reads it: the contract to sign IS the code
-    HR wrote; a code outside the 7 gives no value (its row is E-FILE)."""
+    HR wrote, trimmed; a code outside the 7 gives no value (its row is E-TEMPLATE)."""
     edited = copy.deepcopy(_outputs(batch))
     [row] = [r for r in rows(edited[JOINED]["rows_mapped"]) if r["ma_nv"] == ROW]
-    row["ma_loai_hd"] = sign
+    row["ma_loai_hd"] = typed
     got = _derived(_run_steps(edited, ["s06a_dates"]), ROW)
     assert got["ma_hd_ky"] == sign
     assert (got["thoi_han"], got["chan_2hd"], got["ky_hieu_ten_tl"], got["loai_hd_ten"]) == \
@@ -91,7 +108,7 @@ def test_the_contract_to_sign_is_the_code_hr_wrote_for_every_template(batch):
     out = _outputs(batch)
     signs = {r["ma_nv"]: (r["ma_loai_hd"], r["ma_hd_ky"], r["ky_hieu_hd"])
              for r in rows(out["s06a_dates"]["rows_derived"])}
-    assert all(wrote == sign for wrote, sign, _ in signs.values())
+    assert all(wrote.strip() == sign for wrote, sign, _ in signs.values())
     assert {c: signs[c][2] for c in ("NV-MOCK-0701", ROW, "NV-MOCK-0703", "NV-MOCK-0704",
                                      "NV-MOCK-0705", "NV-MOCK-0718", "NV-MOCK-0721")} == {
         "NV-MOCK-0701": "THV", ROW: "PR4", "NV-MOCK-0703": "PR6", "NV-MOCK-0704": "PR2",
@@ -104,95 +121,110 @@ def test_the_contract_to_sign_is_the_code_hr_wrote_for_every_template(batch):
     assert hd12t["NV-MOCK-0721"]["so_tai_lieu"] == "NV-MOCK-0721/15112026/PR3/FLC"
 
 
-@pytest.mark.parametrize(("column", "check", "reason"), [
-    ("thoi_han", "e_template_thoi_han", "Chưa có thời hạn của HĐ 0005 trong quy trình"),
-    ("ky_hieu_ten_tl", "e_template_ky_hieu_ten_tl",
-     "Chưa có ký hiệu tên tài liệu của HĐ 0005 trong quy trình"),
-])
-def test_a_pair_whose_code_has_no_table_value_is_e_template(batch, column, check, reason):
-    """A pair BU adds to sheet HĐ for a code the table has no value for must not be filled
-    with a blank term / document name. Red when the check is removed: the row is valid."""
-    pack = copy.deepcopy(_pack())
-    step = next(s for s in pack["workflows"][0]["definition"]["steps"] if s["id"] == "s06a_dates")
-    [der] = [d for d in step["params"]["derivations"] if d["as"] == column]
-    der["expr"] = re.sub(r"'0005': '[^']*', ", "", der["expr"])
-    got = _chain(_outputs(batch), "s06a_dates", "s08_split", pack)
-    assert _derived(got, ROW)[column] == ""
-    assert _verdicts(got)[ROW] == reason and not _is_valid(got, ROW)
-    reverted = _chain(_outputs(batch), "s06a_dates", "s08_split", _without_check(check, pack))
-    assert _verdicts(reverted)[ROW] == "" and _is_valid(reverted, ROW)
+# ── no rule on column C (AD-34, BU 14/11) ────────────────────────────────────
 
 
-def test_every_template_of_sheet_hd_has_a_fill_branch(batch):
-    """``e_template_nhanh`` (chưa có nhánh điền) is the backstop for a pair naming a template
-    with no s09/s10/s11 branch; every template of BU's sheet HĐ has one."""
-    steps = _steps()
-    branches = {c["conditions"][0]["value"] for b in BRANCHES if b != "ppx"
-                for c in steps[f"s09_{b}"]["params"]["checks"]}
-    pairs = {(r[A], r[D]) for r in rows(_outputs(batch)["s04m_contract_pair"]["summary"])
-             if r[D] not in (None, "")}
-    assert pairs == BU_PAIRS and {t for _, t in pairs} == branches
-
-
-# ── pairs read from sheet HĐ (R-2 / R-4, AD-32) ──────────────────────────────
-
-#: the batch rows refused because their pair is not in sheet HĐ (r17, r19, r21, r22, r25)
-NOT_PAIRED = {"NV-MOCK-0715": ("HD12T ", "0005"), "NV-MOCK-0717": ("HD24T_PLBN", "0005"),
-              "NV-MOCK-0719": ("HD24T", "0005"), "NV-MOCK-0720": ("HD12T", "0004"),
-              "NV-MOCK-0723": ("HD24T_PLBN", "0006")}
-
-
-def test_a_pair_missing_from_sheet_hd_is_e_template_and_red_when_removed(batch):
-    """"0005 + HD24T", "0006 + HD24T_PLBN", "0004 + HD12T"… ⇒ E-TEMPLATE naming the template
-    (as typed: 'HD12T ' is not HD12T) and the code. Without the check every one of them
-    passes silently (and is filled into the file of its template)."""
+def test_any_code_with_any_of_the_four_templates_is_valid(batch):
+    """No (code, template) pair: 0005 + HD24T (BU's screenshot) is an HD24T contract with
+    PR4, 12 months, HĐ12TH and Loai_HD "… 12 tháng"; 0005 + HD24T_PLBN, 0006 + HD24T_PLBN,
+    0004 + HD12T are valid too, each in the file of its template and in PPX. Red when a pair
+    check comes back (the rows are refused) or Loai_HD loses 0005."""
     out = _outputs(batch)
-    reasons = _reasons(out)
-    for code, (template, sign) in NOT_PAIRED.items():
-        assert reasons[code] == NO_PAIR.format(template, sign), code
-    before = _verdicts(_chain(out, "s06a_dates", "s08_split"))
-    reverted = _verdicts(_chain(out, "s06a_dates", "s08_split", _without_check("e_template_mau")))
-    assert sorted(k for k in before if before[k] != reverted[k]) == sorted(NOT_PAIRED)
-    assert all(reverted[k] == "" for k in NOT_PAIRED)
-
-
-def test_a_code_outside_the_seven_is_e_file_not_e_template(batch):
-    """0012 (khoán dịch vụ: a row of sheet HĐ without a template) and the number 5 are E-FILE
-    only — the pair rule does not add a second reason."""
-    reasons = _reasons(_outputs(batch))
-    codes = "(0018, 0004, 0024, 0005, 0006, 0007, 0008)"
-    assert reasons["NV-MOCK-0724"] == f"Dòng file sai: Mã loại HĐ '0012' không thuộc 7 mã {codes}"
-    assert reasons["NV-MOCK-0713"] == f"Dòng file sai: Mã loại HĐ '5' không thuộc 7 mã {codes}"
-
-
-def test_adding_the_pair_0006_plbn_to_the_mapping_makes_that_row_valid(batch):
-    """OQ-B25 / R-4: the plbn-0006 mapping (one row added to sheet HĐ) — same workflow, same
-    list: r25 signs 0006 with the appendix (PR6, 24 months, phụ lục capped at the contract
-    end); every other row as in the batch."""
-    base, plbn = _outputs(batch), _case(batch, "h07a_plbn_pair_for_0006_needs_no_workflow_change")
-    code = "NV-MOCK-0723"
-    assert code in _reasons(base) and code not in _reasons(plbn)
-    assert {k: v for k, v in _reasons(base).items() if k != code} == _reasons(plbn)
-    row = _filed(plbn, "hd24t_plbn")[code]
+    reasons, hd24t, plbn = _reasons(out), _filed(out, "hd24t"), _filed(out, "hd24t_plbn")
+    for code in ("NV-MOCK-0717", BU_CASE, "NV-MOCK-0720", "NV-MOCK-0723"):
+        assert code not in reasons and code in _filed(out, "ppx"), code
+    bu = hd24t[BU_CASE]
+    assert (bu["so_tai_lieu"], bu["loai_hd"], bu["tungay_denngay"]) == (
+        "NV-MOCK-0719/15112026/PR4/FLC", "Hợp đồng lao động xác định thời hạn 12 tháng",
+        "15-11-2026 đến ngày 14-11-2027")
+    assert bu["ten_tai_lieu"].endswith(" - HĐ12TH")
+    assert (plbn["NV-MOCK-0717"]["so_tai_lieu"], plbn["NV-MOCK-0717"]["loai_hd"]) == (
+        "NV-MOCK-0717/15112026/PR4/FLC", SPEC_TABLE["0005"][3])
+    row = plbn["NV-MOCK-0723"]  # 0006 + appendix: PR6, 24 months, phụ lục capped at the end
     assert (row["so_tai_lieu"], row["loai_hd"], row["tungay_denngay"]) == (
         "NV-MOCK-0723/15112026/PR6/FLC", SPEC_TABLE["0006"][3], "15-11-2026 đến ngày 14-11-2028")
     assert row["thoigian_damnhiem"] == "từ ngày 15-12-2026 đến ngày 14-11-2028"  # KT 30/06/2029
-    assert row["ten_tai_lieu"].endswith(" - HĐ24TH")
-    assert code in _filed(plbn, "ppx")
+    assert _filed(out, "hd12t")["NV-MOCK-0720"]["so_tai_lieu"].split("/")[2] == "THV"
 
 
-def test_removing_the_pair_0005_hd12t_refuses_those_rows(batch):
-    """R-4: the no-pair-0005 mapping — every 0005 + HD12T row is E-TEMPLATE, the 0024 + HD12T
-    row stays valid (same template, other code), no workflow change."""
-    out = _case(batch, "h07a_no_pair_0005_hd12t_needs_no_workflow_change")
+def test_no_reason_says_a_code_is_outside_the_seven(batch):
+    """The rule "Mã loại HĐ không thuộc 7 mã" is gone (AD-34) in every golden case: 0012 is
+    refused only for the values the workflow cannot look up, naming the code."""
+    for case, record in batch[2].items():
+        if record["run"]["status"] != "succeeded":
+            continue
+        assert not [t for t in _reasons(record["run"]["outputs"]).values()
+                    if "không thuộc 7 mã" in t or t.startswith("Dòng file sai: Mã loại HĐ")], case
+
+
+def test_a_code_the_workflow_cannot_look_up_is_refused_naming_what_is_missing(batch):
+    """0012 (khoán dịch vụ: sheet HĐ gives it HDDV) + HD12T: no thời hạn, no ký hiệu tên tài
+    liệu ⇒ refused naming both (B: "loại luôn"). Red when both checks are removed: the row is
+    filled into HD12T with a blank term and document name."""
+    out = _outputs(batch)
+    assert _reasons(out)["NV-MOCK-0724"].split("; ") == [NO_TERM.format("0012"),
+                                                       NO_DOC_NAME.format("0012")]
+    pack = _without_check("e_template_ky_hieu_ten_tl", _without_check("e_template_thoi_han"))
+    got = _run_steps(out, AFTER_JOIN, pack)
+    assert _verdicts(got)["NV-MOCK-0724"] == "" and _is_valid(got, "NV-MOCK-0724")
+    assert _derived(got, "NV-MOCK-0724")["thoi_han"] == ""
+
+
+@pytest.mark.parametrize(("column", "check", "reason", "code"), [
+    ("thoi_han", "e_template_thoi_han", NO_TERM.format("0005"), ROW),
+    ("ky_hieu_ten_tl", "e_template_ky_hieu_ten_tl", NO_DOC_NAME.format("0005"), ROW),
+    ("loai_hd_ten", "e_template_ten_loai", NO_LOAI_HD.format("0005"), BU_CASE),
+])
+def test_a_code_with_no_table_value_is_e_template(batch, column, check, reason, code):
+    """A code the table has no value for must not be filled with a blank term / document
+    name / Loai_HD (Loai_HD only where the template prints it: HD24T, HD24T_PLBN). Red when
+    the check is removed: the row is valid."""
+    pack = _edited_step("s06a_dates", column, lambda e: re.sub(r"'0005': '[^']*', ", "", e))
+    got = _chain(_outputs(batch), "s06a_dates", "s08_split", pack)
+    assert _derived(got, code)[column] == ""
+    assert _verdicts(got)[code] == reason and not _is_valid(got, code)
+    reverted = _chain(_outputs(batch), "s06a_dates", "s08_split", _without_check(check, pack))
+    assert _verdicts(reverted)[code] == "" and _is_valid(reverted, code)
+
+
+def test_the_four_templates_are_the_fill_branches():
+    """The one rule on Mã mẫu (``mau_dung_duoc`` / ``chua_co_nhanh`` / its reason) names
+    exactly the templates s09 has a fill branch for — no template accepted without a file,
+    no branch unreachable."""
+    steps = _steps()
+    branches = [c["conditions"][0]["value"] for b in BRANCHES if b != "ppx"
+                for c in steps[f"s09_{b}"]["params"]["checks"]]
+    exprs = {d["as"]: d["expr"] for sid in ("s06a_dates", "s06b_texts")
+             for d in steps[sid]["params"]["derivations"]}
+    for name in ("mau_dung_duoc", "chua_co_nhanh"):
+        [listed] = re.findall(r"in \[([^\]]*)\]", exprs[name].replace("not in", "in"))
+        assert re.findall(r"'([^']*)'", listed) == TEMPLATE_CODES == branches, name
+    assert UNKNOWN_TEMPLATE.endswith(f"({', '.join(TEMPLATE_CODES)})")
+    [check] = [c for c in steps["s07_errors"]["params"]["checks"] if c["id"] == "e_template_nhanh"]
+    assert check["reason"] == UNKNOWN_TEMPLATE.format("§ma_mau§")
+
+
+# ── sheet HĐ: the symbol of each code (R-2 / R-4, AD-32) ─────────────────────
+
+
+def test_a_sheet_without_code_0005_refuses_every_0005_row(batch):
+    """R-4: the no-code-0005 mapping (the row 0005 dropped from sheet HĐ) — every 0005 row
+    with one of the 4 templates is refused naming the code (no symbol is guessed), whatever
+    its template; 0024 + HD12T and 0004 + HD12T stay valid; no workflow change. Red when
+    ``e_template_ky_hieu`` is removed: r02 is filled with a blank symbol."""
+    out = _case(batch, "h07a_sheet_without_code_0005_rejects_its_rows")
     reasons = _reasons(out)
     wrote = {r["ma_nv"]: (r["ma_loai_hd"], r["ma_mau"])
              for r in rows(out["s02_rename"]["rows_templated"])}
-    hd12t_0005 = [c for c, pair in wrote.items() if pair == ("0005", "HD12T")]
-    assert len(hd12t_0005) == 9
-    for code in hd12t_0005:
-        assert reasons[code].startswith(NO_PAIR.format("HD12T", "0005")), code
-    assert list(_filed(out, "hd12t")) == ["NV-MOCK-0721"]
+    of_0005 = [c for c, (code, tpl) in wrote.items() if code == "0005" and tpl in TEMPLATE_CODES]
+    assert len(of_0005) == 12  # incl. 0717 (PLBN), 0719 (HD24T), 0725 (no end date, AD-35)
+    for code in of_0005:
+        assert reasons[code].split("; ")[0] == NO_SYMBOL.format("0005"), code
+    assert reasons["NV-MOCK-0715"] == UNKNOWN_TEMPLATE.format("HD12T ")
+    assert list(_filed(out, "hd12t")) == ["NV-MOCK-0720", "NV-MOCK-0721"]
+    reverted = _run_steps(out, AFTER_JOIN, _without_check("e_template_ky_hieu"))
+    assert _verdicts(reverted)[ROW] == "" and _is_valid(reverted, ROW)
+    assert _derived(reverted, ROW)["ky_hieu_hd"] == ""
 
 
 def test_one_code_with_two_symbols_is_e_file_naming_the_code(batch):
@@ -210,63 +242,58 @@ def test_two_symbols_for_one_code_are_red_when_the_check_is_removed(batch):
     edited = copy.deepcopy(_outputs(batch))
     [group] = [r for r in rows(edited["s04k_contract_symbol"]["summary"]) if r[A] == "0005"]
     group["so_ky_hieu_theo_ma"] = 2
-    ids = ["s05c_join_contract_type", "s05d_join_contract_pair", *SPACED_IDS[5:]]
+    ids = [JOINED, *AFTER_JOIN]
     got = _run_steps(edited, ids)
     assert _verdicts(got)[ROW] == "Sheet HĐ ghi nhiều Ký hiệu Hợp đồng khác nhau cho loại HĐ 0005"
     reverted = _run_steps(edited, ids, _without_check("e_file_trung_ky_hieu"))
     assert _verdicts(reverted)[ROW] == "" and _is_valid(reverted, ROW)
 
 
-# ── s04j: the group keys are the joins' trimmed keys ─────────────────────────
+# ── s04j: the group key is the join's trimmed key ────────────────────────────
 
-PAIR_IDS = ["s04j_contract_key", "s04k_contract_symbol", "s04m_contract_pair",
-            "s05c_join_contract_type", "s05d_join_contract_pair", *SPACED_IDS[5:]]
+KEY_IDS = ["s04j_contract_key", "s04k_contract_symbol", JOINED, *AFTER_JOIN]
 
 
-def test_the_bu_cells_with_a_trailing_space_are_the_same_pair(batch):
-    """The synthetic sheet HĐ has '0024 ' and 'HD24T ' (0007) as BU might type them: their
-    pairs are 0024 + HD12T and 0007 + HD24T, the HR rows of those pairs are valid."""
+def test_the_bu_cell_with_a_trailing_space_is_the_same_code(batch):
+    """The synthetic sheet HĐ has '0024 ' as BU might type it: it is code 0024 (PR3), the HR
+    row signing 0024 is valid."""
     out = _outputs(batch)
-    sheet = rows(out["s04h_contract_type_table"]["rows"])
-    assert {(r[A], r[D]) for r in sheet} >= {("0024 ", "HD12T"), ("0007", "HD24T ")}
-    assert _is_valid(out, "NV-MOCK-0721") and _is_valid(out, "NV-MOCK-0718")
+    assert "0024 " in [r[A] for r in rows(out["s04h_contract_type_table"]["rows"])]
+    assert "0024" in [r[A] for r in rows(out["s04k_contract_symbol"]["summary"])]
+    assert _is_valid(out, "NV-MOCK-0721")
 
 
-def test_a_spaced_copy_of_a_pair_never_doubles_hr_rows(batch):
-    """s05c / s05d trim the join keys on both sides (table_lookup ``key_normalize: trim``), so
-    s04k / s04m must group on the SAME keys: a second 0005 + HD12T row BU typed as
-    '0005\\u00a0' + 'HD12T ' is the 0005 group and the 0005 + HD12T pair. Red when s04j keeps
-    the raw cells: two symbol rows and two pair rows match after the trim and r02 is filled
-    4 times (4 identical contracts)."""
+def test_a_spaced_copy_of_a_code_never_doubles_hr_rows(batch):
+    """s05c trims the join key on both sides (table_lookup ``key_normalize: trim``), so s04k
+    must group on the SAME key: a second 0005 row BU typed as '0005\\u00a0' is the 0005 group
+    (one symbol). Red when s04j keeps the raw cell: two symbol rows match after the trim and
+    r02 is filled twice (two identical contracts)."""
     edited = copy.deepcopy(_outputs(batch))
     sheet = rows(edited["s04h_contract_type_table"]["rows"])
     [src] = [r for r in sheet if r[A] == "0005"]
-    sheet.append(dict(src, **{A: "0005\u00a0", D: "HD12T "}))  # non-breaking space, as pasted
+    sheet.append(dict(src, **{A: "0005\u00a0"}))  # non-breaking space, as pasted
     sent = [r["ma_nv"] for r in rows(edited["s02_rename"]["rows_templated"])]
-    got = _run_steps(edited, PAIR_IDS)
+    got = _run_steps(edited, KEY_IDS)
     assert [r["ma_nv"] for r in rows(got[JOINED]["rows_mapped"])] == sent
-    pairs = [(r[A], r[D]) for r in rows(got["s04m_contract_pair"]["summary"])]
-    assert pairs.count(("0005", "HD12T")) == 1
-    assert [r for r in rows(got["s04m_contract_pair"]["summary"])
-            if (r[A], r[D]) == ("0005", "HD12T")][0]["so_dong_cap"] == 2
+    [group] = [r for r in rows(got["s04k_contract_symbol"]["summary"]) if r[A].strip() == "0005"]
+    assert (group[A], group["so_ky_hieu_theo_ma"]) == ("0005", 1)
     assert _is_valid(got, ROW) and _verdicts(got)[ROW] == ""
     pack = copy.deepcopy(_pack())
     step = next(s for s in pack["workflows"][0]["definition"]["steps"]
                 if s["id"] == "s04j_contract_key")
     for der in step["params"]["derivations"]:
         der["expr"] = f"cell_text(col['{der['as']}'])"
-    reverted = _run_steps(edited, PAIR_IDS, pack)
+    reverted = _run_steps(edited, KEY_IDS, pack)
     joined = [r["ma_nv"] for r in rows(reverted[JOINED]["rows_mapped"])]
-    assert len(joined) > len(sent) and joined.count(ROW) == 4
+    assert len(joined) > len(sent) and joined.count(ROW) == 2
 
 
-def test_one_code_with_two_templates_is_one_symbol_row_and_two_pairs(batch):
-    """0008 has two rows (HD24T, HD24T_PLBN): one symbol row, two pairs; the 0008 HR rows are
-    each joined once (r04 HD24T, r05 / r24 HD24T_PLBN)."""
+def test_one_code_on_two_sheet_rows_is_one_symbol_row(batch):
+    """0008 has two rows in sheet HĐ (HD24T, HD24T_PLBN): one symbol row; the 0008 HR rows
+    are each joined once (r04 HD24T, r05 / r24 HD24T_PLBN)."""
     out = _outputs(batch)
+    assert [r[A] for r in rows(out["s04h_contract_type_table"]["rows"])].count("0008") == 2
     assert [r[A] for r in rows(out["s04k_contract_symbol"]["summary"])].count("0008") == 1
-    assert sorted(r[D] for r in rows(out["s04m_contract_pair"]["summary"]) if r[A] == "0008") \
-        == ["HD24T", "HD24T_PLBN"]
     joined = [r["ma_nv"] for r in rows(out[JOINED]["rows_mapped"])]
     assert len(joined) == len(set(joined)) == len(rows(out["s02_rename"]["rows_templated"]))
 

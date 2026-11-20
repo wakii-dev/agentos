@@ -22,6 +22,7 @@ from services.api import _people_directory as pdir
 from services.api import routes_people_cross_tenant as routes
 from services.api.auth import Principal
 from services.api.errors import AppException
+from services.tests._directory_seam import ChainDirectory
 from services.runtime.workers import cross_tenant_staff as xts
 
 HOME, TARGET = "fptshop", "long_chau"
@@ -104,18 +105,20 @@ def test_every_route_is_gated_by_the_new_permission():
 
 # ── R-2: scope = lead-role prefix, same home tenant ─────────────────────────
 
-class _Kc:
-    users = {
-        "u1": {"username": "op.ams", "email": "op@example.com", "enabled": True,
-               "attributes": {"chain": [HOME]}},
-        "u2": {"username": "hr.only", "enabled": True, "attributes": {"chain": [HOME]}},
-        "u3": {"username": "ams.lc", "enabled": True, "attributes": {"chain": [TARGET]}},
-        "u4": {"username": "builder", "enabled": True, "attributes": {"chain": [HOME]}},
-        "u5": {"username": "gone.ams", "enabled": False, "attributes": {"chain": [HOME]}},
-    }
+_USERS = {
+    "u1": {"username": "op.ams", "email": "op@example.com", "enabled": True,
+           "attributes": {"chain": [HOME]}},
+    "u2": {"username": "hr.only", "enabled": True, "attributes": {"chain": [HOME]}},
+    "u3": {"username": "ams.lc", "enabled": True, "attributes": {"chain": [TARGET]}},
+    "u4": {"username": "builder", "enabled": True, "attributes": {"chain": [HOME]}},
+    "u5": {"username": "gone.ams", "enabled": False, "attributes": {"chain": [HOME]}},
+}
+_GROUPS = {"u1": [f"/chains/{HOME}"], "u2": [f"/chains/{HOME}"], "u3": [f"/chains/{TARGET}"],
+           "u4": [f"/chains/{HOME}"], "u5": [f"/chains/{HOME}"]}
 
-    def get_user(self, uid):
-        return self.users[uid]
+
+def _kc():
+    return ChainDirectory(_USERS, _GROUPS)
 
 
 HELD = {"u1": ["ams.operator", "hr.approver"], "u2": ["hr.operator"], "u3": ["ams.operator"],
@@ -126,7 +129,7 @@ HELD = {"u1": ["ams.operator", "hr.approver"], "u2": ["hr.operator"], "u3": ["am
 def directory(monkeypatch):
     from services.api import _admin_users_roles
 
-    monkeypatch.setattr(pdir, "_client", lambda: _Kc())
+    monkeypatch.setattr(pdir, "_client", _kc)
     monkeypatch.setattr(_admin_users_roles, "resolve_namespaces", lambda c: None)
     monkeypatch.setattr(_admin_users_roles, "read_app_roles_bulk", lambda c, ns: HELD)
 
@@ -140,6 +143,70 @@ def test_department_people_is_the_lead_role_prefix_in_home(directory):
     assert [u["username"] for u in both] == ["hr.only", "op.ams"]
     admin = pdir.department_people(_p("platform.admin"), home=HOME)
     assert [u["username"] for u in admin] == ["builder", "hr.only", "op.ams"]  # all of home
+
+
+# ── #2070: home tenant = the LOGIN rule (exactly one /chains/<t> group) ─────
+
+_SSO_USERS = {  # SSO people carry the group only; the attribute must not decide
+    "s1": {"username": "sso.only", "email": "s1@example.com", "enabled": True},
+    "s2": {"username": "attr.only", "enabled": True, "attributes": {"chain": [HOME]}},
+    "s3": {"username": "two.chains", "enabled": True, "attributes": {"chain": [HOME]}},
+    "s4": {"username": "sub.group", "enabled": True},
+    "s5": {"username": "wrong.attr", "enabled": True, "attributes": {"chain": [TARGET]}},
+}
+_SSO_GROUPS = {"s1": [f"/chains/{HOME}", "/kb/ams/author"], "s2": ["/kb/ams/author"],
+               "s3": [f"/chains/{HOME}", f"/chains/{TARGET}"],
+               "s4": [f"/chains/{HOME}/hn"], "s5": [f"/chains/{HOME}"]}
+_SSO_HELD = {uid: ["ams.operator"] for uid in _SSO_USERS}
+
+
+@pytest.fixture
+def sso_directory(monkeypatch):
+    from services.api import _admin_users_roles
+
+    kc = ChainDirectory(_SSO_USERS, _SSO_GROUPS)
+    monkeypatch.setattr(pdir, "_client", lambda: kc)
+    monkeypatch.setattr(_admin_users_roles, "resolve_namespaces", lambda c: None)
+    monkeypatch.setattr(_admin_users_roles, "read_app_roles_bulk", lambda c, ns: _SSO_HELD)
+    monkeypatch.setattr(_admin_users_roles, "read_app_roles",
+                        lambda c, uid, ns: _SSO_HELD[uid])
+    users = {u["username"]: {"id": uid, **u} for uid, u in _SSO_USERS.items()}
+    from services.runtime import keycloak_client
+
+    monkeypatch.setattr(keycloak_client, "find_enabled_user", users.get)
+    return kc
+
+
+def test_group_decides_home_not_the_chain_attribute(sso_directory):
+    """Group only ⇒ listed; attribute only ⇒ not; two chain groups ⇒ no home; a sub-group
+    of /chains/<home> counts (same as login); a wrong attribute is ignored."""
+    for p in (_p("ams.lead"), _p("platform.admin")):
+        listed = pdir.department_people(p, home=HOME)
+        assert [u["username"] for u in listed] == ["sso.only", "sub.group", "wrong.attr"]
+        assert {u["chain"] for u in listed} == {HOME}
+    assert [u["username"] for u in pdir.department_people(_p("ams.lead"), home=TARGET)] == []
+
+
+def test_department_people_calls_are_bounded(sso_directory):
+    """No per-person lookup: the list reads the /chains subtree + its members only."""
+    pdir.department_people(_p("ams.lead"), home=HOME)
+    assert "get_user" not in sso_directory.calls and "user_groups" not in sso_directory.calls
+    assert sso_directory.calls.count("admin_group_members") == 3  # fptshop, fptshop/hn, long_chau
+
+
+def test_missing_home_group_is_503_not_an_empty_department(sso_directory):
+    with pytest.raises(AppException) as caught:
+        pdir.department_people(_p("ams.lead"), home="no_such_tenant")
+    assert caught.value.definition.code == "KEYCLOAK_UNAVAILABLE"
+
+
+def test_person_in_scope_reads_the_group(sso_directory):
+    assert pdir.person_in_scope(_p("ams.lead"), home=HOME, person_sub="sso.only")["chain"] == HOME
+    assert pdir.person_in_scope(_p("ams.lead"), home=HOME, person_sub="wrong.attr")["chain"] == HOME
+    for who in ("attr.only", "two.chains"):
+        with pytest.raises(AppException) as caught:
+            pdir.person_in_scope(_p("ams.lead"), home=HOME, person_sub=who)
+        assert caught.value.definition.code == "PEOPLE_SCOPE_FORBIDDEN", who
 
 
 def test_directory_down_is_503_not_an_empty_department(monkeypatch):
@@ -163,7 +230,7 @@ def test_person_outside_scope_is_403(monkeypatch):
              "hr.only": {"id": "u2", "username": "hr.only", "enabled": True,
                          "attributes": {"chain": [HOME]}}}
     monkeypatch.setattr(keycloak_client, "find_enabled_user", users.get)
-    monkeypatch.setattr(pdir, "_client", lambda: _Kc())
+    monkeypatch.setattr(pdir, "_client", _kc)
     monkeypatch.setattr(_admin_users_roles, "resolve_namespaces", lambda c: None)
     monkeypatch.setattr(_admin_users_roles, "read_app_roles", lambda c, uid, ns: HELD[uid])
     for who in ("op.lc", "hr.only", "nobody"):

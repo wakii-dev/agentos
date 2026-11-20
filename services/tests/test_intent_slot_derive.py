@@ -123,7 +123,7 @@ def test_a_link_is_one_url_value_and_nothing_inside_it_is_another():
                     "TADS-1", today=date(2026, 10, 28))
     assert [f.value for f in found.urls] == [
         "https://jira.example.test/browse/TADS-65703/2026-10-01"]
-    assert [f.value for f in found.tokens] == ["xem", "nh", "TADS-1"]
+    assert [f.value for f in found.tokens] == ["xem", "TADS-1"]  # «nhé» is no code (#2099)
     assert found.dates == () and found.numbers == ()
 
 
@@ -562,7 +562,10 @@ def test_the_form_lets_the_inputs_read_from_an_asked_ticket_be_left_blank(calls)
     assert fields["issue_key"]["required"] is True and "note" not in fields["issue_key"]
     for name in ("project_key", "issue_type"):
         assert fields[name]["required"] is False
-        assert fields[name]["note"] == "Để trống, em tự lấy từ «Mã ticket Jira»."
+    # #2113: one note per source, on its first field — not repeated under each one.
+    assert fields["project_key"]["note"] == (
+        "Để trống ô này và «Loại ticket», em tự lấy từ «Mã ticket Jira».")
+    assert "note" not in fields["issue_type"]
 
 
 def test_a_ticket_sent_from_the_form_fills_the_blank_inputs(calls):
@@ -742,3 +745,12 @@ def test_the_redactor_keeps_links_and_account_codes(derive_db):
         redacted, _, blocked = intent_gateway._guard_and_redact(
             derive_db, text, surface="cowork", tenant_id=TENANT, turn_id="turn_t")
         assert not blocked and redacted == text
+
+
+@pytest.mark.parametrize('code,page', [('TBhZF', '341383244'), ('FjLqBg', '116011542')])
+def test_opt_in_confluence_tiny_binding(code, page):
+    raw = {'from_url': {'hosts_config': 'confluence', 'decoder': 'confluence_tiny'},
+           'from_tool': [{'server': 'confluence', 'tool': 'confluence_get_page',
+                          'args': {'page_id': '{query.pageId}'}, 'take': '/space'}]}
+    assert slot_derive.link_bindings(f'https://{WIKI}/x/{code}', slot_derive.parse(raw),
+                                     HOSTS['confluence']) == {'query.pageId': page}

@@ -38,6 +38,8 @@ import { MyFeedbackPage } from "@/pages/MyFeedback";
 import { AdminUsersPage } from "@/pages/admin/AdminUsers";
 import { AdminRbacPage } from "@/pages/admin/AdminRbac";
 import { AdminPoliciesPage } from "@/pages/admin/AdminPolicies";
+import { AdminAutoApprovalPage } from "@/pages/admin/AdminAutoApproval";
+import { AdminAutoApprovalLogPage } from "@/pages/admin/AdminAutoApprovalLog";
 import { AdminDepartmentsPage } from "@/pages/admin/AdminDepartments";
 import { AdminTenantsPage } from "@/pages/admin/AdminTenants";
 import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
@@ -121,6 +123,9 @@ export default function App() {
       <Route path="/admin/users" element={<RequireAuth><AdminUsersPage /></RequireAuth>} />
       <Route path="/admin/rbac" element={<RequireAuth><AdminRbacPage /></RequireAuth>} />
       <Route path="/admin/policies" element={<RequireAuth><AdminPoliciesPage /></RequireAuth>} />
+      {/* Tự duyệt + nhật ký (approval-policy-admin R-9/R-10): quyền auto_approval.admin. */}
+      <Route path="/admin/auto-approval" element={<RequireAuth><AdminAutoApprovalPage /></RequireAuth>} />
+      <Route path="/admin/auto-approval-log" element={<RequireAuth><AdminAutoApprovalLogPage /></RequireAuth>} />
       <Route path="/admin/departments" element={<RequireAuth><AdminDepartmentsPage /></RequireAuth>} />
       <Route path="/admin/tenants" element={<RequireAuth><AdminTenantsPage /></RequireAuth>} />
       <Route path="/admin/domains" element={<RequireAuth><AdminDomainsPage /></RequireAuth>} />

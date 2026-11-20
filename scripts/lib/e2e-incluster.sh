@@ -11,7 +11,9 @@
 #      `rollout restart|status` of agentos-api, get/list pods) + `get` on the two namespaces.
 #   2. Secret agentos-e2e-runner from the two account FILES (kubectl reads them; nothing printed).
 #   3. A Job (backoffLimit 0) running the runner image: scripts/e2e/incluster-entrypoint.sh →
-#      the SAME `e2e-local.sh --target eks` lane loop, ingress via its ClusterIP.
+#      the SAME `e2e-local.sh --target eks` lane loop, ingress via its ClusterIP — always
+#      E2E_DIAL=nginx: a pod cannot resolve the public host (probe 2026-11-17 from
+#      deploy/agentos-api: "Name or service not known"; spec e2e-public-dial R-3).
 #   4. Stream the pod log, copy the run dir back to tmp/e2e-local/<run>/, delete the Job.
 #      Exit = the in-pod lane loop's exit code (0 all pass · 1 a lane failed · 2 usage);
 #      a run that could not be collected exits 1.
@@ -90,7 +92,7 @@ job, image, ip, *args = sys.argv[1:]
 host = os.environ["E2E_HOST"]
 env = {k: os.environ[k] for k in ("DEV_EKS_HOST", "DEV_EKS_OIDC_ISSUER") if os.environ.get(k)}
 env.update(E2E_INGRESS_ADDR=ip, E2E_KUBE_CLUSTER="in-cluster:cluster/" + os.environ["DEV_CLUSTER"],
-           E2E_DIAL_PORT="9443", E2E_S3_DIAL_PORT="9080")
+           E2E_DIAL="nginx", E2E_DIAL_PORT="9443", E2E_S3_DIAL_PORT="9080")
 pod = {
     "serviceAccountName": os.environ["SA"], "restartPolicy": "Never",
     # the app pods' own pool (infra/helm/agentos-*/values-dev-eks.yaml): every other node is

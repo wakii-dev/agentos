@@ -382,6 +382,13 @@ def bind_run_sessions(
         if own != skey:
             vault.bind_worker(own, worker_id, bound_by=initiator)
             bound.append(own)
+    # HR-07b R-5 / AD-8: a portal read as the runner binds the initiator's OWN session.
+    from ._run_portal_sessions import bind_owner_portal_sessions
+
+    for key, worker_id in bind_owner_portal_sessions(
+            store, vault, defn, inputs, initiator=initiator, tenant_id=tenant_id).items():
+        worker_map[key] = worker_id
+        bound.append(key)
 
     if bound:
         store.audit(actor=initiator, event_type="session.bound", payload={
@@ -395,7 +402,8 @@ def bind_run_sessions(
 # ── 7. Required-session gate ─────────────────────────────────────────────────
 
 def assert_required_sessions_bound(
-    defn: Any, inputs: dict, bound_keys: list[str], workflow_id: str
+    defn: Any, inputs: dict, bound_keys: list[str], workflow_id: str, *,
+    store: Any = None, tenant_id: str | None = None, initiator: str | None = None,
 ) -> None:
     """Issue #8 Defect B fail-fast: if the workflow requires portal sessions for
     THIS submission (derived from step capability/activity — the authoritative
@@ -410,12 +418,15 @@ def assert_required_sessions_bound(
     whose guard (e.g. ``live_mode == true``) evaluates falsy for these inputs.
     In the DEFAULT upload (file) mode (``live_mode`` false/absent) every
     tax-recon fetch step auto-skips → required set is empty → no 409, the run
-    proceeds with guarded fetch steps auto-skipped exactly as the runtime does."""
+    proceeds with guarded fetch steps auto-skipped exactly as the runtime does.
+    HR-07b R-5: a portal read as the runner is resolved only when the initiator's own
+    session key of it (``store``/``tenant_id``/``initiator``) is in ``bound_keys``."""
     from ..runtime.session_preflight import (
         collect_session_capabilities,
         required_sessions_for_inputs,
         portal_for_capability,
     )
+    from ._run_portal_sessions import bound_portal_sources, session_required_problem
 
     _required = required_sessions_for_inputs(defn, inputs)
     if not _required:
@@ -432,22 +443,11 @@ def assert_required_sessions_bound(
         portal_for_capability(cap)
         for key, cap in _cap_by_key.items()
         if portal_for_capability(cap) and key in bound_keys
-    }
+    } | bound_portal_sources(store, defn, inputs, bound_keys, tenant_id=tenant_id,
+                             initiator=initiator)
     _missing = [s for s in _required if s.get("source_system") not in _resolved_portals]
     if _missing:
-        raise workflow_problem(
-            "SESSION_REQUIRED",
-            detail="Một hoặc nhiều phiên đăng nhập cổng cần thiết cho lượt chạy này chưa sẵn sàng.",
-            detail_en="One or more portal login sessions required for this run are not available.",
-            resolution="Mở trang Phiên đăng nhập, đăng nhập vào các cổng được liệt kê, rồi thử chạy lại.",
-            resolution_en="Open the Sessions page, log in to the listed portals, then retry the run.",
-            scope="run", phase="start",
-            phase_label="Khởi chạy", phase_label_en="Run start",
-            step_name="Kiểm tra phiên", step_name_en="Session check",
-            step_task="Xác minh phiên đăng nhập cổng đã sẵn sàng.",
-            step_task_en="Verify the portal login sessions are ready.",
-            resource_id=workflow_id,
-        )
+        raise session_required_problem(workflow_id, [s["source_system"] for s in _missing])
 
 
 # ── 8. Run inputs (server-authoritative chain) ───────────────────────────────

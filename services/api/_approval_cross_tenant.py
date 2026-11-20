@@ -83,15 +83,22 @@ def _is_for(appr: dict, p: Any, named: set[str]) -> bool:
     return str(appr.get("run_id") or "") in named
 
 
+def _shown_at(row: dict) -> str:
+    """The time a row sorts by — ``COALESCE(surfaced_at, created_at)``, the key
+    ``store.list_approvals`` orders by (#2259 D-2: a kept card that was bumped is new)."""
+    return str(row.get("surfaced_at") or row.get("created_at") or "")
+
+
 def merge(rows: list[dict], extra: list[dict]) -> list[dict]:
     """``rows`` + the ``extra`` ones not already there (by ``approval_id``), newest first —
-    the order ``store.list_approvals`` gives, so a card from another tenant sits among
-    the others by time instead of after all of them (#1976)."""
+    the order ``store.list_approvals`` gives (``surfaced_at`` else ``created_at``, DESC), so
+    a card from another tenant sits among the others by time instead of after all of them
+    (#1976)."""
     seen = {r.get("approval_id") for r in rows}
     out = rows + [r for r in extra if r.get("approval_id") not in seen]
     if len(out) == len(rows):
         return rows
-    return sorted(out, key=lambda r: str(r.get("created_at") or ""), reverse=True)
+    return sorted(out, key=_shown_at, reverse=True)
 
 
 def decides_elsewhere(store: Any, appr: dict, p: Any, *, home: str | None) -> bool:

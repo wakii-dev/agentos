@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS — Gộp INC-20.1 vào INC-03.1</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS — Gộp INC-20.1 vào INC-03.1</h1>
+  <div class="sub">Spec slug <code>ams-inc-20-1-merge</code> · Owner: B (AMS dự án) · Born 2026-11-18</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-18</td><td>Initial draft.</td></tr>
+      <tr><td>2026-11-18</td><td>B approve spec. Thực hiện T-1..T-3 (#2253); T-4 chờ.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Quyết định nghiệp vụ:</b> Phó phòng AMS chốt ngày <b>2026-11-17</b>: use case INC-20.1 "Lỗi không map tiền, không đẩy đơn" gộp chung vào INC-03.1 "Đơn hàng TTOL thành công không đẩy thẳng shop".</p>
+    <p><b>Căn cứ:</b> workbook AMS <code>UC_INC20.1.xlsx</code> (bản cập nhật) — hai use case cùng đầu vào (mã đơn + ảnh KH thanh toán thành công), cùng cách kiểm (đối chiếu ảnh ↔ đơn trên RSA, xem <code>isPayment</code>) và cùng kết luận: <code>isPayment = true → PL1.2</code> (dev RSA Ecom), <code>false → PL1.1</code> (dev Payment). AMS ghi chính trong workbook "INC-20 gần trùng INC-03 sub 1".</p>
+    <p><b>Hiện trạng code (ci, 2026-11-18):</b></p>
+    <ul>
+      <li><code>wf_ams_inc_03_1</code> 2.3.1 (tenant <code>long_chau</code>) — đã chạy trên aegis (đọc ticket, OCR ảnh, <code>lc-rsa-order-read</code> + <code>lc-payment-read</code>), kết luận qua bảng <code>ams_w2_conclusions</code> đã có <code>paid → PL1.2 / rsa_ecom_be</code>, <code>not_paid|mixed → PL1.1 / payment</code>. Khớp đúng kết luận AMS chốt cho INC-20.1.</li>
+      <li><code>wf_ams_inc_20_1</code> 1.2.6 (tenant <code>long_chau</code>, <code>published</code>) — khung đời cũ: <code>rsa-ecom</code> mock, số đơn/số tiền trên ảnh nhập tay, PL nhập tay.</li>
+      <li>W1-01 (<code>wf_ams_w1_01</code>, bước <code>s07a_project_key</code>) chấm từ khoá INC-20.1 riêng (<code>kw_9</code>: "không map tiền", "không đẩy đơn", "isPayment", "RSA Ecom") — từng tranh ticket với INC-03.1 (<code>services/tests/test_ams_w1_inc031_monitor_first.py</code>).</li>
+    </ul>
+    <p><b>Vì sao không xoá:</b> giữ dòng workflow, các version và run lịch sử của INC-20.1 làm bằng chứng (P3.2 soft-delete).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Thu hồi <code>wf_ams_inc_20_1</code>, không xoá.</td><td>Instance <code>long_chau</code> có <code>status = deprecated</code>, <code>replaced_by</code> = instance INC-03.1, audit <code>workflow.deprecated</code> có lý do nêu quyết định AMS 2026-11-17; version + run cũ còn nguyên; trigger đã gỡ; không chạy mới được từ chat/ticket.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Seed pack không publish lại INC-20.1.</td><td>Chạy lại loader (deploy, DB mới) không đưa INC-20.1 về <code>published</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Chat "không map tiền" vào INC-03.1.</td><td>Câu mẫu intent của INC-20.1 chuyển sang <code>wf_ams_inc_03_1</code>; câu "đơn RSA Ecom không map tiền, không đẩy đơn" nhận diện ra INC-03.1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Ticket "không map tiền" vào INC-03.1 ở W1-01.</td><td>Từ khoá riêng của INC-20.1 ("không map tiền", "RSA Ecom") gộp vào điểm INC-03.1; <code>kw_scores</code> không còn INC-20.1; test định tuyến xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Test + tài liệu không còn trỏ INC-20.1 như use case sống.</td><td>Ca golden còn đúng của INC-20.1 chuyển sang golden INC-03.1; tài liệu ghi "đã gộp vào INC-03.1 (AMS 2026-11-17)".</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p class="muted"><b>Ngoài phạm vi:</b> INC-03.1 đọc loại "ảnh kiểm tra trên portal đối tác" (workbook INC-20.1 bước 2.1) — mở issue riêng nếu AMS cần. Không đổi bước, PL hay bảng kết luận của INC-03.1.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi gộp</h3>
+    <div class="diagram">
+      <div class="flabel">Ticket Jira / câu chat "không map tiền"</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">W1-01 s07a</span><span class="d">kw INC-03.1 + từ khoá cũ của INC-20.1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">wf_ams_inc_03_1</span><span class="d">intent + câu mẫu INC-20.1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">PL1.2 / PL1.1</span><span class="d">ams_w2_conclusions (không đổi)</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">wf_ams_inc_20_1</span><span class="d">deprecated → replaced_by INC-03.1; run/version giữ</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Giữ nguyên</span><span class="l-err">Thu hồi</span></div>
+    </div>
+
+    <h3>Harness component (G0)</h3>
+    <p><b>Governance</b> (vòng đời workflow: deprecate + audit) và <b>Orchestration</b> (định tuyến W1-01 / intent). Dùng đường có sẵn, không mở đường mới.</p>
+
+    <h3>R-1/R-2 — Thu hồi (canonical path)</h3>
+    <ul>
+      <li><b>Deprecate:</b> đường DUY NHẤT <code>services/api/_workflows_lifecycle_state.py::deprecate_workflow</code> (route <code>POST /workflows/{wf_id}/deprecate</code>, body <code>reason</code> + <code>replaced_by</code>) — đặt <code>status='deprecated'</code>, ghi <code>replaced_by</code>, audit <code>workflow.deprecated</code>, gỡ trigger qua <code>triggers.arming.resync_triggers</code>. Gọi trên instance <code>wf_ams_inc_20_1.long_chau</code> với <code>replaced_by = wf_ams_inc_03_1.long_chau</code>.</li>
+      <li><b>Pack:</b> loader (<code>services/runtime/workforce_seed/loader.py</code>, nhánh "owner's state kept: never re-publish a deprecated one") không publish lại một dòng đã <code>deprecated</code>. Để DB mới cũng không publish lại, entry INC-20.1 trong pack W2 khai <code>status</code> khác <code>published</code> (xem OQ-1). KHÔNG bỏ entry khỏi pack: R-8b (<code>pack_retire.archive_stale_workflows</code>) sẽ chuyển sang <code>archived</code> với lý do chung "không còn trong instance của pack" — mất lý do + <code>replaced_by</code>.</li>
+      <li>Version pack W2 tăng (0.4.0 → 0.4.1); bản <code>authoring/</code>, <code>drafts/</code> và bản build đồng bộ theo đường sinh pack hiện có.</li>
+    </ul>
+
+    <h3>R-3 — Câu mẫu chat</h3>
+    <p><code>wf_ams_inc_03_1.intent.examples</code> thêm 8 câu mẫu của INC-20.1 (trùng thì bỏ); <code>negative_examples</code> giữ. Version INC-03.1 2.3.1 → 2.3.2 (chỉ intent, không đổi bước).</p>
+
+    <h3>R-4 — W1-01</h3>
+    <p>Trong <code>wf_ams_w1_01 › s07a_project_key › derivations</code>: thêm <code>(?i)không\ map\ tiền</code> và <code>(?i)RSA\ Ecom</code> vào danh sách <code>kw_0</code> (INC-03.1; "không đẩy đơn", "isPayment" đã có); bỏ cặp <code>['INC-20.1', col['kw_9']]</code> khỏi <code>kw_scores</code> và bỏ derivation <code>kw_9</code> — KHÔNG đánh số lại <code>kw_10…</code> (tránh đổi chạm các dòng khác). Đây là dữ liệu từ khoá của bước, không phải nhánh code per-case.</p>
+    <p class="muted">Rủi ro: "RSA Ecom" là từ chung, có thể nâng điểm INC-03.1 cho ticket của use case khác có nhắc RSA Ecom. Test định tuyến hiện có phải xanh; nếu đỏ, bỏ "RSA Ecom", chỉ giữ "không map tiền".</p>
+
+    <h3>R-5 — Golden + tài liệu</h3>
+    <ul>
+      <li><code>services/tests/fixtures/workflow_golden/wf_ams_inc_20_1*.jsonl</code> giữ nguyên (bằng chứng, golden của version cũ); ca nào còn đúng nghiệp vụ được chép sang golden INC-03.1, viết lại theo đầu vào/đầu ra của INC-03.1.</li>
+      <li>Tài liệu: <code>docs/specs/_tools/dwf-tool-bindings.json</code>, <code>docs/integrations/mcp-requirements.html</code>, <code>mcp-tool-contracts.html</code>, <code>open-questions-hr-ams.md</code> (AM-02 bỏ INC-20.1), <code>docs/project/factory-onboarding-plan.html</code>, <code>docs/guide/digital-worker-team-test-guide.html</code> — ghi "đã gộp vào INC-03.1". Trang sinh tự động sửa bằng bộ sinh, không sửa tay.</li>
+    </ul>
+
+    <h3>Boundary contracts</h3>
+    <table>
+      <tr><th>Contract</th><th>Hai phía</th></tr>
+      <tr><td>Pack JSON ↔ loader</td><td>trường <code>status</code> của workflow trong pack ↔ <code>loader.py</code> (<code>wants</code>)</td></tr>
+      <tr><td>W1-01 <code>kw_scores</code> ↔ chọn use case</td><td>mã use case ↔ workflow đích W2</td></tr>
+      <tr><td>Deprecate API</td><td><code>DeprecateBody</code> ↔ <code>deprecate_workflow</code></td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. Không áp dụng.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1 (OQ-1):</b> pack khai <code>wf_ams_inc_20_1</code> <code>"status": "tested"</code> (overlay authoring + bản phát hành). <code>pack_v2.DECLARED_STATUSES</code> chỉ nhận <code>tested|published</code>; loader không publish dòng <code>tested</code>, giữ nguyên dòng đã <code>deprecated</code>. Không sửa loader.</li>
+      <li><b>AD-2:</b> W1-01 dùng bảng <code>ams_use_case_keywords</code> (không phải expr <code>kw_N</code> của bản phát hành): bỏ 4 dòng INC-20.1, thêm dòng INC-03.1 «không map tiền» (weight 1), KHÔNG thêm «RSA Ecom». Bỏ dòng INC-20.1 khỏi <code>ams_use_case_routes</code> và khỏi <code>allowed_targets</code>. Bảng keywords 1.9.0→1.10.0, routes 1.8.0→1.9.0, W1-01 1.44.1→1.44.2 (#2066). Hệ quả: ticket chỉ có «RSA Ecom không đẩy đơn» hoà điểm giữa INC-03.1/03.2/05.1 ⇒ để AMS chọn (degrade-to-resolvable).</li>
+      <li><b>AD-3:</b> <code>description</code> không thuộc khoá overlay (<code>_pack_from_template_finish.WF_KEYS</code>) ⇒ giữ nguyên mô tả của INC-20.1 (lấy từ workbook); việc gộp ghi ở dòng ghi chú pack + <code>replaced_by</code> khi deprecate.</li>
+      <li><b>AD-4:</b> không sửa trang sinh (<code>factory-onboarding-plan.html</code>, <code>mcp-requirements.*</code>, <code>mcp-tool-contracts.html</code>, <code>dwf-tool-bindings.json</code>, inventory trong <code>digital-worker-factory.html</code>/<code>mcp-enabler.html</code>) — nguồn là workbook AMS, cập nhật khi AMS phát hành workbook mới. Golden <code>wf_ams_inc_20_1*.jsonl</code> giữ làm bằng chứng; không chép sang INC-03.1 (đầu vào khác hẳn: INC-03.1 đọc ảnh bằng OCR, không có <code>paid_order_code</code>/<code>paid_amount</code>) — R-5 golden phần này bỏ.</li>
+      <li><b>AD-5:</b> rebase sau #2252: INC-03.1 2.4.0→2.4.1 (thay 2.3.2), test ghim của #2252 cập nhật. INC-20.1 1.2.6→1.2.7 (gate pack-versions: đổi status = đổi định nghĩa); version các test ghim W1-01/INC-03.1 cập nhật theo bump (không đổi assertion hành vi).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Pack W2: entry INC-20.1 không publish lại (OQ-1), INC-03.1 thêm câu mẫu, bump version; đồng bộ authoring/drafts/build.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Pack W1: gộp từ khoá vào <code>kw_0</code>, bỏ INC-20.1 khỏi <code>kw_scores</code>; cập nhật <code>test_ams_w1_inc031_monitor_first.py</code> + test pack liên quan.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Golden INC-03.1 nhận ca còn đúng của INC-20.1; tài liệu R-5.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Deploy dev EKS; gọi <code>/deprecate</code> cho <code>wf_ams_inc_20_1.long_chau</code> (lý do + <code>replaced_by</code>); E2E.</td><td>M</td><td>T-1, T-2</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: DB EKS — <code>status, replaced_by</code> của <code>wf_ams_inc_20_1.long_chau</code>; audit <code>workflow.deprecated</code>; số <code>workflow_versions</code> và run cũ không đổi so với trước.</li>
+      <li>R-2: pytest loader trên PG — seed pack W2 vào DB mới thì INC-20.1 không <code>published</code>; seed lại sau deprecate giữ <code>deprecated</code>.</li>
+      <li>R-3: E2E qua <code>ci-agentos.frt.vn</code> (realm CI): chat "đơn RSA Ecom không map tiền, không đẩy đơn" → đề xuất INC-03.1.</li>
+      <li>R-4: <code>test_ams_w1_inc031_monitor_first.py</code> + ca mới "không map tiền" → INC-03.1; pytest W1 trên EKS so danh sách đỏ với merge-base.</li>
+      <li>R-5: golden INC-03.1 xanh; <code>grep -rn "INC-20.1"</code> chỉ còn ở chỗ ghi "đã gộp" / bằng chứng.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Pack khai INC-20.1 thế nào để DB mới không publish lại?</td><td><code>"status": "tested"</code> (AD-1)</td><td>2026-11-18</td></tr>
+      <tr><td>OQ-2</td><td>Bước deprecate trên EKS chạy bằng tài khoản nào (quyền <code>workflow.deprecate</code>)? Đề xuất: tài khoản admin E2E của realm CI.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Run INC-20.1 đang dở (nếu có) xử lý ra sao? Đề xuất: để chạy hết, không can thiệp.</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>review/DW-AMS/UC_INC20.1.xlsx</code> (workbook AMS cập nhật, không commit)</li>
+      <li><code>docs/specs/ams-inc-03-1-aegis.html</code></li>
+      <li><code>services/api/_workflows_lifecycle_state.py</code>, <code>services/runtime/workforce_seed/loader.py</code>, <code>services/runtime/workforce_seed/pack_retire.py</code></li>
+      <li>Rules G0, G4, P3.2 (soft-delete)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-18</h3>
+    <p>Claude chấm diff Kiro: thiếu <code>status</code> R-2 (giao lại Kiro, đã sửa); hoàn tác mô tả drafts + trang sinh (AD-3/AD-4); khai INC-20.1 vào <code>TESTED</code> của <code>test_s3_w2_pack.py</code>. pytest EKS (-k pack/ams/w1/w2/golden/template/manifest/seed): nhánh 60 đỏ / ci 59 đỏ, chênh duy nhất test TESTED — đã sửa, lượt hẹp 4 file: 5 đỏ đều có trên ci.</p>
+  </section>
+</div>
+</body>
+</html>

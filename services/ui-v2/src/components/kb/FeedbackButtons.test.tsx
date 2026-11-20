@@ -11,11 +11,13 @@ vi.mock("@/lib/kbApi", async (importOriginal) => {
 
 function renderButtons(value: number | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const ui = (v: number | null) => (
     <QueryClientProvider client={client}>
-      <FeedbackButtons messageId="kbm_42" value={value} />
-    </QueryClientProvider>,
+      <FeedbackButtons messageId="kbm_42" value={v} />
+    </QueryClientProvider>
   );
+  const view = render(ui(value));
+  return { client, rerender: (v: number | null) => view.rerender(ui(v)) };
 }
 
 beforeEach(() => {
@@ -90,6 +92,29 @@ describe("R-9 (#5) — 👎 phải nêu lý do", () => {
     renderButtons(1);
 
     expect(screen.getByText("Đã ghi nhận, cảm ơn bạn.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hữu ích" }).getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("#2300 — the vote survives the live bubble becoming the transcript row", () => {
+  it("a vote invalidates the conversation transcript, so the persisted value comes back", async () => {
+    vi.mocked(kbApi.sendFeedback).mockResolvedValue({
+      ok: true, message_id: "kbm_42", value: 1, reason: null, faq_retracted: false,
+    });
+    const { client } = renderButtons();
+    const spy = vi.spyOn(client, "invalidateQueries");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hữu ích" }));
+
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["kb", "conversation"] }));
+  });
+
+  it("a newer value from the server wins over the state the bubble mounted with", () => {
+    const { rerender } = renderButtons(null);
+    expect(screen.getByRole("button", { name: "Hữu ích" }).getAttribute("aria-pressed")).toBe("false");
+
+    rerender(1);   // the transcript re-read after the vote carries feedback = 1
+
     expect(screen.getByRole("button", { name: "Hữu ích" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

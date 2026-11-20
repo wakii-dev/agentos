@@ -70,7 +70,7 @@ def _conclude(**facts) -> list[str]:
     base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
-            "incomplete_parts": 0, **facts}
+            "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr,
                     check_form="conditions")
@@ -362,7 +362,8 @@ def test_the_whole_budget_of_rows_goes_through_s07a():
 
 def test_every_expression_of_the_touched_steps_fits_the_engine():
     for sid in ("s01a_scope", "s02q_profiles", "s02x1_split", "s02f_found", "s04c_timeline",
-                "s07a_derive", "s07_reply"):
+                "s07a_derive", "s07_reply", "s01o_oms_lookup", "s01q_oms_facts", "s01s_oms_steps",
+                "s07d_evidence_head"):
         for spec in _bound_steps()[sid]["params"]["derivations"]:
             assert len(spec.get("expr", "")) <= MAX_EXPRESSION_LENGTH, (sid, spec["as"])
 

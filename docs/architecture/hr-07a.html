@@ -180,7 +180,7 @@
             <div class="mk-sub">Bị loại</div>
             <table class="mk-tbl"><tr><th>Mã NV</th><th>Tên NV</th><th>Lý do</th></tr>
               <tr><td>50003</td><td>Phạm Văn C</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
-              <tr><td>50011</td><td>Đỗ Thị K</td><td>Thiếu ngày hết hạn HĐ hiện tại trên Inside</td></tr></table>
+              <tr><td>50011</td><td>Đỗ Thị K</td><td>Thiếu số CCCD trên Inside</td></tr></table>
             <div class="mk-sub">Cảnh báo</div>
             <table class="mk-tbl"><tr><th>Mã NV</th><th>Tên NV</th><th>Cảnh báo</th></tr>
               <tr><td>50007</td><td>Lê Văn G</td><td>HR nhập "Lê Văn G", Inside là "Lê Văn Giang"</td></tr></table>
@@ -240,15 +240,15 @@
     <p class="muted">Một người có thể bị nhiều lý do; nhân viên số ghi đủ mọi lý do. Người không tìm thấy trên Inside chỉ có một lý do đó. Người còn lại vẫn được xử lý bình thường.</p>
     <table>
       <tr><th>Trường hợp</th><th style="width:36%">Lý do hiện cho HR (ví dụ)</th></tr>
-      <tr><td>Dòng trong file thiếu thông tin bắt buộc, lương không phải số dương, ngày phụ lục sai dạng, hoặc mã loại HĐ không thuộc 7 mã trên</td><td>Dòng file sai: thiếu Mức lương HĐ</td></tr>
-      <tr><td>Cặp mã loại HĐ – mẫu HR chọn không có trong sheet HĐ (ví dụ loại 0005 mà chọn mẫu thử việc)</td><td>Mẫu 'HDTV' không dùng được cho HĐ 0005 (sheet HĐ không có cặp này)</td></tr>
+      <tr><td>Dòng trong file thiếu thông tin bắt buộc, lương không phải số dương, ngày phụ lục sai dạng</td><td>Dòng file sai: thiếu Mức lương HĐ</td></tr>
+      <tr><td>Mã mẫu không phải 1 trong 4 mẫu (HDTV, HD12T, HD24T, HD24T_PLBN); hoặc mã loại HĐ không tra được ký hiệu / thời hạn (ví dụ 0012)</td><td>Chưa có thời hạn của mã loại HĐ '0012' trong quy trình</td></tr>
       <tr><td>Chọn mẫu kèm Phụ lục bổ nhiệm mà thiếu một trong 4 thông tin phụ lục</td><td>Thiếu Số quyết định bổ nhiệm của phụ lục bổ nhiệm</td></tr>
       <tr><td>Không tìm thấy mã NV trên Inside</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
       <tr><td>Inside thiếu thông tin mà mẫu cần:
         <ul>
           <li>mọi mẫu: họ tên, ngày sinh, giới tính, địa chỉ CCCD, số CCCD, ngày cấp, nơi cấp, SĐT, email FPT;</li>
           <li>thêm cho HĐ thử việc: ngày vào làm Long Châu;</li>
-          <li>thêm cho HĐ tái ký: ngày hết HĐ hiện tại;</li>
+          <li>thêm cho HĐ có thời hạn / không thời hạn: ngày hết HĐ hiện tại (HĐ thử việc không cần);</li>
           <li>thêm cho mẫu phụ lục: level FPT.</li>
         </ul></td><td>Thiếu ngày cấp CCCD, nơi cấp CCCD trên Inside</td></tr>
       <tr><td>Inside báo đã có 2 HĐ có thời hạn liên tiếp, mà loại HĐ mới là 0024, 0005, 0006 hoặc 0007</td><td>Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký</td></tr>
@@ -267,7 +267,7 @@
   <section class="card">
     <table>
       <tr><th>Thông tin</th><th>Cách tính (theo tài liệu và file mapping)</th></tr>
-      <tr><td>Ngày bắt đầu HĐ</td><td>Thử việc: ngày vào làm Long Châu. Tái ký: ngày hết HĐ hiện tại + 1 ngày.</td></tr>
+      <tr><td>Ngày bắt đầu HĐ</td><td>Thử việc: ngày vào làm Long Châu. Tái ký: ngày hết HĐ hiện tại + 1 ngày. Inside không có ngày hết hạn ⇒ loại người đó.</td></tr>
       <tr><td>Ngày kết thúc HĐ</td><td>Thử việc: ngày bắt đầu + 59 hoặc + 29 ngày theo thời hạn thử việc của chức danh. 0005 và 0024: + 12 tháng − 1 ngày. 0006: + 24 tháng − 1 ngày. 0007: + 36 tháng − 1 ngày. 0008: không có ngày kết thúc.</td></tr>
       <tr><td>Phụ lục bổ nhiệm</td><td>Ngày bắt đầu: ngày muộn hơn giữa ngày bắt đầu HĐ và Ngày quyết định. Ngày kết thúc: ngày sớm hơn giữa ngày kết thúc HĐ và Ngày kết thúc bổ nhiệm; với HĐ không thời hạn là Ngày kết thúc bổ nhiệm.</td></tr>
       <tr><td>Level trên HĐ</td><td>Khối Shop: 2.1N. Khối BO có level FPT loại M từ 3.2 trở lên: 2.1N. Còn lại: đúng level FPT, viết lại có dấu chấm (21N thành 2.1N).</td></tr>
@@ -297,7 +297,7 @@
       <tr><th>Mã NV</th><th>Mẫu</th><th>Lý do</th></tr>
       <tr><td>50003</td><td>HD24T</td><td>Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký</td></tr>
       <tr><td>50006</td><td>HD24T_PLBN</td><td>Thiếu Số quyết định bổ nhiệm của phụ lục bổ nhiệm</td></tr>
-      <tr><td>50007</td><td>HDTV</td><td>Mẫu 'HDTV' không dùng được cho HĐ 0005 (sheet HĐ không có cặp này)</td></tr>
+      <tr><td>50007</td><td>HD36T</td><td>Mẫu 'HD36T' không có trong 4 mẫu của quy trình (HDTV, HD12T, HD24T, HD24T_PLBN)</td></tr>
       <tr><td>50008</td><td>HD12T</td><td>Thiếu địa chỉ CCCD, ngày cấp CCCD, nơi cấp CCCD trên Inside</td></tr>
       <tr><td>50009</td><td>HDTV</td><td>Chức danh 99999 không có trong sheet Chức danh</td></tr>
       <tr><td>50099</td><td>HD12T</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
@@ -315,7 +315,7 @@
     <ol class="q">
       <li><b>Inside không phản hồi:</b> dừng cả đợt và báo để HR chạy lại, thay vì bỏ từng người và tự thử lại 3 lần như tài liệu đề xuất.<span class="prop">Lý do: nhân viên số hỏi Inside một lần cho cả danh sách. Dừng cả đợt thì không có ai bị sót mà HR không biết.</span></li>
       <li><b>Một mã NV xuất hiện hai lần trong file:</b> trả lại cả file. Tài liệu có nêu việc kiểm trùng nhưng chưa nói cách xử lý.</li>
-      <li><b>HĐ tái ký mà Inside chưa có ngày hết HĐ hiện tại:</b> loại người đó, vì không tính được ngày bắt đầu. Mockup hiện chỉ để trống ngày.</li>
+      <li><b>Inside chưa có ngày hết HĐ hiện tại</b> mà HĐ sẽ ký cần ngày đó (có thời hạn / không thời hạn): loại người đó, vì không tính được ngày bắt đầu (B 15/11). HĐ thử việc không cần ngày này nên không bị loại.</li>
       <li><b>Kiểm tên mẫu trên eContract:</b> để sang giai đoạn 2, vì cần tài khoản eContract cho nhân viên số.</li>
       <li><b>Mẫu có bố cục mới</b> (bộ trường khác): đội kỹ thuật thêm vào quy trình. HR vẫn tự sửa được dữ liệu và thay file của 4 mẫu hiện có.</li>
       <li><b>Nơi chạy và xem kết quả:</b> HR nhắn Tím trên Cowork và chọn file trên thẻ Tím gửi, hoặc mở thẳng quy trình trên Portal. Kết quả hiện trong Cowork và ở trang Ca làm (tài liệu để "chờ" về kênh gửi).<span class="prop">Đã sửa theo góp ý của chị ngày 11/11.</span></li>

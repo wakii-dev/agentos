@@ -48,6 +48,8 @@ async def test_an_external_failure_is_never_rerun_by_temporal(pg_store, vault, w
             compiled_effects="write")
     assert exc.value.non_retryable is True                  # Temporal: no second attempt
     assert exc.value.type == "McpCallActivityError" and exc.value.reason == "http"
+    assert exc.value.code == "upstream_rate_limited"  # #2082: the hub's code reaches report[]
+    assert exc.value.details == ({"reason": "http", "code": "upstream_rate_limited"},)
     assert len(wire.calls) == 1
     # an internal-zone failure keeps the Temporal retry (its MCP servers honour the key)
     assert mcp_call_mod.McpCallActivityError("x", reason="http").non_retryable is False

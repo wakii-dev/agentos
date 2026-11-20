@@ -94,7 +94,7 @@ def test_the_workflow_is_hr_12e_of_the_bhxh_worker_long_chau_only_chat_only():
     assert wf["source_ref"] == "docs/specs/hr-12e-bhxh-salary-adjustment.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert wf["data_classes"] == ["employee_personal_data", "social_insurance"]
-    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.4.0"
+    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.5.0"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert wf["description"].startswith("Điều chỉnh lương BHXH")

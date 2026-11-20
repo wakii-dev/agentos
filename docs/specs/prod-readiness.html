@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prod readiness phía AgentOS</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Prod readiness phía AgentOS (v3 → han1a-prod-agentos)</h1>
+  <div class="sub">Spec slug <code>prod-readiness</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-11-17 · Nhánh <code>feat/prod-readiness</code> (từ <code>ci</code> @ 7b955442)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>Bản nháp đầu, dựa trên khảo sát code <code>origin/ci</code> @ 7b955442.</td></tr>
+      <tr><td>2026-11-17</td><td>v2 sau design review Pass 1 (2 P0, 5 P1): Helm nhận quyền sở hữu ExternalSecret áp trước; gate Secret bff/edge; áp ESO mọi chart trước helm; một bộ dựng tham số helm dùng chung template/upgrade; promote cross-account; migrate guard theo cluster + chống ghi đè prod; thêm external gateway, image ngoài, FCI test, fail-loud khi rơi về giá trị dev. B duyệt 2026-11-17.</td></tr>
+      <tr><td>2026-11-17</td><td>Implement 4 stage xong; review code Pass 2 vá 1 P1 (ConfigMap của migrate hook áp trước) + 2 P2 + 2 P3.</td></tr>
+      <tr><td>2026-11-19</td><td>T-12 (#2292, B 2026-11-19 “xem prod là pre-prod”): bộ chạy E2E có thêm đích <code>preprod</code> trong chính resolver hiện có; bắt buộc <code>E2E_CONFIRM_TARGET</code>, chỉ dial public, không kube context.</td></tr>
+      <tr><td>2026-11-19</td><td>#2306 (B 2026-11-19, ADR-0084): overlay prod api/worker đặt tier <code>faq</code> = <code>anthropic</code> / <code>claude-opus-5-5</code>, <code>externalSecrets.anthropicApiKey: true</code>, bỏ <code>LLM_EXTRA_BODY_FAQ</code>; các tier khác giữ H100. Test <code>test_prod_runs_only_the_faq_tier_on_anthropic</code> (đỏ khi gỡ).</td></tr>
+      <tr><td>2026-11-19</td><td>#2306 (B "Giữ opus 5.5"): Opus 5.5 trả 400 với forced <code>tool_choice</code> và <code>temperature</code>. Tier khai báo khả năng <code>LLM_TOOL_CHOICE_FAQ=auto</code>: gateway nhánh anthropic gửi <code>tool_choice: auto</code> + dòng nêu tên tool, thiếu tool ⇒ recover chung, hết đường / refusal / <code>max_tokens</code> ⇒ <code>StructuredOutputMissingError</code> theo section; <code>llm_cost</code> giá Opus 5.5 $4/$20. Test <code>test_llm_anthropic_tool_choice.py</code> (đỏ khi gỡ).</td></tr>
+      <tr><td>2026-11-19</td><td>#2316 (DevOps 2026-11-19): overlay prod api/worker gửi log tới Log Center production <code>https://han-log-ingest.ict.frt.vn</code> (host non-prod trả 403 cho user prod), credential <code>log-center.auth</code> prod trong bundle của release. Egress của host mới khai ở env file trên jump, không vào repo (P7). Test <code>test_prod_log_center_ships_to_the_production_ingest</code> (đỏ khi gỡ).</td></tr>
+      <tr><td>2026-11-19</td><td>#2322 (B: "tăng cpu", đo trên prod 2026-11-19): api request memory 384Mi → 1280Mi (pod ấm 930–970Mi kéo HPA memory lên 149–195%, kẹt max 4), HPA memory 80% → 90%; worker request CPU 250m → 500m (burst 100–670m/pod mỗi ~3 phút), memory giữ 2Gi, HPA <code>scaleUp.stabilizationWindowSeconds: 120</code> (burst dài nhất 38 s). Không đổi node. Test <code>test_prod_sizing_follows_the_measured_use</code> (đỏ khi gỡ).</td></tr>
+      <tr><td>2026-11-19</td><td>#2327 (audit #2325, B: "làm sao prod thật, rồi đi hardening"): ui-v2 chạy user nginx uid 101, cổng 8080, root chỉ đọc, body 1m (H-1, H-23); worker securityContext đủ + root chỉ đọc, ghi vào emptyDir <code>/tmp</code> 4Gi (<code>HOME</code>, <code>AGENTOS_DATA_DIR</code>), ephemeral-storage (H-2, H-17); init api/worker root chỉ đọc (H-21); mỗi chart một ServiceAccount không token (H-19); preStop 5 s + topology spread ui-v2/bff/edge (H-16, H-17); VirtualService chặn <code>/api/internal/*</code> (403) và <code>/api/{docs,redoc,openapi.json}</code> (404), đặt header bảo mật ở một helper cho mọi route, CSP Report-Only, không HSTS (H-4, H-8, H-18); api tắt docs khi production (H-4); deploy ghim image theo digest, preflight chặn tag có CRITICAL khi đọc được scan, chặn <code>PROD_EGRESS_HTTPS=none</code> khi Log Center bật, kiểm helm ≥ 4 + crane kèm gợi ý <code>bash -lc</code> (H-12, #2320, H-31); runbook + fixture bỏ IP nội bộ (#2318); <code>AwaitingLoginError</code> ghi log handle mờ thay username (H-27); dựng engine NER lúc khởi động api/worker (H-28).</td></tr>
+      <tr><td>2026-11-19</td><td>#2327 sau rà PMO (APPROVE-WITH-CHANGES): <code>str(AwaitingLoginError)</code> (đi ra log Temporal) là câu không tên người, không băm tên; dòng log park chỉ còn run/task id; người dùng vẫn đọc tên mình ở Hộp việc, trạng thái chờ và dòng lỗi bước (<code>user_message</code>, <code>workflow_step_policy.step_error_text</code>); lỗi cuối của run sau khi hết chờ là câu không tên. Prewarm NER không bao giờ làm sập tiến trình: lỗi ⇒ log ERROR + <code>agentos_ner_prewarm_total{outcome="error"}</code>, nạp lười giữ nguyên. <code>HOME</code>/<code>AGENTOS_DATA_DIR</code> worker vào <code>values.yaml</code> <code>env</code> như api. Cổng scan ECR quét theo digest đã ghim (ghim trước preflight), đọc cả trạng thái <code>ACTIVE</code>. Smoke kiểm header trên cả <code>/api/metrics</code> (directResponse, đã đo trên dev EKS: có đủ header). Runbook: kiểm SA <code>default</code> trước lần apply đầu, ui-v2 cần chart + image cùng lúc, K8s ≥ 1.30 cho preStop sleep.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Cluster prod <code>han1a-prod-agentos</code> đang trống; DevOps dựng hạ tầng và middleware theo <code>tmp/prod-agentos/devops-prod-requirements.md</code> (theo dõi tại <code>prod-status.md</code>). Routing public đã xong (spec <code>prod-istio-routing</code>, MR !569). Spec này gom <b>mọi việc phía AgentOS</b> để khi DevOps bàn giao, mình deploy được ngay: chart chạy được với FCI S3 + ExternalSecrets + Keycloak prod, script deploy prod v3, công cụ migrate trỏ prod, và runbook cutover.</p>
+    <p>Khảo sát code cho thấy đường prod hiện <b>không dùng được</b>:</p>
+    <ul>
+      <li><code>scripts/deploy/{deploy-prod,rollback-prod,smoke-prod,preflight}.sh</code> là bản v2: ns <code>ho-agentos</code>, chart <code>agentos-ui</code> không còn tồn tại, tự dựng Secret từ env (bỏ qua ESO).</li>
+      <li><code>render-helm.sh</code> chỉ dùng <code>--set</code>, không có overlay prod; vẫn render Ingress nginx, Secret placeholder, MinIO ingress; thiếu nodeSelector, LLM tier, Redis, OIDC BFF.</li>
+      <li>S3 cố định region <code>us-east-1</code> (<code>services/infra/s3_client.py:71,113</code>); MinIO ingress luôn render (không có cờ).</li>
+      <li>ExternalSecret chỉ có ở api/worker: DSN cố định <code>cnpg-rw</code>, map sai client secret, còn key chết, thiếu bff/edge-gateway, Redis URL đang là giá trị thường.</li>
+      <li>Công cụ migrate buộc target là loopback, cố định context <code>eks-agentos-dev</code>; không chép vault key/khoá ký edge.</li>
+      <li>Migrate Job (pre-install hook) cần Secret do ESO tạo, nhưng lần cài đầu Secret chưa có.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Nghiệm thu</th></tr>
+      <tr><td>R-1</td><td><b>S3 cho FCI qua một factory:</b> <code>AGENTOS_S3_REGION</code> và kiểu địa chỉ (path/virtual) là setting trong config module, dùng ở mọi client (thường + presign). <code>kb_faq_golden_source.py</code> bỏ boto3 riêng, đi qua <code>get_s3_client_for</code>. Mặc định giữ hành vi dev</td><td>Test factory nhận region + addressing; không còn hardcode ở <code>s3_client.py:113</code>, <code>kb_faq_golden_source.py:125</code></td></tr>
+      <tr><td>R-2</td><td><b>Không âm thầm rơi về giá trị dev ở prod:</b> khi <code>AGENTOS_ENVIRONMENT=production</code> mà S3 endpoint/khoá là mặc định dev (<code>localhost:9000</code>, <code>minioadmin</code>, <code>config_fallback.py:29,46</code>) ⇒ api/worker từ chối khởi động</td><td>Test boot đỏ khi thiếu</td></tr>
+      <tr><td>R-3</td><td><b>Secret chỉ từ ESO ở prod:</b> ExternalSecret cho api, worker, bff, edge-gateway, mcp-external-gateway; store + tiền tố KV là value; DSN host/port/db là value; thêm <code>AGENTOS_DB_MIGRATE_URL</code>; một đường S3 key; map đúng từng client secret; bỏ key chết; Redis URL thành secret; đủ key §7.1. Template Secret thường của bff/edge (và api/worker) gate bằng <code>useExternalSecrets</code> — không hai nguồn cùng tên. Cờ <code>minio.ingress.enabled</code> cho <code>minio-*.yaml</code></td><td>Render prod: mỗi key §7.1 đúng một nguồn ESO, không có Secret placeholder, không có MinIO; test đỏ khi thiếu key</td></tr>
+      <tr><td>R-4</td><td><b>Overlay prod</b> <code>values-prod-eks.yaml</code> cho api, worker, bff, edge-gateway, ui-v2, mcp-gateway, mcp-external-gateway, public-route: image ECR prod, NodePool + toleration, Ingress tắt, ESO bật, NetworkPolicy Istio + <code>extraEgress</code> theo CIDR DevOps cấp, env LLM/Redis/Keycloak/S3/Temporal/CORS/hops, resource + HPA theo §9, OTel exporter. Giá trị chưa biết dùng <code>required</code></td><td>Render với env prod giả lập sạch; thiếu giá trị ⇒ lỗi nêu tên key; <b>mọi image phải nằm dưới prefix ECR prod</b> (test)</td></tr>
+      <tr><td>R-5</td><td><b>Một bộ dựng tham số helm</b> (thư viện shell) dùng chung cho <code>render-helm.sh</code> (template) và deploy (upgrade); test chứng minh hai đường ra cùng tham số. Ghi rõ thay thế <code>values-prod-selfhost.example.yaml</code>, <code>values-fpt-cloud.yaml</code></td><td>Test so tham số template ↔ upgrade</td></tr>
+      <tr><td>R-6</td><td><b>Promote image theo digest</b> dev ECR → prod ECR (khác account): pull qua repo policy cấp cho role jump, hai token login, chép index digest (đa kiến trúc), repo prod IMMUTABLE; danh sách đủ image gồm browser-worker, mcp-vendor-rest, agentgateway và image hạ tầng cần mirror</td><td><code>--plan</code> in nguồn/đích/digest, không chạm registry</td></tr>
+      <tr><td>R-7</td><td><b>Deploy prod v3</b> thay 4 script v2: preflight (context = cluster prod, ns, CRD, store Ready, StorageClass) → áp ExternalSecret <b>của mọi chart</b> có nhãn/annotation sở hữu Helm, chờ tất cả Ready → helm upgrade theo thứ tự → smoke. Rollback = <code>helm rollback</code>; migration DB chỉ tiến, lùi bằng PITR</td><td><code>--plan</code> in đúng thứ tự; test ExternalSecret áp trước có đủ nhãn sở hữu Helm</td></tr>
+      <tr><td>R-8</td><td><b>Bộ probe dùng chung:</b> bảng probe path (đang nằm trong <code>test_public_route_render.py</code>) tách ra file dữ liệu; test render và smoke prod cùng đọc</td><td>Test render vẫn xanh; smoke đọc cùng file</td></tr>
+      <tr><td>R-9</td><td><b>Migrate tool trỏ prod an toàn:</b> context/kubeconfig/state dir là tham số; giữ guard loopback (qua port-forward); kiểm tên cluster đích bằng <code>--target-context</code> sau khi gõ xác nhận; <b>từ chối target đã có dữ liệu người dùng</b> trừ cờ tường minh; tạo bucket chỉ khi có <code>--create-bucket</code>; S3 nguồn/đích qua endpoint + region; bản sao lớn có chia lô/resume</td><td>Test guard: sai context ⇒ từ chối; target có dữ liệu ⇒ từ chối</td></tr>
+      <tr><td>R-10</td><td><b>Keycloak:</b> gỡ <code>agentos-web</code>; <code>verify-pkce-login.py</code> chế độ realm từ xa (<code>--issuer</code>, <code>--app-host</code>); scope external gateway chạy được với <code>--allow-realm</code> realm prod</td><td><code>--plan</code> realm giả</td></tr>
+      <tr><td>R-11</td><td><b>ui-v2 có probe</b>; PDB cho bff, edge-gateway, ui-v2</td><td>Render có probe + PDB</td></tr>
+      <tr><td>R-12</td><td><b>Runbook cutover</b>: điều kiện vào; extension <code>vector</code>, <code>unaccent</code>, <code>pgcrypto</code>; role <code>domain_writer/domain_reader</code> hoặc CREATEROLE; namespace Temporal; chép <code>AGENTOPS_VAULT_KEY</code> + khoá ký edge sang Vault prod; FCI: presign GET/PUT từ ngoài VPN, CORS bucket (F7); Cloudflare/Istio timeout + upload (Q8); dry-run migrate; deploy; smoke; rollback (PITR); freeze CI; rủi ro tồn dư Secret ở control plane Singapore (Q9)</td><td>B duyệt runbook</td></tr>
+    </table>
+    <p class="muted">Ngoài phạm vi: Cowork kênh prod + feed cập nhật (OQ-1).</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng deploy prod</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">preflight</span><span class="d">cluster prod, ns, store Ready, gp3</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">promote</span><span class="d">dev ECR → prod ECR theo digest</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">ESO mọi chart</span><span class="d">áp có nhãn Helm, chờ tất cả Ready</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">helm upgrade</span><span class="d">api (migrate) → worker → bff → edge → ui-v2 → mcp → external → public-route</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">smoke</span><span class="d">bảng probe dùng chung</span></div>
+    </div>
+    <h3>Quyết định thiết kế</h3>
+    <ul>
+      <li><b>ESO trước helm, Helm nhận quyền sở hữu:</b> ExternalSecret render từ chính chart (<code>helm template --show-only</code>, không có <code>lookup</code>), áp kèm <code>app.kubernetes.io/managed-by=Helm</code> + <code>meta.helm.sh/release-name</code> + <code>meta.helm.sh/release-namespace</code> ⇒ lần cài đầu Helm nhận lại object, hook migrate thấy <code>{release}-secret</code>. Áp của <b>mọi</b> chart và chờ tất cả, vì api đọc Secret của bff/edge với <code>optional: true</code> (<code>agentos-api/templates/deployment.yaml:224-237</code>).</li>
+      <li><b>Một bộ dựng tham số helm:</b> <code>scripts/deploy/lib/helm-args.sh</code> trả mảng tham số theo chart; <code>render-helm.sh</code> và <code>deploy-prod.sh</code> cùng source. Không dựng tham số lần hai (bản v2 lệch vì vậy).</li>
+      <li><b>Không secret trong values/Git:</b> overlay chỉ chứa tên store, đường KV, host. Store mặc định <code>vault-backend</code>, tiền tố <code>kv/agentos</code>, đổi bằng value (Q1).</li>
+      <li><b>Promote cross-account:</b> công cụ chép (crane/regctl/skopeo) chọn ở implement, verify phiên bản (Context7 + resolve thật), chạy trên jump; ghi <code>unverified</code> tới khi kiểm. Cần DevOps: repo policy dev ECR cho role jump đọc (thêm vào tài liệu DevOps).</li>
+      <li><b>Migrate tool:</b> không nới guard loopback; an toàn đến từ kiểm cluster đích + từ chối ghi đè dữ liệu có sẵn (mirror TRUNCATE/DELETE target, <code>_mirror_copy.py</code>).</li>
+      <li><b>Egress:</b> rule hiện loại trừ 10.0.0.0/8 nên endpoint private bị chặn; overlay thêm <code>extraEgress</code> theo CIDR/port DevOps cấp, không mở 0.0.0.0/0.</li>
+      <li><b>Dev không đổi:</b> mọi mặc định giữ hành vi dev EKS (region, MinIO bật trong values-dev-eks, ESO tắt trên dev).</li>
+    </ul>
+    <h3>Vị trí, khuôn, hợp đồng (§13.1)</h3>
+    <ul>
+      <li>Harness: Orchestration (deploy/migrate), Security (secret, egress, fail-loud config), Governance (runbook + duyệt).</li>
+      <li>Khuôn: <code>values-dev-eks.yaml</code>; <code>render-helm.sh</code> + <code>test_deploy_render_helm.py</code>; ExternalSecret api/worker hiện có.</li>
+      <li>Hợp đồng biên: env app ↔ Secret ESO ↔ đường Vault (§7.1); <code>s3_client</code> ↔ FCI; migrate tool ↔ PG/S3 prod; bảng probe ↔ test + smoke.</li>
+    </ul>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>Không dùng <code>--atomic</code></b> (Helm 4: <code>--rollback-on-failure</code>): migrate là hook chỉ tiến; tự rollback sẽ đưa image cũ lên schema mới, và uninstall lần cài đầu xoá ExternalSecret đã nhận. Dừng ở release lỗi đầu tiên, in lệnh rollback cho người vận hành.</li>
+      <li><b>Helm ≥ 4 bắt buộc</b> (server-side apply, <code>--force-conflicts</code>); jump đang v3.22.1 → Q12.</li>
+      <li><b>ConfigMap của migrate hook áp trước</b> cùng ExternalSecret (review Pass 2 P1).</li>
+      <li><b>crane v0.22.1</b> (GitHub releases, kiểm 2026-11-17) cho promote theo digest.</li>
+      <li><b>Egress</b> qua <code>networkPolicy.egressCidrs</code> (Helm không gộp list), template từ chối <code>/0</code>.</li>
+      <li><b>PDB</b> render lỗi khi <code>replicaCount ≤ minAvailable</code>.</li>
+      <li><b>Mirror:</b> thiếu bucket giờ phải có <code>--create-bucket</code>, kể cả trên dev.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Việc</th><th>File chính</th><th>Stage</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td>R-1 + R-2 S3 factory + fail-loud</td><td><code>services/api/config_infra.py</code>, <code>config_fallback.py</code>, <code>services/infra/s3_client.py</code>, <code>services/runtime/ai/eval/kb_faq_golden_source.py</code>, test</td><td>1</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>R-3 ExternalSecret + gate Secret + cờ MinIO (api, worker, bff, edge, external gateway)</td><td><code>infra/helm/agentos-{api,worker,bff,edge-gateway,mcp-external-gateway}/templates/*secret*.yaml</code>, <code>minio-*.yaml</code>, <code>values.yaml</code></td><td>1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>R-11 probe ui-v2 + PDB</td><td><code>infra/helm/agentos-{ui-v2,bff,edge-gateway}/templates/</code> (file mới/deployment ui-v2)</td><td>1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>R-10 Keycloak</td><td><code>infra/keycloak/*</code></td><td>1</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>R-8 bảng probe dùng chung</td><td><code>infra/helm/agentos-public-route/probes.yaml</code>, <code>services/tests/test_public_route_render.py</code></td><td>1</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>R-4 + R-5 overlay prod + bộ dựng tham số + test</td><td><code>infra/helm/*/values-prod-eks.yaml</code>, <code>scripts/deploy/lib/helm-args.sh</code>, <code>render-helm.sh</code>, <code>services/tests/test_deploy_render_helm.py</code></td><td>2</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>R-9 migrate tool</td><td><code>scripts/data/ci_to_eks_*.py</code>, <code>mirror_config.py</code>, <code>_mirror_copy.py</code>, test</td><td>2</td><td>✅ (9 test PG chạy qua CI .pg-test, TD-2341)</td></tr>
+      <tr><td>T-8a</td><td>R-6 promote image</td><td><code>scripts/deploy/promote-images.sh</code></td><td>2</td><td>✅</td></tr>
+      <tr><td>T-8b</td><td>R-7 deploy/rollback/smoke/preflight v3</td><td><code>scripts/deploy/{deploy-prod,rollback-prod,smoke-prod,preflight}.sh</code></td><td>3</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>R-12 runbook</td><td><code>docs/devops-deployment/prod-cutover-runbook.html</code></td><td>4</td><td>✅ chờ B duyệt runbook</td></tr>
+      <tr><td>T-10</td><td>Dev EKS không đổi hành vi: deploy nhánh, probe + E2E quick so run 20261117</td><td>—</td><td>4</td><td>✅ E2E 6/15 giống hệt run 20261117 (cùng lane, cùng số check)</td></tr>
+      <tr><td>T-11</td><td>Đồng bộ tài liệu DevOps (repo policy ECR, CIDR egress, extensions), prod-status, issue</td><td><code>tmp/prod-agentos/*</code>, GitLab</td><td>4</td><td>✅</td></tr>
+      <tr><td>T-12</td><td>E2E trên pre-prod qua cùng resolver (#2292): <code>E2E_TARGET=preprod</code> + <code>E2E_CONFIRM_TARGET=&lt;host&gt;</code>, dial public, mọi bước kubectl/PG-in-pod từ chối rõ ràng</td><td><code>scripts/lib/e2e-target.sh</code>, <code>scripts/e2e/e2e_target.py</code>, <code>scripts/e2e-local.sh</code>, <code>services/ui-v2/e2e/helpers/target.ts</code>, test</td><td>5</td><td>✅ test đỏ khi gỡ; lane <code>sso</code> PASS trên <code>oshin.frt.vn</code></td></tr>
+    </table>
+    <p>Stage 1 song song T-1..T-5 (file tách rời) → stage 2 T-6, T-7, T-8a → stage 3 T-8b → stage 4 T-9..T-11 → review code → scan → anh test → commit.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ol>
+      <li>pytest/vitest/ruff/shellcheck/helm lint sạch; test render prod đỏ khi thiếu key ESO, thiếu giá trị bắt buộc, hoặc image ngoài ECR prod.</li>
+      <li>Render prod giả lập: không Ingress nginx, không MinIO, không Secret placeholder, ExternalSecret đủ; có nodeSelector, NetworkPolicy Istio, PDB, probe.</li>
+      <li><code>deploy-prod.sh --plan</code> và <code>promote-images.sh --plan</code> in đúng thứ tự, không chạm cluster/registry.</li>
+      <li>Dev EKS sau deploy nhánh: probe + E2E quick không kém run 20261117.</li>
+      <li>Phần cần cluster prod (deploy, migrate, FCI) đo khi DevOps bàn giao, theo runbook.</li>
+    </ol>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Ai</th></tr>
+      <tr><td>OQ-1</td><td>Cowork kênh prod + feed cập nhật: spec riêng sau Authenticode (D-4), host (Q6), realm (Q4), FCI (Q7)?</td><td>B</td></tr>
+      <tr><td>OQ-2</td><td>Migrate chạy từ jump qua port-forward (spec chọn) và DevOps cấp superuser tạm cho cửa sổ migrate</td><td>B + DevOps</td></tr>
+      <tr><td>OQ-3</td><td>Store/tiền tố KV thật (Q1); CIDR egress H100, FCI, Keycloak (N7); repo policy dev ECR cho role jump</td><td>DevOps</td></tr>
+      <tr><td>OQ-4</td><td>Giá trị prod cho email escalation FPT Chat, group FPT Chat, chỉ mục log center</td><td>B</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>tmp/prod-agentos/devops-prod-requirements.md</code> (§5, §6, §7, §8, §12), <code>prod-status.md</code>, <code>prod-topology.html</code></li>
+      <li><code>docs/specs/prod-istio-routing.html</code>; <code>scripts/deploy/render-helm.sh</code>; <code>scripts/data/ci_to_eks_mirror.py</code></li>
+      <li>Khảo sát code 2026-11-17 (sub-agent, origin/ci @ 7b955442)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 2 — 2026-11-17 (code review, sub-agent senior architect)</h3>
+    <p>1 P1, 2 P2, 2 P3, đã vá: ConfigMap migrate hook chưa tồn tại lần cài đầu → áp trước; PROMOTE với registry đích khác <code>PROD_ECR_PREFIX</code> → fail-loud; <code>verify-pkce-login.py</code> chế độ remote từ chối <code>--password</code> trên argv; guard boot kiểm thêm S3 secret key mặc định; PDB chặn replicas ≤ minAvailable. Gate: 242 test, ruff, shellcheck (bash 3.2 + 5), helm lint 8 chart.</p>
+    <h3>Pass 3 — 2026-11-17 (dev EKS, orchestrator)</h3>
+    <p>Image nhánh trên dev EKS: pod Ready, probe 200/403/400, api boot bình thường. E2E quick 20261117-162911-7155 = 6/15, trùng từng lane và số check với run 20261117-122714-12677 → không regression. Chưa kiểm được: cài prod thật (Helm adopt ESO/ConfigMap, migrate hook), store Vault + keyPrefix, egress tới middleware (cần DevOps), test PG (CI).</p>
+    <h3>Pass 1 — 2026-11-17 (design review, sub-agent senior architect)</h3>
+    <p>2 P0, 5 P1, P2/P3. Đã sửa vào v2:</p>
+    <ul>
+      <li><b>P0</b> ExternalSecret áp trước helm sẽ bị Helm từ chối (ownership) → áp kèm nhãn/annotation sở hữu Helm + test.</li>
+      <li><b>P0</b> Secret bff/edge không gate, tranh chấp với ESO; bff tự sinh cookie secret ngẫu nhiên → gate trong R-3.</li>
+      <li><b>P1</b> api đọc Secret bff/edge <code>optional</code> → áp ESO mọi chart, chờ tất cả.</li>
+      <li><b>P1</b> render và deploy dựng tham số hai lần → một thư viện <code>helm-args.sh</code> + test so khớp.</li>
+      <li><b>P1</b> promote cross-account chưa nói auth → R-6 cụ thể.</li>
+      <li><b>P1</b> nới guard loopback sai chỗ; mirror xoá dữ liệu đích → kiểm cluster + từ chối target có dữ liệu.</li>
+      <li><b>P1</b> thiếu external gateway, image ngoài, test FCI; xung đột file T-2/T-3 stage 1 → gộp cờ MinIO vào T-2.</li>
+      <li><b>P2/P3</b> fail-loud khi rơi về giá trị dev (R-2); sizing/HPA/PDB/OTel; bảng probe dùng chung (R-8); extensions + PITR + rủi ro Q9 trong runbook; <code>--create-bucket</code> chung, không case riêng FCI; sửa claim region (<code>s3_client.py:71</code> là default ghi đè được).</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

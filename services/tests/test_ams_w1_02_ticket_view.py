@@ -12,7 +12,7 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
 
-TICKET_KEYS = {"issue_key", "title", "priority", "reporter", "status"}
+TICKET_KEYS = {"issue_key", "title", "priority", "reporter", "status", "monitor"}  # #2144: monitor
 
 
 def _wf(wid: str) -> dict:
@@ -40,17 +40,21 @@ def test_ticket_view_declared_without_epic_and_title_keys_unchanged() -> None:
     payload = _step("wf_ams_w1_02", "s05_approval")["payload"]
     assert set(payload["ticket_view"]) == TICKET_KEYS  # GĐ-1: no epic (OQ-5)
     # R-2: the card title still comes from the step's own keys, never the ticket's title.
-    assert payload["title"] == "${s00_run_inputs.rows_derived.0.card_title}"
-    assert payload["summary"] == "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+    # #2145: the card title = the run's card title + the ticket summary (built in s02g)
+    assert payload["title"] == "${s02g_card_title.rows_derived.0.card_title}"
+    # #2141: the ticket note (missing info) follows the fixed summary
+    assert payload["summary"].startswith("AMS xác nhận đề xuất phân loại (chế độ đề xuất)")
 
 
 def test_ticket_view_resolves_from_the_issue_already_read() -> None:
     payload = _step("wf_ams_w1_02", "s05_approval")["payload"]
     view = _resolve(payload, _vars(summary="Lỗi thanh toán ví", priority="High",
                                    reporter="nva", reporter_name="Nguyễn Văn A",
-                                   status="Open"))["ticket_view"]
+                                   status="Open", monitor_name="monitor.mau"))["ticket_view"]
     assert view == {"issue_key": "TADS-1001", "title": "Lỗi thanh toán ví", "priority": "High",
-                    "reporter": "Nguyễn Văn A", "status": "Open"}
+                    "reporter": "Nguyễn Văn A", "status": "Open", "monitor": "monitor.mau"}
+    # #2144: a ticket without a Monitor ⇒ monitor null (the FE shows no Monitor line)
+    assert _resolve(payload, _vars(summary="x"))["ticket_view"]["monitor"] is None
 
 
 def test_reporter_falls_back_to_the_account_then_empty() -> None:

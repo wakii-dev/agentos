@@ -29,8 +29,9 @@ import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
+import { ApprovalActorReadiness } from "@/components/approvals/ApprovalActorReadiness";
+import { isRejectBlocked, isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
-import { AutoApproveToggle } from "@/components/approvals/AutoApproveControls";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { Linkify } from "@/components/kb/Linkify";
@@ -39,9 +40,9 @@ import {
   amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, unpickedTermError,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
-import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, type Approval } from "@/lib/approvalsApi";
+import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime, fmtNumber } from "@/lib/format";
-import { deciderLabel } from "@/lib/approvalDecider";
+import { deciderLabel, isApprovalSettled } from "@/lib/approvalDecider";
 
 /** Đưa con trỏ về ô tìm của một ô sửa (Modal có thể portal ⇒ tìm trên cả document). */
 function focusPicker(name: string) {
@@ -92,7 +93,7 @@ export function ApprovalDecisionDialog({
 
   // Ghi chú chỉ bắt buộc khi Từ chối (ADR-0104); lỗi tự tắt khi đã đủ chữ.
   const noteError = showValidation && note.trim().length < REASON_NOTE_MIN;
-  const settled = approval.status === "approved" || approval.status === "rejected";
+  const settled = isApprovalSettled(approval.status);
   const decider = deciderLabel(approval.decided_by);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
   const readOnly = approval.can_decide === false;
@@ -100,6 +101,11 @@ export function ApprovalDecisionDialog({
   const risk = riskLabel(approval.payload?.risk);
   const editable = editableInputsOf(approval);
   const amendmentProblem = amendmentProblemOf(approval);
+  // #2156/#2259: Monitor chưa có PAT ⇒ Đồng ý khoá tới khi đã sửa ô; Từ chối khoá ĐÚNG theo
+  // quyết định server (`reject_blocked`: bước từ chối có ghi đứng tên người đó — P2-4).
+  const waitingActor = isWaitingForActor(approval);
+  const rejectBlocked = isRejectBlocked(approval);
+  const actorBlocked = waitingActor && Object.keys(changedAmendments(editable, edits)).length === 0;
 
   function decide(status: "approved" | "rejected") {
     if (deciding || readOnly) return;
@@ -141,10 +147,10 @@ export function ApprovalDecisionDialog({
         // Hai nút quyết định ở chân hộp (ngoài vùng cuộn) ⇒ luôn thấy ở 1280×720 / 1440×900 (#1729).
         settled || readOnly ? undefined : (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
+            <Button variant="danger" disabled={deciding || rejectBlocked} onClick={() => decide("rejected")}>
               {t(M.reject)}
             </Button>
-            <Button disabled={deciding} onClick={() => decide("approved")}>
+            <Button disabled={deciding || actorBlocked} onClick={() => decide("approved")}>
               {deciding ? t(M.sending) : t(M.approve)}
             </Button>
           </div>
@@ -158,7 +164,7 @@ export function ApprovalDecisionDialog({
           {approval.escalated && <EscalatedBadge />}
           <QuorumProgress approvals={approval.approvals} required={approval.required} />
           <span>{t(M.run, { id: approval.run_id })}</span>
-          <span>{t(M.createdAt, { time: fmtDateTime(approval.created_at) })}</span>
+          <span>{t(M.createdAt, { time: fmtDateTime(shownAtOf(approval)) })}</span>
           {approval.amount != null && (
             <span>
               {tNode(M.amount, {
@@ -190,7 +196,7 @@ export function ApprovalDecisionDialog({
 
         <TicketViewPanel approval={approval} />
         <PlannedActionsPanel approval={approval} />
-        <AutoApproveToggle approval={approval} />
+        {!settled && <ApprovalActorReadiness approval={approval} />}
         <EgressBindingsPanel approval={approval} />
 
         {settled && (

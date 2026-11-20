@@ -26,7 +26,7 @@ DRAFT = PACKS / "drafts" / PACK_FILE
 OVERLAY = PACKS / "authoring" / PACK_FILE
 WF = "wf_ams_inc_18_1"
 HELD = ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3", "wf_ams_inc_04_1",
-        "wf_ams_inc_04_2", "wf_ams_inc_06_1", "wf_ams_inc_09_1")
+        "wf_ams_inc_04_2", "wf_ams_inc_09_1")  # #2025: INC-06.1 moved to W2
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
 TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the repo (B's files)
 
@@ -118,6 +118,12 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
         device = [s for s in compiled["steps"] if s.get("activity") == "edge_dispatch"
                   and not s["inputs"].get("recording_id")]
         assert wf["status"] == ("published" if wf_id == "wf_ams_inc_09_1" else "tested"), wf_id
+        if wf_id == "wf_ams_inc_02_3":
+            # spec ams-inc-02-3-aegis AD-12: it reads the aegis servers only (no planned server, no
+            # device step) and the pack still keeps it 'tested' on purpose: publishing it from the pack
+            # would add it to the W1 dispatcher routes and widen the inputs of every published target
+            assert not planned and not device
+            continue
         assert bool(planned or device) == (wf["status"] == "tested"), wf_id
 
 
@@ -126,8 +132,8 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
 
     pack = _pack()
     assert {s["server_key"] for s in pack["mcp_servers"]} == {
-        "cms", "facebook", "fptshop-web", "omni", "pos", "promotion", "rsa-by-project",
-        "rsa-ict"}
+        "cms", "facebook", "fptshop-web", "ict-product-read", "ict-product-search",
+        "jira-requester-read", "omni", "pos", "promotion", "rsa-by-project", "rsa-ict"}
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]
@@ -197,18 +203,6 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
         for tenant in pack_v2.workflow_scope(pack, wf["id"]):
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
             assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
-            if wf["id"] == "wf_ams_inc_06_1":
-                # the NVC machine step has no recording: refused at the door (S3i-gen)
-                with pytest.raises(PublishRefused) as exc:
-                    publish(pg_conn, wf_id, tenant, owner)
-                pg_conn.rollback()
-                assert exc.value.reason in ("mcp_credential", "device_recording"), wf_id
-                bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
-                                       owner=owner)
-                with pytest.raises(PublishRefused) as exc:
-                    publish(pg_conn, wf_id, tenant, owner)
-                pg_conn.rollback()
-                assert exc.value.reason == "device_recording" and "NVC" in str(exc.value)
             if wf["status"] != "published":
                 continue
             with pytest.raises(PublishRefused) as exc:

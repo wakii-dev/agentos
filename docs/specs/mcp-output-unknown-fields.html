@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cổng MCP: bỏ trường thừa của kết quả đọc thay vì dừng lượt</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cổng MCP: bỏ trường thừa của kết quả đọc thay vì dừng lượt</h1>
+  <div class="sub">Spec slug <code>mcp-output-unknown-fields</code> · Issue #2348 · Born 2026-11-20</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-20</td><td>Bản đầu (#2348). <b>B duyệt</b> trong phiên ("mình fix và tạo issue cho aegis lun á ha, làm đi") sau giải thích phương án A. Issue phía aegis: <code>frt-public-projects/ecc-public/aegis#351</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Cổng MCP (<code>services/runtime/tools/mcp_client_hub.py</code>) kiểm mọi kết quả trả về theo <code>outputSchema</code> mà server công bố (<code>mcp_arg_validate.validate_schema</code>, <code>jsonschema</code>). E2E TADS-67312 (INC-03.1, 2026-11-19): <code>getOrderHistory</code> của aegis trả thêm 4 trường trong <code>shipment</code> (<code>carrierCode</code>, <code>deliveryId</code>, <code>planningId</code>, <code>statusCodeCurrent</code>) trong khi <code>outputSchema</code> khai <code>shipment</code> <code>additionalProperties: false</code> ⇒ <code>McpCallError reason=schema</code> ⇒ cả lượt dừng ở "chưa tra được đơn", dù quy trình không dùng 4 trường đó.</p>
+    <p>Upstream thêm trường là thay đổi tương thích ngược thường gặp; quy trình chỉ đọc trường đã khai. Dừng cả lượt vì trường thừa làm hệ thống giòn trước thay đổi vô hại. Hợp đồng vẫn phải được sửa ở nguồn (aegis#351).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td><b>Kết quả của tool ĐỌC: bỏ trường không khai, rồi mới kiểm.</b> Với tool có <code>effects = read</code>, trước <code>validate_schema</code>, cổng duyệt kết quả theo <code>outputSchema</code> và xoá mọi khoá nằm ở object có <code>additionalProperties: false</code> mà không có trong <code>properties</code> (cũng không khớp <code>patternProperties</code>), đệ quy vào <code>properties</code>, <code>items</code>, và các nhánh <code>anyOf</code>/<code>oneOf</code> có kiểu object khớp. Kiểu, trường bắt buộc, enum, pattern… vẫn kiểm như cũ (fail-loud).</td><td>Test: <code>shipment</code> có 4 trường thừa ⇒ qua, kết quả không còn 4 trường đó; thiếu trường bắt buộc / sai kiểu ⇒ vẫn lỗi <code>schema</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Tool GHI không đổi.</b> Kết quả của tool ghi (và tham số đầu vào mọi tool) giữ nguyên kiểm chặt — trường thừa vẫn lỗi.</td><td>Test: tool ghi có trường thừa ⇒ lỗi <code>schema</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Không im lặng.</b> Mỗi lần bỏ trường: log cảnh báo có cấu trúc (server, tool, danh sách đường dẫn trường bị bỏ — chỉ tên, không giá trị) và metric đếm <code>agentos_mcp_output_dropped_fields_total{server,tool}</code>.</td><td>Test: metric tăng, log có đường dẫn <code>shipment/carrierCode</code>…, không chứa giá trị.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">_dial</span><span class="d">kết quả thô</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">contract_view</span><span class="d">giữ nguyên</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">prune_undeclared</span><span class="d">chỉ tool đọc; log + metric</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">validate_schema</span><span class="d">kiểm chặt như cũ</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">New</span></div>
+    </div>
+    <table>
+      <tr><th>Thành phần (G0)</th><th>File</th><th>Đổi</th></tr>
+      <tr><td>Validation / Tool</td><td><code>services/runtime/tools/mcp_arg_validate.py</code> (hàm mới <code>prune_undeclared</code>, cạnh <code>validate_schema</code> — một chỗ cho lược đồ), <code>services/runtime/tools/mcp_client_hub.py</code> (gọi cho tool đọc trước <code>_validate</code>)</td><td>Thuần hàm, không đổi kết quả khi không có trường thừa. Tool đọc = <code>policy.is_write</code> là false (đã có).</td></tr>
+      <tr><td>Observability</td><td>module metric MCP hiện có (cạnh <code>MCP_CALL_ERRORS</code>)</td><td>Counter mới.</td></tr>
+    </table>
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Chỉ bỏ ở object khai <code>additionalProperties: false</code>; object không khai giữ nguyên (jsonschema đã cho qua).</td><td>Đúng phạm vi lỗi; không đổi dữ liệu không cần.</td></tr>
+      <tr><td>AD-2</td><td><code>anyOf</code>/<code>oneOf</code>: chỉ cắt theo nhánh object mà dữ liệu khớp sau khi cắt; mơ hồ ⇒ không cắt (để kiểm báo lỗi như cũ).</td><td>Không đoán (G0 inv. 4).</td></tr>
+    </table>
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>jsonschema</td><td>theo lockfile</td><td>không đổi</td><td><span class="ok">OK</span> (không thêm dependency)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Dep</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>R-1…R-3 + test đơn vị (đỏ khi gỡ). Metric khai trong <code>mcp_arg_validate.py</code> cạnh <code>prune_undeclared</code>.</td><td>Kiro</td><td>approve</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Test EKS so <code>ci</code>; MR; sau merge chạy lại TADS-67312.</td><td>Claude</td><td>T-1</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Test đơn vị R-1…R-3; test hub hiện có xanh.</li>
+      <li>E2E: TADS-67312 chạy lại ⇒ qua bước đọc đơn; log/metric ghi 4 trường bị bỏ.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Default</th><th>Answer</th></tr>
+      <tr><td>OQ-1</td><td>—</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul><li>aegis#351; ticket thử TADS-67312; <code>docs/specs/document-image-read.html</code>.</li></ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-20</h3>
+    <p>Chưa review.</p>
+  </section>
+
+</body>
+</html>

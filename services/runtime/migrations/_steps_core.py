@@ -136,6 +136,18 @@ def _apply_approvals_signal_state_postgres(conn) -> None:
     apply_appr_signal_pg(conn)
 
 
+def _apply_approvals_run_ended_postgres(conn) -> None:
+    """``chk_approvals_status`` admits ``cancelled`` + close the approvals still pending
+    on a run that already ended (#2111; the runtime closes new ones in
+    ``Store.set_run_status``); then ``approvals.surfaced_at`` (#2259: a card kept by a
+    ``single_card`` hand is pushed to the top of the inbox — ``__init__`` is at its
+    500-LOC budget, so the step rides on this wrapper). Idempotent."""
+    from .approvals_run_ended import apply_postgres as apply_appr_run_ended_pg
+    from .approvals_surfaced_at import apply_postgres as apply_appr_surfaced_at_pg
+    apply_appr_run_ended_pg(conn)
+    apply_appr_surfaced_at_pg(conn)
+
+
 def _apply_domain_schema_postgres(conn) -> None:
     """Create the 'domain' Postgres schema for domain-specific output tables.
     db_insert activities write to domain.* tables only — platform tables
@@ -245,9 +257,13 @@ def _apply_session_remediations_legacy_reconcile_postgres(conn) -> None:
 
 def _apply_approval_side_tables_postgres(conn) -> None:
     """The approval side tables keyed by approval/step, no FK: ``approval_amendments``
-    (access-request-chat-self-service R-10) then ``approval_auto_rules`` (spec
-    auto-approve-and-access-confirmation R-A1). Idempotent."""
+    (access-request-chat-self-service R-10), ``approval_auto_rules`` (spec
+    auto-approve-and-access-confirmation R-A1, history only since #2285) then
+    ``approval_step_policies`` (spec approval-policy-admin; retires the old rules).
+    Idempotent."""
     from .approval_amendments import apply_postgres as apply_amendments_pg
     from .approval_auto_rules import apply_postgres as apply_auto_rules_pg
+    from .approval_step_policies import apply_postgres as apply_step_policies_pg
     apply_amendments_pg(conn)
     apply_auto_rules_pg(conn)
+    apply_step_policies_pg(conn)

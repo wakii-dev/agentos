@@ -1,4 +1,5 @@
-"""Runtime-side client for reading bound sessions via the authenticated API.
+"""Runtime-side client for reading bound sessions (and writing a refreshed one back,
+HR-07b R-4) via the authenticated API.
 
 The worker runtime (workers) no longer reads the session vault directly — it
 authenticates as the per-chain ``agentos-runtime-<chain>`` Keycloak service
@@ -83,7 +84,42 @@ def fetch_session(session_key: str, worker_id: str, chain: str | None = None,
     resp = httpx.post(url, headers=headers, json=body, timeout=15.0)
     if resp.status_code == 200:
         return resp.json()
-    # Map error bodies; do NOT log token/cookies.
+    raise _session_error(resp, "fetch", worker_id)
+
+
+def write_session(session_key: str, worker_id: str, *, chain: str | None,
+                  on_behalf_of: str | None, expected_generation: int,
+                  storage_state: dict) -> dict:
+    """Write a refreshed ``storage_state`` back to a bound session (HR-07b R-4).
+
+    Same auth + gates as :func:`fetch_session` (per-chain runtime token, worker binding,
+    ``on_behalf_of`` = the session's owner). ``expected_generation`` is the
+    ``credential_generation`` the read returned: when the person logged in again
+    meanwhile the API answers 409 and this raises
+    ``RuntimeSessionError(status=409, code="SESSION_GENERATION_CONFLICT")`` — the caller
+    re-reads instead of overwriting the newer login. Only the portal's own cookies and
+    origins are accepted (else 422 ``VALIDATION_ERROR``).
+
+    Returns ``{"credential_generation": int, "expires_at": float | None}``. SYNC like
+    :func:`fetch_session` — async callers go through ``asyncio.to_thread``. Never logs
+    the storage_state.
+    """
+    url = f"{_api_base()}/runtime/sessions/{session_key}/storage-state"
+    headers = get_runtime_keycloak_client(chain).auth_header()
+    body: dict = {"worker_id": worker_id, "expected_generation": expected_generation,
+                  "storage_state": storage_state}
+    if on_behalf_of:
+        body["on_behalf_of"] = on_behalf_of
+    resp = httpx.put(url, headers=headers, json=body, timeout=15.0)
+    if resp.status_code == 200:
+        return resp.json()
+    raise _session_error(resp, "write", worker_id)
+
+
+def _session_error(resp, what: str, worker_id: str) -> RuntimeSessionError:
+    """The non-200 answer of the runtime session API as a :class:`RuntimeSessionError`
+    (bounded code + the BYOT awaiting-login hint). Logs status + code only — never the
+    token, cookies or the request body."""
     code = "UNKNOWN"
     resolution_code = source_system = target_url = None
     try:
@@ -97,6 +133,7 @@ def fetch_session(session_key: str, worker_id: str, chain: str | None = None,
             code = detail
     except Exception:
         pass
-    logger.warning("runtime session fetch failed: %s %s (worker=%s)", resp.status_code, code, worker_id)
-    raise RuntimeSessionError(resp.status_code, code, resolution_code=resolution_code,
-                              source_system=source_system, target_url=target_url)
+    logger.warning("runtime session %s failed: %s %s (worker=%s)", what, resp.status_code,
+                   code, worker_id)
+    return RuntimeSessionError(resp.status_code, code, resolution_code=resolution_code,
+                               source_system=source_system, target_url=target_url)

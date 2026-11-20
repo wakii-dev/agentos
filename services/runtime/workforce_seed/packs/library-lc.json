@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.2.0",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -11,7 +11,15 @@
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants.",
     "Contract test: services/tests/test_lc_library_defs.py.",
     "1.1.0 (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176): mcp_lc_payment_read_get_payment_history@1.1.0 — 1.0.0 (kept byte-identical) + the outputs qr (array: txnCode, referenceId, realAmount, orgAmount, transactionTime, isPayed, status, partnerName, paymentMethod), eWallets and eWalletsOnline (array: transactionVendor, amount, realAmount, typeWalletId, createdDate) and payoo (object: isPayed, orderAmount, referenceId, uniqueNo, paymentMethodPayoo), all optional. Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR !176 is delivered.",
-    "1.2.0 (spec ams-inc-15-1-aegis R-2 / R-3 / R-4 / R-6, T-5; aegis lc-rsa-ecom-api, lc-voucher-integration, lc-be-helpdesk-service): four NEW definitions, one per aegis server — mcp_lc_rsa_order_read_get_order_history (the RSA order screen: status, totalVoucher, voucherSerials, timeline, payment; no customer), mcp_lc_rsa_order_customer_read_get_order_customer (ONLY the order's customer: phone, custName, custCode — PII high, its own server), mcp_lc_voucher_read_get_voucher_by_series_code (a bare-array answer ⇒ items; unknown serial 404 ⇒ items [] + found false, x-agentos-absent-on) and mcp_lc_loyalty_point_read_get_point_transactions_by_phone (totalCount + one page of items, max_result_count ≤ 1000). Optional inputs shop_code / skip_count / max_result_count are left out of the call when unbound. Every 1.0.0 / 1.1.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py."
+    "1.2.0 (spec ams-inc-15-1-aegis R-2 / R-3 / R-4 / R-6, T-5; aegis lc-rsa-ecom-api, lc-voucher-integration, lc-be-helpdesk-service): four NEW definitions, one per aegis server — mcp_lc_rsa_order_read_get_order_history (the RSA order screen: status, totalVoucher, voucherSerials, timeline, payment; no customer), mcp_lc_rsa_order_customer_read_get_order_customer (ONLY the order's customer: phone, custName, custCode — PII high, its own server), mcp_lc_voucher_read_get_voucher_by_series_code (a bare-array answer ⇒ items; unknown serial 404 ⇒ items [] + found false, x-agentos-absent-on) and mcp_lc_loyalty_point_read_get_point_transactions_by_phone (totalCount + one page of items, max_result_count ≤ 1000). Optional inputs shop_code / skip_count / max_result_count are left out of the call when unbound. Every 1.0.0 / 1.1.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py.",
+    "1.3.0 (spec ams-sr-22-3-aegis R-4, T-1; aegis lc-rsa-ecom-api MR !216): one NEW definition mcp_lc_rsa_order_invoice_read_get_order_invoice (server lc-rsa-order-invoice-read, tool getOrderInvoice: the e-invoice of an order as RSA reads it — typeBill, form, symBill, numBill, invoiceDate, searchCode, invoiceType / nature / invoiceFormType / transType, status / statusCQT as codes, amounts, lines, tax; no buyer field). No official invoice ⇒ a REDUCED 200 answer without numBill (read as 'chưa đọc được HĐ chính thức', never 'chưa cấp', AD-3); an unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (match by the path code, AD-9). Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_library_defs.py.",
+    "1.4.0 (spec ams-inc-15-2-aegis R-10, T-3; aegis lc-voucher-integration): one NEW definition mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code — the ACTIVE loyalty exchange records of ONE order (aegis upstream lc-voucher-integration POST /api/voucher/with-price/search-voucher, which queries voucher-core with IsDeleted false — ADR-020 forbids calling core): items = the exchange records (seriesCode, status 1 Used / 2 Unused / 3 Canceled / 5 Booked, statusName, voucherName, itemVoucherCode, orderCode, paymentCode, point, price, discountType, creationTime, fromDate, toDate, usedDate, isDeleted); no phone / customer name (cut at aegis). An empty list = no ACTIVE exchange record for that order: a record cancelled by loyalty/cancel (points returned) never comes back, so a returned exchange is indistinguishable from none; isDeleted is always false in real answers. Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_loyalty_exchange_library_defs.py.",
+    "1.5.0 (spec ams-sr-22-3-aegis bản sửa 2 R-10 / AD-12, T-8; aegis lc-rsa-ecom-api MR !223): one NEW definition mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer (server lc-rsa-order-invoice-buyer-read, tool getOrderInvoiceBuyer: the buyer block of RSA's 'Thông tin xuất hóa đơn' popup on the same API as getOrderInvoice — custCode, taxCode, custBuy (tên người mua hàng), custName (tên đơn vị mua hàng; = custBuy for a person, OQ-8), phone, email, address, poCode, budgetUnitCode, idNumber, passportNumber; all strings, all optional). PII high (CCCD, hộ chiếu, SĐT, email, địa chỉ; a 12-digit taxCode is a personal tax code = CCCD number) ⇒ its own server, granted to the AMS use case only; buyer values never go into a ticket text (R-14). An unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (AD-9). Every 1.0.0 … 1.3.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_buyer_library_defs.py.",
+    "1.6.0 (spec ams-sr-22-2-lc-promotion R-4, T-1; aegis lc-promotion-service MR !219): two NEW definitions on server lc-promotion-read — mcp_lc_promotion_read_find_promotion_by_code (tool findPromotionByCode: totalCount + items[] header fields of a promotion by its exact code; the caller validates the code ^[A-Za-z0-9_-]{1,40}$ before the call, the service builds a Dynamic LINQ filter) and mcp_lc_promotion_read_get_promotion_condition_by_id (tool getPromotionConditionById: input / output conditions by the id the first one returns). Configuration at call time; employee codes only. Every earlier entry is unchanged. Contract test: services/tests/test_lc_promotion_library_defs.py.",
+    "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): mcp_lc_payment_read_get_payment_history@1.1.1 APPENDED beside 1.1.0 (kept byte-identical, as 1.0.0): the same outputs and op, the mission says the confirmed / collected flags (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) are boolean or the number 0/1 — the real upstream answered transfers[].isConfirm 0 and the contract's boolean refused the whole read (run_8f4c7097716f4da6). The contract types live in tools/mcp_mock/fixtures/lc-payment-read.json (boolean | integer | null for every such flag); I/O unchanged ⇒ a patch (versioning.infer_bump). pack_version stays 1.6.0. Contract tests: services/tests/test_lc_library_defs.py, services/tests/test_ams_2231_payment_history_types.py.",
+    "#2219 (INC-19.1, aegis MR !315 MERGED 17/11, điều kiện aegis #314): + mcp_lc_refund_read_get_refund_by_order_code@1.0.0 on the new server lc-refund-read (longchau/debitservice GET /api/debit-service/refund/by-order-code/{orderCode}, RefundDto allowlist: status 0/1/2, amounts, payment methods/codes, partner, reasonReject, employee CODES; no customer field). Mock fixture tools/mcp_mock/fixtures/lc-refund-read.json.",
+    "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of ONE sku at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py.",
+    "1.8.0 (agentos #2025 INC-06.1, aegis MR !347 merged 19/11/2026, duyệt có điều kiện aegis #350): one NEW definition mcp_lc_shipment_read_get_shipment_booking (server lc-shipment-read, tool getShipmentBooking: the booking the shipment service holds for one planningId — status code / name / enum, last change, carrier, delivery ids, timeline; read L0, credential required). Outputs = output_schema keys = aegis select. Grant only to use cases with dataClasses ≥ personal, never beside a send-out tool (aegis #350 D1); not granted until the A0 of the path is measured. getOrderHistory keeps 1.0.0: its shipment OBJECT gains carrierCode / statusCodeCurrent / deliveryId / planningId in the mock contract (D7)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -283,6 +291,79 @@
             "id": "call_get_payment_history",
             "kind": "fetch",
             "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-payment-read",
+              "tool": "getPaymentHistory",
+              "idempotency": "none",
+              "arguments": {
+                "paymentCode": "${payment_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-payment-read.getPaymentHistory"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_payment_read_get_payment_history",
+      "version": "1.1.1",
+      "status": "published",
+      "mcp_server": "lc-payment-read",
+      "tools": [
+        "getPaymentHistory"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "payment_code",
+          "description": "Mã thanh toán",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_payment_read_get_payment_history",
+        "name": "Đọc lịch sử thanh toán Long Châu theo mã thanh toán (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null; cờ đã xác nhận / đã thu (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) là boolean hoặc số 0/1 (hệ thống thật trả 0/1).",
+        "inputs": [
+          {
+            "name": "payment_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã thanh toán"
+          }
+        ],
+        "outputs": [
+          {"name": "paymentCode", "type": "string"},
+          {"name": "paymentRequestCode", "type": "string"},
+          {"name": "isPayment", "type": "boolean"},
+          {"name": "isPaymentRequest", "type": "boolean"},
+          {"name": "status", "type": "boolean"},
+          {"name": "type", "type": "integer"},
+          {"name": "total", "type": "number"},
+          {"name": "totalRealAmount", "type": "number"},
+          {"name": "remainingAmount", "type": "number"},
+          {"name": "paymentDate", "type": "string"},
+          {"name": "createdDate", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "methods", "type": "object"},
+          {"name": "transfers", "type": "array"},
+          {"name": "qr", "type": "array"},
+          {"name": "eWallets", "type": "array"},
+          {"name": "eWalletsOnline", "type": "array"},
+          {"name": "payoo", "type": "object"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_payment_history",
+            "kind": "fetch",
+            "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null; cờ đã xác nhận / đã thu (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) là boolean hoặc số 0/1 (hệ thống thật trả 0/1).",
             "params": {
               "source": "mcp",
               "server": "lc-payment-read",
@@ -592,6 +673,760 @@
           "library_key": "mcp:lc-loyalty-point-read.getPointTransactionsByPhone"
         }
       }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-invoice-read",
+      "tools": [
+        "getOrderInvoice"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
+        "name": "Xem hoá đơn điện tử của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-read, như RSA đọc từ hệ thống HĐĐT): mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType: 2 = chính thức, 1 = bản xem trước), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng, tổng theo thuế suất — chỉ đọc, không có thông tin người mua; mọi trường có thể vắng: không có HĐ chính thức ⇒ câu trả lời rút gọn vắng numBill (nghĩa là chưa đọc được HĐ chính thức, không kết luận chưa cấp); orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {"name": "orderCode", "type": "string"},
+          {"name": "searchCode", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "typeBill", "type": "string"},
+          {"name": "form", "type": "string"},
+          {"name": "symBill", "type": "string"},
+          {"name": "numBill", "type": "string"},
+          {"name": "invoiceDate", "type": "string"},
+          {"name": "invoiceType", "type": "integer"},
+          {"name": "nature", "type": "integer"},
+          {"name": "invoiceFormType", "type": "integer"},
+          {"name": "transType", "type": "string"},
+          {"name": "status", "type": "integer"},
+          {"name": "statusCQT", "type": "integer"},
+          {"name": "paymentMethod", "type": "string"},
+          {"name": "currency", "type": "string"},
+          {"name": "totalBeforVAT", "type": "number"},
+          {"name": "vatAmount", "type": "number"},
+          {"name": "totalBill", "type": "number"},
+          {"name": "lines", "type": "array"},
+          {"name": "tax", "type": "array"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_invoice",
+            "kind": "fetch",
+            "description": "Đọc hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-read, như RSA đọc từ hệ thống HĐĐT): mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType: 2 = chính thức, 1 = bản xem trước), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng, tổng theo thuế suất — chỉ đọc, không có thông tin người mua; mọi trường có thể vắng: không có HĐ chính thức ⇒ câu trả lời rút gọn vắng numBill (nghĩa là chưa đọc được HĐ chính thức, không kết luận chưa cấp); orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-invoice-read",
+              "tool": "getOrderInvoice",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-invoice-read.getOrderInvoice"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-loyalty-exchange-read",
+      "tools": [
+        "getLoyaltyExchangesByOrderCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu, 23 chữ số",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code",
+        "name": "Đọc bản ghi đổi điểm của đơn Long Châu (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc các bản ghi đổi điểm thưởng lấy voucher của MỘT đơn Long Châu theo mã đơn qua aegis (lc-loyalty-exchange-read, lc-voucher-integration → voucher-core: tra cứu đổi điểm theo mã đơn như màn Outbound/OSR): items = các bản ghi với serial voucher (seriesCode), trạng thái (status 1 Used = đã dùng, 2 Unused = chưa dùng, 3 Canceled = đã huỷ, 5 Booked = đang giữ; statusName), tên voucher, mã voucher, mã đơn, mã thanh toán, số điểm đã đổi, giá trị, thời gian tạo / hiệu lực / dùng và isDeleted — chỉ đọc; chỉ trả bản ghi CÒN HIỆU LỰC (bản ghi đã huỷ khi trả điểm không trả về); không có SĐT / tên khách; items rỗng ⇒ đơn không có bản ghi đổi điểm còn hiệu lực (chưa từng đổi hoặc đã trả điểm — không phân biệt được); mọi trường trong một bản ghi có thể vắng.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu, 23 chữ số"
+          }
+        ],
+        "outputs": [
+          {"name": "items", "type": "array"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_loyalty_exchanges_by_order_code",
+            "kind": "fetch",
+            "description": "Đọc các bản ghi đổi điểm thưởng lấy voucher của MỘT đơn Long Châu theo mã đơn qua aegis (lc-loyalty-exchange-read, lc-voucher-integration → voucher-core: tra cứu đổi điểm theo mã đơn như màn Outbound/OSR): items = các bản ghi với serial voucher (seriesCode), trạng thái (status 1 Used = đã dùng, 2 Unused = chưa dùng, 3 Canceled = đã huỷ, 5 Booked = đang giữ; statusName), tên voucher, mã voucher, mã đơn, mã thanh toán, số điểm đã đổi, giá trị, thời gian tạo / hiệu lực / dùng và isDeleted — chỉ đọc; chỉ trả bản ghi CÒN HIỆU LỰC (bản ghi đã huỷ khi trả điểm không trả về); không có SĐT / tên khách; items rỗng ⇒ đơn không có bản ghi đổi điểm còn hiệu lực (chưa từng đổi hoặc đã trả điểm — không phân biệt được); mọi trường trong một bản ghi có thể vắng.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-loyalty-exchange-read",
+              "tool": "getLoyaltyExchangesByOrderCode",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-invoice-buyer-read",
+      "tools": [
+        "getOrderInvoiceBuyer"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+        "name": "Xem người mua trên hoá đơn điện tử của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc người mua ghi trên hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-buyer-read, khối người mua của popup RSA 'Thông tin xuất hóa đơn'): mã KH xuất HĐ (custCode), mã số thuế (taxCode), tên người mua hàng (custBuy), tên đơn vị mua hàng (custName — bằng custBuy khi người mua là cá nhân), số điện thoại (phone), email, địa chỉ (address), số PO / hợp đồng (poCode), mã đơn vị quan hệ ngân sách (budgetUnitCode), căn cước công dân (idNumber), số hộ chiếu (passportNumber) — chỉ đọc, dữ liệu cá nhân mức cao: chỉ gọi khi cần người mua của đúng đơn đó, không đưa vào nội dung ticket; mọi trường có thể vắng hoặc rỗng; orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {"name": "orderCode", "type": "string"},
+          {"name": "custCode", "type": "string"},
+          {"name": "taxCode", "type": "string"},
+          {"name": "custBuy", "type": "string"},
+          {"name": "custName", "type": "string"},
+          {"name": "phone", "type": "string"},
+          {"name": "email", "type": "string"},
+          {"name": "address", "type": "string"},
+          {"name": "poCode", "type": "string"},
+          {"name": "budgetUnitCode", "type": "string"},
+          {"name": "idNumber", "type": "string"},
+          {"name": "passportNumber", "type": "string"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_invoice_buyer",
+            "kind": "fetch",
+            "description": "Đọc người mua ghi trên hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-buyer-read, khối người mua của popup RSA 'Thông tin xuất hóa đơn'): mã KH xuất HĐ (custCode), mã số thuế (taxCode), tên người mua hàng (custBuy), tên đơn vị mua hàng (custName — bằng custBuy khi người mua là cá nhân), số điện thoại (phone), email, địa chỉ (address), số PO / hợp đồng (poCode), mã đơn vị quan hệ ngân sách (budgetUnitCode), căn cước công dân (idNumber), số hộ chiếu (passportNumber) — chỉ đọc, dữ liệu cá nhân mức cao: chỉ gọi khi cần người mua của đúng đơn đó, không đưa vào nội dung ticket; mọi trường có thể vắng hoặc rỗng; orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-invoice-buyer-read",
+              "tool": "getOrderInvoiceBuyer",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-invoice-buyer-read.getOrderInvoiceBuyer"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_promotion_read_find_promotion_by_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-promotion-read",
+      "tools": [
+        "findPromotionByCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "promotion_code",
+          "description": "Mã CTKM Long Châu chính xác (chỉ chữ, số, '-' và '_')",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_promotion_read_find_promotion_by_code",
+        "name": "Tìm CTKM Long Châu theo mã (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tìm một CTKM Long Châu theo đúng mã qua aegis (lc-promotion-read, như web Promotion Thuốc › Danh sách CTKM): totalCount (0 = không tìm thấy, > 1 = trùng mã) và items[] — id (để đọc điều kiện), mã, tên, trạng thái (1 Khởi tạo, 2 Còn hiệu lực, 3 Hết hiệu lực), ngày / giờ hiệu lực, loại / nhóm CTKM, promotionExclude (chuỗi mã loại trừ), kênh, cách áp, quota cấu hình và đã dùng, vùng / tỉnh / shop áp dụng, mã NV tạo + giờ tạo, mã NV cập nhật cuối + giờ cập nhật cuối (chỉ mã, không tên) — chỉ đọc; cấu hình lúc gọi, không phải lúc tạo đơn; người gọi phải kiểm mã chỉ gồm chữ, số, '-', '_' trước khi gọi (service ghép mã vào chuỗi lọc); lỗi 4xx/5xx (vd thiếu quyền Promotion.View) ⇒ không đọc được CTKM.",
+        "inputs": [
+          {
+            "name": "promotion_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã CTKM Long Châu chính xác (chỉ chữ, số, '-' và '_')"
+          }
+        ],
+        "outputs": [
+          {"name": "totalCount", "type": "integer"},
+          {"name": "items", "type": "array"}
+        ],
+        "operations": [
+          {
+            "id": "call_find_promotion_by_code",
+            "kind": "fetch",
+            "description": "Tìm một CTKM Long Châu theo đúng mã qua aegis (lc-promotion-read, như web Promotion Thuốc › Danh sách CTKM): totalCount (0 = không tìm thấy, > 1 = trùng mã) và items[] — id (để đọc điều kiện), mã, tên, trạng thái (1 Khởi tạo, 2 Còn hiệu lực, 3 Hết hiệu lực), ngày / giờ hiệu lực, loại / nhóm CTKM, promotionExclude (chuỗi mã loại trừ), kênh, cách áp, quota cấu hình và đã dùng, vùng / tỉnh / shop áp dụng, mã NV tạo + giờ tạo, mã NV cập nhật cuối + giờ cập nhật cuối (chỉ mã, không tên) — chỉ đọc; cấu hình lúc gọi, không phải lúc tạo đơn; người gọi phải kiểm mã chỉ gồm chữ, số, '-', '_' trước khi gọi (service ghép mã vào chuỗi lọc); lỗi 4xx/5xx (vd thiếu quyền Promotion.View) ⇒ không đọc được CTKM.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-promotion-read",
+              "tool": "findPromotionByCode",
+              "idempotency": "none",
+              "arguments": {
+                "promotionCode": "${promotion_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-promotion-read.findPromotionByCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_promotion_read_get_promotion_condition_by_id",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-promotion-read",
+      "tools": [
+        "getPromotionConditionById"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "promotion_id",
+          "description": "id của CTKM (GUID) từ findPromotionByCode",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_promotion_read_get_promotion_condition_by_id",
+        "name": "Đọc điều kiện CTKM Long Châu theo id (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc điều kiện của một CTKM Long Châu theo id qua aegis (lc-promotion-read, như tab điều kiện của web Promotion Thuốc): input (điều kiện đầu vào: các nhóm include với qualifierCode / qualifierName, operatorCode / operatorName, value, quantity, unit; exclude = điều kiện loại trừ; drugAttrExclusions), output (điều kiện đầu ra cùng dạng + minValue / maxValue / discount), productComboCode — chỉ đọc; hiển thị theo qualifierName / operatorName, không tự diễn giải mã; lỗi 4xx/5xx ⇒ không đọc được điều kiện.",
+        "inputs": [
+          {
+            "name": "promotion_id",
+            "type": "string",
+            "required": true,
+            "description": "id của CTKM (GUID) từ findPromotionByCode"
+          }
+        ],
+        "outputs": [
+          {"name": "productComboCode", "type": "string"},
+          {"name": "input", "type": "object"},
+          {"name": "output", "type": "object"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_promotion_condition_by_id",
+            "kind": "fetch",
+            "description": "Đọc điều kiện của một CTKM Long Châu theo id qua aegis (lc-promotion-read, như tab điều kiện của web Promotion Thuốc): input (điều kiện đầu vào: các nhóm include với qualifierCode / qualifierName, operatorCode / operatorName, value, quantity, unit; exclude = điều kiện loại trừ; drugAttrExclusions), output (điều kiện đầu ra cùng dạng + minValue / maxValue / discount), productComboCode — chỉ đọc; hiển thị theo qualifierName / operatorName, không tự diễn giải mã; lỗi 4xx/5xx ⇒ không đọc được điều kiện.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-promotion-read",
+              "tool": "getPromotionConditionById",
+              "idempotency": "none",
+              "arguments": {
+                "id": "${promotion_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-promotion-read.getPromotionConditionById"
+        }
+      }
+    },
+    {
+        "skill_id": "mcp_lc_refund_read_get_refund_by_order_code",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-refund-read",
+        "tools": [
+            "getRefundByOrderCode"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "order_code",
+                "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_refund_read_get_refund_by_order_code",
+            "name": "Phiếu chi tiền của đơn Long Châu theo mã đơn (aegis)",
+            "skill_type": "fetch",
+            "mission": "Đọc phiếu chi tiền (hoàn tiền / chi huỷ cọc) của một đơn Long Châu theo mã đơn qua aegis (lc-refund-read, như màn chi tiền của AR / DebitService): refundCode (mã phiếu), status (0 Chờ duyệt, 1 Đã duyệt, 2 Từ chối duyệt), loại chi (refundType / refundTypeName), refundAmount (tiền hoàn), depositAmount (tiền khách đã cọc), phương thức + mã thanh toán của lần chi (paymentMethodName, paymentCode) và của lần thu cọc (depositPaymentMethodName, depositPaymentCode), đối tác thu tiền (partnerName), lý do từ chối (reasonReject, chữ tự do), ngày và MÃ NV tạo / duyệt (chỉ mã, không tên) — chỉ đọc; không có phiếu chi ⇒ câu trả lời rỗng ({}), không phải lỗi; lỗi 4xx/5xx ⇒ chưa đọc được phiếu chi.",
+            "inputs": [
+                {
+                    "name": "order_code",
+                    "type": "string",
+                    "required": true,
+                    "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "refundCode",
+                    "type": "string"
+                },
+                {
+                    "name": "status",
+                    "type": "integer"
+                },
+                {
+                    "name": "refundType",
+                    "type": "integer"
+                },
+                {
+                    "name": "refundTypeName",
+                    "type": "string"
+                },
+                {
+                    "name": "orderCode",
+                    "type": "string"
+                },
+                {
+                    "name": "shopCode",
+                    "type": "string"
+                },
+                {
+                    "name": "transactionCodeReference",
+                    "type": "string"
+                },
+                {
+                    "name": "refundAmount",
+                    "type": "number"
+                },
+                {
+                    "name": "depositAmount",
+                    "type": "number"
+                },
+                {
+                    "name": "paymentMethodId",
+                    "type": "integer"
+                },
+                {
+                    "name": "paymentMethodName",
+                    "type": "string"
+                },
+                {
+                    "name": "paymentCode",
+                    "type": "string"
+                },
+                {
+                    "name": "depositPaymentMethodId",
+                    "type": "integer"
+                },
+                {
+                    "name": "depositPaymentMethodName",
+                    "type": "string"
+                },
+                {
+                    "name": "depositPaymentCode",
+                    "type": "string"
+                },
+                {
+                    "name": "partnerId",
+                    "type": "integer"
+                },
+                {
+                    "name": "partnerName",
+                    "type": "string"
+                },
+                {
+                    "name": "reasonReject",
+                    "type": "string"
+                },
+                {
+                    "name": "createdDate",
+                    "type": "string"
+                },
+                {
+                    "name": "createdBy",
+                    "type": "string"
+                },
+                {
+                    "name": "modifiedDate",
+                    "type": "string"
+                },
+                {
+                    "name": "approvalOrRejectDate",
+                    "type": "string"
+                },
+                {
+                    "name": "approvalOrRejectBy",
+                    "type": "string"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_refund_by_order_code",
+                    "kind": "fetch",
+                    "description": "Đọc phiếu chi tiền (hoàn tiền / chi huỷ cọc) của một đơn Long Châu theo mã đơn qua aegis (lc-refund-read, như màn chi tiền của AR / DebitService): refundCode (mã phiếu), status (0 Chờ duyệt, 1 Đã duyệt, 2 Từ chối duyệt), loại chi (refundType / refundTypeName), refundAmount (tiền hoàn), depositAmount (tiền khách đã cọc), phương thức + mã thanh toán của lần chi (paymentMethodName, paymentCode) và của lần thu cọc (depositPaymentMethodName, depositPaymentCode), đối tác thu tiền (partnerName), lý do từ chối (reasonReject, chữ tự do), ngày và MÃ NV tạo / duyệt (chỉ mã, không tên) — chỉ đọc; không có phiếu chi ⇒ câu trả lời rỗng ({}), không phải lỗi; lỗi 4xx/5xx ⇒ chưa đọc được phiếu chi.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-refund-read",
+                        "tool": "getRefundByOrderCode",
+                        "idempotency": "none",
+                        "arguments": {
+                            "orderCode": "${order_code}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-refund-read.getRefundByOrderCode"
+            }
+        }
+    },
+    {
+      "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inventory-read",
+      "tools": [
+        "getInventoryItemsShops"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop Long Châu, 5 chữ số",
+          "required": true
+        },
+        {
+          "name": "sku",
+          "description": "Mã sản phẩm (MSP), ví dụ 00006938",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
+        "name": "Xem tồn kho sản phẩm tại shop Long Châu theo kho (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc tồn kho của MỘT sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop Long Châu, 5 chữ số"
+          },
+          {
+            "name": "sku",
+            "type": "string",
+            "required": true,
+            "description": "Mã sản phẩm (MSP), ví dụ 00006938"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_inventory_items_shops",
+            "kind": "fetch",
+            "description": "Đọc tồn kho của MỘT sản phẩm (MSP) tại MỘT shop Long Châu qua aegis (lc-inventory-read, be-rsa-v2-service ims-inventory: như màn Quản lý tồn kho), theo từng kho của shop: items = các dòng tồn với mã / tên sản phẩm, mã / tên kho, tổng tồn (quantity), đã đặt / book (quantityOrder), có thể bán (quantityAvailable = tổng tồn − đã đặt, có thể âm) theo đơn vị nhỏ nhất, và quantityUnits tách theo đơn vị (Hộp / Vỉ / Viên; tỉ lệ đổi quanitityExchange, hàng đi đường slHangDiDuong) — chỉ đọc; kho mà mọi số bằng 0 không được trả về: không có dòng của sản phẩm ⇒ tồn và book bằng 0, không phải lỗi; mọi trường trong một dòng có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inventory-read",
+              "tool": "getInventoryItemsShops",
+              "idempotency": "none",
+              "arguments": {
+                "shopCode": "${shop_code}",
+                "sku": "${sku}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inventory-read.getInventoryItemsShops"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-booking-read",
+      "tools": [
+        "getBookingTransactionBySkuWhsCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sku",
+          "description": "Mã sản phẩm (MSP)",
+          "required": true
+        },
+        {
+          "name": "shop_code",
+          "description": "Mã shop Long Châu, 5 chữ số",
+          "required": true
+        },
+        {
+          "name": "from_date",
+          "description": "Từ thời điểm, ISO 8601 (vd 2025-01-01T00:00:00.000Z)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến thời điểm, ISO 8601",
+          "required": true
+        },
+        {
+          "name": "page_number",
+          "description": "Số trang, từ 1",
+          "required": true
+        },
+        {
+          "name": "page_size",
+          "description": "Số dòng một trang (tối đa 200)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code",
+        "name": "Xem giao dịch đang book của sản phẩm tại shop Long Châu (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc các giao dịch đang book của MỘT sản phẩm (MSP) tại MỘT shop Long Châu trong khoảng ngày qua aegis (lc-booking-read, be-rsa-v2-service ims-booking → IMS: như tab Giao dịch đang book): items = các giao dịch, mới nhất trước, với mã giao dịch (transNum), loại (transType 1 = Bán hàng đơn hàng, 5 = LCNB; transName), giờ tạo (createdDate, UTC), kho, số lượng book theo đơn vị nhỏ nhất (quantity) và theo đơn vị của giao dịch (quantityTrans, unitName), quantityUnits, mã người tạo (createdBy, không có tên người) — chỉ đọc; không có trạng thái giao dịch (đọc trạng thái ở đơn); phân trang từ 1, không có tổng số: đọc tới khi một trang ngắn hơn page_size; items rỗng ⇒ không có giao dịch đang book trong khoảng ngày (tồn kho vẫn báo book thì là book mồ côi), không phải lỗi; mọi trường có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+        "inputs": [
+          {
+            "name": "sku",
+            "type": "string",
+            "required": true,
+            "description": "Mã sản phẩm (MSP)"
+          },
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop Long Châu, 5 chữ số"
+          },
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ thời điểm, ISO 8601 (vd 2025-01-01T00:00:00.000Z)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến thời điểm, ISO 8601"
+          },
+          {
+            "name": "page_number",
+            "type": "integer",
+            "required": true,
+            "description": "Số trang, từ 1"
+          },
+          {
+            "name": "page_size",
+            "type": "integer",
+            "required": true,
+            "description": "Số dòng một trang (tối đa 200)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_booking_transaction_by_sku_whs_code",
+            "kind": "fetch",
+            "description": "Đọc các giao dịch đang book của MỘT sản phẩm (MSP) tại MỘT shop Long Châu trong khoảng ngày qua aegis (lc-booking-read, be-rsa-v2-service ims-booking → IMS: như tab Giao dịch đang book): items = các giao dịch, mới nhất trước, với mã giao dịch (transNum), loại (transType 1 = Bán hàng đơn hàng, 5 = LCNB; transName), giờ tạo (createdDate, UTC), kho, số lượng book theo đơn vị nhỏ nhất (quantity) và theo đơn vị của giao dịch (quantityTrans, unitName), quantityUnits, mã người tạo (createdBy, không có tên người) — chỉ đọc; không có trạng thái giao dịch (đọc trạng thái ở đơn); phân trang từ 1, không có tổng số: đọc tới khi một trang ngắn hơn page_size; items rỗng ⇒ không có giao dịch đang book trong khoảng ngày (tồn kho vẫn báo book thì là book mồ côi), không phải lỗi; mọi trường có thể vắng; hệ thống không phản hồi ⇒ lỗi công cụ, không kết luận.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-booking-read",
+              "tool": "getBookingTransactionBySkuWhsCode",
+              "idempotency": "none",
+              "arguments": {
+                "sku": "${sku}",
+                "shopCode": "${shop_code}",
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}",
+                "pageNumber": "${page_number}",
+                "pageSize": "${page_size}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-booking-read.getBookingTransactionBySkuWhsCode"
+        }
+      }
+    },
+    {
+        "skill_id": "mcp_lc_shipment_read_get_shipment_booking",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-shipment-read",
+        "tools": [
+            "getShipmentBooking"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "planning_id",
+                "description": "Mã kế hoạch giao (GUID) — shipment.planningId của getOrderHistory",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_shipment_read_get_shipment_booking",
+            "name": "Vận đơn phía shipment theo kế hoạch giao (aegis)",
+            "skill_type": "fetch",
+            "mission": "Đọc vận đơn hệ thống shipment đang giữ cho một planningId qua aegis (lc-shipment-read, chỉ mục tìm kiếm của shipment): count (0 = không có vận đơn), statusCode (created, confirmed, picking, inDelivered, delivered, inReturn, return, canceled), statusName, enumStatus, statusLasttime, hãng (carrierName, carrierCode), deliveryId, deliveryOrderCode, orderCode, planningId, các mốc timeline — chỉ đọc; không người gửi / nhận / tài xế; chỉ mục có thể cũ hơn DB shipment; lỗi 4xx/5xx ⇒ chưa đọc được vận đơn.",
+            "inputs": [
+                {
+                    "name": "planning_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "Mã kế hoạch giao (GUID) — shipment.planningId của getOrderHistory"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "count",
+                    "type": "integer"
+                },
+                {
+                    "name": "planningId",
+                    "type": "string"
+                },
+                {
+                    "name": "orderCode",
+                    "type": "string"
+                },
+                {
+                    "name": "deliveryId",
+                    "type": "string"
+                },
+                {
+                    "name": "deliveryOrderCode",
+                    "type": "string"
+                },
+                {
+                    "name": "carrierName",
+                    "type": "string"
+                },
+                {
+                    "name": "carrierCode",
+                    "type": "integer"
+                },
+                {
+                    "name": "statusCode",
+                    "type": "string"
+                },
+                {
+                    "name": "statusName",
+                    "type": "string"
+                },
+                {
+                    "name": "enumStatus",
+                    "type": "integer"
+                },
+                {
+                    "name": "statusLasttime",
+                    "type": "string"
+                },
+                {
+                    "name": "timeline",
+                    "type": "array"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_shipment_booking",
+                    "kind": "fetch",
+                    "description": "Đọc vận đơn hệ thống shipment đang giữ cho một planningId qua aegis (lc-shipment-read, chỉ mục tìm kiếm của shipment): count (0 = không có vận đơn), statusCode (created, confirmed, picking, inDelivered, delivered, inReturn, return, canceled), statusName, enumStatus, statusLasttime, hãng (carrierName, carrierCode), deliveryId, deliveryOrderCode, orderCode, planningId, các mốc timeline — chỉ đọc; không người gửi / nhận / tài xế; chỉ mục có thể cũ hơn DB shipment; lỗi 4xx/5xx ⇒ chưa đọc được vận đơn.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-shipment-read",
+                        "tool": "getShipmentBooking",
+                        "idempotency": "none",
+                        "arguments": {
+                            "planningId": "${planning_id}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-shipment-read.getShipmentBooking"
+            }
+        }
     }
   ]
 }

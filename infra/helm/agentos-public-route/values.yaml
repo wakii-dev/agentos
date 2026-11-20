@@ -1,0 +1,69 @@
+# AgentOS public route (spec docs/specs/prod-istio-routing.html, T-1).
+#
+# Cloudflare (TLS) → ALB → Istio external gateway (HTTP :80) → ONE VirtualService
+# → api / bff / edge-gateway / cowork-updates / ui-v2. TLS ends at the ALB, so the
+# gateway server is plain HTTP; the apps get Secure-cookie/origin from their own
+# env (AGENTOS_BFF_COOKIE_SECURE / AGENTOS_BFF_ALLOWED_ORIGINS), never X-Forwarded-Proto.
+
+# Public host of this environment. REQUIRED — there is no safe default (a kind-shaped
+# default would leak into a prod render; scripts/deploy/render-helm.sh G4 scan).
+host: ""
+
+gateway:
+  # true  → this chart renders its own Gateway for `host` on the gateway pods picked by
+  #         `selector` (prod today: no Gateway exists for the external gateway).
+  # false → no Gateway is rendered; the VirtualService binds to `ref`, a Gateway someone
+  #         else owns (dev EKS: DevOps' istio-system/istio-external-gateway already lists
+  #         the dev host). Two Gateways listing the same host on the same pods and port
+  #         conflict, so never create one where `ref` already serves the host.
+  create: true
+  name: agentos-public
+  selector:
+    istio: external-gateway
+  port:
+    number: 80
+    name: http-agentos-public
+    protocol: HTTP
+  # "<namespace>/<name>", used only when create=false.
+  ref: ""
+
+virtualService:
+  name: agentos-public
+
+# Response headers set on EVERY route of the host (#2327 H-8; helper in templates/_helpers.tpl).
+#   X-Frame-Options SAMEORIGIN / frame-ancestors 'self': the Portal frames only its own pages.
+#   Permissions-Policy: no camera / geolocation; the microphone stays for this origin
+#     (apps/living-enterprise speech input).
+#   CSP is REPORT-ONLY until it is measured against the real pages (the browser logs every
+#     violation, blocks nothing); enforcing it is a separate decision. No HSTS here: TLS ends
+#     at Cloudflare, which sets Strict-Transport-Security.
+securityHeaders:
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: "camera=(), geolocation=(), microphone=(self)"
+  Content-Security-Policy-Report-Only: >-
+    default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:;
+    media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https:;
+    frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+
+# In-cluster Services (same namespace as this release). Defaults = the Service each
+# chart renders: name = release name, port = that chart's service.port.
+backends:
+  api:            # infra/helm/agentos-api (service.port 8000)
+    service: agentos-api
+    port: 8000
+  bff:            # infra/helm/agentos-bff (service.port 8081)
+    service: agentos-bff
+    port: 8081
+  edgeGateway:    # infra/helm/agentos-edge-gateway (service.port 8080)
+    service: agentos-edge-gateway
+    port: 8080
+  uiV2:           # infra/helm/agentos-ui-v2 (service.port 80)
+    service: agentos-ui-v2
+    port: 80
+  coworkUpdates:  # infra/k8s/local/cowork-updates.yaml (Service cowork-updates :80)
+    enabled: true
+    service: cowork-updates
+    port: 80

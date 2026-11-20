@@ -70,10 +70,11 @@ class McpCallActivityError(ApplicationError):
     again — an external-zone call already had every retry it may get (reads: the adapter
     per the vendor profile + the hub; writes: none, AD-T5-1 d)."""
 
-    def __init__(self, message: str, *, reason: str = "http",
-                 non_retryable: bool = False) -> None:
-        self.reason = reason
-        super().__init__(message, type="McpCallActivityError", non_retryable=non_retryable)
+    def __init__(self, message: str, *, reason: str = "http", non_retryable: bool = False,
+                 code: str = "") -> None:  # reason + code ALSO in details: they cross (#2082)
+        self.reason, self.code, kind = reason, code, "McpCallActivityError"
+        super().__init__(message, {"reason": reason, "code": code}, type=kind,
+                         non_retryable=non_retryable)
 
 
 def idempotency_key(run_id: str | None, step_id: str | None) -> str:
@@ -376,7 +377,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 tool_name=tool_name, arguments=arguments, idempotency_key=key,
                 principal_token=principal_token, vault=vault,
                 worker_id=worker_id, principal_sub=principal_sub,
-                compiled_effects=inputs.get("compiled_effects"),
+                compiled_effects=inputs.get("compiled_effects"), step_config=inputs.get("_step_config"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
                 run_id=run_id, usage_id=usage_id, egress=egress,
@@ -386,11 +387,11 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",
                     error_reason=OUTCOME_UNKNOWN if unknown else exc.reason)
-            # mcp-enabler T-5/T-7: a refusal answers "who asked, as whom" too — no
-            # identity was resolved, so record whom the call WOULD act as (no secret).
-            from ..tools.mcp_credential_gate import acting_identity
+            from ..tools.mcp_credential_gate import acting_identity  # T-5/T-7: would act as
             acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
                                      run_id=run_id, requester=principal_sub, step_id=usage_id)
+            from ..tools.mcp_soft_read import count_degraded, degrade_now, degraded_output
+            degrade = degrade_now(inputs, exc.reason)  # the read op declared it: the run goes on
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
                 actor=principal_sub, event_type="tool.call.failed",
@@ -400,11 +401,11 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          "worker_id": worker_id, "requester": principal_sub,
                          "acting_as": acting["acting_as"],
                          "token_strategy": acting["token_strategy"],
-                         **approval_audit_fields(gate)},
+                         "degraded": degrade, **approval_audit_fields(gate)},
             )
             connection.commit()
-            from ..tools.mcp_soft_read import degrade_now, degraded_output
-            if degrade_now(inputs, exc.reason):  # the read op declared it: audited, the run goes on
+            if degrade:
+                count_degraded(exc.reason)  # after the ledger + audit commit: never a rolled-back try
                 return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
                                tool_name=tool_name, latency_ms=0, reused=False,
                                delegation_level=str(inputs.get("delegation_level") or ""))
@@ -418,9 +419,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             from ..tools.mcp_external_call import zone_lookup
             external = zone_lookup(connection, tenant_id)(server_key) == "external"
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
-            raise McpCallActivityError(str(shown), reason=exc.reason,
-                                       non_retryable=external or call_is_final(exc)
-                                       ) from exc
+            raise McpCallActivityError(str(shown), reason=exc.reason, code=exc.code,
+                                       non_retryable=external or call_is_final(exc)) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",

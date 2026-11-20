@@ -6,7 +6,8 @@ Three standalone tenant tables, one global sequence:
   ``platform_feedback_code_seq``, platform-wide so the AI team has ONE id across
   tenants), category / severity / status (CHECKs from ``_status_vocab``), the
   REDACTED description + context (JSONB), and the nullable phase-2 placeholders
-  ``ai_category`` / ``ai_summary`` / ``jira_key`` (OQ-1: no logic in phase 1).
+  ``ai_category`` / ``ai_summary`` / ``jira_key`` (OQ-1: no logic in phase 1), and
+  ``reporter_domains`` (1c: the reporter's domains at submit — what a lead may read).
 * ``platform_feedback_events`` — the timeline: ``created`` / ``status_changed`` /
   ``reply``, by ``reporter`` / ``team`` / ``system``; ``body`` is redacted.
 * ``platform_feedback_attachments`` — a stored object (MinIO only, server-minted
@@ -53,6 +54,11 @@ STATEMENTS: tuple[str, ...] = (
         updated_at    TIMESTAMPTZ NOT NULL
     )
     """,
+    # 1c (R-18, AD-33): the reporter's domains, frozen at submit. Added in place for a DB
+    # created before 1c; no backfill (no token left to derive them) and no index (B
+    # 2026-11-17: small table, add one when measured slow).
+    "ALTER TABLE platform_feedback "
+    "ADD COLUMN IF NOT EXISTS reporter_domains TEXT[] NOT NULL DEFAULT '{}'",
     # "My reports" (reporter view, keyset over created_at, feedback_id).
     "CREATE INDEX IF NOT EXISTS idx_platform_feedback_reporter "
     "ON platform_feedback (tenant_id, reporter_sub, created_at DESC, feedback_id DESC)",

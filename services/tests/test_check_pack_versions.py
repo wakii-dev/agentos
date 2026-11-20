@@ -92,3 +92,86 @@ def test_shared_table_warns_siblings_when_one_reader_bumped_2068():
     # neither bumped → both block
     block2, warn2 = stale_table_reads(old, two_readers([{"uc": "A"}, {"uc": "A2"}], "1.0.0", "2.0.0"))
     assert warn2 == [] and len(block2) == 2
+
+
+def test_a_new_workflow_reading_a_changed_shared_table_counts_as_bumped_2077():
+    """#2077 — wf_ams_sr_22_3 is NEW and adds its rows to ams_w2_conclusions: nothing of it is
+    published, so its first install binds the new rows (never stale). It is the reader that
+    bumped; the existing readers that kept their version only WARN (#2068 rule)."""
+    from check_pack_versions import stale_table_reads
+
+    read = {"inputs": {"ref": "${table.concl}"}}
+
+    def readers(rows: list, wfs: list[tuple[str, str]]) -> dict:
+        return {"tables": [{"name": "concl", "version": "1", "rows": rows}],
+                "workflows": [{"id": i, "version": v, "definition": {"steps": [read]}}
+                              for i, v in wfs]}
+
+    old = readers([{"uc": "A"}], [("wf_a", "1.0.0")])
+    block, warn = stale_table_reads(old, readers([{"uc": "A"}, {"uc": "N"}],
+                                                 [("wf_a", "1.0.0"), ("wf_new", "1.0.0")]))
+    assert block == [] and warn == [
+        "workflow wf_a đọc bảng concl đã đổi mà version không tăng — "
+        "bản đã publish giữ dòng bảng cũ (#2066)"]
+
+
+def _tbl(version: str, rows: list, description: str = "d") -> dict:
+    return {"tables": [{"name": "fields", "version": version, "description": description,
+                        "columns": [{"name": "a", "type": "string"}], "rows": rows}]}
+
+
+def test_a_table_with_the_same_version_and_different_rows_is_flagged_f1():
+    """#2085 F-1 — ci and the branch both bumped ams_use_case_fields 1.7.0 → 1.8.0, each added
+    ONE different row; the merge kept «1.8.0 + both rows». The loader then refuses the pack
+    («already installed with DIFFERENT rows — bump the table version») after deploy. Same
+    version + different content_hash (columns + rows, as ``pack_tables._install``) ⇒ flagged."""
+    old = _tbl("1.8.0", [{"a": "x"}])
+    assert unbumped(old, _tbl("1.8.0", [{"a": "x"}, {"a": "y"}])) == ["table fields v1.8.0"]
+    assert unbumped(old, _tbl("1.9.0", [{"a": "x"}, {"a": "y"}])) == []   # bumped ⇒ fine
+    assert unbumped(old, _tbl("1.8.0", [{"a": "x"}])) == []                # unchanged ⇒ fine
+
+
+def test_a_table_description_change_is_not_flagged_f1():
+    """Certainty only: ``content_hash`` ignores the description, so the loader accepts it —
+    the gate must not block on it (ROOT O-2: a gate that blocks a correct change is itself noise)."""
+    assert unbumped(_tbl("1.8.0", [{"a": "x"}], "old"), _tbl("1.8.0", [{"a": "x"}], "new")) == []
+
+
+def test_a_new_table_or_a_table_in_another_unit_is_not_flagged_f1():
+    assert unbumped({"tables": []}, _tbl("1.0.0", [{"a": "x"}])) == []
+    assert unbumped(_tbl("1.0.0", [{"a": "x"}]), {"tables": []}) == []
+
+
+def _ci_ref() -> str | None:
+    import subprocess
+
+    done = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "origin/ci"],
+                          capture_output=True, encoding="utf-8", check=False,
+                          cwd=Path(__file__).resolve().parents[2])
+    return "origin/ci" if done.returncode == 0 else None
+
+
+def test_shipped_packs_never_reuse_a_published_version_with_other_content_f1():
+    """#2085 F-1 — every shipped pack (workflow, skill AND table) against ``origin/ci``: the
+    same version with another content is what a silent merge of ci produces. Skipped where
+    the repo has no ``origin/ci`` (the EKS test Job copies no git history)."""
+    ref = _ci_ref()
+    if ref is None:
+        import pytest
+
+        pytest.skip("no origin/ci in this checkout")
+    import json
+    import subprocess
+
+    from check_pack_versions import PACK_DIR
+
+    root = Path(__file__).resolve().parents[2]
+    found = []
+    for path in sorted((root / PACK_DIR).glob("*.json")):
+        rel = f"{PACK_DIR}{path.name}"
+        base = subprocess.run(["git", "show", f"{ref}:{rel}"], capture_output=True,
+                              encoding="utf-8", check=False, cwd=root).stdout
+        if base.strip():
+            found += [f"{rel}: {u}" for u in unbumped(json.loads(base),
+                                                      json.loads(path.read_text("utf-8")))]
+    assert found == []

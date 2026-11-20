@@ -61,7 +61,10 @@ METHOD_FIELDS = {"cash", "card", "transfer", "eWallet", "eWalletOnline", "vouche
                  "installment", "debtSale", "qr"}
 QR_FIELDS = {"txnCode", "referenceId", "realAmount", "orgAmount", "transactionTime", "isPayed",
              "status", "partnerName", "paymentMethod"}
-EWALLET_FIELDS = {"transactionVendor", "amount", "realAmount", "typeWalletId", "createdDate"}
+#: #2175 (aegis#305): + transactionId / referenceId — the wallet's own codes; transactionVendor is
+#: the wallet's NAME
+EWALLET_FIELDS = {"transactionVendor", "transactionId", "referenceId", "amount", "realAmount",
+                  "typeWalletId", "createdDate"}
 PAYOO_FIELDS = {"isPayed", "orderAmount", "referenceId", "uniqueNo", "paymentMethodPayoo"}
 #: Fields that must never cross the aegis boundary (spec R-2 + the customer name / phone).
 FORBIDDEN = {"accountnum", "accountname", "bankname", "image", "imageorigin", "content",
@@ -87,7 +90,7 @@ HISTORY_ID = "mcp_lc_payment_read_get_payment_history"
 VERSIONS = {
     "mcp_lc_order_read_get_order_by_order_code": ["1.0.0"],
     "mcp_lc_payment_read_get_payment_request": ["1.0.0"],
-    HISTORY_ID: ["1.0.0", "1.1.0"],
+    HISTORY_ID: ["1.0.0", "1.1.0", "1.1.1"],  # 1.1.1: #2231 (flags boolean | 0/1)
 }
 ENTRY_KEYS = [(s, v) for s, vs in VERSIONS.items() for v in vs]
 #: the outputs each published entry declares (the latest = the aegis select)
@@ -131,9 +134,13 @@ def _non_null(prop: dict) -> str:
 def test_the_pack_ships_exactly_the_three_reads_shared_like_every_library():
     """The three reads, the history one at both versions (1.0.0 first, then 1.1.0), first;
     the 1.2.0 definitions after them (spec ams-inc-15-1-aegis — pinned in
-    ``test_lc_order_voucher_points_library_defs.py``)."""
+    ``test_lc_order_voucher_points_library_defs.py``), then the 1.3.0 one (spec
+    ams-sr-22-3-aegis — pinned in ``test_lc_order_invoice_library_defs.py``), then the 1.4.0
+    one (spec ams-inc-15-2-aegis — pinned in ``test_lc_loyalty_exchange_library_defs.py``), then
+    the 1.5.0 one (SR-22.3 bản sửa 2 — pinned in ``test_lc_order_invoice_buyer_library_defs.py``),
+    then the 1.7.0 ones (spec ams-sr-24-01 — pinned in ``test_lc_inventory_booking_library_defs.py``)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.2.0"
+    assert pack["pack_version"] == "1.8.0"  # 1.8.0 = INC-06.1 shipment booking read (#2025); 1.6.0 = SR-22.2 promotion reads; 1.7.0 = SR-24.01 stock + booking reads
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"])
             for e in pack["skills"]][:len(ENTRY_KEYS)] == ENTRY_KEYS
@@ -219,7 +226,8 @@ def test_transfers_carry_exactly_the_six_fields_of_r2():
     assert set(item["properties"]) == TRANSFER_FIELDS and len(item["properties"]) == 6
     assert item["additionalProperties"] is False
     assert all("null" in p["type"] for p in item["properties"].values())
-    assert item["properties"]["isConfirm"]["type"] == ["boolean", "null"]
+    # #2231 (TADS-67150): the real upstream answers 0/1 — boolean | integer | null
+    assert item["properties"]["isConfirm"]["type"] == ["boolean", "integer", "null"]
     assert item["properties"]["amount"]["type"] == ["number", "null"]
     methods = schema["properties"]["methods"]
     assert methods["type"] == ["object", "null"] and methods["additionalProperties"] is False
@@ -246,9 +254,9 @@ def _history_tool() -> dict:
 
 
 def test_the_new_history_keys_carry_exactly_the_aegis_fields():
-    """aegis MR !176: qr[] (9 fields), eWallets[] / eWalletsOnline[] (5, the same shape),
-    payoo (one object, 5 fields) — every field nullable, closed objects, the union types of
-    the spec (unverified on the real upstream until the T-0a gate)."""
+    """aegis MR !176: qr[] (9 fields), eWallets[] / eWalletsOnline[] (7 since #2175 / aegis#305,
+    the same shape), payoo (one object, 5 fields) — every field nullable, closed objects, the
+    union types of the spec (unverified on the real upstream until the T-0a gate)."""
     props = _history_tool()["output_schema"]["properties"]
     for key in ("qr", "eWallets", "eWalletsOnline"):
         assert props[key]["type"] == ["array", "null"], key
@@ -276,7 +284,7 @@ def test_the_new_history_keys_carry_exactly_the_aegis_fields():
     ew = props["eWallets"]["items"]["properties"]
     assert ew["typeWalletId"]["type"] == ["integer", "null"]
     assert ew["amount"]["type"] == ew["realAmount"]["type"] == ["number", "null"]
-    assert payoo["properties"]["isPayed"]["type"] == ["integer", "null"]
+    assert payoo["properties"]["isPayed"]["type"] == ["boolean", "integer", "null"]  # #2231
     assert payoo["properties"]["orderAmount"]["type"] == ["number", "null"]
     assert payoo["properties"]["paymentMethodPayoo"]["type"] == ["string", "integer", "null"]
 

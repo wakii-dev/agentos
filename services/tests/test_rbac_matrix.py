@@ -100,6 +100,8 @@ _EXPECTED_DEFAULTS = {
     # mcp-enabler T-7: own PAT = self-service (open_to_all); others' = admin floor.
     "mcp.credential.manage": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
     "mcp.credential.admin": _ADMIN_ONLY,
+    # spec approval-policy-admin R-1: auto-approval policy (platform admin only).
+    "auto_approval.admin": _ADMIN_ONLY,
     "builder.publish": _BUILDER,
     "builder_v3.assist": _BUILDER,
     "skill_type.propose": _AUTHORING,
@@ -229,6 +231,12 @@ _EXPECTED_DEFAULTS = {
     # phase 1 (AD-5).
     "feedback.submit": _BASELINE,
     "feedback.triage": _ADMIN_ONLY,
+    # spec platform-feedback R-19 / AD-34: every lead role of legacy_role_map (derived
+    # in code; listed here as the expected parity value). Not admin-class.
+    "feedback.view_domain": ("finance.tax_lead", "hr.lead", "legal.lead", "ecommerce.lead",
+                             "marketing.lead", "ams.lead", "kb.lead"),
+    # spec platform-feedback R-24 (B 2026-11-17): AMS lead reads every report, read-only.
+    "feedback.view_all": ("ams.lead",),
     # spec cross-tenant-staff R-1 (_people_permissions.py): the domain leads + admin.
     "people.cross_tenant.manage": ("finance.tax_lead", "hr.lead", "legal.lead",
                                    "ecommerce.lead", "marketing.lead", "ams.lead",
@@ -258,7 +266,9 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # never be matrix-removed from it (_device_permissions.py).
                 "devices.manage",
                 # spec platform-feedback R-13: AI-team triage of feedback reports.
-                "feedback.triage"}
+                "feedback.triage",
+                # spec approval-policy-admin R-1: auto-approval policy of approval steps.
+                "auto_approval.admin"}
 
 
 class TestCatalogCompleteness:

@@ -37,6 +37,8 @@ Fail-closed (raises :class:`OperationError`, never silently coerces / drops):
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pandas as pd
 
 from .base import OpContext, OperationError, register
@@ -50,7 +52,20 @@ _NUMERIC_FUNCS: frozenset[str] = frozenset({"sum", "mean", "min", "max"})
 #: func -> pandas aggregation name. ``first``/``last`` are order-sensitive; the
 #: input order is preserved by groupby (``sort`` only orders the GROUP KEYS, not
 #: the rows within a group), so they are deterministic on a stable input.
-_AGG_FUNCS: dict[str, str] = {
+def _join_unique(values: "pd.Series") -> str:
+    """Distinct non-blank values of a group as text, first-seen order, joined by a newline
+    (``join_unique``). Deterministic and order-preserving; blank/null cells are skipped."""
+    seen: dict[str, None] = {}
+    for value in values:
+        if value is None or (not isinstance(value, str) and pd.isna(value)):
+            continue
+        text = str(value).strip()
+        if text:
+            seen.setdefault(text, None)
+    return "\n".join(seen)
+
+
+_AGG_FUNCS: "dict[str, str | Callable[[pd.Series], str]]" = {
     "sum": "sum",
     "count": "count",
     "mean": "mean",
@@ -59,6 +74,7 @@ _AGG_FUNCS: dict[str, str] = {
     "nunique": "nunique",
     "first": "first",
     "last": "last",
+    "join_unique": _join_unique,
 }
 
 
@@ -150,7 +166,8 @@ def _plan_aggregate(
 
 
 def _aggregate_frame(
-    data: pd.DataFrame, group_by: "list[str]", named_aggs: "list[tuple[str, str, str]]"
+    data: pd.DataFrame, group_by: "list[str]", named_aggs: "list[tuple[str, str, str]]",
+    sort_groups: bool = True,
 ) -> pd.DataFrame:
     """Run the (already-validated) grouped/global aggregation on a full frame — the
     materialized core, shared by ``execute`` and the chunked driver's empty-input
@@ -196,12 +213,12 @@ def _aggregate_frame(
         row = {out: work[_col_for(fld, fn)].agg(fn) for out, fld, fn in named_aggs}
         return pd.DataFrame([row], columns=[out for out, _, _ in named_aggs])
 
-    # Grouped aggregation. ``sort=True`` orders the group keys deterministically;
+    # Grouped aggregation. ``sort_groups`` (default True) orders the group keys deterministically (False keeps first-seen order);
     # ``dropna=False`` keeps groups whose key is null (a real fact, not noise) so
     # the aggregation never silently drops rows. ``as_index=False`` keeps the
     # group keys as columns in a stable left-to-right order.
     result = (
-        work.groupby(group_by, as_index=False, sort=True, dropna=False)
+        work.groupby(group_by, as_index=False, sort=sort_groups, dropna=False)
         .agg(**agg_kwargs)
         .reset_index(drop=True)
     )
@@ -241,6 +258,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         if missing:
             data = data.reindex(columns=[*data.columns, *missing])
     group_by, named_aggs = _plan_aggregate(params, list(data.columns))
-    result = _aggregate_frame(data, group_by, named_aggs)
+    sort_groups = params.get("sort_groups", True) is not False
+    result = _aggregate_frame(data, group_by, named_aggs, sort_groups)
     from services.runtime.reconciliation.provenance import grouped_lineage
     return grouped_lineage(data, result, group_by)

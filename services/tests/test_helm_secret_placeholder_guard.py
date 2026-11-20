@@ -57,10 +57,22 @@ def test_a_real_dsn_renders_even_with_other_placeholders_left(chart: str) -> Non
     assert result.returncode == 0, result.stderr
 
 
+# Under ESO the DSN is built from environment facts (spec prod-readiness R-3): the PG hosts
+# and DB name are `required`, so this render passes them as the prod helm args do.
+ESO_DB_ARGS = {
+    "agentos-api": ("--set-string", "externalSecrets.db.host=pg.example",
+                    "--set-string", "externalSecrets.db.name=agentos",
+                    "--set-string", "externalSecrets.db.directHost=pg-direct.example"),
+    "agentos-worker": ("--set-string", "externalSecrets.db.host=pg.example",
+                       "--set-string", "externalSecrets.db.name=agentos"),
+}
+
+
 @pytest.mark.parametrize("chart", CHARTS)
 def test_the_external_secrets_path_renders(chart: str) -> None:
     """In deployed environments the Secret comes from ESO and this block is not rendered."""
-    result = _render(chart, "--set", "externalSecrets.useExternalSecrets=true")
+    result = _render(chart, "--set", "externalSecrets.useExternalSecrets=true",
+                     *ESO_DB_ARGS[chart])
     assert result.returncode == 0, result.stderr
 
 

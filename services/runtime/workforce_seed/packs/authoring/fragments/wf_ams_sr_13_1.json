@@ -1,0 +1,893 @@
+{
+  "_comment": [
+    "SR-13.1 2.0.0 (#2172, spec ams-sr-13-1 R-1…R-9): hand-written replacement of the draft workflow of the same id (the overlay marks the draft `deploy: false`, the fragment carries the new body). Scope = projects with an SR-13.1 row in ams_w2_conclusions (TADS, VADS); input check (phone + date); window ±2h / whole day (VN time); list_messages 1.1.0; decision by message count; PL + assignee from ams_w2_conclusions (not_sent ⇒ PL2.3 / VietHQ3); W1-04 gets the message list as `result`, W1-02 a ticket note without any phone number. Review pass 1 (2026-11-18): W1-04 refuses to reply without `cause` as well as `result`, so the hand-off now carries `cause` (the sending sources, from the messages); `messages` of the tool is required in s02b (no silent 0).",
+    "Rebase on ci 72f19c5d (#2259, spec ams-w1-02-single-card R-5): s06b_handoff_project pins workflow_handoff@1.3.0 with item_key ${issue_key}:conclusion, single_card true, business_keys [assignee, pl]; no item_version (this workflow reads no Jira issue) and no monitor (none is chosen here), as SR-02.1 / SR-03.1."
+  ],
+  "workflow": {
+    "data_classes": [
+      "customer_personal_data",
+      "ticket"
+    ],
+    "data_purpose": "Tra log tin SMS / ZNS / OTP của PTT gửi tới SĐT khách trong khung giờ khách báo (giờ ± 2 tiếng, chỉ ngày ⇒ cả ngày) để biết hệ thống có gửi tin không và tin đến từ nguồn nào; chỉ đọc PTT. Comment Jira chỉ hỏi bổ sung hoặc trả danh sách tin (giờ, kênh, nguồn), không chứa SĐT.",
+    "definition": {
+      "domain": "ams",
+      "name": "Kiểm tra SMS/ZNS/OTP",
+      "inputs": [
+        {
+          "label": "Mã ticket Jira",
+          "name": "issue_key",
+          "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}"
+              ]
+            }
+          },
+          "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        },
+        {
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_slot": {
+              "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+              "slot": "issue_key"
+            }
+          }
+        },
+        {
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "server": "jira-requester-read",
+                "take": "/issuetype",
+                "tool": "jira_get_issue"
+              }
+            ]
+          }
+        },
+        {
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "SĐT khách báo không thao tác nhưng nhận tin (W1-01 / người chạy đọc từ ticket). Thiếu ⇒ hỏi lại Requester, không tra PTT. SĐT không đi vào comment.",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "label": "Ngày nhận tin",
+          "name": "message_date",
+          "note": "Ngày khách nhận tin. Thiếu ⇒ hỏi lại Requester, không tra PTT.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "label": "Giờ nhận tin (HH:MM)",
+          "name": "message_time",
+          "required": false,
+          "type": "string",
+          "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$",
+          "x-agentos-pattern-reason": "Nhập giờ dạng HH:MM theo giờ Việt Nam, ví dụ 09:33.",
+          "note": "Tuỳ chọn. Có giờ ⇒ tra giờ khách báo ± 2 tiếng; không có ⇒ tra cả ngày (AMS sr-13.1-Q-1)."
+        },
+        {
+          "label": "Kênh nhận tin",
+          "name": "channel",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "sms",
+            "zns",
+            "otp"
+          ]
+        },
+        {
+          "label": "Nội dung tin",
+          "name": "message_text",
+          "note": "Thông tin cần có trên ticket (template); tên đầu vào lấy từ config workflow_inputs.phrases.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn hàng",
+          "name": "order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Hình thức thanh toán",
+          "name": "payment_method",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+          "name": "attachment_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+          "name": "return_order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mục đích xuất dữ liệu",
+          "name": "export_purpose",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Tài khoản cần phân quyền",
+          "name": "username",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò IAM cần cấp",
+          "name": "role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phạm vi cấp quyền",
+          "name": "scope",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã chương trình khuyến mãi voucher ORCA",
+          "name": "promotion_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Từ ngày kiểm tra tin PTT",
+          "name": "date_from",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Đến ngày kiểm tra tin PTT",
+          "name": "date_to",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã sản phẩm",
+          "name": "sku",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã KH đúng (nhận mã TCQG)",
+          "name": "customer_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã KH còn lại",
+          "name": "customer_code_other",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã TCQG",
+          "name": "tcqg_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Nội dung tin",
+          "name": "message_content",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã shop",
+          "name": "shop_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Địa chỉ (theo ticket)",
+          "name": "shop_address",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account shop (theo ticket)",
+          "name": "shop_account",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin mũi tiêm cần cập nhật",
+          "name": "dose_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã mũi tiêm cần xoá",
+          "name": "dose_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phòng ban",
+          "name": "department",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Email user",
+          "name": "user_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group mail phân quyền phê duyệt (FLC@…)",
+          "name": "approval_group_mail",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Link/space/project cần phân quyền",
+          "name": "access_request",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+          "name": "request_reason",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group cần add (Confluence)",
+          "name": "group",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account NCC",
+          "name": "supplier_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã PO",
+          "name": "po_no",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Khu vực mới",
+          "name": "new_region",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Project Jira cần cấp quyền",
+          "name": "jira_project",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò trong project Jira (vd: Users, Developers)",
+          "name": "jira_role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Người Monitor (tài khoản Jira)",
+          "name": "monitor",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "result_steps": [
+        {
+          "step": "s03_detect",
+          "columns": [
+            "check_id",
+            "message_count",
+            "reason"
+          ],
+          "columns_only": true,
+          "headline": "reason",
+          "key_columns": [
+            "check_id"
+          ],
+          "labels": {
+            "check_id": "Kết luận",
+            "message_count": "Số tin trong khung",
+            "reason": "Lý do"
+          },
+          "value_labels": {
+            "check_id": {
+              "out_of_scope": "Ngoài phạm vi (chỉ TADS, VADS)",
+              "missing_info": "Thiếu ngày nhận tin",
+              "system_sent": "Hệ thống có gửi tin",
+              "not_sent": "Không có tin trong khung"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "id": "s00_scope",
+          "type": "ai_generated",
+          "depends_on": [],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#1",
+          "title": "Phạm vi (dự án có dòng SR-13.1 trong bảng kết luận), ngày nhận tin bắt buộc (SĐT bắt buộc ở đầu vào của lượt, không đi qua bước này) và khung tra PTT: có giờ ⇒ giờ ± 2 tiếng, chỉ ngày ⇒ cả ngày giờ VN",
+          "inputs": {
+            "rows": [
+              {
+                "conclusions": "${table.ams_w2_conclusions}",
+                "date": "${message_date?}",
+                "project": "${project_key}",
+                "time": "${message_time?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {
+              "date": "yyyy-MM-dd"
+            },
+            "derivations": [
+              {
+                "as": "in_scope",
+                "expr": "1 if len([r for r in (col['conclusions'] or []) if r['use_case'] == 'SR-13.1' and r['project'] == col['project']]) > 0 else 0"
+              },
+              {
+                "as": "date_ok",
+                "expr": "1 if not_null(col['date']) else 0"
+              },
+              {
+                "as": "time_ok",
+                "expr": "1 if col['date_ok'] == 1 and regex_match(cell_text(col['time']), '^([01]?[0-9]|2[0-3]):[0-5][0-9]$') else 0"
+              },
+              {
+                "as": "state",
+                "expr": "'out_of_scope' if col['in_scope'] == 0 else ('missing_info' if col['date_ok'] == 0 else 'ready')"
+              },
+              {
+                "as": "center",
+                "expr": "dt_add(col['date'], hours=int(num(split_text(cell_text(col['time']), ':')[0])), minutes=int(num(split_text(cell_text(col['time']), ':')[1]))) if col['time_ok'] == 1 else None"
+              },
+              {
+                "as": "from_dt",
+                "expr": "dt_add(col['center'], hours=-2) if col['time_ok'] == 1 else col['date']"
+              },
+              {
+                "as": "to_dt",
+                "expr": "dt_add(col['center'], hours=2) if col['time_ok'] == 1 else (dt_at_time(col['date'], '23:59:59') if col['date_ok'] == 1 else None)"
+              },
+              {
+                "as": "window_from",
+                "expr": "dt_text(col['from_dt'], 'yyyy-MM-ddTHH:mm:ss') if col['date_ok'] == 1 else ''"
+              },
+              {
+                "as": "window_to",
+                "expr": "dt_text(col['to_dt'], 'yyyy-MM-ddTHH:mm:ss') if col['date_ok'] == 1 else ''"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s01_jira_add_comment",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00_scope"
+          ],
+          "skill_ref": {
+            "skill_id": "mcp_jira_confluence_jira_add_comment",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#1",
+          "title": "Báo: thiếu ngày nhận tin (SĐT là đầu vào bắt buộc của lượt)",
+          "guard": "s00_scope.rows_derived.0.state == 'missing_info'",
+          "params": {
+            "comment_body": "AMS cần thêm thông tin để kiểm tra tin nhắn: số điện thoại khách nhận tin và ngày nhận tin (nếu nhớ thêm giờ nhận tin thì ghi kèm). Anh/chị bổ sung vào ticket giúp AMS.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "id": "s02_list_messages",
+          "type": "ai_generated",
+          "depends_on": [
+            "s01_jira_add_comment"
+          ],
+          "skill_ref": {
+            "skill_id": "mcp_ptt_notify_list_messages",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#2",
+          "title": "Tra PTT: log gửi tin tới SĐT khách trong khung giờ (chỉ đọc)",
+          "guard": "s00_scope.rows_derived.0.state == 'ready'",
+          "degrade_when_skipped": {
+            "reason": "Chưa tra PTT: ticket ngoài phạm vi SR-13.1 (chỉ TADS, VADS) hoặc thiếu ngày nhận tin (đã hỏi Requester) — xem bảng quyết định."
+          },
+          "params": {
+            "phone": "${customer_phone}",
+            "date_from": "${s00_scope.rows_derived.0.window_from}",
+            "date_to": "${s00_scope.rows_derived.0.window_to}"
+          }
+        },
+        {
+          "id": "s02b_count",
+          "type": "ai_generated",
+          "depends_on": [
+            "s02_list_messages"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#2.1",
+          "title": "Đếm tin trong khung, dựng danh sách tin (giờ · kênh · nguồn · trạng thái) và danh sách nguồn gửi cho Requester / ticket; không ghi SĐT",
+          "guard": "s00_scope.rows_derived.0.state == 'ready'",
+          "inputs": {
+            "rows": [
+              {
+                "messages": "${s02_list_messages.messages}",
+                "window_from": "${s00_scope.rows_derived.0.window_from}",
+                "window_to": "${s00_scope.rows_derived.0.window_to}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "msg_count",
+                "expr": "len(col['messages'] or [])"
+              },
+              {
+                "as": "window_label",
+                "expr": "text_replace(cell_text(col['window_from'])[0:16], 'T', ' ') + ' – ' + text_replace(cell_text(col['window_to'])[0:16], 'T', ' ') + ' (giờ VN)'"
+              },
+              {
+                "as": "lines",
+                "expr": "join_text([text_replace(cell_text(m['at'])[0:16], 'T', ' ') + ' ' + upper_text(cell_text(m['channel'])) + ' từ ' + cell_text(m['from_sys']) + ' (' + cell_text(m['status']) + ')' for m in (col['messages'] or [])[0:20]], '; ')"
+              },
+              {
+                "as": "sources",
+                "expr": "join_text(sorted(set([cell_text(m['from_sys']) for m in (col['messages'] or [])])), ', ')"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s03_detect",
+          "type": "ai_generated",
+          "depends_on": [
+            "s02b_count"
+          ],
+          "skill_ref": {
+            "skill_id": "rule_table_decision",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#3",
+          "title": "Quyết định tất định theo số tin trong khung (Bước 4.2 / 4.3)",
+          "inputs": {
+            "facts": [
+              {
+                "use_case": "SR-13.1",
+                "project": "${project_key}",
+                "state": "${s00_scope.rows_derived.0.state}",
+                "message_count": "${s02b_count.rows_derived.0.msg_count || 0}"
+              }
+            ]
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "out_of_scope",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "out_of_scope"
+                  }
+                ],
+                "reason": "SR-13.1 chỉ áp dụng ticket TADS, VADS — chưa tra PTT"
+              },
+              {
+                "id": "missing_info",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "missing_info"
+                  }
+                ],
+                "reason": "Bước 4.1: thiếu ngày nhận tin — đã hỏi Requester bổ sung, chưa tra PTT"
+              },
+              {
+                "id": "system_sent",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "ready"
+                  },
+                  {
+                    "column": "message_count",
+                    "op": ">",
+                    "value": 0
+                  }
+                ],
+                "reason": "Bước 4.3: hệ thống có gửi tin trong khung → Bước 8: báo Requester tin đến từ nguồn nào (giờ, kênh, nguồn gửi)"
+              },
+              {
+                "id": "not_sent",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "ready"
+                  },
+                  {
+                    "column": "message_count",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "reason": "Bước 4.3: hệ thống không gửi tin trong khung → Bước 5: chuyển dự án kiểm tra"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s04_conclusion",
+          "type": "ai_generated",
+          "depends_on": [
+            "s03_detect"
+          ],
+          "skill_ref": {
+            "skill_id": "table_lookup",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#4",
+          "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)",
+          "inputs": {
+            "reference": "${table.ams_w2_conclusions}",
+            "rows": "${s03_detect.decisions}"
+          },
+          "params": {
+            "left_on": [
+              "use_case",
+              "project",
+              "check_id"
+            ],
+            "right_on": [
+              "use_case",
+              "project",
+              "conclusion"
+            ]
+          }
+        },
+        {
+          "id": "s05_text",
+          "type": "ai_generated",
+          "depends_on": [
+            "s04_conclusion",
+            "s02b_count"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#5",
+          "title": "Viết câu trả Requester (Bước 8: danh sách tin) và ghi chú ticket (Bước 5: không có tin trong khung)",
+          "guard": "s04_conclusion.rows_mapped.0.check_id",
+          "inputs": {
+            "rows": [
+              {
+                "check_id": "${s04_conclusion.rows_mapped.0.check_id}",
+                "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
+                "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
+                "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
+                "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
+                "lines": "${s02b_count.rows_derived.0.lines || ''}",
+                "sources": "${s02b_count.rows_derived.0.sources || ''}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "requester_result",
+                "expr": "('Hệ thống PTT đã gửi ' + cell_text(col['msg_count']) + ' tin tới số khách trong khung ' + col['window_label'] + (' (hiển thị 20 tin đầu)' if col['msg_count'] > 20 else '') + ': ' + col['lines'] + '. Nguồn gửi là mã hệ thống phát tin (FROMSYS).') if col['check_id'] == 'system_sent' else ''"
+              },
+              {
+                "as": "requester_cause",
+                "expr": "('Hệ thống phát tin đã gửi các tin trên tới số khách; nguồn gửi: ' + col['sources'] + '.') if col['check_id'] == 'system_sent' else ''"
+              },
+              {
+                "as": "has_pl",
+                "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+              },
+              {
+                "as": "handoff_pl",
+                "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "handoff_assignee",
+                "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "('Tra log PTT (đọc lúc chạy lượt, không phải ảnh chụp màn hình): khung ' + col['window_label'] + ' không có tin SMS / ZNS / OTP nào gửi tới số khách. Kết luận: chuyển dự án kiểm tra' + ((' (' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else '') + ')') if col['has_pl'] == 1 else '') + '.') if col['check_id'] == 'not_sent' else ''"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s06a_handoff_requester",
+          "type": "ai_generated",
+          "depends_on": [
+            "s05_text"
+          ],
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#6.1",
+          "title": "Bước 8: bàn giao WF-W1-04 — danh sách tin trong khung (result) và nguồn gửi (cause); comment trả Requester qua duyệt của Monitor",
+          "guard": "s04_conclusion.rows_mapped.0.check_id == 'system_sent'",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
+            "target_workflow": "wf_ams_w1_04",
+            "handoff_inputs": {
+              "cause": "${s05_text.rows_derived.0.requester_cause}",
+              "issue_key": "${issue_key}",
+              "result": "${s05_text.rows_derived.0.requester_result}"
+            }
+          }
+        },
+        {
+          "id": "s06b_handoff_project",
+          "type": "ai_generated",
+          "depends_on": [
+            "s05_text"
+          ],
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#6.2",
+          "title": "Bước 5: bàn giao WF-W1-02 — chuyển dự án (PL, người phụ trách theo bảng) kèm ghi chú không có tin trong khung",
+          "guard": "s04_conclusion.rows_mapped.0.check_id == 'not_sent'",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee",
+              "pl"
+            ],
+            "target_workflow": "wf_ams_w1_02",
+            "handoff_inputs": {
+              "assignee": "${s05_text.rows_derived.0.handoff_assignee?}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s05_text.rows_derived.0.handoff_pl?}",
+              "project_key": "${project_key}",
+              "ticket_note": "${s05_text.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:conclusion",
+            "single_card": true
+          }
+        }
+      ],
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "workflow_id": "wf_ams_sr_13_1"
+    },
+    "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra.",
+    "domain": "ams",
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_13_1.jsonl",
+    "id": "wf_ams_sr_13_1",
+    "intent": {
+      "examples": [
+        "khách không nhận được tin nhắn SMS",
+        "khách không nhận được mã OTP",
+        "kiểm tra tin ZNS gửi khách có tới không",
+        "hệ thống có gửi SMS cho số điện thoại này không",
+        "tin nhắn OTP đăng nhập không về máy khách",
+        "khách nhận tin lạ, tin đến từ thao tác nào",
+        "check log gửi tin PTT của khách",
+        "khách báo không nhận được ZNS xác nhận đơn"
+      ],
+      "negative_examples": [
+        "khách không nhận được voucher ORCA",
+        "đơn huỷ nhưng điểm không hoàn",
+        "kiểm tra thông tin khuyến mãi trên đơn"
+      ]
+    },
+    "name": "Kiểm tra SMS/ZNS/OTP",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1",
+    "status": "published",
+    "triggers": [
+      {
+        "kind": "chat"
+      }
+    ],
+    "version": "2.0.0",
+    "approver_role": "ams.approver"
+  },
+  "intent_labels": [
+    "workflow:wf_ams_sr_13_1"
+  ]
+}

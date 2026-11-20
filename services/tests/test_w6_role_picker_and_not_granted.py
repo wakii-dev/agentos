@@ -69,7 +69,7 @@ def _sr10() -> dict:
     pack = json.loads((ROOT / "services/runtime/workforce_seed/packs/"
                        "ams-w6-access-config-admin.json").read_text("utf-8"))
     wf = next(w for w in pack["workflows"]
-              if (w.get("id") or w.get("workflow_id")) == "wf_ams_sr_10_1")
+              if (w.get("id") or w.get("workflow_id")) == "wf_ams_access_grant")  # #2167
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 

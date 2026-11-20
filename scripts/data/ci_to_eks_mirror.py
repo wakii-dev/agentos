@@ -17,8 +17,15 @@ Runs on the developer Mac — the only machine that reaches BOTH sides (VPN → 
 Connection strings come from environment variables NAMED on the command line
 (``--source-dsn-env``, ``--target-dsn-env``) — never argv, never printed. The target
 role must be a superuser (``session_replication_role``). Resumable: ``--skip-done``
-skips tables a previous ``--apply`` finished (progress file under
-``tmp/dev-eks/mirror/``); ``--only a.b,c.d`` limits the run to those tables.
+skips tables a previous ``--apply`` finished (progress file under ``--state-dir``,
+default ``tmp/dev-eks/mirror/``); ``--only a.b,c.d`` limits the run to those tables.
+
+Target = the dev EKS cluster ONLY (spec prod-data-relay R-1): ``--target-context`` /
+``--kubeconfig`` other than the dev ones are refused; every mode resolves the context and
+requires its cluster to be non-prod; the source DSN must classify as non-prod
+(``_mirror_guard`` zones: listed in ``AGENTOS_ZONE_NONPROD_HOSTS``, or loopback through the
+dev context) — prod AND unknown hosts are refused. Prod data moves only as a relay bundle (relay_export.py →
+relay_import.py); this tool never holds a connection to prod.
 """
 from __future__ import annotations
 
@@ -34,18 +41,20 @@ import psycopg  # noqa: E402
 
 import _mirror_catalog as cat  # noqa: E402
 import _mirror_copy as cp  # noqa: E402
+import _mirror_guard as guard  # noqa: E402
+import mirror_config as mcfg  # noqa: E402
 from mirror_config import STATE_DIR, ConfigError, dsn_from_env  # noqa: E402
 
 MB = 1024 * 1024
 
 FOLLOW_UP = """
-Next steps (orchestrator; export KUBECONFIG=~/.kube/agentos-eks-dev.yaml):
+Next steps (orchestrator; export KUBECONFIG={kubeconfig}):
   1. Migrate TWICE (idempotent; the 2nd pass lands tenant augmentation) — the branch
      schema may be ahead of CI's rows:
-       kubectl --context eks-agentos-dev -n agentos exec deploy/agentos-api -- \\
+       kubectl --context {context} -n agentos exec deploy/agentos-api -- \\
          python -m services.runtime.migrate        # run this line twice
   2. Restart api + worker so caches and pools see the new data:
-       kubectl --context eks-agentos-dev -n agentos rollout restart \\
+       kubectl --context {context} -n agentos rollout restart \\
          deployment/agentos-api deployment/agentos-worker deployment/agentos-worker-browser
   3. Copy the objects the rows reference: scripts/data/ci_to_eks_objects.py --apply
   4. Verify: this script --verify, then the quick E2E lanes with --target eks.
@@ -65,8 +74,36 @@ def _parse(argv):
     ap.add_argument("--only", default="", help="comma-separated schema.table list")
     ap.add_argument("--skip-done", action="store_true",
                     help="--apply: skip tables the progress file marks done")
-    ap.add_argument("--progress-file", type=Path, default=STATE_DIR / "progress.json")
-    return ap.parse_args(argv)
+    ap.add_argument("--state-dir", type=Path, default=STATE_DIR,
+                    help="local progress/report dir (default tmp/dev-eks/mirror)")
+    ap.add_argument("--progress-file", type=Path, default=None,
+                    help="default: <state-dir>/progress.json")
+    ap.add_argument("--target-context", default=None,
+                    help="kube context of the TARGET — must be eks-agentos-dev (default)")
+    ap.add_argument("--kubeconfig", default=None,
+                    help="kubeconfig holding --target-context (default: the dev EKS one)")
+    args = ap.parse_args(argv)
+    args.progress_file = args.progress_file or args.state_dir / "progress.json"
+    return args
+
+
+def check_zones(target: guard.Target, source_dsn: str, *, run=None, table=None) -> None:
+    """Non-prod → dev only, every mode (raises :class:`guard.GuardError` before anything
+    connects): the dev context must point at a non-prod cluster, the source DSN must be
+    non-prod (a loopback source takes the zone of that context)."""
+    guard.require_dev_target(target)
+    via, cluster = guard.context_zone(target, run=run, table=table)
+    guard.require_zone(f"context {target.context} (cluster {cluster.cluster})", via,
+                       (mcfg.NONPROD,))
+    guard.require_zone("the source DB", guard.dsn_zone(source_dsn, via, table),
+                       (mcfg.NONPROD,))
+
+
+def report_user_data(links: cp.Links) -> None:
+    busy = [t for t, has in guard.db_user_data(links.dst).items() if has]
+    if busy:
+        print(f"WARN: dev target DB already holds user data ({', '.join(busy)}) — "
+              "--apply overwrites it (dev EKS is a disposable full clone)")
 
 
 def _only(raw: str) -> set[str] | None:
@@ -135,7 +172,9 @@ def run_plan(links: cp.Links, only) -> int:
     return 1 if failing else 0
 
 
-def run_apply(links: cp.Links, only, skip_done: bool, progress_path: Path) -> int:
+def run_apply(links: cp.Links, only, skip_done: bool, progress_path: Path,
+              target: guard.Target | None = None) -> int:
+    target = target or guard.target_from_args(None, None)
     plan = _catalogs(links, only)
     src_major, dst_major = cat.server_major(links.src), cat.server_major(links.dst)
     if src_major != dst_major:
@@ -174,7 +213,7 @@ def run_apply(links: cp.Links, only, skip_done: bool, progress_path: Path) -> in
     cp.with_retry(links, "analyze", lambda: cp.analyze(links.dst, [t.key for t in todo]))
     print(f"ANALYZE done · copied {len(todo) - len(failed)}/{len(todo)} · "
           f"failed {len(failed) + failing}")
-    print(FOLLOW_UP)
+    print(FOLLOW_UP.format(context=target.context, kubeconfig=target.kubeconfig))
     return 1 if failed or failing else 0
 
 
@@ -207,6 +246,12 @@ def main(argv=None) -> int:
     except ConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    target = guard.target_from_args(args.target_context, args.kubeconfig)
+    try:  # zone guard BEFORE connecting: nothing is opened for a refused target
+        check_zones(target, src)
+    except (guard.GuardError, ConfigError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     secrets = cp.Secrets(src, dst)
     try:
         links = cp.Links(src, dst)
@@ -216,10 +261,15 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.plan:
+            report_user_data(links)
             return run_plan(links, only)
         if args.apply:
-            return run_apply(links, only, args.skip_done, args.progress_file)
+            report_user_data(links)
+            return run_apply(links, only, args.skip_done, args.progress_file, target)
         return run_verify(links, only)
+    except guard.GuardError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except (psycopg.Error, cp.MirrorError) as exc:
         print(f"error: {cp.safe_err(exc, secrets)}", file=sys.stderr)
         return 1

@@ -346,11 +346,11 @@ def test_confirm_rows_use_the_definitions_labels_and_name_the_approver():
 def test_degraded_reason_cannot_ride_on_a_non_degraded_phase():
     """Otherwise a succeeded run could carry a failure reason — silent-wrong."""
     card = cards.run_status(run_id="r", workflow_id="w", phase="succeeded",
-                            degraded_reason="balance=0")
+                            degraded_reason="Số dư bằng 0.")
     assert card["degraded_reason"] is None
     degraded = cards.run_status(run_id="r", workflow_id="w", phase="degraded",
-                                degraded_reason="balance=0")
-    assert degraded["degraded_reason"] == "balance=0"
+                                degraded_reason="Số dư bằng 0.")
+    assert degraded["degraded_reason"] == "Số dư bằng 0."
 
 
 def test_approval_from_row_reads_the_manager_out_of_the_payload():
