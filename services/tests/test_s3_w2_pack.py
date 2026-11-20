@@ -264,7 +264,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.24.0"  # 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.25.0"  # 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
@@ -345,7 +345,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.7.2"  # #2259: keyed single_card hand-off; #2024: result table step (AD-68)
+    assert _wf(pack, INC08)["version"] == "1.8.0"  # #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():

@@ -21,7 +21,8 @@
     "#2297 (spec ams-inc-15-1-aegis, stage 1): wf_ams_inc_15_1 1.11.0 — order_code optional (label / note authored here, the draft's pattern removed with null); new step s00n_order_codes (in the draft, values here) reads the typed code(s) else the 20-25 digit codes of summary + description + comments, cap 5; s00b lookup, s00c (has_order = s00n found a code), every ${order_code} reads s00n first_code; s04d is_reply + reply_* for the four comment-only conclusions, s04e guard excludes them, s04f guard takes them (WF-W1-04, keep_status true). Edited in the finished pack like #2260.",
     "#2297 D2 (spec ams-inc-15-1-aegis, stage 2): wf_ams_inc_15_1 1.11.0 stays the one bump — the lookups loop over EVERY extracted order code (cap 5): s00b lookup per code, s01a for_each max 5 (a refused read = that order not found), s01b_order_list / _facts per-order rows, s01c_order_plan, s02a/b/c voucher rows + one image per order (table_evidence_image 1.2.0 group_by), s03a / s03b_ledger_items / s03b / s03c_orders per-order SĐT + ledger, s03c_points_ledger one merged ledger, s03d marks (+ own_code, gap), s03e_orders / _points_rows per-order facts, s03f sort by row_offset, s03g table_row_window 1.1.0 group_by order_code, s03h per-order STT, s04a_facts one row per order → s04a_detect / s04b per order, s04c one image per order, s04d_order_text + s04d_ticket_text ONE merged note listing every order and the ticket-level route: WORST WINS (any order with PL / images → s04e W1-02, only all-comment-only → s04f W1-04). Edited in the finished pack like #2260.",
     "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
-    "#2333: table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read."
+    "#2333: table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
+    "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): ams_w2_conclusions 1.25.0 thêm cột epic (rỗng mặc định = W1-02 ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic», không ghi trường Epic). wf_ams_inc_08_1 1.8.0: s03d_order_lines reply_result_line / reply_cause_line (xem phần «Rà K4» cuối dòng), s03e_ticket_text reply_result / reply_cause; s03h_handoff truyền reply_result / reply_cause / epic cho W1-02 (business_keys thêm reply_result / reply_cause: kết luận đổi ⇒ thẻ mới, không giữ phản hồi cũ). W1-02 1.30.0 chuyển tiếp W1-04 phản hồi requester. Rà K4 (P2-1/P2-2): phản hồi requester KHÔNG lấy lý do AMS của s03a — hai cột requester_reply_result / requester_reply_cause của ams_w2_conclusions (câu cho shop, theo kết luận; rỗng mặc định); đơn chưa tra được ⇒ «Đơn <mã>: chưa tra được» + s01b unresolved_reply (bản cho requester của unresolved_reason)."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -194,7 +195,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.24.0",
+        "version": "1.25.0",
         "columns": [
           {
             "name": "team",
@@ -210,6 +211,21 @@
             "name": "assignee",
             "type": "string",
             "default": ""
+          },
+          {
+            "name": "epic",
+            "type": "string",
+            "default": ""
+          },
+          {
+            "name": "requester_reply_result",
+            "type": "string",
+            "default": ""
+          },
+          {
+            "name": "requester_reply_cause",
+            "type": "string",
+            "default": ""
           }
         ],
         "rows": [
@@ -222,7 +238,10 @@
             "labels": [],
             "team": "ict",
             "priority": 4,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "đã được thu đủ tiền.",
+            "requester_reply_cause": "Hệ thống đã ghi nhận đủ các khoản thanh toán của đơn, nên lỗi khi hoàn tất đơn không do thiếu tiền; đội dự án đang kiểm tra tiếp phía hệ thống."
           },
           {
             "use_case": "INC-08.1",
@@ -233,7 +252,10 @@
             "labels": [],
             "team": "ict",
             "priority": 1,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "thông tin thanh toán của đơn giữa hệ thống bán hàng và hệ thống thanh toán chưa khớp nhau.",
+            "requester_reply_cause": "Hai hệ thống ghi nhận khoản thanh toán của đơn khác nhau nên đơn chưa hoàn tất được; đội dự án đang đối chiếu và xử lý."
           },
           {
             "use_case": "INC-08.1",
@@ -244,7 +266,10 @@
             "labels": [],
             "team": "payment",
             "priority": 3,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "mới được thu một phần tiền.",
+            "requester_reply_cause": "Đơn còn khoản chưa được ghi nhận thanh toán nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách và thu đủ phần còn lại."
           },
           {
             "use_case": "INC-08.1",
@@ -255,7 +280,10 @@
             "labels": [],
             "team": "payment",
             "priority": 2,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chưa được ghi nhận thanh toán.",
+            "requester_reply_cause": "Hệ thống chưa nhận được khoản thanh toán nào của đơn nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách, nếu khách đã thanh toán thì gửi ảnh giao dịch thành công lên ticket."
           },
           {
             "use_case": "INC-15.1",
@@ -266,7 +294,10 @@
             "labels": [],
             "team": "loyalty",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.1",
@@ -277,7 +308,10 @@
             "labels": [],
             "team": "rsa_ecom_be",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.1",
@@ -288,7 +322,10 @@
             "labels": [],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.1",
@@ -299,7 +336,10 @@
             "labels": [],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.2",
@@ -310,7 +350,10 @@
             "labels": [],
             "team": "rsa_ecom_be",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.2",
@@ -321,7 +364,10 @@
             "labels": [],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.2",
@@ -332,7 +378,10 @@
             "labels": [],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-03.2",
@@ -343,7 +392,10 @@
             "labels": [],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -354,7 +406,10 @@
             "labels": [],
             "team": "",
             "priority": 1,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -365,7 +420,10 @@
             "labels": [],
             "team": "",
             "priority": 2,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -376,7 +434,10 @@
             "labels": [],
             "team": "",
             "priority": 3,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -387,7 +448,10 @@
             "labels": [],
             "team": "be_rsa",
             "priority": 4,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -398,7 +462,10 @@
             "labels": [],
             "team": "",
             "priority": 5,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -409,7 +476,10 @@
             "labels": [],
             "team": "",
             "priority": 6,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -420,7 +490,10 @@
             "labels": [],
             "team": "",
             "priority": 7,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-21.1",
@@ -431,7 +504,10 @@
             "labels": [],
             "team": "",
             "priority": 8,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.3",
@@ -442,7 +518,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.3",
@@ -453,7 +532,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.1",
@@ -464,7 +546,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.1",
@@ -475,7 +560,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-24.01",
@@ -486,7 +574,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-24.01",
@@ -497,7 +588,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "105671"
+            "assignee": "105671",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-24.01",
@@ -508,7 +602,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-24.01",
@@ -519,7 +616,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "105671"
+            "assignee": "105671",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-24.01",
@@ -530,7 +630,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.2",
@@ -541,7 +644,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.2",
@@ -552,7 +658,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.2",
@@ -563,7 +672,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.2",
@@ -574,7 +686,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.2",
@@ -585,7 +700,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -596,7 +714,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -607,7 +728,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -618,7 +742,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -629,7 +756,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -640,7 +770,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -651,7 +784,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-23.3",
@@ -662,7 +798,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-15.2",
@@ -673,7 +812,10 @@
             "labels": [],
             "team": "loyalty",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.2",
@@ -684,7 +826,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.2",
@@ -695,7 +840,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.2",
@@ -706,7 +854,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.2",
@@ -717,7 +868,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-22.2",
@@ -728,7 +882,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": ""
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-14.1",
@@ -741,7 +898,10 @@
             ],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-19.1",
@@ -754,7 +914,10 @@
             ],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-13.1",
@@ -767,7 +930,10 @@
             ],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-13.1",
@@ -780,7 +946,10 @@
             ],
             "team": "payment",
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-13.1",
@@ -791,7 +960,10 @@
             "labels": [],
             "team": null,
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-13.1",
@@ -802,7 +974,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "VietHQ3"
+            "assignee": "VietHQ3",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "SR-13.1",
@@ -813,7 +988,10 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "VietHQ3"
+            "assignee": "VietHQ3",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-06.1",
@@ -824,7 +1002,10 @@
             "labels": [],
             "team": null,
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           },
           {
             "use_case": "INC-06.1",
@@ -835,7 +1016,10 @@
             "labels": [],
             "team": null,
             "priority": null,
-            "assignee": null
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
           }
         ]
       },
@@ -8000,7 +8184,7 @@
               },
               {
                 "as": "orders",
-                "expr": "[{'orderCode': r['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': map_value('orderStatusName', o), 'total_bill': map_value('totalBill', o), 'resolved': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else 0, 'oms_known': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) and map_value('omsPayments', o) != None else 0, 'unresolved_reason': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('Chưa tra được đơn ' + r['orderCode'] + ' trên RSA ICT (' + r['error'][:200] + ') — chưa kết luận isPayment; AMS tra lại đơn này.' if o == None else 'Không tìm thấy đơn ' + r['orderCode'] + ' trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'Đơn ' + r['orderCode'] + ' chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống.')} for r in col['orders_raw'] for o in [r['o']]]"
+                "expr": "[{'orderCode': r['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': map_value('orderStatusName', o), 'total_bill': map_value('totalBill', o), 'resolved': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else 0, 'oms_known': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) and map_value('omsPayments', o) != None else 0, 'unresolved_reply': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('hệ thống chưa trả lời khi tra đơn, đội hỗ trợ sẽ tra lại.' if o == None else 'không tìm thấy đơn trên hệ thống, nhờ anh/chị kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'đơn chưa có giao dịch thanh toán nào trên hệ thống, nhờ shop kiểm tra lại giao dịch của khách.'), 'unresolved_reason': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('Chưa tra được đơn ' + r['orderCode'] + ' trên RSA ICT (' + r['error'][:200] + ') — chưa kết luận isPayment; AMS tra lại đơn này.' if o == None else 'Không tìm thấy đơn ' + r['orderCode'] + ' trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'Đơn ' + r['orderCode'] + ' chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống.')} for r in col['orders_raw'] for o in [r['o']]]"
               },
               {
                 "as": "pay_rows",
@@ -8849,6 +9033,14 @@
               {
                 "as": "image_line",
                 "expr": "'Đơn ' + col['orderCode'] + ' — Kết luận: ' + col['reason'] + '. Số tiền: ' + col['money_text'] + '.' if col['resolved'] == 1 else col['unresolved_reason']"
+              },
+              {
+                "as": "reply_result_line",
+                "expr": "('Đơn ' + col['orderCode'] + ': ' + cell_text(map_value('requester_reply_result', col, ''))) if col['resolved'] == 1 and cell_text(map_value('requester_reply_result', col, '')) != '' else (('Đơn ' + col['orderCode'] + ': chưa tra được.') if col['resolved'] == 0 else '')"
+              },
+              {
+                "as": "reply_cause_line",
+                "expr": "('Đơn ' + col['orderCode'] + ': ' + cell_text(map_value('requester_reply_cause', col, ''))) if col['resolved'] == 1 and cell_text(map_value('requester_reply_cause', col, '')) != '' else (('Đơn ' + col['orderCode'] + ': ' + cell_text(map_value('unresolved_reply', col, ''))) if col['resolved'] == 0 and cell_text(map_value('unresolved_reply', col, '')) != '' else '')"
               }
             ]
           }
@@ -8859,7 +9051,9 @@
             "rows": [
               {
                 "note_lines": "${s03d_order_lines.rows_derived.*.note_line}",
-                "image_lines": "${s03d_order_lines.rows_derived.*.image_line}"
+                "image_lines": "${s03d_order_lines.rows_derived.*.image_line}",
+                "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
+                "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}"
               }
             ]
           },
@@ -8873,6 +9067,14 @@
               {
                 "as": "image_note",
                 "expr": "join_text(col['image_lines'], ' ')"
+              },
+              {
+                "as": "reply_result",
+                "expr": "join_text([x for x in (col['reply_results'] or []) if cell_text(x) != ''], '\\n')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "join_text([x for x in (col['reply_causes'] or []) if cell_text(x) != ''], '\\n')"
               }
             ]
           }
@@ -8986,7 +9188,9 @@
           "params": {
             "business_keys": [
               "assignee_team",
-              "pl"
+              "pl",
+              "reply_cause",
+              "reply_result"
             ],
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -9000,12 +9204,15 @@
               "labels": "${s03c_conclusion_order.rows_sorted.0.labels?}",
               "evidence_ref": "${s03f_evidence.report.ref}",
               "evidence_filename": "payment-evidence-${run_id}.png",
-              "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}",
+              "epic": "${s03c_conclusion_order.rows_sorted.0.epic?}",
+              "reply_result": "${s03e_ticket_text.rows_derived.0.reply_result}",
+              "reply_cause": "${s03e_ticket_text.rows_derived.0.reply_cause}"
             }
           }
         }
       },
-      "version": "1.7.2",
+      "version": "1.8.0",
       "result_steps": [
         {
           "step": "s03g_result",
