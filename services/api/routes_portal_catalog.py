@@ -22,6 +22,7 @@ from .routes_runtime_sessions import runtime_read_session  # noqa: F401 — re-e
 from .routes_sessions import _get_store, _get_vault, _vault_tenant
 from ..runtime.session_probe_policy import InvalidSessionPolicy, validate_success_pattern
 from ..runtime.session_vault_catalog import PortalConflict, normalize_source_system
+from ..runtime.session_vault_catalog import canonical_portal_host as _canonical_host
 
 router = APIRouter(tags=["sessions"])
 
@@ -41,20 +42,7 @@ class PortalBody(BaseModel):
     entities: list[str] | None = None
 
 
-# ── host canonicalization + slug derivation (spec R-4/R-8) ──────────────────
-
-def _canonical_host(login_url: str) -> str:
-    """Canonical host used for BOTH dedup and slug derivation. Lowercased, leading
-    dots stripped, and the ``www.`` prefix ONLY removed (every other subdomain is a
-    distinct portal — ``hcm.x.vn`` ≠ ``x.vn``). Empty when the URL has no host."""
-    try:
-        host = (urlparse(login_url.strip()).hostname or "").lower().strip(".")
-    except (ValueError, AttributeError):
-        host = ""
-    if host.startswith("www."):
-        host = host[4:]
-    return host
-
+# ── slug derivation (spec R-8); host canonicalization: canonical_portal_host ──
 
 def _derive_slug(host: str, *, taken: dict[str, str]) -> str:
     """Derive a collision-safe ``source_system`` slug from a canonical host (spec R-8).
