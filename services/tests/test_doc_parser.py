@@ -264,3 +264,69 @@ class TestParseDocumentBytes:
         result = parse_document_bytes("not bytes", "requirement.txt")  # type: ignore[arg-type]
         assert result["ok"] is False
         assert result["error"] == "PARSE_FAILED"
+
+
+class TestDocxBlocks:
+    @staticmethod
+    def _docx_bytes() -> bytes:
+        from docx import Document
+
+        doc = Document()
+        doc.add_paragraph("Điều 4. Công thức tính như sau:")
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Cột"
+        table.cell(0, 1).text = "Công thức"
+        table.cell(1, 0).text = "Giờ vào"
+        table.cell(1, 1).text = "(L - K) × 24"
+        doc.add_paragraph("")
+        doc.add_paragraph("Điều 5. Hiệu lực")
+        buf = BytesIO()
+        doc.save(buf)
+        return buf.getvalue()
+
+    def test_docx_blocks_keep_table_position(self):
+        from services.runtime.document_content import materialize_document
+
+        raw = self._docx_bytes()
+        result = parse_document_bytes(raw, "dieu.docx")
+        content = result["content"]
+        blocks = content["blocks"]
+
+        assert [b["kind"] for b in blocks] == ["p", "table", "p"]
+        assert all(b["kind"] in ("p", "table") for b in blocks)
+        assert blocks[0]["text"].startswith("Điều 4")
+        assert blocks[1]["rows"] == [["Cột", "Công thức"], ["Giờ vào", "(L - K) × 24"]]
+        assert blocks[2]["text"].startswith("Điều 5")
+
+        # Intake contract unchanged: text/tables are the legacy computation.
+        assert content["text"] == "Điều 4. Công thức tính như sau:\nĐiều 5. Hiệu lực"
+        assert content["tables"] == [blocks[1]["rows"]]
+
+        md = materialize_document(raw, format_id="docx", filename="dieu.docx")["text"]
+        assert md.index("Điều 4") < md.index("| Cột | Công thức |") < md.index("Điều 5")
+        assert "| Giờ vào | (L - K) × 24 |" in md
+
+    def test_materialize_without_blocks_keeps_legacy_markdown(self, monkeypatch):
+        from services.runtime import document_content
+        from services.runtime.onboarding import doc_parser
+
+        legacy = {
+            "ok": True,
+            "content": {"text": "Đoạn", "tables": [[["A", "B"], ["1", "2"]]]},
+            "metadata": {"pages": 1},
+        }
+        monkeypatch.setattr(doc_parser, "parse_document_bytes", lambda *a, **k: legacy)
+        md = document_content.materialize_document(b"x", format_id="docx", filename="a.docx")["text"]
+        assert md == "Đoạn\n\n| A | B |\n\n| --- | --- |\n\n| 1 | 2 |"
+
+    def test_pdf_has_no_blocks(self, tmp_path):
+        from reportlab.lib.pagesizes import A4
+        from reportlab.pdfgen import canvas
+
+        path = tmp_path / "a.pdf"
+        pdf = canvas.Canvas(str(path), pagesize=A4)
+        pdf.drawString(100, 700, "only page")
+        pdf.save()
+        result = parse_document_bytes(path.read_bytes(), path.name)
+        assert result["ok"] is True
+        assert "blocks" not in result["content"]
