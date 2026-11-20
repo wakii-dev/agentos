@@ -191,6 +191,134 @@
       }
     },
     {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.2.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-103",
+            "project_key": "MOCK",
+            "use_case": "",
+            "route": "",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "applies": 1,
+            "monitor": "",
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": ""
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic"
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "monitor_source": "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02",
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": ""
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_requester_ask_text",
       "version": "1.0.0",
       "params": {},

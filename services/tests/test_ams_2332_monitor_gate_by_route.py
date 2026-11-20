@@ -138,24 +138,29 @@ def test_every_routed_use_case_without_a_fields_row_waits_for_an_ams_monitor(use
 
 
 def test_a_ticket_without_a_route_is_unchanged():
-    """#2154: no route ⇒ no Monitor gate, no use case, no ask-back."""
+    """#2154: no route ⇒ no use case, no ask-back. #2357 R-1: the Monitor gate runs for it
+    (``applies`` = the ticket has a project), so a ticket with no Monitor goes to W1-02 first."""
     got = _fields("", "")
-    assert (got["applies"], got["monitor"], got["monitor_source"], got["fields_note"]) == \
-        (0, "", "", "")
+    assert (got["applies"], got["monitor"], got["fields_note"]) == (1, "", "")
+    assert got["monitor_source"] == "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02"
     vars_ = _vars(got, "")
-    assert _guard("s07e_fields_handoff", vars_) is False
+    assert _guard("s07e_fields_handoff", vars_) is True
     assert _guard("s07c_action", vars_) is False
+    blocked = _vars(got, "", blocked=1)
+    assert [_guard(s, blocked) for s in ASK_BACK] == [False, False]
 
 
 def test_every_usage_pins_the_current_definition():
     """One definition: W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan and the intake block bind
     the library's (only) ``ams_ticket_fields_plan`` version; changed workflows moved forward."""
     entries = [e for e in _load(LIB)["skills"] if e["skill_id"] == SKILL]
-    assert [e["version"] for e in entries] == ["1.1.0"]
+    assert [e["version"] for e in entries] == ["1.1.0", "1.2.0"]
     w1 = _wf(_load(W1), "wf_ams_w1_01")
     inc151 = _wf(_load(W2), "wf_ams_inc_15_1")
     pins = [s["skill_ref"] for s in [*w1["definition"]["steps"], *inc151["definition"]["steps"],
                                      *_load(BLOCK)["steps"]]
             if (s.get("skill_ref") or {}).get("skill_id") == SKILL]
-    assert pins == [{"skill_id": SKILL, "version": "1.1.0"}] * 3
-    assert (w1["version"], inc151["version"]) == ("1.51.0", "1.11.3")  # #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert pins == [{"skill_id": SKILL, "version": "1.2.0"},
+                    {"skill_id": SKILL, "version": "1.1.0"},
+                    {"skill_id": SKILL, "version": "1.1.0"}]   # W1-01 @1.2.0 (#2357); W2 + block @1.1.0
+    assert (w1["version"], inc151["version"]) == ("1.52.0", "1.11.3")  # #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)

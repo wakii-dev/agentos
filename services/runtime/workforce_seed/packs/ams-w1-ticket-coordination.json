@@ -48,7 +48,8 @@
     "#2333 delta review (2026-11-19): ams_required_fields promo_code — a code without a separator only after the SR text_codes prefixes (mã KM / mã khuyến mãi / CTKM / cơ cấu KM); «chương trình» / «cơ cấu» alone still need ':' / '-' / quotes (pattern 199/200).",
     "#2201 phase 2 (K5, 2026-11-20, spec ams-use-case-contract R-8): W1-01 1.50.0 — a chat turn that is only a ticket key / link starts W1-01 with ticket = {key} (input ticket x-agentos-derive into=key, projects ${tenant.ams_projects}, verified by jira-requester-read.jira_get_issue with the ASKER's PAT; server = generator workflow_inputs.read_servers). s00_run_mode: chat = 1 only when the server-owned _trigger.kind == 'chat' (intent/dispatch.start_run); scanner / Portal / golden ⇒ 0. s06_chat_confirm (approval, guard chat == 1, approver_role ams.approver (Pass 3: SoD TD-0465 — the asker is the run's initiator and may not decide it; the card names the asker)): card ticket → use case + route_reason, missing data, Monitor, 'chạy không?'; s04_approval, s05_jira_add_comment, s07c_action, s07e_fields_handoff, s07f_transition_handoff depend on it. Guard false ⇒ auto-skipped (scanner run unchanged); rejected ⇒ break, nothing written. s04 summary reads s01a when ticket has only a key; s07c item_version already falls back to s01a.updated. Edited in the finished pack like #2154/#2160/#2190 (overlay W1-01 predates these steps).",
     "#2053 (2026-11-19, mentor approve): INC-02.3 joins the auto flow without touching the logic of the standard process. wf_ams_w1_01 1.51.0 appends wf_ams_inc_02_3 to the allowed targets of s07c_action (the list keeps only published workflows; INC-02.3 is declared published in the W4 pack, 1.5.0); ams_use_case_keywords 1.13.0 adds five FADS rows for INC-02.3 from the AMS sheet keywords (lỗi UI / padding / layout 1, hình ảnh sản phẩm 0.5, title 0.25); INC-02.1 / 02.2 have no keyword rows yet and the SR-23.x FADS rows share none of these words. handoff_inputs of s07c_action is NOT widened with product_ref: INC-02.3 reads it from the ticket on handoff (x-agentos-derive.on_handoff), so the 50 other published workflows keep their inputs. Finished pack edited by hand like #2090 / #2259.",
-    "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.32.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI)."
+    "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.32.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI).",
+    "#2357 (2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): W1-01 1.52.0 — s07d_fields binds ams_ticket_fields_plan@1.2.0: applies = the ticket has a project_key (was: the use case has a route, #2332), so the Monitor gate (s07e_fields_handoff → W1-02, s07f, s05a) also runs for a ticket that cannot be classified (s07b_route without workflow_id): it gets a Monitor like every other AMS ticket, with blank PL / Epic / Assignee (they follow the use case rows ⇒ none without a route). s07c_action stays skipped for it, and its degrade_when_skipped case «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay» moved to the FIRST place (R-3: every true case is rendered and joined in order — run_terminal._case_reasons — so the run leads with «chưa nhận diện được quy trình… chạy tay» and then says the ticket was handed to W1-02 for a Monitor); a ticket with a route never matches it, so its reasons are unchanged. Ask-back guards (s04 / s05) unchanged: they still need a route (#2154). W2 wf_ams_inc_15_1 and block ams_ticket_intake keep ams_ticket_fields_plan@1.1.0 (chatbot branch always has a route). Edited in the finished pack like #2332/#2333."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3922,7 +3923,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -4881,16 +4882,16 @@
             "degrade_when_skipped": {
               "cases": [
                 {
+                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
+                  "when": "not s07b_route.rows_mapped.0.workflow_id"
+                },
+                {
                   "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
                   "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign"
                 },
                 {
                   "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
                   "when": "s07d_fields.rows_derived.0.monitor_reassign"
-                },
-                {
-                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
-                  "when": "not s07b_route.rows_mapped.0.workflow_id"
                 },
                 {
                   "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
@@ -5064,7 +5065,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.51.0"
+      "version": "1.52.0"
     },
     {
       "data_classes": [
@@ -5276,16 +5277,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Phản hồi requester — Lời chào mở đầu",
-            "name": "reply_greeting",
-            "required": false,
-            "type": "string",
-            "note": "#2334: đầu vào greeting của WF-W1-04; trống ⇒ phản hồi không có lời chào.",
             "label": "Nội dung comment cho team dự án",
             "name": "team_comment",
-            "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ.",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
