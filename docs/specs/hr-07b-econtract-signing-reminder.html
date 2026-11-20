@@ -229,7 +229,7 @@
     "query": {"sort": "createdDate,desc",
               "search": {"owner": "{{session.claim.ui.login}}", "orgIn": "{{session.claim.ui.orgIn}}"}},
                                             // giá trị dict/list được JSON-encode gọn trước khi URL-encode
-    "rows_path": "content",                 // chốt ở T-6
+    "rows_path": ".",                       // T-6: cả 3 API trả mảng JSON trần ⇒ "." = cả thân
     "page_size": 50, "max_pages": 20, "max_rows": 1000}}}</pre>
     <ul>
       <li><b>Gọi HTTP</b> qua <code>tools/http_gateway.fetch</code> với <code>allowed_hosts = {host của cổng}</code>, <code>redirect = "reject"</code>, cap dung lượng, timeout. Cookie gửi ở header <code>Cookie</code> chỉ gồm cookie của đúng domain cổng. Gateway đã bỏ <code>cookie</code> khi chuyển hướng sang origin khác.</li>
@@ -343,7 +343,7 @@
       <tr><td>T-3</td><td>G-1: capability <code>portal_session_api</code> (<code>live_capabilities.py</code>, <code>portal_session_api.py</code>, <code>portal_session_refresh.py</code>) + unit test (R-1, R-2, R-3, R-17).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh (79+ test), review sạch; chờ chạy trên EKS (T-6)</td></tr>
       <tr><td>T-4</td><td>G-2: route ghi phiên (tách <code>routes_runtime_sessions.py</code>) + client runtime + test PG (R-4).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG (máy không có kubeconfig)</td></tr>
       <tr><td>T-5</td><td>G-3: <code>session_requirements</code> + worker <code>fetch.portal_api</code> + test (R-5).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG</td></tr>
-      <tr><td>T-6</td><td><b>Lượt dò cấu trúc trên EKS:</b> deploy T-3…T-5; một workflow tạm (chỉ s01a/b/c, không gửi gì) chạy bằng phiên của T-2; lấy <b>tên trường, kiểu, số dòng</b> của 3 response (không giá trị); chốt <code>rows_path</code>, OQ-1, OQ-2; xoá workflow tạm.</td><td>M, HR chạy</td><td>T-2…T-5</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td><b>Lượt dò cấu trúc trên EKS:</b> deploy T-3…T-5; một workflow tạm (chỉ s01a/b/c, không gửi gì) chạy bằng phiên của T-2; lấy <b>tên trường, kiểu, số dòng</b> của 3 response (không giá trị); chốt <code>rows_path</code>, OQ-1, OQ-2; xoá workflow tạm.</td><td>M, HR chạy</td><td>T-2…T-5</td><td>🔄 phiên 15:06 alive; lượt 1 (run_dde62c0fc2a64910) lỗi <code>rows_path_missing:content; khoá cấp 1: list</code> ⇒ cả 3 API trả mảng trần; thêm <code>rows_path: "."</code> (helper <code>_walk</code>), chạy lại sau deploy</td></tr>
       <tr><td>T-7</td><td>G-4: <code>notify_once</code> (migration + module) + <code>run_link</code> + <code>per_item</code> + kiểm độ dài tin + <code>on_failure: report</code> cho digest + test (R-6, R-7).</td><td>M</td><td>T-1</td><td>🔄 code + test offline xanh, review sạch; test PG đã viết, chưa chạy PG</td></tr>
       <tr><td>T-8</td><td>Cổng eContract giả trong cluster (khuôn <code>byot-mock-portal</code>, <code>scripts/e2e/teach_byot_portal.py</code>): trang đăng nhập, <code>/app/</code> tự làm mới token (access 2 phút), 3 API trả dữ liệu giả theo cấu trúc T-6; cổng giả đăng ký trong danh mục của tenant test.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
       <tr><td>T-9</td><td>Fragment <code>wf_hr_07b</code> + <code>--finish</code>; golden <code>wf_hr_07b.jsonl</code> + <code>_broken</code>; test pack; intent golden (≥ 5 dòng, agent độc lập viết). Gồm chế độ thử R-20.</td><td>M</td><td>T-6, T-7</td><td>⬜</td></tr>

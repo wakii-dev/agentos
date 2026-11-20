@@ -274,6 +274,18 @@ def test_rows_at_missing_path_lists_keys():
         psa.rows_at({"content": [1, 2]}, "content")
 
 
+def test_rows_path_dot_reads_a_bare_list_body():
+    """T-6: eContract answers its lists as a bare JSON array — ``rows_path: "."``."""
+    assert psa.rows_at([{"a": 1}, {"a": 2}], ".") == [{"a": 1}, {"a": 2}]
+    assert psa.rows_at([], ".") == []
+    with pytest.raises(psa.PortalSessionError, match="rows_path_missing:content; khoá cấp 1: list"):
+        psa.rows_at([{"a": 1}], "content")
+    with pytest.raises(psa.PortalSessionError, match="rows_not_objects"):
+        psa.rows_at({"a": 1}, ".")
+    # a bare list carries no total: a full page means "rows may remain" (fail loud on max_pages)
+    assert psa.more_rows([{"a": 1}], ".", pages=1, rows=1) is True
+
+
 def test_same_origin():
     assert psa.same_origin(f"https://{HOST}/app/x?y=1", LOGIN_URL)
     assert psa.same_origin(f"https://{HOST.upper()}:443/a", LOGIN_URL)

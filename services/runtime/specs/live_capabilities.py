@@ -231,8 +231,9 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
                       placeholder="/app/services/..."),
             LiveParam("query", "object", "Tham số truy vấn (giá trị lấy từ phiên: "
                       "{{session.claim.<đường>}})"),
-            LiveParam("rows_path", "string", "Đường tới danh sách dòng trong JSON",
-                      required=True, placeholder="VD: content"),
+            LiveParam("rows_path", "string", "Đường tới danh sách dòng trong JSON "
+                      "(dấu . = cả thân JSON là danh sách)", required=True,
+                      placeholder="VD: content hoặc ."),
             LiveParam("token_cookie", "string", "Cookie chứa token đăng nhập (JWT)",
                       required=True, placeholder="VD: access_token"),
             LiveParam("refresh_url", "string", "Trang mở để làm mới phiên (cùng cổng)",
