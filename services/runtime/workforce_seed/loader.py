@@ -454,10 +454,8 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
         "unpublished": {r["workflow_id"]: r["reason"] for r in results
                         if not r["published"]},
         "skill_refs": sum(r["skill_refs"] for r in results),
-        "mcp_servers": server_count,
-        "mcp_server_tools": tool_count,
-        "manager_overrides": manager_count,
-        "portals": portal_count,
+        "mcp_servers": server_count, "mcp_server_tools": tool_count,
+        "manager_overrides": manager_count, "portals": portal_count,
     }
     logger.info("seeded workforce pack %s", summary)
     return summary
