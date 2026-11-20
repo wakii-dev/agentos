@@ -660,3 +660,66 @@ def test_the_payload_and_the_compiled_step_carry_item_version_only_when_named():
     with pytest.raises(HandoffStepError):
         compile_handoff_step({"id": "h", "type": "handoff",
                               "inputs": {"target_workflow": "wf_b", "item_version": 1}})
+
+
+# ── #2379: the target went up a version since the run that would be reused ───────────────────
+
+def _publish(store, wf: str, version: str) -> None:
+    with store._conn() as conn:
+        store._exec(conn, "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, "
+                          "definition_json, definition_hash, changelog, published_by) "
+                          "VALUES (%s,%s,%s,%s,%s::jsonb,%s,'t',%s)",
+                    (f"wfv_{wf}_{version}", wf, TENANT, version, json.dumps(TARGET_DEF),
+                     f"h{version}", ACTOR))
+
+
+def _upgrade_setup(store, tmp_path, status="succeeded"):
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    _publish(store, "wf_ho_b", "2.9.0")
+    first = _versioned(store, tmp_path, BEFORE)
+    if status:
+        _finish(store, first["run_id"], status=status)
+    return first
+
+
+OLDER = "2026-11-17T09:00:00.000+0700"       # before BEFORE: reuse_reason would be ``not_newer``
+
+
+@pytest.mark.parametrize(("status", "version"), [
+    ("succeeded", BEFORE), ("succeeded", OLDER), ("succeeded", None),   # same_version / not_newer / no_version
+    ("degraded", BEFORE), ("degraded", OLDER)])
+def test_a_finished_hand_of_an_older_target_version_runs_again(store, tmp_path, status, version):
+    """Red without ``handoff_version.target_upgraded``: TADS-67352 reused the 2.9.0 conclusion
+    (``not_newer``) after 2.10.0 fixed it."""
+    first = _upgrade_setup(store, tmp_path, status)
+    _publish(store, "wf_ho_b", "2.10.0")            # numeric order: 2.10.0 > 2.9.0
+    again = _versioned(store, tmp_path, version)
+    assert again["run_id"] != first["run_id"] and again["reused"] is False
+    assert again["reuse_reason"] == "target_upgraded"
+    assert _audits(store, "run.handoff")[-1]["reuse_reason"] == "target_upgraded"
+    with store._conn() as conn:
+        ran = store._fetchone(conn, "SELECT workflow_version FROM runs WHERE run_id=%s",
+                              (again["run_id"],))
+    assert ran["workflow_version"] == "2.10.0"
+
+
+def test_the_same_published_version_keeps_the_ticket_lock(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path)
+    for version, reason in ((BEFORE, "same_version"), (OLDER, "not_newer")):
+        again = _versioned(store, tmp_path, version)
+        assert again["run_id"] == first["run_id"] and again["reused"] is True
+        assert again["reuse_reason"] == reason
+
+
+def test_a_live_hand_of_an_older_target_version_is_still_reused(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, status=None)     # still running
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, AFTER)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "live"
+
+
+def test_a_newer_requester_activity_still_hands_it_again_without_an_upgrade(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path)
+    again = _versioned(store, tmp_path, AFTER)
+    assert again["run_id"] != first["run_id"] and "reuse_reason" not in again
