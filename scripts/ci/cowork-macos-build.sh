@@ -127,8 +127,12 @@ PROBE="$SECRET_TMP/sign-probe"
 cp /usr/bin/true "$PROBE"
 CS_ARGS=(--force --sign "$IDENTITY")
 [ -z "$KEYCHAIN" ] || CS_ARGS+=(--keychain "$KEYCHAIN")
-codesign "${CS_ARGS[@]}" "$PROBE" >/dev/null 2>&1 \
-  || die "keychain_sign_probe_failed: codesign with '$IDENTITY' failed on a probe file (keychain locked, or the key does not allow codesign; ask the mobile team / IT)"
+# codesign's own message (paths and an OSStatus name, never a secret) says WHY: errSecInternalComponent or
+# "User interaction is not allowed" = the keychain is locked in this non-GUI session; "no identity found" = wrong
+# keychain list. Show its first lines instead of guessing.
+if ! probe_err="$(codesign "${CS_ARGS[@]}" "$PROBE" 2>&1 >/dev/null)"; then
+  die "keychain_sign_probe_failed: codesign with '$IDENTITY' failed on a probe file; codesign said: $(printf '%s' "$probe_err" | head -n 3 | tr '\n' ' ' | cut -c1-300) (keychain locked, or the key does not allow codesign; set COWORK_UNLOCK_KEYCHAIN=1 with credential cowork-build-keychain, or ask the mobile team / IT)"
+fi
 rm -f "$PROBE"
 say "codesign probe OK"
 # Tauri styles the DMG window through Finder (AppleScript). A launchd/Jenkins agent has no usable Finder, so
