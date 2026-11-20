@@ -1404,6 +1404,7 @@
             "inputs": {
               "rows": [
                 {
+                  "desc": "${s00a_jira_get_issue.output.description || ''}",
                   "ref": "${product_ref || ''}"
                 }
               ]
@@ -1413,7 +1414,7 @@
               "derivations": [
                 {
                   "as": "ref_text",
-                  "expr": "cell_text(col['ref'])"
+                  "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1)"
                 },
                 {
                   "as": "link_slug",
@@ -1793,7 +1794,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.5.1"
     },
     {
       "data_classes": [
