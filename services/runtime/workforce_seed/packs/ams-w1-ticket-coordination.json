@@ -52,7 +52,8 @@
     "#2357 (2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): W1-01 1.52.0 — s07d_fields binds ams_ticket_fields_plan@1.2.0: applies = the ticket has a project_key (was: the use case has a route, #2332), so the Monitor gate (s07e_fields_handoff → W1-02, s07f, s05a) also runs for a ticket that cannot be classified (s07b_route without workflow_id): it gets a Monitor like every other AMS ticket, with blank PL / Epic / Assignee (they follow the use case rows ⇒ none without a route). s07c_action stays skipped for it, and its degrade_when_skipped case «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay» moved to the FIRST place (R-3: every true case is rendered and joined in order — run_terminal._case_reasons — so the run leads with «chưa nhận diện được quy trình… chạy tay» and then says the ticket was handed to W1-02 for a Monitor); a ticket with a route never matches it, so its reasons are unchanged. Ask-back guards (s04 / s05) unchanged: they still need a route (#2154). W2 wf_ams_inc_15_1 and block ams_ticket_intake keep ams_ticket_fields_plan@1.1.0 (chatbot branch always has a route). Edited in the finished pack like #2332/#2333.",
     "#2361 (2026-11-20, spec ams-use-case-contract R-12): W1-02 1.33.0 — the approval card shows only what the approver needs: title \"<KEY> · Gắn PL và chuyển team dự án\" (no [MODE ASSIGN], no (bước N)); the summary drops the \"Trường chưa ghi lên Jira\" line (skip_note stays in s02e rows_derived for logs) and ends with the hint \"Duyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.\" on s05/s05c/s05t/s05a. The planned-action lines (Sẽ ghi lên Jira: PL · …) come from the shared tools/approval_labels.json, not from this pack.",
     "#2345 (2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): W1-01 1.53.0 — the item_version of every W1-01 hand-off (s07c_action, s07e_fields_handoff, s07f_transition_handoff) is no longer ticket `updated` (it moves on every AgentOS / AMS write: comment, assignee, PL, Monitor, priority — FADS-52361 assignee edit ⇒ run_15bd1eedb7c74c1f s07c reused:false ⇒ duplicate INC-08.1 run_6d1f6d33dfd04b33 + duplicate W1-02 card) but s03v_requester_version.rows_derived.0.version (ams_requester_version@1.0.0): the moment of the last comment / attachment of the REQUESTER, ticket `updated` when the ticket is in a Re-Open status (new table ams_reopen_statuses 1.0.0, one source), `created` before any requester activity. Only the requester (esp. after an ask-back) or a Re-Open re-runs a use case already handed; the engine also dedupes a degraded / partially_failed hand that carries an item_version (handoff_version.retryable_statuses). W1-02 1.33.0 (content = #2361 slice 1, unchanged) is bumped past origin/ci's W1-02 1.32.0 (#2360, other content): one version never ships two definitions (check_pack_versions --base origin/ci). Edited in the finished pack only, like #2332/#2333.",
-    "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)"
+    "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)",
+    "#2366 (2026-11-20, spec ams-w1-02-aegis R-22 / AD-W2-29 / T-21, B approve 2026-11-20): W1-02 1.35.0 — lane phiếu kết luận chọn theo Monitor TRÊN TICKET, không theo Monitor của lượt. s02h_ticket_state bỏ input run_monitor (không còn đọc ${monitor}); conclusion_lane = conclusion_run and ticket_monitor đúng dạng username (^[A-Za-z0-9._-]{2,64}$) and monitor_in_ams (ticket_monitor = s02a_jira_get_issue.monitor_name, cách W1-01 đọc). Root: FADS-52363 (run_2bc45d9458ef4b81) — lượt chuyển giao từ INC-02.3 không kèm monitor nên conclusion_lane sai dù ticket có Monitor AMS ⇒ phiếu s05_approval; AMS sửa Monitor trên phiếu ⇒ s02h chạy lại ⇒ conclusion_lane đổi ⇒ guard «not conclusion_lane» của chính phiếu sai ⇒ approval_amendments.recheck_problem mở lại phiếu mãi. Nay lane không phụ thuộc Monitor của lượt nên sửa Monitor không đổi lane (s02h vẫn chạy lại vì s00_run_inputs đọc monitor, nhưng ra cùng kết quả). Đánh đổi (AD-W2-29): lượt cha truyền Monitor mà ticket chưa có Monitor ⇒ phiếu s05_approval điền sẵn Monitor (duyệt tay). Hàng actor s05cz đã lấy Monitor đang trên ticket khi lượt không chọn Monitor (#2259). Không logic theo use case. Sửa ở pack thành phẩm như #2226/#2259."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5888,8 +5889,7 @@
                   "ticket_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
                   "open_cfg": "${table.ams_open_statuses}",
                   "ams_team": "${table.ams_monitors}",
-                  "conclusion_run": "${s00_run_inputs.rows_derived.0.conclusion_run?}",
-                  "run_monitor": "${monitor?}"
+                  "conclusion_run": "${s00_run_inputs.rows_derived.0.conclusion_run?}"
                 }
               ]
             },
@@ -5914,7 +5914,7 @@
                 },
                 {
                   "as": "conclusion_lane",
-                  "expr": "bool(map_value('conclusion_run', col, False)) and bool(regex_match(cell_text(map_value('run_monitor', col, '')), '^[A-Za-z0-9._-]{2,64}$')) and not col['monitor_outside']"
+                  "expr": "bool(map_value('conclusion_run', col, False)) and bool(regex_match(cell_text(col['ticket_monitor']), '^[A-Za-z0-9._-]{2,64}$')) and col['monitor_in_ams']"
                 }
               ]
             },
@@ -7507,7 +7507,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.34.0"
+      "version": "1.35.0"
     },
     {
       "data_classes": [
