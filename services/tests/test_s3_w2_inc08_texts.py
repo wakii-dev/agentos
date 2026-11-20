@@ -33,8 +33,8 @@ def source_pdfs(monkeypatch):
     return captured
 
 
-def _inc08_order(payments: list[dict], total_bill=1790000) -> dict:
-    return {"orderCode": "ICT-T-1", "orderStatusName": "Chờ thanh toán", "totalBill": total_bill,
+def _inc08_order(payments: list[dict], total_bill=1790000, code: str = "ICT-T-1") -> dict:
+    return {"orderCode": code, "orderStatusName": "Chờ thanh toán", "totalBill": total_bill,
             "payments": payments, "omsPayments": [
                 {"paymentCode": p["paymentCode"], "total": p.get("total")} for p in payments]}
 
@@ -46,8 +46,8 @@ def _inc08_payment(code: str, is_payment: bool, total, remaining, dates=()) -> d
                 {"createdDate": d, "transactionVendor": "TXN"} for d in dates]}]}
 
 
-def _inc08_texts(order: dict) -> tuple[dict, str, str]:
-    """``(run, ticket note, image note)`` of one run, resolved as each step resolves them."""
+def _inc08_texts(order: dict, code: str = "ICT-T-1") -> tuple[dict, str, str]:
+    """``(run, ticket note, image title)`` of one run (#2361: the money the image says is in its title), resolved as each step resolves them."""
     from services.runtime.executor import _resolve_value
     from services.tests._golden_fake_engine import GoldenEngine
 
@@ -55,11 +55,11 @@ def _inc08_texts(order: dict) -> tuple[dict, str, str]:
                           tenant="fptshop")
     engine._start({"workflow_id": f"{INC08}.fptshop", "inputs": {
         "issue_key": "FADS-9202", "issue_type": "Incident", "project_key": "FADS",
-        "order_code": "ICT-T-1"}}, "finance.lead")
+        "order_code": code}}, "finance.lead")
     (run,), (state,) = engine.runs.values(), engine._state.values()
     steps = {s["id"]: s for s in state["compiled"].definition["steps"]}
     note = _resolve_value(steps[INC08_HANDOFF]["inputs"], state["vars"])["inputs"]["ticket_note"]
-    image = _resolve_value(steps[INC08_EVIDENCE]["inputs"], state["vars"])["source_note"]
+    image = _resolve_value(steps[INC08_EVIDENCE]["inputs"], state["vars"])["title"]
     return run, note, image
 
 
@@ -71,9 +71,8 @@ def test_inc08_a_code_without_remaining_never_reads_as_nothing_owed():
     assert (row["check_id"], row["unknown_remaining"], row["owing_total"]) == ("not_paid", 1, 0)
     wanted = ("tổng hoá đơn 1.790.000 đ; tổng đã thu 0 đ; "
               "chưa xác định được số còn thiếu (1 mã chưa có số còn phải thu)")
-    for text in (note, image):
-        assert wanted in text
-        assert "còn thiếu 0" not in text
+    assert wanted in note and "còn thiếu 0" not in note
+    assert image == "Kết luận: Chưa thu — đã thu 0 đ / tổng đơn 1.790.000 đ"  # #2361
 
 
 def test_inc08_one_unknown_code_keeps_what_the_others_owe_without_calling_it_the_total():
@@ -87,10 +86,9 @@ def test_inc08_one_unknown_code_keeps_what_the_others_owe_without_calling_it_the
 def test_inc08_a_paid_code_without_an_amount_never_reads_as_nothing_collected():
     """The same trap on the other total: isPayment true, no amount ⇒ not "đã thu 0 đ"."""
     _run, note, image = _inc08_texts(_inc08_order([_inc08_payment("P-1", True, None, 0)]))
-    for text in (note, image):
-        assert "chưa xác định được tổng đã thu (1 mã chưa có số đã thu)" in text
-        assert "tổng đã thu 0" not in text
-        assert "tổng còn thiếu 0 đ" in text
+    assert "chưa xác định được tổng đã thu (1 mã chưa có số đã thu)" in note
+    assert "tổng đã thu 0" not in note and "tổng còn thiếu 0 đ" in note
+    assert "đã thu chưa xác định (1 mã chưa có số đã thu)" in image and "đã thu 0" not in image
 
 
 def test_inc08_a_collected_code_without_remaining_counts_only_the_owing_as_unknown():
@@ -105,8 +103,9 @@ def test_inc08_no_bill_is_stated_and_a_widened_column_keeps_whole_numbers():
         [_inc08_payment("P-1", True, 100, 0), _inc08_payment("P-2", False, None, 9)],
         total_bill=None))
     for text in (note, image):
-        assert "tổng hoá đơn chưa có; tổng đã thu 100 đ; tổng còn thiếu 9 đ" in text
         assert not re.search(r"\d\.0\b", text)
+    assert "tổng hoá đơn chưa có; tổng đã thu 100 đ; tổng còn thiếu 9 đ" in note
+    assert image.endswith("đã thu 100 đ / tổng đơn chưa có")
 
 
 def test_inc08_normal_totals_stay_exact_to_the_dong():
@@ -114,7 +113,8 @@ def test_inc08_normal_totals_stay_exact_to_the_dong():
         [_inc08_payment("P-1", True, 29190000, 0), _inc08_payment("P-2", False, 1000001, 1000001)],
         total_bill=30190001))
     wanted = "tổng hoá đơn 30.190.001 đ; tổng đã thu 29.190.000 đ; tổng còn thiếu 1.000.001 đ"
-    assert wanted in note and wanted in image
+    assert wanted in note
+    assert image.endswith("đã thu 29.190.000 đ / tổng đơn 30.190.001 đ")
 
 
 @pytest.mark.parametrize(("payment", "bill", "wanted"), [
@@ -126,8 +126,8 @@ def test_inc08_normal_totals_stay_exact_to_the_dong():
 ])
 def test_inc08_the_sentence_writes_a_number_the_way_the_table_does(payment, bill, wanted):
     """A negative or decimal amount: "." only ever marks thousands in a Vietnamese note."""
-    _run, note, image = _inc08_texts(_inc08_order([_inc08_payment(*payment)], total_bill=bill))
-    assert wanted in note and wanted in image
+    _run, note, _image = _inc08_texts(_inc08_order([_inc08_payment(*payment)], total_bill=bill))
+    assert wanted in note
 
 
 def test_inc08_a_code_whose_payment_state_is_absent_never_reads_as_nothing_collected():
@@ -136,10 +136,10 @@ def test_inc08_a_code_whose_payment_state_is_absent_never_reads_as_nothing_colle
     run, note, image = _inc08_texts(_inc08_order([_inc08_payment("P-1", None, None, None)]))
     (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert row["check_id"] == "not_paid"
-    for text in (note, image):
-        assert "chưa xác định được tổng đã thu (1 mã chưa có số đã thu)" in text
-        assert "tổng đã thu 0" not in text
-    assert run["outputs"][INC08_EVIDENCE]["report"]["frame"][0]["Đã thu"] is None
+    assert "chưa xác định được tổng đã thu (1 mã chưa có số đã thu)" in note
+    assert "tổng đã thu 0" not in note
+    assert "đã thu chưa xác định (1 mã chưa có số đã thu)" in image
+    assert run["outputs"][INC08_EVIDENCE]["report"]["frame"][0]["Trạng thái"] is None
 
 
 def test_inc08_what_the_others_owe_is_stated_when_it_is_negative_too():
@@ -149,17 +149,17 @@ def test_inc08_what_the_others_owe_is_stated_when_it_is_negative_too():
 
 
 def test_inc08_only_the_amounts_are_declared_quantities_and_the_code_stays_digits(source_pdfs):
-    """The whole path: a digits-only payment code through the real render of s03c's params."""
+    """The whole path: a digits-only order code through the real render of s03f's params."""
     from services.runtime.operations import report
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
 
+    code = "80202665961794886875"
     run, _note, _image = _inc08_texts(_inc08_order(
-        [_inc08_payment("592086099", True, 29190000, 0)], total_bill=29190000))
+        [_inc08_payment("592086099", True, 29190000, 0)], total_bill=29190000, code=code), code)
     wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
     step = next(s for s in wf["definition"]["steps"] if s["id"] == INC08_EVIDENCE)
-    assert {e["as"] for e in step["params"]["column_map"] if e.get("number")} == {
-        "Số tiền", "Số đã thu", "Còn phải thu"}
+    assert {e["as"] for e in step["params"]["column_map"] if e.get("number")} == {"Số tiền"}
     frame = pd.DataFrame(run["outputs"][INC08_EVIDENCE]["report"]["frame"])
     asyncio.run(report.execute(
         {"column_map": [{**e, "from": e["as"]} for e in step["params"]["column_map"]],
@@ -168,7 +168,7 @@ def test_inc08_only_the_amounts_are_declared_quantities_and_the_code_stays_digit
         frame, OpContext(expr=ExprEngine())))
     with pymupdf.open(stream=source_pdfs[0], filetype="pdf") as document:
         cells = document[0].get_text().split("\n")
-    assert {"592086099", "29.190.000"} <= set(cells)
+    assert {code, "29.190.000"} <= set(cells)
 
 
 @pytest.mark.parametrize("payments", [
@@ -182,7 +182,7 @@ def test_inc08_the_texts_read_the_conclusion_as_words(payments):
     (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
     labels = wf["definition"]["result_steps"][0]["value_labels"]["check_id"]
-    assert f"Kết luận: {labels[row['check_id']]} — ".casefold() in image.casefold()
+    assert image.casefold().startswith(f"Kết luận: {labels[row['check_id']]} — đã thu ".casefold())
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
     said = next(r["requester_reply_result"] for r in table["rows"]
                 if (r["use_case"], r["project"], r["conclusion"]) == ("INC-08.1", "FADS",
@@ -213,27 +213,33 @@ def test_inc08_the_image_note_only_uses_characters_its_font_can_draw():
     steps = {s["id"]: s for s in wf["definition"]["steps"]}
     texts = [r["reason"] for r in steps["s03a_detect"]["params"]["rules"]]
     texts.append(steps[INC08_EVIDENCE]["inputs"]["source_note"])
+    texts.extend(d["expr"] for d in steps["s03e_ticket_text"]["params"]["derivations"]
+                 if d["as"] == "image_title")
     texts.extend(d["expr"] for d in steps["s01p_order_facts"]["params"]["derivations"]
                  if d["as"].endswith("_text") and d["as"] != "oms_text")  # oms_text: note only
     texts.extend(d["expr"] for d in steps["s03d_order_lines"]["params"]["derivations"]
-                 if d["as"] == "image_line")
+                 if d["as"].startswith("title_part"))
     texts.append(steps["s01b_order_list"]["params"]["derivations"][1]["expr"])  # unresolved
     missing = {c for text in texts for c in text if not font.has_glyph(ord(c))}
     assert not missing
 
 
 @pytest.mark.parametrize(("raw", "shown"), [
-    ("2026-11-02T04:31:43.4580778+00:00", "02/11/2026 04:31 UTC"),   # as ICT answered on CI
-    ("2026-10-01T02:00:00.000Z", "01/10/2026 02:00 UTC"),
-    ("2026-10-21T09:10:00", "21/10/2026 09:10"),                     # no zone named: none added
-    ("2026-11-02T11:31:43+07:00", "2026-11-02T11:31:43+07:00"),      # another zone: as sent
-    ("hôm qua", "hôm qua"),
+    ("2026-11-02T04:31:43.4580778+00:00", "02/11/2026 11:31"),   # as ICT answered on CI: UTC ⇒ VN +7
+    ("2026-10-01T02:00:00.000Z", "01/10/2026 09:00"),
+    ("2026-10-21T09:10:00", "21/10/2026 09:10"),                  # no zone: already the tenant's time
+    ("2026-11-02T11:31:43+07:00", "02/11/2026 11:31"),            # another offset: shifted, none named
+    ("hôm qua", "hôm qua"),                                       # not an ISO time: as sent
 ])
-def test_inc08_paid_dates_read_day_first_and_name_utc_when_the_source_does(raw, shown):
-    """No zone conversion: the expression language cannot parse a nested ISO text or shift a
-    zone (``coerce_scalar`` refuses text, ``dt_of`` takes literals only), so UTC stays named."""
+def test_inc08_paid_dates_travel_raw_and_are_drawn_in_vn_time_without_a_zone_name(raw, shown):
+    """#2361: the pack passes the source's value untouched (no ' UTC' suffix); the one renderer
+    shows every ISO date-time as ``dd/mm/yyyy hh:mm`` in the tenant's time, zone unnamed."""
+    from services.runtime.report_delivery.renderers import _cell_text
+
     run, _note, _image = _inc08_texts(_inc08_order([_inc08_payment("P-1", True, 5, 0, [raw])]))
-    assert run["outputs"][INC08_EVIDENCE]["report"]["frame"][0]["Ngày thu"] == shown
+    cell = run["outputs"][INC08_EVIDENCE]["report"]["frame"][0]["Ngày thu"]
+    assert cell == raw and "UTC" not in cell
+    assert _cell_text(cell, "—") == shown
 
 
 @pytest.mark.parametrize(("payment", "present", "absent"), [
@@ -326,3 +332,21 @@ def test_inc08_the_totals_table_labels_its_sums_as_sums():
     assert shown["Tổng còn thiếu"] == "Tổng còn thiếu (cộng các mã có số)"
     assert row["Số mã chưa có số còn phải thu"] == 1
 
+
+
+def test_inc08_the_image_and_its_conclusion_texts_name_no_system_or_field():
+    """#2361 (spec ams-use-case-contract R-12): what the reader of the ticket sees — the image's
+    title / footer / columns and the rule reasons that become the conclusion — names no run id,
+    API, RSA, OMS or field name; the footer is the source alone (the renderer adds the moment)."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
+    steps = {s["id"]: s for s in wf["definition"]["steps"]}
+    image = steps[INC08_EVIDENCE]
+    assert image["inputs"]["title"] == "${s03e_ticket_text.rows_derived.0.image_title}"
+    assert image["inputs"]["source_note"] == "Nguồn: hệ thống FPTShop"
+    assert image["params"]["columns"] == ["Mã đơn", "Hình thức", "Số tiền", "Trạng thái", "Ngày thu"]
+    seen = [image["inputs"]["source_note"], *image["params"]["columns"],
+            *(r["reason"] for r in steps["s03a_detect"]["params"]["rules"]),
+            *wf["definition"]["result_steps"][0]["value_labels"]["check_id"].values()]
+    for text in seen:
+        for word in ("run_", "${run_id}", "API", "RSA", "OMS", "isPayment", "(Asia/"):
+            assert word not in text, (word, text)
