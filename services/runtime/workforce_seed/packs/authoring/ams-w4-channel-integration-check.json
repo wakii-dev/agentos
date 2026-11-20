@@ -366,6 +366,26 @@
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_3.jsonl",
       "inputs": [
         {
+          "name": "product_ref",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "server": "jira-requester-read",
+                "tool": "jira_get_issue",
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "take": [
+                  "/summary",
+                  "/description"
+                ],
+                "pattern": "(?i)T[êe]n/m[ãa][ \\t]*s[ảa]n[ \\t]*ph[ẩa]m\\*?[ \\t]*\\|[ \\t]*(?P<value>[^|\\s][^|\\r\\n]*?)[ \\t]*\\|"
+              }
+            ]
+          },
+          "note": "Em đọc tên/mã sản phẩm từ dòng «Tên/mã sản phẩm» trong mô tả ticket; ticket không ghi thì em hỏi anh chị."
+        },
+        {
           "advanced": true,
           "label": "PL do AMS kết luận",
           "name": "pl",
@@ -677,7 +697,7 @@
           }
         }
       },
-      "version": "1.3.2"
+      "version": "1.4.1"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",

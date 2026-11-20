@@ -371,3 +371,54 @@ def test_the_lookup_blocked_flag_covers_only_the_two_sign_in_reasons():
     detect = _steps(load_pack(PACK_ID))["s03a_detect"]
     assert "lookup_blocked" in detect["guard"]
     assert detect["degrade_when_skipped"]["unless"] == "not " + HAS_MEDIA
+
+
+# ── product_ref is read from the ticket (spec AD-21) ──────────────────────────────────────────
+# FADS-52248, description as Jira returns it (wiki table of the ticket template).
+TICKET_DESCRIPTION = (
+    "||*Tên/mã sản phẩm*|https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb|\n"
+    "||*Mô tả*|Trang sản phẩm hiển thị lệch padding.|\n||*Người báo*|AI TEST|")
+
+
+def _product_ref_values(output: dict) -> list[str]:
+    from services.runtime.intent import slot_derive_spec as spec
+    declared = next(i for i in _declared_inputs() if i["name"] == "product_ref")["x-agentos-derive"]
+    (step,) = spec.parse(declared).slot_steps  # {slot.issue_key} => the second pass (R-21)
+    return spec.step_values(step, output)
+
+
+def _declared_inputs() -> list[dict]:
+    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+    return wf["definition"]["inputs"]
+
+
+def test_the_chat_reads_product_ref_from_the_ticket_row_instead_of_asking():
+    """#2053 (chat form «Tên/mã sản phẩm» asked although FADS-52248 carries it): issue_key, project_key
+    and issue_type were derived from the ticket, product_ref was not. The ticket template's row
+    «Tên/mã sản phẩm» is read by the same jira-requester-read read the workflow uses (INC-21.1 precedent)."""
+    link = "https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb"
+    assert _product_ref_values({"summary": "[AI TEST] INC-02.3", "description": TICKET_DESCRIPTION}) == [link]
+    # a SKU or a name in the same row is read as written (the workflow decides what it can resolve)
+    assert _product_ref_values({"summary": "x", "description": "||*Tên/mã sản phẩm*|00930909|\n"}) == ["00930909"]
+    assert _product_ref_values({"summary": "x", "description": "||*Tên/mã  sản phẩm*|iPhone 18 Pro 256GB|"}) == [
+        "iPhone 18 Pro 256GB"]
+
+
+def test_the_chat_asks_when_the_ticket_has_no_row_or_two_different_ones():
+    """No row, an empty row, or two different values => not one value => the platform asks (never guesses)."""
+    assert _product_ref_values({"summary": "lỗi padding", "description": "||*Mô tả*|lỗi|"}) == []
+    assert _product_ref_values({"summary": "", "description": "||*Tên/mã sản phẩm*| |"}) == []
+    two = "||*Tên/mã sản phẩm*|00930909|\n||*Tên/mã sản phẩm*|00930911|"
+    assert len(_product_ref_values({"description": two})) == 2
+
+
+def test_product_ref_stays_required_and_the_derive_reads_only_the_ticket_through_the_workflows_own_server():
+    """required stays true (s00c reads ${product_ref}); the read is the one the workflow already makes
+    (jira-requester-read.jira_get_issue as the requester) and takes only summary + description."""
+    item = next(i for i in _declared_inputs() if i["name"] == "product_ref")
+    assert item["required"] is True
+    (step,) = item["x-agentos-derive"]["from_tool"]
+    assert (step["server"], step["tool"]) == ("jira-requester-read", "jira_get_issue")
+    assert step["take"] == ["/summary", "/description"] and step["args"] == {"issue_key": "{slot.issue_key}"}
+    assert _steps(load_pack(PACK_ID))["s00a_jira_get_issue"]["skill_ref"]["skill_id"] == (
+        "mcp_jira_requester_read_jira_get_issue")  # same server + tool as the workflow's own ticket read
