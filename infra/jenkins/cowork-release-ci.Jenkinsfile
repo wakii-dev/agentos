@@ -49,8 +49,8 @@ pipeline {
   }
 
   parameters {
-    string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '0',
-           description: '1 = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault.')
+    string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
+           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no Vault. Set 0 on purpose to publish.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
            description: 'publish = normal build. bridge = one-off key rotation (§Design 18). rollback = point latest.json back (§Design 12). bridge/rollback: by hand only.')
     string(name: 'COWORK_BRIDGE_FROM', defaultValue: '',

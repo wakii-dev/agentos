@@ -34,7 +34,7 @@ Chế độ `COWORK_RELEASE_MODE=rollback` bỏ qua stage 1–3; chế độ `br
 
 | Tham số | Mặc định | Ý nghĩa |
 |---|---|---|
-| `COWORK_RELEASE_DRY_RUN` | `0` | `1` = stage 1–3 thật (có build ký trên Mac), stage 4 chỉ kiểm khô; không Vault, không upload |
+| `COWORK_RELEASE_DRY_RUN` | `1` (đặt `0` chủ ý để phát hành thật; mặc định `1` tới khi có bản phát hành đã kiểm) | `1` = stage 1–3 thật (có build ký trên Mac), stage 4 chỉ kiểm khô; không Vault, không upload |
 | `COWORK_RELEASE_MODE` | `publish` | `publish` · `bridge` (xoay khoá một lần, mục A7) · `rollback` (mục A8). `bridge`/`rollback`: chỉ chạy tay |
 | `COWORK_BRIDGE_FROM` | rỗng | commit của bản cuối trên feed cũ (với 0.1.21 là `0fd12964`) |
 | `COWORK_ROLLBACK_TO` | rỗng | version đã publish trên feed hiện hành (`releases/<v>.json` phải có) |
