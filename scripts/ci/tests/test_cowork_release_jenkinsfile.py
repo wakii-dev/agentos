@@ -175,6 +175,16 @@ def test_dry_run_is_the_default_until_the_first_verified_release(code):
         "a first run with default parameters must not publish"
 
 
+def test_first_release_switch_is_explicit_for_a_real_publish(code):
+    assert re.search(r"name:\s*'COWORK_FIRST_RELEASE',\s*defaultValue:\s*'0'", code), "the switch is off by default"
+    helper = code[code.index("def firstReleaseFlag()"):]
+    helper = helper[:helper.index("}") + 1]
+    assert "params.COWORK_FIRST_RELEASE == '1'" in helper and "params.COWORK_RELEASE_DRY_RUN == '1'" in helper
+    for cmd in ("--gate macos ci", "--dry-run macos ci", "publish.sh macos ci\""):
+        line = next(l for l in code.splitlines() if "cowork-publish.sh" in l and cmd in l)
+        assert "COWORK_FIRST_RELEASE=${firstReleaseFlag()}" in line, "stage command without the flag: " + cmd
+
+
 def test_macos_stage(code, stages):
     body = _stage(stages, "3 · build macOS")
     assert "lock(" not in body, "the Lockable Resources plugin is not installed: a lock() option breaks the whole Jenkinsfile"
