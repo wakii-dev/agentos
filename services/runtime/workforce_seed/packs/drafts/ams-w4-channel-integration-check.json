@@ -69,6 +69,22 @@
     },
     {
       "allow_tools": [
+        "getOrderByOrderCode"
+      ],
+      "delegation_level": "L0",
+      "server_key": "ict-order-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getPaymentByTransCode"
+      ],
+      "delegation_level": "L0",
+      "server_key": "ict-payment-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "getProductDescription",
         "getProductImages",
         "getProductPromotions",
@@ -151,24 +167,6 @@
       "display_name": "RSA ICT / mRSA ICT (FPTShop)",
       "server_key": "rsa-ict",
       "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "getOrderByOrderCode"
-      ],
-      "base_url": "http://mcp-mock.agentos.svc.cluster.local:8000/ict-order-read",
-      "delegation_level": "L0",
-      "server_key": "ict-order-read",
-      "token_strategy": "user"
-    },
-    {
-      "allow_tools": [
-        "getPaymentByTransCode"
-      ],
-      "base_url": "http://mcp-mock.agentos.svc.cluster.local:8000/ict-payment-read",
-      "delegation_level": "L0",
-      "server_key": "ict-payment-read",
-      "token_strategy": "user"
     }
   ],
   "pack_id": "ams-w4-channel-integration-check",

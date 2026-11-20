@@ -407,6 +407,12 @@
             "quantity": 100,
             "limitQuantityShop": 5
           }
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor không có quyền đọc (mock)\",\"status\":403}"
         }
       },
       "fixture_by_argument": "promotionCode",

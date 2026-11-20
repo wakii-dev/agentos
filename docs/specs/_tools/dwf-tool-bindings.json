@@ -3183,10 +3183,9 @@
   },
   "INC-02.1#7": {
    "skill": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
-   "tools": {},
-   "no_step": true,
+   "tools": {"ict-order-read": ["getOrderByOrderCode"], "ict-payment-read": ["getPaymentByTransCode"]},
    "verdict_pass1": "ok",
-   "note": "Spec ams-inc-02-1-aegis R-5: đọc log lỗi rsa-ecom và payment-gateway qua ict-log-errors (mcp_log_errors, gán ở overlay khi có mã đơn/giao dịch)"
+   "note": "Bước 4.2 không phát lại thao tác chọn PTTT; đọc đơn (ict-order-read) và giao dịch cổng thanh toán (ict-payment-read) khi ticket có mã — spec ams-inc-02-1-aegis AD-4, AD-21"
   },
   "INC-02.2#1": {
    "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",

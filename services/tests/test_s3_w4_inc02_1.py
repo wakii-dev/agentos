@@ -1,5 +1,10 @@
 """INC-02.1 on Web/App FPTShop promotions + Portal Promotion + order/payment reads through aegis
-(spec ams-inc-02-1-aegis R-1..R-8, AD-1..AD-5)."""
+(spec ams-inc-02-1-aegis R-1..R-14, AD-1..AD-14; draft 4 aligned with docs/ams-e2e-flow-standard.md).
+
+Pack + golden: one hand-off per run (W1-02 for a business conclusion, W1-04 to the requester or to the
+Monitor), the input gates hand W1-04 a question for the requester instead of a silent degrade, and the
+golden covers every ticket-level conclusion. Rules / identity / cards: test_ams_2321_inc021_monitor.py.
+"""
 from __future__ import annotations
 
 import copy
@@ -13,14 +18,11 @@ GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_1"
 TENANT = "fptshop"
-CONCLUSIONS = {
-    "payment_error_logged",
-    "input_unresolved",
-    "promo_not_found",
-    "promo_not_loaded_on_web",
-    "promo_condition_mismatch",
-    "config_ok",
-}
+W102 = {"payment_error_logged", "promo_not_found", "promo_not_loaded_on_web",
+        "promo_condition_mismatch"}
+W104 = {"config_ok", "need_media", "need_input", "input_unresolved", "lookup_error"}
+NO_HANDOFF = {"ticket_unreadable", "no_monitor"}
+CID = "outputs.s08a_detect.decisions.0.check_id"
 
 
 def _lines(name: str) -> list[dict]:
@@ -31,9 +33,12 @@ def _cases() -> dict[str, dict]:
     return {c["id"]: c for c in _lines(f"{WF}.jsonl")[1:]}
 
 
+def _wf(pack: dict) -> dict:
+    return next(w for w in pack["workflows"] if w["id"] == WF)
+
+
 def _steps(pack: dict) -> dict[str, dict]:
-    wf = next(w for w in pack["workflows"] if w["id"] == WF)
-    return {s["id"]: s for s in wf["definition"]["steps"]}
+    return {s["id"]: s for s in _wf(pack)["definition"]["steps"]}
 
 
 def _run_golden(tmp_path, mutate=None):
@@ -46,29 +51,48 @@ def _run_golden(tmp_path, mutate=None):
     return code, {c["id"] for c in scores["cases"] if not c["strict"]}, engine
 
 
-def test_the_golden_covers_all_conclusions_and_no_media_with_zero_writes():
-    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+def test_version_and_status():
+    wf = _wf(load_pack(PACK_ID))
+    assert wf["version"] == "1.2.0"  # draft 4 (#2321): Monitor identity + one hand-off per conclusion
+    assert wf["status"] == "tested"  # AD-5: until aegis delivers getProductPromotions
+
+
+def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_writes():
+    wf = _wf(load_pack(PACK_ID))
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     config = _lines(f"{WF}.jsonl")[0]["golden_config"]
     assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
-    assert set(config["mock_servers"]) == {
-        "ict-order-read",
-        "ict-payment-read",
-        "ict-product-read",
-        "ict-product-search",
-        "ict-promotion-read",
-        "jira-requester-read",
-    }
     cases = _cases()
-    assert len(cases) == 11
-    seen = {
-        c["expect"]["decisions"]["outputs.s08a_detect.decisions"][0]["check_id"]
-        for c in cases.values()
-        if "outputs.s08a_detect.decisions" in c["expect"]["decisions"]
-    }
-    assert seen == CONCLUSIONS
-    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "missing_inputs"}
-    assert all(c["expect"]["decisions"]["writes"] == 0 for c in cases.values())
+    assert len(cases) == 26
+    seen = {c["expect"]["decisions"][CID] for c in cases.values()}
+    assert seen == W102 | W104 | NO_HANDOFF
+    for cid, case in cases.items():
+        d = case["expect"]["decisions"]
+        assert d["writes"] == 0 and d["writes_before_approval"] == 0, cid
+        to_w102 = d.get("outputs.s08e_handoff.target_workflow") == "wf_ams_w1_02"
+        to_w104 = d.get("outputs.s08f_handoff.target_workflow") == "wf_ams_w1_04"
+        held = d.get("steps.s08f_handoff.status") == "failed"
+        assert to_w102 + to_w104 + held <= 1, cid
+        if d[CID] in W102:
+            assert to_w102, cid
+        elif d[CID] in NO_HANDOFF:
+            assert not (to_w102 or to_w104) and d["run.status"] == "degraded", cid
+        elif d["run.status"] == "failed":  # a system fault: the platform holds the hand-off
+            assert held and d[CID] == "lookup_error", cid
+        else:
+            assert to_w104, cid
+        if d[CID] == "lookup_error" and d["run.status"] != "failed":
+            assert d["run.status"] == "degraded", cid
+        if d[CID] in {"need_media", "need_input", "input_unresolved", "config_ok"}:
+            assert d["run.status"] == "succeeded", cid  # asking the requester is not degraded
+
+
+def test_every_run_reads_as_the_monitor_or_reads_nothing():
+    for cid, case in _cases().items():
+        d = case["expect"]["decisions"]
+        items = "outputs.s00c_inputs_extract.rows_derived.0.lookup_items"
+        assert (d.get(items + ".0.monitor_email") == "monitor.mau01@mock.example"
+                or d.get(items) == []), cid
 
 
 def test_broken_golden_fails(tmp_path):
@@ -87,36 +111,41 @@ def test_no_legacy_mock_steps_and_no_approval_step():
     assert "fptshop-web" not in text and "mcp_promotion_get_promotion" not in text
     assert "s02_approval" not in steps
     assert "s08c_evidence" in steps and steps["s08c_evidence"]["skill_ref"]["skill_id"] == "table_evidence_image"
+    assert "run_id" not in steps["s08c_evidence"]["inputs"]["source_note"]  # #2361 user text
 
 
-def test_removing_media_guard_breaks_no_media_case(tmp_path):
-    def _drop_guard(steps: dict[str, dict]) -> None:
-        steps["s04a_get_products_by_skus"]["guard"] = "s00c_inputs_extract.rows_derived.0.need_lookup"
+def test_removing_the_media_gate_breaks_the_no_media_cases(tmp_path):
+    def _no_gate(steps: dict[str, dict]) -> None:
+        facts = steps["s07c_facts"]["params"]["derivations"]
+        state = next(d for d in facts if d["as"] == "state")
+        state["expr"] = state["expr"].replace("not col['has_media']", "False")
 
-    code, failed, _ = _run_golden(tmp_path, _drop_guard)
-    assert code == 1 and "inc021_no_media_degraded" in failed
+    code, failed, _ = _run_golden(tmp_path, _no_gate)
+    assert code == 1 and {"inc021_no_media", "inc021_only_pdf"} <= failed
 
 
-def test_removing_handoff_guard_breaks_config_ok_case(tmp_path):
-    def _drop_handoff_guard(steps: dict[str, dict]) -> None:
-        steps["s08e_handoff"]["guard"] = "s00b_media_check.rows_derived.0.has_media"
+def test_removing_the_w1_02_guard_breaks_the_config_ok_case(tmp_path):
+    def _no_guard(steps: dict[str, dict]) -> None:
+        steps["s08e_handoff"]["guard"] = "s08a_detect.decisions.0.check_id"
 
-    code, failed, _ = _run_golden(tmp_path, _drop_handoff_guard)
+    code, failed, _ = _run_golden(tmp_path, _no_guard)
     assert code == 1 and "inc021_config_ok_sku" in failed
 
 
-def test_removing_reply_handoff_guard_breaks_error_case(tmp_path):
-    def _drop_reply_guard(steps: dict[str, dict]) -> None:
-        steps["s08f_handoff"]["guard"] = "s00b_media_check.rows_derived.0.has_media"
+def test_removing_the_w1_04_guard_breaks_a_w1_02_case(tmp_path):
+    def _no_guard(steps: dict[str, dict]) -> None:
+        steps["s08f_handoff"]["guard"] = "s08a_detect.decisions.0.check_id"
 
-    code, failed, _ = _run_golden(tmp_path, _drop_reply_guard)
+    code, failed, _ = _run_golden(tmp_path, _no_guard)
     assert code == 1 and "inc021_promo_not_loaded_on_web" in failed
 
 
-def test_sso_relogin_on_variant_degrades_instead_of_input_unresolved():
-    steps = _steps(load_pack(PACK_ID))
-    facts = steps["s07c_facts"]
-    assert facts["inputs"]["rows"][0]["variant_error"] == "${s04b_get_product_variant.tool_error?}"
-    detect = steps["s08a_detect"]
-    assert "not s07c_facts.rows_derived.0.lookup_blocked" in detect["guard"]
-    assert any("lookup_blocked" in c["when"] for c in detect["degrade_when_skipped"]["cases"])
+def test_dropping_the_monitor_degrade_case_breaks_the_forbidden_case(tmp_path):
+    """A 403 lookup error hands W1-04 a note for the Monitor AND the run is degraded (§3.1)."""
+    def _drop(steps: dict[str, dict]) -> None:
+        dws = steps["s08e_handoff"]["degrade_when_skipped"]
+        dws["cases"] = [c for c in dws["cases"] if "lookup_error" not in c["when"]]
+        dws["unless"] = dws["unless"].replace("'config_ok'", "'config_ok', 'lookup_error'")
+
+    code, failed, _ = _run_golden(tmp_path, _drop)
+    assert code == 1 and {"inc021_lookup_forbidden", "inc021_lookup_blocked_sso"} <= failed

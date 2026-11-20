@@ -126,6 +126,9 @@
               "isDefaultSku": true
             }
           ]
+        },
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
         }
       },
       "fixture_by_argument": "slug",
