@@ -127,3 +127,23 @@ describe("PlannedActionsPanel — chỉ hiện điều người duyệt cần (#
     expect(screen.getByText("ams-dev")).toBeTruthy();
   });
 });
+
+describe("PlannedActionsPanel — việc chỉ chạy khi từ chối (#2361)", () => {
+  const WRITE = { ...ACTION, step_id: "s06kc[0]", tool: "jira_update_issue", actor: "item", actor_name: "a", lines: ["Sẽ ghi lên Jira: PL"] };
+  const REJECT = { ...ACTION, step_id: "s05kr_jira_update_issue[0]", tool: "jira_update_issue", actor: "item", actor_name: "a",
+    lines: ["Sẽ ghi lên Jira: Người phụ trách · Monitor"], on_reject: true };
+
+  it("hàng on_reject tách thành dòng 'Nếu từ chối: …', không lẫn danh sách khi Duyệt", () => {
+    render(<PlannedActionsPanel approval={approvalWith([WRITE, REJECT])} />);
+    const approveLines = screen.getAllByTestId("planned-lines").map((n) => n.textContent);
+    expect(approveLines).toEqual(["Sẽ ghi lên Jira: PL"]);
+    expect(screen.getByTestId("planned-on-reject").textContent).toBe("Nếu từ chối: Sẽ ghi lên Jira: Người phụ trách · Monitor");
+    expect(screen.queryByText("Nếu từ chối: không thực hiện các việc này.")).toBeNull();
+  });
+
+  it("không có hàng on_reject ⇒ giữ dòng 'không thực hiện các việc này'", () => {
+    render(<PlannedActionsPanel approval={approvalWith([WRITE])} />);
+    expect(screen.queryByTestId("planned-on-reject")).toBeNull();
+    expect(screen.getByText("Nếu từ chối: không thực hiện các việc này.")).toBeTruthy();
+  });
+});

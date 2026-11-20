@@ -22015,6 +22015,10 @@
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
   },
+  "work.approvals.planned.if-rejected": {
+    "defaultMessage": "Nếu từ chối: {label}",
+    "description": "Việc chỉ chạy khi từ chối phiếu (vd gán người từ chối làm Assignee/Monitor); {label} = câu mô tả việc đó"
+  },
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
     "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"

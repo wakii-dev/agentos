@@ -15,6 +15,9 @@ from typing import Any
 from ..object_refs import SCHEMES
 
 PLANNED_KEY = "planned_actions"
+#: A card row of a step the approval's ``on_reject_steps`` lists: it runs only when the card is
+#: REJECTED, so the Portal shows it apart from what approving does (#2361).
+ON_REJECT_KEY = "on_reject"
 #: A PAT-attributed per-item card row's raw acting-person reference (``item_actor_pat``,
 #: e.g. the Monitor's email) — what the decide gate checks the PAT of (#2156).
 ACTOR_REF_KEY = "actor_ref"
@@ -167,23 +170,43 @@ def planned_actions(store: Any, run_id: str, candidates: list[dict]) -> list[dic
 
 
 def attach_plan(payload: dict[str, Any], store: Any, run_id: str,
-                candidates: list[dict]) -> None:
+                candidates: list[dict], approval_step_id: str | None = None) -> None:
     """Put the card rows on ``payload`` (:data:`PLANNED_KEY`) and, when a row attaches a
     readable file, the server-side refs the approval file endpoint serves
     (:data:`PREVIEW_REFS_KEY`)."""
-    rows, refs = plan_for_card(store, run_id, candidates)
+    rows, refs = plan_for_card(store, run_id, candidates, approval_step_id)
     payload[PLANNED_KEY] = rows
     if refs:
         payload[PREVIEW_REFS_KEY] = refs
 
 
-def plan_for_card(store: Any, run_id: str, candidates: list[dict]
+def _reject_only_ids(definition: dict[str, Any], approval_step_id: str | None) -> set[str]:
+    """The step ids the approval step ``approval_step_id`` lists in ``on_reject_steps`` — the
+    one source of «runs only on a rejection» (the engine reads the same list)."""
+    for step in definition.get("steps") or ():
+        if isinstance(step, dict) and step.get("id") == approval_step_id:
+            return {str(s) for s in step.get("on_reject_steps") or ()}
+    return set()
+
+
+def mark_reject_only(rows: list[dict[str, Any]], reject_only: set[str]) -> None:
+    """Set :data:`ON_REJECT_KEY` on the rows of ``reject_only`` steps (a ``for_each`` child id
+    is «<step>[<n>]»)."""
+    for row in rows:
+        if str(row.get("step_id")).split("[", 1)[0] in reject_only:
+            row[ON_REJECT_KEY] = True
+
+
+def plan_for_card(store: Any, run_id: str, candidates: list[dict],
+                  approval_step_id: str | None = None
                   ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
-    """``(card rows, {file_id: {"ref", "max_bytes"}})`` of ``run_id``."""
+    """``(card rows, {file_id: {"ref", "max_bytes"}})`` of ``run_id``. With the approval step
+    id, a row of one of its ``on_reject_steps`` carries :data:`ON_REJECT_KEY` ``True``."""
     from services.api.config_integrations import get_ticket_browse_url
 
     from ..triggers.targets import worker_owner
     from .mcp_credentials_resolve import usage_strategies
+    from .mcp_external_call import run_definition
     from .mcp_file_input import card_file_inputs
 
     run = store.get_run(run_id) or {}
@@ -197,6 +220,8 @@ def plan_for_card(store: Any, run_id: str, candidates: list[dict]
                                   tool_name=str(c.get("tool")),
                                   arguments=c.get("arguments") or {}, run_id=run_id)
                  for c in candidates]
+        reject_only = (_reject_only_ids(run_definition(conn, run_id)[0], approval_step_id)
+                       if approval_step_id else set())
     owner = worker_owner(store, workflow_id)
     browse = get_ticket_browse_url()
     rows = [describe_action(c, strategy=strategies.get(str(c.get("server"))),
@@ -204,6 +229,7 @@ def plan_for_card(store: Any, run_id: str, candidates: list[dict]
                             runner=str(run.get("initiator") or ""), browse_url=browse,
                             files=files[i][0], previews=files[i][1])
             for i, c in enumerate(candidates)]
+    mark_reject_only(rows, reject_only)
     refs = {p["file_id"]: {"ref": p["ref"], "max_bytes": p["max_bytes"]}
             for _, previews in files for p in previews}
     return rows, refs

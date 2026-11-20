@@ -35,11 +35,11 @@ def test_write_tools_read_in_the_approvers_words():
     assert row["lines"] == ["Sẽ ghi lên Jira: PL · Người phụ trách · Hạn · Monitor"]
     assert _row("jira_add_comment", {"issue_key": "FADS-1", "comment_body": "Chào bạn"})["lines"] \
         == ["Comment lên ticket: Chào bạn"]
-    assert _row("jira_add_attachment", {"issue_key": "FADS-1", "file_ref": "x", "mime": "image/png"}
+    assert _row("jira_add_attachment", {"issue_key": "FADS-1", "filename": "a.png", "mime": "image/png"}
                 )["lines"] == ["Đính kèm: ảnh bằng chứng"]
-    assert _row("jira_add_attachment", {"issue_key": "FADS-1", "file_ref": "x",
+    assert _row("jira_add_attachment", {"issue_key": "FADS-1", "filename": "a.pdf",
                                         "mime": "application/pdf"})["lines"] == ["Đính kèm: tệp"]
-    assert _row("jira_add_attachment", {"file_ref": "x"})["lines"] == ["Đính kèm: tệp"]
+    assert _row("jira_add_attachment", {"filename": "a"})["lines"] == ["Đính kèm: tệp"]
     for tool, args in (("jira_update_issue", {"fields": fields}),
                        ("jira_add_comment", {"comment_body": "x"})):
         text = " ".join(_row(tool, args)["lines"])
@@ -114,3 +114,87 @@ def test_w1_02_card_summary_has_no_skipped_field_line_and_ends_with_the_hint():
     assert "Trường chưa ghi" not in plan and "skip_note" not in plan
     # the system-side note stays where the logs read it
     assert _derivation("s02e_transform", "skip_note")
+
+
+# ── #2361: the labels read the arguments the W1-02 steps REALLY pass; reject-only rows ───────────
+
+def _compiled_w1_02() -> list[dict]:
+    from services.tests import test_s1_w1_pack as base
+    from services.tests._golden_fake_engine import compiled_definition
+
+    return compiled_definition(base._pack(), "wf_ams_w1_02")["steps"]
+
+
+def _plan_time_arguments(steps: list[dict], card: str, step: dict) -> dict:
+    """The arguments a card row has when the card is made: the step's own compiled argument
+    names, minus those that read a step that runs AFTER the card (not resolvable yet — e.g. the
+    transition id); a reference is filled with a sample, a literal stays."""
+    import re
+
+    from services.runtime.tools.mcp_egress_bindings import _descendants
+
+    later = _descendants(steps, card)
+    out = {}
+    for name, value in (step["inputs"].get("arguments") or {}).items():
+        refs = set(re.findall(r"\$\{\s*([A-Za-z0-9_]+)", value)) if isinstance(value, str) else set()
+        if refs & later:
+            continue
+        literal = isinstance(value, str) and not value.startswith("${")
+        out[name] = value if literal or not isinstance(value, str) else (
+            {"duedate": "d"} if name == "fields" else "x")
+    return out
+
+
+# the W1-02 write steps of the conclusion card and of its rejection, by id
+W1_02_WRITES = (("s05c_conclusion_approval", ("s06ka_jira_add_attachment", "s06kb_jira_add_comment",
+                                              "s06kc_jira_update_issue", "s07kc_jira_transition")),)
+
+
+@pytest.mark.parametrize("step_id", W1_02_WRITES[0][1])
+def test_every_w1_02_write_row_has_a_readable_line_from_its_real_arguments(step_id):
+    """Red when a label line reads an argument name the step does not pass (the card row is
+    then empty — FADS-52332, run_2bc188ff47b34db5)."""
+    steps = _compiled_w1_02()
+    step = next(s for s in steps if s["id"] == step_id)
+    arguments = _plan_time_arguments(steps, W1_02_WRITES[0][0], step)
+    row = describe_action({"step_id": step_id, "server": step["inputs"]["server"],
+                           "tool": step["inputs"]["tool"], "arguments": arguments},
+                          strategy="item_actor_pat", owner="o", runner="r", browse_url="")
+    assert not row.get("unlabeled"), step_id
+    assert [line for line in row["lines"] if line], (step_id, arguments, row.get("lines"))
+
+
+def test_the_reject_only_write_is_labeled_even_when_its_fields_are_not_known_yet():
+    """Its ``fields`` come from a step that runs after the card: the row keeps the tool label
+    (the Portal shows «Nếu từ chối: <label>»), never an unlabeled technical row."""
+    steps = _compiled_w1_02()
+    step = next(s for s in steps if s["id"] == "s05kr_jira_update_issue")
+    row = describe_action({"step_id": step["id"], "server": step["inputs"]["server"],
+                           "tool": step["inputs"]["tool"],
+                           "arguments": _plan_time_arguments(steps, "s05c_conclusion_approval", step)},
+                          strategy="item_actor_pat", owner="o", runner="r", browse_url="")
+    assert row["label"] == "Ghi trường lên ticket Jira" and not row.get("unlabeled")
+
+
+def test_the_attachment_and_transition_lines_read_the_real_arguments():
+    assert _row("jira_add_attachment", {"filename": "a.png", "mime": "image/png"})["lines"] \
+        == ["Đính kèm: ảnh bằng chứng"]
+    assert _row("jira_add_attachment", {"filename": "a.pdf", "mime": "application/pdf"})["lines"] \
+        == ["Đính kèm: tệp"]
+    assert _row("jira_transition", {"issue_key": "FADS-1"})["lines"] == ["Chuyển trạng thái ticket"]
+
+
+def test_a_reject_only_step_row_is_marked_apart_from_the_approve_rows():
+    """The approval step's own ``on_reject_steps`` is the one source: red when the marking
+    (``mark_reject_only`` / ``_reject_only_ids``) is removed."""
+    from services.runtime.tools.approval_preview import (
+        ON_REJECT_KEY, _reject_only_ids, mark_reject_only)
+
+    steps = _compiled_w1_02()
+    reject_only = _reject_only_ids({"steps": steps}, "s05c_conclusion_approval")
+    assert "s05kr_jira_update_issue" in reject_only and "s06kc_jira_update_issue" not in reject_only
+    rows = [{"step_id": "s05kr_jira_update_issue[0]"}, {"step_id": "s06kc_jira_update_issue[0]"},
+            {"step_id": "s07kc_jira_transition"}]
+    mark_reject_only(rows, reject_only)
+    assert [bool(r.get(ON_REJECT_KEY)) for r in rows] == [True, False, False]
+    assert _reject_only_ids({"steps": steps}, None) == set()

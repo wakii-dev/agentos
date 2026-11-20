@@ -21,11 +21,11 @@
     },
     "jira_add_attachment": {
       "label": "Đính kèm vào ticket Jira",
-      "lines": [{"arg": "file_ref", "as": "const", "text": "Đính kèm: tệp", "when": {"arg": "mime", "prefix": "image/", "text": "Đính kèm: ảnh bằng chứng"}}]
+      "lines": [{"arg": "filename", "as": "const", "text": "Đính kèm: tệp", "when": {"arg": "mime", "prefix": "image/", "text": "Đính kèm: ảnh bằng chứng"}}]
     },
     "jira_transition": {
       "label": "Chuyển trạng thái ticket Jira",
-      "lines": [{"arg": "transition_id", "as": "const", "text": "Chuyển trạng thái ticket"}]
+      "lines": [{"arg": "issue_key", "as": "const", "text": "Chuyển trạng thái ticket"}]
     }
   }
 }

@@ -14,6 +14,7 @@ import type { PlannedAction } from "@/lib/approvalPlannedActions";
 const MSG = defineMessages({
   heading: { id: "work.approvals.planned.heading", defaultMessage: "Nếu duyệt, hệ thống sẽ", description: "Tiêu đề khối hành động sau khi duyệt" },
   rejected: { id: "work.approvals.planned.rejected", defaultMessage: "Nếu từ chối: không thực hiện các việc này.", description: "Hệ quả khi từ chối phiếu" },
+  ifRejected: { id: "work.approvals.planned.if-rejected", defaultMessage: "Nếu từ chối: {label}", description: "Việc chỉ chạy khi từ chối phiếu (vd gán người từ chối làm Assignee/Monitor); {label} = câu mô tả việc đó" },
   conditional: { id: "work.approvals.planned.conditional", defaultMessage: "Chỉ chạy khi thoả điều kiện của bước", description: "Hành động có điều kiện" },
   approvedBy: { id: "work.approvals.planned.approved-by", defaultMessage: "Người duyệt: bạn", description: "Vai người duyệt (người đang xem phiếu), tách khỏi tài khoản thực hiện" },
   decidedBy: { id: "work.approvals.planned.decided-by", defaultMessage: "Người duyệt: {name}", description: "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản" },
@@ -58,14 +59,16 @@ function technical(a: PlannedAction, collapsed: boolean) {
 }
 
 export function PlannedActionsPanel({ approval }: { approval: Approval }) {
-  const actions = plannedActionsOf(approval);
-  if (actions.length === 0) return null;
+  const all = plannedActionsOf(approval);
+  if (all.length === 0) return null;
+  const actions = all.filter((a) => !a.on_reject);
+  const onReject = all.filter((a) => a.on_reject);
   // Phiếu đã có quyết định: "Người duyệt" là người đã quyết định, không phải người đang xem
   // (phiếu đã huỷ vì ca làm kết thúc không có người quyết định — #2111).
   const decider = isApprovalDecided(approval.status) ? deciderLabel(approval.decided_by) : null;
   return (
     <section className="rounded-xl border border-line bg-card-2 px-4 py-3">
-      <h3 className="mb-2 text-sm font-semibold text-ink">{t(MSG.heading)}</h3>
+      {actions.length > 0 && <h3 className="mb-2 text-sm font-semibold text-ink">{t(MSG.heading)}</h3>}
       <ul className="flex flex-col gap-3">
         {actions.map((a) => (
           <li key={a.step_id} className="text-sm leading-6 text-ink">
@@ -96,7 +99,16 @@ export function PlannedActionsPanel({ approval }: { approval: Approval }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-sm text-muted">{t(MSG.rejected)}</p>
+      {onReject.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1 text-sm text-muted" data-testid="planned-on-reject">
+          {onReject.map((a) => (
+            <li key={a.step_id} className="break-words" data-i18n="user-content">
+              {t(MSG.ifRejected, { label: (readerLinesOf(a).join(" · ") || a.label || `${a.server}.${a.tool}`) })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {onReject.length === 0 && <p className="mt-2 text-sm text-muted">{t(MSG.rejected)}</p>}
     </section>
   );
 }

@@ -69,6 +69,7 @@
   "work.approvals.planned.heading": "If approved, the system will",
   "work.approvals.planned.technical": "Technical details",
   "work.approvals.planned.rejected": "If rejected: none of this happens.",
+  "work.approvals.planned.if-rejected": "If rejected: {label}",
   "work.approvals.planned.conditional": "Happens only if the step condition is met",
   "work.approvals.planned.owner": "Runs as account: {name}",
   "work.approvals.planned.approver": "Runs as your own account (the approver)",

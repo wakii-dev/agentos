@@ -854,7 +854,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Bước ghi chạy <b>cho từng ticket</b> (ví dụ W1-03 nhắc ticket im lặng) hiện <b>mỗi ticket một mục</b>: mã ticket, nội dung sẽ ghi và người đứng tên — với W1-03 là <b>người phụ trách (Monitor) của chính ticket đó</b>, ví dụ <i>anhhh30 (AnhHH30@fpt.com)</i>. Mục ghi <b>Chưa xác định được tài khoản thực hiện</b> nghĩa là ticket chưa có người phụ trách hợp lệ: ticket đó sẽ không được comment.</li>
 </ul>
 <p>Người duyệt và tài khoản thực hiện có thể là <b>hai người khác nhau</b>: ví dụ bạn duyệt một phiếu cấp quyền, còn lệnh ghi vào hệ thống chạy bằng tài khoản quản trị đã gắn cho bước đó. Nhật ký ghi lại cả hai (xem <a href="#audit">Nhật ký</a>).</p>
-<p>Cuối khối luôn có dòng <b>Nếu từ chối: không thực hiện các việc này.</b></p>
+<p>Cuối khối luôn có dòng <b>Nếu từ chối: không thực hiện các việc này.</b> Việc nào chỉ chạy khi bạn <b>từ chối</b> (ví dụ W1-02 gán người từ chối làm Assignee/Monitor) không nằm trong danh sách khi duyệt mà hiện thành một dòng mờ riêng <b>Nếu từ chối: …</b>.</p>
 
 <h3 id="approvals-amend">Sửa thông tin trên phiếu trước khi duyệt</h3>
 <p>Một số quy trình cho phép người duyệt <b>sửa vài ô</b> trước khi đồng ý (ví dụ phiếu cấp quyền Jira/Confluence: nhóm quyền, project, vai trò, space — tài khoản người được cấp thì không sửa được). Khi phiếu có các ô này, hộp thoại có thêm phần <b>Sửa trước khi duyệt</b>, kèm lời nhắc: <i>chỉ các ô quy trình cho phép sửa; giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).</i></p>

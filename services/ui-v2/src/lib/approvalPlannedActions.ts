@@ -27,6 +27,8 @@ export interface PlannedAction {
   lines?: string[];
   /** Việc chưa khai nhãn: hiện hàng kỹ thuật cũ (có chủ ý, không im lặng). */
   unlabeled?: boolean;
+  /** Việc chỉ chạy khi TỪ CHỐI phiếu này (on_reject_steps của bước duyệt): không thuộc danh sách khi Duyệt. */
+  on_reject?: boolean;
 }
 
 /** Các câu người duyệt đọc của một việc (bỏ phần tử sai shape — dữ liệu từ payload phiếu). */
