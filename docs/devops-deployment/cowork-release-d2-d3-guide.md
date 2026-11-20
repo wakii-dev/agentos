@@ -93,20 +93,19 @@ Job đã có Jenkinsfile thật trong repo: `infra/jenkins/cowork-release-ci.Jen
 
 | Máy | Cần | Trạng thái đã kiểm (2026-11-20, chỉ đọc) |
 |---|---|---|
-| **`MacStudio-iOS-Agent`** (Mac Studio, IT quản lý, dùng chung với nhóm mobile) | Node 24.x, Rust ≥ 1.90 (aarch64-apple-darwin) trong một thư mục `~/cowork-tools` của user agent (biến `COWORK_TOOLS_DIR`; không Homebrew, không `~/.zshrc`), Xcode CLT, `notarytool`/`stapler`, python3, định danh Developer ID trong keychain `build` của user agent | Chứng chỉ **Developer ID Application, team `44KB27KZ38`, đã có** trong keychain tên `build` (không phải `login`) của user chạy agent, là keychain của nhóm mobile. Agent chạy bằng đúng user đó (suy ra từ việc workspace khớp đường dẫn trong log build mobile). Xcode CLT, `notarytool`, `stapler` đã có; Mac tới được host tải Rust/Node. Rust và Node đang được cài vào `~/cowork-tools` (`minisign` không cần trên Mac). Máy còn nhiều tiến trình agent Jenkins của node/user khác. |
-| **Agent Linux** | `python3`, `curl`, Node 24, AWS CLI v2 (script tự cài bản ghim vào thư mục tạm), `minisign`, Docker nếu dùng image `rust:1.99.1-trixie`; đọc được Vault; tới được S3 feed | **Nhãn thật chưa biết (OQ-15).** Jenkinsfile đang dùng nhãn `linux` theo hướng dẫn cũ; IT xác nhận nhãn, Docker, đường tới Vault và S3. |
+| **`MacStudio-iOS-Agent`** (Mac Studio, IT quản lý, dùng chung với nhóm mobile). **Tất cả 5 stage chạy trên máy này** (B 2026-11-20); không có agent Linux | Node 24.x, Rust ≥ 1.90 (aarch64-apple-darwin), `aws`, `minisign` trong một thư mục `~/cowork-tools` của user agent (`cargo/`, `rustup/`, `node/`, `bin/`; biến `COWORK_TOOLS_DIR`; không Homebrew, không sudo, không `~/.zshrc`; lệnh cài ở `docs/_handoff/cowork-release-pipeline-all-on-mac-code-done.md`), Xcode CLT, `notarytool`/`stapler`, python3, định danh Developer ID trong keychain `build` của user agent | Chứng chỉ **Developer ID Application, team `44KB27KZ38`, đã có** trong keychain tên `build` (không phải `login`) của user chạy agent, là keychain của nhóm mobile. Agent chạy bằng đúng user đó (suy ra từ việc workspace khớp đường dẫn trong log build mobile). Xcode CLT, `notarytool`, `stapler` đã có; Mac tới được host tải Rust/Node. Công cụ trong `~/cowork-tools` do script cài, IT không phải làm. Mac đã upload lên cùng dịch vụ S3 trong các job mobile (đã kiểm); đường tới Vault từ Mac: B xác nhận tới được (2026-11-20). Máy còn nhiều tiến trình agent Jenkins của node/user khác. |
 
-Agent Mac **không** nhận khoá updater hay credential S3: chỉ dùng định danh Developer ID có sẵn trong keychain `build` (quyết định A của B, 2026-11-20: không nhập `.p12`), credential `cowork-build-keychain` để mở khoá keychain đó (keychain đang khoá; xem `cowork-release-pipeline.md` mục A4a) và (khi notarize) credential `cowork-apple-notary-api`. Plugin Jenkins cần: Pipeline, Credentials Binding, HashiCorp Vault, Lockable Resources (lock `mac-studio-signing`; pipeline mobile không lấy lock này nên nó không tuần tự hoá được với job mobile).
+Stage build (stage 3) **không** nhận khoá updater hay credential S3 và không đọc Vault. Khoá updater ci và credential S3 chỉ được đọc ở stage 4 (publish), sau version gate, trên cùng Mac (rủi ro ghi ở ADR 0109, sửa đổi 2026-11-20). Stage build chỉ dùng định danh Developer ID có sẵn trong keychain `build` (quyết định A của B, 2026-11-20: không nhập `.p12`), credential `cowork-build-keychain` để mở khoá keychain đó (keychain đang khoá; xem `cowork-release-pipeline.md` mục A4a) và (khi notarize) credential `cowork-apple-notary-api`. Plugin Jenkins cần: Pipeline, Credentials Binding, HashiCorp Vault, Lockable Resources (lock `mac-studio-signing`; pipeline mobile không lấy lock này nên nó không tuần tự hoá được với job mobile).
 
 ### 2.2 Việc IT/DevOps làm
 
-Máy Mac (`MacStudio-iOS-Agent`) đã có định danh Developer ID, Rust và Node, và đã build/ký thử đạt: IT không phải làm gì ở đó.
+Máy Mac (`MacStudio-iOS-Agent`) đã có định danh Developer ID và đã build/ký thử đạt; công cụ do script cài vào `~/cowork-tools`: IT không phải cài gì.
 
 **Cần để chạy dry-run đầu tiên** (khớp ticket ITBU-12603):
 
 1. Tạo job `cowork-release-ci` (Pipeline from SCM, repo agentos, nhánh `ci`, đường dẫn Jenkinsfile như trên), không bật webhook GitLab: kích hoạt bằng Build with Parameters như các job khác (người bấm, cổng OneClick hoặc tài khoản CI `rai`); job không tự chạy khi merge.
 2. Quyền Vault cho job: `kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release` (chỉ đọc, chỉ stage 4), và các biến môi trường job không bí mật: `COWORK_UPDATER_KEY_PATH_CI`, `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`.
-3. Agent Linux: nhãn thật, Docker (hoặc cài sẵn Node 24 và Rust), đọc được Vault, tới được S3 (bảng 2.1).
+3. Bảo đảm Mac `MacStudio-iOS-Agent` tới được Vault (B xác nhận 2026-11-20) và S3 (đã kiểm: job mobile đã upload lên cùng dịch vụ từ Mac này). Không cần agent Linux: tất cả chạy trên MacStudio-iOS-Agent.
 
 **Làm sau, không chặn dry-run:**
 
