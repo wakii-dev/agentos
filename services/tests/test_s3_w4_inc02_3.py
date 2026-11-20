@@ -509,3 +509,35 @@ def test_neighbour_use_case_texts_do_not_route_here():
     mine = [r for r in rows if r["use_case"] == "INC-02.3"]
     assert len(mine) == 5 and {r["project"] for r in mine} == {"FADS"}
     assert sum(r["weight"] for r in mine) == 3.75  # a full template title scores far above any neighbour
+
+def _s00c(ref: str, desc: str) -> dict:
+    """Run the workflow's own ``s00c_product_ref`` derivations on one row (the pack's real expressions)."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    step = _steps(load_pack(PACK_ID))["s00c_product_ref"]
+    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([{"ref": ref, "desc": desc}]),
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+_URL = "https://fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb"
+
+
+def test_the_workflow_reads_the_ref_from_its_own_ticket_read_when_the_hand_over_carries_none():
+    """Real CI run (FADS-52364, 20/11): W1-01 handed over with no product_ref; the hand-over derive read Jira as
+    the system identity, found nothing, and (product_ref being optional) the run concluded `product_unresolved`
+    for a ticket that names the product. s00c now falls back to the description the workflow already reads."""
+    desc = f"||*Tên/mã sản phẩm*|{_URL}|\n||*Mô tả*|lệch padding"
+    got = _s00c("", desc)
+    assert got["ref_text"] == _URL and got["resolvable"] is True and got["slug"].startswith("may-tinh-xach-tay/")
+    assert _s00c("00930909", desc)["ref_text"] == "00930909"  # an explicit value (chat / hand-over) wins
+    assert _s00c("", "||*Tên/mã sản phẩm*|00930909|")["sku"] == "00930909"
+    blank = _s00c("", "||*Mô tả*|lệch padding")  # the ticket names no product: still unresolved, loudly
+    assert blank["ref_text"] == "" and blank["resolvable"] is False
+

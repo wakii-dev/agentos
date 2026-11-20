@@ -452,7 +452,8 @@
           "inputs": {
             "rows": [
               {
-                "ref": "${product_ref || ''}"
+                "ref": "${product_ref || ''}",
+                "desc": "${s00a_jira_get_issue.output.description || ''}"
               }
             ]
           },
@@ -461,7 +462,7 @@
             "derivations": [
               {
                 "as": "ref_text",
-                "expr": "cell_text(col['ref'])"
+                "expr": "cell_text(col['ref']) if cell_text(col['ref']) != '' else regex_extract(cell_text(col['desc']), '(?i)(?<![^\\\\W_])T[êe]n/m[ãa][ \\\\t]*s[ảa]n[ \\\\t]*ph[ẩa]m[ \\\\t*_+~^]*\\\\|[ \\\\t]*([^|\\\\s][^|\\\\r\\\\n]*?)[ \\\\t]*\\\\|', 1)"
               },
               {
                 "as": "link_slug",
@@ -709,7 +710,7 @@
           }
         }
       },
-      "version": "1.5.0"
+      "version": "1.5.1"
     },
     "wf_ams_inc_04_1": {
       "status": "tested",
