@@ -20,6 +20,9 @@ import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
 from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
+from .tools.approval_preview import strip_server_only as _server_only
+from .run_waits import after_run_finished, close_open_approvals  # #1616 / #2111
+from .migrations._status_vocab import RUN_PARKED_STATUSES as _RUN_PARKED_STATUSES  # #2111
 
 logger = logging.getLogger("agentos.runtime.store")
 
@@ -77,13 +80,15 @@ def _distinct_approvers(signatures: list[dict]) -> set[str]:
     }
 
 
-_TERMINAL_STATUSES = ("approved", "rejected")
+_TERMINAL_STATUSES = ("approved", "rejected", "cancelled")  # cancelled: its run ended (#2111)
 
 # Run lifecycle terminal states — once a run reaches one of these its DB row must
 # NOT be clobbered to a DIFFERENT terminal state (MR-F / Hazard-2: a cancelled run
 # must stay cancelled even if a later except writes failed). ``degraded`` (F-2: skipped the
 # asked-for step) and ``partially_failed`` (map collect) are terminal — else the reaper rewrites.
 _RUN_TERMINAL_STATUSES = ("succeeded", "partially_failed", "failed", "cancelled", "degraded")
+#: ``runs.error`` prefix the stale-run reaper writes (read by migrations/approvals_run_ended).
+REAPED_ERROR_PREFIX = "Run timed out — orphaned"
 
 
 def compute_decision(signatures: list[dict], required: int, status: str,
@@ -99,7 +104,7 @@ def compute_decision(signatures: list[dict], required: int, status: str,
     ``no_op`` whether this was a duplicate-approver no-op.
 
     ``current_status`` is the approval row's status BEFORE this decision. If it is
-    already terminal (``approved``/``rejected``) the decision is a hard NO-OP:
+    already settled (``_TERMINAL_STATUSES``) the decision is a hard NO-OP:
     nothing is appended, ``terminal`` is False and ``changed``/``no_op`` reflect
     "already settled". This is what makes re-deciding an already-terminal approval
     safe — the row never re-flips terminal and the caller never signals/resumes the
@@ -318,7 +323,8 @@ class PgStore:
         """Update run status; a TERMINAL row is never clobbered to a DIFFERENT terminal
         status (MR-F / Hazard-2: a late ``failed`` must not downgrade ``cancelled``) — the
         UPDATE is then a no-op. Audited only when the row changed; ``succeeded`` also
-        writes ``outcome``; any terminal change closes the run's login waits (#1616)."""
+        writes ``outcome``; any terminal change closes the run's open waits — its pending
+        approvals in THIS transaction (#2111), its login waits after it (#1616)."""
         finished = self._now() if status in _RUN_TERMINAL_STATUSES else None
         with self._conn() as c:
             cur = self._exec(
@@ -334,45 +340,38 @@ class PgStore:
             if changed and status == "succeeded":  # AD-S5-4: completed | rejected
                 from .run_outcome import record_outcome
                 record_outcome(self, c, run_id, outputs)
+            closed = close_open_approvals(self, c, run_id, status) if changed and finished else []
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})
-            if finished:  # the status write already landed; a lingering notice is
-                try:      # resolvable (pending_login_waits skips finished runs)
-                    from .session_resume import close_login_waits
-                    close_login_waits(self, run_id, status)
-                except Exception as exc:  # noqa: BLE001 — never undo the status write
-                    logger.warning("closing login waits of run %s failed: %s", run_id, exc)
+            if finished:  # the status write already landed (never undone by its waits)
+                after_run_finished(self, run_id, status, closed)
 
-    def reap_stale_runs(self, *, stale_seconds: int) -> int:
+    def reap_stale_runs(self, *, stale_seconds: int) -> list[str]:
         """Backstop sweep: fail runs stuck in a NON-terminal status way past any
         legitimate duration. A run whose Temporal workflow died/was lost (worker crash,
         Postgres restart mid-run, an orphaned execution) leaves the DB row at 'running'
-        FOREVER — never findable as 'done' and silently cluttering history (the live
-        cluster had runs stuck 'running' for 6+ days). This fails any run still
-        non-terminal whose ``started_at`` is older than ``stale_seconds`` (set GENEROUSLY
-        — well beyond the worst real run — so a genuinely live run is never reaped).
-        Respects the terminal-status guard in ``set_run_status``; idempotent. Returns
-        the count reaped."""
+        FOREVER — never findable as 'done' and cluttering history (runs stuck 'running'
+        6+ days on the live cluster). This fails any run still non-terminal whose
+        ``started_at`` is older than ``stale_seconds`` (set GENEROUSLY — well beyond the
+        worst real run — so a live run is never reaped). A PARKED run (``_RUN_PARKED_STATUSES``)
+        waits for a person, not a worker — never reaped. Respects the terminal-status guard
+        in ``set_run_status``; idempotent. → the reaped run ids (for the G-8 alerts)."""
         cutoff = self._now() - timedelta(seconds=stale_seconds)
         with self._conn() as c:
-            rows = self._fetchall(
-                c,
-                "SELECT run_id FROM runs "
-                "WHERE status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
-                "AND started_at IS NOT NULL AND started_at < %s",
-                (cutoff,),
-            )
+            rows = self._fetchall(c, "SELECT run_id FROM runs WHERE status <> ALL(%s) "
+                                  "AND started_at IS NOT NULL AND started_at < %s",
+                                  (list(_RUN_TERMINAL_STATUSES + _RUN_PARKED_STATUSES), cutoff))
         ids = [r["run_id"] for r in (rows or [])]
         hrs = max(1, stale_seconds // 3600)
         for rid in ids:
             self.set_run_status(
                 rid, "failed",
-                error=(f"Run timed out — orphaned (no terminal result after {hrs}h; the "
+                error=(f"{REAPED_ERROR_PREFIX} (no terminal result after {hrs}h; the "
                        "workflow worker likely died mid-run). Re-run to retry."))
         if ids:
             logger.warning("reaped %d stale non-terminal run(s) older than %ss", len(ids), stale_seconds)
-        return len(ids)
+        return ids
 
     def get_run(self, run_id: str) -> dict | None:
         with self._conn() as c:
@@ -718,7 +717,9 @@ class PgStore:
         """List approvals. When ``tenant_id`` is given (a non-admin reader),
         return ONLY that tenant's approvals plus legacy NULL/'' rows (runs with no
         chain — cannot be isolated), never another tenant's. ``tenant_id=None``
-        (admin or run-scoped internal call) returns all matching rows."""
+        (admin or run-scoped internal call) returns all matching rows. Newest first by
+        ``COALESCE(surfaced_at, created_at)``: a ``single_card`` hand that kept a card
+        pushes it up (#2259)."""
         sql = "SELECT * FROM approvals"
         clauses, params = [], []
         if status:
@@ -732,7 +733,7 @@ class PgStore:
             params.append(tenant_id)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY created_at DESC"
+        sql += " ORDER BY COALESCE(surfaced_at, created_at) DESC"
         with self._conn() as c:
             rows = self._fetchall(c, sql, tuple(params))
         return [self._approval_view(self._row(r, json_cols=["payload_json", "signatures_json"]))
@@ -806,13 +807,13 @@ class PgStore:
         required = max(1, int(row.get("required_approvers") or 1))
         approvals = len(_distinct_approvers(sigs))
         row["signatures"] = sigs
-        row["required"] = required
-        row["required_approvers"] = required
+        row["required"] = row["required_approvers"] = required
+        _server_only(row)  # R-6 file refs never leave the server
         row["approvals"] = approvals
         row["escalated"] = bool(row.get("escalated") or False)
         amt = row.get("amount")
         row["amount"] = float(amt) if amt is not None else None
-        row["terminal"] = row.get("status") in ("approved", "rejected")
+        row["terminal"] = row.get("status") in _TERMINAL_STATUSES
         return row
 
     # ── Audit ───────────────────────────────────────────────────────────

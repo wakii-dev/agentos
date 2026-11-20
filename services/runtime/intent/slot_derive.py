@@ -9,10 +9,6 @@ give exactly one value leaves the slot to be asked, with the reason — never a 
 The contract (DATA on a workflow ``definition.inputs`` item, code knows no use case) and
 its grammar live in :mod:`.slot_derive_spec`.
 
-A derived value is handed to :func:`.slots.fill` as a given value, so it wins over a
-token of the text (a declared link is the precise source; a permissive pattern would
-otherwise lose it to any word); the confirm card shows it as read from the link (HITL).
-
 Nothing here reads the person's login: no placeholder can name the principal, so an
 account input is filled only by what the person typed (QĐ-1); ``{slot.x}`` names an
 input of the same workflow, never the principal.
@@ -20,19 +16,21 @@ input of the same workflow, never the principal.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .slot_derive_spec import (
-    _PLACEHOLDER, DERIVE_KEY, READ_LATER, READ_LOOKUP, SLOT_PREFIX, Derive, DeriveSpecError,
-    FromSlot, ToolStep, ask_reason, failure_kind, parse, slot_based,
+    _PLACEHOLDER, DERIVE_KEY, NO_VALUE, READ_LATER, READ_LOOKUP, READ_MISSING, SLOT_PREFIX,
+    Derive, DeriveSpecError, FromSlot, ToolStep, ask_reason, decode_url, failure_kind,
+    not_derived, note_fault, parse, slot_based, step_values, taken,
 )
+from .slot_derive_into import fill_into
 from .slot_options import REASONS_KEY, _run, workflow_worker
 from .slot_values import extract
 from .slots import (
-    KIND_ENUM, KIND_NUMBER, KIND_PATTERN, KIND_TEXT, SOURCE_CALLER, SOURCE_MODEL, SOURCE_TEXT,
-    SlotFill, SlotSpec, _pattern_ok, tenant_today,
+    KIND_ENUM, KIND_NUMBER, KIND_PATTERN, KIND_PATTERN_LIST, KIND_TEXT, SOURCE_CALLER,
+    SOURCE_MODEL, SOURCE_TEXT, SlotFill, SlotSpec, _pattern_ok, item_ok, tenant_today,
 )
 
 logger = logging.getLogger("agentos.runtime.intent.slot_derive")
@@ -47,6 +45,8 @@ DERIVED_FROM_KEY = "slot_derived_from"
 MAX_LINKS = 5
 #: Slot kinds a link may fill (a date / table / file is never read from a link).
 _KINDS = (KIND_PATTERN, KIND_ENUM, KIND_NUMBER, KIND_TEXT)
+#: The second pass also fills an array input whose items declare a pattern (#2074).
+_SLOT_KINDS = (*_KINDS, KIND_PATTERN_LIST)
 #: How the link pass names its source in a reason (the link itself is long).
 _LINK_SOURCE = "link anh chị gửi"
 
@@ -84,25 +84,7 @@ def link_bindings(link: str, derive: Derive, hosts: frozenset[str]) -> dict[str,
             break
     if "value" not in bound and derive.query and bound.get(f"query.{derive.query}"):
         bound["value"] = bound[f"query.{derive.query}"]
-    return bound
-
-
-def taken(output: Any, pointer: str) -> list[str]:
-    """Scalar values at ``pointer`` (one ``*`` segment = every element). Missing ⇒ []."""
-    nodes = [output]
-    for raw in pointer.split("/")[1:]:
-        part = raw.replace("~1", "/").replace("~0", "~")
-        nxt: list[Any] = []
-        for node in nodes:
-            if part == "*" and isinstance(node, list):
-                nxt.extend(node)
-            elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-                nxt.append(node[int(part)])
-            elif isinstance(node, Mapping) and part in node:
-                nxt.append(node[part])
-        nodes = nxt
-    return [str(n).strip() for n in nodes
-            if isinstance(n, (str, int)) and not isinstance(n, bool) and str(n).strip()]
+    return decode_url(parts, derive, bound)
 
 
 async def call_read_tool(conn: Any, step: ToolStep, args: dict[str, str], *,
@@ -127,24 +109,27 @@ def _fill(template: str, bound: Mapping[str, str]) -> str | None:
 
 
 def run_steps(steps: Sequence[ToolStep], bound: dict[str, str],
-              call: Callable[[ToolStep, dict[str, str]], Any]) -> tuple[str | None, str | None]:
+              call: Callable[[ToolStep, dict[str, str]], Any], *, many: bool = False,
+              ) -> tuple[Any, str | None]:
     """Run ``steps`` in order on ``bound`` (``value`` updated by each): ``(value, None)`` or
     ``(None, reason)``. A step whose placeholders are not all bound is skipped; a read
-    fault propagates (``McpCallError`` / ``OptionsSourceError``). Shared by both passes."""
-    for step in steps:
+    fault propagates (``McpCallError`` / ``OptionsSourceError``). Shared by both passes.
+    ``many`` (a list input): the LAST step's values are all kept, as a list (#2074)."""
+    for i, step in enumerate(steps):
         args = {k: _fill(t, bound) for k, t in step.args}
         if any(v is None for v in args.values()):
             continue  # this turn does not carry what the step needs
-        values = list(dict.fromkeys(taken(call(step, args), step.take)))  # may raise
+        values = step_values(step, call(step, args))  # may raise
         current = bound.get("value")
+        if many and i == len(steps) - 1 and values and not step.verify:
+            return values, None
         if step.verify:
             same = [v for v in values if current and v.casefold() == current.casefold()]
             if not same:
                 return None, f"không thấy «{current}» trên hệ thống"
             bound["value"] = same[0]
         elif len(values) != 1:
-            return None, ("hệ thống không trả về giá trị" if not values
-                          else "hệ thống trả về nhiều giá trị")
+            return None, (NO_VALUE if not values else "hệ thống trả về nhiều giá trị")
         else:
             bound["value"] = values[0]
     return bound.get("value"), None
@@ -160,8 +145,11 @@ def derive_from_link(link: str, derive: Derive, hosts: frozenset[str],
     return run_steps(derive.steps, bound, call)
 
 
-def _checked(spec: SlotSpec, value: str) -> Any:
+def _checked(spec: SlotSpec, value: Any) -> Any:
     """``value`` as the slot takes it, or ``None`` when its contract refuses it."""
+    if spec.kind == KIND_PATTERN_LIST:  # every element must fit (#2074)
+        values = value if isinstance(value, list) else [value]
+        return values if values and all(item_ok(spec, str(v)) for v in values) else None
     if spec.max_length is not None and len(value) > spec.max_length:
         return None
     if spec.kind == KIND_ENUM:
@@ -185,6 +173,7 @@ class TurnReads:
         self._cache: dict[Any, Any] = {}
         #: Inputs whose malformed declaration the link pass already metered (no twice).
         self.refused: set[str] = set()
+        self.read_errors: dict[str, str] = {}  # {input: worst FAULT_*}; only note_fault
 
     def declarations(self) -> Mapping[str, Any]:
         if self._declarations is None:
@@ -224,7 +213,7 @@ class Derived:
                 params.pop(name, None)
                 sources.pop(name, None)
         sources.update({n: SOURCE_LINK for n in self.derived if n in params})
-        return SlotFill(params, sources, filled.ambiguous, filled.refused)
+        return replace(filled, params=params, sources=sources)
 
     def context_refs(self, filled: SlotFill, option_refs: Mapping[str, Any]
                      ) -> dict[str, Any]:
@@ -255,7 +244,7 @@ def declared(conn: Any, label: str, *, tenant_id: str) -> dict[str, Any]:
 def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
               call: Callable[[ToolStep, dict[str, str]], Any],
               hosts_of: Callable[[str | None, str], frozenset[str]],
-              refused: set[str] | None = None) -> tuple[Any, str | None]:
+              reads: TurnReads) -> tuple[Any, str | None]:
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import OptionsSourceError
 
@@ -267,8 +256,7 @@ def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
     except DeriveSpecError as exc:
         logger.error("slot derive: %s has a malformed declaration (%s)", spec.name, exc)
         count(INTENT_SLOT_FILL, source=SOURCE_LINK, outcome="bad_declaration")
-        if refused is not None:
-            refused.add(spec.name)
+        reads.refused.add(spec.name)
         return None, None
     if not derive.hosts_config:
         return None, None  # no ``from_url``: read from another input (R-21), not a link
@@ -288,20 +276,22 @@ def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
         except (McpCallError, OptionsSourceError) as exc:  # raw text: the log only
             logger.warning("slot derive: %s not read from a link (%s: %s)", spec.name,
                            getattr(exc, "reason", type(exc).__name__), exc)
+            note_fault(reads.read_errors, spec.name, exc)
             failures.append(ask_reason(failure_kind(exc), source=_LINK_SOURCE, title=title))
             continue
-        except Exception:  # vault / worker / DB fault: never into the turn (metered)
+        except Exception as exc:  # vault / worker / DB fault: never into the turn (metered)
             logger.exception("slot derive: %s — the link read failed", spec.name)
             outcome = "error"
+            note_fault(reads.read_errors, spec.name, exc)
             failures.append(ask_reason(READ_LATER, source=_LINK_SOURCE, title=title))
             continue
         if why:
-            failures.append(f"Em chưa suy ra được «{title}» từ link ({why}).")
+            failures.append(not_derived(title=title, source="link", why=why))
         elif value is not None:
             checked = _checked(spec, value)
             if checked is None:
-                failures.append(f"Em chưa suy ra được «{title}» từ link "
-                                f"(«{value}» không đúng định dạng).")
+                failures.append(not_derived(title=title, source="link",
+                                            why=f"«{value}» không đúng định dạng"))
             elif checked not in values:
                 values.append(checked)
     if len(values) == 1:
@@ -321,17 +311,19 @@ def prepare(
     given: Mapping[str, Any] | None, principal_token: str | None,
     principal_sub: str | None = None, declarations: Mapping[str, Any] | None = None,
     hosts_of: Callable[[str | None, str], frozenset[str]] | None = None,
+    worker_id: str | None = None,
 ) -> Derived:
     """Fill the slots declared :data:`DERIVE_KEY` from the turn's links. Never raises
     into the turn: a fault becomes the slot's reason (metered); caller values win."""
     values = {k: v for k, v in dict(given or {}).items() if not _blank(v)}
     reads = TurnReads(conn, label, tenant_id=tenant_id, principal_token=principal_token,
                       principal_sub=principal_sub, declarations=declarations)
-    if "://" not in (text or ""):
-        return Derived(values, reads=reads)  # no link: no read, no DB call
-    links = [str(f.value) for f in extract(text, today=tenant_today(tenant_id)).urls]
-    if not links:
-        return Derived(values, reads=reads)
+    if worker_id is not None:
+        reads._cache["worker"] = worker_id
+    links = ([str(f.value) for f in extract(text, today=tenant_today(tenant_id)).urls]
+             if "://" in (text or "") else [])
+    if not links and not any(isinstance(v, Mapping) for v in values.values()):
+        return Derived(values, reads=reads)  # no link, no object (#2201): no read, no DB call
     try:
         declarations = reads.declarations()
     except Exception:  # a DB fault: nothing is derived, the turn goes on (metered)
@@ -343,22 +335,20 @@ def prepare(
     if hosts_of is None:
         from .config import derive_hosts as hosts_of
     call = reads
-
-    derived: list[str] = []
-    reasons: dict[str, str] = {}
+    derived, reasons = fill_into(specs, declarations, values, links, reads=reads,  # #2201
+                                 tenant_id=tenant_id, one_slot=_one_slot, hosts_of=hosts_of)
     for spec in specs:
         raw = declarations.get(spec.name)
         if raw is None or spec.name in values or spec.kind not in _KINDS:
             continue
         value, reason = _one_slot(spec, raw, links, tenant_id=tenant_id, call=call,
-                                  hosts_of=hosts_of, refused=reads.refused)
+                                  hosts_of=hosts_of, reads=reads)
         if reason:
             reasons[spec.name] = reason
         if value is not None:
             values[spec.name] = value
             derived.append(spec.name)
     return Derived(values, tuple(derived), reasons, reads)
-
 
 
 @dataclass(frozen=True)
@@ -381,8 +371,9 @@ class FromSlots:
                 sources.pop(name, None)
         params.update(self.values)
         sources.update({n: SOURCE_SLOT for n in self.values})
-        ambiguous = tuple(n for n in filled.ambiguous if n not in self.values)
-        return SlotFill(params, sources, ambiguous, filled.refused)
+        return replace(filled, params=params, sources=sources,
+                       ambiguous=tuple(n for n in filled.ambiguous if n not in self.values),
+                       ask=tuple(n for n in filled.ask if n not in self.values))
 
     def context_refs(self, refs: Mapping[str, Any]) -> dict[str, Any]:
         """``refs`` (the first pass's) + this pass's reasons (one reasons map) + where
@@ -402,8 +393,8 @@ _TRUSTED_SOURCES = frozenset({SOURCE_CALLER, SOURCE_TEXT, SOURCE_LINK})
 
 
 def _from_slot_value(derive: Derive, params: Mapping[str, Any],
-                     call: Callable[[ToolStep, dict[str, str]], Any]
-                     ) -> tuple[str | None, str | None]:
+                     call: Callable[[ToolStep, dict[str, str]], Any], *, many: bool = False,
+                     ) -> tuple[Any, str | None]:
     """``(value, None)``, ``(None, why)`` or ``(None, None)`` (the source says nothing).
     ``params`` = the trusted sources only."""
     bound = {SLOT_PREFIX + k: str(v) for k, v in params.items() if not _blank(v)}
@@ -413,9 +404,9 @@ def _from_slot_value(derive: Derive, params: Mapping[str, Any],
             return None, None  # nothing to read from yet: no read
         match = derive.from_slot.pattern.search(source)
         if not match or not match.group("value"):
-            return None, "pattern"  # the source has not the declared shape
+            return None, "pattern"  # the source has not the declared shape: no read
         bound["value"] = match.group("value")
-    return run_steps(derive.slot_steps, bound, call)
+    return run_steps(derive.slot_steps, bound, call, many=many)
 
 
 def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
@@ -431,7 +422,7 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
 
     from .metrics import INTENT_SLOT_FILL, count
 
-    open_specs = [s for s in specs if s.kind in _KINDS and (
+    open_specs = [s for s in specs if s.kind in _SLOT_KINDS and (
         s.name not in filled.params or filled.sources.get(s.name) == SOURCE_MODEL)]
     if not open_specs:
         return FromSlots()  # nothing open: no DB call
@@ -466,16 +457,22 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
             logger.error("slot derive: %s reads an input read from another one", name)
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome="bad_declaration")
             continue
-        kind, outcome = READ_LOOKUP, "not_derived"
+        outcome = "not_derived"
         try:
-            value, why = _from_slot_value(derive, trusted, reads)
+            value, why = _from_slot_value(derive, trusted, reads,
+                                          many=spec.kind == KIND_PATTERN_LIST)
+            # Read, but no usable value ≠ "could not look it up" (#2113); any other answer
+            # (several values, not on the system, refused) is said in its own words.
+            kind = {"pattern": READ_LOOKUP, NO_VALUE: READ_MISSING}.get(str(why))
         except (McpCallError, OptionsSourceError) as exc:  # raw text: the log only
             logger.warning("slot derive: %s not read from %s (%s: %s)", name, sources[0],
                            getattr(exc, "reason", type(exc).__name__), exc)
             value, why, kind = None, "read", failure_kind(exc)
-        except Exception:  # vault / worker / DB fault: never into the turn (metered)
+            note_fault(reads.read_errors, name, exc)
+        except Exception as exc:  # vault / worker / DB fault: never into the turn (metered)
             logger.exception("slot derive: %s — the read from %s failed", name, sources[0])
             value, why, kind, outcome = None, "error", READ_LATER, "error"
+            note_fault(reads.read_errors, name, exc)
         checked = _checked(spec, value) if value is not None else None
         if checked is not None:
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome="filled")
@@ -483,7 +480,9 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
         elif why or value is not None:  # a fault, no usable answer, or a refused value
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome=outcome)
             shown = trusted.get(sources[0], titles.get(sources[0], sources[0]))
-            reasons[name] = ask_reason(kind, source=f"«{shown}»", title=titles[name])
+            reasons[name] = (ask_reason(kind, source=f"«{shown}»", title=titles[name]) if kind
+                             else not_derived(title=titles[name], source=f"«{shown}»",
+                                              why=why or f"«{value}» không đúng định dạng"))
     return FromSlots(values, derived_from, reasons)
 
 

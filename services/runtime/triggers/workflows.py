@@ -93,7 +93,25 @@ def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
         payload["target_binding"] = raw_target
     if "allowed_targets" in resolved:
         payload["allowed_targets"] = resolved["allowed_targets"]
+    # #2190: only when the step names one — a payload without a version keeps its shape.
+    version = resolved.get("item_version")
+    if version:
+        payload["item_version"] = version  # a non-string fails loud in start_handoff
     return payload
+
+
+def handoff_step_result(spawned: dict[str, Any]) -> dict[str, Any]:
+    """The result of one ``handoff`` step from the ``start_handoff_run`` result — the ONE
+    shape of both engines. ``reused`` (#2239): the hand was folded into an existing run of
+    the same item (``reuse_reason``, ``child_status`` say why / how it stands). Replay-safe:
+    the activity result is recorded in the history, so a result written before #2239 lacks
+    the keys ⇒ ``reused`` False and no reason / status (no ``workflow.patched`` needed)."""
+    out = {"run_id": spawned["run_id"], "target_workflow": spawned["workflow_id"],
+           "handoff": True, "reused": bool(spawned.get("reused"))}
+    for key in ("reuse_reason", "child_status"):
+        if key in spawned:
+            out[key] = spawned[key]
+    return out
 
 
 async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
@@ -109,8 +127,7 @@ async def run_handoff_step(step: dict[str, Any], resolved: dict[str, Any], *,
         start_to_close_timeout=timedelta(seconds=60), retry_policy=_retry())
     if not spawned.get("dispatched"):
         await dispatch_spawned([spawned], initiator="handoff")
-    return {"run_id": spawned["run_id"], "target_workflow": spawned["workflow_id"],
-            "handoff": True}
+    return handoff_step_result(spawned)
 
 
 #: ``triggers.daily_jobs`` names (asserted equal in tests).
@@ -163,4 +180,4 @@ TRIGGER_WORKFLOWS = [TicketPollWorkflow, CredentialExpiryWorkflow, WorkflowOcrEx
 
 __all__ = ["CredentialExpiryWorkflow", "WorkflowOcrExpiryWorkflow", "HANDOFF_ACTIVITY", "MARK_ACTIVITY", "NON_RETRYABLE", "POLL_ACTIVITY",
            "RUN_WORKFLOW", "TRIGGER_WORKFLOWS", "TicketPollWorkflow", "dispatch_spawned",
-           "handoff_payload", "run_handoff_step"]
+           "handoff_payload", "handoff_step_result", "run_handoff_step"]

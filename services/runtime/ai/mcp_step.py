@@ -40,6 +40,15 @@ does for an interpreter skill (``mcp_call`` reads only its own keys; the rest ar
 inert). ``run_id`` is NOT emitted: every activity context carries it
 (``workflow.py`` stamps ``_run_id``; ``executor.py`` ctx), and a ``${run_id}`` input
 would be mis-surfaced as a value the user must type.
+
+``server`` / ``tool`` of a READ may each be ONE ``${…}`` (e.g. ``${item.server}`` of a
+step ``for_each`` over a table of sources) that the engine resolves at run time, only
+with a literal ``allowed_targets: [{server, tool}]`` (``tools/mcp_targets``; spec
+ams-log-trace-multi-chain R-6). The binding stays a ``${…}`` in the compiled inputs and
+the list is copied beside it; ``mcp_call`` refuses a resolved pair outside it. A usage
+(workflow step ``params``) fills a binding or the list only through a slot the
+definition declares (``${<input>}``, ``workforce_seed.skill_library.apply_params``) —
+never by overriding a literal.
 """
 from __future__ import annotations
 
@@ -54,6 +63,7 @@ from ..tools.mcp_redact_items import REDACT_ITEMS_KEY
 from ..tools.mcp_redact_items import problems as redact_items_problems
 from ..tools.mcp_soft_read import ON_ERROR_KEY
 from ..tools.mcp_soft_read import problem as on_error_problem
+from ..tools.mcp_targets import ALLOWED_TARGETS_KEY, target_problems
 
 #: Default ledger class per side: a read is ledgered per call, a write de-duplicated
 #: per (run, step) — the ``mcp_server_tools`` CHECK forbids a write without it.
@@ -69,7 +79,7 @@ _MCP_INPUT_KEYS = ("step_id", "server", "tool", "idempotency", "arguments", "run
                    "tenant_id", "_tenant_id", "worker_id", "principal_token",
                    "delegation_level", "usage_id", "keep_items", "_item_actor_sub", "_item_actor_fallback",
                    ON_ERROR_KEY,
-                   REDACT_ITEMS_KEY)
+                   REDACT_ITEMS_KEY, ALLOWED_TARGETS_KEY)
 
 
 class McpStepError(ValueError):
@@ -208,7 +218,16 @@ def compile_mcp_step(step: dict) -> dict:
     keep = _keep_items(params, effects, where)
     on_error = _on_error(params, effects, where)
     redact = _redact_items(params, effects, where)
+    target_issues = target_problems(params, effects=effects)
+    if target_issues:
+        raise McpStepError(f"{where}: " + "; ".join(target_issues))
+    allowed = params.get(ALLOWED_TARGETS_KEY)
+    # #2167 R-4: the usage's declared argument constraints stay on the compiled step's
+    # config, where the precheck and the hub write guard read them (tools/option_exclusions)
+    constraints = (step.get("config") or {}).get("input_constraints")
     compiled = {k: v for k, v in step.items() if k not in ("type", "config", "inputs")}
+    if constraints is not None:
+        compiled["config"] = {"input_constraints": constraints}
     compiled.update({
         "type": "activity",
         "activity": MCP_ACTIVITY,
@@ -229,6 +248,8 @@ def compile_mcp_step(step: dict) -> dict:
             **({ON_ERROR_KEY: on_error} if on_error is not None else {}),
             # Free-text item fields masked AT THE HUB (tools/mcp_redact_items).
             **({REDACT_ITEMS_KEY: redact} if redact is not None else {}),
+            # The pairs a run-time ``${…}`` server/tool may resolve to (tools/mcp_targets).
+            **({ALLOWED_TARGETS_KEY: allowed} if allowed is not None else {}),
         },
         "outputs": [str(o["name"]) for o in (spec.get("outputs") or [])
                     if isinstance(o, dict) and o.get("name")],

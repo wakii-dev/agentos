@@ -25,6 +25,7 @@ import logging
 from datetime import date
 from typing import Any, Iterable, Mapping
 
+from .chat_card_samples import SAMPLE_REF_KEY
 from .chat_card_schema import CARD_FORM, validate_card
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date
 
@@ -54,7 +55,10 @@ def _build_field(
     name = _name(spec)
     field_type = _field_type(spec.get("type"))
     if required is None:
-        required = not (spec.get("required") is False or spec.get("optional") is True)
+        from services.runtime.intent.slots import chat_required
+
+        required = chat_required(spec) or not (spec.get("required") is False
+                                               or spec.get("optional") is True)
     source = "default"
     if name in params and params[name] not in (None, ""):
         value: Any = params[name]
@@ -77,6 +81,9 @@ def _build_field(
     }
     if note:
         field["note"] = str(note)
+    sample = spec.get(SAMPLE_REF_KEY)  # put there by chat_card_samples.with_samples
+    if field_type == "file" and isinstance(sample, Mapping):
+        field["sample"] = dict(sample)
     for key in ("min", "max", "max_length"):
         if spec.get(key) is not None:
             try:
@@ -160,6 +167,24 @@ def derived_from_asked(inputs: Iterable[Any], asked: set[str], params: Mapping[s
     return out
 
 
+def _derived_hints(inputs: Iterable[Any], from_source: Mapping[str, str]) -> dict[str, str]:
+    """#2113: ONE note per source, on the first field read from it (definition order),
+    naming the other fields read from the same source — never the same sentence under
+    every field. The other fields carry no note (still not required)."""
+    labels = {_name(i): _label(i) for i in inputs
+              if isinstance(i, Mapping) and _name(i) and not _handoff_only(i)}
+    groups: dict[str, list[str]] = {}
+    for name in labels:
+        if name in from_source:
+            groups.setdefault(from_source[name], []).append(name)
+    out: dict[str, str] = {}
+    for source, names in groups.items():
+        others = ", ".join(f"«{labels[n]}»" for n in names[1:])
+        out[names[0]] = (f"Để trống ô này và {others}, em tự lấy từ «{source}»." if others
+                         else f"Để trống, em tự lấy từ «{source}».")
+    return out
+
+
 def form_from_definition(
     definition: Mapping[str, Any] | None, *, form_id: str, turn_id: str,
     plan_hash: str, title: str, params: Mapping[str, Any] | None = None,
@@ -182,6 +207,9 @@ def form_from_definition(
     SAME helper the Portal run form uses (``spec_inputs.normalize_upload_input_types``,
     spec cowork-run-form-file-upload R-3); the skill_spec's runtime ``type`` is left
     untouched — only the form contract is mapped.
+
+    A ``file`` input carrying ``sample_ref`` (``chat_card_samples.with_samples``, the
+    caller's I/O step) becomes the field's ``sample`` (spec run-input-sample-file R-5).
     """
     inputs = (definition or {}).get("inputs")
     if isinstance(inputs, list) and isinstance(definition, Mapping):
@@ -193,6 +221,7 @@ def form_from_definition(
     asked = None if only is None else {str(n) for n in only} | conditional
     from_source = {} if asked is None else derived_from_asked(inputs, asked - conditional,
                                                               given, notes or {})
+    hints = _derived_hints(inputs, from_source)
     fields: list[dict[str, Any]] = []
     advanced: list[dict[str, Any]] = []
     for spec in inputs:
@@ -203,12 +232,11 @@ def form_from_definition(
         name = _name(spec)
         if not name or (asked is not None and name not in asked):
             continue
-        hint = (f"Để trống, em tự lấy từ «{from_source[name]}»."
-                if name in from_source else None)
+        hint = hints.get(name)
         built = _build_field(spec, params=given, text=text, today=today,
                              note=(notes or {}).get(name) or hint,
                              required=True if name in conditional
-                             else (False if hint else None))
+                             else (False if name in from_source else None))
         bucket = advanced if (asked is None and spec.get("advanced")) else fields
         if len(bucket) < MAX_FIELDS:
             bucket.append(built)
@@ -232,7 +260,8 @@ def value_problems(definition: Mapping[str, Any] | None,
     (``x-agentos-options-from``) are checked by ``slot_options.prepare``, not here.
     """
     from services.runtime.intent.slots import (
-        KIND_PATTERN, KIND_TEXT, _pattern_ok, spec_from_input,
+        KIND_PATTERN, KIND_PATTERN_LIST, KIND_TEXT, _pattern_ok, item_ok, list_values,
+        spec_from_input,
     )
 
     by_name = {_name(i): i for i in (definition or {}).get("inputs") or ()
@@ -240,6 +269,14 @@ def value_problems(definition: Mapping[str, Any] | None,
     out: dict[str, str] = {}
     for name, value in (values or {}).items():
         spec = spec_from_input(by_name.get(str(name)))
+        if spec is not None and spec.kind == KIND_PATTERN_LIST:  # AD-51: each element
+            bad = [v for v in list_values(value) if not item_ok(spec, v)]
+            if bad:
+                label = spec.description or spec.name
+                out[spec.name] = (f"«{label}»: {spec.pattern_reason}" if spec.pattern_reason
+                                  else f"«{label}»: «{bad[0]}» chưa đúng định dạng — anh chị "
+                                  "kiểm tra rồi nhập lại giúp em.")
+            continue
         if spec is None or not isinstance(value, str) or not value.strip():
             continue
         label = spec.description or spec.name
@@ -285,5 +322,34 @@ def missing_form(
     return card if card["fields"] else None
 
 
-__all__ = ["MAX_FIELDS", "derived_from_asked", "form_from_definition", "missing_form", "required_with_open",
-           "value_problems"]
+#: Title/submit copy of the "Sửa" form on a confirm card.
+EDIT_SUBMIT_LABEL = "Cập nhật"
+
+
+def edit_form(
+    definition: Mapping[str, Any] | None, plan: Any, *, title: str, today: date,
+    text: str = "",
+) -> dict[str, Any] | None:
+    """The confirm card's "Sửa" form: EVERY input of the workflow, pre-filled with the
+    parked plan's own values (``shown_params`` — a loaded choice as its label, the same
+    display the confirm rows use). ``None`` = nothing to edit (no definition inputs).
+
+    Display only: the plan and its hash are untouched. A submit re-enters the normal
+    planner turn (``ChatBody.form`` → gateway → ``park_confirmation``), so the values
+    are re-validated and a NEW plan_hash is minted; nothing here is trusted by confirm.
+    """
+    from services.runtime.intent.slot_options import shown_params, with_choices
+
+    if not (definition or {}).get("inputs"):
+        return None
+    card = form_from_definition(
+        with_choices(definition, plan), form_id=str(getattr(plan, "target", "")),
+        turn_id=str(getattr(plan, "turn_id", "")),
+        plan_hash=str(getattr(plan, "plan_hash", "")), title=title,
+        params=shown_params(plan), text=text, today=today,
+        submit_label=EDIT_SUBMIT_LABEL)
+    return card if card["fields"] or card["advanced"] else None
+
+
+__all__ = ["EDIT_SUBMIT_LABEL", "MAX_FIELDS", "derived_from_asked", "edit_form",
+           "form_from_definition", "missing_form", "required_with_open", "value_problems"]

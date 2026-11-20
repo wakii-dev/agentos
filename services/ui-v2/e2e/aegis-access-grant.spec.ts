@@ -147,7 +147,7 @@ async function openMyConnections(page: Page): Promise<void> {
  * khác bắt đầu từ phiên mới để kiểm đúng điều chúng nêu.
  */
 async function freshRunner(page: Page): Promise<void> {
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   await signIn(page, RUNNER);
 }
 
@@ -206,7 +206,7 @@ async function tailieuEndpoint(admin: Page, status: "planned" | "ready"): Promis
 
 /** Hướng dẫn bước 4: AMS mở Phiếu duyệt → xem bằng chứng → duyệt / từ chối. */
 async function decide(approver: Page, runId: string, decision: "approve" | "reject", shots = false): Promise<void> {
-  await approver.goto("/login");  // a fresh phiên: it is kept at Duyệt for the grant steps
+  await approver.goto("/login?method=password");  // a fresh phiên: it is kept at Duyệt for the grant steps
   await signIn(approver, APPROVER);
   await approver.goto("/approvals");
   const pending = (await apiCall<PendingApproval[]>(approver, "/approvals?status=pending")).body!
@@ -219,8 +219,7 @@ async function decide(approver: Page, runId: string, decision: "approve" | "reje
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(runId)).toBeVisible();
   if (shots) await shot(approver, "06-approval");
-  await approver.getByLabel("Nhóm lý do").selectOption({ index: 1 });
-  await approver.getByLabel("Ghi chú lý do").fill(
+  await approver.getByRole("textbox", { name: /^Ghi chú/ }).fill(
     decision === "approve" ? "Đã đối chiếu ticket, đồng ý cấp quyền" : "Ticket chưa đủ thông tin, từ chối");
   await approver.getByRole("button", { name: decision === "approve" ? "Đồng ý duyệt" : "Từ chối" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });

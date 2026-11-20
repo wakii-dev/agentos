@@ -120,6 +120,13 @@ def test_dispatch_rereads_the_runners_bound_session(pg_store, monkeypatch):
     _bind(pg_store, "sess_a")
     _session(pg_store, "sess_b", actor=_B)
     _bind(pg_store, "sess_b")
+    # R-11: a replay needs its recording in the run's tenant (taught by A on sess_a).
+    with pg_store._conn() as c:
+        pg_store._exec(c, "INSERT INTO skills (id, tenant_id, skill_type, name) "
+                          "VALUES (?,?,'fetch',?)", (_WORKER, _TENANT, _WORKER))
+        pg_store._exec(c, "INSERT INTO skill_recordings (id, skill_id, tenant_id, version, "
+                          "recorded_steps, recorded_by, session_ref) VALUES "
+                          "(?,?,?,1,'[]',?,?)", ("rec_1", _WORKER, _TENANT, _A, "sess_a"))
     seen = {}
 
     async def fake_fetch(ctx, *, session_key, recording_id, dynamic_params=None):

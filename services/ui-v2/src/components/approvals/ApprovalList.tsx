@@ -7,15 +7,18 @@
  * TanStack Query — rules.md §3.7). Mỗi dòng là một `<button>` để mở hộp quyết định — bấm
  * được bằng bàn phím, có `aria-label` nói rõ mở phiếu nào.
  */
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { TicketPriorityIcon, hasPriorityIcon } from "@/components/approvals/TicketPriorityIcon";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
-import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
-import { fmtDateTime } from "@/lib/format";
-import { deciderLabel } from "@/lib/approvalDecider";
+import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
+import { ticketViewOf } from "@/lib/approvalTicketView";
+import { isWaitingForActor } from "@/lib/approvalActorReadiness";
+import { cn, fmtDateTime } from "@/lib/format";
+import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import { RoleName } from "@/components/admin/RoleName";
 
 const MSG = defineMessages({
@@ -24,9 +27,11 @@ const MSG = defineMessages({
   approvedBy: { id: "work.approvals.list.approved-by", defaultMessage: "Đã duyệt bởi <b>{name}</b>", description: "Người đã duyệt phiếu; {name} = tên tài khoản người duyệt, in đậm qua thẻ <b>" },
   rejectedBy: { id: "work.approvals.list.rejected-by", defaultMessage: "Từ chối bởi <b>{name}</b>", description: "Người đã từ chối phiếu; {name} = tên tài khoản người từ chối, in đậm qua thẻ <b>" },
   submittedBy: { id: "work.approvals.list.submitted-by", defaultMessage: "Người gửi: {name}", description: "Người gửi phiếu; {name} = tên người gửi" },
+  monitor: { id: "work.approvals.list.monitor", defaultMessage: "Monitor: {name}", description: "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản" },
   viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
   list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
   viewOnly: { id: "work.approvals.list.view-only", defaultMessage: "Chỉ xem", description: "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)" },
+  waitingPat: { id: "work.approvals.list.waiting-pat", defaultMessage: "Chờ người phụ trách đăng ký PAT", description: "Huy hiệu vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT nên chưa duyệt được (#2156)" },
 });
 
 function StatusIcon({ status }: { status: string }) {
@@ -36,22 +41,38 @@ function StatusIcon({ status }: { status: string }) {
   if (status === "rejected") {
     return <XCircle className="h-4 w-4 shrink-0 text-status-err" aria-hidden="true" />;
   }
+  if (status === "cancelled") {  // #2111: ca làm đã kết thúc, phiếu không còn quyết định được
+    return <Ban className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />;
+  }
   return <Clock className="h-4 w-4 shrink-0 text-status-warn" aria-hidden="true" />;
 }
 
 function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
   const title = useApprovalTitle(approval);
+  // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách;
+  // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
+  const ticket = ticketViewOf(approval);
+  const ticketLine = ticket?.title
+    ? [ticket.priority, ticket.issue_key, ticket.title].filter(Boolean).join(" · ")
+    : null;
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
-  // Phiếu đã xong: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
-  const settled = approval.status === "approved" || approval.status === "rejected";
-  const decider = settled ? deciderLabel(approval.decided_by) : null;
+  // Phiếu đã có quyết định: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
+  const decider = isApprovalDecided(approval.status) ? deciderLabel(approval.decided_by) : null;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
+  // #2156: người phụ trách chưa có PAT ⇒ dòng tô vàng (token status-warn) + huy hiệu.
+  const waitingPat = isWaitingForActor(approval);
 
   return (
-    <li className="rounded-2xl border border-line bg-card shadow-[var(--shadow-card)] transition duration-200 hover:border-accent/35">
+    <li
+      data-waiting-pat={waitingPat ? "true" : undefined}
+      className={cn(
+        "rounded-2xl border shadow-[var(--shadow-card)] transition duration-200 hover:border-accent/35",
+        waitingPat ? "border-status-warn bg-status-warn-bg" : "border-line bg-card",
+      )}
+    >
       <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
         <button
           type="button"
@@ -60,9 +81,20 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           className="min-w-0 flex-1 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="flex items-center gap-2">
-            <StatusIcon status={String(approval.status)} />
+            {/* #2152: phiếu có mức ưu tiên ⇒ icon ưu tiên thay icon trạng thái (trạng thái vẫn ở badge bên phải). */}
+            {hasPriorityIcon(ticket?.priority)
+              ? <TicketPriorityIcon priority={ticket?.priority} />
+              : <StatusIcon status={String(approval.status)} />}
             <span className="truncate font-semibold text-ink" data-i18n="user-content">{title}</span>
           </span>
+          {ticketLine && ticketLine !== title && (
+            <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
+          )}
+          {ticket?.monitor && (
+            <span className="mt-0.5 block truncate text-xs text-muted" data-i18n="user-content">
+              {t(MSG.monitor, { name: ticket.monitor })}
+            </span>
+          )}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
             {approval.escalated && <EscalatedBadge />}
@@ -84,12 +116,15 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
               </span>
             )}
             {typeof submittedBy === "string" && submittedBy && <span>{t(MSG.submittedBy, { name: submittedBy })}</span>}
-            <span>{fmtDateTime(approval.created_at)}</span>
+            <span>{fmtDateTime(shownAtOf(approval))}</span>
           </span>
         </button>
 
         <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
           <Badge className={st.cls}>{st.text}</Badge>
+          {waitingPat && (
+            <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.waitingPat)}</Badge>
+          )}
           {approval.can_decide === false && (
             <Badge className="bg-line-soft text-muted">{t(MSG.viewOnly)}</Badge>
           )}

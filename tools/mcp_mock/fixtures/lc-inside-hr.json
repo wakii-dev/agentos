@@ -11,7 +11,8 @@
     "getMaternityEndEmployees mode __forbidden__ (spec hr-12d-bhxh-increase-maternity-return R-12): same 403 FORBIDDEN as getFirstContractEmployees, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list.",
     "getSalaryChangeEmployees (spec hr-12e-bhxh-salary-adjustment R-1 / T-1; aegis working tree 05/11/2026, not yet committed): name and inputSchema copied from aegis tools.yaml (ONE argument currentDate → query CurrentDate, required, YYYY-MM-DD), description verbatim (with the 403 sentence); EmployeeSalaryChangeDto = 20 nullable fields: positionSalaryN1 and positionSalaryN2 instead of positionSalary, NO event date, NO dualInsuranceFlag, NO shopOrganName. SYNTHETIC, keyed on currentDate (the workflow passes the form's run date untouched): 2026-11-16 = kỳ 10/2026 (14 rows: 0611 shaped like the HR sample row — Nữ, jobCode 00992, ward 99902, 32PT, N1 5330000 / N2 4330000, Mapping-tỉnh address; 0612 Nam + 00991 + ward 99901 + 05PT, 0613 N1 = N2 + 09901 + ward 99903 + BO, 0619 N2 null + 5PT — all four clean; socialInsuranceCode \"\" and null; empty dateOfBirth; null idCardNumber; null N1; rate 0PT (unknown) and null; ward 99999 (not in the map) and empty; 0624 several errors at once with jobCode JOB-MOCK-99 not in the map), 2027-01-16 = kỳ 12/2026 (year boundary) and 2026-03-01 = kỳ 02/2026 (1 clean row each). Codes NV-MOCK-06xx; fake CCCD 009906xx (8 digits, leading zero kept as text) and phones masked 090****6xx, so no run of 9+ digits trips the PII-shape test.",
     "getSalaryChangeEmployees mode __forbidden__ (spec hr-12e-bhxh-salary-adjustment R-12): same 403 FORBIDDEN as getFirstContractEmployees / getMaternityEndEmployees, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list.",
-    "getCoreEmployeesByShopChange (spec hr-16-work-assignment-decision R-1 / T-1; aegis kong-routes/apis/lc-inside-hr; hasChange, regionName: #1949): ONE argument date (→ query Date, required, YYYY-MM-DD); EmployeeShopChangeDto = 11 fields (shopCode, shopName, shopAddress, provinceCode, employeeCode, employeeName, jobTitleCode, jobTitleName, hasPracticeCertificate boolean, hasChange boolean, regionName). SYNTHETIC, keyed on date: 2026-11-06 = 9 rows over 4 shops taken from hr16-qdpc-mapping.xlsx 'Cửa hàng' — 58008 with BS trưởng 01016 + 01025, 58211 (province 56) with doctors 00992 / 01025, mixed hasPracticeCertificate and no 01016, 58220 with no doctor, 59999 absent from the mapping and without a region; hasChange true on one row of 58008, 58211, 59999, on no row of 58220; 2026-11-07 = a day without change (totalEmployee 0, data []). 2026-11-08 = only shop 59999 (rows, none of them in the mapping). Codes NV-MOCK-08xx. mode __forbidden__ = the same 403 FORBIDDEN as the other lc-inside-hr tools: the step fails, never an empty list."
+    "getCoreEmployeesByShopChange (spec hr-16-work-assignment-decision R-1 / T-1; aegis kong-routes/apis/lc-inside-hr; hasChange, regionName: #1949): ONE argument date (→ query Date, required, YYYY-MM-DD); EmployeeShopChangeDto = 11 fields (shopCode, shopName, shopAddress, provinceCode, employeeCode, employeeName, jobTitleCode, jobTitleName, hasPracticeCertificate boolean, hasChange boolean, regionName). SYNTHETIC, keyed on date: 2026-11-06 = 9 rows over 4 shops taken from hr16-qdpc-mapping.xlsx 'Cửa hàng' — 58008 with BS trưởng 01016 + 01025, 58211 (province 56) with doctors 00992 / 01025, mixed hasPracticeCertificate and no 01016, 58220 with no doctor, 59999 absent from the mapping and without a region; hasChange true on one row of 58008, 58211, 59999, on no row of 58220; 2026-11-07 = a day without change (totalEmployee 0, data []). 2026-11-08 = only shop 59999 (rows, none of them in the mapping). 2026-11-09 (#2343) = shop 58220, 6 rows for 4 people: 0902 has TWO job codes (00992 + 01025) that map to the same text (the real case 67451 of shop 58204), 0903 has TWO codes that map to different texts (01053 + 00991), 0900 is the first doctor with a certificate (takes the Bác sĩ trưởng role). Codes NV-MOCK-08xx. mode __forbidden__ = the same 403 FORBIDDEN as the other lc-inside-hr tools: the step fails, never an empty list.",
+    "getLongLeaveEmployees (spec hr-12f-bhxh-decrease-long-leave R-1 / T-1; GitLab #2344): TWO required integer arguments month (1-12) and year (→ Inside query Month/Year, GET /api/inside/v2/agentos/get-list-long-leave-employees); 21-field row (leaveTypeCode ODS|OKL, leaveFrom dd/MM/yyyy, positionSalary, socialInsuranceRate). Aegis route not yet delivered (T-0, outside): name and arguments follow the Inside path and are re-checked when it merges. Mock data is FAKE (NV-MOCK-07xx, CCCD 009907…, BHXH-MOCK-07xx), selected by 'month|year' (fixture_by_argument [month, year]). CCCD is 8 digits (009907NN): test_fixture_data_has_no_pii_shapes bans any run of 9+ digits, so a 12-digit or 11-digit CCCD cannot live in the mock; the 12-digit rule (F-09) is covered by the stage-2 golden, not by this mock. NV-MOCK-0708 carries a 7-digit CCCD as the short-CCCD case."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-inside-hr",
@@ -2818,6 +2819,591 @@
       }
     },
     {
+      "name": "getLongLeaveEmployees",
+      "description": "Liệt kê nhân viên Long Châu nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng month của năm year. Mỗi dòng: mã nhân viên, tên, loại nghỉ (mã và tên), tổng số ngày nghỉ, ngày bắt đầu nghỉ, số sổ BHXH, ngày sinh, giới tính, số CCCD, mã và tên chức danh, mã, tên và địa chỉ cửa hàng, mã phường, vùng, mức lương vị trí positionSalary, tỷ lệ đóng BHXH. Trả totalEmployee và data. Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi, không liệt kê CCCD hay lương khi không được yêu cầu. Lỗi 403 {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}: người đang hỏi không có quyền HR trên Inside. Báo lại đúng như vậy cho người dùng; không gọi lại với tháng khác.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "month",
+          "year"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Tháng cần lấy, 1-12, ví dụ 11"
+          },
+          "year": {
+            "type": "integer",
+            "description": "Năm cần lấy, ví dụ 2026"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "totalEmployee",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "totalEmployee": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "employeeCode",
+                "employeeName",
+                "leaveTypeCode",
+                "leaveTypeName",
+                "totalLeaveDays",
+                "socialInsuranceCode",
+                "dateOfBirth",
+                "gender",
+                "idCardNumber",
+                "jobCode",
+                "jobName",
+                "shopOrganCode",
+                "shopOrganName",
+                "shopOrganAddress",
+                "wardCode",
+                "boFoFlag",
+                "regionCode",
+                "regionName",
+                "positionSalary",
+                "socialInsuranceRate",
+                "leaveFrom"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "employeeName": {
+                  "type": "string"
+                },
+                "leaveTypeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "leaveTypeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "totalLeaveDays": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "socialInsuranceCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dateOfBirth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                },
+                "gender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopOrganCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopOrganName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopOrganAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wardCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "boFoFlag": {
+                  "enum": [
+                    "FO",
+                    "BO",
+                    null
+                  ]
+                },
+                "regionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "regionName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "positionSalary": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "socialInsuranceRate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "leaveFrom": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0701",
+              "employeeName": "Nguyễn Thị Mock DLL 01",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0701",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990701",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-701",
+              "shopOrganName": "Nhà Thuốc Mock 01",
+              "shopOrganAddress": "Số 01 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            }
+          ]
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}"
+        }
+      },
+      "fixture_by_argument": [
+        "month",
+        "year"
+      ],
+      "fixture_overrides": {
+        "11|2026": {
+          "totalEmployee": 12,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0701",
+              "employeeName": "Nguyễn Thị Mock DLL 01",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0701",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990701",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-701",
+              "shopOrganName": "Nhà Thuốc Mock 01",
+              "shopOrganAddress": "Số 01 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0702",
+              "employeeName": "Nguyễn Thị Mock DLL 02",
+              "leaveTypeCode": "OKL",
+              "leaveTypeName": "Nghỉ không lương",
+              "totalLeaveDays": 32,
+              "socialInsuranceCode": "BHXH-MOCK-0702",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990702",
+              "jobCode": "00991",
+              "jobName": "Điều Dưỡng",
+              "shopOrganCode": "SHOP-MOCK-702",
+              "shopOrganName": "Nhà Thuốc Mock 02",
+              "shopOrganAddress": "Số 02 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 6000000,
+              "socialInsuranceRate": "05PT",
+              "leaveFrom": "05/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0703",
+              "employeeName": "Nguyễn Thị Mock DLL 03",
+              "leaveTypeCode": "XXX",
+              "leaveTypeName": "Loại nghỉ lạ",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0703",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990703",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-703",
+              "shopOrganName": "Nhà Thuốc Mock 03",
+              "shopOrganAddress": "Số 03 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0704",
+              "employeeName": "Nguyễn Thị Mock DLL 04",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0704",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990704",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-704",
+              "shopOrganName": "Nhà Thuốc Mock 04",
+              "shopOrganAddress": "Số 04 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": null
+            },
+            {
+              "employeeCode": "NV-MOCK-0705",
+              "employeeName": "Nguyễn Thị Mock DLL 05",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990705",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-705",
+              "shopOrganName": "Nhà Thuốc Mock 05",
+              "shopOrganAddress": "Số 05 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0706",
+              "employeeName": "Nguyễn Thị Mock DLL 06",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990706",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-706",
+              "shopOrganName": "Nhà Thuốc Mock 06",
+              "shopOrganAddress": "Số 06 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0707",
+              "employeeName": "Nguyễn Thị Mock DLL 07",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0707",
+              "dateOfBirth": "",
+              "gender": "Nữ",
+              "idCardNumber": "00990707",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-707",
+              "shopOrganName": "Nhà Thuốc Mock 07",
+              "shopOrganAddress": "Số 07 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0708",
+              "employeeName": "Nguyễn Thị Mock DLL 08",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0708",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "0099070",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-708",
+              "shopOrganName": "Nhà Thuốc Mock 08",
+              "shopOrganAddress": "Số 08 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0709",
+              "employeeName": "Nguyễn Thị Mock DLL 09",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0709",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990709",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-709",
+              "shopOrganName": "Nhà Thuốc Mock 09",
+              "shopOrganAddress": "Số 09 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": null,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0710",
+              "employeeName": "Nguyễn Thị Mock DLL 10",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0710",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990710",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-710",
+              "shopOrganName": "Nhà Thuốc Mock 10",
+              "shopOrganAddress": "Số 10 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "0PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0711",
+              "employeeName": "Nguyễn Thị Mock DLL 11",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0711",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990711",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-711",
+              "shopOrganName": "Nhà Thuốc Mock 11",
+              "shopOrganAddress": "Số 11 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99999",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/11/2026"
+            },
+            {
+              "employeeCode": "NV-MOCK-0712",
+              "employeeName": "Nguyễn Thị Mock DLL 12",
+              "leaveTypeCode": "XXX",
+              "leaveTypeName": "Loại nghỉ lạ",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "",
+              "dateOfBirth": "",
+              "gender": "Nam",
+              "idCardNumber": null,
+              "jobCode": "JOB-MOCK-99",
+              "jobName": "Dược Sĩ Mock",
+              "shopOrganCode": "SHOP-MOCK-712",
+              "shopOrganName": "Nhà Thuốc Mock 12",
+              "shopOrganAddress": "Số 12 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99999",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": null,
+              "socialInsuranceRate": "0PT",
+              "leaveFrom": null
+            }
+          ]
+        },
+        "12|2026": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0721",
+              "employeeName": "Nguyễn Thị Mock DLL 21",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0721",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990721",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-721",
+              "shopOrganName": "Nhà Thuốc Mock 21",
+              "shopOrganAddress": "Số 21 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "01/12/2026"
+            }
+          ]
+        },
+        "1|2027": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0731",
+              "employeeName": "Nguyễn Thị Mock DLL 31",
+              "leaveTypeCode": "ODS",
+              "leaveTypeName": "Nghỉ ốm dài ngày",
+              "totalLeaveDays": 45,
+              "socialInsuranceCode": "BHXH-MOCK-0731",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990731",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganCode": "SHOP-MOCK-731",
+              "shopOrganName": "Nhà Thuốc Mock 31",
+              "shopOrganAddress": "Số 31 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "boFoFlag": "FO",
+              "regionCode": "RG-MOCK-01",
+              "regionName": "Vùng Mock Miền Bắc",
+              "positionSalary": 5330000,
+              "socialInsuranceRate": "32PT",
+              "leaveFrom": "02/01/2027"
+            }
+          ]
+        },
+        "2|2026": {
+          "totalEmployee": 0,
+          "data": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "getCoreEmployeesByShopChange",
       "description": "Liệt kê nhân viên cốt lõi của cửa hàng có thay đổi cửa hàng tại ngày date. Mỗi dòng: mã, tên và địa chỉ cửa hàng, mã tỉnh, mã và tên nhân viên, mã và tên chức danh, cờ hasPracticeCertificate (có chứng chỉ hành nghề), cờ hasChange (true: nhân viên có thay đổi tại ngày date), regionName (vùng của cửa hàng). Trả totalEmployee và data; ngày không có thay đổi trả totalEmployee 0 và data rỗng. Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi. Lỗi 403 {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}: người đang hỏi không có quyền HR trên Inside. Báo lại đúng như vậy cho người dùng; không gọi lại với ngày khác.",
       "effects": "read",
@@ -3096,6 +3682,89 @@
               "hasPracticeCertificate": true,
               "hasChange": true,
               "regionName": null
+            }
+          ]
+        },
+        "2026-11-09": {
+          "totalEmployee": 6,
+          "data": [
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0900",
+              "employeeName": "Phạm Văn Mock BS 06",
+              "jobTitleCode": "00992",
+              "jobTitleName": "Bác Sĩ",
+              "hasPracticeCertificate": true,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0901",
+              "employeeName": "Đặng Thị Mock DD 03",
+              "jobTitleCode": "00991",
+              "jobTitleName": "Điều Dưỡng",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0902",
+              "employeeName": "Hoàng Thị Mock BSCM 05",
+              "jobTitleCode": "00992",
+              "jobTitleName": "Bác Sĩ",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0902",
+              "employeeName": "Hoàng Thị Mock BSCM 05",
+              "jobTitleCode": "01025",
+              "jobTitleName": "Bác sĩ chuyên môn",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0903",
+              "employeeName": "Bùi Văn Mock DS 02",
+              "jobTitleCode": "01053",
+              "jobTitleName": "Dược sĩ phụ trách Kho vaccine",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
+            },
+            {
+              "shopCode": "58220",
+              "shopName": "58220-VX KHA 24-26 Lạc Long Quân, X. Diên Khánh",
+              "shopAddress": "Số 24 Đường Mock, Xã Mock, Khánh Hòa",
+              "provinceCode": "56",
+              "employeeCode": "NV-MOCK-0903",
+              "employeeName": "Bùi Văn Mock DS 02",
+              "jobTitleCode": "00991",
+              "jobTitleName": "Điều Dưỡng",
+              "hasPracticeCertificate": false,
+              "hasChange": false,
+              "regionName": "Miền Trung"
             }
           ]
         }

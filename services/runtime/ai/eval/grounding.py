@@ -103,6 +103,31 @@ def _normalize_whitespace(value: str) -> str:
     return _WS_PATTERN.sub(" ", value.strip())
 
 
+#: What a ``code`` value (order code, transfer reference) may be written with on a
+#: document or an OCR read without being another code: spaces, line breaks, ``.`` and
+#: ``-`` (spec document-image-read R-2b). Everything else is a character of the code.
+_CODE_SEPARATORS = re.compile(r"[\s.\-]+", re.UNICODE)
+
+
+def normalize_code(value: str) -> str:
+    """``value`` with every code separator removed (``"8020 1234-5"`` → ``"802012345"``)."""
+    return _CODE_SEPARATORS.sub("", value)
+
+
+def _code_pattern(code: str) -> re.Pattern[str]:
+    """Matches ``code`` written with any separators between its characters, as a whole
+    token: an alphanumeric right before or after is a LONGER code, not this one."""
+    body = r"[\s.\-]*".join(re.escape(char) for char in code)
+    return re.compile(r"(?<![^\W_])" + body + r"(?![^\W_])", re.UNICODE)
+
+
+def _code_match(text: str, value: Any) -> re.Match[str] | None:
+    if not isinstance(value, str) or not isinstance(text, str):
+        return None
+    code = normalize_code(value)
+    return _code_pattern(code).search(text) if code else None
+
+
 def _decimal_candidates(raw_value: str) -> set[Decimal]:
     """Parse generic Vietnamese/international display numbers deterministically.
 
@@ -201,6 +226,8 @@ def _type_relation(quote: str, value: Any, field_type: str) -> bool:
             and _normalize_whitespace(value).casefold()
             in _normalize_whitespace(quote).casefold()
         )
+    if field_type == "code":
+        return _code_match(quote, value) is not None
     if field_type in {"number", "integer"}:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return False
@@ -252,12 +279,21 @@ def ground_value_in_source(source_text: str, value: Any, field_type: str) -> dic
     A short labelled value (``User: 39668``) is often returned without a usable quote.
     The platform does not trust the model here: it looks for ``value`` itself as a whole
     token in the source and, if present, quotes the source line that holds it. The result
-    still goes through :func:`verify_span`. Only string/number/integer are recovered —
+    still goes through :func:`verify_span`. Only string/number/integer/code are recovered —
     booleans and dates have no unambiguous literal form. A value absent from the source
     (or only inside a longer token, ``4211`` in ``42113``) returns ``None`` and stays demoted.
     """
     if not isinstance(source_text, str) or not source_text:
         return None
+    if field_type == "code":
+        # A code may be written across separators, even a line break (R-2b): the quote is
+        # the source text the code occupies, still checked by verify_span below.
+        found = _code_match(source_text, value)
+        if found is None:
+            return None
+        span = {"quote": found.group(0).strip()}
+        return span if verify_span(source_text, value, span, field_type)["status"] == "verified" \
+            else None
     if field_type == "string":
         if not isinstance(value, str) or not value.strip():
             return None
@@ -278,6 +314,30 @@ def ground_value_in_source(source_text: str, value: Any, field_type: str) -> dic
             span = {"quote": line.strip()}
             if verify_span(source_text, value, span, field_type)["status"] == "verified":
                 return span
+    return None
+
+
+def cross_check_span(cross_text: Any, value: Any, field_type: str) -> dict[str, str] | None:
+    """The span of ``cross_text`` (an INDEPENDENT read of the same document, e.g. its OCR
+    text) that holds ``value`` after the type's normalisation, or ``None`` (spec
+    document-image-read R-3, "đọc kép").
+
+    The same checks as a quote, no second rule: :func:`ground_value_in_source` finds the
+    value as a whole token (a ``code`` across separators and line breaks), then each line
+    of ``cross_text`` is tried as a quote through :func:`verify_span` — so a number is
+    compared as a number (``184,000 đ`` / ``184.000`` / ``184000``), a string without case
+    and with whitespace collapsed, a date as one calendar date."""
+    if not isinstance(cross_text, str) or not cross_text.strip() or value is None:
+        return None
+    span = ground_value_in_source(cross_text, value, field_type)
+    if span is not None:
+        return span
+    for line in cross_text.splitlines():
+        if not line.strip():
+            continue
+        span = {"quote": line.strip()}
+        if verify_span(cross_text, value, span, field_type)["status"] == "verified":
+            return span
     return None
 
 

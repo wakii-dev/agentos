@@ -77,9 +77,10 @@ def test_only_author_data_differs_from_the_generator_draft():
 
 
 def test_the_pilot_still_ships_and_the_others_are_stage_3():
-    # Stage 3 (pack 1.1.0) authored the 6 other W6 workflows — test_s3_w6_pack pins them.
+    # Stage 3 (pack 1.1.0) authored the 6 other W6 workflows — test_s3_w6_pack pins them;
+    # #2167 (pack 1.2.0) adds the SR-10.1 grant child wf_ams_access_grant (8 in all).
     shipped = [w["id"] for w in _pack()["workflows"]]
-    assert WF in shipped and len(shipped) == 7
+    assert WF in shipped and len(shipped) == 8 and "wf_ams_access_grant" in shipped
     assert f"workflow:{WF}" in _pack()["intent_labels"]
 
 
@@ -191,3 +192,133 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
         assert workflow_row(pg_conn, wf_id)["status"] == "published"
     assert seed_cli(["--pack", PACK_ID]) == 0  # idempotent re-seed keeps it published
     assert {workflow_row(pg_conn, f"{WF}.{t}")["status"] for t in TENANTS} == {"published"}
+
+
+# #2167 F7: policies must survive every integration caller, before pack opt-in.
+def _policy_definition():
+    return {
+        "option_exclusions": {"system_groups": ["^account operators$"]},
+        "inputs": [{"name": "group", "type": "string", "required": False,
+                    "x-agentos-options-from": {
+                        "server": "s", "tool": "groups", "items": "/groups",
+                        "value": ".", "label": ".", "exclude_policy": "system_groups"}}],
+        "steps": [{"id": "approve", "type": "approval", "editable_inputs": ["group"],
+                   "config": {"input_constraints": {
+                       "group": {"exclude_policy": "system_groups"}}}}],
+    }
+
+
+def test_policy_source_is_resolved_by_pack_precheck():
+    from services.runtime.workforce_seed.pack_checks import check_option_sources
+
+    definition = _policy_definition()
+    tools = {("s", "groups"): {"effects": "read", "delegation_level": "L0"}}
+    check_option_sources(definition, tools)
+    definition["option_exclusions"] = {}
+    with pytest.raises(ValueError, match="Unknown option exclusion policy"):
+        check_option_sources(definition, tools)
+
+
+def test_policy_source_is_resolved_in_chat_before_options_load(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from services.runtime.intent import slot_options
+    from services.runtime.intent.slots import spec_from_input
+    from services.runtime.tools import mcp_options
+
+    definition = _policy_definition()
+    queries = []
+    cursor = SimpleNamespace(
+        execute=lambda sql, args: queries.append((sql, args)),
+        fetchone=lambda: {"definition_json": definition},
+    )
+    connection = SimpleNamespace(cursor=lambda: nullcontext(cursor))
+    monkeypatch.setattr(slot_options, "workflow_worker", lambda *a, **kw: "worker")
+
+    async def load_options(*a, source, **kw):
+        return mcp_options.pick({"groups": ["account operators", "business"]}, source)
+
+    monkeypatch.setattr(mcp_options, "load_options", load_options)
+    spec = spec_from_input(definition["inputs"][0])
+    specs, given, refs = slot_options.prepare(
+        connection, [spec, spec], label="workflow:wf", tenant_id="long_chau",
+        given={"group": "business"}, principal_token=None)
+    assert given == {"group": "business"}
+    assert refs[slot_options.CHOICES_KEY]["group"] == [["business", "business"]]
+    assert len(queries) == 1 and queries[0][1] == ("wf", "long_chau")
+    assert all(s.choices == ("business",) for s in specs)
+
+
+def test_finisher_preserves_authored_exclusion_policy():
+    from _pack_from_template_build import _level, load_library
+    from _pack_from_template_finish import finish
+    from _pack_from_template_source import CATALOG
+
+    draft = _draft()
+    overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text("utf-8"))
+    policy = _policy_definition()["option_exclusions"]
+    overlay["workflows"][WF]["option_exclusions"] = policy
+    done = finish(draft, overlay, load_library(PACKS),
+                  lambda s, t: _level(CATALOG.TOOL_LEVEL[s, t]), PACK_ID)
+    got = next(w for w in done["workflows"] if w["id"] == WF)
+    assert got["definition"]["option_exclusions"] == policy
+    assert "option_exclusions" not in got
+
+
+# #2167 F7 (A-2): the workflow precheck = the decide route's ``required_missing``. A
+# carried, un-amended system group on a write AFTER the approval is refused before
+# consent is recorded; values that are not certain before the write stay with the hub.
+def _precheck_definition(param: str = "${group}") -> dict:
+    definition = _policy_definition()
+    definition["steps"] = [
+        {"id": "approve", "type": "approval"},
+        {"id": "write", "type": "mcp", "depends_on": ["approve"],
+         "params": {"group": param},
+         "config": {"input_constraints": {"group": {"exclude_policy": "system_groups"}}}},
+    ]
+    return definition
+
+
+@pytest.mark.parametrize("group", ["account operators", " ACCOUNT   Operators "])
+def test_policy_is_enforced_by_workflow_precheck_on_downstream_writes(group):
+    from services.runtime.approval_amendments import required_missing
+
+    found = required_missing(_precheck_definition(), "approve", {"group": group})
+    assert set(found) == {"group"} and "Excluded system group" in found["group"]
+    assert required_missing(_precheck_definition(), "approve", {"group": "business"}) == {}
+    assert required_missing(_precheck_definition(), "approve", {"group": ""}) == {}
+
+
+def test_workflow_precheck_leaves_uncertain_values_to_the_write_guard():
+    from services.runtime.approval_amendments import required_missing
+
+    expr = "${group || role_groups.groups.0}"
+    assert required_missing(_precheck_definition(expr), "approve",
+                            {"group": "account operators"}) == {}
+
+
+# #2167 F8 (A-3): the run form is the third parse_source caller; it resolves the policy
+# from the served workflow definition (red when it is called without the definition).
+def test_policy_source_is_resolved_in_run_form_options(monkeypatch):
+    import asyncio
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from services.api._run_form_options import input_options
+    from services.runtime.intent import slot_options
+    from services.runtime.tools import mcp_options
+
+    definition = _policy_definition()
+    monkeypatch.setattr(slot_options, "workflow_worker", lambda *a, **kw: "worker")
+
+    async def load_options(*a, source, **kw):
+        return mcp_options.pick({"groups": ["account operators", "business"]}, source)
+
+    monkeypatch.setattr(mcp_options, "load_options", load_options)
+    store = SimpleNamespace(_conn=lambda: nullcontext(None))
+    served = {"inputs": definition["inputs"], "definition": definition}
+    got = asyncio.run(input_options(store, served, wf_id="wf", tenant_id="long_chau",
+                                    token=None, sub="u"))
+    assert got["options"]["group"]["error"] is None
+    assert [c["value"] for c in got["options"]["group"]["choices"]] == ["business"]

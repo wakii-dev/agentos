@@ -3,7 +3,10 @@
 # Same base + hardening as servers/jira-confluence. Profiles and catalogs are NOT baked in:
 # the external-gateway chart (T-3) mounts them as a ConfigMap (--profiles-dir / --catalog-dir),
 # app secrets as a Secret (--app-credentials-dir). Adding a vendor never rebuilds this image.
-FROM harbor.frt.vn/frt/python:3.12-slim
+# AgentOS builds it with the in-cluster EKS builder (scripts/deploy-fast.sh mcp-vendor-rest),
+# which cannot reach harbor and passes BASE_REGISTRY=docker.io/library (scripts/lib/eks-builder.sh).
+ARG BASE_REGISTRY=harbor.frt.vn/frt
+FROM ${BASE_REGISTRY}/python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

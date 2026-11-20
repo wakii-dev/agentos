@@ -75,14 +75,25 @@ def _is_dev_token(claims: dict) -> bool:
     return bool(DEV_AUTH) and claims.get("iss") == _DEV_ISSUER
 
 
+def tenant_of_group_path(path: object) -> str:
+    """THE ``/chains/<t>`` rule: the tenant a group path confers (first segment after
+    ``/chains/``, so ``/chains/<t>/sub`` is ``t`` too); ``""`` when it is not a chain group.
+    Login (:func:`_chain_groups`) and the user directory (``_admin_users_chain``) both read
+    tenants through this one function, so they cannot drift (#2070)."""
+    if not isinstance(path, str) or not path.startswith(_CHAIN_GROUP_PREFIX):
+        return ""
+    return path[len(_CHAIN_GROUP_PREFIX):].strip("/").split("/")[0]
+
+
+def single_tenant(paths: object) -> str:
+    """The one tenant of a set of group paths: exactly one ``/chains/<t>`` tenant ⇒ ``t``;
+    zero or ≥ 2 ⇒ ``""`` (fail-closed — ambiguity never picks a tenant)."""
+    tenants = {t for t in (tenant_of_group_path(p) for p in (paths or ())) if t}
+    return next(iter(tenants)) if len(tenants) == 1 else ""
+
+
 def _chain_groups(claims: dict) -> set[str]:
-    chains: set[str] = set()
-    for g in claims.get("groups") or []:
-        if isinstance(g, str) and g.startswith(_CHAIN_GROUP_PREFIX):
-            tail = g[len(_CHAIN_GROUP_PREFIX):].strip("/").split("/")[0]
-            if tail:
-                chains.add(tail)
-    return chains
+    return {t for t in (tenant_of_group_path(g) for g in claims.get("groups") or []) if t}
 
 
 def _derive_chain(claims: dict) -> str | None:
@@ -96,8 +107,7 @@ def _derive_chain(claims: dict) -> str | None:
       else exactly one chain group.
 
     Zero or more-than-one chain group → ``None`` (``tenant_of`` then 403s)."""
-    groups = _chain_groups(claims)
-    from_group = next(iter(groups)) if len(groups) == 1 else None
+    from_group = single_tenant(claims.get("groups") or []) or None
     if _principal_kind(claims)[0] == "service" or _is_dev_token(claims):
         direct = claims.get("chain")
         if isinstance(direct, str) and direct.strip():

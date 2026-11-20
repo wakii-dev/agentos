@@ -19,7 +19,8 @@ Pinned (red when the property breaks):
     DatePicker), still ISO ``YYYY-MM-DD`` (pattern kept), so the aegis arguments do not change;
   * 12b (and 12a) install only into long_chau; the golden passes every R-8 gate there, the
     broken one exits 1; 1.1.0 = 1.0.0 + the two-column run form (consolidation R-9); 1.2.0 =
-    the AA day-15 rule (#1981).
+    the AA day-15 rule (#1981); 1.3.0 = AB (``phuong_an``) is TS on every row (#2003, R-10),
+    an unknown rate is still a reason (the check reads ``ty_le``).
 """
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ def _steps(wf_id: str = WF) -> dict[str, dict]:
 def test_the_workflow_is_hr_12b_in_the_same_pack_chat_only():
     wf = _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.2.0", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.3.0", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}  # consolidation R-9
     assert wf["source_ref"] == "docs/specs/hr-12b-bhxh-decrease-maternity.html"
@@ -116,12 +117,15 @@ def _as_12b(steps_a: list[dict]) -> list[dict]:
     derive["column_formats"] = {("maternityLeaveDate" if k == "lastDay" else k): v
                                 for k, v in derive["column_formats"].items()}
     exprs = {"ket_thuc_dong": "dt_text(maternityLeaveDate, 'dd/MM/yyyy')",
-             "den_thang": "dt_text(dt_add_days(maternityLeaveDate, (32 - dt_day(maternityLeaveDate)) if dt_day(maternityLeaveDate) >= 15 else 0), 'MM/yyyy') if not_null(maternityLeaveDate) else ''", "ly_do": "2"}
+             "den_thang": "dt_text(dt_add_days(maternityLeaveDate, (32 - dt_day(maternityLeaveDate)) if dt_day(maternityLeaveDate) >= 15 else 0), 'MM/yyyy') if not_null(maternityLeaveDate) else ''", "ly_do": "2",
+             "phuong_an": "'TS'"}  # #2003: AB is TS on every 12b row (12a: GH / GL)
     for d in derive["derivations"]:
         d["expr"] = exprs.get(d["as"], d["expr"])
     for check in steps["s06_check"]["params"]["checks"]:
         if check["id"] == "ngay_nghi_khong_doc_duoc":
             check["reason"] = "Không đọc được ngày nghỉ thai sản (maternityLeaveDate)"
+        if check["id"] == "ty_le_ngoai_danh_muc":  # #2003: AB no longer carries the rate
+            check["conditions"] = [{"column": "ty_le", "op": "==", "value": ""}]
     steps["s08_fill"]["params"]["filename"] = "d02-lt-decrease-maternity.xlsx"
     payload = steps["s09_approval"]["payload"]
     payload["summary"] = payload["summary"].replace(
@@ -200,7 +204,11 @@ def test_the_end_date_is_the_maternity_date_and_the_reason_code_is_2(tmp_path):
     december = records["hbm_31_12_goes_to_january_bo_workplace"]["run"]["outputs"]["s07_select"]
     assert [r["den_thang"] for r in december["rows_templated"]["records"]] == ["01/2027"]
     assert by_code["NV-MOCK-0314"]["ghi_chu"] == "Thiếu số sổ BHXH"
-    assert by_code["NV-MOCK-0318"]["phuong_an"] == ""  # 99PT ⇒ AB empty + reason (R-22 of 12a)
+    # #2003 (R-10): AB is TS on every row; 99PT still leaves AE empty and gives the reason
+    assert {r["phuong_an"] for case in days for r in
+            records[case]["run"]["outputs"]["s07_select"]["rows_templated"]["records"]} == {"TS"}
+    assert by_code["NV-MOCK-0318"]["ty_le"] is None
+    assert "Tỷ lệ đóng chưa xác định được" in by_code["NV-MOCK-0318"]["ghi_chu"].split("; ")
 
 
 def _aa(z: str) -> str:

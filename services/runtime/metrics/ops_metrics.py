@@ -53,11 +53,27 @@ APPROVALS_TOTAL = Counter(
     "Approval decisions recorded",
     ["decision", "tenant", "workflow"],
 )
+#: approval-policy-admin R-13: one per run-time reading of an approval-step policy —
+#: ``mode`` = ``auto`` | ``inherit_parent``; ``outcome`` = ``auto_approved`` | ``inherited``
+#: | ``fallback_require`` | ``needs_review`` | ``needs_attention`` | ``item_actor_wait`` |
+#: ``parent_refused`` (``approval_step_policy.rule_for_run``).
+APPROVAL_STEP_POLICY_TOTAL = Counter(
+    "agentos_approval_step_policy_total",
+    "Approval-step policy decisions at run time, by mode and outcome",
+    ["mode", "outcome"],
+)
 #: ams-w1 R-9: ``approver_from`` resolution — ``assigned`` | ``approver_missing``.
 APPROVAL_ASSIGNEE_TOTAL = Counter(
     "agentos_approval_assignee_total",
     "Per-ticket approver (approver_from) resolutions at approval creation",
     ["outcome"],
+)
+#: cross-tenant-staff R-8: a person's call in another tenant through a lead grant —
+#: ``kind`` = ``pat`` | ``session``; ``outcome`` = ``used`` | ``refused`` | ``revoked``.
+CROSS_TENANT_STAFF_USE_TOTAL = Counter(
+    "agentos_cross_tenant_staff_use_total",
+    "Calls made in another tenant under a cross-tenant staff grant (or refused for lack of one)",
+    ["kind", "outcome"],
 )
 STEP_AUTO_TOTAL = Counter(
     "agentos_step_auto_total",

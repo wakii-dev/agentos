@@ -261,13 +261,25 @@ def auto_filled_suffix(source: str | None, from_label: str | None = None) -> str
     return AUTO_FILLED_SUFFIXES.get(str(source), AUTO_FILLED_SUFFIX)
 
 
+def row_value_text(value: Any) -> str:
+    """A confirm-row value as a person reads it: a list (an ``array`` input, e.g. several order
+    codes read from one sentence — intent/slots ``KIND_PATTERN_LIST``) is its items joined by
+    ", ", never Python's ``['A', 'B']``; anything else is ``str(value)`` as before."""
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(v) for v in value if v is not None and str(v) != "")
+    return str(value)
+
+
 def confirm_from_plan(
     plan: Any, *, definition: Mapping[str, Any] | None = None,
     title: str = "", manager: Mapping[str, Any] | None = None,
     confirm_label: str = "Đồng ý", cancel_label: str = "Thôi",
     rows: Sequence[Mapping[str, Any]] | None = None,
+    edit_form: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The "here is exactly what I will do" card, bound to ``plan.plan_hash``.
+
+    ``edit_form`` (``chat_card_form.edit_form``) = the "Sửa" form; display only.
 
     Every row is a plan parameter rendered with the definition's own label, so
     the preview cannot show one thing and run another: the hash the user sends
@@ -287,7 +299,7 @@ def confirm_from_plan(
              else [(labels.get(name, name) + auto_filled_suffix(
                  sources.get(name), labels.get(str(read_from.get(name) or ""))), value)
                    for name, value in shown_params(plan).items()])  # R-4: label of a code
-    shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
+    shown = [{"label": label, "value": row_value_text(value)[:ROW_VALUE_CHARS]}
              for label, value in pairs[:MAX_ROWS]]
     if manager:
         source = str(manager.get("source") or "")
@@ -295,7 +307,9 @@ def confirm_from_plan(
         suffix = f" (nguồn: {source})" if source in MANAGER_SOURCES else ""
         shown.append({"label": "Người duyệt", "value": f"{who}{suffix}"[:ROW_VALUE_CHARS]})
     level = int(getattr(plan, "delegation_level", 0) or 0)
+    extra = {"edit_form": dict(edit_form)} if edit_form else {}
     return validate_card({
+        **extra,
         "card": CARD_CONFIRM, "turn_id": str(getattr(plan, "turn_id", "")),
         "plan_hash": str(getattr(plan, "plan_hash", "")),
         "title": str(title or "Xác nhận trước khi làm"),
@@ -380,6 +394,8 @@ def run_status(
     ``degraded`` phase, which is what makes "it stopped, here is why"
     distinguishable from "it failed".
     """
+    from .chat_run_chain import public_reason  # one rule for what the chat quotes (#2113)
+
     normalised = phase if phase in RUN_PHASES else "running"
     return validate_card({
         "card": CARD_RUN_STATUS, "run_id": str(run_id),
@@ -387,7 +403,8 @@ def run_status(
         "step_index": max(0, int(step_index)),
         "steps_total": max(0, int(steps_total)), "step_id": step_id,
         "status_text": str(status_text or _PHASE_TEXT.get(normalised, "")),
-        "degraded_reason": degraded_reason if normalised == "degraded" else None,
+        "degraded_reason": (public_reason(degraded_reason) or None)
+        if normalised == "degraded" else None,
         "artifacts": [str(a) for a in artifacts]})
 
 

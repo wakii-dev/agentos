@@ -98,6 +98,10 @@ VALID_ROLES: frozenset[str] = frozenset({
     "marketing.planner",
     "marketing.publisher",
     "marketing.analyst",
+    # ``marketing.approver`` decides marketing approvals that are not a publish — first
+    # MKT-03 (pack mkt-m1-store-profile: MKT Ops confirms a store-profile change before
+    # the L3 write). Same role as ``ams.approver`` for AMS (GitLab #2209).
+    "marketing.approver",
     # Domain-pack onboarding — AMS pack (spec ``docs/specs/approver-executor-split.html``
     # R-7 / D-5). Code half of ``services/runtime/domain_packs/builtin/ams.json``;
     # mirrored in BOTH Keycloak realm files (drift test asserts realm == VALID_ROLES).

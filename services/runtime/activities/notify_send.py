@@ -24,13 +24,19 @@ Rules, in the order they are applied
    circuit or the rate limit → ``failed`` (the retry may send); a timeout or a broken
    connection after the request went out → ``ambiguous`` (the row stays ``sending``,
    audited, never re-sent).
-5. **Recipients are data** (``notify_recipients``): the run owner
-   (``services.runtime.run_owner`` — the person who started the run, or the workflow
-   owner for a scheduled run; the same rule the run access gate uses) plus the active
-   ``extra`` rows of this step. The owner's address comes from the ``owner`` row the
-   Portal stored from their Keycloak claim, else from Keycloak by username (looked up
-   with no database transaction open — review NE-9).
-6. **Extras must pass the tenant's recipient policy** (``notify_recipient_policy`` —
+5. **Recipients are data** (``config.recipients`` tokens, resolved by ``notify_targets``;
+   absent ⇒ ``["owner"]``): ``owner`` = the run owner (``services.runtime.run_owner`` —
+   the person who started the run, or the workflow owner for a scheduled run; the same
+   rule the run access gate uses); ``initiator`` = ONLY the person who pressed run (a
+   handoff / scheduled / ticket-poll run yields nobody, never the workflow owner);
+   ``input:<field>`` = the run input's e-mail, or its username looked up in Keycloak
+   (an EXTRA, rules 6–7). An unknown token → ``NOTIFY_RECIPIENT_INVALID`` (permanent).
+   Plus the active ``extra`` rows of ``notify_recipients`` for this step. A person's
+   address comes from the ``owner`` row the Portal stored from their Keycloak claim
+   (``added_by`` = that username), else from Keycloak by username (looked up with no
+   database transaction open — review NE-9).
+6. **Extras (table rows and ``input:`` addresses) must pass the tenant's recipient
+   policy** (``notify_recipient_policy`` —
    allowed domains as tenant data; defence in depth behind the compose / store doors):
    an extra outside it is never sent to, the refusal audited with a count (no address).
 7. **Extras need an enforced approval upstream** (L3 external write, MCP R-5): the
@@ -64,7 +70,7 @@ import asyncio
 import logging
 from typing import Any, Callable
 
-from . import register
+from . import notify_targets, register
 from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 
 logger = logging.getLogger("agentos.runtime.activities.notify_send")
@@ -222,12 +228,12 @@ def extras_approved(definition: dict | None, step_id: str) -> bool:
 
 
 def _policy_extras(store: Any, *, tenant_id: str, run_id: str, step_id: str,
-                   owner: str | None, extras: list[str]) -> list[str]:
+                   owners: list[str], extras: list[str]) -> list[str]:
     """The extras the tenant's recipient policy allows; the rest are refused + audited
     (count only) — whatever the ``notify_recipients`` table holds."""
     from services.runtime import notify_recipient_policy as rp
 
-    policy = rp.for_tenant(store, tenant_id, owner_emails=[owner] if owner else [])
+    policy = rp.for_tenant(store, tenant_id, owner_emails=owners)
     allowed, refused = policy.split(extras)
     if refused:
         rp.count_refused("send", len(refused))
@@ -239,13 +245,14 @@ def _policy_extras(store: Any, *, tenant_id: str, run_id: str, step_id: str,
     return allowed
 
 
-def _prepare(store: Any, run: dict, *, run_id: str, step_id: str) -> dict[str, Any]:
+def _prepare(store: Any, run: dict, *, run_id: str, step_id: str,
+             tokens: tuple[str, ...] = notify_targets.DEFAULT_TOKENS) -> dict[str, Any]:
     """Everything the send needs, computed before the claim (rule 3) → the plan:
     ``{"disabled": True}`` · ``{"emails": [], ...}`` (nobody to address) ·
-    ``{"emails": [...], "extras_count": n, "text": str}``. Raises on any fault."""
+    ``{"emails": [...], "extras_count": n, "text": str}``. Raises on any fault.
+    ``tokens`` = ``config.recipients`` (``notify_targets``, rule 5)."""
     from services.notifications.service import channel_enabled
     from services.runtime import run_summary
-    from services.runtime.run_owner import run_owner
     from services.runtime.workflow_versions.runtime_load import definition_for_activity
 
     tenant_id = str(run.get("tenant_id") or "")
@@ -258,16 +265,20 @@ def _prepare(store: Any, run: dict, *, run_id: str, step_id: str) -> dict[str, A
                     (workflow_id,))
         wf_row = cur.fetchone()
         workflow = dict(wf_row) if wf_row else {}
-        owner_username = run_owner(run, workflow)
-        owner, extras = resolve_recipients(
-            cur, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
-            owner_username=owner_username)
-    if owner is None and owner_username:
-        owner = _keycloak_email(owner_username)  # no transaction open (NE-9)
-    extras = [e for e in extras if e != owner]
+        stored: dict[str, str | None] = {}
+        extras: list[str] = []
+        for name in notify_targets.person_usernames(tokens, run, workflow) or [""]:
+            stored[name], extras = resolve_recipients(
+                cur, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
+                owner_username=name)
+    # Directory lookups run with no transaction open (NE-9).
+    people, from_inputs = notify_targets.resolve_targets(
+        tokens, run, workflow, stored=stored, directory=_keycloak_email)
+    # Input-derived addresses are extras too: tenant policy + approval proof (rules 6–7).
+    extras = [e for e in dict.fromkeys(from_inputs + extras) if e not in people]
     if extras:
         extras = _policy_extras(store, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
-                                owner=owner, extras=extras)
+                                owners=people, extras=extras)
     definition = None
     if extras:
         definition = definition_for_activity(store, workflow_id, run_id=run_id)[0]
@@ -277,7 +288,7 @@ def _prepare(store: Any, run: dict, *, run_id: str, step_id: str) -> dict[str, A
                         payload={"step_id": step_id, "extras_count": len(extras),
                                  "reason": "no_enforced_approval_upstream"})
             extras = []
-    emails = ([owner] if owner else []) + extras
+    emails = people + extras
     if not emails:
         return {"emails": []}
     summary = run_summary.load(run_id, store=store)
@@ -376,15 +387,17 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
     if "digest" in config:
         from .notify_digest import run_digest
         return await run_digest(ctx, store=store, run=run, config=config, channel=channel,
-                                items=kwargs.get("items"))
+                                items=kwargs.get("items"), on_failure=on_failure)
     tenant_id = str(run.get("tenant_id") or "")
     ledger = {**keys, "tenant_id": tenant_id, "channel": channel}
+    tokens = notify_targets.parse_tokens(config.get("recipients"))  # bad token ⇒ permanent
 
     previous = await _with_retry("ledger read", lambda: _ledger_status(store, **keys), **keys)
     if previous in ("sent", "sending"):
         return _duplicate(store, **ledger, previous=previous)
     try:
-        plan = await _with_retry("prepare", lambda: _prepare(store, run, **keys), **keys)
+        plan = await _with_retry("prepare", lambda: _prepare(store, run, tokens=tokens,
+                                                                **keys), **keys)
     except NotifyDirectoryUnavailable as exc:
         count_send(channel, "directory_unavailable")
         store.audit(event_type="notify.send.failed", run_id=run_id, tenant_id=tenant_id,

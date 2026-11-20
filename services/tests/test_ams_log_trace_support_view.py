@@ -38,7 +38,8 @@ def _run(coro):
 def _timeline(rows: list[dict]) -> pd.DataFrame:
     ctx = OpContext(expr=ExprEngine(), extra={"_blackboard": {"replacements": [
         {"record": "payment_gateway", "total_text": str(len(rows))}]}})
-    frame = pd.DataFrame([{"log_source": "payment_gateway", "direction": "inbound", **r}
+    frame = pd.DataFrame([{"log_source": "payment_gateway", "direction": "inbound", "last_ts": "",
+                           **r}
                           for r in rows])
     return _run(derive_column.execute(_bound_steps()["s04c_timeline"]["params"], frame, ctx))
 
@@ -65,7 +66,7 @@ def _s07a(rows: list[dict], started_at=None, **limits) -> dict:
 def _reply(got: dict) -> str:
     row = {"anchor": "00000TEST00000001", "conclusion": "x", "reason": "r", "log_rows": 1,
            "outbound_rows": 0, "other_rows": 0, "employee_rows": 1, "unidentified": 0, "errors": 0,
-           "actions": got["listed"], "win_from": "a", "win_to": "b", "scope": "search",
+           "journal": got["journal"], "win_from": "a", "win_to": "b", "scope": "search",
            "saved_run_id": None, "saved_at": None, "filtered": got["filtered"],
            "duplicates": got["duplicates"], "view_rows": got["view_rows"], "system_rows": 0,
            "system_kinds": "", "unverifiable_expected": 0, "absent_expected": 0,
@@ -79,9 +80,9 @@ def _reply(got: dict) -> str:
 
 
 def _conclude(**facts) -> list[str]:
-    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
+    base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0, "unlike_type_expected": 0,
-            "unverifiable_expected": 0, "incomplete_parts": 0, **facts}
+            "unverifiable_expected": 0, "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     return out["check_id"].tolist()
@@ -247,10 +248,10 @@ def test_a_system_outcome_is_not_a_user_action_for_the_conclusion():
     facts = {"main_rows": got["main_rows"], "system_key_rows": got["system_key_rows"]}
     assert _conclude(**facts) == ["no_action_in_log"]
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
-    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "view_rows": 0,
+    base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "view_rows": 0,
             "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
-            "incomplete_parts": 0, **facts}
+            "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr, check_form="conditions")
     assert "chỉ có kết quả phía hệ thống" in out["reason"].iloc[0]
     # with a user action beside it the finding stands

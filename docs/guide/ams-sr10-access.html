@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="vi" data-theme="auto">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Hướng dẫn cấp quyền SR-10.1 — AMS</title>
+<style>
+:root{
+  --bg:#fbfbfd; --panel:#ffffff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
+  --accent:#0071e3; --accent-soft:#e8f1ff; --tip:#248a3d; --tip-bg:#eafaf0;
+  --warn:#b25000; --warn-bg:#fff6e6; --err:#c9302c; --err-bg:#fdecec;
+  --code-bg:#f2f2f7; --band:#f5f5f7; --radius:16px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000000; --panel:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e;
+  --accent:#0a84ff; --accent-soft:#0a2a4d; --tip:#30d158; --tip-bg:#0f2a17;
+  --warn:#ff9f0a; --warn-bg:#2a2008; --err:#ff6961; --err-bg:#2e1414;
+  --code-bg:#2c2c2e; --band:#161618;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased;}
+.hero{padding:56px 40px 32px; border-bottom:1px solid var(--line); max-width:1200px; margin:0 auto;}
+.hero .eyebrow{color:var(--accent); font-weight:600; font-size:15px; margin:0 0 8px;}
+.hero h1{font-size:38px; line-height:1.15; letter-spacing:-.02em; margin:0 0 12px;}
+.hero p{color:var(--muted); font-size:18px; max-width:70ch; margin:0;}
+.badges{margin-top:18px; display:flex; gap:10px; flex-wrap:wrap;}
+.badge{background:var(--panel); border:1px solid var(--line); border-radius:980px; padding:6px 14px;
+  font-size:14px; color:var(--muted);}
+main{max-width:1200px; margin:0 auto; padding:24px 40px 96px;}
+nav.toc{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  padding:18px 24px; margin:8px 0 24px;}
+nav.toc ol{margin:6px 0 0; padding-left:22px; columns:2; column-gap:40px;}
+nav.toc a{color:var(--accent); text-decoration:none;}
+section{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  padding:26px 30px; margin:18px 0; scroll-margin-top:16px;}
+section h2{font-size:25px; margin:0 0 8px; letter-spacing:-.01em;}
+section h3{font-size:18px; margin:20px 0 6px;}
+p,li{max-width:95ch;}
+.muted{color:var(--muted);}
+code{background:var(--code-bg); border-radius:6px; padding:1px 6px;
+  font-family:'SF Mono',Menlo,Consolas,monospace; font-size:.86em; word-break:break-word;}
+.callout{border-radius:12px; padding:14px 18px; margin:14px 0;}
+.callout.tip{background:var(--tip-bg);} .callout.warn{background:var(--warn-bg);}
+.callout.err{background:var(--err-bg);}
+.callout b:first-child{display:block; margin-bottom:4px;}
+.tbl{overflow-x:auto; margin:12px 0;}
+table{border-collapse:collapse; width:100%; font-size:14px;}
+th,td{border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top;}
+th{background:var(--band); font-weight:600;}
+.flow{display:flex; flex-wrap:wrap; align-items:stretch; gap:10px; margin:16px 0;}
+.flow .box{flex:1 1 160px; background:var(--accent-soft); border:1px solid var(--line);
+  border-radius:12px; padding:12px 14px; font-size:14px;}
+.flow .box b{display:block; margin-bottom:4px;}
+.flow .arrow{align-self:center; color:var(--accent); font-size:22px; font-weight:700;}
+.kids{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; flex:3 1 520px;}
+.kids .box{background:var(--tip-bg);}
+@media (max-width:700px){.hero,main{padding-left:16px; padding-right:16px;}
+  nav.toc ol{columns:1;} .flow .arrow{transform:rotate(90deg);}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <p class="eyebrow">AMS · Quản trị truy cập · SR-10.1</p>
+  <h1>Cấp quyền Jira / Confluence / Tailieu — cách mới (SR-10.1 1.26.1)</h1>
+  <p>Một yêu cầu xin quyền giờ được tách thành một lượt cấp quyền riêng cho từng hệ thống.
+     Confluence được cấp bằng <b>quyền space cho đúng người</b>, không còn thêm người vào group.</p>
+  <div class="badges">
+    <span class="badge">Quy trình: <code>wf_ams_sr_10_1</code> 1.26.1</span>
+    <span class="badge">Lượt cấp quyền: <code>wf_ams_access_grant</code> 1.0.0</span>
+    <span class="badge">Spec: ams-sr10-access-split (#2167)</span>
+  </div>
+</header>
+<main>
+<nav class="toc"><b>Nội dung</b>
+<ol>
+  <li><a href="#what">Điều gì thay đổi</a></li>
+  <li><a href="#split">Một yêu cầu → mỗi hệ thống một lượt</a></li>
+  <li><a href="#confluence">Confluence = quyền space, không phải group</a></li>
+  <li><a href="#allowlist">Danh sách quyền được phép cấp</a></li>
+  <li><a href="#system-groups">Group hệ thống bị chặn</a></li>
+  <li><a href="#links">Link được đọc tự động (kể cả link /x/)</a></li>
+  <li><a href="#never-logged-in">Phiếu báo người dùng chưa đăng nhập</a></li>
+  <li><a href="#results">Kết quả, đọc lại và «Dừng có lý do»</a></li>
+  <li><a href="#page">Trang có hạn chế xem</a></li>
+  <li><a href="#gate">Khi nào phần Confluence được bật</a></li>
+</ol>
+</nav>
+
+<section id="what">
+  <h2>1. Điều gì thay đổi</h2>
+  <div class="tbl"><table>
+    <tr><th>Trước (SR-10.1 1.25.0)</th><th>Bây giờ (1.26.1)</th></tr>
+    <tr><td>Một lượt chạy, một phiếu duyệt cho mọi hệ thống; một phần lỗi làm cả lượt dừng.</td>
+        <td>SR-10.1 chỉ <b>tách yêu cầu</b>; mỗi hệ thống (Jira, Confluence, Tailieu) là một lượt
+            <code>wf_ams_access_grant</code> riêng, có phiếu duyệt riêng, kết quả riêng.</td></tr>
+    <tr><td>Confluence: thêm người vào một group AD. Nhiều lần "thêm" không có tác dụng thật.</td>
+        <td>Confluence: cấp <b>quyền space</b> trực tiếp cho tài khoản (theo userKey), rồi đọc lại
+            để chắc chắn quyền đã có.</td></tr>
+    <tr><td>Chỉ nêu group Confluence (không nêu space) ⇒ lượt chạy báo «chưa chọn hệ thống».</td>
+        <td>Nêu group nghĩa là đã xin Confluence: lượt Confluence được tạo và phiếu hỏi space.</td></tr>
+    <tr><td>Danh sách group bị loại nằm rải rác ở nhiều chỗ.</td>
+        <td>Một danh sách group hệ thống duy nhất, áp cho cả ô chọn trên phiếu lẫn ô gõ tay.</td></tr>
+  </table></div>
+</section>
+
+<section id="split">
+  <h2>2. Một yêu cầu → mỗi hệ thống một lượt</h2>
+  <div class="flow" role="img" aria-label="Luồng: ticket hoặc chat vào SR-10.1, tách thành lượt Jira, Confluence, Tailieu, mỗi lượt gửi kết quả về WF-W1-04">
+    <div class="box"><b>Ticket / chat / AMS chủ động</b>WF-W1-01, chat hoặc form chạy SR-10.1 với cùng đầu vào như trước.</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>SR-10.1 (tách)</b>Xác định hệ thống được xin; nếu yêu cầu không nêu hệ thống nào thì hỏi AMS trên phiếu chọn.</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="kids">
+      <div class="box"><b>Lượt Jira</b>Phiếu duyệt → cấp group/vai trò → đọc lại → bình luận → WF-W1-04.</div>
+      <div class="box"><b>Lượt Confluence</b>Phiếu duyệt → cấp quyền space → đọc lại theo userKey → bình luận → WF-W1-04.</div>
+      <div class="box"><b>Lượt Tailieu</b>Phiếu duyệt → cấp group Tailieu → bình luận → WF-W1-04.</div>
+    </div>
+  </div>
+  <ul>
+    <li><b>Hệ thống được xin:</b> Jira khi có group Jira hoặc project Jira; Confluence khi có space
+        <i>hoặc</i> group Confluence; Tailieu khi có group Tailieu.</li>
+    <li><b>Phiếu chọn hệ thống</b> chỉ hiện khi yêu cầu không nêu hệ thống nào. Phiếu này
+        <b>không cấp quyền</b>: AMS chọn Jira / Confluence / Tailieu ở ô «Hệ thống cần cấp».
+        Duyệt mà không chọn gì ⇒ không tách lượt nào, lượt chạy ghi lý do.</li>
+    <li>Lượt SR-10.1 kết thúc «Hoàn thành» với ghi chú nội bộ «Đã tách thành N lượt cấp quyền»
+        (không bình luận lên Jira). Mỗi lượt con có mã riêng
+        <code>&lt;mã ticket&gt;:jira</code>, <code>:confluence</code>, <code>:tailieu</code>
+        (không có ticket thì dùng mã lượt chạy), nên chạy lại không tạo lượt trùng.</li>
+    <li>Một lượt lỗi <b>không chặn</b> lượt khác: Jira lỗi thì Confluence vẫn cấp bình thường.</li>
+    <li>Trên phiếu của một lượt, AMS chỉ sửa được ô của hệ thống đó. Không đổi được tài khoản
+        người được cấp, không đổi được hệ thống của lượt.</li>
+  </ul>
+</section>
+
+<section id="confluence">
+  <h2>3. Confluence = quyền space, không phải group</h2>
+  <ol>
+    <li>Hệ thống tra <b>userKey</b> của đúng tài khoản (theo username, không theo tên hiển thị) và
+        đọc toàn bộ quyền của space.</li>
+    <li><b>Mặc định</b> cấp quyền xem space (<code>space.read</code>).</li>
+    <li><b>«Giống group X»</b>: chọn một group ở ô «Cấp giống group». Hệ thống lấy các quyền group X
+        đang có <i>trên đúng space đó</i>, giữ phần nằm trong danh sách được phép, rồi cấp các quyền ấy
+        cho người được cấp. Người đó <b>không</b> được thêm vào group X.</li>
+    <li>Ô «Quyền Confluence thêm» cho phép gõ thêm cặp quyền, mỗi dòng một cặp dạng
+        <code>loại.thao_tác</code> (ví dụ <code>page.create</code>).</li>
+    <li>Chỉ cấp các quyền tài khoản <b>còn thiếu</b>. Quyền đã có được giữ nguyên, không thu hồi gì.</li>
+  </ol>
+  <p>Phiếu ghi rõ: <q>Sẽ cấp: … Đã có sẵn: … Bỏ (ngoài danh sách cho phép): …</q> và danh sách group
+     đang có quyền xem space để AMS chọn khi cần «giống group».</p>
+  <div class="callout warn"><b>Group không có quyền trên space</b>Nếu group X không có quyền nào trên
+     space đã chọn, lượt chạy dừng với lý do và không cấp gì. Chọn một group đang có quyền xem space
+     đó, hoặc bỏ trống để cấp quyền xem trực tiếp.</div>
+</section>
+
+<section id="allowlist">
+  <h2>4. Danh sách quyền được phép cấp</h2>
+  <p>Chỉ năm cặp quyền sau được cấp qua quy trình này (quyết định chủ dự án D-8):</p>
+  <div class="tbl"><table>
+    <tr><th>Cặp</th><th>Ý nghĩa</th></tr>
+    <tr><td><code>space.read</code></td><td>Xem space (mặc định)</td></tr>
+    <tr><td><code>page.create</code></td><td>Tạo / sửa trang</td></tr>
+    <tr><td><code>blogpost.create</code></td><td>Viết blog</td></tr>
+    <tr><td><code>comment.create</code></td><td>Bình luận</td></tr>
+    <tr><td><code>attachment.create</code></td><td>Đính kèm tệp</td></tr>
+  </table></div>
+  <p>Các quyền xoá, quản trị space, đặt hạn chế, xuất dữ liệu… <b>không bao giờ</b> được cấp.
+     Khi «giống group X» hoặc ô gõ tay có các quyền ấy, chúng bị bỏ và hiện ở dòng
+     <q>Bỏ (ngoài danh sách cho phép)</q> trên phiếu để AMS biết.</p>
+</section>
+
+<section id="system-groups">
+  <h2>5. Group hệ thống bị chặn</h2>
+  <p>Group quản trị và group hệ thống AD (ví dụ các group có chữ «admin», Domain/Enterprise/Schema
+     Admins, DNS…, «Access Control Assistance Operators», «Account Operators») không được gợi ý và
+     <b>bị từ chối khi gõ tay</b> ở ô group Jira hoặc ô «Cấp giống group» Confluence. Việc so khớp
+     không phân biệt hoa/thường và khoảng trắng thừa.</p>
+  <div class="callout tip"><b>Cần quyền quản trị?</b>Quy trình này không cấp quyền quản trị. Xử lý
+     theo quy trình riêng có phê duyệt của chủ hệ thống.</div>
+</section>
+
+<section id="links">
+  <h2>6. Link được đọc tự động (kể cả link /x/)</h2>
+  <ul>
+    <li>Dán link Jira (<code>/browse/TADS-123</code>, <code>/projects/TADS</code>) ⇒ project Jira được
+        điền. Dán link Confluence (<code>/display/SPACE/…</code>, <code>/spaces/SPACE/…</code>,
+        <code>?pageId=…</code>) ⇒ space được điền.</li>
+    <li><b>Link rút gọn</b> <code>https://confluence.frt.vn/x/TBhZF</code> cũng được đọc: hệ thống giải
+        mã ra id trang rồi đọc space của trang đó.</li>
+    <li>Ticket chuyển từ WF-W1-01 cũng được đọc như vậy khi ô project/space còn trống: link trong
+        «Link/space/project cần phân quyền» được đọc tự động.</li>
+    <li>Giá trị gõ tay luôn thắng giá trị đọc từ link. Link không rõ ràng hoặc không đọc được thì
+        hệ thống hỏi lại, không đoán.</li>
+  </ul>
+</section>
+
+<section id="never-logged-in">
+  <h2>7. Phiếu báo người dùng chưa đăng nhập</h2>
+  <p>Khi lượt chạy dừng với câu
+     <q>Tài khoản … có trên Confluence nhưng chưa đăng nhập Confluence lần nào…</q> hoặc
+     <q>Không tìm thấy tài khoản … trên Jira/Confluence…</q>:</p>
+  <ol>
+    <li>Nhờ người được cấp đăng nhập hệ thống đó <b>một lần</b>
+        (Confluence: https://confluence.frt.vn, Jira: https://reqs.frt.vn).</li>
+    <li>Người đó (hoặc AMS) bấm <b>«Em đăng nhập rồi, kiểm lại»</b> trên lượt chạy.</li>
+    <li>Hệ thống kiểm lại; tìm thấy tài khoản thì phiếu duyệt được gửi như bình thường.</li>
+  </ol>
+  <p class="muted">Chỉ lượt của hệ thống đó phải chờ; lượt của hệ thống khác vẫn chạy tiếp.</p>
+</section>
+
+<section id="results">
+  <h2>8. Kết quả, đọc lại và «Dừng có lý do»</h2>
+  <ul>
+    <li>Sau khi cấp, hệ thống <b>đọc lại</b> quyền của đúng tài khoản. Chỉ khi thấy đủ mọi quyền đã
+        duyệt mới bình luận «đã phân quyền» lên ticket và gửi kết quả + nguyên nhân về WF-W1-04
+        (mỗi hệ thống gửi một kết luận riêng).</li>
+    <li>Lệnh cấp đã gửi (máy chủ trả 204) nhưng đọc lại chưa thấy đủ ⇒ lượt chạy
+        <b>«Dừng có lý do»</b>, ghi các quyền còn thiếu và bình luận «chưa cấp được» lên ticket.
+        Không báo đã cấp. AMS kiểm trực tiếp trên Confluence rồi xử lý tiếp.</li>
+    <li>Tài khoản đã có đủ quyền từ trước ⇒ không ghi gì thêm, lượt chạy hoàn thành.</li>
+  </ul>
+</section>
+
+<section id="page">
+  <h2>9. Trang có hạn chế xem</h2>
+  <p>Khi yêu cầu nêu một trang, hệ thống đọc hạn chế xem đặt trực tiếp trên trang và hạn chế kế thừa
+     từ trang cha. Có hạn chế ⇒ phiếu cảnh báo <q>quyền space chưa chắc mở được trang đó</q>; không đọc
+     được ⇒ phiếu ghi «chưa đọc được hạn chế» (không bao giờ ghi «không có hạn chế»). Quy trình
+     <b>không</b> sửa hạn chế của trang.</p>
+</section>
+
+<section id="gate">
+  <h2>10. Khi nào phần Confluence được bật</h2>
+  <div class="callout err"><b>Cổng phát hành</b>Lệnh ghi quyền space Confluence chỉ được bật thật khi:
+     (1) MR công cụ aegis đã được Maintainer của aegis merge, triển khai và đăng ký; (2) bộ kiểm thử
+     định dạng thân yêu cầu dạng mảng đã đạt; (3) đã gắn (có đồng ý) một kết nối Confluence có quyền
+     quản trị space trên CI. Trước đó phần Jira và Tailieu chạy bình thường; phần Confluence chỉ chạy
+     trên môi trường thử.</div>
+</section>
+</main>
+</body>
+</html>

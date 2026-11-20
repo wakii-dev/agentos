@@ -120,8 +120,9 @@ def test_s01a_scope_reads_the_saved_table_from_a_spilled_cell(fake_s3):  # noqa:
     saved = pd.DataFrame([{"_saved_run_id": "run_old", "_saved_finished_at": "2026-11-01",
                            "pad": PAD}] * 400)
     params = {"order_code": "00000TEST00000005", "as_of": "2026-11-06", "chain": "fptshop"}
-    got = _derive("s01a_scope", {**params, "s00_saved": {"rows": _spill(saved)}})
-    assert got == _derive("s01a_scope", {**params, "s00_saved": {"rows": _inline(saved)}})
+    gate = {"s01n_gate": {"rows_derived": [_derive("s01n_gate", params)]}}  # what s01a starts from
+    got = _derive("s01a_scope", {**params, **gate, "s00_saved": {"rows": _spill(saved)}})
+    assert got == _derive("s01a_scope", {**params, **gate, "s00_saved": {"rows": _inline(saved)}})
     assert got["saved_run_id"] == "run_old" and got["saved_rows"] == 400
 
 

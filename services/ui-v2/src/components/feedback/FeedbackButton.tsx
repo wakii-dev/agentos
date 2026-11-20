@@ -37,6 +37,13 @@ function stamp(): string {
 }
 
 /** Không có QueryClient (vd test render AppShell trần) ⇒ không có widget; app vẫn chạy. */
+/**
+ * Khoảng trống cuối vùng cuộn của trang để nút nổi (`fixed bottom-5`, cao ~2,75rem ⇒ đỉnh nút cách
+ * đáy màn ~4rem) không đè lên nội dung cuối trang (vd nút «Chạy» của form chạy). `AppShell` dùng
+ * cho `<main>`; đổi vị trí / cỡ nút thì sửa ở đây, một chỗ.
+ */
+export const FAB_CLEARANCE_CLASS = "pb-24";
+
 export function FeedbackButton() {
   const client = useContext(QueryClientContext);
   return client ? <FeedbackWidget /> : null;

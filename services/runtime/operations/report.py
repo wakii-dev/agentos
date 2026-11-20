@@ -33,7 +33,7 @@ from services.runtime.report_delivery.capabilities import (
     DeliveryRequest,
     normalize_attachment_deliverable,
     normalize_deliverables,
-    normalize_output_filename,
+    normalize_delivery_filename,
 )
 from services.runtime.report_delivery.contracts import (
     AttachmentDelivery,
@@ -45,6 +45,7 @@ from services.runtime.report_delivery.resolvers import resolve_report_input
 from services.runtime.report_delivery.template_source import template_loader_from_context
 
 from ._report_projection import apply_column_map, normalize_column_map
+from ._window_rows import group_key
 from .base import OpContext, OperationError, ReportArtifact, register
 
 
@@ -80,12 +81,80 @@ def _memoized(loader):
     return load
 
 
+def _input_table(blackboard: dict, name: str, what: str) -> pd.DataFrame | None:
+    """A table input of the step by name (``None`` = not bound); not a table ⇒ fail loud."""
+    from ._rule_rows import RuleRowsError, table_records
+
+    value = blackboard.get(name)
+    if isinstance(value, pd.DataFrame) or value is None:
+        return value
+    try:
+        rows = table_records(value)
+    except RuleRowsError as exc:
+        raise ValueError(f"{what} {name!r} is not a table ({type(value).__name__})") from exc
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError(f"{what} {name!r} is not a table of records")
+    return pd.DataFrame(rows)
+
+
+def _header_record(params: dict, blackboard: dict) -> dict[str, Any] | None:
+    """The ONE record ``params.header_table`` names (spec ams-inc-15-1-aegis R-11): the values
+    an image's info lines read (``from``). Unbound or no row ⇒ ``None`` (an info line reading
+    it then fails loud by name); two or more rows ⇒ fail loud, a header holds one value per
+    field."""
+    name = params.get("header_table")
+    if name is None:
+        return None
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("report 'header_table' must name a table input of the step")
+    frame = _input_table(blackboard, name.strip(), "report header_table")
+    if frame is None or not len(frame):
+        return None
+    if len(frame) > 1:
+        raise ValueError(f"report header_table {name!r} has {len(frame)} rows — a header "
+                         "takes exactly one")
+    return frame.to_dict(orient="records")[0]
+
+
+def _header_rows(params: dict, blackboard: dict) -> list[dict[str, Any]]:
+    """EVERY record of ``params.header_table`` (a grouped image reads the row of its group)."""
+    name = params.get("header_table")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("report 'header_key' needs 'header_table' to name a table input")
+    frame = _input_table(blackboard, name.strip(), "report header_table")
+    return [] if frame is None else frame.to_dict(orient="records")
+
+
+def _group_header(rows: list[dict[str, Any]], key: str, value: Any) -> dict[str, Any]:
+    """The ONE header record whose ``key`` column reads the group's value (none / several ⇒ loud)."""
+    if rows and key not in rows[0]:
+        raise ValueError(f"report header_key: header_table has no column {key!r}")
+    text = group_key(value)
+    hits = [r for r in rows if group_key(r.get(key)) == text]
+    if len(hits) != 1:
+        raise ValueError(f"report header_table has {len(hits)} rows for {key} = {text!r} — "
+                         "a group takes exactly one")
+    return hits[0]
+
+
+def _fill_group(text: str | None, group: pd.DataFrame) -> str | None:
+    """``{column}`` of a grouped image's title / source line → the group's value (a placeholder
+    that is not a column of the table is left as written)."""
+    if not text:
+        return text
+    return SPLIT_PLACEHOLDER.sub(lambda m: group_key(group[m.group(1)].iloc[0])
+                                 if m.group(1) in group.columns else m.group(0), text)
+
+
 def _render_requested(report: CanonicalReport, request: DeliveryRequest, language: str, *,
-                      loader, warnings, diff) -> list[RenderedDelivery]:
-    """One delivery, or (``split_by``) one per distinct value of the column, in first-seen order."""
+                      loader, warnings, diff, header=None, header_rows=None, splits=None
+                      ) -> list[RenderedDelivery]:
+    """One delivery, or (``split_by``) one per distinct value of the column, in first-seen order.
+    A grouped png (#2297) fills ``{column}`` in its title / source line, reads its own header
+    row (``header_key``) and, over ``max_groups``, renders nothing and records ``over_cap``."""
     if not request.split_by:
         return [render_delivery(report, request, language, template_loader=loader,
-                                warnings=warnings, diff=diff)]
+                                warnings=warnings, diff=diff, header=header)]
     column, frame = request.split_by, report.frame
     names = [column, *dict.fromkeys(SPLIT_PLACEHOLDER.findall(request.filename or ""))]
     if frame.shape == (0, 0):
@@ -101,6 +170,14 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
     if not groups:
         if warnings is not None:
             warnings.append(f"split_by '{column}': bảng không có dòng nào nên không tạo file.")
+        return []
+    if splits is not None:
+        splits.append({"group_by": column, "groups": len(groups),
+                       "max_groups": request.max_groups, "over_cap": False,
+                       "values": [group_key(g[column].iloc[0]) for g in groups]})
+    if request.max_groups is not None and len(groups) > request.max_groups:
+        if splits is not None:
+            splits[-1]["over_cap"] = True
         return []
     if len(groups) > REPORT_SPLIT_MAX_FILES:
         raise ValueError(f"split_by '{column}' gives {len(groups)} files, over the limit "
@@ -119,14 +196,19 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
         # The same normalisation as every other download name (extension aligned to the format,
         # length bound), THEN the clash check — two values can normalise to one name, and a
         # file system / zip may fold case.
-        filename = normalize_output_filename(request.format, SPLIT_PLACEHOLDER.sub(
+        filename = normalize_delivery_filename(request.format, SPLIT_PLACEHOLDER.sub(
             lambda m: _name_part(group[m.group(1)].iloc[0], m.group(1)), request.filename or ""))
         if filename.casefold() in seen:
             raise ValueError(f"split_by '{column}': two groups give the same file name {filename!r}")
         seen.add(filename.casefold())
         part = replace(report, frame=group.drop(columns=drop).reset_index(drop=True))
-        out.append(render_delivery(part, replace(request, filename=filename, split_by=None),
-                                   language, template_loader=loader, warnings=warnings, diff=diff))
+        mine = (_group_header(header_rows or [], request.header_key, group[column].iloc[0])
+                if request.header_key else header)
+        out.append(render_delivery(
+            part, replace(request, filename=filename, split_by=None,
+                          title=_fill_group(request.title, group),
+                          source_note=_fill_group(request.source_note, group)),
+            language, template_loader=loader, warnings=warnings, diff=diff, header=mine))
     return out
 
 
@@ -251,10 +333,16 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
                     if loader is not None or splitting else None)
         keyed = any((r.template or {}).get("mode") == UPDATE_BY_KEY for r in requests)
         diff: list[dict[str, Any]] | None = [] if keyed else None
+        blackboard = extra.get("_blackboard") or {}
+        by_group = any(r.header_key for r in requests)
+        header = None if by_group else _header_record(params, blackboard)
+        header_rows = _header_rows(params, blackboard) if by_group else None
+        splits: list[dict[str, Any]] = []
         deliveries = tuple(
             item for request in requests
             for item in _render_requested(report, request, language, loader=loader,
-                                          warnings=warnings, diff=diff)
+                                          warnings=warnings, diff=diff, header=header,
+                                          header_rows=header_rows, splits=splits)
         )
         # split_by names are only known after rendering: one name per download, across
         # every deliverable, or one file would replace another under the same name.
@@ -275,7 +363,7 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
     fields: dict[str, Any] = dict(
         format="bundle", filename=None, columns=list(report.frame.columns),
         row_count=int(len(report.frame)), frame=report.frame, text=inline,
-        deliveries=deliveries)
+        deliveries=deliveries, split=splits[0] if splits else None)
     if diff is not None:
         return RowUpdateReport(**fields, diff=tuple(diff), summary=row_summary(report.frame))
     return ReportArtifact(**fields)

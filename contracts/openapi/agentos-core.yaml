@@ -68,6 +68,8 @@ tags:
     description: "Báo lỗi & góp ý: platform problem reports and suggestions to the AI team (spec platform-feedback)."
   - name: mcp-credentials
     description: "Owner personal access tokens for skill_owner_secret MCP servers, bound per skill usage (spec mcp-enabler T-7)."
+  - name: people
+    description: Nhân sự của phòng — the home lead grants a person work in another tenant (cross-tenant-staff, ADR-0106).
   - name: mcp-admin
     description: |
       MCP tool catalog administration (spec mcp-enablement R-2, backs the R-12
@@ -3338,6 +3340,108 @@ paths:
         '404': { $ref: '#/components/responses/KbNotFound' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
 
+  /feedback/domain:
+    get:
+      operationId: list_feedback_domain
+      summary: Reports of the domains the caller leads (read-only, phase 1c).
+      description: |
+        Requires the `feedback.view_domain` permission (default: every domain lead
+        role, derived from the legacy role map); a service principal is `403`; a
+        token without a tenant is `403`. Returns the caller's tenant's reports whose
+        `reporter_domains` (the reporter's domains frozen at submit) meet the domains
+        the caller holds at lead rank. No such domain ⇒ an empty page. Filtering
+        happens in SQL before the page limit. A lead may open these reports with
+        `get_feedback` and download their files (audited
+        `feedback.viewed_by_domain_lead`) and reply on them (`actor_kind=lead`, R-27),
+        but never change their status.
+        A caller holding `feedback.view_all` (default `ams.lead`, R-24) gets every
+        tenant's reports instead (any domain, including none); same reply rule.
+      tags: [feedback]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackCategory'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of the domain's reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
+  /feedback/export:
+    get:
+      operationId: export_feedback
+      summary: The filtered reports as an xlsx / csv file, for the AI team (phase 1d).
+      description: |
+        Requires `feedback.triage` (a human; service principals are `403`). Same
+        filters as `list_feedback_triage`, newest first, the WHOLE matched set capped
+        at 5000 rows: over the cap the request fails with
+        `422 FEEDBACK_EXPORT_TOO_LARGE` (`total`, `max_rows` in the body) — never a
+        silent truncation. `422 FEEDBACK_INVALID` for a bad `format` / filter value.
+        One row per report: code, tenant, created / updated (Asia/Ho_Chi_Minh
+        `YYYY-MM-DD HH:MM`), category, severity, status, reporter domains, reporter,
+        route, the redacted description, the number of stored files, `jira_key`, the
+        report link `<portal>/feedback/{feedback_id}` and one link per active file
+        `<portal>/bff/api/feedback/{feedback_id}/attachments/{attachment_id}` (the
+        authenticated download route — never a presigned URL, object key or file
+        content; `<portal>` = `AGENTOS_PORTAL_PUBLIC_URL`, unset ⇒ site-relative).
+        `xlsx` has three sheets: "Báo cáo" (the rows), "Tệp đính kèm" (one line per
+        file with a clickable link) and "Tổng hợp" (counts by status,
+        category, severity, domain, tenant and ISO week of creation, computed from the
+        same rows). Text cells starting with `= + - @`, TAB or CR are prefixed with
+        `'`. CSV is UTF-8 with BOM. Headers: `Content-Disposition: attachment;
+        filename="feedback-YYYYMMDD.<format>"`, `Cache-Control: no-store`. Audited as
+        `feedback.exported` (filters + row count).
+      tags: [feedback]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [xlsx, csv], default: xlsx }
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackCategory'
+        - name: tenant_id
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: The spreadsheet.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/KbNotFound' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+
   /feedback/triage:
     get:
       operationId: list_feedback_triage
@@ -3386,9 +3490,12 @@ paths:
       operationId: get_feedback
       summary: One report with its timeline and attachments.
       description: |
-        The reporter (`feedback.submit`, own reports only) or triage
-        (`feedback.triage`); a service principal is `403` in phase 1. Someone
-        else's report is `404 FEEDBACK_NOT_FOUND` (no existence oracle).
+        The reporter (`feedback.submit`, own reports only), a lead of the reporter's
+        domain in the same tenant (`feedback.view_domain`, audited
+        `feedback.viewed_by_domain_lead`), a `feedback.view_all` holder (any report,
+        same audit) or triage (`feedback.triage`); a service
+        principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
+        (no existence oracle).
       tags: [feedback]
       responses:
         '200':
@@ -3439,8 +3546,11 @@ paths:
       operationId: create_feedback_reply
       summary: Reply on a report (with optional files).
       description: |
-        The reporter or triage (`feedback.triage`; a service principal is `403` in
-        phase 1). Multipart, same file rules as `create_feedback`.
+        Anyone who may open the report with `get_feedback` (R-27): the reporter
+        (`actor_kind=reporter`), triage (`feedback.triage`, `team`) or a domain lead /
+        `feedback.view_all` holder (`lead`); a service principal is `403` in phase 1;
+        any other report is `404`.
+        Multipart, same file rules as `create_feedback`.
         The reporter replying while `need_info` moves the report back to
         `triaging` (a `system` event). A `closed` report ⇒ `409`.
       tags: [feedback]
@@ -4081,6 +4191,84 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /people/department-staff:
+    get:
+      operationId: list_department_staff
+      summary: People of the caller's departments in their home tenant, with their cross-tenant grants.
+      description: |
+        Requires `people.cross_tenant.manage` (domain lead roles + `platform.admin`). A
+        department = the prefix of a lead role the caller holds (`ams.lead` → `ams`,
+        `finance.tax_lead` → `finance`); a person is listed when their `chain` is the
+        caller's home tenant and they hold a role `<department>.*` (admin: every person of
+        the home tenant). `503 KEYCLOAK_UNAVAILABLE` when the directory cannot answer.
+      tags: [people]
+      responses:
+        '200':
+          description: The department staff.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartmentStaff' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /people/cross-tenant-grants:
+    post:
+      operationId: grant_cross_tenant
+      summary: Allow a person of my department to work in another tenant (no expiry, one-sided).
+      description: |
+        Requires `people.cross_tenant.manage`. The person is re-read from the directory:
+        another home tenant or outside the caller's departments ⇒ `403 PEOPLE_SCOPE_FORBIDDEN`;
+        the home tenant, the hub `frt` or an unknown tenant ⇒ `422 CROSS_TENANT_GRANT_INVALID`.
+        Idempotent: a live grant ⇒ `200` with `notification: null` (no second message).
+        The FPT Chat message never blocks the grant; its outcome is returned.
+      tags: [people]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrossTenantGrantRequest' }
+      responses:
+        '201':
+          description: Granted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossTenantGrantResult' }
+        '200':
+          description: Already granted (unchanged).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossTenantGrantResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /people/cross-tenant-grants/{grant_id}:
+    parameters:
+      - { name: grant_id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revoke_cross_tenant
+      summary: Revoke now — runs waiting for that person there end with "đã bị gỡ quyền".
+      description: |
+        Requires `people.cross_tenant.manage`; the person must still be in the caller's
+        departments (`403`). A grant of another home tenant ⇒ `404
+        CROSS_TENANT_GRANT_NOT_FOUND`. Also revokes the person's cloned group PATs in the
+        target tenant. Already revoked ⇒ `200`, unchanged, `notification: null`.
+      tags: [people]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrossTenantRevokeRequest' }
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossTenantRevokeResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /mcp/credentials/{credential_id}:
     parameters:
       - { name: credential_id, in: path, required: true, schema: { type: string } }
@@ -10513,7 +10701,7 @@ components:
     FeedbackSummary:
       type: object
       description: |
-        A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+        A list row (`list_my_feedback`, `list_feedback_domain`, `list_feedback_triage`): every `Feedback`
         property except `context` (up to 64 KiB per report — read it from `get_feedback`).
       required: [feedback_id, code, tenant_id, reporter_sub, category, severity, status,
                  description, ai_category, ai_summary, jira_key, created_at, updated_at]
@@ -10550,7 +10738,7 @@ components:
       properties:
         event_id: { type: string, pattern: '^fbe_[0-9a-f]{16}$' }
         feedback_id: { type: string }
-        actor_kind: { type: string, enum: [reporter, team, system] }
+        actor_kind: { type: string, enum: [reporter, team, system, lead] }
         kind: { type: string, enum: [created, status_changed, reply] }
         from_status:
           oneOf: [{ $ref: '#/components/schemas/FeedbackStatus' }, { type: 'null' }]
@@ -10589,9 +10777,15 @@ components:
       additionalProperties: false
     FeedbackSettings:
       type: object
-      required: [enabled, limits]
+      required: [enabled, limits, transitions]
       properties:
         enabled: { type: boolean, const: true }
+        transitions:
+          type: object
+          description: 'Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`.'
+          additionalProperties:
+            type: array
+            items: { $ref: '#/components/schemas/FeedbackStatus' }
         limits:
           type: object
           required: [max_files, max_total_bytes, max_description, max_reply, max_recording_seconds, allowed_types, attachment_retention_days, closed_retention_days]
@@ -11861,10 +12055,6 @@ components:
             version: { type: string }
             text: { type: string }
           additionalProperties: false
-        tenants_selectable:
-          type: array
-          items: { type: string }
-          description: Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1).
       additionalProperties: false
     McpCredentialRegisterRequest:
       type: object
@@ -11881,9 +12071,83 @@ components:
           description: Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
         tenants:
           type: array
-          maxItems: 20
-          items: { type: string, minLength: 1, maxLength: 63 }
-          description: Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1).
+          maxItems: 0
+          items: { type: string }
+          description: |
+            Closed (cross-tenant-staff R-13): absent or `[]` only — any other tenant ⇒ `422`.
+            The home lead grants work in another tenant (`POST /people/cross-tenant-grants`)
+            and the home PAT then serves it.
+    CrossTenantGrant:
+      type: object
+      required: [id, target_tenant, status, source, granted_by, granted_at, revoked_by, revoked_at, last_used_at]
+      properties:
+        id: { type: string }
+        target_tenant: { type: string }
+        status: { type: string, enum: [active, revoked] }
+        source: { type: string, enum: [lead, migration], description: "migration = converted from a self-ticked group PAT (R-13)" }
+        granted_by: { type: string }
+        granted_at: { type: [string, 'null'], format: date-time }
+        revoked_by: { type: [string, 'null'] }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        last_used_at:
+          type: [string, 'null']
+          format: date-time
+          description: Newest use of this grant (audit `people.cross_tenant.used`, one event per call); null = never used. Filled on the list; null on POST/DELETE responses.
+      additionalProperties: false
+    CrossTenantNotification:
+      type: [object, 'null']
+      description: The FPT Chat message outcome (null = no message was attempted — an idempotent repeat).
+      required: [outcome, error]
+      properties:
+        outcome: { type: string, enum: [sent, failed, disabled, no_recipients, empty_template, error, ambiguous] }
+        error: { type: string }
+      additionalProperties: false
+    DepartmentStaffPerson:
+      type: object
+      required: [username, name, email, roles_in_scope, grants]
+      properties:
+        username: { type: string }
+        name: { type: string }
+        email: { type: string }
+        roles_in_scope: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: '#/components/schemas/CrossTenantGrant' } }
+      additionalProperties: false
+    DepartmentStaff:
+      type: object
+      required: [home_tenant, tenants_selectable, dept_keys, items]
+      properties:
+        home_tenant: { type: string }
+        tenants_selectable: { type: array, items: { type: string }, description: Active tenants minus home minus the hub. }
+        dept_keys: { type: array, items: { type: string }, description: Departments the caller leads (empty for an admin outside every department). }
+        items: { type: array, items: { $ref: '#/components/schemas/DepartmentStaffPerson' } }
+      additionalProperties: false
+    CrossTenantGrantRequest:
+      type: object
+      required: [person_sub, target_tenant]
+      properties:
+        person_sub: { type: string, minLength: 1, maxLength: 120 }
+        target_tenant: { type: string, minLength: 1, maxLength: 63 }
+      additionalProperties: false
+    CrossTenantRevokeRequest:
+      type: object
+      properties:
+        note: { type: string, maxLength: 500 }
+      additionalProperties: false
+    CrossTenantGrantResult:
+      type: object
+      required: [grant, notification]
+      properties:
+        grant: { $ref: '#/components/schemas/CrossTenantGrant' }
+        notification: { $ref: '#/components/schemas/CrossTenantNotification' }
+      additionalProperties: false
+    CrossTenantRevokeResult:
+      type: object
+      required: [grant, woken_runs, notification]
+      properties:
+        grant: { $ref: '#/components/schemas/CrossTenantGrant' }
+        woken_runs: { type: array, items: { type: string } }
+        notification: { $ref: '#/components/schemas/CrossTenantNotification' }
+      additionalProperties: false
     McpCredentialRotateRequest:
       type: object
       required: [secret, expires_at]

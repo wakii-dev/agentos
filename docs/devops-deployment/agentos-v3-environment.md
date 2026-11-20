@@ -67,11 +67,11 @@ Chart nằm ở `infra/helm/agentos-*`. Giá trị dưới đây là **mặc đ�
 | # | Thành phần | Ngôn ngữ · runtime | Image gốc (Dockerfile) | Cổng | Replica (chart) | Request CPU/RAM | Limit CPU/RAM | Probe | PVC | Phụ thuộc |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | **agentos-api** | Python 3.12 · Granian 2.8.4 (ASGI) | `harbor.frt.vn/frt/python:3.12-slim` | **8000** HTTP (cả `/metrics`) | 2 — **HPA bật**: min 2 / max 10, CPU 70% · Mem 80% | 500m / 384Mi | 1500m / 3Gi | readiness `GET /health` 5s/5s/to3s/f3 · liveness `GET /health` 15s/10s/to5s/f6 | không (`AGENTOS_DATA_DIR=/tmp/agentos`) | PostgreSQL · Redis · Temporal · Keycloak · MinIO · endpoint LLM · browser pool |
-| 2 | **agentos-worker** (Temporal) | Python 3.12 · temporalio 1.30 · `tini` PID1 · uid 1000 | `harbor.frt.vn/frt/python:3.12-slim` | **9100** metrics · **9101** health | 1 — **HPA bật**: min 2 / max 5 (scale-down 600s, 1 pod / 300s) | 250m / 2Gi | 2 CPU / 8Gi | readiness `/health:9101` 10s/5s/to3s/f3 · **startup** `/health` 5s×40 = **200s** · liveness 20s/10s/to5s/f10 | không | PostgreSQL · Temporal · Redis · MinIO · Keycloak · LLM |
+| 2 | **agentos-worker** (Temporal) | Python 3.12 · temporalio 1.36.1 · `tini` PID1 · uid 1000 | `harbor.frt.vn/frt/python:3.12-slim` | **9100** metrics · **9101** health | 1 — **HPA bật**: min 2 / max 5 (scale-down 600s, 1 pod / 300s) | 250m / 2Gi | 2 CPU / 8Gi | readiness `/health:9101` 10s/5s/to3s/f3 · **startup** `/health` 5s×40 = **200s** · liveness 20s/10s/to5s/f10 | không | PostgreSQL · Temporal · Redis · MinIO · Keycloak · LLM |
 | 3 | **agentos-worker-browser** (browser pool) | Playwright 1.59.0 `run-server` + Chromium headless | **dùng chung image `agentos-worker`** | **9333** ws | 1 (cùng chart worker) | 100m / 512Mi | 1000m / 2Gi | `tcpSocket 9333`: readiness 10s/10s/f3 · liveness 30s/15s/f3 | không; `emptyDir` memory `/dev/shm` **256Mi** | gọi từ `agentos-api` + `agentos-worker` |
 | 4 | **agentos-ui-v2** (Portal) | build Node 20 → nginx | build `harbor.frt.vn/frt/node:20-alpine` → runtime `harbor.frt.vn/frt/nginx:1.28-alpine` | **80** | 1 | 25m / 32Mi | — CPU / 128Mi | **chưa có probe trong chart → phải thêm trước prod** | không | proxy `/api` → `agentos-api`; `/config.js` sinh từ env lúc start |
-| 5 | **agentos-bff** | Node 20 · Fastify 5.12.7 · openid-client 6.8.8 · ioredis 6 | `harbor.frt.vn/frt/node:20-alpine` | **8081** | **2** (yêu cầu, không phải ước lượng: BFF chết = web chết) | 50m / 96Mi | 500m / 384Mi | readiness `/healthz` 3s/10s/to2s/f3 · liveness 10s/20s/to2s/f3 | không (rootfs read-only) | `agentos-api:8000` · Redis:6379 · Keycloak |
-| 6 | **agentos-edge-gateway** | Rust · axum 0.8.9 + tokio 1.53 (binary tĩnh musl) | build `rust:1-alpine` → runtime `alpine:3.22` | **8080** (WSS `/edge/connect`) | **2** (yêu cầu: lease phải chuyển được pod khi 1 pod chết) | 25m / 32Mi | 500m / 192Mi | readiness `/healthz` 2s/10s/to2s/f3 · liveness 5s/20s/to2s/f3 | không (rootfs read-only, **không cả `/tmp`**) | `agentos-api:8000` là upstream duy nhất (T-7 thêm Redis) |
+| 5 | **agentos-bff** | Node 24 · Fastify 5.12.7 · openid-client 6.8.8 · ioredis 6 | `harbor.frt.vn/frt/node:24-alpine` | **8081** | **2** (yêu cầu, không phải ước lượng: BFF chết = web chết) | 50m / 96Mi | 500m / 384Mi | readiness `/healthz` 3s/10s/to2s/f3 · liveness 10s/20s/to2s/f3 | không (rootfs read-only) | `agentos-api:8000` · Redis:6379 · Keycloak |
+| 6 | **agentos-edge-gateway** | Rust · axum 0.8.9 + tokio 1.53 (binary tĩnh musl) | build `rust:1-alpine` → runtime `alpine:3.23` | **8080** (WSS `/edge/connect`) | **2** (yêu cầu: lease phải chuyển được pod khi 1 pod chết) | 25m / 32Mi | 500m / 192Mi | readiness `/healthz` 2s/10s/to2s/f3 · liveness 5s/20s/to2s/f3 | không (rootfs read-only, **không cả `/tmp`**) | `agentos-api:8000` là upstream duy nhất (T-7 thêm Redis) |
 | 7 | **agentos-codegen-sandbox** | Job một lần · Python 3.12-slim + pandas/numpy · uid **65534** | runner `agentos-codegen-runner` từ `python:3.12-slim` | — | 1 Job / lần chạy | — | — | — | không | **gVisor**: `RuntimeClass gvisor` handler `runsc` + `nodeSelector sandbox.gke.io/runtime=gvisor`; NetworkPolicy **deny-all** (in+out) |
 | 8 | **cowork-updates** (feed cập nhật app) | nginx | `nginxinc/nginx-unprivileged:1.29-alpine` (pin tag **+ digest**) · uid 101 | **8080** container (Service 80) | 1 | 10m / 16Mi | — / 64Mi | readiness `/healthz` 2s/10s · liveness 5s/20s | không (`emptyDir` `/tmp`, `/var/cache/nginx`) | MinIO:9000, bucket `cowork-releases` prefix `updates/` |
 
@@ -356,7 +356,7 @@ Chart **cố tình không ship default** cho `light`/`standard`/`vision`/`decisi
 | `runtime-proof` | test | `python:3.12-slim` | pgvector pg16 | `AGENTOS_PROOF_REQUIRE_TEMPORAL=1`; **cần egress** để tải binary test-server |
 | `be-checks` | test | `python:3.12-slim` | **pgvector pg16** | `ruff==0.16.0` + `lint-guardrails.sh` + pytest subset + `check-be-auth.mjs` + `check-be-pagination.mjs` (**cần nodejs**) |
 | `fe-checks` | test | `node:20` | — | `services/ui-v2`: `npm ci` → `npm run check:fe` (lint + tsc + tsc e2e) → `npm run test` (vitest) |
-| `bff-checks` | test | `node:20` | — | `services/bff`: `npm ci` → `npm run check` → `npm run build` → `npm audit --omit=dev` |
+| `bff-checks` | test | `node:24` | — | `services/bff`: `npm ci` → `npm run check` → `npm run build` → `npm audit --omit=dev` |
 | `rust-checks` | test | `rust:1-alpine` (+`musl-dev`) | — | `services/edge-gateway`: `cargo fmt --check` + `clippy --locked -D warnings` + `cargo test --locked`. **Không** build `apps/cowork` (TD-0423) |
 | `contracts-check` | test | `python:3.12-slim` (+git, make, curl, nodejs, npm) | — | `scripts/contracts/install.sh` rồi `make contracts-check`; xem cảnh báo Node 22 ở §6.2 |
 | `error-contract-check` | test | `python:3.12-slim` | — | so với baseline `docs/reports/error-contract-inventory.json` |
@@ -409,7 +409,7 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 1. **`env.ci` là SoT** (một repo DevOps GitOps cho mỗi service) — mọi `kubectl patch`/`set env` phải có commit tương ứng, nếu không bị revert.
 2. **Direct-env thắng ConfigMap** — pipeline render `env.ci` ra **cả** ConfigMap **lẫn** một số `env:` literal trên Deployment; literal thắng `envFrom`.
 3. **Credential không bao giờ nằm trong ConfigMap / `env.ci` / chart values.** Chart ship **toàn placeholder**; render **fail** nếu `AGENTOS_DB_URL` còn `REPLACE-ME…` (vì Secret đứng sau ConfigMap trong `envFrom`, placeholder sẽ thắng và pod báo Ready trong khi mọi request DB 500).
-4. **Prod:** `--set externalSecrets.useExternalSecrets=true` ⇒ chart **không** render Secret từ values; ESO sync Vault → Secret `{release}-secret` (đúng tên pod `envFrom`). Path Vault cần tạo trước: `kv/agentos/{db,vault,keycloak,browser-worker,s3,fptchat,llm}`.
+4. **Prod:** `--set externalSecrets.useExternalSecrets=true` ⇒ chart **không** render Secret từ values; ESO sync AWS Secrets Manager (SecretStore `aws-secretsmanager`) → Secret `{release}-secret` (đúng tên pod `envFrom`). Mỗi release đọc **một** secret `/agentos/prod/<release>` (JSON lồng `{"<path>": {"<prop>": …}}`); api/worker đọc thêm `/agentos/prod/s3/agentos-prod` (phẳng, DevOps nạp). Danh sách property chính xác: bảng do `scripts/deploy/render-helm.sh` in ra (spec `prod-devops-alignment` R-1/R-2).
 5. **Local:** `cp infra/helm/<chart>/secret.yaml.example secret.yaml` (gitignored), `scripts/deploy-fast.sh --helm` tự nạp `-f secret.yaml`.
 
 ### 7.2 Secret theo service (tên biến)
@@ -447,8 +447,8 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 | Hiệu năng | `GRANIAN_WORKERS` · `OMP_NUM_THREADS` · `MKL_NUM_THREADS` · `AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES` · `AGENTOS_WORKER_METRICS_PORT` |
 | Trích xuất | `AGENTOS_EXTRACT_MAX_INPUT_TOKENS` · `_MAX_OUTPUT_TOKENS` · `_MAX_FIELDS` · `_MAX_FIELD_NAME_CHARS` · `_MAX_INSTRUCTION_CHARS` |
 | Thiết bị / Edge | `AGENTOS_EDGE_GATEWAY_URL` · `AGENTOS_EDGE_SIGNING_KID` · `AGENTOS_EDGE_BIND_ADDR` · `_LOG_LEVEL` · `_SHUTDOWN_GRACE_SECS` · `_CORE_API_URL` · `_CREDENTIAL_ISSUER` · `_CREDENTIAL_AUDIENCE` · `_OUTBOX_POLL_MS` · `_PRESENCE_INTERVAL_SECS` |
-| BFF | `AGENTOS_BFF_ENV` (**production** ⇒ fail-loud khi thiếu core URL) · `_HOST` · `_PORT` · `_LOG_LEVEL` · `_CORE_BASE_URL` · `_SESSION_STORE` (**redis** bắt buộc ở production) · `_REDIS_URL` · `_SESSION_TTL_SECONDS` · `_SESSION_IDLE_TTL_SECONDS` · `_COOKIE_HOST_PREFIX` · `_COOKIE_SECURE` · `_TRUST_PROXY` (**true** sau ingress) · `_ALLOWED_ORIGINS` · `_PUBLIC_BASE_PATH` · `_OIDC_ISSUER` · `_OIDC_CLIENT_ID` · `_OIDC_REDIRECT_URI` · `_OIDC_POST_LOGOUT_URI` |
-| Portal | `AGENTOS_API_BASE` · `AGENTOS_WS_BASE` · `AGENTOS_API_UPSTREAM` |
+| BFF | `AGENTOS_BFF_ENV` (**production** ⇒ fail-loud khi thiếu core URL) · `_HOST` · `_PORT` · `_LOG_LEVEL` · `_CORE_BASE_URL` · `_SESSION_STORE` (**redis** bắt buộc ở production) · `_REDIS_URL` · `_SESSION_TTL_SECONDS` · `_SESSION_IDLE_TTL_SECONDS` · `_COOKIE_HOST_PREFIX` · `_COOKIE_SECURE` · `_TRUST_PROXY` (**true** sau ingress) · `_TRUST_PROXY_HOPS` (số proxy tin cậy trước BFF; đặt cùng giá trị với `AGENTOS_TRUST_PROXY_HOPS` của api — dev EKS đo được **3**) · `_ALLOWED_ORIGINS` · `_PUBLIC_BASE_PATH` · `_OIDC_ISSUER` · `_OIDC_CLIENT_ID` · `_OIDC_REDIRECT_URI` · `_OIDC_POST_LOGOUT_URI` |
+| Portal | `AGENTOS_API_BASE` · `AGENTOS_WS_BASE` (nginx của ui-v2 **không** còn proxy `/api` — biến `AGENTOS_API_UPSTREAM` đã gỡ, spec `prod-istio-routing` T-4) |
 | Nội bộ | `AGENTOS_API_INTERNAL_URL` · `AGENTOS_BROWSER_WORKER_URL` |
 | Browser pool (opt-in) | `AGENTOS_RECORDING_ISOLATION_ENABLED` (mặc định `false`) · `AGENTOS_BROWSER_POOL_WS_ENDPOINT` (phải khớp tên Service pool của môi trường, xem §2.2) |
 | MCP | `AGENTOS_MCP_GATEWAY_URL` · `AGENTOS_MCP_TRANSPORT` (`legacy_http` \| `gateway`; sai giá trị ⇒ api dừng khi boot) |
@@ -470,7 +470,7 @@ Khi provision client `agentos-admin`, giá trị secret truyền qua env `KC_AGE
 
 | Path | Backend | Rewrite | Annotation đáng chú ý |
 |---|---|---|---|
-| `/` | `agentos-ui-v2:80` | không | `proxy-read/send-timeout: 600` · `proxy-body-size: 80m`. nginx trong pod proxy tiếp `/api` sang `agentos-api` |
+| `/` | `agentos-ui-v2:80` | không | `proxy-read/send-timeout: 600` · `proxy-body-size: 80m`. nginx trong pod **không** proxy `/api` (đã gỡ, spec `prod-istio-routing` T-4) |
 | `/api(/\|$)(.*)` | `agentos-api:8000` | **strip** `rewrite-target: /$2` | `proxy-read/send-timeout: 600` (WS ghi/replay có thể idle lâu) · `proxy-body-size: 80m` |
 | `/healthz` | `agentos-api:8000` | **không** strip (pathType Prefix) | — |
 | `/bff(/\|$)(.*)` | `agentos-bff:8081` | **strip** `/$2` | `proxy-read/send-timeout: 600` · **`proxy-buffering: off`** (SSE) |
@@ -483,6 +483,13 @@ Khi provision client `agentos-admin`, giá trị secret truyền qua env `KC_AGE
 
 - Vì `/api` bị **strip**, route trong code **không** mang prefix `/api`. Khi test: `404` = sai route · `401/403` = route đúng + RBAC · `5xx` = lỗi backend.
 - Vì `/edge` **không** rewrite, `/healthz` và `/metrics` của edge-gateway **không reachable từ ngoài** — đó là thiết kế (an toàn hơn là mở rồi chặn). Health chứng minh bằng probe của kubelet; metrics bằng scraper trong cụm.
+
+**Trên EKS (dev, prod) — Istio thay ingress-nginx** (spec `docs/specs/prod-istio-routing.html`, chart `infra/helm/agentos-public-route`): Cloudflare (TLS) → ALB → Istio external gateway (HTTP :80, pod `istio=external-gateway`) → **một** VirtualService `agentos-public` (ns `agentos`) → thẳng Service của AgentOS. Giữ nguyên hợp đồng path ở bảng trên; khác biệt:
+- Chặn ở VS, trước catch-all: path chứa `%2F`/`%5C` → **400**; `/api/metrics[/…]`, `/api/internal/bff[/…]`, `/bff/metrics[/…]` (mọi hoa/thường, `//`) → **403**.
+- **Không** route nào đặt `timeout` (Istio 1.30 từ chối `timeout: 0s`; bỏ trống = không có trần tổng) — thay cho các annotation `proxy-*-timeout` ở trên.
+- `s3.<host>` đi thẳng MinIO (`minio.agentos-infra:9000`), CORS đặt trên VS.
+- Dev EKS (`ci-agentos.frt.vn`, 2026-11-17): Gateway của DevOps `istio-system/istio-external-gateway`; chuỗi XFF tới app = `<client>, <Cloudflare>, <ALB>` ⇒ `AGENTOS_TRUST_PROXY_HOPS` / `AGENTOS_BFF_TRUST_PROXY_HOPS` = **3**. ingress-nginx vẫn cài để rollback (`install-all.sh --public-route-rollback`) và cho harness E2E; gỡ ở T-9.
+- Prod (`oshin.frt.vn`): DevOps sở hữu Gateway `istio-system/istio-external-gateway` (bàn giao 2026-11-18), chart chỉ tạo VirtualService (`values-prod-eks.yaml`: `gateway.create: false`). `PUBLIC_ROUTE_GATEWAY_REF=istio-system/istio-external-gateway` **bắt buộc** trong env file prod (`scripts/deploy/lib/helm-args.sh`); `preflight.sh` kiểm Gateway đó có host prod (spec `prod-devops-alignment` R-3). EKS API prod chỉ có endpoint private ⇒ preflight/deploy/smoke chạy trên `prod-jump` (runbook `prod-cutover-runbook.html`).
 
 ### 8.2 Chặn `/metrics` ở edge
 
@@ -612,7 +619,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 ### I. CI
 
 - ☐ Đăng ký **GitLab runner** cho project (hiện công ty **không** có shared runner).
-- ☐ Runner có: Docker+BuildKit · Python 3.12 · Node 20 **và** Node 22 (contracts) · Rust stable (≥1.90 nếu build Cowork) · k6 · helm/kubectl.
+- ☐ Runner có: Docker+BuildKit · Python 3.12 · Node 20 **và** Node 22 (contracts), Node 24 (bff-checks) · Rust stable (≥1.90 nếu build Cowork) · k6 · helm/kubectl.
 - ☐ Cho phép service container `pgvector/pgvector:pg16` và `temporalio/auto-setup:1.25.0`.
 - ☐ Đặt biến CI/CD của `keycloak-provision` (§7.4), masked + protected.
 - ☐ Biết rằng pipeline **chỉ chạy khi `RUN_CI=true`** và **vắng job ≠ job xanh**.

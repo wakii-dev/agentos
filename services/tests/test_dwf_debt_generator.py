@@ -30,7 +30,12 @@ def _workflows() -> list[dict]:
 
 def test_no_two_generated_workflows_share_a_description():
     workflows = _workflows()
-    assert len(workflows) == 67  # Wave L OQ-WLhr-2: HR-05 is a kb_chat answer, no workflow
+    # Wave L OQ-WLhr-2: HR-05 is a kb_chat answer, no workflow; + INC-21.1, + SR-22.3 (#2077)
+    # + wf_ams_access_grant (#2167 R-6: the per-system grant child of SR-10.1)
+    # - wf_ams_inc_19_1 (#2219: INC-19.1 left the W3 draft for a hand-written W2 fragment)
+    # - wf_ams_inc_13_1 (#2293: INC-13.1 left the W3 draft for a hand-written W2 fragment)
+    # - wf_ams_inc_06_1 (#2025: INC-06.1 left the W4 draft for a hand-written W2 fragment)
+    assert len(workflows) == 67
     descriptions = [wf["description"] for wf in workflows]
     assert len(set(descriptions)) == len(descriptions)
     assert not [d for d in descriptions if "Tenant theo template" in d]

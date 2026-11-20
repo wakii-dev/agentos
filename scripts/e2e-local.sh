@@ -14,9 +14,11 @@
 #   bash scripts/e2e-local.sh --only golden2,parity
 #   bash scripts/e2e-local.sh --skip device2            # e.g. no GUI available
 #   bash scripts/e2e-local.sh --list
-#   bash scripts/e2e-local.sh --quick             # context eks-agentos-dev, an ingress
-#       port-forward on 127.0.0.1:9443/9080, every client keeps https://$DEV_EKS_HOST (curl
-#       --connect-to, Chromium host-resolver-rules, python dial — scripts/lib/e2e-target.sh);
+#   bash scripts/e2e-local.sh --quick             # context eks-agentos-dev; every client dials
+#       the public https://$DEV_EKS_HOST directly (E2E_DIAL=public, the default — Cloudflare,
+#       as a user goes; scripts/lib/e2e-target.sh). E2E_DIAL=nginx = the old path (rollback
+#       window until ingress-nginx is removed): an ingress port-forward on 127.0.0.1:9443/9080,
+#       URLs unchanged (curl --connect-to, Chromium host-resolver-rules, python dial);
 #       accounts from E2E_PASSWORD_FILE (default tmp/dev-eks/secrets/e2e-users.json), tokens
 #       from the CI realm. kb_lifecycle uses the realm's own kb/* groups (no provisioning).
 #       sso + teach_byot were ported from kind to the CI realm in GitLab #1594 (the parts
@@ -87,16 +89,22 @@
 #                                                         read in a real Chromium → updated copy
 #                                                         (3 REAL public links + 200 synthetic rows;
 #                                                         spec cowork-sheet-row-enrich, needs internet)
+#   hr_07a      scripts/e2e/hr_07a_cowork_e2e.py          HR-07a file import eContract + PPX: Cowork
+#               + playwright --project=hr-07a             chat → form → confirm → run → summary, 5 files
+#                                                         == golden cell by cell; Portal: 6 stored files
+#                                                         + upload → Bị loại 10 / Cảnh báo 2 → 5 downloads
 #
 # `--quick` drops `teach`, `kb`, `kb_admin`, `kb_uat`, `intent_chat` (the real-model lanes) and the two
 # `teach_recorded*` lanes (each waits for a scheduled firing) and `sheet_row_enrich` (opens
-# real public pages on the internet); everything else runs.
+# real public pages on the internet) and `hr_07a` (a 33-step run on the Long Châu pack, up to
+# 10 min per half); everything else runs.
 #
 # What this script adds over running the lanes by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report an environment
 #      stall as a product bug: pods Running, /api/healthz + /bff/healthz 200 within 3s.
-#   2. One heal move: the ingress port-forward (the one local moving part) is re-opened.
-#      Out of moves ⇒ exit with the reason, never a silent skip.
+#   2. One heal move: E2E_DIAL=nginx re-opens the ingress port-forward (the one local moving
+#      part); E2E_DIAL=public has none and only re-probes. Out of moves ⇒ exit with the reason,
+#      never a silent skip.
 #   3. One retry — exactly one — for a lane whose failure is infrastructure
 #      (504 / ECONNREFUSED / DNS / login timeout) AND only after a heal. A
 #      PRODUCT failure is never retried: that would hide a flaky regression.
@@ -117,7 +125,8 @@ cd "$REPO_ROOT" || exit 1
 APP_NS="${APP_NAMESPACE:-agentos}"
 INFRA_NS="${INFRA_NAMESPACE:-agentos-infra}"
 
-# --target first: eks is the only one (scripts/lib/e2e-target.sh refuses anything else).
+# --target first: eks (default) or preprod (explicit, GitLab #2292; scripts/lib/e2e-target.sh
+# refuses anything else and asks preprod for E2E_CONFIRM_TARGET).
 E2E_TARGET="eks"
 _prev=""
 for _a in "$@"; do
@@ -131,8 +140,12 @@ case " $* " in *" --list "*|*" -h "*|*" --help "*) _info=1 ;; esac
 # shellcheck source=lib/e2e-target.sh
 . "$REPO_ROOT/scripts/lib/e2e-target.sh"
 if [ "$_info" -eq 1 ]; then
-  [ "$E2E_TARGET" = eks ] || _e2e_die "E2E_TARGET must be eks (the kind target was removed, GitLab #1579), got '$E2E_TARGET'"
-  E2E_KCTX="eks-agentos-dev"; E2E_ORIGIN=""
+  case "$E2E_TARGET" in
+    eks) E2E_KCTX="eks-agentos-dev" ;;
+    preprod) E2E_KCTX="preprod-no-kube-context" ;;
+    *) _e2e_die "E2E_TARGET must be eks or preprod (the kind target was removed, GitLab #1579), got '$E2E_TARGET'" ;;
+  esac
+  E2E_ORIGIN=""
 else
   e2e_target_init
 fi
@@ -170,6 +183,8 @@ assert_v3_target() {
       err "  This script only tests AgentOS v3 (ns 'agentos')."
       exit 1 ;;
   esac
+  # preprod has no kube context from this runner (prod's API is private): nothing to resolve.
+  e2e_has_kube || return 0
   # shellcheck source=lib/sandbox-targets.sh
   . "$REPO_ROOT/scripts/lib/sandbox-targets.sh"
   assert_sandbox_context "$KCTX" "$APP_NS" "$INFRA_NS"
@@ -177,7 +192,15 @@ assert_v3_target() {
 [ "$_info" -eq 1 ] || assert_v3_target
 # shellcheck source=lib/kube-retry.sh
 . "$REPO_ROOT/scripts/lib/kube-retry.sh"
-kc() { kube_run "$KCTX" "$@"; }
+# A target without a kube context (preprod) refuses every kubectl step loud: a lane that needs
+# the cluster fails with this reason, it never passes by skipping the step.
+kc() {
+  if ! e2e_has_kube; then
+    err "kubectl $* — E2E_TARGET=$E2E_TARGET has no kube context from this runner (run that check on the jump)"
+    return 1
+  fi
+  kube_run "$KCTX" "$@"
+}
 # --in-cluster: hand the SAME lane loop to a Job inside the cluster; the Mac only
 # launches + collects (scripts/lib/e2e-incluster.sh). Everything below runs inside that pod.
 _ic=0; _fwd=(); _prev=""
@@ -187,6 +210,7 @@ for _a in "$@"; do
 done
 [ "$_info" -eq 0 ] || _ic=0
 if [ "$_ic" -eq 1 ]; then
+  e2e_has_kube || _e2e_die "--in-cluster needs a kube context; E2E_TARGET=$E2E_TARGET has none"
   # shellcheck source=lib/e2e-incluster.sh
   . "$REPO_ROOT/scripts/lib/e2e-incluster.sh"
   e2e_incluster_launch ${_fwd[@]+"${_fwd[@]}"}
@@ -194,7 +218,9 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich hr_07a cross_tenant_staff"
+# cross_tenant_staff is full-run only: every run sends two real FPT Chat messages to its
+# grantee and runs the backfill --apply on the shared env (idempotent, but a write).
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity i18n_en sso mcp_admin mcp_onboarding factory pack_goldens mcp_credentials capability_review intent_settings"
@@ -220,6 +246,7 @@ lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
 lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
 lane_factory()      { "$PY" -u "$REPO_ROOT/scripts/e2e/factory_e2e.py"; }
 lane_pack_goldens() { "$PY" -u "$REPO_ROOT/scripts/e2e/pack_golden_e2e.py"; }
+lane_cross_tenant_staff() { "$PY" -u "$REPO_ROOT/scripts/e2e/cross_tenant_staff_e2e.py"; }
 # The driver seeds an UNPUBLISHED personal workflow (factory pack, no trigger) owned by
 # finance.lead; the Portal half registers a PAT, sees publish refused, binds, publishes.
 lane_mcp_credentials() {
@@ -243,6 +270,7 @@ lane_kb_admin()   { pw_run kb-admin; }
 # it cannot, the OCR test is reported SKIPPED with the reason ("Không kiểm được"), never
 # passed; any other answer leaves the OCR test mandatory.
 kb_uat_ocr_probe() {
+  e2e_has_kube || { echo "kb_uat: OCR probe needs kubectl ($E2E_TARGET has no kube context) — OCR rows stay mandatory" >&2; return 0; }
   kc exec -n "$APP_NS" deploy/agentos-worker -c worker -- python -c '
 from services.api.config import get_s3_bucket
 from services.infra.s3_client import get_s3_presign_client
@@ -307,6 +335,15 @@ lane_mcp_onboarding() {
   fi
   return "$rc"
 }
+# HR-07a: the Cowork driver (chat → run → summary → cells == golden), then the Portal half.
+# Both run; the lane exits with the first non-zero code (as lane_mcp_onboarding).
+lane_hr_07a() {
+  local rc=0 pw=0
+  "$PY" -u "$REPO_ROOT/scripts/e2e/hr_07a_cowork_e2e.py" || rc=$?
+  ( pw_run hr-07a ) || pw=$?
+  [ "$rc" -ne 0 ] || rc="$pw"
+  return "$rc"
+}
 
 has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts declares it
   grep -qE "name:[[:space:]]*\"$1\"" "$PW_CONFIG" 2>/dev/null
@@ -333,6 +370,8 @@ lane_desc() {
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
     sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
+    cross_tenant_staff) echo "Nhân sự của phòng: cấp/gỡ quyền làm việc ở đơn vị khác, R-7, backfill (E2E-1/4/5/7, API + in-pod)" ;;
+    hr_07a)     echo "HR-07a file import eContract + PPX: Cowork chat → 5 file == golden; Portal 6 tệp lưu sẵn + tải (API + Playwright)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     i18n_en)    echo "Playwright · Portal in English, no Vietnamese outside user-content" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
@@ -434,8 +473,8 @@ trap cleanup EXIT INT TERM
 # ─── health through the ingress ──────────────────────────────────────────────
 probe() { # probe <path> → prints the HTTP code; exit 0 only on 200
   local code
-  code="$(curl -sk -o /dev/null -w '%{http_code}' -m "$HEALTH_TIMEOUT" \
-    "${E2E_CURL_MAP[@]}" "$E2E_ORIGIN$1" 2>/dev/null)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m "$HEALTH_TIMEOUT" \
+    ${E2E_CURL_MAP[@]+"${E2E_CURL_MAP[@]}"} "$E2E_ORIGIN$1" 2>/dev/null)"
   printf '%s' "${code:-000}"
   [ "$code" = "200" ]
 }
@@ -461,17 +500,22 @@ health_wait() { # health_wait <attempts> [quiet]
 }
 
 # ─── the heal move ───────────────────────────────────────────────────────────
-# The one local moving part is the ingress port-forward (it dies with an idle or reset
-# stream). Re-open it once; anything else is a real finding.
+# E2E_DIAL=nginx: the one local moving part is the ingress port-forward (it dies with an idle
+# or reset stream). Re-open it once; anything else is a real finding. E2E_DIAL=public: there
+# is no local part (e2e_pf_* are no-ops), so the move is the bounded re-probe only.
 HEALS=0
 heal_cluster() {
   HEALS=$((HEALS + 1))
-  say "heal #$HEALS: re-open the ingress port-forward"
+  say "heal #$HEALS: re-open the dial ($E2E_DIAL) and re-probe"
   e2e_pf_stop
   e2e_pf_start "$LOG_DIR/ingress-forward.log" && health_wait 3 quiet && { ok "healthy again"; return 0; }
-  err "out of moves: ingress not answering 200 through the port-forward ($LOG_DIR/ingress-forward.log)"
-  err "  next: kubectl --context $KCTX get pods -n $APP_NS | grep -v Running"
-  err "        kubectl --context $KCTX logs -n ingress-nginx deploy/ingress-nginx-controller --tail=50"
+  err "out of moves: $E2E_ORIGIN not answering 200 (dial $E2E_DIAL; nginx forward log: $LOG_DIR/ingress-forward.log)"
+  if e2e_has_kube; then
+    err "  next: kubectl --context $KCTX get pods -n $APP_NS | grep -v Running"
+    err "        kubectl --context $KCTX logs -n ingress-nginx deploy/ingress-nginx-controller --tail=50"
+  else
+    err "  next: no kube context on $E2E_TARGET from this runner — check pods + logs on the jump"
+  fi
   return 1
 }
 
@@ -481,12 +525,14 @@ need_playwright() {
     || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
     || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \
-    || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
+    || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED" \
+    || in_list hr_07a "$SELECTED"
 }
 
 preflight() {
-  local missing=0 notready
-  for tool in kubectl curl; do
+  local missing=0 notready tools="kubectl curl"
+  e2e_has_kube || tools="curl"
+  for tool in $tools; do
     command -v "$tool" >/dev/null || { err "$tool not in PATH"; missing=1; }
   done
   if need_playwright; then
@@ -500,25 +546,32 @@ preflight() {
   fi
   [ "$missing" -eq 0 ] || exit 1
 
-  kc get ns "$APP_NS" >/dev/null 2>&1 || {
-    err "namespace '$APP_NS' not found on context '$KCTX'"
-    err "  bring the env up: bash infra/helm/bootstrap/install-all.sh --target eks"; exit 1; }
-
-  # Pods: STATUS Running AND every container ready. A 0/1-Ready pod answers
-  # nothing, so reporting it here is the difference between "the cluster is not
-  # up yet" and seven red lanes.
-  notready="$(kc get pods -n "$APP_NS" --no-headers 2>/dev/null \
-    | grep -v Terminating \
-    | awk '{split($2,r,"/"); if ($3 != "Running" || r[1] != r[2]) print "        - "$1" "$2" "$3}')"
-  if [ -n "$notready" ]; then
-    warn "pods in ns $APP_NS that are not Running+Ready:"
-    printf '%s\n' "$notready" >&2
+  if ! e2e_has_kube; then
+    warn "pods not checked: E2E_TARGET=$E2E_TARGET has no kube context from this runner (check them on the jump)"
   else
-    ok "all pods in ns $APP_NS are Running and Ready"
+    kc get ns "$APP_NS" >/dev/null 2>&1 || {
+      err "namespace '$APP_NS' not found on context '$KCTX'"
+      err "  bring the env up: bash infra/helm/bootstrap/install-all.sh --target eks"; exit 1; }
+
+    # Pods: STATUS Running AND every container ready. A 0/1-Ready pod answers
+    # nothing, so reporting it here is the difference between "the cluster is not
+    # up yet" and seven red lanes.
+    notready="$(kc get pods -n "$APP_NS" --no-headers 2>/dev/null \
+      | grep -v Terminating \
+      | awk '{split($2,r,"/"); if ($3 != "Running" || r[1] != r[2]) print "        - "$1" "$2" "$3}')"
+    if [ -n "$notready" ]; then
+      warn "pods in ns $APP_NS that are not Running+Ready:"
+      printf '%s\n' "$notready" >&2
+    else
+      ok "all pods in ns $APP_NS are Running and Ready"
+    fi
   fi
 
   e2e_pf_start "$LOG_DIR/ingress-forward.log" || exit 1
-  ok "ingress port-forward 127.0.0.1:$E2E_DIAL_PORT/$E2E_S3_DIAL_PORT → $KCTX ingress-nginx (killed on exit)"
+  case "$E2E_DIAL" in
+    nginx) ok "dial nginx: ingress port-forward 127.0.0.1:$E2E_DIAL_PORT/$E2E_S3_DIAL_PORT → $KCTX ingress-nginx (killed on exit)" ;;
+    *)     ok "dial public: $E2E_ORIGIN directly (no port-forward)" ;;
+  esac
   if health_wait 1; then
     ok "ingress healthy: /api/healthz + /bff/healthz 200 in <${HEALTH_TIMEOUT}s"
   else
@@ -670,7 +723,7 @@ run_lane() { # run_lane <name>
 }
 
 # ─── main ────────────────────────────────────────────────────────────────────
-say "AgentOS v3 E2E ($E2E_TARGET) · $(date '+%F %T') · context=$KCTX ns=$APP_NS · $E2E_ORIGIN"
+say "AgentOS v3 E2E ($E2E_TARGET) · $(date '+%F %T') · context=$(e2e_has_kube && printf '%s' "$KCTX" || printf 'none (no kube from this runner)') ns=$APP_NS · $E2E_ORIGIN"
 note "lanes: $SELECTED"
 note "logs:  ${LOG_DIR#"$REPO_ROOT"/}"
 preflight
@@ -695,7 +748,7 @@ while [ "$i" -lt "${#R_NAME[@]}" ]; do
   [ "${R_STATUS[$i]}" = FAIL ] && FAILED=$((FAILED + 1))
   i=$((i + 1))
 done
-[ "$HEALS" -gt 0 ] && note "ingress port-forward re-opened $HEALS time(s) during this run"
+[ "$HEALS" -gt 0 ] && note "heal move (dial $E2E_DIAL) applied $HEALS time(s) during this run"
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then

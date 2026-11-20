@@ -53,8 +53,7 @@ async function openDialog() {
 }
 
 function fillReason(note = "Đã đối chiếu đủ chứng từ") {
-  fireEvent.change(screen.getByLabelText("Nhóm lý do"), { target: { value: "compliance" } });
-  fireEvent.change(screen.getByLabelText("Ghi chú lý do"), { target: { value: note } });
+  fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }), { target: { value: note } });
 }
 
 /** Câu lỗi TẢI của `listLoadErrorMessage` (#1657), không nói về một quyết định. */
@@ -121,7 +120,7 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     fireEvent.click(approve);
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     expect(approvalsApi.decide).toHaveBeenCalledWith("apr_1", {
-      status: "approved", reason_category: "compliance", reason_note: "Đã đối chiếu đủ chứng từ",
+      status: "approved", reason_note: "Đã đối chiếu đủ chứng từ",
     });
     expect(screen.queryByRole("dialog")).toBeNull();
     // /approvals và trang ca làm cũng thấy kết quả (R-6).
@@ -144,11 +143,11 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     await act(async () => release());
   });
 
-  it("Từ chối vẫn đòi lý do như hộp hiện tại: thiếu lý do ⇒ không gọi decide", async () => {
+  it("Từ chối vẫn đòi ghi chú như hộp ở /approvals: thiếu ghi chú ⇒ không gọi decide", async () => {
     renderCard(DECIDABLE, vi.fn());
     await openDialog();
     fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
-    expect(await screen.findByText("Hãy chọn nhóm lý do.")).toBeTruthy();
+    expect(await screen.findByText(/Từ chối cần ghi chú ít nhất 10 ký tự/)).toBeTruthy();
     expect(approvalsApi.decide).not.toHaveBeenCalled();
   });
 

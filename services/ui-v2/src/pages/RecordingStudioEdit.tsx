@@ -10,15 +10,15 @@
  * (Vì thế dùng `recordingApi.updateRecording` chứ không `api.recordingUpdateSteps`,
  * hàm đó trả `void` nên mất thông tin này.)
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Badge, Button, Card, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { StepEditorTable } from "@/components/recording/StepEditorTable";
 import {
-  boundaryIndex, bindDate, fromRecording, makeBoundary, move, remove, setSelector, setValue,
-  toPayloadSteps, type DateParam, type EditableStep,
+  boundaryIndex, bindDate, fromRecording, insertAfter, makeBoundary, makeScreenshot, move, remove, screenshotIssues,
+  setMaskText, setScreenshot, setSelector, setValue, toPayloadSteps, type DateParam, type EditableStep,
 } from "@/components/recording/stepEditorModel";
 import { recordingApi, recordingErrorMessage, type RecordingUpdateResult } from "@/lib/recordingApi";
 import { defineMessages, t, tNode } from "@/lib/i18n";
@@ -27,7 +27,8 @@ const MSG = defineMessages({
   title: { id: "teach.recording-studio-edit-page.title", defaultMessage: "Sửa các bước", description: "Tiêu đề màn sửa các bước của thao tác đã dạy" },
   missingIds: { id: "teach.recording-studio-edit-page.missing-ids", defaultMessage: "Thiếu mã kỹ năng hoặc mã bản ghi trên đường dẫn.", description: "Lỗi: URL thiếu mã kỹ năng hoặc mã bản ghi" },
   back: { id: "teach.recording-studio-edit-page.back", defaultMessage: "← Xem lại bản ghi", description: "Nút quay về màn xem lại bản ghi" },
-  desc: { id: "teach.recording-studio-edit-page.desc", defaultMessage: "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, hoặc bỏ bước không cần.", description: "Mô tả màn sửa các bước" },
+  desc: { id: "teach.recording-studio-edit-page.desc", defaultMessage: "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, chèn bước chụp ảnh, hoặc bỏ bước không cần.", description: "Mô tả màn sửa các bước" },
+  fixShots: { id: "teach.recording-studio-edit-page.fix-screenshots", defaultMessage: "Sửa lỗi ở các bước chụp ảnh trước khi lưu.", description: "Lý do khoá nút lưu: còn bước Chụp ảnh sai tên / thiếu dấu nhận biết" },
   loading: { id: "teach.recording-studio-edit-page.loading", defaultMessage: "Đang tải bản ghi…", description: "Spinner khi tải bản ghi" },
   openError: { id: "teach.recording-studio-edit-page.open-error", defaultMessage: "Không mở được bản ghi.", description: "Lỗi mở bản ghi" },
   forked: { id: "teach.recording-studio-edit-page.forked", defaultMessage: "Bản đang dùng không bị ghi đè. Hệ thống đã tạo <b>bản nháp v{version}</b> với thay đổi của bạn — bạn đang sửa tiếp trên bản nháp đó. Muốn đưa vào dùng thì vào “Xem lại bản ghi” và chọn “Dùng bản này”.", description: "Thông báo đã tạo bản nháp mới thay vì ghi đè; {version} = số phiên bản, <b> = chữ đậm" },
@@ -49,6 +50,7 @@ export function RecordingStudioEditPage() {
   const queryClient = useQueryClient();
   const [steps, setSteps] = useState<EditableStep[] | null>(null);
   const [forked, setForked] = useState<RecordingUpdateResult | null>(null);
+  const shotIssues = useMemo(() => screenshotIssues(steps ?? []), [steps]);
 
   const detail = useQuery({
     queryKey: ["recording", skillId, recordingId],
@@ -150,6 +152,10 @@ export function RecordingStudioEditPage() {
               onSelectorChange={(id, value) => setSteps((prev) => (prev ? setSelector(prev, id, value) : prev))}
               onValueChange={(id, value) => setSteps((prev) => (prev ? setValue(prev, id, value) : prev))}
               onDateBind={(id, param: DateParam | "") => setSteps((prev) => (prev ? bindDate(prev, id, param) : prev))}
+              onInsertScreenshot={(index) => setSteps((prev) => (prev ? insertAfter(prev, index, makeScreenshot(prev)) : prev))}
+              onScreenshotChange={(id, patch) => setSteps((prev) => (prev ? setScreenshot(prev, id, patch) : prev))}
+              onMaskChange={(id, text) => setSteps((prev) => (prev ? setMaskText(prev, id, text) : prev))}
+              screenshotIssues={shotIssues}
             />
             {marker >= 0 && (
               <p className="mt-3 border-t border-line-soft pt-3 text-xs text-muted">
@@ -159,12 +165,13 @@ export function RecordingStudioEditPage() {
           </Card>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button disabled={save.isPending} onClick={() => save.mutate()}>
+            <Button disabled={save.isPending || shotIssues.size > 0} onClick={() => save.mutate()}>
               {t(save.isPending ? MSG.saving : MSG.save)}
             </Button>
             <Button variant="ghost" onClick={() => setSteps(fromRecording(detail.data.recorded_steps ?? []))}>
               {t(MSG.reset)}
             </Button>
+            {shotIssues.size > 0 && <p className="text-xs text-status-err" role="status">{t(MSG.fixShots)}</p>}
           </div>
         </>
       )}

@@ -10,6 +10,7 @@ import { RunResultPage } from "@/pages/RunResult";
 import { RunsPage } from "@/pages/Runs";
 import { SessionsPage } from "@/pages/Sessions";
 import { MyConnectionsPage } from "@/pages/MyConnections";
+import { DepartmentStaffPage } from "@/pages/DepartmentStaff";
 import { TeamCreatePage } from "@/pages/TeamCreate";
 import { TeachWorkflowPage } from "@/pages/TeachWorkflow";
 import { ActivatedWorkflowDetailPage } from "@/pages/ActivatedWorkflowDetail";
@@ -37,6 +38,8 @@ import { MyFeedbackPage } from "@/pages/MyFeedback";
 import { AdminUsersPage } from "@/pages/admin/AdminUsers";
 import { AdminRbacPage } from "@/pages/admin/AdminRbac";
 import { AdminPoliciesPage } from "@/pages/admin/AdminPolicies";
+import { AdminAutoApprovalPage } from "@/pages/admin/AdminAutoApproval";
+import { AdminAutoApprovalLogPage } from "@/pages/admin/AdminAutoApprovalLog";
 import { AdminDepartmentsPage } from "@/pages/admin/AdminDepartments";
 import { AdminTenantsPage } from "@/pages/admin/AdminTenants";
 import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
@@ -99,6 +102,7 @@ export default function App() {
       <Route path="/teams/:sessionId" element={<LegacyRedirect to={(id) => `/workflows/new/${id}`} param="sessionId" />} />
       {/* v2 parity (spec v3-v2-parity P-8) — static paths before :params */}
       <Route path="/workforce" element={<RequireAuth><WorkforcePage /></RequireAuth>} />
+      <Route path="/department-staff" element={<RequireAuth><DepartmentStaffPage /></RequireAuth>} />
       <Route path="/workforce/org-chart" element={<RequireAuth><WorkforceOrgChartPage /></RequireAuth>} />
       <Route path="/workforce/:workerId" element={<RequireAuth><WorkforceWorkerPage /></RequireAuth>} />
       {/* Thiết bị (v3-overnight-fe-device R-2): máy người dùng đã liên kết. */}
@@ -119,6 +123,9 @@ export default function App() {
       <Route path="/admin/users" element={<RequireAuth><AdminUsersPage /></RequireAuth>} />
       <Route path="/admin/rbac" element={<RequireAuth><AdminRbacPage /></RequireAuth>} />
       <Route path="/admin/policies" element={<RequireAuth><AdminPoliciesPage /></RequireAuth>} />
+      {/* Tự duyệt + nhật ký (approval-policy-admin R-9/R-10): quyền auto_approval.admin. */}
+      <Route path="/admin/auto-approval" element={<RequireAuth><AdminAutoApprovalPage /></RequireAuth>} />
+      <Route path="/admin/auto-approval-log" element={<RequireAuth><AdminAutoApprovalLogPage /></RequireAuth>} />
       <Route path="/admin/departments" element={<RequireAuth><AdminDepartmentsPage /></RequireAuth>} />
       <Route path="/admin/tenants" element={<RequireAuth><AdminTenantsPage /></RequireAuth>} />
       <Route path="/admin/domains" element={<RequireAuth><AdminDomainsPage /></RequireAuth>} />

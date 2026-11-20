@@ -152,7 +152,7 @@ class _Cursor:
         self.conn.queries.append((sql, tuple(params)))
         if "FROM workflows" in sql:
             self._row = {"name": "Giảm BHXH", "definition_json": {"inputs": _STORED_INPUTS}}
-        else:  # workflow_stored_templates, keyed by (tenant, workflow, input)
+        else:  # workflow_stored_templates, keyed by (tenant, workflow, input, role)
             self._row = self.conn.saved.get(tuple(params))
 
     def fetchone(self):
@@ -173,7 +173,7 @@ def _saved_row(tenant, workflow, name):
 
 
 def test_a_stored_input_with_a_saved_version_is_optional_in_chat():
-    conn = _Conn({("fptshop", "wf_bhxh", "bhxh_mapping"):
+    conn = _Conn({("fptshop", "wf_bhxh", "bhxh_mapping", "stored"):
                   _saved_row("fptshop", "wf_bhxh", "bhxh_mapping")})
     schema = intent_plan.target_schema(conn, "workflow:wf_bhxh", tenant_id="fptshop")
     assert schema.required == ("resigned",)  # a plain file input is still asked
@@ -181,7 +181,8 @@ def test_a_stored_input_with_a_saved_version_is_optional_in_chat():
     built = _plan("workflow:wf_bhxh", schema=schema, effects="write")
     assert built.missing == ("resigned",)
     lookups = [p for sql, p in conn.queries if "workflow_stored_templates" in sql]
-    assert lookups == [("fptshop", "wf_bhxh", "bhxh_mapping")]  # tenant-scoped, stored only
+    # tenant-scoped, stored inputs only, stored role only (a sample file never counts)
+    assert lookups == [("fptshop", "wf_bhxh", "bhxh_mapping", "stored")]
 
 
 def test_a_stored_input_without_a_saved_version_stays_required():

@@ -87,6 +87,16 @@ def test_fresh_db_migrate_is_idempotent(fresh_pg_db, monkeypatch):
     monkeypatch.setenv("AGENTOS_DB_URL", fresh_pg_db)
     assert migrate_mod.main() == 0
     assert migrate_mod.main() == 0  # re-run must not crash
+    with psycopg.connect(fresh_pg_db) as c:  # spec run-input-sample-file AD-1, fresh path
+        role = c.execute(
+            "SELECT column_default FROM information_schema.columns WHERE table_schema="
+            "'public' AND table_name='workflow_stored_templates' AND column_name='role'",
+        ).fetchone()
+        indexes = {r[0] for r in c.execute(
+            "SELECT indexname FROM pg_indexes WHERE tablename='workflow_stored_templates'")}
+    assert role is not None and "'stored'" in str(role[0])
+    assert "uq_workflow_stored_templates_role_version" in indexes
+    assert "uq_workflow_stored_templates_version" not in indexes
 
 
 def test_executor_uses_pyformat_placeholders():

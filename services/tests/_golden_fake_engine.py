@@ -40,7 +40,6 @@ asserts it), governance quorum, credential bindings.
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -124,6 +123,13 @@ def compile_workflows(pack: dict, tenant: str | None = None, *,
 
     view = pack_v2.instance_view(pack, tenant) if shared else pack
     rows = {str(t["name"]): t["rows"] for t in pack_tables(pack)}
+    # install binds ``${table.X}`` BY NAME (``skill_library._bind_step_tables``): a table
+    # another worker pack on disk ships is bound too (#2275 AD-2); the pack's own wins
+    for other in sorted(PACKS.glob("*.json")):
+        doc = json.loads(other.read_text(encoding="utf-8"))
+        if doc.get("pack_id") != pack.get("pack_id") and doc.get("tables"):
+            for t in pack_tables(doc):
+                rows.setdefault(str(t["name"]), t["rows"])
     out: dict[str, Compiled] = {}
     for wf in pack_v2.pack_workflows(view):
         steps, findings = resolve_usages(wf, ctx, wf["id"])
@@ -199,12 +205,14 @@ class GoldenMocks:
         the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent),
         then validated against ``output_schema`` as the hub does (``_validate``, #1810)."""
         from services.runtime.tools.mcp_aegis_result import tool_error_hook
+        from services.runtime.tools.mcp_arg_format import render_arguments
         from services.runtime.tools.mcp_client_hub import McpCallError, _validate
         from services.runtime.tools.mcp_wire import contract_view, hub_view
         from tools.mcp_mock import MockToolError, load_fixture, run_call
 
         entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
         schema = entry.get("output_schema")
+        arguments = render_arguments(arguments, entry.get("input_schema") or {})  # as the hub
         try:
             out = run_call(self.state(server), server, tool, arguments,
                            idempotency_key=key, tenant=tenant, run_id=run_id).output
@@ -320,12 +328,16 @@ class GoldenEngine:
             return httpx.Response(404, json={"detail": "workflow not found"})
         definition = compiled.definition
         run_id = f"run_{len(self.runs) + 1:03d}"
-        vars_ = {d["name"]: copy.deepcopy(d["default"]) for d in definition.get("inputs") or []
-                 if "default" in d}
+        from datetime import datetime, timezone
+
         from services.runtime.run_param_check import typed_run_inputs
+        from services.runtime.run_vars import seed_declared_inputs
         # the run door's typing (_run_start_service.typed_inputs), on the caller's values only
-        vars_.update({k: self._read_upload(v) for k, v in
-                      typed_run_inputs(definition, body.get("inputs")).items()})
+        vars_ = {k: self._read_upload(v) for k, v in
+                 typed_run_inputs(definition, body.get("inputs")).items()}
+        # R-16: every declared input owns its name (default, else None) as the engines seed it;
+        # #2128: a relative-date default is its date text, the day the case runs
+        seed_declared_inputs(vars_, definition.get("inputs"), now=datetime.now(timezone.utc))
         vars_.update(run_id=run_id, initiator=user)
         if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
             vars_["chain"] = self.tenant
@@ -356,8 +368,17 @@ class GoldenEngine:
             from services.runtime.run_outcome import derive_outcome
 
             _record(run, approval["step_id"], "succeeded", {"status": body["status"]})
+            from services.tests import _golden_fake_reject as rej  # #2149 on_reject_steps
+
+            step = next(s for s in state["compiled"].definition["steps"]
+                        if s["id"] == approval["step_id"])
+            if step.get("on_reject_steps"):
+                state["vars"][step["id"]] = rej.reject_vars(step, body, user)
+                if not rej.run_reject_steps(self, run, state, step):
+                    return httpx.Response(200, json={"ok": True})
             outcome, detail = derive_outcome(
-                {**approval, "comment": body.get("comment")}, run["outputs"])
+                {**approval, "comment": body.get("comment") or body.get("reason_note")},
+                run["outputs"])
             run.update(status="succeeded", outcome=outcome, outcome_detail=detail)
             return httpx.Response(200, json={"ok": True})
         if body.get("amendments"):
@@ -439,6 +460,11 @@ class GoldenEngine:
         while state["cursor"] < len(steps):
             step = steps[state["cursor"]]
             sid, guard = step["id"], step.get("guard")
+            from services.tests import _golden_fake_reject as rej
+
+            if rej.skipped_unless_rejected(step, steps, vars_):  # #2149: reject-only step
+                state["cursor"] += 1
+                continue
             try:
                 if step["type"] == "approval":
                     if guard and eval_guard_tristate(guard, vars_) is False:
@@ -484,8 +510,9 @@ class GoldenEngine:
         from services.runtime import step_for_each as fe
         from services.runtime.executor import _resolve_value
         from services.runtime.specs.guard import eval_guard_strict
+        from services.runtime.workflow_step_policy import item_error_fields
 
-        results = []
+        results, fields = [], {}
         for i, item in enumerate(fe.resolve_items(step, state["vars"], _resolve_value)):
             child = fe.child_step(step, i)
             scope = {**state["vars"], fe.item_var(step): item}
@@ -497,8 +524,10 @@ class GoldenEngine:
                 results.append(("succeeded", self._execute(run, {**state, "vars": scope},
                                                            child), None))
             except Exception as exc:  # noqa: BLE001 — reported per item, as the engine does
+                if found := item_error_fields(exc):  # report[].reason/code, as run_items (#2082)
+                    fields[i] = found
                 results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
-        out = fe.collect(results, step["for_each"].get("gather"))
+        out = fe.collect(results, step["for_each"].get("gather"), fields=fields)
         if out["failed"] and step["for_each"].get("on_item_error", "fail") == "fail":
             raise fe.ForEachError(f"step {step['id']!r}: {out['failed']} item(s) failed")
         return out
@@ -535,6 +564,15 @@ class GoldenEngine:
                 _resolve_value(step.get("inputs") or {}, vars_))
         if step.get("activity") == "mcp_call":
             inputs = step["inputs"]
+            # a bound step (ams-log-trace-multi-chain R-6) names its server/tool as ``${…}``:
+            # resolved per item like the engine does, then checked against allowed_targets by
+            # the activity's own rule before any call (McpTargetNotAllowed, never degraded)
+            from services.runtime.activities.mcp_target import check_target
+
+            server = str(_resolve_value(inputs["server"], vars_, fail_loud=True))
+            tool = str(_resolve_value(inputs["tool"], vars_, fail_loud=True))
+            check_target(inputs, server, tool)
+            inputs = {**inputs, "server": server, "tool": tool}
             args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)
             write = inputs.get("compiled_effects") == "write"
             from services.runtime.tools.mcp_keep_items import apply as keep_items
@@ -728,14 +766,18 @@ def workflow_row(conn, workflow_id: str) -> dict:
 
 
 def bind_owner_credentials(conn, vault, *, tenant: str, workflow_id: str, owner: str) -> int:
-    """One owner credential per server, bound to EVERY MCP usage of the workflow."""
+    """One owner credential per server, bound to every MCP usage of the workflow on a server
+    that takes a PAT — a usage on a ``user`` server (the runner's own token, e.g. INC-15.1's
+    aegis reads, #2057) has nothing to bind and ``register_credential`` would refuse it."""
     from datetime import datetime, timedelta, timezone
 
     from services.runtime.tools import mcp_credentials as mc
-    from services.runtime.tools.mcp_credentials_resolve import definition_usages
+    from services.runtime.tools.mcp_credentials_resolve import definition_usages, pat_server_keys
 
     row = workflow_row(conn, workflow_id)
-    usages = definition_usages(row["version_def"] or row["definition_json"])
+    takes_pat = pat_server_keys(conn, tenant)
+    usages = [u for u in definition_usages(row["version_def"] or row["definition_json"])
+              if u["server_key"] in takes_pat]
     creds: dict[str, str] = {}
     for usage in usages:
         server = usage["server_key"]

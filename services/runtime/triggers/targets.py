@@ -10,15 +10,17 @@ a config/permission problem does not heal by retrying.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 
 class SpawnRefused(Exception):
-    """The platform will not start this run. ``code`` is the ApplicationError type."""
+    """The platform will not start this run. ``code`` is the ApplicationError type;
+    ``retryable`` (default no) lets the activity retry a refusal that may heal by itself."""
 
-    def __init__(self, message: str, *, code: str) -> None:
-        self.code = code
+    def __init__(self, message: str, *, code: str, retryable: bool = False) -> None:
+        self.code, self.retryable = code, retryable
         super().__init__(message)
 
 
@@ -151,7 +153,64 @@ def _is_table_value(value: Any) -> bool:
     return is_frame_envelope(value) or is_table_ref(value)
 
 
-def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) -> None:
+def _check_item_pattern(name: str, decl: dict[str, Any], value: Any) -> None:
+    items = decl.get("items")
+    pattern = items.get("pattern") if isinstance(items, dict) else None
+    if not isinstance(value, list) or not isinstance(pattern, str) or not pattern:
+        return
+    try:
+        bad = [v for v in value if not isinstance(v, str) or re.fullmatch(pattern, v) is None]
+    except re.error as exc:
+        raise SpawnRefused(f"đầu vào {name!r} khai mẫu phần tử sai: {exc}",
+                           code="HandoffInputInvalid") from exc
+    if bad:
+        raise SpawnRefused(f"đầu vào {name!r} có phần tử sai mẫu: {bad[0]!r}",
+                           code="HandoffInputInvalid")
+
+
+def _table_values(store: Any, raw: Any, tenant_id: str, name: str) -> set[str]:
+    """The ``value`` column of a pack-table choices source for ``tenant_id`` — refused
+    (fail-closed) when it cannot be read: a value nobody can check is never handed on."""
+    from ..tools.mcp_options import OptionsSourceError
+    from ..tools.table_options import load_table_choices
+
+    if store is None or not str(tenant_id or "").strip():
+        raise SpawnRefused(f"đầu vào {name!r} lấy danh sách từ bảng nhưng không đọc được "
+                           "bảng để kiểm (thiếu kho dữ liệu hoặc đơn vị)",
+                           code="HandoffInputInvalid")
+    try:
+        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+            choices = load_table_choices(conn, raw, tenant_id=tenant_id, store=store)
+    except OptionsSourceError as exc:
+        raise SpawnRefused(f"đầu vào {name!r}: không kiểm được danh sách — {exc}",
+                           code="HandoffInputInvalid") from exc
+    return {c.value for c in choices}
+
+
+def check_table_source(name: str, decl: dict[str, Any], value: Any, *, store: Any,
+                       tenant_id: str) -> None:
+    """R-24 (spec ams-inc-15-1-aegis): an input whose ``x-agentos-options-from`` is a pack
+    table takes only a value of that table's ``value`` column (each element of a list) —
+    the ONE rule of the hand-off check and of ``POST /runs`` (``api/_run_typed_inputs``)."""
+    from ..tools.mcp_options import OPTIONS_FROM_KEY
+    from ..tools.table_options import is_table_source
+
+    raw = decl.get(OPTIONS_FROM_KEY)
+    if not is_table_source(raw):
+        return
+    given = value if isinstance(value, list) else [value]
+    texts = [str(v).strip() for v in given if v is not None and str(v).strip()]
+    if not texts:
+        return
+    allowed = _table_values(store, raw, tenant_id, name)
+    outside = [t for t in texts if t not in allowed]
+    if outside:
+        raise SpawnRefused(f"đầu vào {name!r} = {outside[0]!r} không có trong danh sách bảng "
+                           f"{raw.get('table')!r} của đơn vị", code="HandoffInputInvalid")
+
+
+def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any], *,
+                          store: Any = None, tenant_id: str = "") -> None:
     """``inputs`` against the target's declared ``definition.inputs`` — fail-loud.
 
     * every key must be declared (an undeclared key would be silently ignored);
@@ -160,7 +219,13 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
     * a value's JSON type must match the declared ``type`` (types outside the table
       — ``file`` … — cannot be supplied by a machine and are refused); a ``table`` takes
       the rows an upstream step produced (:func:`_is_table_value`, ams-sr-02-1-aegis);
-    * an ``enum`` (``values``) must contain the value.
+    * an ``enum`` (``values``) must contain the value;
+    * an ``array`` whose ``items`` declare a ``pattern`` takes only text elements that
+      ``re.fullmatch`` it (spec ams-inc-08-1-aegis AD-51);
+    * an input whose ``x-agentos-options-from`` is a pack table (R-24) takes only a value
+      of that table's ``value`` column for ``tenant_id`` (the TARGET's tenant), read
+      through ``store``; the table unreadable — or no ``store`` given — refuses
+      (fail-closed).
 
     Keys starting with ``_`` and ``chain`` are platform-stamped and not checked.
     """
@@ -195,18 +260,22 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
             raise SpawnRefused(f"đầu vào {name!r} phải là {kind}", code="HandoffInputInvalid")
         if not isinstance(value, allowed):
             raise SpawnRefused(f"đầu vào {name!r} phải là {kind}", code="HandoffInputInvalid")
+        _check_item_pattern(name, decl, value)
         values = decl.get("values")
         if isinstance(values, list) and values and value not in values:
             raise SpawnRefused(f"đầu vào {name!r} ngoài danh sách cho phép",
                                code="HandoffInputInvalid")
+        check_table_source(name, decl, value, store=store, tenant_id=tenant_id)
 
 
 def application_error(exc: SpawnRefused):
-    """``exc`` as the non-retryable ``ApplicationError`` an activity raises."""
+    """``exc`` as the ``ApplicationError`` an activity raises (non-retryable unless
+    ``exc.retryable``)."""
     from temporalio.exceptions import ApplicationError
 
-    return ApplicationError(str(exc), type=exc.code, non_retryable=True)
+    return ApplicationError(str(exc), type=exc.code, non_retryable=not exc.retryable)
 
 
 __all__ = ["OWNER_SQL", "SpawnRefused", "TargetWorkflow", "application_error", "assert_ready",
-           "assert_target_runnable", "check_declared_inputs", "load_target", "worker_owner"]
+           "assert_target_runnable", "check_declared_inputs", "check_table_source", "load_target",
+           "worker_owner"]

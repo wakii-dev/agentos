@@ -90,8 +90,13 @@ def mock_stream(mock_text: str | None, *, feature: str) -> Iterator[dict[str, An
 def _anthropic_events(
     service: "LLMService", *, model: str, system: Any, messages: list[dict[str, Any]],
     tool_kwargs: dict[str, Any], max_tokens: int, temperature: float | None = None,
+    tier_cfg: dict | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Anthropic Messages stream → canonical events, then the ``_end`` sentinel.
+
+    Sampling/effort follow the tier capability (``anthropic_sampling``, #2358); only SDK
+    ``text`` events become text deltas, so ``thinking`` / ``signature`` deltas never reach
+    the caller.
 
     Usage is read from ``get_final_message()`` (the SDK folds the cumulative
     ``message_start`` / ``message_delta`` counts into it) and falls back to the
@@ -99,12 +104,13 @@ def _anthropic_events(
     none — a provider/SDK shape change must degrade to "cost still recorded",
     never to "cost silently zero" (TD-0286).
     """
+    from .llm_anthropic_tools import anthropic_sampling
+
     client = service._client()
     delta_usage = empty_usage()
     with client.messages.stream(
         model=model, max_tokens=max_tokens, system=system,
-        messages=messages, **tool_kwargs,
-        **({} if temperature is None else {"temperature": temperature}),
+        messages=messages, **tool_kwargs, **anthropic_sampling(tier_cfg or {}, temperature),
     ) as stream:
         current_tool: str | None = None
         for event in stream:
@@ -281,7 +287,7 @@ def _stream_completion_impl(
                 events = _anthropic_events(
                     service, model=model, system=system, messages=messages,
                     tool_kwargs=tool_kwargs, max_tokens=max_tokens,
-                    temperature=temperature,
+                    temperature=temperature, tier_cfg=tier_cfg,
                 )
             for event in events:
                 if event.get("type") == END_EVENT:

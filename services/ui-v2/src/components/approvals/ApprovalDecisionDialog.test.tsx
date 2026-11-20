@@ -40,11 +40,10 @@ function renderDialog(approval: Approval, onDecide = vi.fn(), fieldErrors?: Reco
   return onDecide;
 }
 
+const noteBox = () => screen.getByRole("textbox", { name: /^Ghi chú/ });
+
 function fillReason() {
-  fireEvent.change(screen.getByLabelText("Nhóm lý do"), { target: { value: "compliance" } });
-  fireEvent.change(screen.getByLabelText(/Ghi chú lý do/), {
-    target: { value: "Đúng vai trò trong project, đã kiểm." },
-  });
+  fireEvent.change(noteBox(), { target: { value: "Đúng vai trò trong project, đã kiểm." } });
 }
 
 describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
@@ -60,50 +59,49 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
     expect(screen.queryByText("Sửa trước khi duyệt")).toBeNull();
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
-    expect(onDecide).toHaveBeenCalledWith("approved", "compliance", "Đúng vai trò trong project, đã kiểm.", undefined);
+    expect(onDecide).toHaveBeenCalledWith("approved", "Đúng vai trò trong project, đã kiểm.", undefined);
   });
 
   it("ô điền sẵn giá trị lượt chạy; chọn từ danh sách server ⇒ gửi CHỈ ô đã đổi", async () => {
     const onDecide = renderDialog(EDITABLE);
     expect((screen.getByLabelText("Project Jira") as HTMLInputElement).value).toBe("TADS");
-    const search = screen.getByLabelText("Group Jira");
-    fireEvent.focus(search);
-    fireEvent.change(search, { target: { value: "longchau" } });
+    fireEvent.click(screen.getByLabelText("Group Jira"));
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "longchau" } });
     // tìm phía server: gõ xong (debounce) mới gọi, với đúng phiếu + ô + chữ đã gõ
     await waitFor(() => expect(approvalAmendmentsApi.options).toHaveBeenCalledWith("ap_9", "jira_group", "longchau", {}));
     fireEvent.click(await screen.findByRole("button", { name: "bo-longchau" }));
     expect(screen.queryByText(t(OFF_SUGGESTED_LABEL))).toBeNull();
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
-    expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),
+    expect(onDecide).toHaveBeenCalledWith("approved", expect.any(String),
       { jira_group: "bo-longchau" });
   });
 
   it("chọn group ngoài các ứng viên ⇒ cờ 'Ngoài danh sách đề xuất', vẫn duyệt được (R-11)", async () => {
     const onDecide = renderDialog(EDITABLE);
-    fireEvent.focus(screen.getByLabelText("Group Jira"));
+    fireEvent.click(screen.getByLabelText("Group Jira"));
     fireEvent.click(await screen.findByRole("button", { name: "bo-ketoan-qa" }));
     expect(screen.getByText(t(OFF_SUGGESTED_LABEL))).toBeTruthy();
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
-    expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),
+    expect(onDecide).toHaveBeenCalledWith("approved", expect.any(String),
       { jira_group: "bo-ketoan-qa" });
   });
 
   it("gõ mà chưa chọn ⇒ Đồng ý KHÔNG gửi, báo lỗi dưới ô + con trỏ về ô; chọn chữ đã gõ ⇒ gửi (T-22)", async () => {
     const onDecide = renderDialog(EDITABLE);
-    const search = screen.getByLabelText("Group Jira");
-    fireEvent.focus(search);
-    fireEvent.change(search, { target: { value: "bo-typed" } });
+    const trigger = screen.getByLabelText("Group Jira");
+    fireEvent.click(trigger);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "bo-typed" } });
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     expect(onDecide).not.toHaveBeenCalled();
     expect(screen.getByText(/Anh chị đã gõ «bo-typed» nhưng chưa chọn/).getAttribute("role")).toBe("alert");
-    expect(document.activeElement).toBe(search);
+    expect(document.activeElement).toBe(trigger);
     fireEvent.click(await screen.findByRole("button", { name: /Dùng giá trị đã gõ: «bo-typed»/ }));
     expect(screen.queryByText(/nhưng chưa chọn/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
-    expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),
+    expect(onDecide).toHaveBeenCalledWith("approved", expect.any(String),
       { jira_group: "bo-typed" });
   });
 
@@ -112,7 +110,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
     fireEvent.change(screen.getByLabelText("Project Jira"), { target: { value: "MAUONE" } });
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
-    expect(onDecide).toHaveBeenCalledWith("rejected", "compliance", expect.any(String), undefined);
+    expect(onDecide).toHaveBeenCalledWith("rejected", expect.any(String), undefined);
   });
 
   it("lỗi theo ô của server (422 fields) hiện dưới đúng ô", () => {
@@ -136,7 +134,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
   it("server không nạp được lựa chọn ⇒ câu lỗi trong danh sách, không vỡ hộp", async () => {
     vi.mocked(approvalAmendmentsApi.options).mockRejectedValue(new Error("boom"));
     renderDialog(EDITABLE);
-    fireEvent.focus(screen.getByLabelText("Group Jira"));
+    fireEvent.click(screen.getByLabelText("Group Jira"));
     expect(await screen.findByText(/Không tải được lựa chọn/)).toBeTruthy();
   });
 });
@@ -202,6 +200,54 @@ describe("Hộp duyệt — hai nút quyết định luôn thấy (#1729)", () =
   });
 });
 
+describe("Hộp duyệt — ghi chú chỉ bắt buộc khi Từ chối (R-17, ADR-0104)", () => {
+  it("không còn ô Nhóm lý do; nhãn nói rõ bắt buộc khi Từ chối + chỉ lưu nhật ký duyệt", () => {
+    renderDialog(BASE);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByText("Nhóm lý do")).toBeNull();
+    expect(noteBox().getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByText("(bắt buộc khi Từ chối)")).toBeTruthy();
+    expect(screen.getByText(/Chỉ lưu ở nhật ký duyệt, không đăng lên Jira\./)).toBeTruthy();
+  });
+
+  it("Đồng ý với ghi chú trống ⇒ gửi, ghi chú rỗng", () => {
+    const onDecide = renderDialog(BASE);
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    expect(onDecide).toHaveBeenCalledWith("approved", "", undefined);
+  });
+
+  it.each([["trống", ""], ["quá ngắn", "  ngắn  "]])(
+    "Từ chối với ghi chú %s ⇒ KHÔNG gửi, báo lỗi dưới ô + con trỏ về ô", (_label, value) => {
+      const onDecide = renderDialog(BASE);
+      fireEvent.change(noteBox(), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+      expect(onDecide).not.toHaveBeenCalled();
+      const err = screen.getByText(/Từ chối cần ghi chú ít nhất 10 ký tự/);
+      expect(err.getAttribute("role")).toBe("alert");
+      expect(noteBox().getAttribute("aria-invalid")).toBe("true");
+      expect(noteBox().getAttribute("aria-describedby")).toContain(err.id);
+      expect(document.activeElement).toBe(noteBox());
+    });
+
+  it("Từ chối bị chặn rồi bấm Đồng ý ⇒ lỗi ghi chú tắt, Đồng ý vẫn gửi", () => {
+    const onDecide = renderDialog(BASE);
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    expect(screen.getByText(/Từ chối cần ghi chú/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    expect(screen.queryByText(/Từ chối cần ghi chú/)).toBeNull();
+    expect(onDecide).toHaveBeenCalledWith("approved", "", undefined);
+  });
+
+  it("Từ chối với ghi chú ≥ 10 ký tự ⇒ gửi ghi chú đã trim, lỗi tắt", () => {
+    const onDecide = renderDialog(BASE);
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    fireEvent.change(noteBox(), { target: { value: "  Sai người được cấp quyền.  " } });
+    expect(screen.queryByText(/Từ chối cần ghi chú/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    expect(onDecide).toHaveBeenCalledWith("rejected", "Sai người được cấp quyền.", undefined);
+  });
+});
+
 describe("Hộp duyệt — ô sửa bắt buộc chặn Đồng ý (R-20)", () => {
   const REQUIRED: Approval = {
     ...BASE,
@@ -229,7 +275,7 @@ describe("Hộp duyệt — ô sửa bắt buộc chặn Đồng ý (R-20)", () 
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     expect(screen.queryByText("Ô này bắt buộc — chọn giá trị trước khi duyệt.")).toBeNull();
-    expect(onDecide).toHaveBeenCalledWith("approved", "compliance", expect.any(String),
+    expect(onDecide).toHaveBeenCalledWith("approved", expect.any(String),
       { jira_role: "developer" });
   });
 
@@ -237,7 +283,7 @@ describe("Hộp duyệt — ô sửa bắt buộc chặn Đồng ý (R-20)", () 
     const onDecide = renderDialog(REQUIRED);
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
-    expect(onDecide).toHaveBeenCalledWith("rejected", "compliance", expect.any(String), undefined);
+    expect(onDecide).toHaveBeenCalledWith("rejected", expect.any(String), undefined);
   });
 });
 
@@ -266,5 +312,15 @@ describe("Hộp duyệt — phiếu chỉ xem (R-21, can_decide=false)", () => {
   it("can_decide vắng ⇒ vẫn duyệt được như cũ", () => {
     renderDialog(BASE);
     expect(screen.getByRole("button", { name: "Đồng ý duyệt" })).toBeTruthy();
+  });
+});
+
+describe("Hộp duyệt — phiếu đã huỷ vì ca làm kết thúc (#2111)", () => {
+  it("chỉ đọc: không còn nút Đồng ý duyệt / Từ chối, không ô ghi chú", () => {
+    renderDialog({ ...BASE, status: "cancelled", decided_by: "system:run_ended" } as Approval);
+    expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Ghi chú/ })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("đã huỷ");
   });
 });

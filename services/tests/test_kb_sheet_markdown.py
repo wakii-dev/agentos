@@ -99,3 +99,52 @@ def test_short_answer_span_is_widened_to_its_sentence():
     assert expand_to_sentence("1 ngày", text) == \
         "Nhân viên ngành ICT trực cuối tuần được nghỉ bù 1 ngày."
     assert expand_to_sentence("không có", text) == "không có"
+
+
+def test_title_row_with_date_is_not_header():
+    md = xlsx_to_markdown(_xlsx({"PC": [
+        ["Thời gian áp dụng", "01/07/2022"],
+        ["Loại", "Mức"],
+        ["Thuê nhà", 1500000],
+        ["Xăng xe", 500000],
+    ]}))
+    assert "Thời gian áp dụng 01/07/2022" in md
+    assert "### PC · Thuê nhà" in md and "- Mức: 1500000" in md
+    assert "- Thời gian áp dụng:" not in md
+
+
+def test_long_policy_sentence_is_not_header():
+    from services.runtime.knowledge.sheet_markdown import _header_index
+
+    long = "Nhân viên được hưởng chế độ này khi đáp ứng đầy đủ các điều kiện sau đây"
+    assert len(long) > 60
+    assert _header_index([[long, "x"], ["Loại", "Mức"], ["a", "b"]]) == 1
+
+
+def test_pure_number_row_is_not_header():
+    from services.runtime.knowledge.sheet_markdown import _header_index
+
+    assert _header_index([["2022", "1500000"], ["Loại", "Mức"], ["a", "b"]]) == 1
+
+
+def test_header_needs_data_in_same_column_below():
+    from services.runtime.knowledge.sheet_markdown import _header_index
+
+    rows = [["A", "B", ""], ["", "", "x"], ["Loại", "Mức", ""], ["a", "b", ""]]
+    assert _header_index(rows) == 2
+
+
+def test_no_candidate_falls_back_to_first_two_cell_row():
+    from services.runtime.knowledge.sheet_markdown import _header_index
+
+    assert _header_index([["Tiêu đề"], ["01/07/2022", "5"], ["x", "y"]]) == 1
+    assert _header_index([["chỉ một ô"], ["khác"]]) is None
+
+
+def test_year_header_over_numeric_data_stays_header():
+    md = xlsx_to_markdown(_xlsx({"PC": [
+        ["Loại", "2022", "2023"],
+        ["Thuê nhà", "1500000", "1600000"],
+        ["Xăng xe", "500000", "550000"],
+    ]}))
+    assert "### PC · Thuê nhà" in md and "- 2023: 1600000" in md

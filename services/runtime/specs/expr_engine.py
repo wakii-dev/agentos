@@ -21,7 +21,8 @@ Determinism note: code that runs as part of a skill step must be reproducible (n
 wall-clock / no randomness), so the engine exposes no time/random helpers. "Now" arrives
 only as a run-scoped name bound by the caller: :data:`RUN_DATE` (``run_date``, spec
 teach-compose-v2 R-2) is the run's calendar date taken from its frozen parameter clock
-(``run_param_check.PARAM_CLOCK_KEY``) and bound with :meth:`ExprEngine.with_names`.
+(``run_param_check.PARAM_CLOCK_KEY``) and bound with :meth:`ExprEngine.with_names`;
+:data:`RUN_ZONE` (``run_zone``, spec ams-inc-15-1-aegis #2047) is that clock's IANA zone.
 """
 
 from __future__ import annotations
@@ -38,8 +39,10 @@ from typing import Any, Callable, Mapping
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
 from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
-                        _regex_extract, _regex_match, _split_text, _text_replace)
+                        _regex_extract, _regex_match, _split_text, _text_replace,
+                        _upper_text, _fold_text)
 from .expr_rows import ROW_CALL_SHAPES, ROW_FUNCTIONS, ROW_VOCAB, limit_message
+from .expr_dates import DATE_CALL_SHAPES, DATE_FUNCTIONS, DATE_VOCAB
 from .expr_language import (
     ExpressionAnalysisError,
     CallShape,
@@ -265,8 +268,6 @@ _THOUSANDS_SEP = re.compile(r"(?<=\d),(?=\d{3}(?:\D|$))")
 
 # Date helpers come from the leaf SoT module (stdlib-only, no pandas import here) so the
 # engine, the boundary parse and any other caller share ONE parse/format policy (R-8).
-from datetime import timedelta as _timedelta  # noqa: E402
-
 from services.runtime.datetime_util import (  # noqa: E402
     coerce_scalar as _coerce_moment,
     friendly_to_strftime as _friendly_to_strftime,
@@ -330,32 +331,7 @@ def _dt_between(start: Any, end: Any, divisor: float) -> "float | None":
     return (b - a).total_seconds() / divisor
 
 
-def _dt_add_days(value: Any, days: Any) -> Any:
-    """*value* shifted by *days* (may be negative / fractional-free). ``None``-safe."""
-    moment = _coerce_moment(value)
-    if moment is None:
-        return None
-    try:
-        n = int(days)
-    except (TypeError, ValueError):
-        return None
-    return moment + _timedelta(days=n)
-
-
-def _dt_add(value: Any, days: Any = 0, hours: Any = 0, minutes: Any = 0, seconds: Any = 0) -> Any:
-    """*value* shifted by an offset. The general form the idiom rewrite maps ``+ Timedelta(
-    days=…, hours=…)`` onto (``dt_add_days`` covers only whole days). ``None``-safe."""
-    moment = _coerce_moment(value)
-    if moment is None:
-        return None
-    try:
-        return moment + _timedelta(
-            days=int(days), hours=int(hours), minutes=int(minutes), seconds=int(seconds)
-        )
-    except (TypeError, ValueError):
-        return None
-
-
+# dt_add_days / dt_add / dt_add_months live in ``expr_dates`` (size budget).
 def _dt_at_time(value: Any, hour: Any = 0, minute: Any = 0, second: Any = 0) -> Any:
     """The same day at ``HH:MM:SS`` or at legacy numeric ``hour, minute, second``."""
     moment = _coerce_moment(value)
@@ -509,7 +485,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     # Excel `&`-faithful cell text (null → "", `12.0` → "12") so a composed key matches.
     "cell_text": _cell_text,
     "first_text": _first_text,  # first non-blank text of a maybe-list cell (#1876)
-    "text_replace": _text_replace,
+    "text_replace": _text_replace, "upper_text": _upper_text, "fold_text": _fold_text,
     "join_text": _join_text, "split_text": _split_text, **ROW_FUNCTIONS,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
@@ -528,9 +504,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "dt_seconds_between": lambda a, b: _dt_between(a, b, 1.0),
     "dt_minutes_between": lambda a, b: _dt_between(a, b, 60.0),
     "dt_hours_between": lambda a, b: _dt_between(a, b, 3600.0),
-    "dt_days_between": lambda a, b: _dt_between(a, b, 86400.0),
-    "dt_add_days": _dt_add_days,
-    "dt_add": _dt_add,
+    "dt_days_between": lambda a, b: _dt_between(a, b, 86400.0), **DATE_FUNCTIONS,
     "dt_at_time": _dt_at_time,
     "dt_time_in_window": _dt_time_in_window,
     "dt_le": lambda a, b: _dt_compare(a, b, "le"),
@@ -558,15 +532,14 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
     "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),), **ROW_CALL_SHAPES,
-    "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
+    "text_replace": (_C(3, 4, allowed_keywords=("count",)),), "upper_text": (_C(1, 1),), "fold_text": (_C(1, 1),),
     **dict.fromkeys(("join_text", "split_text"), (_C(1, 2, allowed_keywords=("sep",)),)),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
     "dt_year": (_C(1, 1),), "dt_month": (_C(1, 1),), "dt_day": (_C(1, 1),),
     "dt_hour": (_C(1, 1),), "dt_minute": (_C(1, 1),), "dt_second": (_C(1, 1),),
     "dt_weekday": (_C(1, 1),), "dt_seconds_between": (_C(2, 2),),
     "dt_minutes_between": (_C(2, 2),), "dt_hours_between": (_C(2, 2),),
-    "dt_days_between": (_C(2, 2),), "dt_add_days": (_C(2, 2),),
-    "dt_add": (_C(1, 5, allowed_keywords=("days", "hours", "minutes", "seconds")),),
+    "dt_days_between": (_C(2, 2),), **DATE_CALL_SHAPES,
     "dt_at_time": (_C(2, 2, clock_literals=(1,)), _C(4, 4, integer_literals=(1, 2, 3))),
     "dt_time_in_window": (_C(5, 5, clock_literals=(1, 2), boolean_literals=(3, 4)),),
     "dt_le": (_C(2, 2),), "dt_lt": (_C(2, 2),), "dt_ge": (_C(2, 2),),
@@ -594,6 +567,12 @@ SAFE_FUNCTION_DOCS.update({
         "Replace a substring in a text value.",
         "text_replace(col['Mã'], '-', '')", _CALL_SHAPES["text_replace"],
     ),
+    "upper_text": VocabEntry("upper_text(value)", "text", "propagate", "Viết hoa một giá trị văn bản.",
+                             "Upper-case a text value.", "upper_text(col['Mã'])", _CALL_SHAPES["upper_text"]),
+    "fold_text": VocabEntry("fold_text(value)", "text", "propagate",
+                            "Bỏ dấu + viết thường để so khớp (Hóa / Hoá / hoa như nhau).",
+                            "Accent-fold + lower-case a text for matching.", "fold_text(col['Mô tả'])",
+                            _CALL_SHAPES["fold_text"]),
     "join_text": VocabEntry(
         "join_text(items, sep=', ')", "text", "propagate",
         "Nối danh sách giá trị thành một chuỗi (bỏ ô rỗng, phẳng 1 cấp).",
@@ -718,15 +697,7 @@ SAFE_FUNCTION_DOCS.update({
     "dt_seconds_between": _dt_between_entry("dt_seconds_between", "giây", "Seconds"),
     "dt_minutes_between": _dt_between_entry("dt_minutes_between", "phút", "Minutes"),
     "dt_hours_between": _dt_between_entry("dt_hours_between", "giờ", "Hours"),
-    "dt_days_between": _dt_between_entry("dt_days_between", "ngày", "Days"),
-    "dt_add_days": VocabEntry("dt_add_days(value, days)", "datetime", "propagate",
-                              "Dời một thời điểm đi số ngày (âm hoặc dương); null → null.",
-                              "Shift a moment by a number of days (may be negative); null → null.",
-                              "dt_add_days(col['Ngày'], 1)", _CALL_SHAPES["dt_add_days"]),
-    "dt_add": VocabEntry("dt_add(value, days=0, hours=0, minutes=0, seconds=0)", "datetime", "propagate",
-                         "Dời một thời điểm theo ngày/giờ/phút/giây; null → null.",
-                         "Shift a moment by days/hours/minutes/seconds; null → null.",
-                         "dt_add(col['Mốc'], hours=2)", _CALL_SHAPES["dt_add"]),
+    "dt_days_between": _dt_between_entry("dt_days_between", "ngày", "Days"), **DATE_VOCAB,
     "dt_text": VocabEntry("dt_text(value, fmt)", "datetime", "empty-on-missing",
                           "Định dạng một thời điểm ra chuỗi (dd/MM/yyyy HH:mm); không phải thời điểm → \"\".",
                           "Format a moment to text (dd/MM/yyyy HH:mm); non-moment → \"\".",
@@ -759,6 +730,8 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
 _JSON_LITERALS: dict[str, Any] = {"null": None, "true": True, "false": False}
 #: Run-scoped name (R-2): the run's calendar date (naive midnight) from its frozen clock.
 RUN_DATE = "run_date"
+#: Run-scoped name (#2047): the IANA zone of the run's frozen clock (``dt_in_zone``'s zone).
+RUN_ZONE = "run_zone"
 
 
 class ExprEngine:
@@ -994,7 +967,7 @@ def evaluate_bool(expr: str, context: Mapping[str, Any] | None = None) -> bool:
 
 
 __all__ = [
-    "ExprEngine", "RUN_DATE",
+    "ExprEngine", "RUN_DATE", "RUN_ZONE",
     "ExprError",
     "ExprSyntaxError",
     "ExprSecurityError",

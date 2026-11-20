@@ -24,6 +24,34 @@ describe("isChatCard", () => {
   });
 });
 
+describe("isChatCard — form field sample (run-input-sample-file AD-4)", () => {
+  const sample = { workflow_id: "wf_1", input_name: "contract_list", version: 1, filename: "mau.xlsx" };
+  const form = (field: Record<string, unknown>) => ({
+    card: "form", form_id: "f", plan_hash: "h",
+    fields: [{ name: "contract_list", type: "file", label: "Danh sách", required: true, ...field }],
+  });
+
+  it("accepts a file field with or without a well-formed sample", () => {
+    expect(isChatCard(form({}))).toBe(true);
+    expect(isChatCard(form({ sample }))).toBe(true);
+    expect(isChatCard({ ...form({}), advanced: [{ name: "x", type: "file", label: "X", required: false, sample }] })).toBe(true);
+  });
+
+  it("a malformed sample ⇒ the card is skipped (closed object, version ≥ 1)", () => {
+    const { filename: _f, ...noName } = sample;
+    for (const broken of [
+      null, "wf_1", [], noName,
+      { ...sample, version: 0 }, { ...sample, version: 1.5 }, { ...sample, version: "1" },
+      { ...sample, workflow_id: "" }, { ...sample, input_name: 3 },
+      { ...sample, url: "https://s3.example.com/x" },
+    ]) {
+      expect(isChatCard(form({ sample: broken })), JSON.stringify(broken)).toBe(false);
+    }
+    // Only a file field may carry one.
+    expect(isChatCard(form({ type: "text", sample }))).toBe(false);
+  });
+});
+
 describe("isChatCard — cowork-sheet-row-enrich kinds", () => {
   it("accepts work_plan, sheet_preview, permission_request, error_recovery", () => {
     for (const kind of ["work_plan", "sheet_preview", "permission_request", "error_recovery"] as const) {

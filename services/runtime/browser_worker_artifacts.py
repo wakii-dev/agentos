@@ -29,6 +29,20 @@ class RecordingReplayError(RuntimeError):
         super().__init__(reason)
 
 
+def put_object_ref(client, *, bucket: str | None, key: str, body: bytes,
+                   content_type: str) -> str:
+    """Store ``body`` at ``bucket/key`` and return its ``minio://<bucket>/<key>`` ref —
+    FAIL LOUD (no client / bucket raises, a ``put_object`` error propagates).
+
+    The ONE ``upload_ref`` core of every replay writer (spec recording-screenshot-evidence
+    R-2): the run writer below and the Studio test-run writer
+    (``routes_recording_library._TestRunArtifactWriter``) differ only in their key."""
+    if client is None or not bucket:
+        raise RuntimeError("object store unavailable — the file cannot be kept")
+    client.put_object(Bucket=bucket, Key=key, Body=body, ContentType=content_type)
+    return f"minio://{bucket}/{key}"
+
+
 class _MinIOArtifactWriter:
     """Best-effort uploader for browser evidence.
 
@@ -59,30 +73,52 @@ class _MinIOArtifactWriter:
             logger.warning("MinIO client unavailable: %s", exc)
             return None
 
-    def upload(self, *, name: str, body: bytes, content_type: str) -> int | None:
-        client = self._client()
-        if client is None or not self.run_id:
-            return None
+    def _key(self, name: str) -> str:
         # Tenant-prefix the key so artifacts are namespaced per tenant (hard
         # multi-tenant isolation); fall back to the run-scoped key when the
         # tenant is unknown. Reads use the key stored in artifacts.path, so old
         # run-scoped objects keep resolving.
         if self.tenant_id:
-            key = f"tenants/{self.tenant_id}/runs/{self.run_id}/browser/{uuid4().hex[:12]}-{name}"
-        else:
-            key = f"runs/{self.run_id}/browser/{uuid4().hex[:12]}-{name}"
+            return f"tenants/{self.tenant_id}/runs/{self.run_id}/browser/{uuid4().hex[:12]}-{name}"
+        return f"runs/{self.run_id}/browser/{uuid4().hex[:12]}-{name}"
+
+    def _register(self, *, name: str, key: str, body: bytes, content_type: str) -> int | None:
+        if self.store is None:
+            return None
+        try:
+            return self.store.add_artifact(
+                self.run_id, name, key, content_type=content_type, size_bytes=len(body),
+            )
+        except Exception as exc:  # pragma: no cover
+            logger.warning("artifact register failed (%s): %s", name, exc)
+            return None
+
+    def upload(self, *, name: str, body: bytes, content_type: str) -> int | None:
+        client = self._client()
+        if client is None or not self.run_id:
+            return None
+        key = self._key(name)
         try:
             client.put_object(Bucket=self.bucket, Key=key, Body=body, ContentType=content_type)
         except Exception as exc:  # pragma: no cover - infra path
             logger.warning("MinIO upload failed (%s): %s", name, exc)
             return None
-        if self.store is None:
-            return None
-        try:
-            artifact_id = self.store.add_artifact(
-                self.run_id, name, key, content_type=content_type, size_bytes=len(body),
-            )
-            return artifact_id
-        except Exception as exc:  # pragma: no cover
-            logger.warning("artifact register failed (%s): %s", name, exc)
-            return None
+        return self._register(name=name, key=key, body=body, content_type=content_type)
+
+    def upload_ref(self, *, name: str, body: bytes, content_type: str) -> str:
+        """Store ``body`` and return its ``minio://<bucket>/<key>`` ref — FAIL LOUD.
+
+        For a file that IS the deliverable of a step (a replay ``screenshot``, spec
+        recording-screenshot-evidence R-2): a later step reads it by ref (``object_refs``
+        checks bucket + tenant; ``mcp_file_input._require_own_file`` needs the run id as a
+        key segment), so no object store, no run or no tenant raises instead of the
+        best-effort ``None`` of :meth:`upload`. The artifact row is still registered
+        (best-effort) so the run lists the file."""
+        if not self.run_id or not self.tenant_id:
+            raise RuntimeError("object store unavailable for this run (no run or tenant) "
+                               "— the file cannot be kept")
+        key = self._key(name)
+        ref = put_object_ref(self._client(), bucket=self.bucket, key=key, body=body,
+                             content_type=content_type)
+        self._register(name=name, key=key, body=body, content_type=content_type)
+        return ref

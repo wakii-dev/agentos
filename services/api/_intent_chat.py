@@ -152,6 +152,7 @@ def _missing_inputs(
     refused ones with their reason. No renderable field ⇒ only the link, as before.
     """
     from services.runtime.ai import chat_cards as cards
+    from services.runtime.ai.chat_card_samples import with_samples
     from services.runtime.ai.surface_cowork import definition_of
     from services.runtime.intent.labels import ref_of
     from services.runtime.intent.slots import tenant_today
@@ -160,7 +161,9 @@ def _missing_inputs(
     name = str(context.get("name") or plan.target)
     path = WORKFLOW_PATH.format(workflow_id=ref_of(plan.target))
     definition = context.get("definition") or {}
-    form = cards.missing_form(definition, plan, title=name, text=text,
+    shown = with_samples(definition, conn, tenant_id=tenant_id,  # R-5: "Tải file mẫu"
+                         workflow_id=context.get("workflow_id"))
+    form = cards.missing_form(shown, plan, title=name, text=text,
                               today=tenant_today(tenant_id), submitted=submitted,
                               problems=problems, turn_id=turn_id) if definition else None
     link = cards.next_steps([{"id": path, "kind": "link", "label": (
@@ -229,8 +232,9 @@ def _route(
     )
     from services.runtime.intent.chat_kinds import READ_KINDS, reply_for_plan
     from services.runtime.intent.context import allowed_labels
+    from services.runtime.intent import ticket_ref
     from services.runtime.intent.gateway import (
-        OUTCOME_BLOCKED, OUTCOME_CLARIFY, gateway_turn,
+        OUTCOME_BLOCKED, OUTCOME_CLARIFY, TurnContext, gateway_turn,
     )
 
     submitted: dict = dict((form or {}).get("values") or {})
@@ -249,11 +253,16 @@ def _route(
         text = prior_turn_text(conn, tenant_id=tenant_id, turn_id=form.get("of_turn"),
                                principal_sub=principal.username) or text
     allowed = allowed_labels(conn, principal, tenant_id=tenant_id)
+    # #2201: a turn that is ONLY a ticket key / link offers the tenant's intake workflow
+    # (code, no model); the gateway still checks RBAC and verifies the key as the person.
+    ticket = None if form is not None or chosen_label else ticket_ref.propose(
+        conn, tenant_id=tenant_id, text=text)
     outcome = gateway_turn(
         conn, principal=principal, surface="kb_chat", text=text,
         tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
         inputs={k: v for k, v in submitted.items() if k not in problems} or None,
-        allowed=allowed, principal_token=principal_token)
+        allowed=allowed, principal_token=principal_token,
+        context=None if ticket is None else TurnContext(lambda: ticket, request=text))
     plan = outcome.plan
     if outcome.outcome == OUTCOME_BLOCKED and plan is None and form is not None:
         # a submitted form is no question for the KB: refuse on the card's own turn

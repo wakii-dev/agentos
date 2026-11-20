@@ -17,6 +17,9 @@
  * text is returned under at REPLAY time; the step itself carries no page text.
  * A `capture_page` step (spec cowork-sheet-row-enrich H1) carries only the
  * bare `filename` the page is saved under at REPLAY time — again no content.
+ * A `screenshot` step (spec recording-screenshot-evidence R-1) is inserted by the
+ * Recording Studio editor, never recorded here, and only the server's browser
+ * replays it: this build refuses a job that carries one (R-9, `replay.ts`).
  */
 
 /** `RECORDED_STEP_SCHEMA.properties.action.enum`, same order. */
@@ -34,6 +37,7 @@ export const RECORDED_ACTIONS = [
   "__login_phase_end",
   "read_text",
   "capture_page",
+  "screenshot",
 ] as const;
 
 /** `…selectors.items.properties.strategy.enum`, same order. */
@@ -281,6 +285,29 @@ export function isCaptureOnly(steps: readonly Step[]): boolean {
     replayed.some((step) => step.action === "capture_page") &&
     replayed.every((step) => (CAPTURE_ONLY_ACTIONS as readonly string[]).includes(step.action))
   );
+}
+
+/**
+ * The first step a run starting at `from` would reach whose action is not in
+ * `replayable`, or `null` — so a job this build cannot finish is refused before
+ * it acts (R-9). With `stopBeforeSeq` (a test replay's stop point) the steps
+ * from that seq on are never reached and do not count.
+ */
+export function firstUnreplayable(
+  steps: readonly Step[],
+  from: number,
+  replayable: readonly string[],
+  stopBeforeSeq?: number,
+): Step | null {
+  for (const step of steps.slice(from)) {
+    if (stopBeforeSeq !== undefined && step.seq >= stopBeforeSeq) {
+      return null;
+    }
+    if (!replayable.includes(step.action)) {
+      return step;
+    }
+  }
+  return null;
 }
 
 /** Milliseconds a step may take, bounded. */

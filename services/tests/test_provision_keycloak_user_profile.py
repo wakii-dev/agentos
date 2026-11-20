@@ -15,6 +15,7 @@ replaced by a file-backed fake of the ``/users/profile`` resource. No Keycloak i
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -219,7 +220,6 @@ def test_verify_chain_groups_accepts_complete_setup(tmp_path: Path) -> None:
 # ── TD-0628: local seeder helpers (infra/keycloak/_chain_groups.py) ─────────────
 
 def _chain_groups_module():
-    import importlib.util
     spec = importlib.util.spec_from_file_location(
         "_chain_groups", ROOT / "infra" / "keycloak" / "_chain_groups.py")
     mod = importlib.util.module_from_spec(spec)
@@ -266,3 +266,15 @@ def test_seeder_and_cowork_share_the_one_groups_mapper_definition() -> None:
     assert 'UNMANAGED_POLICY = "ADMIN_EDIT"' in seed
     assert "ensure_groups_mapper" in seed and "sync_user_chain" in seed
     assert "CHAIN_GROUPS_MAPPER" in cowork
+
+
+def test_human_clients_drop_legacy_agentos_web() -> None:
+    """spec prod-readiness R-10: agentos-web is not managed; a prod realm has none, so the
+    groups-mapper owners must not require it (provision-kb-groups fails on a missing one)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "_chain_groups", ROOT / "infra" / "keycloak" / "_chain_groups.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert "agentos-web" not in mod.HUMAN_CLIENTS
+    assert set(mod.HUMAN_CLIENTS) == {"agentos-bff", "rai-cowork"}

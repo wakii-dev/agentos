@@ -1,0 +1,565 @@
+{
+  "server_key": "vac-log-read",
+  "display_name": "Tiêm chủng Long Châu (Vaccine) — tra log thao tác theo mốc tra (aegis vac-log-read)",
+  "_comment": [
+    "aegis vac-log-read / vac-log-errors (spec ams-log-trace-multi-chain AD-1, AD-3, AD-9, T-4): AgentOS goes first, aegis follows. SAME contract and output fields as ict-log-read / ict-log-errors (AD-3: no per-chain branch in AgentOS); tool names repeat across servers, the server disambiguates. Wire = aegis's. Phrase VAC-TEST-0001 = one view + one write + one write answered HTTP 500 (with its error message on vac-log-errors) per source; VAC-TEST-0001-TIMEOUT = every search answers a 504 timeout tool error; any other phrase = no rows. Mode __timeout__ forces the 504. Index names and employee codes NV-VAC-TEST-000x are placeholders. SYNTHETIC, PII-clean.",
+    "stage 2b: search*Logs honour scope as DATA (fixture_by_argument [phrase, scope, from, to]; '<phrase>|actions' = rows with a method outside GET/HEAD/OPTIONS or HTTP >= 400)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-log-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "searchRsaOrderLogs",
+      "description": "Tra log HTTP của RSA Vaccine (đơn tiêm chủng), chuỗi Vaccine (index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa size dòng, chỉ trường tầng ngoài (id, index, giờ, method, path, status, mã NV, trace/request id) — không body, không header. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "Số dòng log tối đa trả về (1–500)"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "actions",
+              "all"
+            ],
+            "default": "all",
+            "description": "Tầng lấy (AD-14): actions = chỉ dòng ghi hoặc lỗi (method ngoài GET/HEAD/OPTIONS hoặc status >= 400); all = mọi dòng (mặc định)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (căn cứ trích dẫn)"
+                },
+                "index": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Index log chứa bản ghi"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601, UTC)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi (có thể chứa mã đơn)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP của phản hồi"
+                },
+                "employee_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên thực hiện thao tác"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết (liên kết các dòng của cùng một luồng) — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
+                },
+                "request_id": {
+                  "type": [
+                    "string",
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã yêu cầu — nguồn .NET (Serilog) có thể ghi thành mảng chuỗi; AgentOS lấy phần tử đầu không rỗng (#1876)"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại dòng log theo logger nguồn (tuỳ chọn): NestLogger = request người dùng gọi vào service, CoreService = service gọi ra service khác, InternalException = ghi lỗi nội bộ, giá trị khác giữ nguyên. Thiếu ⇒ AgentOS suy chiều từ path (URL tuyệt đối = gọi ra)."
+                }
+              }
+            },
+            "description": "Các dòng log khớp mốc tra, theo thời gian; chỉ trường tầng ngoài, không có body"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp (có thể lớn hơn số dòng trả về)"
+          },
+          "truncated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi số dòng khớp vượt giới hạn size (danh sách bị cắt)"
+          },
+          "partial": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi ES trả kết quả một phần (timeout/shard lỗi). aegis đặt allow_partial_search_results=false nên bình thường không có (AD-15)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0,
+          "truncated": false
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"search timed out (allow_partial_search_results=false)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": [
+        "phrase",
+        "scope",
+        "from",
+        "to"
+      ],
+      "fixture_overrides": {
+        "VAC-TEST-0001": {
+          "hits": [
+            {
+              "id": "mock-log-vac-0001",
+              "index": "logs-mock-vac-rsaorder-2026.11.11",
+              "ts": "2026-11-11T02:00:00Z",
+              "method": "GET",
+              "path": "/api/v1/order/VAC-TEST-0001",
+              "status": 200,
+              "employee_code": "NV-VAC-TEST-0001",
+              "trace_id": "trace-mock-vac-0001",
+              "request_id": "req-mock-vac-0001"
+            },
+            {
+              "id": "mock-log-vac-0002",
+              "index": "logs-mock-vac-rsaorder-2026.11.11",
+              "ts": "2026-11-11T02:02:00Z",
+              "method": "POST",
+              "path": "/api/v1/order/VAC-TEST-0001/confirm",
+              "status": 200,
+              "employee_code": "NV-VAC-TEST-0001",
+              "trace_id": "trace-mock-vac-0002",
+              "request_id": "req-mock-vac-0002"
+            },
+            {
+              "id": "mock-log-vac-0003",
+              "index": "logs-mock-vac-rsaorder-2026.11.11",
+              "ts": "2026-11-11T02:04:00Z",
+              "method": "PUT",
+              "path": "/api/v1/order/VAC-TEST-0001/cancel",
+              "status": 500,
+              "employee_code": "NV-VAC-TEST-0002",
+              "trace_id": "trace-mock-vac-0003",
+              "request_id": "req-mock-vac-0003"
+            }
+          ],
+          "total": 3,
+          "truncated": false
+        },
+        "VAC-TEST-0001|actions": {
+          "hits": [
+            {
+              "id": "mock-log-vac-0002",
+              "index": "logs-mock-vac-rsaorder-2026.11.11",
+              "ts": "2026-11-11T02:02:00Z",
+              "method": "POST",
+              "path": "/api/v1/order/VAC-TEST-0001/confirm",
+              "status": 200,
+              "employee_code": "NV-VAC-TEST-0001",
+              "trace_id": "trace-mock-vac-0002",
+              "request_id": "req-mock-vac-0002"
+            },
+            {
+              "id": "mock-log-vac-0003",
+              "index": "logs-mock-vac-rsaorder-2026.11.11",
+              "ts": "2026-11-11T02:04:00Z",
+              "method": "PUT",
+              "path": "/api/v1/order/VAC-TEST-0001/cancel",
+              "status": 500,
+              "employee_code": "NV-VAC-TEST-0002",
+              "trace_id": "trace-mock-vac-0003",
+              "request_id": "req-mock-vac-0003"
+            }
+          ],
+          "total": 2,
+          "truncated": false
+        },
+        "VAC-TEST-0001-TIMEOUT": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"search timed out (allow_partial_search_results=false)\",\"status\":504}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "profileRsaOrderLogs",
+      "description": "Thăm dò log HTTP của RSA Vaccine (đơn tiêm chủng), chuỗi Vaccine (index cố định ở aegis) theo một mốc tra trong một khoảng thời gian: đếm số dòng theo ô giờ (interval) với ba bộ lọc con ghi / lỗi / xem, size 0 — KHÔNG trả nội dung dòng log nào. Dùng để cắt khoảng tra trước khi đọc dòng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to",
+          "interval"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "1h"
+            ],
+            "description": "Độ rộng một ô giờ của date_histogram (AD-12)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các ô giờ có dòng (min_doc_count 1), theo thời gian",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đầu ô giờ (ISO-8601, UTC)"
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Số dòng khớp trong ô"
+                },
+                "writes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Số dòng ghi (method ngoài GET/HEAD/OPTIONS)"
+                },
+                "failed": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Số dòng lỗi (status >= 400)"
+                },
+                "reads": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Số dòng xem (GET/HEAD/OPTIONS)"
+                }
+              }
+            }
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp trong cả khoảng tra (track_total_hits)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "buckets": [],
+          "total": 0
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "VAC-TEST-0001": {
+          "buckets": [
+            {
+              "ts": "2026-11-11T02:00:00Z",
+              "count": 3,
+              "writes": 2,
+              "failed": 1,
+              "reads": 1
+            }
+          ],
+          "total": 3
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "summarizeRsaOrderViews",
+      "description": "Gom lượt xem (GET/HEAD) trong log HTTP của RSA Vaccine (đơn tiêm chủng), chuỗi Vaccine (index cố định ở aegis) theo (path, mã NV) cho một mốc tra trong một khoảng thời gian: mỗi nhóm có số lượt, giờ đầu/cuối, status lớn nhất; phân trang bằng con trỏ after. Không trả dòng log, không body. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Con trỏ trang tiếp (after_key mờ do trang trước trả); bỏ trống = trang đầu"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Nhóm lượt xem theo (path, mã NV) — composite aggregation",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được xem"
+                },
+                "employee_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên xem (null khi log nguồn không ghi)"
+                },
+                "count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Số lượt xem trong nhóm"
+                },
+                "first_ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Lượt xem đầu (ISO-8601, UTC)"
+                },
+                "last_ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Lượt xem cuối (ISO-8601, UTC)"
+                },
+                "max_status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Status lớn nhất của nhóm"
+                }
+              }
+            }
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con trỏ trang tiếp (after_key); không có ở trang cuối"
+          },
+          "missing_path_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Số dòng xem không có path (không vào nhóm nào)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "groups": [],
+          "missing_path_count": 0
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "VAC-TEST-0001": {
+          "groups": [
+            {
+              "path": "/api/v1/order/VAC-TEST-0001",
+              "employee_code": "NV-VAC-TEST-0001",
+              "count": 1,
+              "first_ts": "2026-11-11T02:00:00Z",
+              "last_ts": "2026-11-11T02:00:00Z",
+              "max_status": 200
+            }
+          ],
+          "missing_path_count": 0
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

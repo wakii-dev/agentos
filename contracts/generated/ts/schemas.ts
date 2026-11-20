@@ -86,6 +86,12 @@ export type ChatCard =
         max_length?: number | null;
         values?: string[];
         value_hints?: (string | null)[];
+        sample?: {
+          workflow_id: string;
+          input_name: string;
+          version: number;
+          filename: string;
+        };
       }[];
       advanced: {
         name: string;
@@ -100,6 +106,12 @@ export type ChatCard =
         max_length?: number | null;
         values?: string[];
         value_hints?: (string | null)[];
+        sample?: {
+          workflow_id: string;
+          input_name: string;
+          version: number;
+          filename: string;
+        };
       }[];
     }
   | {
@@ -115,6 +127,54 @@ export type ChatCard =
       }[];
       confirm_label: string;
       cancel_label: string;
+      edit_form?: {
+        card: "form";
+        form_id: string;
+        turn_id: string;
+        plan_hash: string;
+        title: string;
+        submit_label: string;
+        fields: {
+          name: string;
+          type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
+          label: string;
+          required: boolean;
+          value: string | number | boolean | null;
+          source?: "derived" | "user" | "default";
+          note?: string | null;
+          min?: number | null;
+          max?: number | null;
+          max_length?: number | null;
+          values?: string[];
+          value_hints?: (string | null)[];
+          sample?: {
+            workflow_id: string;
+            input_name: string;
+            version: number;
+            filename: string;
+          };
+        }[];
+        advanced: {
+          name: string;
+          type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
+          label: string;
+          required: boolean;
+          value: string | number | boolean | null;
+          source?: "derived" | "user" | "default";
+          note?: string | null;
+          min?: number | null;
+          max?: number | null;
+          max_length?: number | null;
+          values?: string[];
+          value_hints?: (string | null)[];
+          sample?: {
+            workflow_id: string;
+            input_name: string;
+            version: number;
+            filename: string;
+          };
+        }[];
+      };
     }
   | {
       card: "run_status";
@@ -3786,6 +3846,10 @@ export interface WorkerPackDefinition {
             };
           };
           /**
+           * Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps).
+           */
+          columns_only?: boolean;
+          /**
            * Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
            */
           headline?: string;
@@ -3831,6 +3895,10 @@ export interface WorkerPackDefinition {
             };
           };
           /**
+           * Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps).
+           */
+          columns_only?: boolean;
+          /**
            * Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
            */
           headline?: string;
@@ -3856,7 +3924,7 @@ export interface WorkerPackDefinition {
   [k: string]: unknown;
 }
 /**
- * One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+ * One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "WorkerPackSkillUsageStep".
@@ -3878,6 +3946,12 @@ export interface WorkerPackSkillUsageStep {
    */
   inputs?: {};
   for_each?: WorkerPackForEach;
+  /**
+   * Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+   */
+  config?: {
+    input_constraints?: WorkerPackInputConstraints;
+  };
   /**
    * Trace back to the template row.
    */
@@ -3963,6 +4037,18 @@ export interface WorkerPackForEach {
   actor_from?: string;
 }
 /**
+ * Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackInputConstraints".
+ */
+export interface WorkerPackInputConstraints {
+  [k: string]: {
+    exclude_policy: string;
+    value_from?: string;
+  };
+}
+/**
  * Any non-skill step of the closed executable vocabulary (services/runtime/specs/step_vocab.py::EXECUTABLE_STEP_TYPES minus ai_generated): approval, governance_gate, noop, activity. The remaining members follow spec_workflow.build_workflow_definition and are validated by the loader.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3985,6 +4071,10 @@ export interface WorkerPackWorkflowInput {
    * Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system.
    */
   provenance?: "synthetic" | "real";
+  /**
+   * A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it).
+   */
+  sample?: boolean;
   /**
    * Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person.
    */

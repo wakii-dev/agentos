@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from .chat_card_schema import PARKED_RUN_PHASES
+from .kb_persona_copy import RUN_ERROR_PUBLIC
 
 logger = logging.getLogger("agentos.runtime.ai.chat_run_chain")
 
@@ -51,18 +52,36 @@ STOP_UNREADABLE = "unreadable"
 _SUCCEEDED = "succeeded"
 #: Longest failure reason quoted in a message: a sentence, not a transcript.
 MAX_FAILURE_CHARS = 240
-#: Said when a failed run's error is not a sentence meant for a person.
-GENERIC_FAILURE = "Một bước của quy trình gặp lỗi hệ thống; chi tiết ở trang lượt chạy."
+#: Said when a run's error is not a sentence meant for a person (persona copy, P5.7).
+GENERIC_FAILURE = RUN_ERROR_PUBLIC
 _ERROR_TYPE_PREFIX = re.compile(r"^(?:[A-Za-z_][\w.]*:\s+)+")
-#: Text written for a person in this product is Vietnamese; an English or code-shaped
-#: error is internal until proved otherwise, so it never reaches the chat. Engine refusals
-#: are Vietnamese too but quote ids and lists (``allowed_targets``, ``['wf_a']``), and a
-#: connection error quotes an address: those count as code-shaped as well.
+# ── #2113: what of a run's error the chat may quote ─────────────────────────────────
+# A declared reason (Vietnamese, written for a person) may interpolate a step's
+# ``"TYPE: message"`` error. Only the TECHNICAL fragment is removed; the sentence stays.
+#: An exception class quoted inside a sentence and its message, up to ``)`` / ``·`` / end.
+_ERROR_CLASS = re.compile(
+    r"\b[A-Z][A-Za-z0-9_]*(?:Error|Exception)\b:?\s*(?P<payload>[^)·]*)")
+#: A message that is not written for a person (an upstream response, ids, paths).
+_TECHNICAL = re.compile(r"[{}\"]|\w_\w|\bstatus\b|\bresponse\b|\brequest.?id\b|\.py\b",
+                        re.IGNORECASE)
+#: Fragments removed wherever they stand: a JSON object, a request id, an HTTP status.
+_FRAGMENTS = (
+    re.compile(r"\{[^{}]*\}"),
+    re.compile(r"\"?\brequest[ _-]?id\b\"?\s*[:=]?\s*\"?[0-9A-Fa-f-]{8,}\"?", re.IGNORECASE),
+    re.compile(r"\b(?:http\s+)?status(?:\s+code)?\s*[:=]?\s*\d{3}\b", re.IGNORECASE),
+)
+#: A whole dump (stack trace, SQL): nothing in it is a sentence for a person.
+_DUMP = re.compile(r"traceback|psycopg|\bfile \"|\.py\b|\bselect\b.+\bfrom\b|\binsert\s+into\b",
+                   re.IGNORECASE)
 _VIETNAMESE = re.compile(r"[À-ỹ]")
+#: A FAILED run's error is an exception message, not a declared sentence: Vietnamese is
+#: not enough there — one quoting ids, lists or addresses stays internal (#1910).
 _INTERNAL_MARKER = re.compile(
-    r"traceback|exception|://|\bfile \"|\bselect\b|\binsert\b|psycopg|temporal|\.py\b"
-    r"|\w_\w|[\[\]{}]|\b\d{1,3}(?:\.\d{1,3}){3}\b|:\d{2,5}\b|\.(?:svc|local|internal)\b",
-    re.IGNORECASE)
+    r"exception|://|\bselect\b|\binsert\b|temporal|\w_\w|[\[\]{}]"
+    r"|\b\d{1,3}(?:\.\d{1,3}){3}\b|:\d{2,5}\b|\.(?:svc|local|internal)\b", re.IGNORECASE)
+_BRACKETS = re.compile(r"\(\s*([^()]*?)\s*[:;,·\s]*\)")
+_SPACE_BEFORE = re.compile(r"\s+([,.;:)])")
+_EDGES = " \t\n,;:·—-"
 
 
 @dataclass(frozen=True)
@@ -213,16 +232,48 @@ def effective_run(runs: tuple[Mapping[str, Any], ...]) -> Mapping[str, Any]:
     return runs[-1] if _clean(root) else root
 
 
-def safe_failure_reason(run: Mapping[str, Any]) -> str:
-    """Why a run failed, in words a person may read. ``runs.error`` is ``"TYPE: message"``
-    (``workflow_step_policy._describe_failure``): the message is quoted only when it is a
-    sentence written for a person (Vietnamese, no code or URL). Anything else is internal
-    and gives :data:`GENERIC_FAILURE`, never the raw text. The composed message then passes
-    the output guard like a degraded reason does."""
-    text = _ERROR_TYPE_PREFIX.sub("", str(run.get("error") or "").strip(), count=1)
-    if not text or not _VIETNAMESE.search(text) or _INTERNAL_MARKER.search(text):
+def public_reason(error: Any) -> str:
+    """``runs.error`` as the chat may show it — ONE rule for every chat place that quotes
+    it (failure line, degraded reason, skip notice, ``run_status`` card), #2113.
+
+    Only the technical fragment is removed, the declared sentence stays: an exception
+    class (``McpCallActivityError:``) always, with its message unless that message is a
+    Vietnamese sentence for a person; a JSON object, a request id, an HTTP status;
+    credentials, URLs and addresses as ``run_recap_facts.scrub_error`` masks them.
+    :data:`GENERIC_FAILURE` only when no Vietnamese is left or the text is a dump (stack
+    trace, SQL). Empty ⇒ ``""``. The raw text stays on the run page and in the logs."""
+    from .run_recap_facts import scrub_error
+
+    raw = scrub_error(error, limit=len(str(error or "")) + 1)
+    if not raw:
+        return ""
+    if _DUMP.search(raw):
         return GENERIC_FAILURE
-    return text[:MAX_FAILURE_CHARS]
+
+    def _class(match: re.Match[str]) -> str:
+        payload = match.group("payload")
+        for_person = _VIETNAMESE.search(payload) and not _TECHNICAL.search(payload)
+        return payload if for_person else ""
+
+    text = _ERROR_CLASS.sub(_class, raw)
+    for fragment in _FRAGMENTS:
+        text = fragment.sub("", text)
+    text = _BRACKETS.sub(lambda m: f"({m.group(1)})" if m.group(1) else "", text)
+    text = _SPACE_BEFORE.sub(r"\1", " ".join(text.split())).strip(_EDGES)
+    return text if _VIETNAMESE.search(text) else GENERIC_FAILURE
+
+
+def safe_failure_reason(run: Mapping[str, Any]) -> str:
+    """Why a run FAILED, in words a person may read, never empty. ``runs.error`` is
+    ``"TYPE: message"`` (``workflow_step_policy._describe_failure``): the type is dropped,
+    then :func:`public_reason`; an exception message still quoting ids, lists or addresses
+    after that gives :data:`GENERIC_FAILURE` (a degraded reason is a declared sentence
+    and keeps them — «Confluence: …», «SO_123»)."""
+    text = _ERROR_TYPE_PREFIX.sub("", str(run.get("error") or "").strip(), count=1)
+    shown = public_reason(text)
+    if not shown or _INTERNAL_MARKER.search(shown):
+        return GENERIC_FAILURE
+    return shown[:MAX_FAILURE_CHARS]
 
 
 def _stop_note(chain: RunChain) -> str | None:
@@ -278,5 +329,6 @@ def pending_approval(store: Any, run_id: str) -> dict[str, Any] | None:
 __all__ = [
     "ChainContext", "GENERIC_FAILURE", "HANDOFF_INITIATOR", "MAX_DEPTH", "MAX_RUNS", "RunChain",
     "STOP_DEPTH", "STOP_UNREADABLE", "chain_context", "chain_from_store", "definition_of",
-    "effective_run", "handoff_refs", "pending_approval", "safe_failure_reason", "walk",
+    "effective_run", "handoff_refs", "pending_approval", "public_reason", "safe_failure_reason",
+    "walk",
 ]

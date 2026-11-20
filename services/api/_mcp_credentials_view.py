@@ -248,15 +248,18 @@ async def registered(row: dict) -> dict[str, Any]:
     ``mcp-pat:<system>``), then the credential's wire shape. Never fails the write."""
     from ..runtime.tools.mcp_person_pat import system_of, wait_source
     from .app import get_store
-    from .routes_sessions_resume import resume_shifts_awaiting_login
+    from .routes_sessions_resume import _tenants_of, resume_shifts_awaiting_login
 
     store = get_store()
     try:
         with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
             system = system_of(conn, tenant_id=row["tenant_id"], server_key=row["server_key"])
-        await resume_shifts_awaiting_login(
-            store, tenant_id=row["tenant_id"], actor=row["owner_sub"],
-            source_system=wait_source(system), session_key="")
+        # cross-tenant-staff R-11: a PAT registered at HOME also clears the PAT waits of the
+        # tenants the person holds a live grant for (the home PAT now serves them, R-5).
+        for tenant in _tenants_of(store, row["owner_sub"], home=row["tenant_id"]):
+            await resume_shifts_awaiting_login(
+                store, tenant_id=tenant, actor=row["owner_sub"],
+                source_system=wait_source(system), session_key="")
     except Exception as exc:  # noqa: BLE001 - the PAT is stored; a parked run stays resolvable
         logger.warning("PAT wait resume failed (credential=%s): %s", row.get("id"),
                        type(exc).__name__)

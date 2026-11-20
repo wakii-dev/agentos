@@ -1,0 +1,15 @@
+# agentos-public-route overlay for PRODUCTION on AWS EKS (spec prod-istio-routing + prod-readiness R-4,
+# prod-devops-alignment R-3).
+#
+# host: scripts/deploy/lib/helm-args.sh (PROD_HOST).
+# Gateway: DevOps owns the prod Gateway (istio-system/istio-external-gateway, handed over
+# 2026-11-18), so this chart renders none of its own — a second Gateway for the same host on the
+# same pods would conflict. gateway.ref comes from the env file through helm-args.sh
+# (PUBLIC_ROUTE_GATEWAY_REF, required), and preflight.sh checks that Gateway lists PROD_HOST.
+gateway:
+  create: false
+backends:
+  coworkUpdates:
+    # The Cowork prod channel + update feed is out of scope (spec prod-readiness OQ-1): no
+    # cowork-updates Service is deployed, so no route to it.
+    enabled: false

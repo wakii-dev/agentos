@@ -1,16 +1,27 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/hr-h5-labor-contract-review.json (factory Stage 3, H5): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h5-labor-contract-review.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/hr-h5-labor-contract-review.json (factory Stage 3, H5): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h5-labor-contract-review.json; never edit the finished pack.",
+    "2026-11-11 (spec hr-07a-econtract-import-prep, B duyệt 2026-11-11; GitLab #1997, Jira AIN-1513): HR-07a wf_hr_07a (chuẩn bị file import HĐLĐ lên eContract và PPX cho cả đợt ký, nguồn aegis lc-inside-hr.getEmployeeProfilesByCodes) joins as a fragment (include_workflows → authoring/fragments/wf_hr_07a.json), long_chau only; WF-HR-07 is held (deploy:false, B 2026-11-11, R-12), so the pack narrows to long_chau; pack_version 1.1.0 (a new workflow and a new server lc-inside-hr: A signs again).",
+    "2026-11-12 (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review): getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (17 fields, currentContract and placeOfBirth dropped); wf_hr_07a 1.1.0 reads it through mcp_lc_hr_profile_get_employee_profiles_by_codes@1.0.0 and the pack's only server is lc-hr-profile; pack_version 1.2.0 (the RAI record is signed for 1.1.0: A signs again).",
+    "2026-11-13 (spec hr-07a-econtract-import-prep v12, AD-32, B duyệt 2026-11-13; GitLab #1997, Jira AIN-1513): BU 13/11 bỏ quy đổi — cột C của file danh sách ký ('Mã loại HĐ mới') là mã HĐ sẽ ký; sheet HĐ theo file BU 13/11 (5 cột), cặp (mã loại HĐ, mẫu) dùng được đọc từ sheet (s04m_contract_pair / s05d_join_contract_pair), bảng cố định 7 mã; bỏ đối chiếu currentContract (aegis vẫn trả, quy trình không đọc, OQ-T26). wf_hr_07a 1.3.0; pack_version 1.3.0 (luật chọn loại HĐ đổi: A signs again).",
+    "2026-11-14 (B: \"bỏ các mô tả dài dòng đi\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.3.1 — ghi chú 7 ô tệp ở form chạy rút gọn (chi tiết đánh dấu ô mẫu, phiên bản, cột sheet nằm ở spec / hướng dẫn); không đổi bước, không đổi luật ⇒ pack_version giữ 1.3.0 (RAI 1.3.0 vẫn áp dụng).",
+    "2026-11-14 (spec hr-07a-econtract-import-prep AD-33, B: \"nhân viên mới chưa có hợp đồng nào thì sẽ không có ngày hết hạn HĐ hiện tại\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.4.0 — Inside không có currentContractEndDate không còn loại dòng; ngày bắt đầu HĐ có thời hạn / không thời hạn lấy ngày vào Long Châu, kèm Cảnh báo; ngày hết hạn có mà không đọc được vẫn loại. pack_version giữ 1.3.0 như 1.2.1 (AD-31): A xem lại RAI.",
+    "2026-11-14 (spec hr-07a-econtract-import-prep AD-34, BU: \"chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả\"; B: \"loại luôn\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.5.0 — bỏ luật ngoài 7 mã và kiểm cặp mã – mẫu (35 bước); Mã mẫu phải là 1 trong 4 mẫu; mã không tra được ký hiệu / thời hạn / Loai_HD vẫn loại, nêu rõ thiếu gì. pack_version 1.3.0 giữ (như AD-31, AD-33): A xem lại RAI.",
+    "2026-11-14 (A: \"ok, ký rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.4.0 — gom wf_hr_07a 1.3.1 (ghi chú ngắn), 1.4.0 (AD-33 nhân viên chưa có HĐ), 1.5.0 (AD-34 không luật trên cột C); A ký RAI 1.4.0.",
+    "2026-11-15 (spec hr-07a-econtract-import-prep AD-35, B: \"loại\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.6.0 — HĐ cần ngày hết hạn HĐ hiện tại mà Inside không có ⇒ loại (thay cảnh báo của AD-33), khoá theo mã HĐ sẽ ký; HĐ thử việc không bị loại. pack_version giữ 1.4.0 (chặt hơn bản đã ký): A xem lại RAI.",
+    "2026-11-15 (A: \"ký và build lại kí rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.5.0 — gom wf_hr_07a 1.6.0 (AD-35 thiếu ngày hết hạn HĐ hiện tại ⇒ loại, HĐ thử việc không áp); A ký RAI 1.5.0."
+  ],
+  "include_workflows": [
+    "wf_hr_07a"
   ],
   "pack": {
     "_comment": [
-      "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "HO shared service ⇒ fptshop + long_chau. Only WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract) is deployed. WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'.",
-      "WF-HR-07: one run = one CBNV (run input employee_id) and one contract kind (contract_template): HĐTV ↔ biến động new_hire, HĐLĐ tái kí ↔ contract_renewal, PLHĐ ↔ transfer (template HR-07 TT2 / E9). One CBNV per run because a contract created on eContract returns only its id: a batch could not pair the signed file with the right CBNV's Inside record (L3 write), so pairing is the run's own input, never a guess.",
-      "Every L3 write follows an approval of the same run: create_contract after HR confirms the data (s03, hr.approver), submit_contract_signing after QHLĐ confirms the contract (s05, hr.lead = stand-in for QHLĐ), attach_contract to Inside after HR confirms the signing result (s10, hr.approver). Signing / sealing is done by the authorised person (run input signer) and the CBNV on eContract — the worker only routes the contract. No LLM step: every value comes from Inside or the run inputs (self-hosted tiers only if one is ever added, GOV2 guard).",
-      "S3i-gen: TT8 'theo dõi trạng thái kí' keeps its read and gains a rule check listing unsigned contracts; TT9 'báo cáo kết quả kí' a report file (generator logic_rows) — both after the contract exists."
+      "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json + authoring/fragments/wf_hr_07a.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "Long Châu only (B 2026-11-11, OQ-T5: Long Châu first, then all FRT). Only WF-HR-07a (fragment wf_hr_07a: chuẩn bị file import HĐLĐ lên eContract và PPX cho cả đợt ký) is deployed. It only reads (aegis lc-hr-profile.getEmployeeProfilesByCodes, L0, token of the person running it) and ends on 5 filled import files plus the Bị loại / Cảnh báo tables; no approval step (OQ-T12): HR checks the files and imports them on eContract / PeopleX itself. No LLM step.",
+      "WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract, mock servers, one CBNV per run: run input employee_id, L3 writes after HR / QHLĐ approvals) is held (deploy:false, B 2026-11-11, spec hr-07a R-12); its draft stays (the workbook generates it); its authored values (overlay 1.0.0) are in git history for when eContract writes come back (giai đoạn 2).",
+      "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
     ],
-    "pack_version": "1.0.0",
+    "pack_version": "1.5.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd"
@@ -21,250 +32,7 @@
       "deploy": false
     },
     "wf_hr_07": {
-      "data_classes": [
-        "employee_personal_data",
-        "labor_contract"
-      ],
-      "data_purpose": "Lập hợp đồng thử việc / hợp đồng lao động tái kí / phụ lục hợp đồng cho một CBNV có biến động trong kỳ trên Inside: lấy dữ liệu tối thiểu (mã NV, họ tên, chức danh, đơn vị, loại biến động, ngày hiệu lực, ngày hết hạn HĐ), tạo HĐ theo mẫu có sẵn trên eContract, chuyển trình ký, nhắn CBNV ký và lưu HĐ đã ký vào hồ sơ Inside của CBNV — mỗi bước ghi sau xác nhận của HR/QHLĐ (Nghị định 13/2023).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_hr_07.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "label": "Kỳ biến động (YYYY-MM)",
-          "name": "period",
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Mã NV cần chạy hợp đồng",
-          "name": "employee_id",
-          "required": true,
-          "type": "string",
-          "note": "Một lượt chạy = một CBNV: HĐ tạo trên eContract chỉ trả mã HĐ, nên AgentOS ghép HĐ đã ký với hồ sơ Inside theo chính mã NV này."
-        },
-        {
-          "advanced": false,
-          "label": "Loại hợp đồng",
-          "name": "contract_template",
-          "required": true,
-          "type": "enum",
-          "values": [
-            "hdtv",
-            "hdld",
-            "plhd"
-          ],
-          "note": "hdtv = HĐ thử việc (CBNV mới), hdld = HĐ lao động tái kí (đến hạn), plhd = phụ lục HĐ (biến động vị trí/chức vụ). Biến động của CBNV trong kỳ phải khớp loại HĐ, nếu không sẽ không tạo HĐ."
-        },
-        {
-          "advanced": false,
-          "label": "Người có thẩm quyền ký/đóng dấu (mã người ký trên eContract)",
-          "name": "signer",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "chạy hợp đồng thử việc cho nhân viên mới NV-MOCK-0201",
-          "tạo HĐTV trên eContract cho CBNV mới vào tháng này",
-          "chạy hợp đồng lao động tái kí cho nhân viên đến hạn",
-          "lập phụ lục hợp đồng cho nhân viên chuyển vị trí",
-          "chuyển hợp đồng lao động sang trình ký trên eContract",
-          "nhắc nhân viên ký hợp đồng lao động trên eContract",
-          "lưu hợp đồng đã ký lên hồ sơ Inside của nhân viên",
-          "theo dõi trạng thái ký hợp đồng thử việc kỳ 2026-09"
-        ],
-        "negative_examples": [
-          "báo tăng giảm lao động BHXH tháng này",
-          "kiểm chứng từ BHXH ticket SSC-0101",
-          "gửi thư mời đánh giá bổ nhiệm 360",
-          "kiểm tra file điều chỉnh lương C&B"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_list_employee_changes": {
-          "params": {
-            "period": "${period}"
-          }
-        },
-        "s02_transform": {
-          "inputs": {
-            "rows": "${s01_list_employee_changes.items}"
-          },
-          "params": {
-            "columns": [
-              {
-                "as": "employee_id",
-                "field": "employee_id"
-              },
-              {
-                "as": "ho_ten",
-                "field": "full_name"
-              },
-              {
-                "as": "chuc_danh",
-                "field": "position"
-              },
-              {
-                "as": "don_vi",
-                "field": "department"
-              },
-              {
-                "as": "loai_bien_dong",
-                "field": "change_type"
-              },
-              {
-                "as": "ngay_hieu_luc",
-                "field": "effective_date"
-              },
-              {
-                "as": "ngay_het_han_hd",
-                "field": "contract_end_date"
-              }
-            ]
-          }
-        },
-        "s03_approval": {
-          "approver_role": "hr.approver"
-        },
-        "s04_create_contract": {
-          "for_each": {
-            "over": "${s02_transform.rows_templated}",
-            "max_items": 200,
-            "on_item_error": "fail"
-          },
-          "guard": "((contract_template == 'hdtv' and item.loai_bien_dong == 'new_hire') or (contract_template == 'hdld' and item.loai_bien_dong == 'contract_renewal') or (contract_template == 'plhd' and item.loai_bien_dong == 'transfer')) and item.employee_id == employee_id",
-          "params": {
-            "employee_id": "${item.employee_id}",
-            "template": "${contract_template}",
-            "fields": {
-              "ho_ten": "${item.ho_ten}",
-              "chuc_danh": "${item.chuc_danh}",
-              "don_vi": "${item.don_vi}",
-              "ngay_hieu_luc": "${item.ngay_hieu_luc}",
-              "ngay_het_han_hd": "${item.ngay_het_han_hd}"
-            }
-          }
-        },
-        "s05_approval": {
-          "approver_role": "hr.lead",
-          "guard": "s04_create_contract.succeeded == 1"
-        },
-        "s06_submit_contract_signing": {
-          "for_each": {
-            "over": "${s04_create_contract.items}",
-            "max_items": 200
-          },
-          "guard": "item",
-          "params": {
-            "contract_id": "${item.contract_id}",
-            "signers": [
-              "${signer}",
-              "${employee_id}"
-            ]
-          }
-        },
-        "s07a_notify": {
-          "guard": "s04_create_contract.succeeded == 1"
-        },
-        "s07b_send_employee_message": {
-          "guard": "s04_create_contract.succeeded == 1",
-          "params": {
-            "employee_id": "${employee_id}",
-            "text": "Anh/chị có hợp đồng mới trên eContract cần ký. Anh/chị vui lòng mở eContract để xem và ký; nếu thông tin chưa đúng, anh/chị phản hồi HR QHLĐ."
-          }
-        },
-        "s08a_list_signing_status": {
-          "guard": "s04_create_contract.succeeded == 1",
-          "degrade_when_skipped": {
-            "reason": "Không tạo hợp đồng nào: CBNV không có biến động khớp loại hợp đồng đã chọn trong kỳ (HĐTV ↔ CBNV mới, HĐLĐ ↔ đến hạn tái kí, PLHĐ ↔ biến động vị trí/chức vụ) — HR kiểm tra lại mã NV, kỳ và loại hợp đồng."
-          },
-          "params": {
-            "period": "${period}"
-          }
-        },
-        "s08b_sentinel": {
-          "guard": "s04_create_contract.succeeded == 1",
-          "inputs": {
-            "rows": "${s08a_list_signing_status.items}"
-          },
-          "params": {
-            "checks": [
-              {
-                "id": "chua_ki",
-                "severity": "warn",
-                "reason": "Hợp đồng chưa kí (đã trình kí, chưa có thời điểm kí) — HR nhắc CBNV/người kí; nhắc lại sau 2–3 ngày chưa tự động (chưa có bước hẹn giờ)",
-                "conditions": [
-                  {
-                    "column": "status",
-                    "op": "!=",
-                    "value": "signed"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "s09a_list_signing_status": {
-          "guard": "s04_create_contract.succeeded == 1",
-          "params": {
-            "period": "${period}"
-          }
-        },
-        "s09b_report": {
-          "guard": "s04_create_contract.succeeded == 1",
-          "inputs": {
-            "rows": "${s09a_list_signing_status.items}"
-          },
-          "params": {
-            "filename": "contract-signing-status.xlsx"
-          }
-        },
-        "s10_approval": {
-          "approver_role": "hr.approver",
-          "guard": "s04_create_contract.succeeded == 1"
-        },
-        "s11a_get_signed_file": {
-          "for_each": {
-            "over": "${s04_create_contract.items}",
-            "max_items": 200
-          },
-          "guard": "item",
-          "params": {
-            "contract_id": "${item.contract_id}"
-          }
-        },
-        "s11b_attach_contract": {
-          "for_each": {
-            "over": "${s11a_get_signed_file.items}",
-            "max_items": 200
-          },
-          "guard": "item",
-          "params": {
-            "employee_id": "${employee_id}",
-            "contract_ref": "${item.file_ref}"
-          }
-        },
-        "s12a_notify": {
-          "guard": "s04_create_contract.succeeded == 1"
-        },
-        "s12b_send_employee_message": {
-          "guard": "s04_create_contract.succeeded == 1",
-          "params": {
-            "employee_id": "${employee_id}",
-            "text": "Hợp đồng đã ký của anh/chị đã được lưu vào hồ sơ trên Inside. Anh/chị có thể vào Inside để xem và tải hợp đồng khi cần."
-          }
-        }
-      },
-      "triggers": [
-        {
-          "kind": "chat"
-        }
-      ],
-      "version": "1.1.0"
+      "deploy": false
     }
   }
 }

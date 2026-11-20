@@ -213,6 +213,8 @@ pub enum ChatCard {
         cancel_label: ::std::string::String,
         confirm_label: ::std::string::String,
         delegation_level: ChatCardDelegationLevel,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        edit_form: ::std::option::Option<ChatCardEditForm>,
         effects: ChatCardEffects,
         plan_hash: ::std::string::String,
         rows: ::std::vec::Vec<ChatCardRowsItem>,
@@ -398,6 +400,8 @@ pub struct ChatCardAdvancedItem {
     pub note: ::std::option::Option<::std::string::String>,
     pub required: bool,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardAdvancedItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub source: ::std::option::Option<ChatCardAdvancedItemSource>,
     #[serde(rename = "type")]
     pub type_: ChatCardAdvancedItemType,
@@ -406,6 +410,15 @@ pub struct ChatCardAdvancedItem {
     pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardAdvancedItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardAdvancedItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
 }
 #[doc = "`ChatCardAdvancedItemSource`"]
 #[derive(
@@ -724,6 +737,436 @@ impl ::std::convert::From<f64> for ChatCardDiffItemOld {
         Self::Number(value)
     }
 }
+#[doc = "`ChatCardEditForm`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditForm {
+    pub advanced: ::std::vec::Vec<ChatCardEditFormAdvancedItem>,
+    pub card: ChatCardEditFormCard,
+    pub fields: ::std::vec::Vec<ChatCardEditFormFieldsItem>,
+    pub form_id: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub submit_label: ::std::string::String,
+    pub title: ::std::string::String,
+    pub turn_id: ::std::string::String,
+}
+#[doc = "`ChatCardEditFormAdvancedItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormAdvancedItem {
+    pub label: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_length: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+    pub name: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardEditFormAdvancedItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<ChatCardEditFormAdvancedItemSource>,
+    #[serde(rename = "type")]
+    pub type_: ChatCardEditFormAdvancedItemType,
+    pub value: ChatCardEditFormAdvancedItemValue,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardEditFormAdvancedItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormAdvancedItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
+}
+#[doc = "`ChatCardEditFormAdvancedItemSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormAdvancedItemSource {
+    #[serde(rename = "derived")]
+    Derived,
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ::std::fmt::Display for ChatCardEditFormAdvancedItemSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Derived => f.write_str("derived"),
+            Self::User => f.write_str("user"),
+            Self::Default => f.write_str("default"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormAdvancedItemSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "derived" => Ok(Self::Derived),
+            "user" => Ok(Self::User),
+            "default" => Ok(Self::Default),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormAdvancedItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormAdvancedItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormAdvancedItemType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormAdvancedItemType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "datetime")]
+    Datetime,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+    #[serde(rename = "file")]
+    File,
+}
+impl ::std::fmt::Display for ChatCardEditFormAdvancedItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+            Self::File => f.write_str("file"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormAdvancedItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            "file" => Ok(Self::File),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormAdvancedItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormAdvancedItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormAdvancedItemValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardEditFormAdvancedItemValue {
+    Null,
+    Boolean(bool),
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for ChatCardEditFormAdvancedItemValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<f64> for ChatCardEditFormAdvancedItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "`ChatCardEditFormCard`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormCard {
+    #[serde(rename = "form")]
+    Form,
+}
+impl ::std::fmt::Display for ChatCardEditFormCard {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Form => f.write_str("form"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormCard {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "form" => Ok(Self::Form),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormCard {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormCard {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormFieldsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormFieldsItem {
+    pub label: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_length: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+    pub name: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardEditFormFieldsItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<ChatCardEditFormFieldsItemSource>,
+    #[serde(rename = "type")]
+    pub type_: ChatCardEditFormFieldsItemType,
+    pub value: ChatCardEditFormFieldsItemValue,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardEditFormFieldsItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardEditFormFieldsItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
+}
+#[doc = "`ChatCardEditFormFieldsItemSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormFieldsItemSource {
+    #[serde(rename = "derived")]
+    Derived,
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ::std::fmt::Display for ChatCardEditFormFieldsItemSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Derived => f.write_str("derived"),
+            Self::User => f.write_str("user"),
+            Self::Default => f.write_str("default"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormFieldsItemSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "derived" => Ok(Self::Derived),
+            "user" => Ok(Self::User),
+            "default" => Ok(Self::Default),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormFieldsItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormFieldsItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormFieldsItemType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEditFormFieldsItemType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "datetime")]
+    Datetime,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+    #[serde(rename = "file")]
+    File,
+}
+impl ::std::fmt::Display for ChatCardEditFormFieldsItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+            Self::File => f.write_str("file"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEditFormFieldsItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            "file" => Ok(Self::File),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEditFormFieldsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEditFormFieldsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardEditFormFieldsItemValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardEditFormFieldsItemValue {
+    Null,
+    Boolean(bool),
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for ChatCardEditFormFieldsItemValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<f64> for ChatCardEditFormFieldsItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
 #[doc = "`ChatCardEffects`"]
 #[derive(
     :: serde :: Deserialize,
@@ -795,6 +1238,8 @@ pub struct ChatCardFieldsItem {
     pub note: ::std::option::Option<::std::string::String>,
     pub required: bool,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardFieldsItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub source: ::std::option::Option<ChatCardFieldsItemSource>,
     #[serde(rename = "type")]
     pub type_: ChatCardFieldsItemType,
@@ -803,6 +1248,15 @@ pub struct ChatCardFieldsItem {
     pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardFieldsItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardFieldsItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
 }
 #[doc = "`ChatCardFieldsItemSource`"]
 #[derive(
@@ -18215,6 +18669,9 @@ pub enum WorkerPackDefinitionResultStepsItem {
         columns: ::std::option::Option<
             ::std::vec::Vec<WorkerPackDefinitionResultStepsItemObjectColumnsItem>,
         >,
+        #[doc = "Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps)."]
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        columns_only: ::std::option::Option<bool>,
         #[doc = "Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as \"Kết luận: …\"). Must be in this item's `columns` (pack_checks.check_result_steps)."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         headline: ::std::option::Option<WorkerPackDefinitionResultStepsItemObjectHeadline>,
@@ -19647,6 +20104,149 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackId {
             })
     }
 }
+#[doc = "Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct WorkerPackInputConstraints(
+    pub ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>,
+);
+impl ::std::ops::Deref for WorkerPackInputConstraints {
+    type Target =
+        ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>;
+    fn deref(
+        &self,
+    ) -> &::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue> {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackInputConstraints>
+    for ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>
+{
+    fn from(value: WorkerPackInputConstraints) -> Self {
+        value.0
+    }
+}
+impl
+    ::std::convert::From<
+        ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>,
+    > for WorkerPackInputConstraints
+{
+    fn from(
+        value: ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>,
+    ) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`WorkerPackInputConstraintsValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackInputConstraintsValue {
+    pub exclude_policy: WorkerPackInputConstraintsValueExcludePolicy,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value_from: ::std::option::Option<WorkerPackInputConstraintsValueValueFrom>,
+}
+#[doc = "`WorkerPackInputConstraintsValueExcludePolicy`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackInputConstraintsValueExcludePolicy(::std::string::String);
+impl ::std::ops::Deref for WorkerPackInputConstraintsValueExcludePolicy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackInputConstraintsValueExcludePolicy> for ::std::string::String {
+    fn from(value: WorkerPackInputConstraintsValueExcludePolicy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackInputConstraintsValueExcludePolicy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackInputConstraintsValueExcludePolicy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackInputConstraintsValueExcludePolicy
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackInputConstraintsValueExcludePolicy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackInputConstraintsValueValueFrom`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackInputConstraintsValueValueFrom(::std::string::String);
+impl ::std::ops::Deref for WorkerPackInputConstraintsValueValueFrom {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackInputConstraintsValueValueFrom> for ::std::string::String {
+    fn from(value: WorkerPackInputConstraintsValueValueFrom) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackInputConstraintsValueValueFrom {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackInputConstraintsValueValueFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackInputConstraintsValueValueFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackInputConstraintsValueValueFrom {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 #[doc = "Author-written routing examples (R-7), seeded via intent.events.upsert_example(origin='seed', source_ref='pack:<pack_id>')."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -20910,10 +21510,12 @@ pub struct WorkerPackSkillRef {
     pub skill_id: WorkerPackId,
     pub version: WorkerPackSemver,
 }
-#[doc = "One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader."]
+#[doc = "One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackSkillUsageStep {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub config: ::std::option::Option<WorkerPackSkillUsageStepConfig>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub degrade_when_skipped: ::std::option::Option<WorkerPackDegrade>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -20940,6 +21542,13 @@ pub struct WorkerPackSkillUsageStep {
     pub title: ::std::option::Option<::std::string::String>,
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
+}
+#[doc = "Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackSkillUsageStepConfig {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub input_constraints: ::std::option::Option<WorkerPackInputConstraints>,
 }
 #[doc = "`WorkerPackSkillUsageStepGuard`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -22873,6 +23482,9 @@ pub struct WorkerPackWorkflowInput {
     #[doc = "Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub provenance: ::std::option::Option<WorkerPackWorkflowInputProvenance>,
+    #[doc = "A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<bool>,
 }
 #[doc = "Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

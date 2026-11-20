@@ -172,7 +172,7 @@ def test_w1_02_lookup_derive_lookup_draft_get_real_rows_and_a_pack_table(db, eng
     assignees = _w1("wf_ams_w1_02", "mapping", "ams_assignee_by_pl")
     mapped = _out(steps[assignees])["rows_mapped"]
     assert mapped == [{"project_key": "TADS", "pl": "PL1.2", "issue_key": "TADS-9101",
-                       "project": "TADS", "assignee": "DungDV18",
+                       "project": "TADS", "assignee": "TrungTM7",
                        "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
                        "_join_status": "both"}]
     derived = _out(steps[_w1("wf_ams_w1_02", "transform")])["rows_derived"][0]
@@ -279,17 +279,6 @@ def test_w3_inc_01_1_a_missing_fund_line_turns_the_decision_to_pl1(db, engine, t
     assert "PL1" in {r["pl"] for r in _out(steps["s04_mapping"])["rows_mapped"]}
 
 
-def test_w3_inc_13_1_rule_reads_the_real_mismatch_list(db, engine, tmp_path):
-    engine["use"](MockMcp(modes={"fund-report.get_daily_fund_compare": "__mismatch__"}))
-    seed_worker_pack(db, _w3(("wf_ams_inc_13_1",)), tenant_id=TENANT)
-    run, steps, _ = _run(db, tmp_path, f"wf_ams_inc_13_1.{TENANT}", {
-        "report_date": "2026-10-24", "monitor_mailbox": "monitor-bcq@example.test"})
-    assert run["status"] == "succeeded", run.get("error")
-    decisions = _out(steps["s04a_detect"])["decisions"]
-    assert [(d["order_code"], d["check_id"]) for d in decisions] == [("ORD-MOCK-0001",
-                                                                      "label_payment")]
-
-
 # ── install refuses what would fail at run time ──────────────────────────────
 
 
@@ -361,31 +350,6 @@ def test_the_shipped_pilots_still_install(db):
     assert len(summary["instances"][0]["workflow_ids"]) == 4
 
 
-# ── optional library parameters (S1c I-1): INC-13.1 sets the "Payment" label ───
-
-
-def _inc13_with_create(params_patch: dict) -> dict:
-    pack = _w3(("wf_ams_inc_13_1",))
-    step = _step(pack["workflows"][0], "s03_jira_create_issue")
-    step["skill_ref"]["version"] = "1.1.0"
-    step["params"].pop("labels", None)  # the shipped pack sets "Payment" (template)
-    step["params"].update(params_patch)
-    return pack
-
-
-@pytest.mark.parametrize(("patch", "want"), [({"labels": ["Payment"]}, ["Payment"]),
-                                             ({}, None)])
-def test_inc_13_1_optional_labels_are_sent_only_when_given(db, engine, tmp_path, patch, want):
-    mcp = engine["use"](MockMcp(modes={"fund-report.get_daily_fund_compare": "__mismatch__"}))
-    seed_worker_pack(db, _inc13_with_create(patch), tenant_id=TENANT)
-    run, _s, definition = _run(db, tmp_path, f"wf_ams_inc_13_1.{TENANT}", {
-        "report_date": "2026-10-24", "monitor_mailbox": "monitor-bcq@example.test"})
-    assert run["status"] == "succeeded", run.get("error")
-    create = next(c for c in mcp.calls if c["tool"] == "jira_create_issue")
-    assert create["arguments"].get("labels") == want
-    assert ("labels" in create["arguments"]) is (want is not None)  # never "" / "${labels}"
-
-
-def test_a_wrongly_typed_optional_parameter_is_refused_at_install(db):
-    with pytest.raises(PackValidationError, match="param 'labels' must be a array"):
-        seed_worker_pack(db, _inc13_with_create({"labels": "Payment"}), tenant_id=TENANT)
+# ── optional library parameters (S1c I-1) ── #2293: the INC-13.1 W3 run that exercised them
+# (jira_create_issue labels) left with INC-13.1 (now a W2 Jira-only fragment); the rules stay
+# covered by test_s1c_data_params (absent optional left out, given one typed, wrong type refused).

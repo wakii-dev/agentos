@@ -11,6 +11,12 @@ through :func:`mcp_credentials.register_credential` — the ONE writer — tied 
 ``group_id``. Rotate / revoke act on the whole group (R-2); revoking one member alone is
 the caller's ``only`` choice. Every tenant is checked BEFORE the first write, so a bad
 tenant refuses the whole batch with nothing stored.
+
+Spec ``cross-tenant-staff`` (ADR-0106) supersedes D-2 and R-8: a ticked tenant is no longer
+proof of working there — :func:`works_in_tenant` reads the lead grants
+(``workers.cross_tenant_staff``), existing groups were converted by
+``workers.cross_tenant_staff_backfill``, and ``POST /mcp/credentials`` refuses ``tenants``
+(R-13). Rotate / revoke of an existing group still work through this module.
 """
 from __future__ import annotations
 
@@ -127,26 +133,21 @@ def group_tenants(conn, *, group_ids: Iterable[str]) -> dict[str, list[str]]:
     return out
 
 
-#: R-8 (#1973): the person's live PAT in a tenant, registered by ticking tenants (group).
-_WORKS_IN_SQL = (f"SELECT DISTINCT tenant_id FROM {TABLE_CREDENTIALS} WHERE owner_sub = %s "
-                 "AND credential_kind = 'pat' AND status = 'active' AND expires_at > NOW() "
-                 "AND group_id IS NOT NULL")
-
-
 def work_tenants(conn, *, sub: str) -> list[str]:
-    """Tenants ``sub`` works in by their own choice (spec R-8): a live PAT registered by
-    ticking tenants. The home tenant is NOT implied here — callers add it."""
-    if not (sub or "").strip():
-        return []
-    with conn.cursor() as cur:
-        cur.execute(_WORKS_IN_SQL + " ORDER BY tenant_id", (sub,))
-        return [str(r["tenant_id"]) for r in cur.fetchall()]
+    """Tenants ``sub`` may work in besides home: a LIVE lead grant (spec cross-tenant-staff
+    R-9, ``workers.cross_tenant_staff``) — a self-ticked group PAT no longer counts. The
+    home tenant is NOT implied here — callers add it."""
+    from ..workers.cross_tenant_staff import target_tenants
+
+    return target_tenants(conn, person_sub=sub)
 
 
 def works_in_tenant(conn, *, sub: str, tenant_id: str) -> bool:
-    """Whether ``sub`` works in ``tenant_id`` by their own choice (R-8) — the ONE reading
-    the approval assignment (R-9) and the approval list / decide gate (R-10) share."""
-    return bool(tenant_id) and tenant_id in work_tenants(conn, sub=sub)
+    """Whether ``sub`` holds a live grant for ``tenant_id`` (R-9) — the ONE reading the
+    approval assignment and the approval list / decide gate share."""
+    from ..workers.cross_tenant_staff import access
+
+    return bool(tenant_id) and access(conn, person_sub=sub, target_tenant=tenant_id).active
 
 
 def rotate_group(conn, vault: Any, *, tenant_id: str, credential_id: str, secret: str,

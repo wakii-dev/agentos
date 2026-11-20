@@ -42,6 +42,7 @@ from . import pack_retire, pack_tools, pack_v2
 from .pack_sync_db import (  # noqa: F401  (re-exported: the status vocabulary)
     FAILED, PENDING_PUBLISH, SKIPPED, SYNCED, SYSTEM_ACTOR, WAITING_LIBRARY,
 )
+from .skill_library import spec_targets
 
 logger = logging.getLogger("agentos.runtime.workforce_seed.pack_sync")
 
@@ -82,11 +83,12 @@ def _file_part(path: Path) -> bytes:
 
 def contract_servers(document: dict) -> list[str]:
     """Server keys whose tool contract the pack's install or trial reads: a worker's
-    ``mcp_servers[].server_key``, a library entry's ``mcp_server``."""
+    ``mcp_servers[].server_key``, a library entry's ``mcp_server`` + its spec targets."""
     keys = {str(s.get("server_key") or "") for s in document.get("mcp_servers") or []
             if isinstance(s, dict)}
-    keys |= {str(e.get("mcp_server") or "") for e in document.get("skills") or []
-             if isinstance(e, dict)}
+    for entry in (e for e in document.get("skills") or [] if isinstance(e, dict)):
+        keys |= {str(entry.get("mcp_server") or "")} | {  # + a bound op's allowed_targets
+            server for server, _ in spec_targets(entry.get("spec"))}
     return sorted(k for k in keys if k)
 
 

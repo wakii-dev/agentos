@@ -17,7 +17,9 @@ Parameter FILLING happens before this module (:mod:`.slots`, T-11): caller value
 then values PROVEN from the turn by code, then — only with the tenant switch on — the
 schema-checked, grounded light-tier proposal (IR-7, :mod:`.slot_model`). Here every
 value is filtered to schema-known keys again, and a required field still absent
-becomes a ``missing`` entry: the turn elicits it instead of guessing a value.
+becomes a ``missing`` entry: the turn elicits it instead of guessing a value. So does an
+optional field the turn states an ambiguous value for (``ask``, :attr:`.slots.SlotFill.ask`,
+#2076): it is asked once instead of being dropped in silence.
 """
 from __future__ import annotations
 
@@ -137,16 +139,19 @@ def _workflow_slot_specs(conn: Any, inputs: Any, *, workflow_id: str,
     same rule as the run page; with none saved it stays as declared (issue #1628)."""
     from services.runtime.report_delivery import template_store
 
-    from .slots import spec_from_input
+    from .slots import chat_required, spec_from_input
 
     specs = []
     for item in inputs or ():
         spec = spec_from_input(item)
         if spec is None:
             continue
+        if not spec.required and chat_required(item):  # asked in chat, optional to run
+            spec = replace(spec, required=True)
         if spec.required and template_store.is_stored_input(item) and \
                 template_store.latest_in(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                                         input_name=spec.name) is not None:
+                                         input_name=spec.name,
+                                         role="stored") is not None:  # never a sample (R-3)
             spec = replace(spec, required=False)
         specs.append(spec)
     return specs
@@ -217,7 +222,7 @@ def compile_plan(
     *, label: str, turn_id: str, label_source: str, confidence: float,
     schema: TargetSchema, inputs: Mapping[str, Any] | None = None,
     effects: str = EFFECT_READ, delegation_level: int = 0,
-    context_refs: Mapping[str, Any] | None = None,
+    context_refs: Mapping[str, Any] | None = None, ask: Any = (),
 ) -> JobPlan:
     """Build the plan. ``gate`` stays ``ask`` until S5 decides it.
 
@@ -232,6 +237,7 @@ def compile_plan(
     params = {k: v for k, v in dict(inputs or {}).items()
               if k in known and v is not None}
     missing = tuple(k for k in schema.required if k not in params)
+    missing += tuple(k for k in ask if k in known and k not in params and k not in missing)
     return JobPlan(
         plan_id="plan_" + secrets.token_hex(6), turn_id=turn_id, kind=kind,
         target=target, label_source=label_source, confidence=float(confidence),

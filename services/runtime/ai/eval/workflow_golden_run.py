@@ -322,7 +322,8 @@ class CaseRunner:
         approver = self.users[step["as_user"]]
         response = await self.client.request(
             "POST", f"/approvals/{target['approval_id']}/decide", approver,
-            json_body={"status": step["decision"], "comment": None})
+            json_body={"status": step["decision"], "comment": None,
+                       **{k: step[k] for k in ("reason_category", "reason_note") if step.get(k)}})
         if response.status_code >= 300:
             raise RuntimeError(f"decide {step['step_id']} → {response.status_code}: "
                                f"{response.text[:300]}")

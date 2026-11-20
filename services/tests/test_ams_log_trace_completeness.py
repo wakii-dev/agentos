@@ -54,7 +54,7 @@ def _reply(got: dict, **over) -> str:
     params = _bound_steps()["s07_reply"]["params"]
     row = {"anchor": "00000TEST00000001", "conclusion": "x", "reason": "r", "log_rows": 1,
            "outbound_rows": 0, "other_rows": 0, "employee_rows": 1, "unidentified": 0, "errors": 0,
-           "actions": got["listed"], "win_from": "a", "win_to": "b", "scope": "search",
+           "journal": got["journal"], "win_from": "a", "win_to": "b", "scope": "search",
            "saved_run_id": None, "saved_at": None, "filtered": got["filtered"],
            "duplicates": got["duplicates"], "view_rows": got["view_rows"], "system_rows": 0, "system_kinds": "",
            "unverifiable_expected": 0, "absent_expected": 0, "failed_views": "",
@@ -67,10 +67,10 @@ def _reply(got: dict, **over) -> str:
 
 
 def _conclude(**facts) -> list[str]:
-    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
+    base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
-            "incomplete_parts": 0, **facts}
+            "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr,
                     check_form="conditions")
@@ -91,7 +91,9 @@ def test_a_cut_source_is_counted_per_source_and_named_in_the_reply():
                                         "nguồn rsa_order còn 66 dòng chưa đọc (đã đọc 100/166)")
     reply = _reply(got)
     assert "Chưa đọc hết log: nguồn rsa_ecom còn 161 dòng chưa đọc" in reply
-    assert "phần chưa đọc là các dòng mới nhất" in reply
+    # wf 2.0.0: reads go slice by slice (R-14), so the unread part is not "the newest rows" any
+    # more — the reply no longer claims where it is (the ranges of failed slices are named)
+    assert "phần chưa đọc là các dòng mới nhất" not in reply
 
 
 def test_a_fully_read_source_says_nothing():
@@ -122,13 +124,15 @@ def test_an_unknown_total_at_the_read_limit_is_not_complete():
 
 
 def test_a_source_with_a_total_and_no_rows_is_not_complete():
-    """coverage_by only sees sources with rows: the totals table names the empty one."""
-    totals = [{"record": "rsa_ecom", "total_text": "7"}, {"record": "rsa_order", "total_text": "1"},
-              {"record": "einvoice", "total_text": "0"}]
+    """coverage_by only sees sources with rows: the per-source accounting of s02f_found (profile
+    total vs read + grouped, wf 2.0.0) names the one with no row."""
+    totals = [{"record": "rsa_ecom", "total": 7, "read": 0, "unread": 7},
+              {"record": "rsa_order", "total": 1, "read": 1, "unread": 0},
+              {"record": "einvoice", "total": 0, "read": 0, "unread": 0}]
     got = _s07a([_row(1)], totals=totals)
     assert got["unread_rows"] == 7
     assert got["truncated_sources"] == "nguồn rsa_ecom còn 7 dòng chưa đọc (đã đọc 0/7)"
-    got = _s07a([], totals=[{"record": "rsa_ecom", "total_text": "7"}])
+    got = _s07a([], totals=[{"record": "rsa_ecom", "total": 7, "read": 0, "unread": 7}])
     assert got["incomplete_parts"] == 7
 
 
@@ -201,31 +205,31 @@ def test_every_fact_combination_yields_one_conclusion_with_unread_rows():
 
 
 def test_the_totals_reach_the_timeline_and_the_saved_table_keeps_them():
+    """wf 2.0.0: s02f_found accounts each source (profile total vs tier-A rows read + views
+    grouped) and every row of that source carries source_total + source_unread through the
+    unnest (s02g_lines carry) into the timeline, so a reused saved table still knows."""
     steps = _bound_steps()
-    rows = steps["s02z_totals"]["inputs"]["rows"]
-    assert {r["record"]: r["total"] for r in rows} == {
-        s: "${s02_%s.total || null}" % s
-        for s in ("rsa_order", "rsa_ecom", "einvoice", "payment_gateway")}
-    assert steps["s04c_timeline"]["inputs"]["replacements"] == "${s02z_totals.rows_derived}"
-    assert steps["s04c_timeline"]["skill_ref"] == {"skill_id": "column_derive",
-                                                   "version": "1.1.0"}
+    assert steps["s02g_lines"]["params"]["carry"] == ["source", "source_total", "source_unread"]
+    assert steps["s07a_derive"]["inputs"]["rows"][0]["totals"] == (
+        "${s02f_found.rows_derived.0.totals_out || null}")
+    assert "replacements" not in steps["s04c_timeline"]["inputs"]
+    for step in ("s03f_rows", "s03l_err_rows"):
+        kept = {c["as"] for c in steps[step]["params"]["columns"]}
+        assert {"source_total", "source_unread", "group_count"} <= kept, step
     for name in ("unread_rows", "truncated_sources", "incomplete_parts", "incomplete_text",
-                 "unknown_total_sources", "view_breakdown", "listed", "unlisted_rows"):
+                 "unknown_total_sources", "view_breakdown", "journal", "unlisted_rows"):
         assert name in steps["s07a_shown"]["params"]["columns"]
 
 
 def test_a_source_whose_total_is_missing_is_blank_on_the_timeline_not_a_failed_step():
-    """The contract's total is nullable: a null total travels as unknown, never 0 or a crash."""
+    """A row whose source total is unknown (blank) travels as unknown through the timeline,
+    never 0 or a crash."""
     steps = _bound_steps()
-    table = _run(derive_column.execute(
-        steps["s02z_totals"]["params"],
-        pd.DataFrame([{"record": "rsa_order", "total": None},
-                      {"record": "rsa_ecom", "total": 261}]), CTX))
-    ctx = OpContext(expr=ExprEngine(), extra={"_blackboard": {
-        "replacements": table.to_dict("records")}})
-    rows = [{"ts": "2026-11-03T02:00:00.000Z", "log_source": "rsa_order"},
-            {"ts": "2026-11-03T02:00:00.000Z", "log_source": "rsa_ecom"}]
-    out = _run(derive_column.execute(steps["s04c_timeline"]["params"], pd.DataFrame(rows), ctx))
+    rows = [{"ts": "2026-11-03T02:00:00.000Z", "log_source": "rsa_order", "source_total": "",
+             "last_ts": ""},
+            {"ts": "2026-11-03T02:00:00.000Z", "log_source": "rsa_ecom", "source_total": "261",
+             "last_ts": ""}]
+    out = _run(derive_column.execute(steps["s04c_timeline"]["params"], pd.DataFrame(rows), CTX))
     assert out["source_total"].tolist() == ["", "261"]
 
 
@@ -247,7 +251,7 @@ def test_page_size_stays_inside_the_contract_and_the_expression_ceiling():
     page = _tables()["log_trace_limits"][0]["page_size"]
     fx = json.loads((ROOT / "tools/mcp_mock/fixtures/ict-log-read.json").read_text("utf-8"))
     for tool in fx["tools"]:
-        if "Error" in tool["name"]:  # size fixed at aegis (#1879), not a page of the search
+        if not tool["name"].startswith("search"):  # profile / views take no size (AD-12/14)
             continue
         assert tool["input_schema"]["properties"]["size"]["maximum"] >= page
     assert page * SOURCES * 2 <= simpleeval.MAX_COMPREHENSION_LENGTH
@@ -357,7 +361,9 @@ def test_the_whole_budget_of_rows_goes_through_s07a():
 
 
 def test_every_expression_of_the_touched_steps_fits_the_engine():
-    for sid in ("s02z_totals", "s04c_timeline", "s07a_derive", "s07_reply"):
+    for sid in ("s01a_scope", "s02q_profiles", "s02x1_split", "s02f_found", "s04c_timeline",
+                "s07a_derive", "s07_reply", "s01o_oms_lookup", "s01q_oms_facts", "s01s_oms_steps",
+                "s07d_evidence_head"):
         for spec in _bound_steps()[sid]["params"]["derivations"]:
             assert len(spec.get("expr", "")) <= MAX_EXPRESSION_LENGTH, (sid, spec["as"])
 

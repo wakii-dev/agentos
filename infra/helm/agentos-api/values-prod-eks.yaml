@@ -1,0 +1,155 @@
+# agentos-api overlay for PRODUCTION on AWS EKS (han1a-prod-agentos; spec prod-readiness R-4).
+#
+# Layering: values.yaml → THIS file → per-environment args. Never values-local.yaml (kind).
+# This file holds ONLY what is the same for every prod install. Hosts, issuer, S3, Temporal,
+# DB hosts, egress CIDRs, the ECR prefix and the image tag are environment data: they are
+# set by scripts/deploy/lib/helm-args.sh (the ONE builder shared by render-helm.sh and the
+# prod deploy) from validated env, and a missing one fails the render naming the env var.
+# No secret here: every credential comes from the ExternalSecret (templates/externalsecret.yaml).
+
+replicaCount: 2
+image:
+  # repository/tag: helm-args.sh (PROD_ECR_PREFIX/agentos-api : IMAGE_TAG). The placeholder
+  # makes a run without helm-args fail at the G4 scan / ErrImagePull, never a stale image.
+  repository: REPLACE-ME-PROD-ECR-PREFIX/agentos-api
+  tag: REPLACE-ME-IMAGE-TAG
+  pullPolicy: IfNotPresent   # prod ECR repos are IMMUTABLE
+
+# AgentOS owns the Karpenter NodePool eks-agentos; every node carries this taint.
+nodeSelector:
+  karpenter.sh/nodepool: eks-agentos
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: agentos
+    effect: NoSchedule
+
+# Public entry is the Istio external gateway (chart agentos-public-route), never ingress-nginx.
+# The /api/metrics and /api/internal/* deny-ingresses go with it (the VirtualService routes).
+ingress:
+  enabled: false
+
+# Object storage is FCI S3: no in-cluster MinIO exposure.
+minio:
+  ingress:
+    enabled: false
+
+# Sizing for 500 users (devops-prod-requirements §9): 2 replicas, HPA 2–4.
+# #2322 (measured on prod 2026-11-19): a warm pod (presidio + spaCy loaded on the first chat
+# turn) holds 930–970Mi and Python never returns it, so the 384Mi request pinned the memory
+# HPA at 149–195% (stuck at max 4). Request = warm size; memory target 90% (1152Mi) sits above
+# the 1040Mi peak, so the HPA follows CPU. CPU kept: peak 337m < 500m, 0 throttled periods.
+resources:
+  requests:
+    cpu: 500m
+    memory: 1280Mi
+  limits:
+    cpu: 1500m
+    memory: 3Gi
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilization: 70
+  targetMemoryUtilization: 90
+pdb:
+  enabled: true
+# §4.1 P7: api 30 connections per pod (max_connections 300 sized for it).
+dbPool:
+  enabled: true
+  maxSize: 30
+# Record/replay browsers run on the shared pool (agentos-worker chart), as on dev EKS.
+recording:
+  isolationEnabled: "true"
+
+externalSecrets:
+  useExternalSecrets: true
+  # Secret store (B 2026-11-18, #2251): AWS Secrets Manager via the namespaced SecretStore
+  # DevOps created in each namespace. Local Zone has no secret service, so it lives in
+  # ap-southeast-1 — accepted residual risk, like the EKS control plane (Q9).
+  storeKind: SecretStore
+  storeName: aws-secretsmanager
+  # IAM per namespace allows only /agentos/prod/<release> (spec prod-devops-alignment R-1):
+  # ONE secret /agentos/prod/agentos-api, nested JSON {"<path>": {"<property>": …}}.
+  keyPrefix: /agentos/prod
+  bundle: agentos-api
+  anthropicApiKey: true   # FAQ tier only (ADR-0084, B 2026-11-19, #2306)
+  # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
+  # read flat, outside the bundle.
+  pathOverrides:
+    s3: s3/agentos-prod
+  # db.host / db.name / db.directHost: helm-args.sh.
+
+networkPolicy:
+  enabled: true
+  ingressControllerNamespace: "istio-system"
+  ingressControllerPodLabels:
+    istio: external-gateway
+  # No kind/dev stub targets in prod. Off-cluster destinations (H100, Keycloak, FCI S3,
+  # outbound HTTPS — devops-prod-requirements N7) are rendered from networkPolicy.egressCidrs,
+  # which helm-args.sh fills from PROD_EGRESS_*; never 0.0.0.0/0.
+  extraEgress: []
+
+env:
+  AGENTOS_ENVIRONMENT: "production"     # feeds is_production_environment (R-2 boot guard)
+  AGENTOS_PLATFORM_ENVIRONMENT: "prod"  # picks the prod row of the MCP endpoint registry
+  AGENTOS_DEV_AUTH: "0"
+  LLM_MOCK: "0"
+  # Multi-replica: SSE fan-out MUST go through Redis — fail loud at boot, never degrade.
+  AGENTOS_SSE_BUS_MODE: "redis"
+  # REDIS_URL / AGENTOS_REDIS_PUBSUB_URL: ExternalSecret (they carry the Redis AUTH password).
+  AGENTOS_MCP_TRANSPORT: "gateway"
+  AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
+  AGENTOS_MCP_EXTERNAL_GATEWAY_URL: "http://agentos-mcp-external-gateway.agentos-external.svc.cluster.local/mcp"
+  # SSO brokers of the company realm (devops-prod-requirements §6.4).
+  AGENTOS_KEYCLOAK_IDP_ALIASES: '[{"alias":"frt-identity","label":"FPTShop"},{"alias":"frt-identity-lc","label":"Long Châu"}]'
+  # ── LLM tiers (ADR-0057/0084): same models as CI on the shared company H100 (CTO 11.1).
+  #    LLM_BASE_URL_<TIER> + AGENTOS_RERANK_BASE_URL: helm-args.sh from PROD_LLM_BASE_URL.
+  #    Except FAQ: Anthropic claude-opus-5-5 for tenants in kb.faq.faq_tier_tenants (ADR-0084, #2306).
+  LLM_PROVIDER_LIGHT: "openai_compat"
+  LLM_MODEL_LIGHT: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_LIGHT: '{"reasoning_effort":"none"}'
+  LLM_STRUCTURED_OUTPUT_LIGHT: "json_schema"
+  LLM_PROVIDER_STANDARD: "openai_compat"
+  LLM_MODEL_STANDARD: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_STANDARD: '{"reasoning_effort":"none"}'
+  LLM_STRUCTURED_OUTPUT_STANDARD: "json_schema"
+  LLM_PROVIDER_VISION: "openai_compat"
+  LLM_MODEL_VISION: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_VISION: '{"reasoning_effort":"none"}'
+  LLM_STRUCTURED_OUTPUT_VISION: "json_schema"
+  LLM_PROVIDER_GUARD: "openai_compat"
+  LLM_MODEL_GUARD: "google/gemma-4-E4B-it"
+  LLM_EXTRA_BODY_GUARD: '{"reasoning_effort":"none"}'
+  LLM_PROVIDER_HEAVY: "openai_compat"
+  LLM_MODEL_HEAVY: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_HEAVY: '{"reasoning_effort":"none"}'
+  LLM_STRUCTURED_OUTPUT_HEAVY: "json_schema"
+  LLM_PROVIDER_DECISION: "openai_compat"
+  LLM_MODEL_DECISION: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
+  LLM_DECISION_ENABLED: "true"
+  LLM_DECISION_TOP_LOGPROBS: "20"
+  LLM_PROVIDER_FAQ: "anthropic"
+  LLM_MODEL_FAQ: "claude-opus-5-5"
+  LLM_TOOL_CHOICE_FAQ: "auto"   # Opus 5.5 refuses forced tool_choice (400); gateway sends auto
+  # Rerank: the H100 bge-reranker-v2-m3 via the TEI adapter (base URL = server root, TD-2313).
+  AGENTOS_RERANK_BACKEND: "tei"
+  AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
+  AGENTOS_RERANK_TIMEOUT_S: "2.0"
+  # Embedding dimension MUST equal the CI data migrated into prod (vector columns).
+  AGENTOS_EMBEDDING_DIM: "768"
+  # Real FPT Chat (bot token: ExternalSecret). Escalation group/email: helm-args.sh (OQ-4).
+  AGENTOS_FPTCHAT_ENABLED: "true"
+  AGENTOS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
+  # Company Log Center (auth: ExternalSecret). Index: helm-args.sh (OQ-4).
+  AGENTOS_LOG_CENTER_ENABLED: "true"
+  AGENTOS_LOG_CENTER_URL: "https://han-log-ingest.ict.frt.vn"
+  # Limits/tunables CI runs with (dev EKS parity audit #1999).
+  AGENTOS_DOC_LIMIT_DOCX_BYTES: "26214400"
+  AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"
+  AGENTOS_DOC_LIMIT_MD_BYTES: "26214400"
+  AGENTOS_DOC_LIMIT_PDF_BYTES: "26214400"
+  AGENTOS_MAX_CONCURRENT_TEST_RUNS: "2"
+  AGENTOS_QUOTA_ENABLED: "true"
+  AGENTOS_TABLE_READ_MAX_ROWS: "0"

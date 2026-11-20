@@ -22,6 +22,7 @@ Used by ``specs/expr_engine.py`` (scalar coercion behind the ``dt_*`` primitives
 from __future__ import annotations
 
 import datetime as _dt
+import re
 from typing import Any
 
 import pandas as pd
@@ -48,6 +49,53 @@ ISO8601_FORMAT = "ISO8601"
 def is_iso8601_format(fmt: str) -> bool:
     """True when *fmt* is the declared ISO-8601 column format (case-insensitive)."""
     return (fmt or "").strip().upper() == ISO8601_FORMAT
+
+
+#: An ISO-8601 date-TIME that carries its own UTC offset (``Z``, ``+07:00``, ``-0530``,
+#: hours only ``+07``, optionally one space before it). The time part is required so a bare
+#: date (``2026-11-04``) is never read as the offset ``-04``. Case-SENSITIVE: pandas does not
+#: parse a lower-case ``z`` (such a value is unreadable, not offset-bearing). Matched on the
+#: value stripped of surrounding blanks.
+ISO_OFFSET_RE = re.compile(r"[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?\s?(Z|[+-]\d{2}(:?\d{2})?)$")
+#: An ISO-8601 value that certainly carries NO offset: a date, or a date-time without one.
+ISO_NAIVE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?)?$")
+
+
+def _one_iso8601_utc(value: Any) -> Any:
+    """One value parsed on its own (no neighbour to borrow an offset from)."""
+    return pd.to_datetime(pd.Series([value]), format="ISO8601", errors="coerce", utc=True).iloc[0]
+
+
+def parse_iso8601_utc(values: "pd.Series") -> "pd.Series":
+    """ISO-8601 values → tz-aware UTC ``datetime64`` (unparseable → ``NaT``).
+
+    A value WITH an offset is converted exactly; a value WITHOUT one is read as UTC (the
+    declared ISO-8601 column convention). pandas (2.3.3, ``format="ISO8601", utc=True``)
+    lets an offset-less value inherit the offset of the nearest offset-bearing value above
+    it in the same column (review #2061 N1), so a value is only parsed in bulk with others
+    of its own kind: certainly offset-bearing (:data:`ISO_OFFSET_RE`), certainly offset-free
+    (:data:`ISO_NAIVE_RE`); anything else (``… +07:00:00``, a non-string) is parsed ALONE.
+    Values are stripped of surrounding blanks. Index and order of *values* are kept."""
+    if pd.api.types.is_datetime64_any_dtype(values):  # already datetimes: no text, no leak
+        return pd.to_datetime(values, utc=True)
+    out = pd.Series(pd.NaT, index=values.index, dtype="datetime64[ns, UTC]")
+    text = values.map(lambda v: v.strip() if isinstance(v, str) else v)
+    # datetime / Timestamp objects carry their own zone (naive = UTC, as before): bulk too.
+    is_dt = text.map(lambda v: isinstance(v, (_dt.datetime, pd.Timestamp)) and not pd.isna(v))
+    if bool(is_dt.any()):
+        out[is_dt.to_numpy()] = pd.to_datetime(text[is_dt], utc=True).to_numpy()
+    is_str = text.map(lambda v: isinstance(v, str))
+    has_offset = is_str & text.map(lambda v: isinstance(v, str) and bool(ISO_OFFSET_RE.search(v)))
+    naive = is_str & text.map(lambda v: isinstance(v, str) and bool(ISO_NAIVE_RE.match(v)))
+    for mask in (has_offset, naive & ~has_offset):
+        part = text[mask]
+        if len(part):
+            out[mask.to_numpy()] = pd.to_datetime(part, format="ISO8601", errors="coerce",
+                                                  utc=True).to_numpy()
+    alone = (~(has_offset | naive | is_dt) & text.notna()).to_numpy()
+    for pos in alone.nonzero()[0]:  # by position: a repeated index label stays one row
+        out.iloc[pos] = _one_iso8601_utc(text.iloc[pos])
+    return out
 
 
 def is_friendly_format(fmt: str) -> bool:
@@ -137,7 +185,8 @@ def parse_series(values: "pd.Series", fmt: str) -> ParseResult:
     if is_iso8601_format(fmt):
         # Declared ISO-8601 (API payloads): optional fraction/offset per value; offsets are
         # normalised to UTC and dropped so the column stays naive like every other format.
-        parsed = pd.to_datetime(cleaned, format="ISO8601", errors="coerce", utc=True)
+        # Offset-bearing and offset-less values are parsed apart (parse_iso8601_utc).
+        parsed = parse_iso8601_utc(cleaned.astype(object).where(cleaned.notna(), None))
         parsed = parsed.dt.tz_convert(None)
     else:
         parsed = pd.to_datetime(cleaned, format=friendly_to_strftime(fmt), errors="coerce")
@@ -235,6 +284,9 @@ __all__ = [
     "friendly_to_strftime",
     "ISO8601_FORMAT",
     "is_iso8601_format",
+    "ISO_OFFSET_RE",
+    "ISO_NAIVE_RE",
+    "parse_iso8601_utc",
     "ParseResult",
     "parse_series",
     "is_real_datetime_series",

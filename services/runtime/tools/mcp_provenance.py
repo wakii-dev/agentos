@@ -34,6 +34,7 @@ from typing import Any, Callable
 
 from .mcp_gate import DEVICE_ORIGIN_KEY, MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY, mcp_steps
 from .mcp_policy import _ancestors
+from .mcp_targets import target_servers
 
 #: The envelope keys and the one provenance value of external data.
 PROVENANCE_KEY = "provenance"
@@ -156,13 +157,14 @@ def _lineage(steps: list[dict], step_id: str) -> set[str]:
 
 def untrusted_sources(definition: dict, zone_of: ZoneOf) -> set[str]:
     """Ids of the steps whose output is external data: every ``mcp_call`` to a server in
-    the external zone (reads and writes alike — a write's echo is vendor output)."""
+    the external zone (reads and writes alike — a write's echo is vendor output). A step
+    choosing its server at run time counts when ANY server of its ``allowed_targets`` is."""
     out: set[str] = set()
     for step in _steps(definition):
         if step.get("activity") != MCP_ACTIVITY:
             continue
-        server = str((step.get("inputs") or {}).get("server") or "")
-        if server and zone_of(server) == EXTERNAL_ZONE:
+        servers = target_servers(step.get("inputs") or {})  # bound: every allowed server
+        if any(server and zone_of(server) == EXTERNAL_ZONE for server in servers):
             out.add(str(step.get("id")))
     return out
 

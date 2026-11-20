@@ -158,6 +158,16 @@ class Source(StrEnum):
     default = 'default'
 
 
+class Sample(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    input_name: str
+    version: Annotated[int, Field(ge=1)]
+    filename: str
+
+
 class FieldModel(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -174,6 +184,7 @@ class FieldModel(BaseModel):
     max_length: int | None = None
     values: list[str] | None = None
     value_hints: list[str | None] | None = None
+    sample: Sample | None = None
 
 
 class AdvancedItem(BaseModel):
@@ -192,6 +203,7 @@ class AdvancedItem(BaseModel):
     max_length: int | None = None
     values: list[str] | None = None
     value_hints: list[str | None] | None = None
+    sample: Sample | None = None
 
 
 class ChatCard5(BaseModel):
@@ -230,6 +242,62 @@ class Row(BaseModel):
     value: str
 
 
+class Card6(StrEnum):
+    form = 'form'
+
+
+class Field1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: Type
+    label: str
+    required: bool
+    value: str | float | bool | None
+    source: Source | None = None
+    note: str | None = None
+    min: float | None = None
+    max: float | None = None
+    max_length: int | None = None
+    values: list[str] | None = None
+    value_hints: list[str | None] | None = None
+    sample: Sample | None = None
+
+
+class AdvancedItem1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: Type
+    label: str
+    required: bool
+    value: str | float | bool | None
+    source: Source | None = None
+    note: str | None = None
+    min: float | None = None
+    max: float | None = None
+    max_length: int | None = None
+    values: list[str] | None = None
+    value_hints: list[str | None] | None = None
+    sample: Sample | None = None
+
+
+class EditForm(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card6
+    form_id: str
+    turn_id: str
+    plan_hash: str
+    title: str
+    submit_label: str
+    fields: list[Field1]
+    advanced: list[AdvancedItem1]
+
+
 class ChatCard6(BaseModel):
     """
     A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
@@ -247,9 +315,10 @@ class ChatCard6(BaseModel):
     rows: list[Row]
     confirm_label: str
     cancel_label: str
+    edit_form: EditForm | None = None
 
 
-class Card6(StrEnum):
+class Card7(StrEnum):
     run_status = 'run_status'
 
 
@@ -273,7 +342,7 @@ class ChatCard7(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card6
+    card: Card7
     run_id: str
     workflow_id: str
     phase: Phase
@@ -285,7 +354,7 @@ class ChatCard7(BaseModel):
     artifacts: list[str]
 
 
-class Card7(StrEnum):
+class Card8(StrEnum):
     approval = 'approval'
 
 
@@ -309,7 +378,7 @@ class ChatCard8(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card7
+    card: Card8
     approval_id: str
     run_id: str
     state: State
@@ -324,7 +393,7 @@ class ChatCard8(BaseModel):
     blocked_reason: str | None = None
 
 
-class Card8(StrEnum):
+class Card9(StrEnum):
     held = 'held'
 
 
@@ -342,12 +411,12 @@ class ChatCard9(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card8
+    card: Card9
     reason: Reason1
     text: str
 
 
-class Card9(StrEnum):
+class Card10(StrEnum):
     run_result = 'run_result'
 
 
@@ -447,7 +516,7 @@ class ChatCard10(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card9
+    card: Card10
     run_id: str
     numbers: Numbers
     narrative: str | None
@@ -461,7 +530,7 @@ class ChatCard10(BaseModel):
     results: Annotated[list[Result] | None, Field(max_length=8)] = None
 
 
-class Card10(StrEnum):
+class Card11(StrEnum):
     work_plan = 'work_plan'
 
 
@@ -534,7 +603,7 @@ class ChatCard11(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card10
+    card: Card11
     plan_id: str
     file: File
     steps: Annotated[list[Step], Field(min_length=1)]
@@ -542,7 +611,7 @@ class ChatCard11(BaseModel):
     plan_hash: str | None = None
 
 
-class Card11(StrEnum):
+class Card12(StrEnum):
     sheet_preview = 'sheet_preview'
 
 
@@ -571,7 +640,7 @@ class ChatCard12(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card11
+    card: Card12
     attachment_id: str
     filename: str
     sheet: str | None
@@ -582,7 +651,7 @@ class ChatCard12(BaseModel):
     sample_rows: Annotated[list[list[str]], Field(max_length=5)]
 
 
-class Card12(StrEnum):
+class Card13(StrEnum):
     permission_request = 'permission_request'
 
 
@@ -604,7 +673,7 @@ class ChatCard13(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card12
+    card: Card13
     request_id: str
     level: Level
     origin: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
@@ -612,7 +681,7 @@ class ChatCard13(BaseModel):
     reason: str
 
 
-class Card13(StrEnum):
+class Card14(StrEnum):
     error_recovery = 'error_recovery'
 
 
@@ -640,7 +709,7 @@ class ChatCard14(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card13
+    card: Card14
     run_id: str | None = None
     title: str
     reason_text: str
@@ -771,7 +840,7 @@ class EdgeJobDownloadDir(RootModel[str]):
     """
 
 
-class Field1(BaseModel):
+class Field2(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
@@ -800,7 +869,7 @@ class EdgeJobFormSummary(BaseModel):
     `scheme://host[:port]` of the form.
     """
     page_url: str | None = None
-    fields: Annotated[list[Field1], Field(max_length=100)]
+    fields: Annotated[list[Field2], Field(max_length=100)]
 
 
 class EdgeJobId(RootModel[str]):
@@ -1381,7 +1450,7 @@ class Default(RootModel[str]):
     """
 
 
-class Field2(StrEnum):
+class Field3(StrEnum):
     """
     Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
     """
@@ -1398,7 +1467,7 @@ class RecordingParamBind(BaseModel):
     """
     `seq` of the recorded step (stable within one recording version; a new version re-validates every bind).
     """
-    field: Field2
+    field: Field3
     """
     Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
     """
@@ -2832,6 +2901,22 @@ class WorkerPackId(RootModel[str]):
     """
 
 
+class WorkerPackInputConstraints1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    exclude_policy: Annotated[str, Field(min_length=1)]
+    value_from: Annotated[str | None, Field(min_length=1)] = None
+
+
+class WorkerPackInputConstraints(RootModel[dict[str, WorkerPackInputConstraints1]]):
+    """
+    Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).
+    """
+
+    root: Annotated[dict[str, WorkerPackInputConstraints1], Field(min_length=1)]
+
+
 class Example(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
@@ -2922,7 +3007,7 @@ class WorkerPackMcpTool(BaseModel):
     """
 
 
-class Type2(StrEnum):
+class Type4(StrEnum):
     approval = 'approval'
     governance_gate = 'governance_gate'
     noop = 'noop'
@@ -2938,7 +3023,7 @@ class WorkerPackOtherStep(BaseModel):
         extra='allow',
     )
     id: WorkerPackId
-    type: Type2
+    type: Type4
     depends_on: list[WorkerPackId] | None = None
 
 
@@ -2994,9 +3079,20 @@ class WorkerPackSkillRef(BaseModel):
     version: WorkerPackSemver
 
 
+class Config(BaseModel):
+    """
+    Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    input_constraints: WorkerPackInputConstraints | None = None
+
+
 class WorkerPackSkillUsageStep(BaseModel):
     """
-    One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+    One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
     """
 
     model_config = ConfigDict(
@@ -3018,6 +3114,10 @@ class WorkerPackSkillUsageStep(BaseModel):
     Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
     """
     for_each: WorkerPackForEach | None = None
+    config: Config | None = None
+    """
+    Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+    """
     source_ref: str | None = None
     """
     Trace back to the template row.
@@ -3035,7 +3135,7 @@ class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
     root: Annotated[WorkerPackSkillUsageStep | WorkerPackOtherStep, Field(title='WorkerPackStep')]
 
 
-class Type3(StrEnum):
+class Type5(StrEnum):
     """
     array = a list of short texts (e.g. Jira labels)
     """
@@ -3052,7 +3152,7 @@ class Column2(BaseModel):
         extra='forbid',
     )
     name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
-    type: Type3
+    type: Type5
     """
     array = a list of short texts (e.g. Jira labels)
     """
@@ -3268,6 +3368,10 @@ class WorkerPackWorkflowInput(BaseModel):
     provenance: Provenance1 | None = None
     """
     Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system.
+    """
+    sample: bool | None = None
+    """
+    A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it).
     """
     owner: Annotated[str | None, Field(min_length=1)] = None
     """
@@ -4160,6 +4264,10 @@ class ResultSteps(BaseModel):
     )
     """
     Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps).
+    """
+    columns_only: bool | None = None
+    """
+    Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps).
     """
     headline: Annotated[str | None, Field(min_length=1)] = None
     """

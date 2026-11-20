@@ -20,7 +20,6 @@
 //! * **Staying current** — a signed-update check on open and every 15 minutes
 //!   ([`updater`]); the package is verified against the pinned public key before
 //!   it can replace the installed bundle.
-//!
 //! * **This machine as a tool surface** — the device identity ([`device`]), the
 //!   outbound WSS channel ([`edge`], [`supervisor`]), the signed policy pack
 //!   ([`policy`]) and the local enforcer ([`enforcer`]) that decides every job
@@ -479,6 +478,7 @@ pub fn run() {
             ipc_teach::teach_trial,
             ipc_teach::artifact_download_url,
             ipc_run::run_pick_upload,
+            ipc_run::sample_download,
             ipc_teach_live::teach_sessions_mine,
             ipc_teach_live::teach_session_get,
             ipc_teach_live::teach_events_subscribe,

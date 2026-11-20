@@ -11,11 +11,22 @@ Order, for each REQUIRED-or-optional input the caller did not already supply:
    slot's ``pattern``, the one ``values``/``enum`` member named, one number, or one
    quoted text for a free string. Two candidates ⇒ the slot is AMBIGUOUS. A pair of
    date inputs is filled from an explicit ``từ A đến B`` range, in schema order.
+   A "pattern list" slot (an ``array`` input whose ``items`` declare a ``pattern``, spec
+   ams-inc-08-1-aegis AD-51) takes EVERY distinct token that ``re.fullmatch``-es that
+   pattern, in order of appearance — never ambiguous by count. A value it takes is no
+   longer a reading of any single-value slot (one stated value fills one slot; the list is
+   the slot made for every value of that shape); a value two list slots read leaves both
+   asked (ambiguous).
+   A code named by the words right before it (``đơn 3128…``, ``giao dịch TXN-1``) belongs
+   to the one slot whose label starts with those words (:mod:`.slot_cues`, #2076); a code
+   the caller gave one input is no longer a reading of another.
 2. **IR-7** (:mod:`.slot_model`, light tier, tenant switch ``intent.slot_model_fill``,
    default off): only for string / enum / number slots that step 1 left EMPTY (never an
    ambiguous one, never a date), and every value it returns is re-validated and must
    appear in the turn.
-3. Whatever is still missing stays in ``plan.missing`` ⇒ the turn asks (form card).
+3. Whatever is still missing stays in ``plan.missing`` ⇒ the turn asks (form card) — and
+   so does an AMBIGUOUS slot the turn states a value for (:attr:`SlotFill.ask`), required
+   or not: a stated value is never dropped in silence (#2076).
 
 Runs only AFTER the label is chosen (R-0 exception: this is not routing). Values from
 the caller (form / clarify answer) always win and are never re-read from the text.
@@ -29,6 +40,7 @@ from typing import Any, Mapping, Sequence
 
 from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
 
+from . import slot_cues
 from .slot_values import Candidates, extract, fold
 
 KIND_DATE = "date"
@@ -36,7 +48,8 @@ KIND_PATTERN = "pattern"
 KIND_ENUM = "enum"
 KIND_NUMBER = "number"
 KIND_TEXT = "text"  # a free string: only an explicitly quoted value
-KIND_NONE = "none"  # tables, arrays, files, booleans …: always asked, never read
+KIND_PATTERN_LIST = "pattern_list"  # an array whose items declare a pattern (AD-51)
+KIND_NONE = "none"  # tables, arrays without item pattern, files, booleans …: asked, never read
 
 SOURCE_CALLER = "caller"
 SOURCE_TEXT = "text"
@@ -54,6 +67,16 @@ HANDOFF_ONLY_KEY = "handoff_only"
 #: does not match the input's ``pattern`` (spec access-request-chat-self-service R-20/G1)
 #: — data of the target, so no surface writes its own refusal per input.
 PATTERN_REASON_KEY = "x-agentos-pattern-reason"
+#: Input keyword (#2074): a chat surface asks this OPTIONAL input like a required one (its
+#: plan counts it missing, the form marks it required) — the run door and a hand-off keep
+#: it optional, so an automatic hand-off that lacks it still runs (the run says what is
+#: missing). For a value a person can give in chat but a dispatcher may not have.
+CHAT_REQUIRED_KEY = "x-agentos-chat-required"
+
+
+def chat_required(item: Any) -> bool:
+    """The input asks to be required on a chat surface (:data:`CHAT_REQUIRED_KEY`)."""
+    return isinstance(item, Mapping) and item.get(CHAT_REQUIRED_KEY) is True
 
 
 @dataclass(frozen=True)
@@ -75,6 +98,8 @@ class SlotSpec:
     labels: tuple[str, ...] = ()
     #: :data:`PATTERN_REASON_KEY` as declared ("" = the generic "chưa đúng định dạng").
     pattern_reason: str = field(default="", compare=False)
+    #: ``items.pattern`` of an ``array`` input — each element's own shape (AD-51).
+    item_pattern: str = ""
 
     @property
     def kind(self) -> str:
@@ -85,6 +110,8 @@ class SlotSpec:
             return KIND_ENUM
         if self.options_from is not None:
             return KIND_NONE  # its choices were not loaded: asked, never read nor taken
+        if t == "array":
+            return KIND_PATTERN_LIST if self.item_pattern else KIND_NONE
         if t in ("month",) or f in _MONTH_FORMATS:
             return KIND_PATTERN
         if t in ("integer", "number"):
@@ -122,6 +149,12 @@ def _options_from(raw: Mapping[str, Any]) -> Mapping[str, Any] | None:
     return dict(value) if isinstance(value, Mapping) else None
 
 
+def _item_pattern(raw: Mapping[str, Any]) -> str:
+    items = raw.get("items")
+    pattern = items.get("pattern") if isinstance(items, Mapping) else None
+    return pattern if isinstance(pattern, str) else ""
+
+
 def spec_from_input(item: Any) -> SlotSpec | None:
     """A workflow ``definition.inputs`` item (string or object) as a :class:`SlotSpec`;
     ``None`` = no slot (no name, or a :data:`HANDOFF_ONLY_KEY` input)."""
@@ -143,7 +176,7 @@ def spec_from_input(item: Any) -> SlotSpec | None:
         max_length=int(max_length) if isinstance(max_length, int) else None,
         description=str(item.get("label") or item.get("description") or ""),
         options_from=_options_from(item),
-        pattern_reason=str(item.get(PATTERN_REASON_KEY) or ""))
+        pattern_reason=str(item.get(PATTERN_REASON_KEY) or ""), item_pattern=_item_pattern(item))
 
 
 def spec_from_property(name: str, prop: Any, *, required: bool) -> SlotSpec:
@@ -159,7 +192,7 @@ def spec_from_property(name: str, prop: Any, *, required: bool) -> SlotSpec:
         max_length=prop.get("maxLength") if isinstance(prop.get("maxLength"), int) else None,
         description=str(prop.get("title") or prop.get("description") or ""),
         options_from=_options_from(prop),
-        pattern_reason=str(prop.get(PATTERN_REASON_KEY) or ""))
+        pattern_reason=str(prop.get(PATTERN_REASON_KEY) or ""), item_pattern=_item_pattern(prop))
 
 
 @dataclass(frozen=True)
@@ -170,6 +203,9 @@ class SlotFill:
     sources: dict[str, str] = field(default_factory=dict)
     ambiguous: tuple[str, ...] = ()
     refused: tuple[str, ...] = ()
+    #: Ambiguous slots whose readings include a value the person STATED (not only plain
+    #: words a loose pattern accepts): asked even when optional (#2076, ``compile_plan``).
+    ask: tuple[str, ...] = ()
 
     def context_refs(self) -> dict[str, Any]:
         refs: dict[str, Any] = {"slot_sources": dict(self.sources)}
@@ -189,6 +225,27 @@ def _pattern_ok(spec: SlotSpec, value: str) -> bool:
         return False
 
 
+def item_ok(spec: SlotSpec, value: str) -> bool:
+    """``value`` is one element a pattern-list slot takes (``items.pattern`` full match)."""
+    try:
+        return bool(spec.item_pattern) and re.fullmatch(spec.item_pattern, value) is not None
+    except re.error:
+        return False
+
+
+def list_values(value: Any) -> list[str]:
+    """A caller's value for a pattern-list slot as its elements: a list as is (each element
+    as text), a text (a form box) split on commas, semicolons and white space; blanks and
+    repeats dropped, order kept. Elements are NOT checked here (``item_ok`` is)."""
+    raw = value if isinstance(value, (list, tuple)) else re.split(r"[\s,;]+", str(value))
+    out: list[str] = []
+    for item in raw:
+        text = "" if item is None else str(item).strip()
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
 def _mentions(folded: str, choice: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(fold(choice))}(?!\w)", folded) is not None
 
@@ -201,6 +258,9 @@ def candidate_values(spec: SlotSpec, found: Candidates) -> list[Any]:
     elif kind == KIND_PATTERN:
         raw = [f.value for f in (*found.months, *found.dates, *found.tokens, *found.quoted)]
         values = [v for v in raw if _pattern_ok(spec, str(v))]
+    elif kind == KIND_PATTERN_LIST:
+        raw = [f.value for f in (*found.tokens, *found.quoted)]
+        values = [str(v) for v in raw if item_ok(spec, str(v))]
     elif kind == KIND_ENUM:  # named by its value or (loaded choices) by its label
         labels = spec.labels or ("",) * len(spec.choices)
         values = [c for c, lbl in zip(spec.choices, labels)
@@ -258,15 +318,50 @@ def _exclusive(picks: dict[str, list[Any]]) -> dict[str, list[Any]]:
     return picks
 
 
+def _fill_lists(specs: Sequence[SlotSpec], found: Candidates, params: dict[str, Any],
+                sources: dict[str, str], ambiguous: list[str], *,
+                given: Mapping[str, Any]) -> set[Any]:
+    """Fill each pattern-list slot the caller did not give with every value it reads;
+    returns every value of a list slot's shape in the turn (taken from the single-value
+    slots — also when the caller gave the list). A value two list slots read leaves the
+    open ones asked."""
+    reads = {s.name: candidate_values(s, found) for s in specs}
+    seen: dict[Any, int] = {}
+    for values in reads.values():
+        for value in values:
+            seen[value] = seen.get(value, 0) + 1
+    for name, values in reads.items():
+        if name in given:
+            continue
+        if any(seen[v] > 1 for v in values):
+            ambiguous.append(name)
+        elif values:
+            params[name], sources[name] = list(values), SOURCE_TEXT
+    return set(seen)
+
+
 def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
                        given: Mapping[str, Any] | None = None) -> SlotFill:
     """Step 1 (pure). ``given`` = caller values: kept as they are, never re-read."""
     given = {k: v for k, v in dict(given or {}).items() if v is not None}
     params = dict(given)
-    sources = {k: SOURCE_CALLER for k in given}
+    for spec in specs:  # a list slot's caller value (a form box) as its elements
+        if spec.kind == KIND_PATTERN_LIST and spec.name in params:
+            params[spec.name] = list_values(params[spec.name])
+            if not params[spec.name]:
+                del params[spec.name]  # a blank box gives nothing (asked when required)
+    sources = {k: SOURCE_CALLER for k in params}
     found = extract(text, today=today)
-    open_specs = [s for s in specs if s.name not in params and s.kind != KIND_NONE]
+    open_specs = [s for s in specs if s.name not in given and s.kind != KIND_NONE]
     ambiguous: list[str] = []
+    lists = [s for s in specs if s.kind == KIND_PATTERN_LIST]
+    open_specs = [s for s in open_specs if s.kind != KIND_PATTERN_LIST]
+    taken = _fill_lists(lists, found, params, sources, ambiguous, given=given)
+    ask = [s.name for s in lists if s.name in ambiguous
+           and slot_cues.stated(candidate_values(s, found))]
+    # one stated code fills one slot: a code the caller gave one input is not another's
+    codes = {v for k, v in given.items() if isinstance(v, str)
+             and any(s.name == k and s.kind == KIND_PATTERN for s in specs)}
 
     dates = [s for s in open_specs if s.kind == KIND_DATE]
     if len(dates) == 2 and found.date_range is not None:
@@ -275,9 +370,14 @@ def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
         open_specs = [s for s in open_specs if s not in dates]
     elif len(dates) > 1:
         ambiguous += [s.name for s in dates if candidate_values(s, found)]
+        ask += [s.name for s in dates if candidate_values(s, found)]
         open_specs = [s for s in open_specs if s not in dates]
 
-    picks = _exclusive({s.name: candidate_values(s, found) for s in open_specs})
+    readings = {s.name: [v for v in candidate_values(s, found) if v not in taken
+                         and not (s.kind == KIND_PATTERN and v in codes)] for s in open_specs}
+    readings, named = slot_cues.resolve([s for s in open_specs if s.kind == KIND_PATTERN],
+                                        readings, found, vague=VAGUE)
+    picks = _exclusive(readings)
     claimed: dict[Any, list[str]] = {}
     for name, values in picks.items():
         if len(values) == 1:
@@ -286,9 +386,12 @@ def fill_deterministic(specs: Sequence[SlotSpec], text: str, *, today: date,
         values = picks[spec.name]
         if len(values) > 1 or (len(values) == 1 and len(claimed[values[0]]) > 1):
             ambiguous.append(spec.name)  # two readings, or one value two slots could take
+            if spec.kind != KIND_PATTERN or slot_cues.stated(
+                    values, named.get(spec.name, ()), vague=VAGUE):
+                ask.append(spec.name)  # a stated value: asked, never dropped (#2076)
         elif len(values) == 1:
             params[spec.name], sources[spec.name] = values[0], SOURCE_TEXT
-    return SlotFill(params, sources, tuple(ambiguous))
+    return SlotFill(params, sources, tuple(ambiguous), ask=tuple(ask))
 
 
 def tenant_today(tenant_id: str | None, *, now: datetime | None = None) -> date:
@@ -331,13 +434,15 @@ def fill(specs: Sequence[SlotSpec], text: str, *, tenant_id: str,
     params, sources = dict(result.params), dict(result.sources)
     for name, value in values.items():
         params[name], sources[name] = value, SOURCE_MODEL
-    return SlotFill(params, sources, result.ambiguous, tuple(refused))
+    return replace(result, params=params, sources=sources, refused=tuple(refused))
 
 
 __all__ = [
-    "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE", "KIND_NUMBER", "KIND_PATTERN",
-    "KIND_TEXT",
+    "CHAT_REQUIRED_KEY", "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE",
+    "KIND_NUMBER", "KIND_PATTERN", "KIND_PATTERN_LIST", "KIND_TEXT",
     "SOURCE_CALLER", "SOURCE_MODEL", "SOURCE_TEXT", "SlotFill", "SlotSpec",
-    "candidate_values", "fill", "fill_deterministic", "spec_from_input",
+    "candidate_values", "chat_required", "fill", "fill_deterministic", "item_ok",
+    "list_values",
+    "spec_from_input",
     "spec_from_property", "tenant_today",
 ]

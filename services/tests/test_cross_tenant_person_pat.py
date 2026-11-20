@@ -20,11 +20,24 @@ def test_ordered_tenants_puts_home_first_once():
         "fptshop", "long_chau", "ho"]
 
 
-def test_tenants_field_absent_is_the_ordinary_path():
+def test_tenants_field_absent_or_empty_is_the_ordinary_path():
     from services.api._mcp_credentials_group import tenants_field
 
     assert tenants_field({"secret": "x"}) is None
-    assert tenants_field({"tenants": [" long_chau "]}) == ["long_chau"]
+    assert tenants_field({"tenants": []}) is None
+
+
+def test_tenants_field_naming_another_tenant_is_refused_without_echo():
+    """spec cross-tenant-staff R-13: only the home lead decides where a person works — a
+    registration that names other tenants is a 422 pointing at Nhân sự của phòng, and the
+    problem never echoes the body (it carries the PAT)."""
+    from services.api._mcp_credentials_group import tenants_field
+    from services.api.errors import AppException
+
+    with pytest.raises(AppException) as exc:
+        tenants_field({"tenants": ["long_chau"], "secret": "pat-SECRET-1234"})
+    assert exc.value.definition.status == 422 and "Nhân sự của phòng" in exc.value.safe_detail
+    assert "pat-SECRET-1234" not in repr(exc.value.__dict__)
 
 
 @pytest.mark.parametrize("raw", ["long_chau", [1], [""], ["t"] * 21])
@@ -138,7 +151,8 @@ def _row(tenant, status="active", expired=False, consent=AUTO):
 
 def test_reason_pat_in_another_tenant_names_both_tenants():
     msg = _reason([_row("fptshop")])
-    assert "fptshop" in msg and "long_chau" in msg and "tick thêm" in msg
+    assert "fptshop" in msg and "long_chau" in msg and "Nhân sự của phòng" in msg
+    assert "tick" not in msg  # cross-tenant-staff R-7/R-13: the lead grants, no self-tick
 
 
 def test_reason_missing_consent_here():
@@ -202,7 +216,7 @@ class _Store:
 
         class C:
             def __enter__(self):
-                return _Conn([{"tenant_id": t} for t in store.tenants])
+                return _Conn([{"target_tenant": t} for t in store.tenants])
 
             def __exit__(self, *a):
                 return False
@@ -244,13 +258,24 @@ def test_decide_gate_skips_tenant_check_only_for_own_row_in_a_worked_tenant():
                                 home="fptshop") is False  # not a tenant they work in
 
 
-def test_work_tenants_reads_only_live_grouped_pats():
-    from services.runtime.tools.mcp_credentials_group import _WORKS_IN_SQL, works_in_tenant
+def _grant_row(status="active"):
+    return {"id": "xts_1", "tenant_id": "fptshop", "person_sub": "k",
+            "target_tenant": "long_chau", "status": status, "dept_key": "ams",
+            "source": "lead", "granted_by": "lead1", "granted_at": None,
+            "revoked_by": None, "revoked_at": None, "revoke_note": None}
 
-    assert "group_id IS NOT NULL" in _WORKS_IN_SQL and "expires_at > NOW()" in _WORKS_IN_SQL
-    assert "status = 'active'" in _WORKS_IN_SQL
-    assert works_in_tenant(_Conn([{"tenant_id": "long_chau"}]), sub="k", tenant_id="long_chau")
+
+def test_works_in_reads_the_lead_grant_not_the_group_pat():
+    """spec cross-tenant-staff R-9: "works in" = a LIVE lead grant (one source of truth);
+    a self-ticked group PAT alone no longer counts, and a revoked grant does not either."""
+    from services.runtime.tools.mcp_credentials_group import work_tenants, works_in_tenant
+
+    assert works_in_tenant(_Conn([_grant_row()]), sub="k", tenant_id="long_chau")
+    assert not works_in_tenant(_Conn([_grant_row("revoked")]), sub="k", tenant_id="long_chau")
     assert not works_in_tenant(_Conn([]), sub="k", tenant_id="long_chau")
+    assert not works_in_tenant(_Conn([_grant_row()]), sub="k", tenant_id="")
+    assert work_tenants(_Conn([{"target_tenant": "long_chau"}]), sub="k") == ["long_chau"]
+    assert work_tenants(_Conn([{"target_tenant": "long_chau"}]), sub=" ") == []
 
 
 def test_merged_rows_are_newest_first_like_the_store_order():

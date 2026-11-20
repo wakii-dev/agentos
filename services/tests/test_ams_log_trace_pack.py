@@ -40,19 +40,26 @@ PACK_FILE = PACKS / "ams-log-trace.json"
 FIXTURE = ROOT / "tools" / "mcp_mock" / "fixtures" / "ict-log-read.json"
 WF = "wf_ams_log_trace"
 TENANT = "fptshop"
+#: ams-log-trace-multi-chain (wf 2.0.0): the ICT search tools, by registry row
 LOG_TOOLS = ("searchRsaOrderLogs", "searchRsaEcomLogs", "searchEinvoiceLogs",
              "searchPaymentGatewayLogs")
 ERROR_TOOLS = ("searchRsaOrderErrorLogs", "searchRsaEcomErrorLogs", "searchEinvoiceErrorLogs",
-               "searchPaymentGatewayErrorLogs")  # #1879: no size, aegis fixes it
-LOG_ARGS = {"phrase", "from", "to", "size"}
+               "searchPaymentGatewayErrorLogs")  # #1879: no size, aegis fixes it; R-7: -errors
+#: the arguments each bound role sends (library-log-center, AD-14): nothing else crosses
+ROLE_ARGS = {"mcp_log_search": {"phrase", "from", "to", "size", "scope"},
+             "mcp_log_profile": {"phrase", "from", "to", "interval"},
+             "mcp_log_views": {"phrase", "from", "to", "after"},
+             "mcp_log_errors": {"phrase", "from", "to"}}
 CATALOG_COLUMNS = {"service", "http_method", "path_template", "action_vi", "screen_vi",
                    "process_step", "is_user_action", "importance", "source_ref", "confidence",
                    "reviewed_by"}
 #: #1875 (B 06/11): what a catalog row means for the reply — change / key_read = main action,
 #: view = never listed (one summary), system = recorded by a machine, not a person
 IMPORTANCE = {"change", "key_read", "view", "system", "system_key"}
-REGISTRY_COLUMNS = {"tenant_chain", "service", "env", "tool", "logger_family", "index_pattern",
-                    "retention_days", "has_user_actions"}
+REGISTRY_COLUMNS = {"tenant_chain", "service", "env", "server", "tool", "profile_tool", "views_tool",
+                    "err_server", "err_tool", "logger_family", "index_pattern", "retention_days",
+                    "has_user_actions"}
+CHAINS = {"fptshop", "long_chau", "vaccine"}  # log chains (OQ-1), not tenants
 LIVE_GUARD = "'${tenant.log_trace_mode}' == 'live'"
 SOURCE_REF = re.compile(r"^.+:\d+@[0-9a-f]{7,40}$")
 HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
@@ -119,7 +126,8 @@ def test_the_pack_lints_with_only_rai_left():
 def test_registered_once_in_the_sync_manifest():
     manifest = json.loads((PACKS / "sync" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["workers"].count("ams-log-trace") == 1
-    assert "library-ict-log" in manifest["libraries"]
+    assert "library-log-center" in manifest["libraries"]  # replaced library-ict-log (stage 2b)
+    assert "library-ict-log" not in manifest["libraries"]
     assert "library-atlassian-aegis" in manifest["libraries"]
 
 
@@ -127,7 +135,10 @@ def test_identity_and_tenant_scope():
     pack = _pack()
     assert pack["pack_id"] == "ams-log-trace" and "built_by" not in pack
     assert pack["worker"]["worker_id"] == "wk_ams_log_trace"
-    assert pack["deployment"]["workflow_tenants"] == {WF: [TENANT]}
+    # ams-log-trace-multi-chain OQ-1: Long Châu (with its Vaccine chain) runs the same workflow
+    assert pack["deployment"]["workflow_tenants"] == {WF: [TENANT, "long_chau"]}
+    assert {t: p["log_chains"] for t, p in pack["deployment"]["tenant_params"].items()} == {
+        TENANT: "fptshop", "long_chau": "long_chau,vaccine"}
     assert [w["id"] for w in pack["workflows"]] == [WF]
 
 
@@ -151,21 +162,35 @@ def test_tables_are_data_with_the_contract_columns():
     for row in tables["log_action_catalog"]:
         assert row["action_vi"], row
         assert row["process_step"] is None or isinstance(row["process_step"], int), row
+    servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
     for row in tables["log_index_registry"]:
-        assert row["tool"] in LOG_TOOLS and row["env"] in DEPLOY_TIERS, row
+        assert row["env"] in DEPLOY_TIERS, row
         assert isinstance(row["retention_days"], int) and row["retention_days"] > 0, row
-    assert {r["tenant_chain"] for r in tables["log_index_registry"]} == {TENANT}  # R-17
+        # every role's pair is served by the chain's own servers (R-7: errors on -errors)
+        for server, tool in ((row["server"], row["tool"]), (row["server"], row["profile_tool"]),
+                             (row["server"], row["views_tool"]),
+                             (row["err_server"], row["err_tool"])):
+            assert tool in servers[server]["allow_tools"], row
+        assert row["err_server"] == row["server"].replace("-log-read", "-log-errors"), row
+    ict = [r for r in tables["log_index_registry"] if r["tenant_chain"] == TENANT]
+    assert {r["tool"] for r in ict} == set(LOG_TOOLS) and {r["server"] for r in ict} == {
+        "ict-log-read"}
+    assert {r["tenant_chain"] for r in tables["log_index_registry"]} == CHAINS  # R-5
     limits = tables["log_trace_limits"]
-    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 8, "page_size": 500,
+    assert limits == [{"max_window_days": 7, "max_rounds": 2, "max_calls": 40, "page_size": 500,
                        "match_window_seconds": 600, "dedupe_seconds": 10,
                        "unknown_total_cut_rows": 100, "max_listed_actions": 100,
-                       "max_error_message_chars": 200}]
+                       "max_error_message_chars": 200, "pre_buffer_minutes": 5,
+                       "post_buffer_minutes": 30, "slice_target_hits": 300, "max_slices": 40,
+                       "es_timeout_seconds": 10, "bisect_depth": 2, "max_detail_rows": 3000,
+                       "max_view_groups": 300, "session_gap_minutes": 15,
+                       "max_image_rows": 20, "max_image_cell_chars": 80}]  # 1.6.0 (#2083): PNG
 
 
 def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
     """#1852 (orchestrator decision): the CI cluster does not set AGENTOS_ENVIRONMENT ⇒ it
     classifies ``development``; its rows must equal the ``ci`` rows (same indices, retention)."""
-    rows = _tables()["log_index_registry"]
+    rows = [r for r in _tables()["log_index_registry"] if r["tenant_chain"] == TENANT]
     by_env = {}
     for r in rows:
         by_env.setdefault(r["env"], {})[r["service"]] = {k: v for k, v in r.items() if k != "env"}
@@ -174,6 +199,10 @@ def test_registry_env_is_the_deploy_tier_and_ci_rows_cover_development():
     assert {r["index_pattern"].split("-")[1] for r in rows if r["env"] == "staging"} == {"uat"}
     assert {r["index_pattern"].split("-")[1] for r in rows if r["env"] == "production"} == {"prod"}
     assert "log_env" not in json.dumps(_pack()["deployment"])
+    # OQ-5: CI reads no LC / VAC index until a source is known to have a UAT one ⇒ production only
+    other = [r for r in _tables()["log_index_registry"] if r["tenant_chain"] != TENANT]
+    assert other and {r["env"] for r in other} == {"production"}
+    assert {r["index_pattern"].split("-")[1] for r in other} == {"prod"}
 
 
 def _balanced(template: str) -> bool:
@@ -233,10 +262,16 @@ def test_every_source_declares_the_identity_type_of_its_employee_field():
     every log source, which is what keeps claim_contradicted off the real data."""
     rows = {r["log_source"]: r for r in _tables()["log_source_identity"]}
     services = {r["service"] for r in _tables()["log_index_registry"]}
+    ict = {r["service"] for r in _tables()["log_index_registry"] if r["tenant_chain"] == TENANT}
     assert set(rows) == services | {"expected_events"}
-    for row in rows.values():
-        assert row["employee_id_type"] in {"token_inside_id", "order_employee_code", "none"}, row
-        assert row["employee_id_label"] and re.search(r":\d+@[0-9a-f]{7,}$", row["source_ref"]), row
+    for name, row in rows.items():
+        assert row["employee_id_type"] in {"token_inside_id", "order_employee_code", "login_name",
+                                           "none"}, row
+        assert row["employee_id_label"] and row["source_ref"], row
+        if name in ict | {"expected_events"}:  # read from code; LC / VAC code not read yet (T-3)
+            assert re.search(r":\d+@[0-9a-f]{7,}$", row["source_ref"]), row
+        else:  # no evidence ⇒ never a type that could be compared with the order side
+            assert row["employee_id_type"] in {"none", "login_name"}, row
     assert rows["rsa_order"]["employee_id_type"] == "token_inside_id"
     assert rows["rsa_order"]["employee_id_label"] == "ID Inside"
     assert rows["expected_events"]["employee_id_type"] == "order_employee_code"
@@ -329,11 +364,18 @@ def test_versions_bumped_with_the_definition():
     """A published table / workflow whose definition changed needs a new version (CI pack
     sync refuses "already installed with a DIFFERENT definition")."""
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
-    assert versions["log_action_catalog"] == "1.9.0"
-    assert versions["log_source_identity"] == "1.0.0"
+    assert versions["log_action_catalog"] == "1.10.0"  # #2083: legend points at order_employee_steps
+    assert versions["log_source_identity"] == "1.1.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert versions["log_trace_limits"] == "1.4.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "1.11.0"
+    assert versions["log_trace_limits"] == "1.7.0"  # 1.6.0 (#2083) max_image_rows; 1.7.0 (#2102) it counts the remainder line
+    assert versions["order_read_reasons"] == "1.0.0"  # #2102: hub reason → sentence, the one table
+    assert versions["log_index_registry"] == "2.0.0"
+    # 2.0.1: s07a last_ts exprs changed after 2.0.0 was already published on dev EKS
+    # 2.1.0 (#2081): s06b_result + s07c_main_actions, the result shown in the chat
+    # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
+    assert versions["order_employee_steps"] == "1.1.0"  # #2123: + finish_substitute
+    # 2.2.1: review fixes + soft OMS read (option C) on the same branch
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.4.0"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run); 2.3.2 (review-528); 2.4.0 (#2123, OMS first)
 
 
 @pytest.mark.parametrize("bad", [
@@ -405,10 +447,10 @@ def test_shadow_mode_guards_the_approval_and_the_write():
     pack = _pack()
     assert pack["deployment"]["tenant_params"][TENANT]["log_trace_mode"] == "shadow"
     steps = {s["id"]: s for s in _steps(pack)}
-    for sid in ("s08a_comment_approval", "s08b_jira_add_comment"):
+    for sid in ("s08a_comment_approval", "s08b_jira_add_comment", "s08c_jira_add_attachment"):
         assert steps[sid]["guard"].startswith(LIVE_GUARD + " and "), sid
     bound = _bound_steps()
-    for sid in ("s08a_comment_approval", "s08b_jira_add_comment"):
+    for sid in ("s08a_comment_approval", "s08b_jira_add_comment", "s08c_jira_add_attachment"):
         assert bound[sid]["guard"].startswith("'shadow' == 'live' and "), sid
 
 
@@ -417,27 +459,46 @@ def test_the_only_write_runs_after_an_approval():
     library = _library()
     writes = [s for s in steps.values() if s.get("skill_ref") and library[(
         s["skill_ref"]["skill_id"], s["skill_ref"]["version"])]["spec"]["skill_type"] == "action"]
-    assert [s["id"] for s in writes] == ["s08b_jira_add_comment"]
-    approval = steps[writes[0]["depends_on"][0]]
-    assert approval["type"] == "approval" and approval["approver_role"]
-    assert approval["guard"] == writes[0]["guard"]
+    # #2083: the evidence PNG is attached (s08c) before the comment (s08b), both after s08a
+    assert sorted(s["id"] for s in writes) == ["s08b_jira_add_comment", "s08c_jira_add_attachment"]
+    for write in writes:
+        approval = steps[write["depends_on"][0]]
+        assert approval["type"] == "approval" and approval["approver_role"]
+        assert write["guard"] == approval["guard"] or write["guard"].startswith(
+            approval["guard"] + " and ")
 
 
 def test_log_tools_get_only_fixed_arguments():
+    """AD-10 / AD-14: every Log Center call sends only the role's fixed arguments, plus the
+    bound server + tool (R-6, checked against allowed_targets); one server pair per chain with
+    its own credential_system (R-3, R-7)."""
     library = _library()
+    seen = set()
     for step in _steps(_pack()):
         ref = step.get("skill_ref") or {}
-        skill = library.get((ref.get("skill_id"), ref.get("version")))
-        if not skill or skill.get("mcp_server") != "ict-log-read":
+        if ref.get("skill_id") not in ROLE_ARGS:
             continue
-        args = skill["spec"]["operations"][0]["params"]["arguments"]
-        fixed = LOG_ARGS - {"size"} if skill["tools"][0] in ERROR_TOOLS else LOG_ARGS
-        assert set(step["params"]) == fixed and set(args) == fixed, step["id"]
+        seen.add(ref["skill_id"])
+        skill = library[(ref["skill_id"], ref["version"])]
+        params = skill["spec"]["operations"][0]["params"]
+        fixed = ROLE_ARGS[ref["skill_id"]]
+        assert set(params["arguments"]) == fixed, ref
+        assert set(step["params"]) - {"server", "tool"} <= fixed, step["id"]
+        assert (params["server"], params["tool"]) == ("${server}", "${tool}"), ref
+        assert step["params"]["server"].startswith("${item.") and step.get("for_each"), step["id"]
+    assert seen == set(ROLE_ARGS)
     servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
-    log = servers["ict-log-read"]
-    assert sorted(log["allow_tools"]) == sorted(LOG_TOOLS + ERROR_TOOLS)
-    assert log["token_strategy"] == "skill_owner_secret" and log["transport"] == "aegis"
-    assert log["credential_headers"] == ["X-Log-Api-Key"] and log["delegation_level"] == "L0"
+    assert sorted(servers["ict-log-errors"]["allow_tools"]) == sorted(ERROR_TOOLS)
+    assert not set(ERROR_TOOLS) & set(servers["ict-log-read"]["allow_tools"])  # R-7
+    systems = {}
+    for key, log in servers.items():
+        if "-log-" not in key:
+            continue
+        assert log["token_strategy"] == "skill_owner_secret" and log["transport"] == "aegis"
+        assert log["credential_headers"] == ["X-Log-Api-Key"] and log["delegation_level"] == "L0"
+        systems.setdefault(key.split("-")[0], set()).add(log["credential_system"])
+    assert systems == {"ict": {"log-center-ict"}, "lc": {"log-center-lc"},
+                       "vac": {"log-center-vac"}}  # R-3: a chain's key never serves another
 
 
 def test_no_host_but_in_cluster_service_names():
@@ -454,13 +515,16 @@ def test_no_host_but_in_cluster_service_names():
 def _all_mock_hits() -> list[dict]:
     """Every hit the mock serves, tagged with its source by the pack's own s02t step."""
     fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    steps = _bound_steps()
+    params = _bound_steps()["s02t_rows"]["params"]  # ONE step for every source (R-5)
     out = []
     for tool in fx["tools"]:
-        if tool["name"] not in TOOL_SOURCE:  # search*ErrorLogs: the same rows, never s02t (#1879)
+        if tool["name"] not in TOOL_SOURCE:  # profile / views / errors: never s02t
             continue
-        hits = [h for answer in tool["fixture_overrides"].values() for h in answer["hits"]]
-        params = steps[f"s02t_{TOOL_SOURCE[tool['name']]}"]["params"]
+        # the whole answer of each phrase (scope all); a tool error (timeout) has no rows; the
+        # '<phrase>|actions…' keys are subsets of these rows (stage 2b mock, AD-14 tier A)
+        hits = [dict(h, source=TOOL_SOURCE[tool["name"]])
+                for key, answer in tool["fixture_overrides"].items() if "|" not in key
+                for h in answer.get("hits") or []]
         out += _run(derive_column.execute(params, pd.DataFrame(hits), CTX)).to_dict("records")
     return out
 
@@ -473,14 +537,25 @@ def _identify(rows: list[dict]) -> pd.DataFrame:
     return _run(path_template_lookup.execute(steps["s04_identify"]["params"], frames, CTX))
 
 
+def _gate(anchor: str, steps: dict, *, chain: str = TENANT) -> dict:
+    """``s01n_gate`` — what the read and the scope both start from (one step, one source)."""
+    row = {"anchor": anchor, "chain": chain, "log_chain": "",
+           "registry": _tables()["log_index_registry"]}
+    got = _run(derive_column.execute(steps["s01n_gate"]["params"], pd.DataFrame([row]), CTX))
+    return got.iloc[0].to_dict()
+
+
 def _scope(anchor: str, as_of: str, window_from: str, window_to: str, *,
-           saved: list | None = None, env: str = "ci") -> dict:
+           saved: list | None = None, env: str = "ci", **over) -> dict:
     steps = _bound_steps(env)
     tables = _tables()
-    row = {"anchor": anchor, "as_of": as_of, "chain": TENANT,
-           "limits": tables["log_trace_limits"], "registry": tables["log_index_registry"],
+    gate = _gate(anchor, steps)
+    row = {"anchor": anchor, "as_of": as_of,
+           **{k: gate[k] for k in ("log_chain", "anchor_ok", "chain_ok", "env_ok", "chain_rows", "stop")},
+           "limits": tables["log_trace_limits"],
            "window_from": window_from, "window_to": window_to,
-           "saved": {"records": saved or []}}  # s00_saved.rows as the run hands it on
+           "saved": {"records": saved or []},  # s00_saved.rows as the run hands it on
+           "order_created_at": "", "oms_created_at": "", "events": None, "started_at": "", **over}
     derived = _run(derive_column.execute(steps["s01a_scope"]["params"], pd.DataFrame([row]), CTX))
     decisions = partition(derived, steps["s01b_scope"]["params"]["rules"], "exceptions",
                           CTX.expr, check_form="conditions")
@@ -518,18 +593,28 @@ def test_window_is_optional_and_clipped_to_retention(as_of, start, end, want):
 
 
 def test_log_tools_search_the_derived_window():
-    for sid in ("s02_rsa_order", "s02_rsa_ecom", "s02_einvoice", "s02_payment_gateway"):
-        params = _bound_steps()[sid]["params"]
-        assert params["from"] == "${s01b_scope.decisions.0.win_from_text}T00:00:00+07:00"
-        assert params["to"] == "${s01b_scope.decisions.0.win_to_text}T23:59:59+07:00"
+    """R-12: the whole-window calls send the exact second (+07:00) s01a derived; the detail
+    reads send each slice's own edges (plan_time_slices output, AD-13)."""
+    steps = _bound_steps()
+    for sid in ("s02p_profile", "s02v_views", "s02w_views", "s03i_errors"):
+        params = steps[sid]["params"]
+        assert params["from"] == "${s01b_scope.decisions.0.win_from_arg}", sid
+        assert params["to"] == "${s01b_scope.decisions.0.win_to_arg}", sid
+    for sid in ("s02_search", "s02y1_search", "s02y2_search"):
+        assert (steps[sid]["params"]["from"], steps[sid]["params"]["to"]) == (
+            "${item.from}", "${item.to}"), sid
+        assert steps[sid]["params"]["scope"] == "actions", sid
+    got = _scope("00000TEST00000001", "2026-11-04", "2026-11-03", "2026-11-03")
+    assert (got["win_from_arg"], got["win_to_arg"]) == ("2026-11-03T00:00:00+07:00",
+                                                        "2026-11-03T23:59:59+07:00")
 
 
 def test_query_string_never_leaves_the_tagging_step():
     """Review Pass 1 (R-11): a logged path may carry a query (``?customer=…``, maybe PII);
     s02t keeps only the path, so neither the reply (Jira comment) nor the result table shows it."""
-    params = _bound_steps()["s02t_rsa_order"]["params"]
-    rows = [{"method": "GET", "path": "/api/v1/order/X1?customer=SYNTH#f"},
-            {"method": "GET", "path": None}]
+    params = _bound_steps()["s02t_rows"]["params"]
+    rows = [{"method": "GET", "path": "/api/v1/order/X1?customer=SYNTH#f", "source": "rsa_order"},
+            {"method": "GET", "path": None, "source": "rsa_order"}]
     out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
     assert out["path"].tolist() == ["/api/v1/order/X1", ""]
     # #1866: a line without a path is "other" — never sent to the catalog as a user action
@@ -539,11 +624,12 @@ def test_query_string_never_leaves_the_tagging_step():
 
 def test_timeline_in_vietnam_time():
     params = _bound_steps()["s04c_timeline"]["params"]
-    rows = [{"ts": "2026-11-03T18:15:04.120Z", "log_source": "rsa_order"},
-            {"ts": "2026-11-03T02:15:04.120Z", "log_source": "rsa_order"}]
-    totals = [{"record": "rsa_order", "total_text": "2"}]
-    ctx = OpContext(expr=ExprEngine(), extra={"_blackboard": {"replacements": totals}})
-    out = _run(derive_column.execute(params, pd.DataFrame(rows), ctx))
+    # 2.0.0: the source's total rides on each row from s02f_found (no lookup step any more)
+    rows = [{"ts": "2026-11-03T18:15:04.120Z", "log_source": "rsa_order", "source_total": "2",
+             "last_ts": ""},
+            {"ts": "2026-11-03T02:15:04.120Z", "log_source": "rsa_order", "source_total": "2",
+             "last_ts": ""}]
+    out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
     assert out["source_total"].tolist() == ["2", "2"]
     assert out["ts_vn"].tolist() == ["04/11/2026 01:15:04", "03/11/2026 09:15:04"]
 
@@ -557,10 +643,12 @@ def test_retention_is_read_from_the_registry_for_the_deploy_tier(raw_env, tier):
     got = _scope("00000TEST00000001", "2026-11-07", "2026-11-03", "2026-11-03",
                  env=raw_env or "development")
     want = {r["service"]: r["retention_days"] for r in _tables()["log_index_registry"]
-            if r["env"] == tier}
+            if r["env"] == tier and r["tenant_chain"] == TENANT}
     assert len(want) == 4 and got["env_ok"] == 1
-    assert {s: got[f"ret_{s}"] for s in want} == want
-    assert got["searchable"] == sum(1 for d in want.values() if 4 <= d)
+    assert got["max_ret"] == max(want.values())
+    live = sorted(s for s, d in want.items() if 4 <= d)
+    assert sorted(s["source"] for s in got["sources"]) == live
+    assert got["searchable"] == len(live)
 
 
 @pytest.mark.parametrize("raw_env", ["producton", "staging-2"])
@@ -569,8 +657,7 @@ def test_an_environment_without_registry_rows_concludes_env_unknown(raw_env):
     a silent 0 that would read as "no log coverage" (the S2-B ``or [0]`` fallback)."""
     got = _scope("00000TEST00000001", "2026-11-04", "2026-11-03", "2026-11-03", env=raw_env)
     assert got["check_id"] == "env_unknown" and got["env_ok"] == 0
-    for service in TOOL_SOURCE.values():
-        assert got[f"ret_{service}"] is None or got[f"ret_{service}"] != got[f"ret_{service}"]
+    assert got["sources"] == [] and got["covered"] == 0  # nothing to read, never a silent 0 kept
     assert "unknown" in got["reason"]
     # a missing anchor still wins (it is what the requester must fix first)
     assert _scope("", "2026-11-04", "", "", env=raw_env)["check_id"] == "missing_anchor"

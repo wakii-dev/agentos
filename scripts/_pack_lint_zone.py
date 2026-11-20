@@ -25,6 +25,7 @@ from typing import Any
 from _pack_lint_checks import Finding
 
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+from services.runtime.tools.mcp_targets import call_targets
 
 EXTERNAL = "external"
 INTERNAL = "internal"
@@ -46,10 +47,10 @@ def zone_of(server: str, catalog: Any) -> str:
 
 
 def _calls(definition: dict) -> list[tuple[str, str, str]]:
-    return [(str(s.get("id")), str((s.get("inputs") or {}).get("server")),
-             str((s.get("inputs") or {}).get("tool")))
-            for s in definition.get("steps") or []
-            if isinstance(s, dict) and s.get("activity") == MCP_ACTIVITY]
+    """``(step id, server, tool)`` per tool a call may reach (bound: each allowed pair)."""
+    return [(str(s.get("id")), server, tool) for s in definition.get("steps") or []
+            if isinstance(s, dict) and s.get("activity") == MCP_ACTIVITY
+            for server, tool in call_targets(s.get("inputs") or {})]
 
 
 def check_zone(workflow: dict, definition: dict, ctx, where: str) -> list[Finding]:

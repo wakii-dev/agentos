@@ -1,6 +1,8 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack.",
+    "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng.",
+    "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input."
   ],
   "pack": {
     "_comment": [
@@ -8,7 +10,25 @@
       "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
       "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-      "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits)."
+      "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits).",
+      "#2062 (2026-11-13): chỉ chuyển ticket sang «1. Confirm» khi use case CẦN xác nhận (cờ dữ liệu ams_use_case_routes.needs_confirmation, 1 = SR-10.1; B 2026-11-13: use case khác cần thì bật ở dòng của nó) và ticket ĐÃ có xác nhận hợp lệ (W1-01 s08k_confirm_gate đọc s08c_confirm_facts) — W1-01 1.31.0 (s07e chờ s08k + truyền confirmed; s07f chỉ chuyển trạng thái khi Monitor đã có), W1-02 1.15.0 (inputs confirmed / transition_only). Sửa ở finished pack như #1774/#1831/#1845/#2054: các bước này và bảng route 1.2.0 chưa có ở draft + overlay; giá trị theo dòng của bảng sinh (needs_confirmation = 1 riêng SR-10.1) không viết được bằng `extends` (một default cho mọi dòng) ⇒ cần sửa generator (scripts/_pack_from_template_tables.py hoặc nguồn route của scripts/pack_from_template.py) khi đồng bộ lại.",
+      "#2120 (2026-11-15, B): ams_assignee_by_pl 1.3.0 — FADS · Data → assignee 33409 (the Jira username of the person the AMS sheet names; the earlier ThaoPTT32 is no Jira user), TADS · PL1.1 → TrungTM7 (carries the long_chau admin edit 1.2.1). ams_team_pic 1.2.0 drops FADS · data (only INC-21.1 handed over team data; its Data conclusions now carry PL Data and no team, so the person comes from ams_assignee_by_pl — one source). wf_ams_w1_02 1.15.1: a published workflow binds its tables at install, so it must be re-published to read the new table versions.",
+      "#2135 (2026-11-16): W1-04 1.8.0 sửa ở finished pack (như #2054/#2062; overlay này chưa theo các bước W1-04 từ 1.7.0): mọi ghi Jira của W1-04 đứng tên Monitor của ticket (s01c_actor + for_each actor_from, jira-write = item_actor_pat cho riêng W1-04), s03_approval auto_approve_from_parent (lượt chuyển giao từ cha đã có người duyệt ⇒ không phiếu thứ hai; chạy tay vẫn có phiếu), lý do dừng của s04 qua degrade_when_skipped.cases. Version ở đây nâng theo để khớp finished pack.",
+      "#2135 (B 2026-11-16, hướng (a)): W1-02 1.17.0 (1.16.0 đã dùng cho #2120) — phiếu mới s05t_confirm_approval cho lượt transition_only (không editable_inputs, auto_approve_allowed, title «Kéo ticket … sang 1. Confirm (đã có xác nhận của TBP)»); s05_approval chỉ cho lượt thường (guard not transition_only_run); nhánh chuyển «1. Confirm» riêng s07t1/s07t2/s07t3 sau s05t, đứng tên Monitor. Sửa ở finished pack (overlay chưa có s00_run_inputs / s04c_actor của W1-02); version nâng theo.",
+      "#2154 (2026-11-16): W1-01 1.39.0 (no route ⇒ no ask-back: s04_approval / s05_jira_add_comment guards + s07c_action degrade cases) is edited in the FINISHED pack only, like #2062: this overlay's W1-01 predates it (steps s05a_ask_text / s07d_fields / s08* are not here; s07b_route runs only when s03_evaluator is not blocked, so the route guard copied here would silence every ask-back). Bring the finished W1-01 back into the template before re-finishing it.",
+      "#2157 (2026-11-16, B approve): W1-02 1.22.0 sửa ở finished pack (như #2135): lượt monitor_only ghi Assignee = Monitor, không ghi PL, không ghi Due date (s02e_transform monitor_only_on / monitor_user / due_write, s02f assignee_source, s06b Hạn xử lý). Version ở đây nâng theo để khớp finished pack.",
+      "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): W1-01 1.42.0 (s07d_fields: Monitor ngoài ams_monitors ở ticket nhóm Open ⇒ AMS gắn lại ở phiếu W1-02; PL giữ chỗ ⇒ PL mặc định của use case; s08k_confirm_gate, s07c_action), W1-02 1.20.0 (s00_run_inputs lọc PL giữ chỗ, s02h_ticket_state mới, guard chuyển trạng thái đọc bảng) và hai bảng mới ams_open_statuses / ams_pl_placeholders chỉ sửa ở finished pack, như #2062/#2154: overlay này chưa có s07d_fields / s08k_confirm_gate / s00_run_inputs. Đưa về template trước khi --finish lại.",
+      "#2190 (2026-11-17, spec ams-inc-03-1-aegis R-19): W1-01 1.43.0 — s07c_action ghim workflow_handoff@1.2.0 và truyền item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (ticket cập nhật sau khi cả chuỗi lượt use case cũ kết thúc ⇒ chuyển lại). Sửa ở finished pack như #2154/#2160: s07c_action của overlay này cũ hơn (8 đích, chưa có s05a/s07d), version W1-01 ở đây không theo finished pack từ #2154. Đưa về template trước khi --finish lại.",
+      "#2226 (2026-11-17, B approve, spec ams-w1-02-aegis R-16…R-21): W1-02 1.24.0 sửa ở finished pack (như #2135/#2157): lượt có kết luận (s00 conclusion_run + s02h conclusion_lane) có phiếu riêng s05c_conclusion_approval (không editable_inputs, auto_approve_allowed), nhánh ghi riêng s06ka/kb/kc + s07ka/kb/kc và nhánh từ chối s05kr_*; s05_approval / s05r_* / s06* / s07* thêm «not conclusion_lane». Overlay này chưa có s00_run_inputs / s02h_ticket_state của W1-02; version ở đây nâng theo để khớp finished pack.",
+      "#2241 (2026-11-17): W1-02 1.25.0 sửa ở finished pack: s04_narrative.context.due chọn cột của s02e_transform (hạn, SLA, người nhận, PL/Chuỗi, ghi chú) thay vì nguyên rows_derived — dòng đó mang edit_fields + ef (Jira editmeta ~180K ký tự) làm prompt ~98K token và worker OOM ở lớp NER; overlay này đổi theo.",
+      "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS gộp INC-20.1 vào INC-03.1 (2026-11-17). Ở overlay này: s07a_project_key bỏ derivation kw_9 (INC-20.1) và cặp ['INC-20.1', col['kw_9']] khỏi kw_scores (không đánh số lại kw_10…), kw_0 (INC-03.1) thêm «không map tiền» («RSA Ecom» không chuyển). Finished pack: ams_use_case_keywords 1.10.0, ams_use_case_routes 1.9.0, wf_ams_w1_01 1.44.2 (bỏ wf_ams_inc_20_1 khỏi allowed_targets). Version W1-01 ở đây không theo finished pack từ #2154 nên không nâng.",
+      "#2259 (2026-11-18): W1-02 1.26.0 sửa ở finished pack (đọc lại ticket sau mỗi phiếu + người đứng tên = Monitor hiện tại; nhánh assign_only_run); W1-01 1.45.0 (single_card + business_keys ở s07e/s07f). Overlay này chưa có s00_run_inputs / s04c_actor / s07d của W1-02 / W1-01; version W1-02 ở đây nâng theo.",
+      "#2284 (2026-11-18, AMS chốt): W1-02 1.29.0 sửa biểu thức s02e_transform.train_days ở cả finished pack lẫn overlay này (overlay mang bước s02e): Due date dời tới Thứ 5 ngay sau tàu Thứ 4 — train_days = (4 - dt_weekday(base_date)) % 7 cho High/Medium/Low, Critical giữ nguyên = ngày tạo. Version ở đây nâng theo để khớp finished pack.",
+      "#2266 (2026-11-18, spec ams-inc-03-1-aegis R-29 + §Design #2266): W1-04 1.10.0 — input greeting (string, advanced, handoff_only, không bắt buộc; INC-03.x s06j truyền «Dear anh/chị [~reporter],» chỉ khi hỏi reporter). Ở overlay này: version + input greeting (overlay W1-04 chưa có các bước từ 1.7.0, như #2135 / #2158). Finished pack (sửa tay như #2158 keep_status): s01b_reply_check.inputs.rows.0 thêm greeting = ${greeting?}; derivation greeting_text cùng biểu thức với result_text (đọc col['greeting']); leaks thêm ['lời chào', col['greeting_text']]; reply_text = (col['greeting_text'] + '\\n' if col['greeting_text'] != '' else '') + phần cũ — greeting trống ⇒ câu như 1.9.0 (bên chuyển giao khác không đổi).",
+      "#2333 (2026-11-19, spec ams-use-case-contract R-2, option iii): bảng ams_required_fields (dữ liệu bắt buộc của MỌI use case, chủ duy nhất là pack W1; W2 SR-22.x / SR-23.x / INC-15.1 đọc theo tên qua external_tables) và W1-01 1.49.0 (s03r_required, s03b_ask_reasons, s03_evaluator một check missing_fields) CHỈ có ở finished pack packs/ams-w1-ticket-coordination.json, sửa ở đó như #2154/#2160 — overlay này cũ hơn; lần --finish kế tiếp phải mang bảng + các bước này vào overlay trước, nếu không sẽ mất bảng (W2 cài không được) và cổng dữ liệu bắt buộc.",
+      "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): W1-02 1.30.0 sửa ở finished pack (như #2226 / #2259; overlay này chưa có s00_run_inputs / s02h / s05c / s07k*): một đường kết thúc UC → W1-02 → W1-04. Inputs reply_result / reply_cause / reply_action / reply_greeting (handoff_only); s00_run_inputs reply_run (lượt chuyển giao, không monitor_only / fields_only / transition_only / assign_only, có kết quả hoặc nguyên nhân), reply_missing, reply_ready; hai bước workflow_handoff → wf_ams_w1_04 theo hai nhánh #2226: s08_reply_handoff sau s07c (nhánh thẻ thường) và s08k_reply_handoff sau s07kc (nhánh kết luận) — item_key ${issue_key}:reply, single_card + business_keys result / cause / requester_action, item_version = s02a.updated, keep_status = true (ticket giữ trạng thái cho đội dự án). Thiếu nguyên nhân / kết quả ⇒ không chuyển, lượt degraded có lý do. s02e_transform.epic_card_note: Epic rỗng ⇒ thẻ s05 / s05c ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic» (W1-02 không đọc Epic hiện có của ticket), không ghi customfield_10101. Version ở đây nâng theo để khớp finished pack.",
+      "#2335 (2026-11-20, spec ams-use-case-contract R-5 / R-6, K6): W1-02 1.31.0 sửa ở finished pack (như #2334): comment s06b / s06kb = đoạn tóm tắt s04_narrative + ticket_note_block (bỏ hẳn khối cố định «Đề xuất của nhân viên số AgentOS — PL · Chuỗi · Hạn xử lý · Người phụ trách · Epic · Trường chưa ghi» — thông tin của dự án đã ở trường Jira); prompt s04_narrative chỉ ba ý vấn đề / dữ liệu đã kiểm / kết luận và nêu bốn mục AMS bỏ. Thẻ s05 / s05c bỏ ticket_note_block (Mã đơn, trùng với dòng comment của planned_actions) và giữ s02e.card_plan_note (PL · Hạn xử lý · trường chưa ghi) + epic_card_note (Epic có mà không ghi được ⇒ nói rõ). Không còn dòng Epic nào trong comment. Version ở đây nâng theo. Quyết định điều phối (G0, R-6 tất định): ngữ cảnh s04_narrative chỉ còn issue_key, summary, description và conclusion {result, cause} = reply_result / reply_cause của UC (câu cho requester, không nhãn hệ thống) — bỏ due, PL, labels, assignee (s01_mapping), scope, ticket_note_block: mô hình không còn dữ liệu để viết bốn mục AMS bỏ. Thay hợp đồng ngữ cảnh của #2139 / #2241 / #2317. s02f_assignee_line không còn bước nào đọc (chỉ giữ thứ tự DAG) — dọn ở MR sau.",
+      "#2335 rà K6 (P1/P2): ticket_note_block bỏ tiêu đề «Tóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):» (ghi chú UC nối thẳng sau đoạn tóm tắt). Đoạn tóm tắt tách hai bước: s04_narrative (lượt chưa có kết luận — reply_ready sai: chỉ vấn đề, ngữ cảnh issue_key / summary / description) và s04k_conclusion_narrative (có kết luận: thêm conclusion {result, cause}); comment đọc ${s04k_conclusion_narrative.text || s04_narrative.text}. Overlay này chưa có s00 / s04k / s05c (như #2226) — chỉ mang s04_narrative + tiêu đề ghi chú."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -31,20 +51,32 @@
             "type": "string"
           }
         ],
-        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, chỉ PL một người) + vai trò (masterdata AMS)",
+        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
         "name": "ams_assignee_by_pl",
         "rows": [
           {
-            "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách Shipment – TADS",
             "pl": "PL1.1",
-            "project": "TADS",
-            "assignee": "DungDV18"
+            "project": "TADS"
+          },
+          {
+            "assignee": "TrungTM7",
+            "assignee_role": "Dev phụ trách RSA Offline – TADS",
+            "pl": "PL1.1",
+            "project": "TADS"
+          },
+          {
+            "assignee": "KhiemHT",
+            "assignee_role": "Dev phụ trách Payment – TADS",
+            "pl": "PL1.1",
+            "project": "TADS"
           },
           {
             "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
             "pl": "PL1.2",
             "project": "TADS",
-            "assignee": "DungDV18"
+            "assignee": "TrungTM7"
           },
           {
             "assignee_role": "Dev phụ trách Web/App KHLC (chuỗi DS) – TADS",
@@ -53,16 +85,34 @@
             "assignee": ""
           },
           {
-            "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Promotion – TADS",
             "pl": "PL2.2",
-            "project": "TADS",
-            "assignee": "DungDV18"
+            "project": "TADS"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách Callcenter, BApp/PTT – TADS",
+            "pl": "PL2.2",
+            "project": "TADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
+            "pl": "PL2.2",
+            "project": "TADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
+            "pl": "PL2.2",
+            "project": "TADS"
           },
           {
             "assignee_role": "Dev phụ trách Loyalty, OmniSupport, Notification, Core customer – TADS",
             "pl": "PL2.3",
             "project": "TADS",
-            "assignee": "viethq3"
+            "assignee": "VietHQ3"
           },
           {
             "assignee_role": "Dev phụ trách ESM/EHO – TADS",
@@ -80,19 +130,25 @@
             "assignee_role": "Dev phụ trách PIM – TADS",
             "pl": "PL5.3",
             "project": "TADS",
-            "assignee": "trantnn"
+            "assignee": "TranTNN"
           },
           {
-            "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
+            "assignee": "TaiMT3",
+            "assignee_role": "Dev phụ trách RWA – TADS",
             "pl": "WMS",
-            "project": "TADS",
-            "assignee": "TaiMT3"
+            "project": "TADS"
+          },
+          {
+            "assignee": "TranTNN",
+            "assignee_role": "Dev phụ trách POMS MRP – TADS",
+            "pl": "WMS",
+            "project": "TADS"
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, EDUX, One App, DSMS) – TADS",
             "pl": "BO1",
             "project": "TADS",
-            "assignee": "linhnh15"
+            "assignee": "LinhNH15"
           },
           {
             "assignee_role": "Dev phụ trách Inside, SSO, IAM – TADS",
@@ -113,34 +169,40 @@
             "assignee": ""
           },
           {
+            "assignee": "VanLTB8",
             "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion, Callcenter – FADS",
             "pl": "ICT1",
-            "project": "FADS",
-            "assignee": "VanLTB8"
+            "project": "FADS"
           },
           {
             "assignee_role": "Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS",
             "pl": "ICT2.1",
             "project": "FADS",
-            "assignee": "doannt19"
+            "assignee": "DoanNT19"
           },
           {
             "assignee_role": "Dev phụ trách Loyalty, Noti, PTT – FADS",
             "pl": "ICT2.2",
             "project": "FADS",
-            "assignee": "viethq3"
+            "assignee": "VietHQ3"
           },
           {
+            "assignee": "VanLTB8",
             "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
             "pl": "ICT5",
-            "project": "FADS",
-            "assignee": "VanLTB8"
+            "project": "FADS"
+          },
+          {
+            "assignee": "VietHQ3",
+            "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
+            "pl": "ICT5",
+            "project": "FADS"
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
             "pl": "BO1",
             "project": "FADS",
-            "assignee": "linhnh15"
+            "assignee": "LinhNH15"
           },
           {
             "assignee_role": "Dev phụ trách Inside, SSO, IAM – FADS",
@@ -152,19 +214,37 @@
             "assignee_role": "Phụ trách Data (Report, BI, MRP, Outside) – FADS",
             "pl": "Data",
             "project": "FADS",
-            "assignee": ""
+            "assignee": "33409"
           },
           {
             "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
             "pl": "PL8. Hệ thống khác",
             "project": "FADS",
-            "assignee": "linhnh15"
+            "assignee": "LinhNH15"
           },
           {
-            "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS; Dev phụ trách Web/App (chuỗi DS) – VADS; Dev phụ trách Callcenter/Omni Vaccine – VADS; Dev phụ trách PTT/BApp – VADS",
+            "assignee": "",
+            "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
             "pl": "Vaccine",
-            "project": "VADS",
-            "assignee": ""
+            "project": "VADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Web/App (chuỗi DS) – VADS",
+            "pl": "Vaccine",
+            "project": "VADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Callcenter/Omni Vaccine – VADS",
+            "pl": "Vaccine",
+            "project": "VADS"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách PTT/BApp – VADS",
+            "pl": "Vaccine",
+            "project": "VADS"
           },
           {
             "assignee_role": "Phụ trách Data vaccine/Report (Goric) – VADS",
@@ -182,7 +262,7 @@
             "assignee_role": "Dev phụ trách LAB – LADS",
             "pl": "LAB",
             "project": "LADS",
-            "assignee": "thuanbtm"
+            "assignee": "ThuanBTM"
           },
           {
             "assignee_role": "Phụ trách Bravo, BCQ, giá vốn (Goric) – LADS",
@@ -203,7 +283,7 @@
             "assignee": ""
           }
         ],
-        "version": "1.2.0"
+        "version": "1.5.0"
       },
       {
         "columns": [
@@ -519,7 +599,7 @@
       },
       {
         "name": "ams_team_pic",
-        "version": "1.0.0",
+        "version": "1.5.0",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -551,6 +631,108 @@
             "team": "payment",
             "assignee": "KhiemHT",
             "assignee_role": "SM team Payment"
+          },
+          {
+            "project": "FADS",
+            "team": "be_rsa",
+            "assignee": "VanLTB8",
+            "assignee_role": "SM team ICT (lỗi be-rsa In Bom sửa theo bản phát hành ICT)"
+          },
+          {
+            "assignee": "KhiemHT",
+            "assignee_role": "SM team Payment",
+            "project": "TADS",
+            "team": "payment"
+          },
+          {
+            "assignee": "TrungTM7",
+            "assignee_role": "SM team RSA Ecom BE",
+            "project": "TADS",
+            "team": "rsa_ecom_be"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách Shipment – TADS",
+            "project": "TADS",
+            "team": "shipment"
+          },
+          {
+            "assignee": "TrungTM7",
+            "assignee_role": "Dev phụ trách RSA Offline – TADS",
+            "project": "TADS",
+            "team": "rsa_offline"
+          },
+          {
+            "assignee": "LanTTP",
+            "assignee_role": "Dev phụ trách Promotion – TADS",
+            "project": "TADS",
+            "team": "promotion"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách Callcenter, BApp/PTT – TADS",
+            "project": "TADS",
+            "team": "callcenter_bapp"
+          },
+          {
+            "assignee": "VietHQ3",
+            "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
+            "project": "TADS",
+            "team": "notification"
+          },
+          {
+            "assignee": "45857",
+            "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
+            "project": "TADS",
+            "team": "loyalty"
+          },
+          {
+            "assignee": "TaiMT3",
+            "assignee_role": "Dev phụ trách RWA – TADS",
+            "project": "TADS",
+            "team": "rwa"
+          },
+          {
+            "assignee": "TranTNN",
+            "assignee_role": "Dev phụ trách POMS MRP – TADS",
+            "project": "TADS",
+            "team": "poms_mrp"
+          },
+          {
+            "assignee": "VanLTB8",
+            "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion – FADS",
+            "project": "FADS",
+            "team": "rsa_promotion"
+          },
+          {
+            "assignee": "VietHQ3",
+            "assignee_role": "Dev phụ trách Callcenter – FADS",
+            "project": "FADS",
+            "team": "callcenter"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
+            "project": "VADS",
+            "team": "rsa_vaccine"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Web/App (chuỗi DS) – VADS",
+            "project": "VADS",
+            "team": "web_app"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Callcenter/Omni Vaccine – VADS",
+            "project": "VADS",
+            "team": "callcenter_omni"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách PTT/BApp – VADS",
+            "project": "VADS",
+            "team": "ptt_bapp"
           }
         ]
       }
@@ -1151,7 +1333,7 @@
               },
               {
                 "as": "kw_0",
-                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment'] if regex_match(col['text'], k)])"
+                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment', '(?i)không\\\\ map\\\\ tiền'] if regex_match(col['text'], k)])"
               },
               {
                 "as": "kw_1",
@@ -1184,10 +1366,6 @@
               {
                 "as": "kw_8",
                 "expr": "sum([1 for k in ['(?i)Fsell', '(?i)điểm\\\\ bị\\\\ book', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
-              },
-              {
-                "as": "kw_9",
-                "expr": "sum([1 for k in ['(?i)không\\\\ map\\\\ tiền', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)RSA\\\\ Ecom'] if regex_match(col['text'], k)])"
               },
               {
                 "as": "kw_10",
@@ -1319,7 +1497,7 @@
               },
               {
                 "as": "kw_scores",
-                "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['INC-20.1', col['kw_9']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
+                "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
               },
               {
                 "as": "kw_top",
@@ -1410,7 +1588,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.19.2",
+      "version": "1.31.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -1511,6 +1689,15 @@
           "advanced": true,
           "handoff_only": true,
           "note": "Tên tệp đính kèm, cố định theo lượt; ticket đã có tệp cùng tên ⇒ không đính kèm lại. Bắt buộc khi có ảnh bằng chứng: thiếu ⇒ bước đính kèm lỗi, không ghi gì khác."
+        },
+        {
+          "name": "team_comment",
+          "type": "string",
+          "label": "Nội dung comment cho team dự án",
+          "required": false,
+          "advanced": true,
+          "handoff_only": true,
+          "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
         }
       ],
       "intent": {
@@ -1643,7 +1830,7 @@
               },
               {
                 "as": "train_days",
-                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
+                "expr": "((4 - dt_weekday(col['base_date'])) % 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
               },
               {
                 "as": "due_date_rule",
@@ -1715,7 +1902,7 @@
               },
               {
                 "as": "ticket_note_block",
-                "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
+                "expr": "('\\n\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
               }
             ]
           }
@@ -1747,16 +1934,11 @@
             "context": {
               "issue_key": "${issue_key}",
               "summary": "${s02a_jira_get_issue.summary}",
-              "description": "${s02a_jira_get_issue.description}",
-              "pl": "${pl}",
-              "labels": "${labels?}",
-              "assignee": "${s01_mapping.rows_mapped?}",
-              "due": "${s02e_transform.rows_derived}",
-              "scope": "${s03_mapping.rows_mapped}"
+              "description": "${s02a_jira_get_issue.description}"
             }
           },
           "params": {
-            "instruction": "Tóm tắt yêu cầu của ticket cho team dự án: vấn đề, dữ liệu đã kiểm và bằng chứng, kết luận PL/Label, việc cần team dự án làm."
+            "instruction": "Tóm tắt vấn đề requester gặp trong ticket cho team dự án, ngắn gọn (1–3 câu), chỉ từ tiêu đề và mô tả ticket. Không nêu dữ liệu đã kiểm hay kết luận (lượt này chưa có kết luận của quy trình kiểm tra), không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
           }
         },
         "s05_approval": {
@@ -1775,7 +1957,7 @@
         "s06b_jira_add_comment": {
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}"
+            "comment_body": "${s04_narrative.text}${s02e_transform.rows_derived.0.ticket_note_block || ''}"
           }
         },
         "s06c_jira_update_issue": {
@@ -1822,7 +2004,7 @@
         }
       },
       "status": "published",
-      "version": "1.7.1"
+      "version": "1.34.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -1912,6 +2094,15 @@
           "label": "Mã ticket",
           "name": "issue_key",
           "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Lời chào mở đầu",
+          "name": "greeting",
+          "note": "#2266: dòng mở đầu comment do quy trình chuyển giao đặt khi hỏi lại requester (vd INC-03.x: «Dear anh/chị [~reporter],»). Có ⇒ là dòng đầu của phản hồi, được kiểm tên trạng thái Jira nội bộ như các trường khác; trống ⇒ phản hồi như cũ (ghi chú cho Monitor không có lời chào).",
+          "required": false,
           "type": "string"
         }
       ],
@@ -2025,7 +2216,7 @@
         }
       },
       "status": "published",
-      "version": "1.5.2"
+      "version": "1.10.0"
     }
   }
 }

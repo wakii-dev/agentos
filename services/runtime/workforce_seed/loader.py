@@ -69,6 +69,7 @@ from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
 from ..tools.mcp_catalog_levels import is_destructive
 from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
+from ..tools.mcp_targets import call_targets
 from . import data_flow, pack_checks, pack_tables, pack_v2
 from .pack_deploy import current_deploy_params, deploy_view
 from .skill_library import LibraryError
@@ -168,14 +169,11 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
     for step in definition["steps"]:
         if step.get("activity") != MCP_ACTIVITY:
             continue
-        step_inputs = step.get("inputs") or {}
-        ref = (str(step_inputs.get("server")), str(step_inputs.get("tool")))
-        if ref not in tools:
-            # Fail loud: a step naming a tool the pack does not install would
-            # resolve to nothing at run time and fail mid-process.
-            raise PackValidationError(
-                f"step {step.get('id')!r} calls {ref[0]}.{ref[1]} which this pack "
-                "does not declare")
+        for ref in call_targets(step.get("inputs") or {}):  # bound ⇒ each allowed pair
+            if ref not in tools:  # fail loud: it would resolve to nothing at run time
+                raise PackValidationError(
+                    f"step {step.get('id')!r} calls {ref[0]}.{ref[1]} which this pack "
+                    "does not declare")
 
     def _pack_tool(server: str, tool: str) -> dict:
         # Undeclared effect/level/hints resolve STRICT (write, L3, destructive).
@@ -326,10 +324,12 @@ def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
         store._exec(
             conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
             (version_id, wf_id))
+        # AD-S5-1 / #2359: the usage strategies follow the CURRENT version's definition;
+        # an install that does not become current never writes them.
+        _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)
     else:
         logger.info("workflow %s keeps newer version %s; pack %s %s recorded only",
                     wf_id, newer, pack["pack_id"], version)
-    _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)  # AD-S5-1
     result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
     kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
     wants = (workflow.get("status") or "published") == "published"

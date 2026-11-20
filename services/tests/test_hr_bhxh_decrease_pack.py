@@ -46,6 +46,7 @@ import io
 import json
 import re
 import sys
+from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 
@@ -68,6 +69,7 @@ RETURN_WF = "wf_hr_12d"  # HR-12d, fourth fragment (spec hr-12d)
 RETURN_TOOL = "getMaternityEndEmployees"  # HR-12d, same server (aegis a435a8a6)
 SALARY_WF = "wf_hr_12e"  # HR-12e, fifth fragment (spec hr-12e)
 SALARY_TOOL = "getSalaryChangeEmployees"  # HR-12e, same server (aegis working tree 2026-11-05)
+LONG_LEAVE_WF = "wf_hr_12f"  # HR-12f, sixth fragment (spec hr-12f)
 TENANTS = ("fptshop", "long_chau")  # the H6 pack's deployment
 WF_TENANTS = ("long_chau",)  # HR-12a / HR-12b / the old WF-HR-12 (consolidation R-3)
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
@@ -154,9 +156,10 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs() and "hr-bhxh-decrease" not in available_packs()
     assert not (PACKS / "hr-bhxh-decrease.json").exists()
-    assert pack["schema"] == 2 and pack["pack_version"] == "1.4.0"  # + HR-12e (new tool)
+    assert pack["schema"] == 2 and pack["pack_version"] == "1.5.0"  # + HR-12f (new tool)
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
-    assert overlay["include_workflows"] == [WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF]
+    assert overlay["include_workflows"] == [WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF,
+                                           LONG_LEAVE_WF]
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert _wf(pack) == fragment["workflow"]  # verbatim: the finish adds nothing
     assert fragment["tenants"] == list(WF_TENANTS)
@@ -169,11 +172,12 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     assert pack["deployment"]["tenants"] == list(TENANTS)
     assert pack["deployment"]["workflow_tenants"] == {
         WF: list(WF_TENANTS), "wf_hr_12b": list(WF_TENANTS),
-        INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS), SALARY_WF: list(WF_TENANTS)}
+        INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS), SALARY_WF: list(WF_TENANTS),
+        LONG_LEAVE_WF: list(WF_TENANTS)}
     assert [w["id"] for w in pack["workflows"]] == [
-        "wf_hr_08", WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF]
+        "wf_hr_08", WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF, LONG_LEAVE_WF]
     assert "workflow:wf_hr_12" not in pack["intent_labels"]
-    for wf_id in (WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF):
+    for wf_id in (WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF, LONG_LEAVE_WF):
         assert pack_v2.workflow_scope(pack, wf_id) == list(WF_TENANTS), wf_id
     assert pack_v2.workflow_scope(pack, "wf_hr_08") == list(TENANTS)
 
@@ -235,13 +239,15 @@ def test_one_read_tool_and_nothing_is_submitted():
                                    "delegation_level", "allow_tools", "base_url")} == {
         "server_key": AEGIS, "transport": "aegis", "token_strategy": "user",
         "delegation_level": "L0",
-        "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL]),
+        "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,
+                             "getLongLeaveEmployees"]),
         "base_url": f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
     effects = {t["name"]: t["effects"] for t in load_fixture(AEGIS)["tools"]}
     # the mock also serves HR-16's getCoreEmployeesByShopChange; this pack does not allow it
+    # (HR-07a's getEmployeeProfilesByCodes is on aegis lc-hr-profile, spec hr-07a AD-27)
     assert effects == dict.fromkeys(
         (AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,
-         "getCoreEmployeesByShopChange"), "read")
+         "getLongLeaveEmployees", "getCoreEmployeesByShopChange"), "read")
     calls = [s for s in compiled_definition(_pack(), WF)["steps"]
              if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])
@@ -461,12 +467,16 @@ def test_intent_is_the_decrease_only():
 
 
 def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
-         mapping: bytes | None = None, template: Path = TEMPLATE, template_input: str = "bhxh_template"):
+         mapping: bytes | None = None, template: Path = TEMPLATE, template_input: str = "bhxh_template",
+         *, intakes: Mapping[str, str] | None = None, templates: Mapping[str, Path] | None = None):
     """The golden on the fake engine, ``template`` = that workflow's marked D02-LT (run input
     ``template_input``; HR-12e names its own). The fake
     engine reads only CSV uploads into rows, so each intake step's ``file`` is bound
     (``bindings``) to the REAL upload bridge (``materialize_upload_inputs``: sheet + text dtypes) over the uploaded mapping workbook —
-    or ``mapping`` (an edited copy) — then the REAL interpreter runs the step."""
+    or ``mapping`` (an edited copy) — then the REAL interpreter runs the step.
+    ``intakes`` = intake step id → the run input it reads (default: :data:`INTAKES` on
+    ``bhxh_mapping``); ``templates`` = run input → marked template (default:
+    ``{template_input: template}``) — HR-07a has 3 intakes on 2 inputs and 5 templates."""
     from services.api import config
     from services.runtime.ai.eval import workflow_golden_run as runner
     from services.runtime.ai.eval import workflow_golden_score as scorer
@@ -475,13 +485,15 @@ def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
     from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
 
     workflows = compile_workflows(pack or _pack(), tenant)
+    intakes = intakes or dict.fromkeys(INTAKES, "bhxh_mapping")
+    templates = templates or {template_input: template}
     uploads = tmp_path / "uploads"
     uploads.mkdir(parents=True, exist_ok=True)
     held: dict[str, GoldenEngine] = {}
 
     def reader(spec: dict, sid: str):
         def read(vars_: dict):
-            key = vars_["bhxh_mapping"]
+            key = vars_[intakes[sid]]
             local = uploads / f"{vars_['run_id']}-{sid}.xlsx"
             local.write_bytes(mapping if mapping is not None else held["engine"].uploads[key])
             return materialize_upload_inputs(spec, {"file": str(local)}, run_id=vars_["run_id"],
@@ -489,12 +501,12 @@ def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
         return read
 
     bindings = {c.canonical: {s["id"]: {"file": reader(s["config"]["skill_spec"], s["id"])}
-                              for s in c.definition["steps"] if s["id"] in INTAKES}
+                              for s in c.definition["steps"] if s["id"] in intakes}
                 for c in workflows.values()}
     mocks = GoldenMocks(load_golden(golden).config["mock_servers"])
     engine = held["engine"] = GoldenEngine(
         workflows, mocks, tenant=tenant, bindings=bindings,
-        extra={"template_files": {template_input: template.read_bytes()}})
+        extra={"template_files": {name: path.read_bytes() for name, path in templates.items()}})
     http = engine.client()
     out = tmp_path / "out"
     argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo",

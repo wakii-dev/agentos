@@ -8,6 +8,7 @@ import pytest
 from services.runtime.tools import mcp_client_hub, mcp_policy
 from services.runtime.tools.mcp_arg_format import (
     DATE_FORMAT_KEY,
+    LIST_SEPARATOR_KEY,
     ArgumentFormatError,
     render_arguments,
 )
@@ -111,3 +112,128 @@ async def test_hub_maps_rendering_errors_to_schema_without_network(hub_db, captu
         await _call(hub_db, arguments={"employee_id": "finance.lead", "startDate": value})
     assert err.value.reason == "schema"
     assert captured == []
+
+
+# ── AD-21: x-agentos-list-separator (a list argument joined for a string-only tool) ──
+
+
+def _list_schema(sep=",", kind="string"):
+    return {"type": "object", "required": ["employeeCodes"], "properties": {
+        "employeeCodes": {"type": kind, "minLength": 1, LIST_SEPARATOR_KEY: sep},
+    }}
+
+
+def test_list_is_joined_in_a_new_dict_without_mutation():
+    codes = ["NV-A", "NV-B", "NV-C"]
+    arguments = {"employeeCodes": codes, "other": "unchanged"}
+    rendered = render_arguments(arguments, _list_schema())
+    assert rendered == {"employeeCodes": "NV-A,NV-B,NV-C", "other": "unchanged"}
+    assert arguments["employeeCodes"] is codes and codes == ["NV-A", "NV-B", "NV-C"]
+    assert LIST_SEPARATOR_KEY == "x-agentos-list-separator"
+
+
+def test_single_element_list_and_multi_char_separator():
+    assert render_arguments({"employeeCodes": ["NV-A"]}, _list_schema()) == {
+        "employeeCodes": "NV-A"}
+    assert render_arguments({"employeeCodes": ["a", "b"]}, _list_schema(" | ")) == {
+        "employeeCodes": "a | b"}
+
+
+def test_empty_list_fails_loud_instead_of_sending_an_empty_string():
+    with pytest.raises(ArgumentFormatError, match="employeeCodes"):
+        render_arguments({"employeeCodes": []}, _list_schema())
+
+
+@pytest.mark.parametrize("bad", [None, 7, 1.5, True, ["NV-A"], {"code": "NV-A"}, "", "  "])
+def test_bad_element_fails_loud_without_echoing_the_list(bad):
+    with pytest.raises(ArgumentFormatError, match="employeeCodes") as err:
+        render_arguments({"employeeCodes": ["NV-SECRET-1", bad]}, _list_schema())
+    assert "NV-SECRET-1" not in str(err.value)
+
+
+def test_element_containing_the_separator_fails_loud():
+    with pytest.raises(ArgumentFormatError, match="employeeCodes.*separator"):
+        render_arguments({"employeeCodes": ["NV-A", "NV-B,NV-C"]}, _list_schema())
+
+
+@pytest.mark.parametrize(("sep", "kind"), [
+    ("", "string"), (None, "string"), (1, "string"), ([","], "string"),
+    (",", "array"), (",", ["string", "null"]), (",", None),
+])
+def test_invalid_list_annotation_is_a_configuration_error_even_when_argument_missing(sep, kind):
+    for arguments in ({"employeeCodes": ["NV-A"]}, {"employeeCodes": "NV-A"}, {}):
+        with pytest.raises(ArgumentFormatError, match="employeeCodes.*configuration"):
+            render_arguments(arguments, _list_schema(sep, kind))
+
+
+@pytest.mark.parametrize("value", ["NV-A,NV-B", "NV-A", "", None, 7, {"a": 1}])
+def test_string_or_other_values_are_left_as_is(value):
+    assert render_arguments({"employeeCodes": value}, _list_schema()) == {"employeeCodes": value}
+
+
+def test_absent_list_argument_is_not_added():
+    assert render_arguments({"other": ["x"]}, _list_schema()) == {"other": ["x"]}
+
+
+@pytest.mark.asyncio
+async def test_hub_joins_before_validation_and_sends_the_joined_string(hub_db, captured):
+    _set_schema(hub_db, {**_list_schema(), "additionalProperties": False})
+    arguments = {"employeeCodes": ["NV-A", "NV-B"]}
+    await _call(hub_db, arguments=arguments)
+    assert [c["json_body"] for c in captured] == [{"employeeCodes": "NV-A,NV-B"}]
+    assert arguments["employeeCodes"] == ["NV-A", "NV-B"]
+
+
+@pytest.mark.asyncio
+async def test_hub_maps_a_list_rendering_error_to_schema_without_network(hub_db, captured):
+    _set_schema(hub_db, _list_schema())
+    with pytest.raises(mcp_client_hub.McpCallError, match="employeeCodes") as err:
+        await _call(hub_db, arguments={"employeeCodes": []})
+    assert err.value.reason == "schema"
+    assert captured == []
+
+
+# ── every other path that sends MCP arguments renders them as the hub does ──
+
+
+def test_golden_fake_engine_sends_rendered_arguments_to_the_mock():
+    from services.tests._golden_fake_engine import GoldenMocks
+
+    mocks = GoldenMocks({"lc-leave-request": "http://mock.test/lc-leave-request"})
+    mocks.run("lc-leave-request", "createLeaveRequest",
+              {"leaveTypeCode": "ODY", "startDate": "2026-11-03", "endDate": "2026-11-04",
+               "reasonOff": "việc gia đình"}, key="K-1")
+    written = mocks.state("lc-leave-request").stats()["writes"][0]["arguments"]
+    assert (written["startDate"], written["endDate"]) == ("03/11/2026", "04/11/2026")
+
+
+def test_contract_trial_sends_rendered_arguments_to_the_mock():
+    import copy
+    from types import SimpleNamespace
+
+    import tools.mcp_mock as real
+    from services.runtime.skills.contract_trial import contract_trial
+    from services.tests._dwf_library_support import entry_by_id
+
+    class _Sent(Exception):
+        pass
+
+    def load_fixture(server):
+        data = copy.deepcopy(real.load_fixture(server))
+        for tool in data["tools"]:
+            if tool["name"] == "jira_get_issue":
+                tool["input_schema"]["properties"]["issue_key"] = {
+                    "type": "string", "format": "date", DATE_FORMAT_KEY: "dd/MM/yyyy"}
+        return data
+
+    sent: list[dict] = []
+
+    def run_call(state, server, tool, arguments, **_):
+        sent.append(arguments)
+        raise _Sent
+
+    fake = SimpleNamespace(load_fixture=load_fixture, MockState=real.MockState,
+                           run_call=run_call)
+    with pytest.raises(_Sent):
+        contract_trial(fake, entry_by_id("mcp_jira_confluence_jira_get_issue"))
+    assert sent == [{"issue_key": "01/10/2026"}]

@@ -22,14 +22,11 @@ package — the stage gate greps this tree for the SQL rename keyword and requir
 hits, so it must not appear even in a comment.
 Old data arrives through the one-way ETL (SDD 2.5), never through rename DDL.
 
-Every name that existed before the MR394 split is still re-exported here, so the
-historical import surface (``migrations.POSTGRES_SCHEMA``, ``migrations.apply``,
-``migrations.apply_postgres``, ``migrations.record_version``,
-``migrations._apply_<step>_postgres``, ``migrations._MIGRATION_ADVISORY_LOCK``) is
-unchanged for the runtime bootstrap, ``services/runtime/migrate.py``, tests and
-scripts. ``apply`` and ``_apply_all`` deliberately stay in this module: ``apply``
-resolves ``_apply_all`` through this module's namespace (tests substitute it), and
-``_apply_all``'s source text is the structural guard for step ordering.
+Every pre-MR394-split name (``POSTGRES_SCHEMA``, ``apply``, ``apply_postgres``,
+``record_version``, ``_apply_<step>_postgres``, ``_MIGRATION_ADVISORY_LOCK``) is still
+re-exported here. ``apply`` and ``_apply_all`` stay in this module: ``apply`` resolves
+``_apply_all`` through this namespace (tests substitute it), and ``_apply_all``'s
+source text is the structural guard for step ordering.
 """
 from __future__ import annotations
 
@@ -56,7 +53,7 @@ from ._steps_core import (
     _apply_team_chat_messages_postgres,
     _apply_recording_sessions_live_postgres,
     _apply_recording_sessions_live_owner_pod_postgres,
-    _apply_approvals_signal_state_postgres,
+    _apply_approvals_signal_state_postgres, _apply_approvals_run_ended_postgres,
     _apply_domain_schema_postgres,
     _apply_domain_tax_reconciliation_postgres,
     _apply_domain_fx_reconciliation_postgres,
@@ -106,11 +103,11 @@ from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
 from .platform_feedback import apply_postgres as _apply_platform_feedback_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
-# v3 chặng 1 wave 1 — intent gateway (T-15), head-office read policy (T-23),
-# ETL v2→v3 bookkeeping (T-33).
+# v3 chặng 1 wave 1 — intent gateway (T-15), HO read policy (T-23), ETL (T-33).
 from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
 from .mcp_hub import apply_postgres as _apply_mcp_hub_postgres
 from .cross_tenant_policies import apply_postgres as _apply_cross_tenant_policies_postgres
+from .cross_tenant_staff import apply_postgres as _apply_cross_tenant_staff_postgres
 from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
@@ -161,45 +158,48 @@ from ._schema_assert import (  # noqa: F401  (package surface)
     assert_required_schema,
 )
 
-# Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
-# replicas so concurrent pod boots don't deadlock.
+# Fixed key ("AGOP") of the lock serializing boot DDL across replicas (no deadlock), and
+# the query naming its holder(s): an int8 key is stored as classid=0, objid=key, objsubid=1.
 _MIGRATION_ADVISORY_LOCK = 0x41474F50
+_ADVISORY_HOLDERS_SQL = ("SELECT l.pid, a.application_name, a.client_addr::text AS addr, "
+                         "a.state FROM pg_locks l LEFT JOIN pg_stat_activity a USING (pid) "
+                         "WHERE l.locktype = 'advisory' AND l.granted AND l.classid = 0 "
+                         "AND l.objid = %s AND l.objsubid = 1")
 
 
 def apply(conn, *, lock_wait_seconds: int = 120) -> None:
-    """Apply schema (Postgres), SERIALIZED across replicas via a Postgres session
-    advisory lock.
+    """Apply schema (Postgres), SERIALIZED across replicas via a session advisory lock.
 
-    Root cause of the worker CrashLoopBackOff: every pod (api + N workers) runs
-    this on boot via ``PgStore.__init__``; concurrent idempotent DDL still takes
-    ``AccessExclusiveLock`` on the same relation, so two pods deadlock
-    (``psycopg.errors.DeadlockDetected`` at boot). The advisory lock makes only
-    one pod run DDL at a time; the rest wait, then execute idempotent no-ops.
-
-    Hardening (db-migration-on-deploy): the lock is acquired with a BOUNDED wait
-    (``pg_try_advisory_lock`` polled until a deadline, default 120s) instead of
-    blocking forever. A session advisory lock is normally freed when the holder's
-    connection closes, but a SIGKILLed/wedged backend can keep it until its TCP
-    session reaps — long enough to stall every other boot. With the bound, an
-    orphaned lock now FAILS LOUD (RuntimeError pointing at ``pg_locks``) after the
-    deadline rather than hanging indefinitely. DDL lock waits are bounded too via
-    a session ``lock_timeout`` so a blocked ``ALTER`` errors fast instead of
-    holding the migration open."""
+    Every pod (api + N workers) runs this on boot via ``PgStore.__init__``; concurrent
+    idempotent DDL takes ``AccessExclusiveLock`` and deadlocked; one pod runs DDL at a time.
+    The wait is BOUNDED (``pg_try_advisory_lock`` polled to a deadline, default 120s):
+    a SIGKILLed/wedged backend can keep the lock until its TCP session reaps, so an
+    orphaned lock FAILS LOUD (RuntimeError pointing at ``pg_locks``) instead of hanging.
+    The poll blocks no backend (``pg_stat_activity`` shows no waiter), so a busy lock logs
+    ONE warning naming its holder (#2230). DDL waits are bounded by ``lock_timeout``."""
+    import logging
     import time
 
-    acquired = False
+    acquired = waited = False
     deadline = time.monotonic() + max(1, lock_wait_seconds)
     while True:
         with conn.cursor() as cur:
             cur.execute("SELECT pg_try_advisory_lock(%s) AS acquired", (_MIGRATION_ADVISORY_LOCK,))
             row = cur.fetchone()
-            # The boot store opens its connection with row_factory=dict_row, so
-            # fetchone() returns a MAPPING, not a tuple — index by the column alias
-            # when it's a dict, else positionally (a plain psycopg connection).
+            # A dict_row connection (the boot store) returns a MAPPING, a plain one a tuple.
             acquired = bool(row["acquired"] if isinstance(row, dict) else row[0])
         conn.commit()  # don't sit in an open transaction while polling
         if acquired or time.monotonic() >= deadline:
             break
+        if not waited:  # once per apply: a wait here is otherwise invisible
+            waited = True
+            with conn.cursor() as cur:
+                cur.execute(_ADVISORY_HOLDERS_SQL, (_MIGRATION_ADVISORY_LOCK,))
+                holders = cur.fetchall()
+            conn.commit()
+            logging.getLogger(__name__).warning(
+                "migration advisory lock %#x busy, held by %s — polling up to %ss",
+                _MIGRATION_ADVISORY_LOCK, holders or "unknown", lock_wait_seconds)
         time.sleep(2)
     if not acquired:
         raise RuntimeError(
@@ -345,11 +345,11 @@ def _apply_all(conn) -> None:
     # create_approval TOCTOU) is rejected at the data layer. Runs after the
     # approvals quorum columns exist.
     _apply_approvals_pending_unique_postgres(conn)
-    # Approvals signal-delivery state: signal_delivered_at + signal_pending (+
-    # partial index) so a terminal approval whose durable approve-signal delivery
-    # FAILED is queued + re-delivered by the background reconciler instead of
-    # wedging the run forever. Additive; after the quorum/pending columns.
-    _apply_approvals_signal_state_postgres(conn)
+    # Approvals signal-delivery state: signal_delivered_at + signal_pending (+ partial index)
+    # so a terminal approval whose durable approve-signal delivery FAILED is queued +
+    # re-delivered by the background reconciler instead of wedging the run forever.
+    _apply_approvals_signal_state_postgres(conn)  # additive; after quorum/pending columns
+    _apply_approvals_run_ended_postgres(conn)  # #2111: 'cancelled' + close orphaned rows
     from .ai_team_audit import apply_postgres as apply_ai_team_audit_pg
     apply_ai_team_audit_pg(conn)
     # Persistent chat transcript for the AI-native team chat (R-02/AC-2.1).
@@ -419,9 +419,9 @@ def _apply_all(conn) -> None:
     # dependency; placed next to the intent gateway so the "v3 wave 1" group
     # stays together.
     _apply_mcp_hub_postgres(conn)
-    # Head-office cross-tenant read policy as DATA (T-23). No row is seeded —
-    # absent row = the reviewed code default in runtime/workers/ho_access.
+    # HO cross-tenant read policy as DATA (T-23; no seed — default in workers/ho_access).
     _apply_cross_tenant_policies_postgres(conn)
+    _apply_cross_tenant_staff_postgres(conn)  # cross-tenant-staff: lead-granted tenants
     # ETL v2→v3 bookkeeping (T-33): the id bridge + the per-entity watermark that
     # make a second pass idempotent and a failed window resumable.
     _apply_etl_bookkeeping_postgres(conn)

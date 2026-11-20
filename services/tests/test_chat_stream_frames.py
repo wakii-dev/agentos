@@ -220,12 +220,24 @@ def test_the_relay_parks_when_the_run_waits_for_the_person_to_sign_in():
 
 
 def test_a_degraded_run_carries_its_reason_to_the_user():
-    run = _FakeRun(["running", "degraded"], error="balance_days=0 < days=1")
+    reason = "Số ngày phép còn lại là 0, chưa đủ 1 ngày xin nghỉ."
+    run = _FakeRun(["running", "degraded"], error=reason)
     emitted = asyncio.run(_collect(stream.relay_run_status(
         run_id="run_1", workflow_id="wf_leave_request", steps_total=4,
         read_run=run, poll_seconds=0.0)))
     assert emitted[-1]["phase"] == "degraded"
-    assert "balance_days=0" in emitted[-1]["degraded_reason"]
+    assert emitted[-1]["degraded_reason"] == reason
+
+
+def test_a_code_shaped_degraded_reason_never_reaches_the_user():
+    """#2113: ``runs.error`` stays raw for the run page; the card quotes it publicly."""
+    from services.runtime.ai.kb_persona import RUN_ERROR_PUBLIC
+
+    run = _FakeRun(["running", "degraded"], error="balance_days=0 < days=1")
+    emitted = asyncio.run(_collect(stream.relay_run_status(
+        run_id="run_1", workflow_id="wf_leave_request", steps_total=4,
+        read_run=run, poll_seconds=0.0)))
+    assert emitted[-1]["degraded_reason"] == RUN_ERROR_PUBLIC
 
 
 def test_step_progress_comes_from_the_run_steps_rows():

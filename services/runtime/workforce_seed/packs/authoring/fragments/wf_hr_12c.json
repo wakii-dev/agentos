@@ -3,12 +3,12 @@
     "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_12c 'HR-12c - Tăng BHXH do ký HĐLĐ lần đầu' (spec docs/specs/hr-12c-bhxh-increase-new-contract.html, B duyệt 2026-11-03; GitLab #1784, Jira AIN-1486). Long Châu only.",
     "Nguồn: aegis lc-inside-hr.getFirstContractEmployees (aegis 17f0dbd, EmployeeFirstContractDto 21 trường, L0, chỉ đọc, token của người chạy). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột ghi_chu = BN).",
     "RANH GIỚI VỚI 12d (spec 12c R-7, §Design): s01 (nguồn) và s05x_variant (ra ĐÚNG hai cột chữ hieu_luc_tu_ngay = X dd/MM/yyyy, phuong_an = AB) là phần riêng; mọi bước khác là phần dùng chung, giống hệt giữa 12c và 12d — services/tests/test_hr_bhxh_increase_pack.py (shared_steps / assert_shared_steps_equal) đỏ khi lệch. Nguồn của 12d phải có cùng tên cột, kể cả contractSignDate (AD) và dualInsuranceFlag (check co_2_noi_trong).",
-    "Quyết định HR (spec OQ, 2026-11-03): X = AD = contractSignDate; AB = TL khi dualInsuranceFlag true, còn lại ON (v8, #1981; null ⇒ ON + lý do co_2_noi_trong_on, severity warn; 12d giữ TM); AE 32 / 0,5 và AF 1 / 6 theo AB (ON như TM), bỏ qua socialInsuranceRate; AG = 1 khi chưa có số sổ (không ghi lỗi); AC = số thứ tự (s08 column_map.row_number, template_report_fill@1.2.0); vùng + KCB tra theo wardCode cho cả FO lẫn BO (như 12a R-21); mã tỉnh KCB pad 2 chữ số; AM = VN, AN = 01; AR = AP, AS = AQ; CCCD / SĐT chỉ kiểm trống.",
+    "Quyết định HR (spec OQ, 2026-11-03): X = AD = contractSignDate; AB = TL khi dualInsuranceFlag true, còn lại TM (null ⇒ TM + lý do co_2_noi_trong, severity warn; #2004 B 2026-11-12: ON của #1981 là nhầm, ON thuộc 12d #2002 — bước chung s05/s06 vẫn nhận cả TM lẫn ON); AE 32 / 0,5 và AF 1 / 6 theo AB (ON như TM), bỏ qua socialInsuranceRate; AG = 1 khi chưa có số sổ (không ghi lỗi); AC = số thứ tự (s08 column_map.row_number, template_report_fill@1.2.0); vùng + KCB tra theo wardCode cho cả FO lẫn BO (như 12a R-21); mã tỉnh KCB pad 2 chữ số; AM = VN, AN = 01; AR = AP, AS = AQ; CCCD / SĐT chỉ kiểm trống.",
     "Khối mcp_servers lc-inside-hr phải giống hệt ở cả ba fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json và wf_hr_12b.json."
   ],
   "workflow": {
     "id": "wf_hr_12c",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
@@ -298,7 +298,7 @@
               },
               {
                 "as": "phuong_an",
-                "expr": "'TL' if dualInsuranceFlag == true else 'ON'"
+                "expr": "'TL' if dualInsuranceFlag == true else 'TM'"
               },
               {
                 "as": "ngay_ky_qd",
@@ -815,6 +815,7 @@
       "timeout_s": 30,
       "allow_tools": [
         "getFirstContractEmployees",
+        "getLongLeaveEmployees",
         "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
         "getResignedEmployees",

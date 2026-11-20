@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Truy vết log đa chuỗi</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Truy vết log đa chuỗi: mỗi chuỗi một Log Center, đổi địa chỉ và khoá theo chuỗi</h1>
+  <div class="sub">Spec slug <code>ams-log-trace-multi-chain</code> · Owner B (Builder) · Born 2026-11-12 · Mở rộng <code>docs/specs/ams-log-trace-worker.html</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td>Bản nháp đầu. Quyết định của B trong phiên (2026-11-12): địa chỉ log đặt ở aegis, mỗi chuỗi một server · xác thực ES ApiKey + Bearer · v1 phủ FPTShop, Long Châu, Vaccine · một workflow đọc theo bảng.</td></tr>
+      <tr><td>2026-11-12</td><td>Thêm phần <b>lấy log chọn lọc</b> theo yêu cầu B: khoảng tra tính từ giờ tạo đơn, thăm dò mật độ rồi cắt khoảng tra thành lát, lấy chi tiết theo tầng (ghi + lỗi đủ, lượt xem gom), chống timeout và chống tràn (R-12..R-19, AD-11..AD-18, T-9..T-13).</td></tr>
+      <tr><td>2026-11-12</td><td>Thêm hiện trạng đồng bộ log đo trực tiếp trên hai Log Center (7.17.7), AD-19..AD-20, best practice BP-1..BP-10. M quyết OQ-1, OQ-3..OQ-9 theo uỷ quyền của B; OQ-2 chờ ITBU/DevOps LC. <span class="lock">B duyệt 2026-11-12 (trong phiên: "ok e duyệt")</span> · issue #2034</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Nhân viên số <b>Truy vết thao tác</b> (<code>wk_ams_log_trace</code>, gói <code>ams-log-trace</code>) hiện chỉ đọc được Log Center của <b>FPTShop (ICT)</b>. Mỗi chuỗi có Log Center riêng, với domain, cụm Elasticsearch, mẫu index, kiểu khoá và người cấp khoá khác nhau:</p>
+    <table>
+      <tr><th>Chuỗi</th><th>Log Center (Kibana)</th><th>Tình trạng</th></tr>
+      <tr><td>FPTShop (ICT)</td><td><code>logcenter.ict.frt.vn</code> · ES CI (host chỉ khai ở aegis, P7)</td><td>Đang chạy trên CI, khoá Basic dùng chung (tạm, B chấp nhận 05/11)</td></tr>
+      <tr><td>Long Châu</td><td><code>logcenter-lc.frt.vn</code></td><td>Có tài khoản viewer Kibana; đa số index là PROD; chưa biết endpoint ES và người cấp khoá</td></tr>
+      <tr><td>Vaccine</td><td><code>vaccine-logcenter.frt.vn</code> (dev VADS nhắc tới)</td><td>Chưa có tài khoản; <code>logcenter-lc</code> chỉ có <code>logs-prod-lc-stream-integr-vac-*</code></td></tr>
+    </table>
+    <p><b>Ba chỗ đang cứng theo ICT (đã đọc code nhánh <code>ci</code>, 2026-11-12):</b></p>
+    <ol>
+      <li><b>Kết nối</b>: aegis chỉ có <code>kong-routes/apis/ict-log-center/api.yaml</code> (upstream <code>ci</code> duy nhất, <code>auth: client-apikey</code>, scheme Basic). Không có API Log Center nào cho LC hay VAC.</li>
+      <li><b>Bước tra</b>: workflow có một bước cho mỗi nguồn ICT (<code>s02_rsa_order</code>, <code>s02_rsa_ecom</code>, <code>s02_einvoice</code>, <code>s02_payment_gateway</code>, <code>s03i_err_*</code>), và cột theo từng nguồn (<code>s03h_counts</code>: <code>rsa_order_failed</code>…). Server và tool cố định trong skill thư viện (<code>library-ict-log.json</code>, op <code>fetch</code> <code>source: mcp</code>). Schema <code>operation_kinds.schema.json</code> chỉ cho <code>server</code>/<code>tool</code> là chữ cố định. Thêm chuỗi hiện nghĩa là thêm bước bằng tay, trái G0 inv. 3.</li>
+      <li><b>Khoá</b>: một server <code>ict-log-read</code>, một <code>credential_system: log-center</code>; gói chỉ deploy vào tenant <code>fptshop</code>.</li>
+    </ol>
+    <p>Bảng dữ liệu <code>log_index_registry</code> đã có cột <code>tenant_chain</code> (16 dòng, đều <code>fptshop</code>) và bước lọc <code>tenant_chain == col['chain']</code>, nên phần dữ liệu đã sẵn hướng đa chuỗi; chỗ thiếu là engine và workflow.</p>
+    <p><b>Cách lấy log hiện tại (bản 2.14, đã đọc gói) chưa chịu được đơn nhiều thao tác:</b></p>
+    <ul>
+      <li><b>Khoảng tra theo nguyên ngày</b>: <code>win_from = as_of − max_window_days</code> (7 ngày), gửi đi dạng <code>yyyy-MM-ddT00:00:00</code> → <code>T23:59:59</code>. Không dùng giờ tạo đơn, nên quét cả những giờ đơn chưa tồn tại.</li>
+      <li><b>Mỗi nguồn một lần gọi, tối đa <code>page_size</code> = 500 dòng</b>, sắp xếp theo giờ tăng dần. Vượt 500 thì phần sau (thường là thao tác mới nhất) không đọc được; câu trả lời chỉ nêu được "chưa đọc hết".</li>
+      <li><b>Mọi dòng đều kéo về chi tiết</b>, kể cả hàng trăm lượt GET xem đơn hay polling. Dòng hệ thống (REDIS…) chỉ bị loại ở AgentOS (<code>log_record_kinds</code>), sau khi đã tải về.</li>
+      <li><b>Kết quả một phần trông như đầy đủ</b>: ES mặc định <code>allow_partial_search_results=true</code> (tài liệu ES 8.19, search API). Query timeout hoặc shard lỗi vẫn trả 200 với kết quả thiếu; aegis không chọn <code>timed_out</code> / <code>_shards.failed</code> (#1908).</li>
+      <li>aegis giới hạn <code>ratePerMinute: 30</code> và <code>readMs: 15000</code> cho <code>ict-log-center</code>.</li>
+    </ul>
+    <h3>Hiện trạng đồng bộ log các chuỗi (đo trực tiếp 2026-11-12)</h3>
+    <p class="muted">Đọc qua tài khoản viewer Kibana của hai Log Center. Chỉ đọc tên trường, mapping, metadata và số đếm; không in giá trị log, header hay body. Mỗi nhóm index được đánh giá theo mapping của ngày mới nhất; cột "mã NV" chỉ đếm các tên trường đã biết (<code>fields.fields.insideId</code>, <code>fields.EmployeeCode</code>, <code>fields.UserName</code>…). RAI chưa dùng được vì token hết hạn và device login bị tắt, nên phần phía mã nguồn chưa đối chiếu.</p>
+    <table>
+      <tr><th>Tiêu chí</th><th>Log Center ICT (<code>logcenter.ict.frt.vn</code>)</th><th>Log Center LC (<code>logcenter-lc.frt.vn</code>)</th></tr>
+      <tr><td>Phiên bản</td><td>Kibana 7.17.7</td><td>Kibana 7.17.7</td></tr>
+      <tr><td>Nhóm index <code>logs-*</code></td><td>277 (ci 195 · uat 78 · dev 3 · prod 1)</td><td>190 (prod 180 · uat 3 · khác 7: <code>bo</code>, <code>lc</code>, <code>production</code>, <code>nginx</code>…)</td></tr>
+      <tr><td>Họ logger</td><td>Serilog <code>fields.Method/Path/StatusCode</code> 136 · Nest winston <code>fields.fields.*</code> 17 · Serilog middleware <code>fields.HttpMethod</code> 3 · chỉ có <code>message</code> 121</td><td>Serilog 76 · Nest 31 · ECS 1 · chỉ có <code>message</code> 82</td></tr>
+      <tr><td>Cách đẩy log</td><td>Ứng dụng ghi thẳng vào ES qua sink (0/277 có <code>agent.*</code>, 0 có <code>ecs.version</code>)</td><td>Ghi thẳng 189/190; Filebeat 7.17.7 chỉ 1 nhóm</td></tr>
+      <tr><td>Có mã người thao tác</td><td>8/277</td><td>13/190 (đều <code>fields.UserName</code>, nhóm payment)</td></tr>
+      <tr><td>Có trace id</td><td>135/277, 5 kiểu tên: <code>trace.id</code> (APM), <code>fields.TraceId</code> (header B3 dạng mảng), <code>fields.TraceIdNode</code>, <code>fields.traceId</code>, <code>fields.fields.traceId</code></td><td>81/190, cùng 5 kiểu</td></tr>
+      <tr><td>Có trường body / header</td><td>body 142 · header 81</td><td>body 93 · header 49</td></tr>
+      <tr><td>Mapping path/method</td><td><code>text</code> + <code>.keyword</code> (<code>ignore_above: 256</code>)</td><td>như ICT</td></tr>
+      <tr><td>Mã đơn có trường riêng</td><td>không (chỉ nằm trong URL/body ⇒ phải tra theo cụm chữ)</td><td>không</td></tr>
+      <tr><td>Hạn lưu (số ngày đang có)</td><td>CI 4 · UAT 4 · payment-gateway 7</td><td>PROD 7 · payment PROD 18–19</td></tr>
+      <tr><td>Span API gateway (Zipkin)</td><td><code>zuul-gateway-public-span</code> CI: 34 triệu span/24h, traceId 100%, <b>username 82 span</b>, OPTIONS 13%</td><td><code>gateway-khlc-span</code> 205 nghìn/24h, username 0; <code>gateway-old-ict-span</code> 14,4 triệu/24h, username 301</td></tr>
+      <tr><td>Vaccine</td><td><code>loyalty-*-vac*</code>, <code>fai-skillbot-vaccine</code></td><td>chỉ <code>lc-stream-integr-vac-*</code> (stream tích hợp, không có HTTP thao tác)</td></tr>
+    </table>
+    <p><b>Đo truy vấn mẫu</b> trên <code>logs-ci-ict-rsa-nest.api-service-*</code> trong 24 giờ: 58.223 dòng, giờ dày nhất 14.390 dòng, 28.060 dòng ghi, 2.000 dòng lỗi. Query thăm dò + gom (<code>date_histogram</code> + <code>composite</code>, <code>allow_partial_search_results=false</code>, <code>timeout: 10s</code>) chạy 632 ms, 4/4 shard, <code>timed_out=false</code>. Như vậy một lần gọi 500 dòng cho cả khoảng tra là không đủ cho đơn có nhiều thao tác.</p>
+    <p><b>Lệch phát hiện khi đọc:</b> aegis để <code>search*ErrorLogs</code> trên server riêng <code>ict-log-errors</code> (<code>tools.yaml:55-67</code>), còn gói AgentOS khai cả 8 tool dưới <code>ict-log-read</code> (<code>ams-log-trace.json:42-51</code>). Spec này sửa luôn (R-7).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Mỗi chuỗi có kết nối Log Center riêng trên aegis (một API, hai server: đọc dòng log và đọc câu lỗi), địa chỉ theo môi trường ci / uat / prod.</td><td>Đổi địa chỉ log của một chuỗi = sửa <code>upstreams</code> trong <code>apis/&lt;chuỗi&gt;-log-center/api.yaml</code> của aegis, AgentOS không đổi dòng code nào. Lint aegis chặn host PROD ở môi trường non-prod.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Kiểu xác thực chọn theo chuỗi: <b>ES ApiKey</b> hoặc <b>Bearer</b>.</td><td><code>apikey.scheme</code> mỗi API là <code>ApiKey</code> hoặc <code>Bearer</code>; aegis đặt <code>Authorization: &lt;scheme&gt; &lt;khoá&gt;</code>, thiếu hoặc hỏng khoá ⇒ 401, không gọi upstream. aegis không lưu, cache hay ghi log khoá.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Khoá mỗi chuỗi tách biệt: khoá của chuỗi này không bao giờ được gửi tới Log Center của chuỗi khác.</td><td>Mỗi server một <code>credential_system</code> riêng (<code>log-center-ict</code>, <code>log-center-lc</code>, <code>log-center-vac</code>); test: gắn khoá ICT rồi tra LC ⇒ bị từ chối là thiếu khoá, không gửi khoá ICT.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Quản trị gắn, xoay, thu hồi khoá của từng chuỗi trên Portal bằng màn sẵn có, không cần sửa code hay deploy.</td><td>Trên <code>/my-connections</code>, mỗi server Log Center hiện tên chuỗi; gắn qua <code>PUT /mcp/credentials/workers/{worker_id}/servers/{server_key}</code>. Xoay = thay giá trị, giữ gắn kết.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Một workflow truy vết cho mọi chuỗi; nguồn log của lượt chạy lấy từ bảng <code>log_index_registry</code> theo chuỗi × môi trường.</td><td>Thêm một nguồn hay một chuỗi = thêm dòng bảng + server/tool aegis; không thêm, không sửa bước workflow. Không có bước hay cột nào mang tên nguồn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Engine cho phép bước MCP chọn server/tool lúc chạy từ dữ liệu, nhưng chỉ trong danh sách khai trước (cơ chế tổng quát, gói nào cũng dùng được).</td><td>Op <code>fetch</code> <code>source: mcp</code> nhận <code>server</code>/<code>tool</code> là MỘT <code>${…}</code> khi có <code>allowed_targets</code>; cặp ngoài danh sách ⇒ lỗi <code>McpTargetNotAllowed</code>, không gọi. Cổng build (<code>mcp_gate</code>) và cổng khoá kiểm từng cặp trong danh sách.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Tool câu lỗi nằm trên server <code>&lt;chuỗi&gt;-log-errors</code>, khớp aegis.</td><td>Gói AgentOS khai hai server mỗi chuỗi, đúng như <code>tools.yaml</code> của aegis; E2E CI gọi <code>searchRsaOrderErrorLogs</code> qua <code>ict-log-errors</code> trả 200.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Chuỗi chưa đủ điều kiện (chưa có khoá, chưa có nguồn cho môi trường, chưa có Catalog) thì lượt chạy dừng hoặc giảm cấp có lý do người đọc được, không bao giờ trả "không có log".</td><td>Kết luận <code>log_source_unavailable</code> nêu chuỗi + nguồn + lý do (thiếu khoá / chưa có nguồn / ngoài hạn lưu); thao tác chưa có trong Catalog hiện "chưa định danh" kèm path.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>ICT không hồi quy: cùng ticket, nhật ký thao tác và kết luận trước và sau thay đổi giống nhau.</td><td>So đầu ra của ≥5 lượt CI đã lưu (bản 2.14) với bản mới trên cùng dữ liệu: timeline, kết luận, câu trả lời khớp; mọi điểm lệch có trong bảng điểm lệch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Long Châu chạy thật trên CI với ít nhất một nguồn log có thao tác người dùng (index UAT của LC, OQ-5).</td><td>E2E qua ingress <code>ci-agentos.frt.vn</code>, tenant <code>long_chau</code>, một mã đơn LC UAT ⇒ nhật ký có dòng từ <code>lc-log-read</code>. Phụ thuộc OQ-2 (khoá).</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td>Vaccine có khung đầy đủ (dòng bảng, server aegis, mock) và chạy được trên mock; nối thật khi có tài khoản và khoá.</td><td>Lượt chạy chuỗi Vaccine trên mock ra nhật ký; trên CI thật kết luận <code>log_source_unavailable</code> (thiếu khoá) cho tới khi OQ-2 xong.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-12</td><td><b>Khoảng tra từ giờ tạo đơn</b>, chính xác tới giây, không theo nguyên ngày.</td><td><code>from</code> = giờ tạo đơn − <code>pre_buffer_minutes</code>; <code>to</code> = min(bây giờ, max(sự kiện cuối của đơn, giờ tạo ticket) + <code>post_buffer_minutes</code>, <code>from</code> + <code>max_window_days</code>), cắt theo hạn lưu log của nguồn. Thiếu giờ tạo đơn ⇒ dùng cách cũ và câu trả lời ghi "khoảng tra ước lượng".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Thăm dò trước, đọc sau</b>: trước khi kéo dòng log, biết mỗi nguồn có bao nhiêu dòng, phân bố theo giờ, bao nhiêu dòng ghi, lỗi, xem; không kéo nội dung.</td><td>Mỗi nguồn một lần gọi tool <code>profile*Logs</code> (<code>size: 0</code>, chỉ đếm), trả các ô giờ <code>{ts, count, writes, failed, reads}</code> + <code>total</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Cắt khoảng tra thành lát</b> theo mật độ để mỗi lần gọi nhỏ và không timeout; bỏ qua giờ không có log.</td><td>Mỗi lát ≤ <code>slice_target_hits</code> dòng; không gọi lát rỗng; tổng số lát ≤ <code>max_slices</code>. Test: đơn 5.000 dòng dồn trong 2 giờ ⇒ chia lát, đọc hết dòng ghi và lỗi, không mất dòng nào trong im lặng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Lấy chọn lọc theo tầng</b>: dòng ghi (POST/PUT/PATCH/DELETE) và dòng lỗi (HTTP ≥ 400) lấy đủ chi tiết; lượt xem (GET) chỉ lấy dạng gom; dòng hệ thống bị loại ngay trong query.</td><td>Lượt xem trả <code>{path, employee_code, count, first_ts, last_ts, max_status}</code> qua aggregation, không trả từng dòng. Đơn có 1.000 lượt GET cùng một trang ⇒ một dòng "xem 1.000 lần từ t1 tới t2".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Không bao giờ nhận kết quả một phần như đầy đủ</b> (đóng #1908).</td><td>Query đặt <code>allow_partial_search_results=false</code> + <code>timeout</code>. Lát bị timeout hoặc lỗi ⇒ chia đôi và tra lại (tối đa <code>bisect_depth</code> lần); vẫn lỗi ⇒ câu trả lời nêu nguồn + khoảng giờ chưa đọc được, kết luận <code>log_incomplete</code>, không khẳng định vắng mặt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Không tràn</b>: đơn nhiều thao tác không làm vỡ bước, vượt trần dữ liệu hay vượt giới hạn gọi.</td><td>Mọi trần nằm trong <code>log_trace_limits</code>. Vượt <code>max_detail_rows</code> ⇒ dòng ghi trùng mẫu được gom theo (thao tác Catalog, người), và câu trả lời nói rõ đã gom bao nhiêu. Số lần gọi mỗi lượt ≤ <code>max_calls</code>, không vượt <code>ratePerMinute</code> của aegis.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>Câu trả lời dễ đọc</b>: tóm tắt đầu bài, rồi nhật ký chia theo phiên thao tác.</td><td>Mở đầu bằng số liệu: tổng dòng, số thao tác ghi, số lỗi, số lượt xem đã gom. Khoảng lặng > <code>session_gap_minutes</code> ⇒ phiên mới; mỗi phiên nêu người, thao tác chính theo Catalog, lỗi kèm câu lỗi.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-19</td><td>Cắt lát là thao tác chung của engine, gói khác dùng lại được.</td><td>Op <code>plan_time_slices</code> deterministic, có test riêng, không chứa chữ "log" hay tên nguồn.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Thành phần harness (G0)</h3>
+    <ul>
+      <li><b>Tool</b> (2): server/tool chọn từ dữ liệu trong danh sách khai trước (R-6); mỗi chuỗi một cặp server aegis.</li>
+      <li><b>Security</b> (4): khoá theo chuỗi, tách bằng <code>credential_system</code> (R-3); khoá chỉ đi qua aegis.</li>
+      <li><b>Context</b> (1): nguồn của lượt chạy dựng từ <code>log_index_registry</code> (dữ liệu, không phải code).</li>
+      <li><b>Orchestration</b> (7): một bước <code>for_each</code> thay cho các bước theo nguồn.</li>
+      <li><b>Validation</b> (3): cặp server/tool ngoài danh sách thì fail loud; nguồn thiếu thì giảm cấp có lý do (R-8).</li>
+    </ul>
+
+    <h3>Luồng một lượt chạy</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Ticket / mã đơn</span><span class="d">tenant ⇒ chuỗi (<code>vars.chain</code>)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s01c_sources</span><span class="d">lọc <code>log_index_registry</code> theo chuỗi × môi trường ⇒ danh sách {source, server, tool, err_server, err_tool}</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s02_search (for_each)</span><span class="d">mỗi nguồn một lần gọi; server/tool lấy từ dòng, kiểm với <code>allowed_targets</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Các bước sau</span><span class="d">một bảng chung có cột <code>source</code>; đếm theo nhóm, không theo tên cột</span></div>
+      </div>
+      <div class="flabel">Mỗi lần gọi trong for_each</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">AgentOS mcp_call</span><span class="d">khoá gắn cho (worker, server) của chuỗi → header <code>X-Log-Api-Key</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">aegis <code>&lt;chuỗi&gt;-log-read</code></span><span class="d">kiểm token gateway; đặt <code>Authorization: ApiKey|Bearer …</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">ES của chuỗi</span><span class="d">upstream theo môi trường; index cố định theo tool</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Quyết định (AD)</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Căn cứ</th></tr>
+      <tr><td>AD-1</td><td><b>Địa chỉ log ở aegis, mỗi chuỗi một API.</b> Thư mục <code>apis/ict-log-center</code> (giữ), <code>apis/lc-log-center</code>, <code>apis/vac-log-center</code> (mới). Mỗi API hai server <code>&lt;c&gt;-log-read</code>, <code>&lt;c&gt;-log-errors</code>, mỗi tool tra MỘT mẫu index cố định theo path (AD-6 của spec gốc giữ nguyên: index không bao giờ là đối số).</td><td>B 2026-11-12. Giữ ranh giới bảo mật: AgentOS không biết host ES (P7), không mở đường HTTP thứ hai. Upstream theo env đã có sẵn (<code>build.py:712,920</code>).</td></tr>
+      <tr><td>AD-2</td><td><b>Xác thực:</b> <code>auth: client-apikey</code>, <code>apikey: { header: X-Log-Api-Key, scheme: ApiKey | Bearer }</code> theo API. Scheme là cấu hình, không cần sửa plugin.</td><td>B 2026-11-12. <code>build.py:41,294</code> nhận mọi scheme một từ; <code>X-Log-Api-Key</code> đã có trong <code>platform/base.yaml:12-13</code>.</td></tr>
+      <tr><td>AD-3</td><td><b>Hợp đồng đầu ra như nhau mọi chuỗi:</b> <code>{hits:[{id,index,ts,method,path,status,employee_code,trace_id,request_id}], total}</code> cho tool đọc; <code>{hits:[{id,ts,method,path,status,trace_id,message,detail}], total}</code> cho tool lỗi. Ánh xạ trường theo họ logger làm ở aegis (<code>select</code> GJSON) như ICT hiện nay.</td><td>Phía AgentOS không phân nhánh theo chuỗi; khác biệt log nằm đúng một chỗ.</td></tr>
+      <tr><td>AD-4</td><td><b>Server/tool chọn lúc chạy, có danh sách khai trước</b> (R-6), theo đúng mẫu <code>workflow_call.target_workflow</code> + <code>allowed_targets</code> (<code>operation_kinds.schema.json:672-683</code>, <code>activities/handoff.py:102-106</code>): <code>server</code>/<code>tool</code> được là MỘT <code>${…}</code> khi có <code>allowed_targets: [{server, tool}]</code>; schema bắt buộc <code>allowed_targets</code> khi có binding. Build (<code>ai/mcp_step.py</code>) chép danh sách vào inputs của <code>mcp_call</code>; chạy (<code>activities/mcp_call.py</code>) so cặp đã resolve với danh sách, lệch ⇒ <code>McpTargetNotAllowed</code> (non-retryable). Policy <code>allow_tools</code> ở hub vẫn kiểm từng lần gọi cụ thể (<code>mcp_policy.py:175-212</code>).</td><td>Cách tổng quát, không per-case. <code>for_each</code> hiện chỉ đổi <code>arguments</code> (<code>step_for_each.py</code>); server/tool cố định trong skill (<code>mcp_step.py:218-219</code>).</td></tr>
+      <tr><td>AD-5</td><td><b>Cổng build và cổng khoá đọc <code>allowed_targets</code>:</b> <code>mcp_gate</code> kiểm từng cặp như chữ cố định; readiness và màn gắn khoá liệt kê usage (bước × server) từ danh sách. <b>Chỉ đòi khoá cho server đã bật cho tenant</b> (<code>mcp_servers</code> của tenant): tenant <code>fptshop</code> không bị chặn vì thiếu khoá LC. Lúc chạy, server không bật cho tenant ⇒ lỗi có lý do.</td><td><code>mcp_credentials_resolve.py:291-325</code> đọc usage từ inputs tĩnh; khoá theo (tenant, workflow, usage, server) (<code>mcp_credentials_ddl.py:23-29</code>).</td></tr>
+      <tr><td>AD-6</td><td><b>Khoá tách theo chuỗi</b> bằng <code>credential_system</code> riêng mỗi server (<code>log-center-ict</code>, <code>log-center-lc</code>, <code>log-center-vac</code>; server <code>-errors</code> dùng chung system với <code>-read</code> cùng chuỗi). Server LC chỉ deploy cho tenant <code>long_chau</code>, ICT cho <code>fptshop</code>.</td><td>Cùng system thì khoá được dùng chung (<code>mcp_credentials_resolve.py:154-162</code>), nên tách system là đủ để chặn chéo chuỗi.</td></tr>
+      <tr><td>AD-7</td><td><b>Workflow 2.0.0</b>: <code>s01c_sources</code> (lọc bảng) → <code>s02_search</code> + <code>s03i_errors</code> (<code>for_each</code> trên danh sách nguồn, <code>on_item_error: continue</code>, mỗi item ghi lý do) → một bước chuẩn hoá thêm cột <code>source</code> → các bước sau đếm theo nhóm <code>source</code>. Bỏ các bước <code>s02_*</code>, <code>s02t_*</code>, <code>s03i_err_*</code> theo nguồn và các cột <code>&lt;nguồn&gt;_failed</code>.</td><td>R-5. Nguồn lỗi một item không làm đỏ cả lượt mà thành <code>log_source_unavailable</code> (R-8, fail-loud dạng giải quyết được).</td></tr>
+      <tr><td>AD-8</td><td><b>Dữ liệu theo chuỗi</b>: <code>log_index_registry</code> thêm cột <code>server</code>, <code>err_server</code>, <code>err_tool</code>; <code>log_source_identity</code>, <code>log_action_catalog</code> thêm dòng LC/VAC dựng từ mã nguồn (cùng cách ICT). Chưa có Catalog ⇒ "chưa định danh" (R-8).</td><td>Thêm chuỗi = thêm dữ liệu.</td></tr>
+      <tr><td>AD-9</td><td><b>Thứ tự giao:</b> AgentOS lên trước (mock <code>lc-log-*</code>, <code>vac-log-*</code>, <code>ict-log-errors</code>), aegis sau.</td><td>Bài học sự cố hợp đồng aegis 03/11 (thêm trường: AgentOS trước).</td></tr>
+      <tr><td>AD-10</td><td><b>Không có trang Portal mới.</b> Màn <code>/my-connections</code> hiện thêm nhãn chuỗi cho server Log Center (đọc <code>display_name</code>).</td><td>G4.1.6, không gold-plating.</td></tr>
+    </table>
+
+    <h3>Lấy log chọn lọc: khoảng tra → thăm dò → cắt lát → lấy theo tầng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">1. Khoảng tra</span><span class="d">giờ tạo đơn − 5′ → sự kiện cuối + 30′; cắt theo hạn lưu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">2. Thăm dò</span><span class="d"><code>profile*Logs</code>: đếm theo ô giờ (ghi / lỗi / xem), không kéo nội dung</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">3. Cắt lát</span><span class="d"><code>plan_time_slices</code>: gộp ô liền nhau ≤ 300 dòng; bỏ ô rỗng; ô đặc tách riêng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">4. Lấy theo tầng</span><span class="d">A: ghi + lỗi đủ chi tiết · B: lượt xem gom · C: dòng hệ thống loại trong query</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">5. Nhật ký</span><span class="d">tóm tắt số liệu + phiên thao tác + câu lỗi</span></div>
+      </div>
+      <div class="flabel">Khi một lát lỗi (timeout / 429 / 5xx / kết quả một phần)</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">Lát lỗi</span><span class="d">ES <code>allow_partial_search_results=false</code> ⇒ lỗi thật, không 200 thiếu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Chia đôi, tra lại</span><span class="d">tối đa <code>bisect_depth</code> = 2 lần</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Vẫn lỗi</span><span class="d">nêu nguồn + khoảng giờ chưa đọc ⇒ <code>log_incomplete</code></span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span><span class="l-err">Đường lỗi</span></div>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Căn cứ</th></tr>
+      <tr><td>AD-11</td><td><b>Khoảng tra từ giờ tạo đơn.</b> Giờ tạo đơn lấy từ input mới tuỳ chọn <code>order_created_at</code>, nếu không có thì lấy sự kiện sớm nhất trong <code>expected_events</code> (SR-02.1 đã chuyển sang). Gửi <code>from</code>/<code>to</code> đủ giờ phút giây <code>+07:00</code>, bỏ cách ghép <code>T00:00:00</code>/<code>T23:59:59</code>.</td><td>R-12. Thu hẹp khoảng quét là cách rẻ nhất để giảm số dòng và nguy cơ timeout.</td></tr>
+      <tr><td>AD-12</td><td><b>Tool thăm dò mỗi nguồn</b> trên aegis (<code>profile&lt;Source&gt;Logs</code>, cùng server <code>-log-read</code>): cùng query phrase + khoảng giờ, <code>size: 0</code>, <code>track_total_hits: true</code>, aggregation <code>date_histogram</code> trên <code>@timestamp</code> (đối số <code>interval</code> là enum <code>1m|5m|15m|1h</code>, <code>min_doc_count: 1</code>) với ba bộ lọc con <code>writes</code> / <code>failed</code> / <code>reads</code>. Không trả trường nào của dòng log.</td><td>R-13. Không có nội dung log ⇒ không có PII, gọi rẻ. AgentOS chọn <code>interval</code> theo độ dài khoảng tra để số ô ≤ 500.</td></tr>
+      <tr><td>AD-13</td><td><b>Op chung <code>plan_time_slices</code></b> (Orchestration, deterministic): vào các ô <code>{ts, count}</code> + <code>target</code> + <code>max_slices</code>; ra các lát <code>{from, to, expected, dense}</code>. Gộp ô liền nhau tới khi chạm <code>target</code>; ô đơn lẻ vượt <code>target</code> ⇒ lát <code>dense</code>; ô rỗng không thành lát. Vượt <code>max_slices</code> ⇒ fail loud, không cắt bớt. Ghép nguồn × lát thành một danh sách cho <code>for_each</code> (≤ 200 item).</td><td>R-14, R-19. Op mới, nằm cạnh các op bảng hiện có; không phải biểu thức dài trong <code>column_derive</code>.</td></tr>
+      <tr><td>AD-14</td><td><b>Ba tầng lấy dữ liệu</b>, đều chọn lọc ngay ở ES:<br>A. <code>search*Logs</code> thêm đối số enum <code>scope: actions|all</code>. <code>actions</code> = method ∉ {GET, HEAD, OPTIONS} <i>hoặc</i> status ≥ 400. Lát <code>dense</code> vẫn lấy tầng A; nếu tầng A của lát đó vượt <code>page_size</code> thì gom (AD-16).<br>B. Tool mới <code>summarize&lt;Source&gt;Views</code>: <code>composite</code> aggregation theo (path, mã NV), mỗi nhóm có <code>count</code>, <code>min</code>/<code>max</code> của <code>@timestamp</code>, <code>max</code> status; phân trang bằng <code>after_key</code>, có trần số trang.<br>C. Dòng hệ thống (REDIS, health, swagger, OPTIONS preflight…) loại bằng <code>must_not</code> cố định theo họ logger ở aegis. Bảng <code>log_record_kinds</code> giữ vai trò lưới thứ hai.</td><td>R-15. Lượt xem là phần lớn số dòng nhưng ít giá trị từng dòng; gom ở ES rẻ hơn kéo về rồi gom. ES composite aggregation + <code>after_key</code>: tài liệu ES 8.19.</td></tr>
+      <tr><td>AD-15</td><td><b>Không nhận kết quả một phần</b>: mọi query aegis đặt <code>allow_partial_search_results=false</code> và <code>timeout</code> = <code>es_timeout_seconds</code> (&lt; <code>readMs</code> của aegis). <code>for_each</code> chạy với <code>on_item_error: continue</code>; item lỗi được chia đôi ở vòng sau (bước tra lại nhận danh sách lát lỗi đã chia đôi, tối đa <code>bisect_depth</code> vòng; vòng là bước cố định, không đệ quy).</td><td>R-16. Đóng #1908 tại gốc (thay vì đọc <code>_shards</code> sau). Tài liệu ES 8.19: mặc định <code>true</code> ⇒ phải đặt tường minh.</td></tr>
+      <tr><td>AD-16</td><td><b>Ngân sách theo dữ liệu</b>: thêm cột vào <code>log_trace_limits</code>: <code>pre_buffer_minutes</code> 5 · <code>post_buffer_minutes</code> 30 · <code>slice_target_hits</code> 300 · <code>max_slices</code> 40 · <code>es_timeout_seconds</code> 10 · <code>bisect_depth</code> 2 · <code>max_detail_rows</code> 3000 · <code>max_view_groups</code> 300 · <code>session_gap_minutes</code> 15 · <code>max_calls</code> nâng theo OQ-6. Vượt <code>max_detail_rows</code> ⇒ dòng ghi gom theo (thao tác Catalog, mã NV, status) giữ giờ đầu/cuối; dòng lỗi không bao giờ bị gom. Bảng lớn spill sang MinIO như hiện nay; câu trả lời và mô hình chỉ thấy bản tóm tắt.</td><td>R-17. Đổi trần = đổi dữ liệu. Giá trị là điểm khởi đầu, chỉnh sau khi đo trên CI (T-13).</td></tr>
+      <tr><td>AD-17</td><td><b>Nhật ký theo phiên</b>: gom dòng theo người, khoảng lặng &gt; <code>session_gap_minutes</code> thì mở phiên mới. Mỗi phiên: giờ đầu/cuối, người, thao tác ghi theo Catalog (mức quan trọng #1875), lỗi kèm câu lỗi (#1879), "xem N lần". Mở đầu câu trả lời bằng một dòng số liệu.</td><td>R-18. Deterministic, không cần mô hình; tóm tắt bằng mô hình vẫn là việc riêng (#1856).</td></tr>
+      <tr><td>AD-19</td><td><b>Gom theo <code>.keyword</code> phải tính URL dài</b>: <code>composite</code> theo <code>&lt;path&gt;.keyword</code> không dùng <code>missing_bucket</code>; dòng "thiếu path" (URL &gt; 256 ký tự, <code>ignore_above</code>) được đếm riêng bằng <code>missing_path_count</code> (tránh đếm hai lần); dòng ghi hoặc lỗi trong nhóm này vẫn lấy chi tiết qua tầng A, không bị mất.</td><td>Mapping thật 2026-11-12: <code>{"type":"text","fields":{"keyword":{"ignore_above":256}}}</code>.</td></tr>
+      <tr><td>AD-20</td><td><b>Span gateway là nguồn bổ trợ, không phải nguồn chính</b>: mọi trường đều là keyword, traceId có ở 100% span, nhưng username gần như trống và lưu lượng rất lớn (34 triệu span/ngày). Chỉ tra theo <code>traceId</code> (vòng 2, #1855), để biết request đi qua những upstream nào và mất bao lâu; không tra theo mã đơn trên span gateway.</td><td>Đo 2026-11-12. Tra cụm chữ trên keyword của 34 triệu span/ngày quá tốn.</td></tr>
+      <tr><td>AD-18</td><td><b>Ngoài phạm vi spec này</b>: tra vòng 2 theo <code>trace_id</code> sang nguồn khác (#1855); luật bất thường (#1857). Dữ liệu của spec này (trace_id trên dòng tầng A) đủ để làm sau.</td><td>G4.1.6.</td></tr>
+    </table>
+
+    <h3>Best practice ghi và đồng bộ log để truy vết được thao tác</h3>
+    <p>Phần này dành cho đội phát triển và vận hành của từng chuỗi. Nhân viên số chạy được với log hiện tại (AD-11..AD-20); làm theo các mục dưới thì kết quả truy vết đầy đủ hơn và rẻ hơn. Mỗi mục có số đo hiện trạng làm căn cứ.</p>
+    <table>
+      <tr><th>#</th><th>Nên làm</th><th>Hiện trạng đo được</th><th>Lợi ích cho truy vết</th></tr>
+      <tr><td>BP-1</td><td><b>Mỗi request một dòng access log có cấu trúc</b> ở biên service, schema chung (theo ECS): <code>@timestamp</code>, <code>service.name</code>, <code>http.request.method</code>, <code>url.path</code> (keyword), <code>url.template</code> (route đã khai, vd <code>/orders/{code}</code>), <code>http.response.status_code</code>, <code>event.duration</code>, <code>trace.id</code>, <code>user.id</code>.</td><td>5 họ logger khác tên trường; 121 + 82 nhóm index chỉ có <code>message</code> dạng chữ tự do.</td><td>Một tool cho mọi service; gom theo <code>url.template</code> nên bỏ được bước dò path theo mẫu.</td></tr>
+      <tr><td>BP-2</td><td><b>Mã nghiệp vụ là trường riêng</b>: <code>order.code</code>, <code>payment.trans_code</code> (keyword) gắn vào dòng access log.</td><td>Không nguồn nào có; phải tra cụm chữ trên URL và body.</td><td>Tra bằng <code>term</code> thay cho phrase trên body: nhanh hơn nhiều, không cần đọc body, giảm timeout.</td></tr>
+      <tr><td>BP-3</td><td><b>Ghi người thao tác, có khai loại mã</b>: <code>user.id</code> + <code>user.id_type</code> (mã NV Inside, mã đăng nhập…), lấy từ token, không lấy từ body. Gateway điền <code>tags.username</code>.</td><td>Mã NV có ở 8/277 nhóm ICT và 13/190 nhóm LC; username ở gateway 82 trên 34 triệu span.</td><td>Trả lời được "ai làm" thay cho "mã chưa rõ" (#1923).</td></tr>
+      <tr><td>BP-4</td><td><b>Một trace id W3C (<code>traceparent</code>) từ gateway tới mọi service</b>, ghi vào <code>trace.id</code>.</td><td>5 tên trường trace khác nhau; <code>fields.TraceId</code> là header B3 dạng mảng.</td><td>Nối một thao tác qua nhiều service (vòng 2, #1855).</td></tr>
+      <tr><td>BP-5</td><td><b>Không ghi header, không ghi body có PII</b>; nếu cần thì che (mask) ngay ở nguồn hoặc ở ingest pipeline.</td><td>Trường header có ở 81 nhóm ICT, 49 nhóm LC (payment-gateway ghi cả Authorization); trường body có ở 142 nhóm ICT, 93 nhóm LC.</td><td>Giảm rủi ro lộ dữ liệu; tool không phải né trường.</td></tr>
+      <tr><td>BP-6</td><td><b>Ghi ra stdout dạng JSON, đẩy bằng Filebeat / Elastic Agent</b> qua một ingest pipeline chung (che dữ liệu, chuẩn hoá tên trường, gắn <code>event.kind</code>), không ghi thẳng từ app vào ES.</td><td>466/467 nhóm ghi thẳng bằng sink; chỉ 1 nhóm dùng Filebeat.</td><td>Một chỗ để che và chuẩn hoá; app không bị nghẽn khi ES chậm.</td></tr>
+      <tr><td>BP-7</td><td><b>Tách nhiễu</b>: đánh dấu hoặc bỏ OPTIONS, health check, metrics, cache (<code>event.kind</code>/<code>event.category</code>).</td><td>OPTIONS là 13% span gateway CI ICT; dòng REDIS lẫn vào log HTTP.</td><td>Truy vấn nhỏ hơn; không phải lọc ở bước sau.</td></tr>
+      <tr><td>BP-8</td><td><b>Mapping cho path</b>: <code>url.template</code> keyword, <code>url.original</code> text; tăng <code>ignore_above</code> hoặc lưu template để tránh mất path dài.</td><td><code>ignore_above: 256</code> ⇒ URL dài mất khỏi keyword.</td><td>Gom đúng mọi request.</td></tr>
+      <tr><td>BP-9</td><td><b>Hạn lưu khớp thời hạn xử lý ticket</b>: log thao tác người dùng giữ ≥ 14 ngày; hoặc một index "thao tác" nhỏ (chỉ dòng ghi + lỗi, không body) giữ 90 ngày.</td><td>ICT CI/UAT 4 ngày, LC PROD 7 ngày; ticket đến muộn hơn thì không còn log.</td><td>Hết cảnh "ngoài hạn lưu".</td></tr>
+      <tr><td>BP-10</td><td><b>Tên index thống nhất</b> <code>logs-&lt;env&gt;-&lt;chuỗi&gt;-&lt;service&gt;</code>, env thuộc {ci, uat, prod}.</td><td>LC có thêm <code>dhv</code>, <code>production</code>, <code>bo</code>, <code>lc</code>; có index không ghi env.</td><td>Thêm nguồn vào <code>log_index_registry</code> theo luật, không dò từng tên.</td></tr>
+    </table>
+    <p class="muted">BP-1..BP-10 là khuyến nghị cho các đội ngoài AgentOS, không phải task của spec này. Cách gửi các đội ở OQ-9.</p>
+
+    <h3>Quyết định tự chọn trong lúc làm (Autonomous Decisions)</h3>
+    <ul>
+      <li><b>T-1 binding</b>: chỉ op đọc được bind; vế chữ cố định phải có mặt trong mọi cặp; danh sách cạnh hai chữ cố định chỉ chứa đúng cặp đó; danh sách của định nghĩa không bị bước ghi đè. Lỗi chạy <code>McpTargetNotAllowed</code> (non-retryable) đặt ở <code>activities/mcp_target.py</code>, luật cặp ở <code>tools/mcp_targets.py</code> (giữ <code>mcp_call.py</code> ≤ 500 dòng).</li>
+      <li><b>T-1 readiness</b>: "server đã bật cho tenant" = tenant có dòng <code>mcp_servers</code>; dòng bị tắt vẫn đòi khoá như bước chữ cố định.</li>
+      <li><b>T-9</b>: không nhận timestamp dạng số epoch (chỉ ISO hoặc datetime); ô nằm ngoài cửa sổ bị bỏ; cột <code>carry</code> phải cố định trên mọi dòng của phân vùng, kể cả ô count 0; offset <code>Z</code> ra <code>+00:00</code>.</li>
+      <li><b>T-10 (aegis)</b>: không dùng <code>missing_bucket</code> trên nguồn path (tránh đếm hai lần), <code>missing_path_count</code> tính riêng; ES trả <code>after</code> ở mọi trang có dữ liệu, trang cuối là trang đầu tiên rỗng ⇒ workflow dừng khi không có <code>after</code> HOẶC <code>groups</code> rỗng; API chưa có host khai <code>pending: true</code> (quy ước lint mới), không bịa host.</li>
+      <li><b>T-2/T-11 (stage 2b)</b>: ô thăm dò cố định 5 phút; tham số cắt lát, số vòng chia đôi (2) và số trang gom lượt xem (2) là hằng số được test ghim khớp <code>log_trace_limits</code> vì tham số op chưa đọc được ô bảng (#2039); mọi bước đọc log khai <code>on_tool_error: degrade</code> ⇒ readiness không đòi khoá chuỗi khác, thiếu khoá lúc chạy ⇒ nguồn đó "chưa đọc được" kèm lý do; lỗi công cụ hoặc <code>partial: true</code> = chưa đọc hết, không bao giờ là đủ; dòng tầng A khử trùng theo (id, ts, method, path, status); chỉ gọi tool câu lỗi cho nguồn có <code>failed &gt; 0</code> ở thăm dò; khoảng tra ưu tiên <code>order_created_at</code> &gt; <code>window_from</code> &gt; sự kiện sớm nhất &gt; cách cũ; phiên tách theo khoảng lặng giữa các dòng được liệt kê, không tách theo người.</li>
+      <li><b>T-4</b>: tên tool lặp lại giữa các chuỗi (server phân biệt); nguồn LC: RsaOrder, Oms, PaymentGateway; VAC: RsaOrder. Kịch bản thử: <code>HEAVY-0001</code>, <code>HEAVY-TIMEOUT-0001</code>, <code>LC-TEST-0001</code>, <code>VAC-TEST-0001</code>.</li>
+    </ul>
+
+    <h3>Phần chưa đạt trọn so với yêu cầu (có issue)</h3>
+    <ul>
+      <li>AD-5/AD-6: 6 server Log Center cài cả hai tenant (chưa có <code>mcp_servers[].tenants</code>) — #2038. R-3 vẫn đạt nhờ degrade + credential_system riêng.</li>
+      <li>AD-16: một số trần là hằng số ghim bằng test thay vì đọc bảng — #2039.</li>
+      <li>R-15: gom lượt xem đọc cố định 2 trang (chưa có vòng lặp cursor) — #2040.</li>
+      <li>R-17: <code>max_calls</code> chưa được cưỡng chế — #2041; trần 5000 phần tử/biểu thức ⇒ nguồn rất lớn fail loud thay vì gom — #2042.</li>
+      <li>Sau deploy: id usage và <code>credential_system</code> ICT đổi (<code>log-center</code> → <code>log-center-ict</code>) ⇒ quản trị CI phải gắn lại khoá ICT.</li>
+    </ul>
+
+    <h3>Chuỗi của lượt chạy</h3>
+    <p><code>vars.chain</code> = tenant của lượt (<code>intent/dispatch.py:262-281</code>); tenant hiện có <code>fptshop</code>, <code>long_chau</code> (<code>knowledge/metrics.py:271</code>). <b>Vaccine không phải tenant</b>: xem OQ-1. Phương án mặc định nếu B không chọn khác: Vaccine thuộc tenant <code>long_chau</code>, chuỗi log của lượt lấy từ input <code>log_chain</code> (mặc định = tenant), giới hạn trong các chuỗi bật cho tenant.</p>
+
+    <h3>File dự kiến</h3>
+    <table>
+      <tr><th>Repo</th><th>File</th><th>Task</th></tr>
+      <tr><td>agentos</td><td><code>services/runtime/specs/schemas/operation_kinds.schema.json</code>, <code>ai/mcp_step.py</code>, <code>activities/mcp_call.py</code>, <code>tools/mcp_gate.py</code>, <code>tools/mcp_credentials_resolve.py</code>, <code>tools/mcp_credentials.py</code> + test</td><td>T-1</td></tr>
+      <tr><td>agentos</td><td><code>workforce_seed/packs/ams-log-trace.json</code>, <code>library-ict-log.json</code> (→ skill <code>mcp_log_search</code>, <code>mcp_log_errors</code> có binding)</td><td>T-2, T-3</td></tr>
+      <tr><td>agentos</td><td><code>tools/mcp_mock/fixtures/{ict-log-errors,lc-log-read,lc-log-errors,vac-log-read,vac-log-errors}.json</code>, <code>infra/eks/mcp-mocks.yaml</code></td><td>T-4</td></tr>
+      <tr><td>agentos</td><td><code>services/ui-v2/src/components/connections/*</code> (nhãn chuỗi, nếu cần), <code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>T-5, T-7</td></tr>
+      <tr><td>aegis</td><td><code>kong-routes/apis/{lc,vac}-log-center/{api,openapi,tools}.yaml</code>, <code>ict-log-center/api.yaml</code> (scheme), test <code>kong-routes/tests/</code></td><td>T-6</td></tr>
+    </table>
+
+    <h3>Kiểm công nghệ (G3)</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>Elasticsearch API key</td><td><code>Authorization: ApiKey &lt;base64(id:api_key)&gt;</code></td><td>Cần kiểm lại bằng Context7 ở T-0 trước khi giao khoá</td><td><span class="muted">unverified</span></td></tr>
+      <tr><td>ES search <code>allow_partial_search_results</code>, <code>timeout</code></td><td>đặt <code>false</code> + timeout</td><td>Context7, tài liệu ES 8.19 search API: mặc định <code>true</code>. <b>Đã kiểm trên cụm ICT CI 7.17.7 (2026-11-12, timeout 1ms):</b> <code>false</code> ⇒ HTTP 500 (fail-loud); <code>true</code> ⇒ HTTP 200 kèm <code>timed_out:true</code>, kết quả thiếu mà không báo — tái hiện đúng #1908.</td><td><span class="ok">OK</span> (2026-11-12)</td></tr>
+      <tr><td>ES <code>composite</code> aggregation + <code>after_key</code></td><td>gom lượt xem</td><td>Context7, ES 8.19: luôn dùng <code>after_key</code> trả về, không tự suy từ bucket cuối</td><td><span class="ok">OK</span> (2026-11-12)</td></tr>
+      <tr><td>ES <code>date_histogram</code> <code>fixed_interval</code>, mapping path</td><td>thăm dò</td><td>Cụm thật Kibana 7.17.7 (ICT + LC). Đã chạy thử trên ICT CI 2026-11-12: <code>date_histogram</code> + <code>composite</code> trên <code>fields.fields.url.keyword</code> + <code>allow_partial_search_results=false</code> + <code>timeout</code> ⇒ 200, 632 ms. Path là <code>text</code> + <code>.keyword</code> (<code>ignore_above: 256</code>, AD-19).</td><td><span class="ok">OK</span> (2026-11-12)</td></tr>
+      <tr><td>aegis Kong AI / Higress GJSON</td><td>bản đang chạy</td><td>Không thêm thư viện mới</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>AgentOS</td><td>không thêm dependency</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Bảng điểm lệch (so với bản 2.14)</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Bản 2.14</th><th>Bản mới</th><th>Căn cứ</th></tr>
+      <tr><td>Một nguồn lỗi khi tra</td><td>Bước đỏ, lượt chạy dừng</td><td>Lượt chạy tiếp, kết luận nêu nguồn chưa đọc được</td><td>R-8, G0 inv. 4</td></tr>
+      <tr><td>Server của tool câu lỗi</td><td><code>ict-log-read</code></td><td><code>ict-log-errors</code></td><td>R-7 (khớp aegis)</td></tr>
+      <tr><td>Lượt xem lấy mã NV qua trace</td><td>Có (mượn mã NV của dòng cùng trace)</td><td>Không; cần một dòng tầng A cùng trace (vòng 2, #1855)</td><td>R-15, hệ quả của gom lượt xem</td></tr>
+      <tr><td>Dòng hệ thống REDIS</td><td>Tải về rồi loại ở AgentOS</td><td>Loại ngay trong query</td><td>AD-14 C</td></tr>
+      <tr><td>Khoảng tra</td><td>Nguyên ngày, 7 ngày trước ticket</td><td>Từ giờ tạo đơn tới sự kiện cuối + 30′</td><td>R-12</td></tr>
+      <tr><td>Lượt xem (GET)</td><td>Từng dòng, gom lặp ≤ 10 giây ở câu trả lời</td><td>Gom ở ES theo (path, NV): số lần, giờ đầu/cuối</td><td>R-15</td></tr>
+      <tr><td>Nguồn vượt 500 dòng</td><td>Đọc 500 dòng đầu, báo "chưa đọc hết"</td><td>Cắt lát, đọc đủ dòng ghi và lỗi</td><td>R-14</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Khảo sát (chỉ đọc, không in giá trị log): endpoint ES và kiểu khoá của LC, VAC; mẫu index + họ logger của nguồn LC có thao tác người dùng (qua Kibana viewer); kiểm <code>for_each.over</code> trên bảng đã lọc; kiểm ES ApiKey (Context7). Ghi vào §Design.<br><span class="muted">2026-11-12 đã xong: phiên bản 7.17.7, danh mục index + họ logger + mapping keyword của ICT và LC, chạy thử query thăm dò/gom (bảng hiện trạng). Còn: endpoint ES + khoá LC/VAC, chọn nguồn LC, <code>for_each.over</code> trên bảng đã lọc, đối chiếu mã nguồn qua RAI.</span></td><td>M</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-1</td><td>Engine: binding <code>server</code>/<code>tool</code> + <code>allowed_targets</code> (schema, build, chạy, <code>mcp_gate</code>, readiness, màn gắn khoá chỉ đòi server đã bật cho tenant). Test: ngoài danh sách bị từ chối; khoá chéo chuỗi bị từ chối; red khi revert.</td><td>M</td><td>—</td><td>🔄 code + 22 test thuần ✓ (2026-11-12); chưa kiểm PG/E2E</td></tr>
+      <tr><td>T-2</td><td>Workflow 2.0.0 đọc theo bảng (AD-7); skill thư viện có binding; bỏ bước và cột theo nguồn.</td><td>M</td><td>T-1</td><td>🔄 wf 2.0.0 (49 bước), library-log-center 4 skill có binding, library-ict-log bỏ; test thuần ✓</td></tr>
+      <tr><td>T-3</td><td>Dữ liệu: cột mới <code>log_index_registry</code>; dòng LC/VAC; <code>log_source_identity</code>; Catalog LC từ mã nguồn (VAC sau khi có quyền đọc mã).</td><td>M</td><td>T-0</td><td>🔄 registry 2.0.0 + LC/VAC (chỉ dòng production, OQ-5), limits 1.5.0, identity 1.1.0; Catalog LC chưa có</td></tr>
+      <tr><td>T-4</td><td>Mock: fixture + Deployment cho <code>ict-log-errors</code>, <code>lc-log-*</code>, <code>vac-log-*</code>.</td><td>M</td><td>T-0</td><td>🔄 fixture 6 server + 5 Deployment mock ✓; test pack sửa ở stage 2</td></tr>
+      <tr><td>T-5</td><td>Portal: nhãn chuỗi trên <code>/my-connections</code> (chỉ khi <code>display_name</code> chưa đủ).</td><td>M</td><td>T-1</td><td>✅ không cần code: tên chuỗi hiện qua <code>display_name</code> của server (review Pass 1)</td></tr>
+      <tr><td>T-6</td><td>aegis (sau T-2..T-4 merge): <code>lc-log-center</code>, <code>vac-log-center</code>; scheme ICT theo OQ-3.</td><td>M</td><td>T-2, OQ-2</td><td>🔄 aegis #185, nhánh feat/185-log-center-multi-chain: lc/vac-log-center (pending, chưa có host), lint + build ci ✓; chưa merge (sau AgentOS, AD-9)</td></tr>
+      <tr><td>T-7</td><td>HDSD quản trị VN + EN: gắn/xoay/thu hồi khoá theo chuỗi (gộp #1861).</td><td>M</td><td>T-5</td><td>🔄 HDSD VN + EN (#my-connections-log-center) + trang docs/architecture/log-practice-for-traceability.html; đối chiếu lại sau T-2</td></tr>
+      <tr><td>T-9</td><td>Op chung <code>plan_time_slices</code> + test (gộp, ô đặc, ô rỗng, vượt <code>max_slices</code> fail loud).</td><td>M</td><td>—</td><td>🔄 op + 29 test thuần ✓; schema đã ghép</td></tr>
+      <tr><td>T-10</td><td>aegis: <code>profile*Logs</code>, <code>summarize*Views</code>, đối số <code>scope</code> cho <code>search*Logs</code>, <code>must_not</code> dòng hệ thống, <code>allow_partial_search_results=false</code> + <code>timeout</code> cho mọi tool (ICT trước, LC/VAC theo T-6). Mock AgentOS đi trước (AD-9).</td><td>M</td><td>T-0</td><td>🔄 16/16 tool có allow_partial_search_results=false + timeout (đếm trên bản build ci); profile/summarize/scope ✓; render GJSON chưa kiểm (máy không có Go)</td></tr>
+      <tr><td>T-11</td><td>Workflow: khoảng tra từ giờ tạo đơn (input <code>order_created_at</code>), thăm dò → cắt lát → tầng A/B, vòng chia đôi, gom khi vượt trần; cột mới <code>log_trace_limits</code>.</td><td>M</td><td>T-2, T-9, T-10 (mock)</td><td>🔄 khoảng tra từ order_created_at; thăm dò → cắt lát → tầng A/B → 2 vòng chia đôi; SR-02.1 1.2.4 truyền order_created_at</td></tr>
+      <tr><td>T-12</td><td>Câu trả lời: dòng số liệu đầu bài, nhật ký theo phiên.</td><td>M</td><td>T-11</td><td>🔄 dòng số liệu đầu bài + nhật ký theo phiên ✓</td></tr>
+      <tr><td>T-13</td><td>Đo trên CI: chọn ≥3 đơn nhiều log (≥ 2.000 dòng/nguồn) và ≥5 đơn thường; ghi số lần gọi, thời gian, số dòng tải về, số lát lỗi trước và sau; chỉnh giá trị <code>log_trace_limits</code>.</td><td>M</td><td>T-11</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Kiểm cuối: so ICT trước/sau (R-9), E2E LC trên CI (R-10), VAC trên mock (R-11), senior review, scan.</td><td>M</td><td>T-1..T-7</td><td>🔄 pytest PG EKS 4860 ✓ (không test đỏ mới do nhánh), deploy ✓, review Pass 1 ✓, scan CLEAN; <b>E2E qua ingress, so R-9 trên lượt CI đã lưu: chưa chạy</b> (bị chặn quyền, xem handoff final)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-6, R-3: pytest trên EKS (<code>scripts/test-eks.sh</code>) cho schema/build/run/gate/readiness, mỗi nhóm có test đỏ khi revert.</li>
+      <li>R-5: grep gói không còn bước hay cột mang tên nguồn; thêm một dòng nguồn giả trên mock ⇒ lượt chạy có thêm nguồn, không sửa workflow.</li>
+      <li>R-1, R-2: test aegis (<code>kong-routes/tests</code>) cho upstream theo env, scheme, 401 khi thiếu khoá.</li>
+      <li>R-7, R-10: E2E qua ingress <code>ci-agentos.frt.vn</code>.</li>
+      <li>R-8: lượt chạy thiếu khoá / nguồn hỏng trên mock ⇒ kết luận nêu lý do, không "không có log".</li>
+      <li>R-14, R-16, R-17: fixture mock "đơn 5.000 dòng": đọc đủ mọi dòng ghi và lỗi; một lát giả timeout ⇒ chia đôi rồi đọc được; hai lát luôn lỗi ⇒ câu trả lời nêu đúng khoảng giờ chưa đọc.</li>
+      <li>R-15: fixture 1.000 GET cùng path ⇒ một dòng gom; không có dòng hệ thống trong bảng nhật ký.</li>
+      <li>R-12..R-17 đo được (T-13): số dòng tải về, số lần gọi, thời gian chạy và số lát lỗi trước/sau trên cùng bộ đơn CI. Mục tiêu: dòng tải về giảm ≥ 70% ở đơn nhiều log, 0 dòng ghi/lỗi bị mất, không lượt nào treo vì timeout ES.</li>
+    </ul>
+    <h3>So với bản gốc (R-9)</h3>
+    <table>
+      <tr><th>R</th><th>Phép so</th><th>Kết quả</th></tr>
+      <tr><td>R-9</td><td>≥5 lượt CI đã lưu của bản 2.14 chạy lại trên bản mới cùng mã đơn, cùng khoảng giờ: diff timeline, kết luận, câu trả lời</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Vaccine thuộc tenant nào?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> Vaccine chạy trong tenant <code>long_chau</code>. Chuỗi log là chiều dữ liệu riêng: input tuỳ chọn <code>log_chain</code> (mặc định = tenant), chỉ nhận các chuỗi đã bật cho tenant. Không tạo tenant mới (đổi tenant là việc cấp nền tảng, ngoài phạm vi). Đổi về sau chỉ cần đổi dòng dữ liệu.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-2</td><td>Ai cấp khoá ES cho LC và VAC; CI có tới được ES của hai chuỗi không?</td><td><b>Chờ bên ngoài.</b> M soạn yêu cầu chỉ nêu đầu vào và yêu cầu (khoá ES ApiKey chỉ đọc, giới hạn các mẫu index trong <code>log_index_registry</code>, có hạn dùng; mở mạng từ cụm aegis CI tới ES) để B gửi ITBU / DevOps LC. Trong lúc chờ: R-10, R-11 chạy trên mock; bản thật kết luận <code>log_source_unavailable</code> (thiếu khoá).</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-3</td><td>ICT CI đang dùng Basic tạm.</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> Giữ Basic <b>chỉ cho upstream <code>ci</code></b> (B đã chấp nhận 05/11). Lint aegis chặn scheme Basic ở <code>uat</code>/<code>prod</code>: hai môi trường này bắt buộc <code>ApiKey</code> hoặc <code>Bearer</code>. Đổi CI sang ApiKey khi ITBU cấp, cùng yêu cầu OQ-2.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-4</td><td>Use case / service LC đầu tiên?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> Cùng dạng SR-02.1 của FPTShop: truy vết đơn bán và thanh toán. Nguồn LC đo được: <code>dhv-nest_rsa_v2.api_service</code> (Nest, có trace), <code>dhv-oms</code>, <code>dhv-payment-gateway</code> / <code>-core</code> / <code>-integration</code>, <code>payment-*</code> (có <code>fields.UserName</code>). Catalog LC dựng từ mã nguồn các service này ở T-3.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-5</td><td>CI đọc index nào của LC?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> CI chỉ đọc UAT của LC (cụm LC hiện có 3 nhóm <code>logs-uat-*</code>); PROD chỉ qua MR go-live. Nguồn chưa có index UAT ⇒ dòng <code>log_index_registry</code> không có môi trường <code>ci</code>, lượt chạy nêu "chưa có nguồn cho môi trường" (R-8). R-10 hiểu là E2E trên index UAT của LC.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-6</td><td>Nâng giới hạn gọi?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> Ước tính mỗi lượt: thăm dò 4 + lát ≤ 20 + gom lượt xem 4 + câu lỗi 4 ≈ 32 lần gọi, chạy tuần tự (<code>for_each</code> chạy lần lượt). Đặt <code>max_calls</code> = 40, <code>ratePerMinute</code> của aegis lên 60 (từ 30), không phải 120. Query thăm dò đo được 632 ms nên tải lên ES nhỏ. Chỉnh lại theo số đo ở T-13.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-7</td><td>Lượt xem gom hết hay giữ từng dòng?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> Mặc định gom hết. Thao tác GET có mức quan trọng cao trong Catalog (#1875, vd in hoá đơn, xem chi tiết thanh toán) đi tầng A, lấy từng dòng. Ngoại lệ khai bằng dữ liệu Catalog, không bằng code.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-8</td><td>Giờ tạo đơn lấy ở đâu?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> Thứ tự: input <code>order_created_at</code> (SR-02.1 truyền nếu dữ liệu đơn có) → sự kiện sớm nhất trong <code>expected_events</code> → cách cũ, kèm ghi chú "khoảng tra ước lượng". Cả hai gói đều trong repo, nên sửa SR-02.1 nằm trong T-11.</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-9</td><td>Gửi best practice BP-1..BP-10 qua kênh nào?</td><td><span class="tag">M quyết, B uỷ quyền 2026-11-12</span> M soạn một trang tài liệu độc lập có số đo (từ bảng hiện trạng + BP), đánh số mục để các đội trả lời từng mục. <b>B quyết người nhận và gửi</b>, vì đây là liên lạc ra ngoài đội. Ưu tiên đề xuất: BP-2, BP-3.</td><td>2026-11-12</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-log-trace-worker.html</code> (spec gốc, AD-6 index cố định theo tool)</li>
+      <li>aegis <code>kong-routes/apis/ict-log-center/{api,tools}.yaml</code>, <code>kong-routes/scripts/build.py</code>, <code>platform/client-apikey.lua</code></li>
+      <li><code>services/runtime/step_for_each.py</code>, <code>ai/mcp_step.py</code>, <code>activities/handoff.py</code> (mẫu <code>allowed_targets</code>)</li>
+      <li>GitLab #1858 (Catalog), #1861 (HDSD khoá), #1884, #1908</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa chạy</h3>
+    <p class="muted">Chạy sau khi code xong.</p>
+  </section>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-13</h3>
+    <p>Senior review (G8), thay đổi chưa commit: AgentOS <code>feat/2034-ams-log-trace-multi-chain</code> (so với merge-base <code>origin/ci</code>) và aegis <code>feat/185-log-center-multi-chain</code>. Đọc spec, các handoff và mọi file đổi/mới (tài liệu sinh <code>mcp-tool-contracts.html</code> chỉ xem lướt). Không chạy E2E, deploy hay <code>test-eks.sh</code> (orchestrator chạy riêng).</p>
+    <table><tr><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td>Hồi quy #1899 (người đang tra). <code>s04c_timeline</code> tính <code>end_utc</code>/<code>end_vn</code> bằng <code>dt_text(map_value('last_ts', col, ''), …)</code>. <code>map_value</code> trả chuỗi, không phải thời điểm, nên <code>dt_text</code> luôn trả <code>''</code>. Kết quả: giờ cuối của nhóm lượt xem rơi về giờ đầu, và <code>investigators</code> không còn đánh dấu "(người đang tra)". Golden <code>investigator_views_marked_change_stays_listed</code> đỏ: 11 test golden + 11 test error_message đỏ ở setup.</td><td>Đã sửa ở <code>ams-log-trace.json</code> s04c: <code>(dt_text(col['last_ts'], …) if 'last_ts' in col else '') or col['ts_utc']</code>, tương tự cho <code>end_vn</code>. Đã chạy lại trên bảng thiếu cột, toàn ô rỗng và trộn: đúng cả ba. Test completeness (bảng không có <code>last_ts</code>) vẫn xanh. Đỏ khi revert (đã thấy trước khi sửa).</td></tr>
+      <tr><td>P2 (P7)</td><td>Spec ghi host ES CI của ICT (bảng Context). AgentOS không được biết host ES (AD-1). Host này đã có sẵn trên <code>ci</code> trong <code>values-dev-eks.yaml</code>, nên đây không phải lộ mới.</td><td>Đã bỏ khỏi spec. Tên Kibana để lại vì người dùng cần chúng; mức INFO.</td></tr>
+      <tr><td>P2</td><td>Cắt lát dùng <code>count</code> của ô, tức gồm cả lượt xem, trong khi lượt đọc tầng A (<code>scope=actions</code>) chỉ cần <code>count − reads</code>. Ô chỉ có lượt xem vẫn sinh lát và lần gọi rỗng. Đơn có lượt xem rải trên hơn 40 ô 5 phút rời nhau thì <code>plan_time_slices</code> fail loud và làm đỏ cả lượt chạy, trái R-17.</td><td>Chưa sửa: phải đổi số lần gọi ở nhiều golden đang dùng cho E2E. Đề nghị mở issue: cắt lát theo <code>count − reads</code>.</td></tr>
+      <tr><td>P2</td><td>Giờ <code>createdDate</code> SR-02.1 truyền qua <code>order_created_at</code>: không có múi giờ thì được hiểu là UTC. Mock có cả hai dạng. Nếu ICT thật trả giờ VN không kèm offset, khoảng tra lệch 7 giờ.</td><td>Chưa kiểm được với dữ liệu thật. Cần kiểm một đơn trên CI (T-13).</td></tr>
+      <tr><td>P3</td><td>Mock khai <code>truncated</code> mà aegis không trả. Workflow không đọc trường này, nên không gãy.</td><td>Ghi nhận.</td></tr>
+    </table>
+    <p><b>Phạm vi:</b> R-1, R-2, R-3, R-5, R-6, R-7 (code), R-8, R-11 (mock), R-12, R-13, R-16, R-18, R-19 ✅. R-4 ✅ qua <code>display_name</code> (T-5 không cần code). R-14 🟡 (trần 5000 phần tử, #2042). R-15 🟡 (2 trang, #2040). R-17 🟡 (<code>max_calls</code> chưa cưỡng chế, #2041; xem P2 trên). R-9 ❌ (T-8 chưa so 5 lượt CI). R-10 ❌ (chờ khoá, OQ-2). T-13 ⬜.</p>
+    <p><b>Ranh giới (đối chiếu từng trường):</b> (a) mock ↔ aegis tools.yaml cho 6 server: tên tool, đối số (<code>scope</code> enum actions|all, <code>interval</code> 1m|5m|15m|1h, <code>after</code> chuỗi JSON <code>@tostr</code>/<code>fromJson</code>) và khoá đầu ra (<code>hits/total/partial</code>, <code>buckets{ts,count,writes,failed,reads}</code>, <code>groups/after/missing_path_count</code>, <code>message/detail</code>) đều khớp. Cách phân trang <code>after</code> khác nhau (aegis trả <code>after</code> ở mọi trang có nhóm), nhưng workflow dừng khi không còn <code>after</code> hoặc không còn nhóm. (b) Bước workflow ↔ 4 skill <code>library-log-center</code> ↔ <code>allowed_targets</code>: mọi cặp trong <code>log_index_registry</code> đều nằm trong danh sách, và <code>mcp_call</code> kiểm trước sổ, trước khoá. (c) <code>plan_time_slices</code> ra <code>{source, server, tool, from, to, slice_index}</code>, đúng các khoá mà <code>s02_search</code> và bước chia đôi đọc. (d) Định dạng <code>order_created_at</code> khớp mẫu input; múi giờ xem P2.</p>
+    <p><b>Bảo mật:</b> aegis không đưa trường header nào vào <code>_source</code>. Tool profile và summarize dùng <code>size 0</code>. Mỗi chuỗi một <code>credential_system</code>. <code>secret-scan</code> sạch trên các file mới.</p>
+    <p><b>Test đã chạy (thuần, <code>--noconftest</code>):</b> 7 file ams_log_trace: 230 đạt. Thêm mcp_bound_target 22, mcp_bound_readers 12, plan_time_slices 29, mock_selectors 11, ict_log_library_defs 26, mcp_mock_catalog 297, s3_w2_sr021 21, op_family 5: tất cả đạt. Danh sách đỏ của 9 file bị nghi (dwf_pack_from_template, mcp_item_actor_pat, token_strategy…) trùng hệ với baseline sạch <code>ci</code> 30749639, nên nhánh không thêm đỏ mới ở đó. <code>ruff</code> sạch. aegis: unittest đạt, <code>build.py lint</code> ok, <code>build ci</code> ok (lc/vac đang <code>pending</code> nên không build).</p>
+  </section>
+</div>
+</body>
+</html>

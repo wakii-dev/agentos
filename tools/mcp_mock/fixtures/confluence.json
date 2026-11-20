@@ -253,6 +253,70 @@
       ]
     },
     {
+      "name": "confluence_find_user",
+      "description": "Tìm một người trên Confluence theo username (CQL type=user). 0 kết quả = người đó chưa đăng nhập Confluence lần nào nên chưa thể cấp quyền; nhờ họ đăng nhập một lần trước.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "cql"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cql": {
+            "type": "string",
+            "pattern": "^type=user and user=\"[A-Za-z0-9._@-]{1,128}\"$",
+            "description": "Câu CQL tìm đúng một người: type=user and user=\"<username>\""
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "size"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "x-agentos-note": "Live 2026-11-10 (GET /rest/api/search?cql=type=user and user=\"<u>\", chỉ đọc): a never-logged-in account (synced from LDAP, so /rest/api/user answers 200) gives size 0; the same account after its first login gives size 1. Spec R-25. The pattern pins the CQL to one quoted username (no CQL injection). Mock: fixture_by_argument on the whole cql string.",
+      "fixtures": {
+        "default": {
+          "size": 1,
+          "users": [
+            "user"
+          ]
+        }
+      },
+      "fixture_by_argument": "cql",
+      "fixture_overrides": {
+        "type=user and user=\"90099\"": {
+          "size": 0,
+          "users": []
+        },
+        "type=user and user=\"90005\"": {
+          "size": 0,
+          "users": []
+        },
+        "type=user and user=\"90077\"": {
+          "size": 0,
+          "users": []
+        }
+      }
+    },
+    {
       "name": "confluence_list_groups",
       "description": "Liệt kê group Confluence (có phân trang limit/start; không có tham số tìm). Gồm cả group hệ thống/AD.",
       "effects": "read",
@@ -450,6 +514,794 @@
         "list": "spaces",
         "field": "key",
         "match": "equals"
+      }
+    },
+    {
+      "name": "confluence_get_space_permissions",
+      "description": "Đọc toàn bộ quyền của một space: operation (targetType, operationKey) và subject (type, userKey hoặc name). Lọc subject.type=user và đúng userKey để kiểm quyền trước/sau khi cấp; lọc type=group và name để gợi ý group. Quyền space không bảo đảm xem được trang có hạn chế riêng. 403/404: báo lại, không gọi lặp.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "space_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "space_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9~][A-Za-z0-9_~-]{0,63}$",
+            "description": "Mã space Confluence"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "operation",
+                "subject"
+              ],
+              "additionalProperties": true,
+              "properties": {
+                "operation": {
+                  "type": "object",
+                  "required": [
+                    "targetType",
+                    "operationKey"
+                  ],
+                  "properties": {
+                    "targetType": {
+                      "type": "string"
+                    },
+                    "operationKey": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "subject": {
+                  "type": "object",
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "userKey": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-agentos-note": "aegis #307 (MR !310, kong-routes/apis/confluence tools.yaml + openapi.yaml, read 2026-11-17). Shapes mirror Stage B evidence (handoff/kiro-work/evidence-sr10-repro/stageb): ead-perms.json — a root array of {operation:{targetType,operationKey}, subject:{type:user|group|anonymous, userKey|name}}; response.select wraps it as {permissions:[{operation,subject}]}. Mock: answered per space_key; default = TADS-like holders (two business groups, two system groups, one user, anonymous); MAUSPACE = users only (no group holder); NOPE = the 404 tool error. R-21 reflects: a confluence_grant_user_space_permissions write of the SAME run on the same space appends ONE item {space.read, user userKey} (reflects appends one templated item per write and cannot spread the operations array) — so a direct space.read grant verifies, while a multi-pair grant (\"like group X\") reads back partial and the run degrades with the missing pairs (the partial branch R-2 requires). The not_reflected mode reflects nothing (204 + unchanged read-back)."
+      },
+      "fixtures": {
+        "default": {
+          "permissions": [
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-space-readers"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "page",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-space-readers"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "comment",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-space-readers"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-bien-tap"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "page",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-bien-tap"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "blogpost",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-bien-tap"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "attachment",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-bien-tap"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "page",
+                "operationKey": "delete"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-bien-tap"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "restrict"
+              },
+              "subject": {
+                "type": "group",
+                "name": "tads-bien-tap"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "group",
+                "name": "confluence-administrators"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "administer"
+              },
+              "subject": {
+                "type": "group",
+                "name": "confluence-administrators"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "group",
+                "name": "Access Control Assistance Operators"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "user",
+                "userKey": "8a80mockuserkey0090002"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "page",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "user",
+                "userKey": "8a80mockuserkey0090002"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "comment",
+                "operationKey": "create"
+              },
+              "subject": {
+                "type": "anonymous"
+              }
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "space_key",
+      "fixture_overrides": {
+        "MAUSPACE": {
+          "permissions": [
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "user",
+                "userKey": "8a80mockuserkey0090002"
+              }
+            },
+            {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "administer"
+              },
+              "subject": {
+                "type": "user",
+                "userKey": "8a80mockuserkey0090002"
+              }
+            }
+          ]
+        },
+        "NOPE": {
+          "$tool_error": "call failed, status: 404, response: {\"statusCode\":404,\"message\":\"No space with key : NOPE\"}"
+        }
+      },
+      "reflects": [
+        {
+          "write": "confluence-admin.confluence_grant_user_space_permissions",
+          "match": {
+            "space_key": "space_key"
+          },
+          "append": {
+            "permissions": {
+              "operation": {
+                "targetType": "space",
+                "operationKey": "read"
+              },
+              "subject": {
+                "type": "user",
+                "userKey": "${user_key}"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "confluence_get_user_by_username",
+      "description": "Tra username và userKey Confluence theo username chính xác, dùng userKey khi cấp/kiểm quyền space. Không trả tên hiển thị, email hay ảnh. 403/404: báo lại, không gọi lặp.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._@-]{1,128}$",
+            "description": "Username Confluence chính xác"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Tài khoản có trên hệ thống không (false chỉ ở câu trả lời 'không có', x-agentos-absent-on)."
+          }
+        },
+        "x-agentos-absent-on": [
+          404
+        ],
+        "x-agentos-presence": "found",
+        "x-agentos-note": "aegis #307 (MR !310, kong-routes/apis/confluence tools.yaml + openapi.yaml, read 2026-11-17). Shapes mirror Stage B evidence (handoff/kiro-work/evidence-sr10-repro/stageb): userkey-2599.txt — GET /rest/api/user?username= answers {username, userKey, …}; response.select keeps {username, userKey}. Unknown user = the 404 tool error ⇒ absent = {found: false}. Mock: 90099/90005 unknown."
+      },
+      "fixtures": {
+        "default": {
+          "username": "90001",
+          "userKey": "8a80mockuserkey0090001"
+        }
+      },
+      "fixture_by_argument": "username",
+      "fixture_overrides": {
+        "90002": {
+          "username": "90002",
+          "userKey": "8a80mockuserkey0090002"
+        },
+        "90099": {
+          "$tool_error": "call failed, status: 404, response: {\"statusCode\":404,\"message\":\"No user found with username: 90099\"}"
+        },
+        "90005": {
+          "$tool_error": "call failed, status: 404, response: {\"statusCode\":404,\"message\":\"No user found with username: 90005\"}"
+        }
+      }
+    },
+    {
+      "name": "confluence_get_page_read_restrictions",
+      "description": "Đọc hạn chế xem trực tiếp trên một trang. restrictions.user và restrictions.group chứa results, start, size, limit riêng; lấy các trang tiếp bằng start/limit cho đến đủ cả hai danh sách. Không suy ra quyền kế thừa: đọc thêm confluence_get_page_relevant_view_restrictions. Kết quả thiếu, lỗi hoặc chưa đủ trang là chưa rõ, không kết luận không có hạn chế. 403/404: báo lại, không gọi lặp.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "description": "Id trang Confluence"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Vị trí bắt đầu (mặc định 0)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Số user/group tối đa mỗi trang"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restrictions": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "user": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "username": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "userKey": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "start": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "size": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "limit": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "group": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "start": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "size": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "limit": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-agentos-note": "aegis #307 fix3 (MR !313, fab66c5b, report-307-fix3 §Exact selects): the mock mirrors the exact response.select projection {operation, restrictions:{user:{results[{username,userKey}],start,size,limit}, group:{results[{name}],start,size,limit}}} — no email/displayName/profilePicture/_links/type. 24 live GETs were all empty (start=0,size=0,limit=100). Mock: answered per page_id; default = that real empty answer; 900102 = one group restriction; 900103 = one user restriction only; 900104 = user collection without start/size/limit (a missing path drops out of the select: an incomplete answer, never 'no restriction')."
+      },
+      "fixtures": {
+        "default": {
+          "operation": "read",
+          "restrictions": {
+            "user": {
+              "results": [],
+              "start": 0,
+              "size": 0,
+              "limit": 100
+            },
+            "group": {
+              "results": [],
+              "start": 0,
+              "size": 0,
+              "limit": 100
+            }
+          }
+        }
+      },
+      "fixture_by_argument": "page_id",
+      "fixture_overrides": {
+        "900102": {
+          "operation": "read",
+          "restrictions": {
+            "user": {
+              "results": [],
+              "start": 0,
+              "size": 0,
+              "limit": 100
+            },
+            "group": {
+              "results": [
+                {
+                  "name": "mauspace-bi-mat"
+                }
+              ],
+              "start": 0,
+              "size": 1,
+              "limit": 100
+            }
+          }
+        },
+        "900103": {
+          "operation": "read",
+          "restrictions": {
+            "user": {
+              "results": [
+                {
+                  "username": "90009",
+                  "userKey": "8a80mockuserkey0090009"
+                }
+              ],
+              "start": 0,
+              "size": 1,
+              "limit": 100
+            },
+            "group": {
+              "results": [],
+              "start": 0,
+              "size": 0,
+              "limit": 100
+            }
+          }
+        },
+        "900104": {
+          "operation": "read",
+          "restrictions": {
+            "user": {
+              "results": []
+            },
+            "group": {
+              "results": [],
+              "start": 0,
+              "size": 0,
+              "limit": 100
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "confluence_get_page_relevant_view_restrictions",
+      "description": "Đọc các hạn chế xem liên quan tới trang, kể cả kế thừa từ trang cha. viewContentRestrictions chứa results, start, size, limit; lấy trang tiếp bằng start/limit cho đến đủ. Đọc cùng hạn chế trực tiếp để cảnh báo: quyền space không bảo đảm xem được trang. Kết quả thiếu, lỗi hoặc chưa đủ trang là chưa rõ, không kết luận không có hạn chế. 403/404: báo lại, không gọi lặp.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$",
+            "description": "Id trang Confluence"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Vị trí bắt đầu (mặc định 0)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Số hạn chế tối đa mỗi trang"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "viewContentRestrictions": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "operation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "restrictions": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "user": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "results": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "username": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "userKey": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "start": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "size": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "limit": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "group": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "results": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "start": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "size": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "limit": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "start": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "size": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "x-agentos-note": "aegis #307 fix3 (MR !313, fab66c5b, report-307-fix3 §Exact selects): the mock mirrors the exact response.select projection {viewContentRestrictions:{results[{operation, restrictions:{user:{results[{username,userKey}],start,size,limit}, group:{results[{name}],start,size,limit}}}],start,size,limit}} — no email/displayName/profilePicture/_links. 24 live GETs were all empty (start=0,size=0,limit=50). Mock: default = that real empty answer; 900102 = one inherited group restriction (populated item synthetic: no populated live sample)."
+      },
+      "fixtures": {
+        "default": {
+          "viewContentRestrictions": {
+            "results": [],
+            "start": 0,
+            "size": 0,
+            "limit": 50
+          }
+        }
+      },
+      "fixture_by_argument": "page_id",
+      "fixture_overrides": {
+        "900102": {
+          "viewContentRestrictions": {
+            "results": [
+              {
+                "operation": "read",
+                "restrictions": {
+                  "user": {
+                    "results": [],
+                    "start": 0,
+                    "size": 0,
+                    "limit": 100
+                  },
+                  "group": {
+                    "results": [
+                      {
+                        "name": "mauspace-bi-mat"
+                      }
+                    ],
+                    "start": 0,
+                    "size": 1,
+                    "limit": 100
+                  }
+                }
+              }
+            ],
+            "start": 0,
+            "size": 1,
+            "limit": 50
+          }
+        }
       }
     }
   ],

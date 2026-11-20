@@ -156,13 +156,13 @@ def _trigger_not_ready(store: Any, wf: dict, trigger_id: str) -> list[str]:
 
 def effective_cron(trigger: dict) -> str:
     """The cron a schedule trigger is armed with: its optional ``test_cron`` in a test
-    environment (``config_tunables.is_test_ticket_env`` — spec ams-w1-03-monitor-pat-auto
+    environment (``config_tunables.use_test_cadence`` — spec ams-w1-03-monitor-pat-auto
     R-9, e.g. every 5 minutes so a tester need not wait for the business cadence), else its
     declared ``cron``. Prod/dev never see ``test_cron``."""
-    from services.api.config_tunables import is_test_ticket_env
+    from services.api.config_tunables import use_test_cadence
 
     test_cron = trigger.get("test_cron")
-    if test_cron and is_test_ticket_env():
+    if test_cron and use_test_cadence():
         return str(test_cron)
     return str(trigger["cron"])
 

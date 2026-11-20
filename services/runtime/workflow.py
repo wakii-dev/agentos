@@ -50,13 +50,18 @@ with workflow.unsafe.imports_passed_through():
                               barrier_skip as _shared_barrier_skip, skip_record)
     from .specs.run_terminal import (DEGRADE_PATCH, SKIP_REASONS_VAR,  # F-2 writer
                                      skip_reasons_so_far, terminal_run_status)
-    from .specs.text_render import resolve_display  # an approval card's text
+    from .tools.option_exclusions import card_text  # an approval card's text (#2167 R-4)
     from .approval_assignee import ASSIGNEE_PATCH, with_assignee  # ams-w1 R-9 (pure)
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
         AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, dependent_steps,
         recheck_problem)
+    # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
+    # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
+    # passed in. It MUST be the host module: copied into the sandbox it binds the sandbox's
+    # restricted ``zoneinfo.ZoneInfo``, whose instances ``datetime.astimezone`` refuses.
+    from .run_vars import seed_declared_inputs as _host_seed_declared_inputs  # noqa: F401
 
 logger = logging.getLogger("agentos.workflow")
 
@@ -77,7 +82,10 @@ from .workflow_resolve import (  # noqa: E402,F401
 from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
+from .workflow_on_reject import ON_REJECT_PATCH, decision_vars, run_on_reject  # noqa: E402
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
+from .run_vars import (  # noqa: E402
+    DECLARED_INPUTS_PATCH, RELATIVE_DEFAULTS_PATCH, seed_declared_inputs)
 from .tools.mcp_egress_bindings import (  # noqa: E402
     CANDIDATES_KEY, egress_candidates, strip_authored,
 )
@@ -90,7 +98,7 @@ from .workflow_step_policy import (  # noqa: E402,F401
     _CQT_FETCH_ACTIVITIES,
     _FETCH_ACTIVITIES,
     _PRICE_CRAWLER_ACTIVITIES,
-    _describe_failure,
+    _describe_failure, step_error_text,
     _is_fetch_step,
     _retry_policy_for,
 )
@@ -244,11 +252,12 @@ async def record_governed_approval_step(
     # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
     # (the step's own payload) is dropped, even when this approval binds nothing.
     payload = strip_authored(payload)
-    base_payload = await approval_payload(store, run_id, payload, summary=summary)
-    if candidates:  # what approving will do, shown on the card (approval-preview)
-        from .tools.approval_preview import PLANNED_KEY, planned_actions
+    from .tools.approval_preview import PREVIEW_REFS_KEY, attach_plan
 
-        base_payload[PLANNED_KEY] = planned_actions(store, run_id, candidates)
+    payload.pop(PREVIEW_REFS_KEY, None)  # only the platform names files the card may serve
+    base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    if candidates:  # what approving will do, shown on the card (approval-preview + R-6 files)
+        attach_plan(base_payload, store, run_id, candidates, step_id)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
         from .tools.mcp_egress_bindings import bindings_for
         from .tools.mcp_egress_guard import BINDINGS_KEY
@@ -268,16 +277,15 @@ async def record_governed_approval_step(
 
 
     eff = evaluate(store, amount)
-    # Two sources of auto-approve, ONE branch: the platform policy (below threshold) and a
-    # per-(tenant, workflow, step) rule a person turned on (spec auto-approve-and-access-
-    # confirmation R-A4) — decided ON BEHALF of that person. Escalation still wins.
+    # Two sources of auto-approve, ONE branch: the threshold policy and the platform admin's
+    # approval-step policy (approval-policy-admin), ON BEHALF of a person. Escalation wins.
     rule = None
     if not eff.escalate and not eff.auto_approve:
-        from .approval_auto_rules import reusable_for_rule, rule_for_run
+        from .approval_auto_rules import reusable_for_rule
+        from .approval_step_policy import AUTO_MODE_KEY, rule_for_run
 
         rule = rule_for_run(store, run_id, step_id)
-        # Retry edge: an approval minted BEFORE the rule applied carries no on_behalf_of —
-        # never decide it system:auto (it would name no person); it waits for a human.
+        # Retry edge: an approval minted before the rule (no on_behalf_of) waits for a human.
         if rule and not reusable_for_rule(
                 store.find_open_approval(run_id, step_id, include_terminal=True), rule):
             rule = None
@@ -285,7 +293,8 @@ async def record_governed_approval_step(
         if rule:
             from .approval_auto_rules import AUTO_DECIDER, ON_BEHALF_KEY, RULE_KEY
 
-            marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"]}
+            marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"],
+                     AUTO_MODE_KEY: rule["mode"]}
             decider, outcome = AUTO_DECIDER, "auto_approved_by_rule"
         else:
             marks = {"_auto_approved_below_threshold": True}
@@ -314,7 +323,7 @@ async def record_governed_approval_step(
                 "step_id": step_id,
                 "amount": amount,
                 "reason": f"rule {rule['id']}" if rule else eff.reason,
-                **({ON_BEHALF_KEY: rule["enabled_by"]} if rule else {}),
+                **({ON_BEHALF_KEY: rule["enabled_by"], "mode": rule["mode"]} if rule else {}),
             },
         )
         store.step_finished(sid, "succeeded", outputs={"approval": outcome})
@@ -685,30 +694,28 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
                 type="DatasetRawReadForbidden", non_retryable=True,
             )
 
-    # Seed run inputs from default_inputs + stamp the server-authoritative chain (as the
-    # manual path does) and the schedule creator's identity (O-3 gate + O-5 BYOT).
-    run_inputs: dict[str, Any] = dict(default_inputs or {})
-    run_inputs["chain"] = tenant_id
-    apply_schedule_identity(store, workflow_def_id, rd, run_inputs)
-
-    # relative-date-inputs (RD-2): a scheduled firing resolves any relative-date
-    # descriptor in default_inputs — e.g.
-    #   {"from_Date": {"relative": "D-1", "format": "dd/MM/yyyy"}}
-    # against the FIRING TIME in the SCHEDULE's timezone (never the server's UTC
-    # clock: a D-1 at 00:30 ICT is a different calendar day than in UTC). Legal here
-    # because this is an @activity.defn — a non-deterministic now() in the workflow
-    # body would break Temporal determinism. Literal inputs pass through unchanged, so
-    # a legacy schedule holding fixed dates is unaffected.
     from services.runtime.relative_date import is_relative_descriptor, resolve_run_inputs
     from services.runtime.recording_params import ParamInvalid
     from services.runtime.run_param_check import (
         PARAM_CLOCK_KEY, ScheduleZoneError, check_run_params, param_clock,
         recording_steps_loader, schedule_now, typed_run_inputs)
+    from services.runtime.schedule_skip import scheduled_skip
     try:  # the SCHEDULE's zone (R-5 check too); a bad stored zone is never guessed
         now_local = schedule_now(store, workflow_def_id, tenant_id)
     except ScheduleZoneError as exc:
         raise ApplicationError(str(exc), type="InvalidScheduleTimezone",
                                non_retryable=True) from exc
+    run_inputs: dict[str, Any] = dict(default_inputs or {})
+    if skipped := scheduled_skip(store, run_inputs, workflow_id=workflow_def_id,
+                                 tenant_id=tenant_id, now_local=now_local):
+        return skipped  # R-18: manual success today ⇒ no run row, session gate, identity
+    run_inputs["chain"] = tenant_id  # server-authoritative chain + creator id (O-3, O-5)
+    apply_schedule_identity(store, workflow_def_id, rd, run_inputs)
+    # relative-date-inputs (RD-2): resolve any relative-date descriptor in default_inputs
+    # (e.g. {"from_Date": {"relative": "D-1", "format": "dd/MM/yyyy"}}) against the FIRING
+    # TIME in the SCHEDULE's zone (never server UTC: D-1 at 00:30 ICT is another day).
+    # Legal here because this is an @activity.defn (a now() in the workflow body would
+    # break determinism). Literal inputs pass through, so fixed-date schedules are as-is.
     if any(is_relative_descriptor(v) for v in run_inputs.values()):
         try:
             run_inputs = resolve_run_inputs(run_inputs, now_local)
@@ -1009,7 +1016,7 @@ async def run_skill_spec(payload: dict) -> dict:
     except Exception as exc:
         if sid is not None:
             try:
-                store.step_finished(sid, "failed", error=str(exc))
+                store.step_finished(sid, "failed", error=step_error_text(exc))
             except Exception as exc2:  # noqa: BLE001 - the raise is authoritative
                 logger.warning("step_finished(failed) write failed (sid=%s): %s", sid, exc2)
         # Surface as a TYPED failure carrying the inner error class so the workflow
@@ -1227,7 +1234,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
             if problem is None:
                 break
-            payload = strip_authored(resolve_display(step.get("payload", {}), vars_, _resolve))
+            payload = strip_authored(card_text(step, vars_, getattr(self, "_wf", None), _resolve))
             payload[PROBLEM_KEY] = problem
             if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
                 payload = with_assignee(payload, step, vars_, _resolve)
@@ -1361,7 +1368,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             guard_expr = step.get("guard")  # TD-0159 fail-closed in ``_barrier_skip``
             auto_skip = _barrier_skip(guard_expr, vars_, guard)  # no guard ⇒ human (TD-1216)
             role = step.get("approver_role") or step.get("role", "approver")
-            payload = resolve_display(step.get("payload", {}), vars_, _resolve)  # card text
+            payload = card_text(step, vars_, getattr(self, "_wf", None), _resolve)  # card text
             summary = payload.get("summary") or step.get("summary", f"Approve {step_id}")
 
             # Governance-policy enforcement (Temporal). Gated by
@@ -1486,7 +1493,17 @@ class RunWorkflow(FrontierSchedulerMixin):
                         start_to_close_timeout=timedelta(seconds=30),
                     )
                     return "continue"
-                vars_[step_id] = {"status": decision.get("status", "rejected")}
+                vars_[step_id] = decision_vars(step, decision, workflow.patched)  # #2149
+                if (branch == APPROVAL_REJECT and step.get("on_reject")
+                        and workflow.patched(ON_REJECT_PATCH)):  # #2148: reject-side dispatch
+                    extra, ctl = await run_on_reject(
+                        step["on_reject"], vars_, step_id=step_id, run_id=run_id, inputs=inputs,
+                        approval_id=appr_id, decision=decision, activity_timeout=_activity_timeout(),
+                        pre_action_gate=lambda s: self._pre_action_gate(
+                            s, vars_, outputs, run_id=run_id, inputs=inputs))
+                    if ctl is not None:
+                        return ctl
+                    vars_[step_id].update(extra)
                 outputs[step_id] = vars_[step_id]
                 await workflow.execute_activity(
                     "finish_approval_step",
@@ -1916,6 +1933,13 @@ class RunWorkflow(FrontierSchedulerMixin):
 
             vars_: dict[str, Any] = dict(inputs)
             vars_.setdefault("run_id", run_id)
+            if workflow.patched(DECLARED_INPUTS_PATCH):  # R-16: an unsupplied input owns its name
+                seed_now = workflow.now() if workflow.patched(RELATIVE_DEFAULTS_PATCH) else None
+                try:
+                    seed_declared_inputs(vars_, wf_def.get("inputs"), now=seed_now)
+                except ValueError as exc:  # a bad relative default / clock: end the run, no task retry
+                    raise ApplicationError(str(exc), type="InvalidInputDefault",
+                                           non_retryable=True) from exc
             outputs: dict[str, Any] = {}
 
             # P1-11: ONE shared, compound-correct guard evaluator (the legacy
@@ -2010,7 +2034,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 )
 
             steps = wf_def.get("steps", [])
-            self._def_steps = steps  # the approval branch binds downstream external writes
+            self._def_steps, self._wf = steps, wf_def  # approval: bound writes, card policies
 
             # TD-0579: a step missing ``id``/``type`` would raise a bare KeyError that
             # fails the Temporal task and retries FOREVER (run pinned in ``running``).
@@ -2162,6 +2186,8 @@ class ScheduledRunWorkflow:
             args=[workflow_def_id, default_inputs or {}],
             start_to_close_timeout=timedelta(seconds=30),
         )
+        if workflow.patched("schedule-skip-manual-success") and boot.get("skipped"):
+            return {**boot}  # R-18: a person already ran it to success today — no child
         run_id = boot["run_id"]
         run_inputs = boot.get("inputs") or {}
         # Mirror the manual path's workflow-input shape: RunWorkflow's vars_ seed

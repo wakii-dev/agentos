@@ -95,3 +95,13 @@ def test_allowed_user_is_not_denied():
     # Control: the approver passes the gate (404 for the missing approval, not 403).
     resp = _deny("finance.approver", "post", "/approvals/appr_missing/decide")
     assert resp.status_code == 404, resp.text
+
+
+def test_detail_says_permission_comes_from_roles_and_where_to_map_it():
+    """#2070: admins looked for a Keycloak ROLE named after the permission. The 403 now
+    says the permission comes with roles and names the screen that maps them — still
+    without listing the roles (T-5b)."""
+    body = build_problem_dict(permission_denied("people.cross_tenant.manage"), trace_id="t1")
+    assert "vai trò" in body["detail"] and "people.cross_tenant.manage" in body["detail"]
+    assert "Quyền theo vai trò" in body["resolution"]["detail"]
+    _assert_no_role_leak(body, "people.cross_tenant.manage")

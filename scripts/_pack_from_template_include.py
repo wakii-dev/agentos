@@ -8,17 +8,26 @@ nor ``load_overlays`` takes it for a pack or an overlay)::
     {"_comment"?: [...],
      "workflow": {<one pack workflow, exactly as in a finished pack>},
      "tables"?: [<pack tables it reads>], "mcp_servers"?: [<server entries it calls>],
-     "intent_labels"?: ["workflow:<its id>", …], "tenants"?: [<tenant>, …]}
+     "external_tables"?: ["<table owned by another pack installed earlier>", …],
+     "intent_labels"?: ["workflow:<its id>", …], "tenants"?: [<tenant>, …],
+     "include_blocks"?: [{"block", "params"?, "before"}, …]}
+
+``include_blocks`` (#2303) is the overlay key of ``_pack_from_template_blocks`` for a
+hand-written workflow: the blocks' ``ib_*`` steps go into the fragment's workflow at finish
+time (right before ``before``, which waits for the block's ``exit_step``), so a shared
+step pattern (e.g. ``ams_monitor_chosen``) lives in ONE block file, not copied per fragment.
 
 The generator never sees a fragment, so it is appended as written and checked like the
 rest (all fail loud, ``FinishError``): an unknown key, a name that is not a plain file
-stem, a missing file, a left author marker; a workflow id that is a draft workflow (even
-one not deployed) or another fragment's; a table / server already in the pack that
+stem, a missing file, a left author marker; a workflow id that is a deployed draft workflow
+or another fragment's (a draft the overlay holds back with ``deploy: false`` may be REPLACED
+by the fragment of the same id, spec ams-sr-13-1); a table / server already in the pack that
 DIFFERS (an identical one is shared, e.g. two fragments reading the same table); a
 ``${table.<name>}`` binding (``data_flow.table_refs``) or a server/tool its steps call
 (their library ``mcp_server``/``tools`` — the index ``_servers`` cuts the generated
 servers with — its authored reads, an ``mcp_call`` step's own server/tool) the finished
-pack does not declare; an intent label naming no workflow of the finished pack. Like a
+pack does not declare (a table another pack owns is listed in ``external_tables`` — the SAME
+rule as a block's, ``_pack_from_template_blocks``: AD-2 of #2275, one table one pack; #2333); an intent label naming no workflow of the finished pack. Like a
 generated workflow it gets the personal-notice approval (``_pack_from_template_notice``)
 and, across packs, ``derive_dispatch`` / ``widen_contracts`` / ``check_markers``.
 
@@ -39,12 +48,15 @@ import _pack_from_template_notice as NOTICE
 from _pack_from_template_finish import FinishError, _markers, _unknown, authored_reads, step_tools
 
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+from services.runtime.tools.mcp_targets import call_targets
 from services.runtime.workforce_seed import pack_v2
 from services.runtime.workforce_seed.data_flow import table_refs
 
 #: Overlay top-level key: the fragments a finished pack includes, in order.
 INCLUDE_KEY = "include_workflows"
-FRAGMENT_KEYS = {"_comment", "workflow", "tables", "mcp_servers", "intent_labels", "tenants"}
+FRAGMENT_KEYS = {"_comment", "workflow", "tables", "mcp_servers", "intent_labels", "tenants",
+                 "include_blocks",  # #2303
+                 "external_tables"}  # #2333: a table another pack owns (as a block's)
 FRAGMENT_DIR = (Path(__file__).resolve().parents[1]
                 / "services/runtime/workforce_seed/packs/authoring/fragments")
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -70,6 +82,10 @@ def load_fragments(names, directory: Path, stem: str) -> list[tuple[str, dict]]:
         if not isinstance(frag, dict):
             raise FinishError(f"{where}: a fragment is a JSON object")
         _unknown(frag, FRAGMENT_KEYS, where)
+        if "external_tables" in frag:
+            import _pack_from_template_blocks as BLOCKS  # imports this module: call-time
+
+            BLOCKS._strings(frag["external_tables"], f"{where}.external_tables")
         left = _markers(frag, where)
         if left:
             raise FinishError(f"{where}: author marker(s) left at {left[:5]}")
@@ -107,17 +123,20 @@ def _calls(wf: dict, library: list) -> dict[str, set]:
     for server, tools in authored_reads({"workflows": [wf]}).items():
         need.setdefault(server, set()).update(tools)
     for step in wf["definition"]["steps"]:
-        if step.get("activity") == MCP_ACTIVITY:
-            inputs = step.get("inputs") or {}
-            need.setdefault(str(inputs.get("server")), set()).add(str(inputs.get("tool")))
+        if step.get("activity") == MCP_ACTIVITY:  # bound: each pair of allowed_targets
+            for server, tool in call_targets(step.get("inputs") or {}):
+                need.setdefault(server, set()).add(tool)
     return need
 
 
-def _check_declared(pack: dict, wf: dict, library: list, where: str) -> None:
+def _check_declared(pack: dict, wf: dict, library: list, where: str,
+                    external_tables: list | None = None) -> None:
     tables = {t["name"] for t in pack.get("tables") or []}
+    tables |= set(external_tables or [])  # #2333: the block rule (_pack_from_template_blocks)
     missing = [n for n in table_refs(wf["definition"]["steps"]) if n not in tables]
     if missing:
-        raise FinishError(f"{where}: binds table(s) {missing} the pack does not declare")
+        raise FinishError(f"{where}: binds table(s) {missing} the pack does not declare "
+                          "(nor the fragment's external_tables)")
     servers = {s["server_key"]: set(s.get("allow_tools") or []) for s in pack["mcp_servers"]}
     for server, tools in sorted(_calls(wf, library).items()):
         if server not in servers:
@@ -135,6 +154,8 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
     for name, frag in fragments:
         where = f"{stem}.{INCLUDE_KEY}.{name}"
         wf = copy.deepcopy(frag["workflow"])
+        # A draft id is free only when the overlay un-deployed it (``deploy: false``): the
+        # fragment then REPLACES that draft workflow / Chỉ id nháp đã `deploy: false` mới được thay
         if wf["id"] in draft_ids or wf["id"] in {w["id"] for w in pack["workflows"]}:
             raise FinishError(f"{where}: workflow {wf['id']!r} is already a workflow of the "
                               "pack")
@@ -143,6 +164,11 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
                                        f"{where}.tables")
         pack["mcp_servers"] = _merge_by(pack["mcp_servers"], frag.get("mcp_servers", []),
                                         "server_key", f"{where}.mcp_servers")
+        if "include_blocks" in frag:  # #2303: shared steps of a hand-written workflow
+            import _pack_from_template_blocks as BLOCKS  # imports this module: call-time
+
+            BLOCKS.check_servers(pack, BLOCKS.insert_blocks(
+                pack, wf, frag["include_blocks"], f"{where}.workflow"), library)
         NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
         pack["workflows"].append(wf)
         labels = pack.setdefault("intent_labels", [])
@@ -155,8 +181,16 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
         stray = [lb for lb in frag.get("intent_labels") or [] if lb.split(":", 1)[-1] not in ids]
         if stray:
             raise FinishError(f"{where}: intent label(s) {stray} name no workflow of the pack")
+        external = list(frag.get("external_tables") or [])
+        if frag.get("include_blocks"):  # a block's steps keep its own external_tables (#2333)
+            import _pack_from_template_blocks as BLOCKS  # imports this module: call-time
+
+            for entry in frag["include_blocks"]:
+                external += BLOCKS.load_block(entry.get("block"), where).get(
+                    "external_tables", [])
         _check_declared(pack, next(w for w in pack["workflows"]
-                                   if w["id"] == frag["workflow"]["id"]), library, where)
+                                   if w["id"] == frag["workflow"]["id"]), library, where,
+                        external)
     return scopes
 
 

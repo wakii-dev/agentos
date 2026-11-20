@@ -2,11 +2,12 @@
 log reads served by aegis (``ict-log-read``, Log Center behind aegis).
 
 Pinned (red when the property is broken):
-  * ``library-ict-log``: one definition = one tool = one job, one tool per log source (the
-    index is fixed per tool at aegis, AD-6 — no index argument), ``mcp_<server>_<tool>`` in
-    snake case, ``library_key`` ``mcp:<server>.<tool>``, read L0, credential required (the
-    runner's own read-only key, AD-8), arguments ``phrase`` / ``from`` / ``to`` / ``size``
-    mapped 1:1; every declared output a field of the contract; it passes the contract trial;
+  * ``library-log-center`` (spec ams-log-trace-multi-chain R-6 / AD-4, replaces
+    ``library-ict-log``): ONE definition per tool ROLE (search / profile / views / errors), the
+    server + tool bound from the run's data inside a declared ``allowed_targets`` list that
+    covers every Log Center tool of every chain (ict / lc / vac); read L0, credential required
+    (the chain's read-only key, AD-8), on_tool_error degrade (R-8); arguments mapped 1:1; every
+    declared output a field of every listed contract; it passes the contract trial on every pair;
   * the input contract carries the value shape aegis does NOT check (T-0): phrase pattern
     ``^[A-Za-z0-9_-]{4,40}$`` + maxLength 40, size 1..500, no free query, no extra argument;
   * the output is the AD-10 allowlist (outer fields of a log line) — no body, header, name or
@@ -31,22 +32,21 @@ from services.runtime.workforce_seed import load_pack
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tools" / "mcp_mock" / "fixtures" / "ict-log-read.json"
 MANIFEST = ROOT / "services" / "runtime" / "workforce_seed" / "packs" / "sync" / "manifest.json"
-PACK_ID, SERVER = "library-ict-log", "ict-log-read"
-#: tool → skill id (one per log source; the index is fixed at aegis, AD-6).
-TOOLS = {
-    "searchRsaOrderLogs": "mcp_ict_log_read_search_rsa_order_logs",
-    "searchRsaEcomLogs": "mcp_ict_log_read_search_rsa_ecom_logs",
-    "searchEinvoiceLogs": "mcp_ict_log_read_search_einvoice_logs",
-    "searchPaymentGatewayLogs": "mcp_ict_log_read_search_payment_gateway_logs",
-}
-#: #1879: the error message of failed requests, one per source; size and fields fixed at aegis.
-ERROR_TOOLS = {
-    "searchRsaOrderErrorLogs": "mcp_ict_log_read_search_rsa_order_error_logs",
-    "searchRsaEcomErrorLogs": "mcp_ict_log_read_search_rsa_ecom_error_logs",
-    "searchEinvoiceErrorLogs": "mcp_ict_log_read_search_einvoice_error_logs",
-    "searchPaymentGatewayErrorLogs": "mcp_ict_log_read_search_payment_gateway_error_logs",
-}
-ARGS = ["phrase", "from", "to", "size"]
+PACK_ID, SERVER = "library-log-center", "ict-log-read"
+FIXTURES = ROOT / "tools" / "mcp_mock" / "fixtures"
+#: the ICT search tools (one per log source; the index is fixed at aegis, AD-6).
+TOOLS = ("searchRsaOrderLogs", "searchRsaEcomLogs", "searchEinvoiceLogs",
+         "searchPaymentGatewayLogs")
+#: role definition → (server suffix, tool name test, arguments) — every chain's tools listed
+ROLES = {"mcp_log_search": ("read", lambda n: n.startswith("search") and "ErrorLogs" not in n,
+                            ["phrase", "from", "to", "size", "scope"]),
+         "mcp_log_profile": ("read", lambda n: n.startswith("profile"),
+                             ["phrase", "from", "to", "interval"]),
+         "mcp_log_views": ("read", lambda n: n.startswith("summarize"),
+                           ["phrase", "from", "to", "after"]),
+         "mcp_log_errors": ("errors", lambda n: n.endswith("ErrorLogs"), ["phrase", "from", "to"])}
+CHAINS = ("ict", "lc", "vac")
+ARGS = ["phrase", "from", "to", "size", "scope"]
 OUTPUTS = [("hits", "array"), ("total", "integer"), ("truncated", "boolean")]
 HIT_FIELDS = ["id", "index", "ts", "method", "path", "status", "employee_code", "trace_id",
               "request_id", "kind"]  # kind: optional logger family, declared before aegis sends it (#1866)
@@ -69,17 +69,40 @@ def _tools() -> dict[str, dict]:
 
 
 def _entries() -> dict[str, dict]:
-    return {e["tools"][0]: e for e in load_pack(PACK_ID)["skills"]}
+    return {e["skill_id"]: e for e in load_pack(PACK_ID)["skills"]}
 
 
-def test_the_pack_ships_one_read_per_log_source_and_is_auto_loaded():
+def _served(kind: str, picks) -> set[tuple[str, str]]:
+    out = set()
+    for chain in CHAINS:
+        server = f"{chain}-log-{kind}"
+        doc = json.loads((FIXTURES / f"{server}.json").read_text(encoding="utf-8"))
+        out |= {(server, t["name"]) for t in doc["tools"] if picks(t["name"])}
+    return out
+
+
+def test_the_pack_ships_one_bound_read_per_role_and_is_auto_loaded():
     pack = load_pack(PACK_ID)
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
-        (sid, "1.0.0") for sid in (*TOOLS.values(), *ERROR_TOOLS.values())]
-    assert list(_tools()) == [*TOOLS, *ERROR_TOOLS]
+        (sid, "1.0.0") for sid in ROLES]
+    for sid, (kind, picks, args) in ROLES.items():
+        e = _entries()[sid]
+        (op,) = e["spec"]["operations"]
+        params = op["params"]
+        assert (params["server"], params["tool"]) == ("${server}", "${tool}")  # bound, R-6
+        # the list covers exactly the role's tools of every chain's server (R-7 for errors)
+        assert {(x["server"], x["tool"]) for x in params["allowed_targets"]} == _served(kind,
+                                                                                      picks)
+        assert params["arguments"] == {a: "${" + a + "}" for a in args}
+        assert params["on_tool_error"] == "degrade" and "mcp_server" not in e  # several servers
+        assert (e["status"], e["credential"], e["delegation_level"]) == (
+            "published", "required", "L0")
+    assert list(_tools()) == [*TOOLS, *(n.replace("search", "profile", 1) for n in TOOLS),
+                              *(n.replace("search", "summarize", 1).replace("Logs", "Views")
+                                for n in TOOLS)]
     libraries = json.loads(MANIFEST.read_text(encoding="utf-8"))["libraries"]
-    assert libraries.count(PACK_ID) == 1
+    assert libraries.count(PACK_ID) == 1 and "library-ict-log" not in libraries
 
 
 def test_the_fixture_is_an_aegis_wire_server():
@@ -91,25 +114,24 @@ def test_the_fixture_is_an_aegis_wire_server():
 
 @pytest.mark.parametrize("tool", list(TOOLS))
 def test_the_definition_is_one_aegis_read_with_the_platform_labels(tool):
-    e, t = _entries()[tool], _tools()[tool]
-    assert (e["mcp_server"], e["tools"]) == (SERVER, [tool])
-    assert (e["status"], e["credential"], e["delegation_level"]) == ("published", "required", "L0")
+    e, t = _entries()["mcp_log_search"], _tools()[tool]
+    assert tool in e["tools"]
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
     spec = e["spec"]
-    assert spec["skill_id"] == TOOLS[tool] and spec["skill_type"] == "fetch"
-    assert spec["provenance"]["library_key"] == f"mcp:{SERVER}.{tool}"
+    assert spec["skill_id"] == "mcp_log_search" and spec["skill_type"] == "fetch"
     assert [(i["name"], i["required"]) for i in spec["inputs"]] == [
-        ("phrase", True), ("from", True), ("to", True), ("size", False)]
-    assert [p["name"] for p in e["parameters"]] == ARGS
+        ("server", True), ("tool", True), ("phrase", True), ("from", True), ("to", True),
+        ("size", True), ("scope", True)]
     (op,) = spec["operations"]
-    assert (op["kind"], op["params"]["source"], op["params"]["server"], op["params"]["tool"],
-            op["params"]["idempotency"]) == ("fetch", "mcp", SERVER, tool, "none")
+    assert (op["kind"], op["params"]["source"], op["params"]["idempotency"]) == (
+        "fetch", "mcp", "none")
     assert op["params"]["arguments"] == {a: "${" + a + "}" for a in ARGS}
     schema = t["input_schema"]
     assert list(schema["properties"]) == ARGS and schema["required"] == ARGS[:3]
     props = t["output_schema"]["properties"]
-    assert [(o["name"], o["type"]) for o in spec["outputs"]] == OUTPUTS == [
-        (k, next(x for x in p["type"] if x != "null")) for k, p in props.items()]
+    assert [(o["name"], o["type"]) for o in spec["outputs"]] == OUTPUTS
+    assert [(k, next(x for x in p["type"] if x != "null")) for k, p in props.items()
+            if k != "partial"] == OUTPUTS  # partial: optional, read by the pack (AD-15)
 
 
 @pytest.mark.parametrize("tool", list(TOOLS))
@@ -165,14 +187,15 @@ def test_no_canned_answer_carries_a_forbidden_key():
         assert [k for k in keys(answers) if any(f in k.casefold() for f in FORBIDDEN)] == []
 
 
-@pytest.mark.parametrize("tool", [*TOOLS, *ERROR_TOOLS])
-def test_definition_contract_on_the_mock(mock, tool):
-    assert trial(mock, _entries()[tool])
+@pytest.mark.parametrize("role", list(ROLES))
+def test_definition_contract_on_the_mock(mock, role):
+    """The trial runs the bound definition on EVERY listed pair (stage 2a contract_trial)."""
+    assert trial(mock, _entries()[role])
 
 
 def test_an_output_outside_the_allowlist_fails_the_trial(mock):
     """A definition promising a field aegis cuts (the request body) is refused."""
-    broken = copy.deepcopy(_entries()["searchRsaOrderLogs"])
+    broken = copy.deepcopy(_entries()["mcp_log_search"])
     broken["spec"]["outputs"].append({"name": "body", "type": "string"})
     with pytest.raises(ContractTrialError, match="body"):
         trial(mock, broken)

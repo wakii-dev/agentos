@@ -33,6 +33,16 @@ from .secret_patterns import mask_secret_patterns
 GATEWAY_UNAUTHENTICATED, GATEWAY_FORBIDDEN = "unauthenticated", "forbidden"
 
 REASON_HEADER = "x-authz-reason"
+#: The gateway's own reasons (a 403 ``x-authz-reason``, compared whole, case-folded) that mean
+#: "I could not use the company sign-in stored for this person" — fixed only by that person
+#: signing out and in again through company SSO. ONE list for every strategy that forwards a
+#: person's bearer (``user`` #1877, ``item_actor_sso`` #2082). Source: aegis authz-svc
+#: ``platform/runtime/authz-svc/src/app.ts`` — a token-exchange refusal WITHOUT its own reason
+#: (every ``lc-sso-user`` mint failure of token-exchange-svc ``domain/legacy.ts``: stored lc-sso
+#: token missing/expired/not linked, wrong tenant …) reads exactly ``token exchange failed``;
+#: a refusal WITH a reason (``token exchange failed: client_pat_missing: …``) is not a sign-in
+#: matter and a use-case grant denial (``UC-… not allowed on tools …``) is a real denial.
+UNUSABLE_SIGN_IN_REASONS = frozenset({"token exchange failed"})
 REASON_MAX_CHARS = 200
 #: A text body longer than this is not a one-line reason (an HTML error page …).
 _TEXT_BODY_MAX_BYTES = 1024
@@ -106,5 +116,44 @@ def gateway_refusal(result: Any, *, secrets: Iterable[str] = ()) -> McpCallError
     return McpCallError(message, reason=reason, code=code, gateway_reason=said)
 
 
+def gateway_cannot_use_sign_in(exc: Any) -> bool:
+    """A gateway 403 whose own reason is in :data:`UNUSABLE_SIGN_IN_REASONS` (never a guess
+    from other text: the sanitized ``gateway_reason`` is compared whole)."""
+    return (getattr(exc, "code", "") == GATEWAY_FORBIDDEN
+            and str(getattr(exc, "gateway_reason", "") or "").strip().lower()
+            in UNUSABLE_SIGN_IN_REASONS)
+
+
+def item_actor_relogin_message(account: str, system_name: str) -> str:
+    """#2082: the gateway could not use ``account``'s company sign-in for an ``item_actor_sso``
+    read (:func:`gateway_cannot_use_sign_in`). #2207: no sign-out is asked for — a fresh
+    company sign-in through the platform's login page (``mcp_person_session.LOGIN_PATH``;
+    the BFF always asks Keycloak for a new sign-in on SSO, ``prompt=login``) hands the new
+    token to the run, which then resumes by itself."""
+    from .mcp_person_session import LOGIN_PATH
+
+    return (f"{system_name} chưa nhận được phiên đăng nhập công ty hiện tại của {account}, "
+            f"thường do phiên đã cũ. {account} đăng nhập lại AgentOS bằng tài khoản công ty "
+            f"tại trang đăng nhập ({LOGIN_PATH}) để quy trình chạy tiếp từ bước này.")
+
+
+def item_actor_upstream_forbidden_message(system_name: str) -> str:
+    """#2082: the SYSTEM ITSELF answered 403 (``upstream_forbidden``) to an ``item_actor_sso``
+    read. Neutral: such a 403 also covers a record the system will not show (e.g. one that does
+    not exist), so it names no person and asks for no grant."""
+    return (f"{system_name} từ chối trả dữ liệu cho yêu cầu này (mã 403 của chính hệ thống), "
+            "nên chưa có thông tin để kết luận.")
+
+
+def item_actor_forbidden_message(account: str, system_name: str) -> str:
+    """R-4 (spec ams-inc-03-1-aegis): a 403 on an ``item_actor_sso`` read — the named person
+    lacks the permission. Data-driven: ``system_name`` is the server's display name."""
+    return (f"Monitor {account} không có quyền xem đơn trên {system_name}. "
+            "Nhờ cấp quyền hoặc đổi Monitor cho ticket.")
+
+
 __all__ = ["GATEWAY_FORBIDDEN", "GATEWAY_UNAUTHENTICATED", "REASON_HEADER",
-           "REASON_MAX_CHARS", "gateway_reason", "gateway_refusal", "sanitize_reason"]
+           "REASON_MAX_CHARS", "UNUSABLE_SIGN_IN_REASONS", "gateway_cannot_use_sign_in",
+           "gateway_reason", "gateway_refusal", "item_actor_forbidden_message",
+           "item_actor_relogin_message", "item_actor_upstream_forbidden_message",
+           "sanitize_reason"]

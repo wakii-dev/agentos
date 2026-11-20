@@ -31,6 +31,46 @@ skill version is immutable, so each behaviour is its own version (GitLab #1995):
   the NEWEST human comment the ticket is NOT reminded until a newer human comment arrives
   (an ack older than the newest comment has no effect).
 
+Awaiting requester (spec ams-inc-03-1-aegis R-5, param ``skip_awaiting_requester``, default
+``False`` ⇒ every earlier version behaves byte-for-byte as published; the new behaviour is its
+own library version, ``comment_staleness@1.4.1``): a ticket is DROPPED when the newest "ask for
+information" comment has had no activity from the requester (the ticket's ``reporter``) since.
+Decisions (all deterministic, no model, no wall-clock):
+
+1. Anchor = the NEWEST ask comment. A comment is an ask when BOTH hold: its author is one of the
+   askers AND its accent-folded text contains one of ``awaiting_requester_patterns`` (a data
+   param, the same folding as ``ack_keywords``; required and non-empty when the rule is on).
+   This workflow's own reminder text is never an ask. The askers are NOT hard-wired to
+   ``bot_username``: the reminder/ask is written by whoever the step acts as (the bot's owner,
+   or — with ``item_actor_pat`` — the ticket's Monitor), so ``asker_usernames`` is a list param
+   (required and non-empty when the rule is on) whose entries are Jira usernames, plus the
+   reserved value ``"monitor"`` meaning "read this row's own ``monitor`` / ``monitor_name``"
+   (a row without a Monitor adds no asker from that entry; a real user literally named
+   ``monitor`` cannot be listed). Typical value: ``["${bot_username}", "monitor"]``. A later
+   non-ask comment by an asker does NOT move the anchor: the ask stays unanswered until the
+   requester acts.
+2. Requester activity after the anchor = a comment by the reporter with ``created`` strictly
+   after the anchor, OR an attachment with ``author_name`` == reporter and ``created`` strictly
+   after the anchor. Anyone else's comment or attachment does not answer the ask. The attachment
+   fields are the aegis ``jira_get_issue`` contract's, like a comment's: ``author`` is the
+   DISPLAY name, ``author_name`` the Jira USERNAME (what the reporter's username is compared
+   with), ``created`` the instant it was added. FAIL-SAFE: an attachment missing ``author_name``
+   or ``created`` has no determinable time/owner, so it is NOT
+   used to drop the ticket — the ticket is kept (a run opens; the requester is never missed)
+   even if the evidence would otherwise say "unanswered". A connector that returns
+   ``author_name`` and ``created`` for every attachment makes the rule tighter (fewer spurious
+   runs); until then
+   any tickets with undated attachments are always kept. A ticket with no resolvable reporter
+   is never dropped (nobody to wait for).
+
+Once a day (spec ams-w1-03-stale-comment-remind R-9 / OQ-7b, param ``remind_once_per_day``,
+default ``False`` ⇒ earlier versions unchanged; on in ``comment_staleness@1.5.0``, GitLab #2106):
+a reminder does not reset the 24h clock, so a still-silent ticket is picked again on every
+scan. With the rule on, a ticket that already carries this workflow's own reminder dated
+TODAY — the run clock's calendar day in its zone (``_param_clock.tz``, else ``now``'s offset)
+— is dropped until the next day. The test cadence (``config_tunables.use_test_cadence``)
+lifts the rule so a tester still sees a reminder every cycle.
+
 Branch routing on the last valid comment's mentions (``[~username]``, matched by
 USERNAME not display name — OQ-3), against the ticket's own {assignee, monitor, reporter}:
 
@@ -50,11 +90,14 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
-import unicodedata
 from collections.abc import Callable
 
 import pandas as pd
 
+from ._comment_staleness_text import (  # noqa: F401  (re-exported for callers/tests)
+    _OWN_REMINDER, _fold, _is_own_reminder, _parse_instant, _reminded_today,
+)
+from ._requester_activity import requester_activity, username as _username
 from .base import OpContext, OperationError, register
 
 logger = logging.getLogger(__name__)
@@ -66,49 +109,26 @@ _OUT_COLUMNS = ["branch", "mention_usernames", "mention_text", "comment_body",
                 "last_comment_hours", "last_comment_author"]
 
 
-def _fold(text: str) -> str:
-    """Lower-case + strip Vietnamese diacritics (OQ-6) for ack matching."""
-    decomposed = unicodedata.normalize("NFD", text.lower())
-    no_marks = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
-    # đ/Đ carry no combining mark; normalise explicitly.
-    return no_marks.replace("đ", "d")
-
-
-def _parse_instant(value: object, *, field: str) -> dt.datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise OperationError(f"comment_staleness: {field} must be a non-empty ISO string",
-                             kind="comment_staleness")
-    try:
-        parsed = dt.datetime.fromisoformat(value.strip())
-    except ValueError as exc:
-        raise OperationError(f"comment_staleness: {field} {value!r} is not ISO 8601: {exc}",
-                             kind="comment_staleness") from exc
-    if parsed.tzinfo is None:
-        raise OperationError(f"comment_staleness: {field} {value!r} needs a timezone offset",
-                             kind="comment_staleness")
-    return parsed
-
-
-def _resolve_now(now_param: object, ctx: OpContext) -> dt.datetime:
+def _resolve_now(now_param: object, ctx: OpContext) -> tuple[dt.datetime, str | None]:
     """The run instant to measure staleness against. An explicit ``now`` param (a test or a
     deliberate override) wins; otherwise the run's FROZEN parameter clock
     (``run_param_check.clock_of`` — the same deterministic source ``transform``'s
     ``run_date`` uses), so a re-run / retry on the same clock gives the same answer and the
     op never reads the wall clock. Fail-loud when neither is available."""
     if now_param is not None and str(now_param).strip():
-        return _parse_instant(now_param, field="now")
+        return _parse_instant(now_param, field="now"), None
     from services.runtime.run_param_check import (
         PARAM_CLOCK_KEY, ParamClockInvalid, clock_of,
     )
     try:
-        at, _zone = clock_of((ctx.extra or {}).get("run_inputs"))
+        at, zone = clock_of((ctx.extra or {}).get("run_inputs"))
     except ParamClockInvalid as exc:
         raise OperationError(f"comment_staleness now: {exc}", kind="comment_staleness") from exc
     if at is None:
         raise OperationError(
             f"comment_staleness needs the run's frozen clock ({PARAM_CLOCK_KEY}) or an "
             "explicit now param, and this run has neither", kind="comment_staleness")
-    return at
+    return at, zone
 
 
 def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
@@ -117,18 +137,6 @@ def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
         return False
     folded = _fold(body)
     return any(kw and kw in folded for kw in folded_keywords)
-
-
-#: This workflow's OWN reminder, recognised by its TEXT (accent-folded ``_BRANCH_TEMPLATE``
-#: core "Ticket <key> đã hơn <age> chưa có trao đổi mới"), not by its author: since
-#: ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto) the reminder is written AS the
-#: ticket's Monitor, so ``bot_username`` alone no longer catches it — counting it would
-#: reset the clock and re-remind every cycle (every 5 minutes on a test cadence).
-_OWN_REMINDER = re.compile(r"ticket \S+ da hon .{1,24}? chua co trao doi moi")
-
-
-def _is_own_reminder(body: str) -> bool:
-    return bool(_OWN_REMINDER.search(_fold(body)))
 
 
 def _pick_last_human(comments: list, *, bot_username: str,
@@ -157,6 +165,46 @@ def _pick_last_human(comments: list, *, bot_username: str,
         return None
     # Newest by created; stable on ties by original order (max keeps the first max).
     return max(candidates, key=lambda pair: pair[0])[1]
+
+
+#: Reserved ``asker_usernames`` entry: "this ticket's Monitor" (read from the row).
+_MONITOR_ASKER = "monitor"
+
+
+def _row_askers(entries: list[str], record: dict) -> set[str]:
+    """The usernames whose ask comments count on ONE ticket: the literal entries, plus the
+    row's own Monitor when the reserved entry ``"monitor"`` is listed."""
+    askers = {e for e in entries if e != _MONITOR_ASKER}
+    if _MONITOR_ASKER in entries:
+        monitor = _username(record, "monitor")
+        if monitor:
+            askers.add(monitor)
+    return askers
+
+
+def _awaiting_requester(comments: list, attachments: list, *, askers: set[str],
+                        requester: str, folded_patterns: list[str]) -> bool:
+    """True when the newest ask for information is still unanswered by ``requester``
+    (see the module docstring, "Awaiting requester")."""
+    anchor_at: dt.datetime | None = None
+    for c in comments:
+        if not isinstance(c, dict) or _username(c, "author") not in askers:
+            continue
+        body = str(c.get("body") or "")
+        if _is_own_reminder(body):  # a reminder is not an ask
+            continue
+        folded = _fold(body)
+        if not any(p in folded for p in folded_patterns):  # by TEXT as well as by author
+            continue
+        created = _parse_instant(c.get("created"), field="comment.created")
+        if anchor_at is None or created > anchor_at:
+            anchor_at = created
+    if anchor_at is None:
+        return False  # nobody asked ⇒ nothing is awaited
+    for at, _raw in requester_activity(comments, attachments, requester):
+        if at is None or at > anchor_at:  # None = unknown owner/time ⇒ keep the ticket (fail-safe)
+            return False
+    return True
 
 
 def _route(tagged: list[str], *, assignee: str | None, monitor: str | None,
@@ -241,12 +289,12 @@ def _resolve_summary_matcher(params: dict):
 
 def _stale_hours(params: dict) -> float:
     """``stale_hours`` (default 24), or ``test_stale_hours`` in a test environment
-    (``config_tunables.is_test_ticket_env`` — the same signal as the summary filter, spec
+    (``config_tunables.use_test_cadence`` — the same signal as the summary filter, spec
     ams-w1-03-monitor-pat-auto R-9). Prod/dev never see the test threshold."""
-    from services.api.config_tunables import is_test_ticket_env
+    from services.api.config_tunables import use_test_cadence
 
     test = params.get("test_stale_hours")
-    if test is not None and is_test_ticket_env():
+    if test is not None and use_test_cadence():
         return float(test)
     return float(params.get("stale_hours", 24))
 
@@ -258,7 +306,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             f"comment_staleness expects a DataFrame, got {type(data).__name__}",
             kind="comment_staleness")
 
-    now = _resolve_now(params.get("now"), ctx)
+    now, zone = _resolve_now(params.get("now"), ctx)
     stale_hours = _stale_hours(params)
     max_len = int(params.get("max_len", 100))
     bot_username = str(params.get("bot_username") or "")
@@ -271,13 +319,49 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     if not isinstance(ack_stops, bool):
         raise OperationError("comment_staleness: ack_stops_reminder must be a boolean",
                              kind="comment_staleness")
+    skip_awaiting = params.get("skip_awaiting_requester", False)
+    if not isinstance(skip_awaiting, bool):
+        raise OperationError("comment_staleness: skip_awaiting_requester must be a boolean",
+                             kind="comment_staleness")
+    folded_awaiting: list[str] = []
+    asker_entries: list[str] = []
+    if skip_awaiting:
+        raw_patterns = params.get("awaiting_requester_patterns")
+        if not isinstance(raw_patterns, (list, tuple)):
+            raise OperationError(
+                "comment_staleness: awaiting_requester_patterns must be a list when "
+                "skip_awaiting_requester is on", kind="comment_staleness")
+        folded_awaiting = [_fold(str(p)) for p in raw_patterns if str(p).strip()]
+        if not folded_awaiting:  # an empty rule would silently drop nothing
+            raise OperationError(
+                "comment_staleness: skip_awaiting_requester needs at least one non-empty "
+                "awaiting_requester_patterns entry", kind="comment_staleness")
+        raw_askers = params.get("asker_usernames")
+        if not isinstance(raw_askers, (list, tuple)):
+            raise OperationError(
+                "comment_staleness: asker_usernames must be a list when "
+                "skip_awaiting_requester is on", kind="comment_staleness")
+        asker_entries = _dedup([str(a).strip() for a in raw_askers if str(a).strip()])
+        if not asker_entries:  # nobody can ask ⇒ the rule could never fire
+            raise OperationError(
+                "comment_staleness: skip_awaiting_requester needs at least one non-empty "
+                "asker_usernames entry (a username, or \"monitor\")", kind="comment_staleness")
+    once_a_day = params.get("remind_once_per_day", False)
+    if not isinstance(once_a_day, bool):
+        raise OperationError("comment_staleness: remind_once_per_day must be a boolean",
+                             kind="comment_staleness")
+    if once_a_day:
+        from services.api.config_tunables import use_test_cadence
+        once_a_day = not use_test_cadence()  # a tester sees a reminder every cycle
     summary_matcher = _resolve_summary_matcher(params)
 
     def is_ack(body: str) -> bool:
         return _is_ack(body, folded_keywords, max_len)
 
     rows: list[dict] = []
+    reminded: list[str] = []
     acked: list[str] = []
+    awaiting: list[str] = []
     for record in data.to_dict(orient="records"):
         # Test/UAT safety (GitLab #1752): with a summary-prefix filter configured, only
         # tickets opened for testing ([AI TEST] …) pass; PROD (no config) ⇒ matcher is
@@ -291,6 +375,26 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             raise OperationError(
                 f"comment_staleness: ticket {record.get('key')!r} comments must be a list, "
                 f"got {type(comments).__name__}", kind="comment_staleness")
+
+        if once_a_day and _reminded_today(list(comments), now=now, zone=zone):
+            reminded.append(str(record.get("key") or ""))
+            continue
+
+        if skip_awaiting:
+            attachments = record.get("attachments")
+            if attachments is None or (isinstance(attachments, float) and pd.isna(attachments)):
+                attachments = []
+            if not isinstance(attachments, (list, tuple)):
+                raise OperationError(
+                    f"comment_staleness: ticket {record.get('key')!r} attachments must be a "
+                    f"list, got {type(attachments).__name__}", kind="comment_staleness")
+            requester = _username(record, "reporter")
+            askers = _row_askers(asker_entries, record)
+            if requester and askers and _awaiting_requester(
+                    list(comments), list(attachments), askers=askers,
+                    requester=requester, folded_patterns=folded_awaiting):
+                awaiting.append(str(record.get("key") or ""))
+                continue
 
         last = _pick_last_human(list(comments), bot_username=bot_username,
                                 skip_body=None if ack_stops else is_ack)
@@ -328,28 +432,16 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             "last_comment_author": _username(last, "author") or "",
         })
 
+    if reminded:
+        logger.info("comment_staleness: %d ticket(s) already reminded today: %s",
+                    len(reminded), ", ".join(reminded))
     if acked:
         logger.info("comment_staleness: %d ticket(s) stopped by ack: %s",
                     len(acked), ", ".join(acked))
+    if awaiting:
+        logger.info("comment_staleness: %d ticket(s) dropped, awaiting requester: %s",
+                    len(awaiting), ", ".join(awaiting))
     if not rows:
         base_cols = list(data.columns)
         return pd.DataFrame(columns=base_cols + [c for c in _OUT_COLUMNS if c not in base_cols])
     return pd.DataFrame(rows)
-
-
-def _clean(value: object) -> str | None:
-    """A username or ``None`` (empty / missing / pandas NaN all collapse to None)."""
-    if value is None:
-        return None
-    if isinstance(value, float) and pd.isna(value):
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def _username(row: dict, field: str) -> str | None:
-    """The Jira USERNAME of ``row[field]``: ``<field>_name`` when the row carries it (the
-    aegis ``jira_get_issue`` contract: ``assignee`` = display name, ``assignee_name`` =
-    username), else ``field`` itself. A mention ``[~x]`` and the routing compare
-    usernames (OQ-3); a display name tags no one (GitLab #1822)."""
-    return _clean(row.get(f"{field}_name")) or _clean(row.get(field))

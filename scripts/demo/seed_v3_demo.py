@@ -36,7 +36,9 @@ when their bytes differ, the digital employee is looked up by name before it is
 created, and every roster row is checked before it is granted (the API is
 idempotent too — re-posting a live assignment answers 200 instead of 201).
 
-USAGE (the resolver env + the ingress port-forward come from scripts/lib/e2e-target.sh)
+USAGE (the resolver env + the dial come from scripts/lib/e2e-target.sh; E2E_DIAL=public by
+default = the public host directly, e2e_pf_start is then a no-op; E2E_DIAL=nginx opens the
+ingress port-forward)
     bash -c '. scripts/lib/e2e-target.sh && e2e_target_init &&
              e2e_pf_start tmp/seed-demo-pf.log &&
              .venv/bin/python scripts/demo/seed_v3_demo.py [--dry-run | --check]; e2e_pf_stop'
@@ -62,8 +64,9 @@ import e2e_target as T  # noqa: E402 — the ONE target/accounts resolver (spec 
 
 # ── target: the env's ingress, exactly where a browser lands ─────────────────
 HOST = T.HOST
-#: The socket goes to the local ingress port-forward; URLs and ``Host`` keep HOST.
-PORT = T.DIAL_PORT
+#: The socket goes to the resolver's dial (public host, or the local ingress port-forward on
+#: E2E_DIAL=nginx); URLs and ``Host`` keep HOST.
+PORT = T.dial_port("https")
 BASE = "/api"
 SAMPLES_DIR = REPO_ROOT / "docs" / "demo" / "samples"
 
@@ -114,19 +117,20 @@ SAMPLES: dict[str, str] = {
 # ── sandbox guard: AgentOps v2 is LIVE on this machine, never a target ───────
 T.assert_sandbox()
 
-# The env has no public entry point yet: pin just its host to the loopback port-forward —
-# the same thing `curl --connect-to <host>:443:127.0.0.1:<dial>` does.
+# Pin just the env's host to the resolver's dial host — the same thing
+# `curl --connect-to <host>:443:127.0.0.1:<dial>` does on E2E_DIAL=nginx; on public the dial
+# host IS the host (real DNS), so the pin is the identity.
 _real_getaddrinfo = socket.getaddrinfo
 
 
-def _pin_host_to_loopback(host: str, port: Any, *a: Any, **k: Any):
+def _pin_host_to_dial(host: str, port: Any, *a: Any, **k: Any):
     if host == HOST:
-        return _real_getaddrinfo("127.0.0.1", port, *a, **k)
+        return _real_getaddrinfo(T.DIAL_HOST, port, *a, **k)
     return _real_getaddrinfo(host, port, *a, **k)
 
 
-socket.getaddrinfo = _pin_host_to_loopback  # type: ignore[assignment]
-_TLS = T.insecure_tls()  # the sandbox ingress serves a non-public certificate
+socket.getaddrinfo = _pin_host_to_dial  # type: ignore[assignment]
+_TLS = T.dial_tls()  # verified on public (Cloudflare edge); off on the forwarded nginx
 
 
 # ── reporting ────────────────────────────────────────────────────────────────
@@ -385,12 +389,12 @@ def main(argv: list[str] | None = None) -> int:
     apply = not (args.dry_run or args.check)
     mode = "check" if args.check else ("dry-run" if args.dry_run else "apply")
 
-    log(f"đích: {T.ORIGIN}{BASE} (dev EKS, qua 127.0.0.1:{PORT}) · chế độ: {mode}")
+    log(f"đích: {T.ORIGIN}{BASE} (dev EKS, dial {T.DIAL_MODE} {T.DIAL_HOST}:{PORT}) · chế độ: {mode}")
 
     status, data = api("GET", "/healthz", timeout=20)
     if status != 200 or (isinstance(data, dict) and data.get("status") != "ok"):
         log(f"✗ ingress không khoẻ (HTTP {status}: {str(data)[:120]})")
-        log("  port-forward ingress chưa chạy? → xem USAGE (e2e_pf_start)")
+        log(f"  dial {T.DIAL_MODE}: nginx cần port-forward ingress (e2e_pf_start) → xem USAGE")
         log("  cụm chưa dựng? → bash infra/helm/bootstrap/install-all.sh")
         return 1
     ok("ingress /api/healthz = ok")

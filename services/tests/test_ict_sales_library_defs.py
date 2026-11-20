@@ -100,7 +100,7 @@ def test_the_pack_ships_exactly_the_one_read_shared_like_every_library():
     """The order read (both versions) first, byte-for-byte; 1.2.0 only APPENDS the SR-02.1
     definitions (spec ams-sr-02-1-aegis T-2, pinned in test_ict_sr021_library_defs.py)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.2.0"
+    assert pack["pack_version"] == "1.7.0"  # 1.3.0 INC-21.1; 1.4.0 SR-02.1; 1.5.0 SR-23.2; 1.6.0 #2083; 1.7.0 #2129
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]][:2] == [
         (SKILL_ID, v) for v in VERSIONS]
@@ -317,3 +317,261 @@ def test_an_order_as_ict_answers_it_passes_the_hub_output_gate(mock):
     for code in ("X-MOCK-1", *(f"ICT-MOCK-08{n:02d}" for n in (1, 2, 5, 6, 7, 8))):
         for row in _order(mock, code)["omsPayments"]:
             assert all(isinstance(row[k], int) for k in ("paymentType", "paymentStatus"))
+
+
+# ── INC-21.1 (spec ams-inc-21-1-aegis R-1 / R-8 / R-9, T-1 / T-2) ─────────────────────────
+#: The aegis reads of "không in được boom": ict-boom-read (ict-be-rsa-v2-service, aegis !195)
+#: and ict-pim-category-read (be-pim-product-v2, aegis !197). library-ict-sales 1.3.0 APPENDS
+#: them @1.0.0 after the SR-02.1 reads; one tool = one job, snake-case input → aegis argument.
+BOOM, PIM = "ict-boom-read", "ict-pim-category-read"
+RSA_PRODUCT = (BOOM, "getProductBySku")  # #2129: step 4.2 through be-rsa-v2 (product-redis), flat
+INC21_SKILLS = {
+    (BOOM, "getBoomStatus"): ("mcp_ict_boom_read_get_boom_status",
+                              [("shop_code", "shopCode"), ("item_code", "itemCode")]),
+    (BOOM, "getShopStock"): ("mcp_ict_boom_read_get_shop_stock",
+                             [("shop_code", "shopCode"), ("item_code", "itemCode")]),
+    (PIM, "getProductCategories"): ("mcp_ict_pim_category_read_get_product_categories",
+                                    [("sku", "sku")]),
+}
+#: library 1.7.0 APPENDS this one @1.0.0 (the PIM skill above stays published, immutable).
+RSA_SKILLS = {RSA_PRODUCT: ("mcp_ict_boom_read_get_product_by_sku", [("sku", "sku")])}
+ALL_SKILLS = {**INC21_SKILLS, **RSA_SKILLS}
+#: aegis response.select (kong-routes/apis/ict-be-rsa-v2-service + ict-pim-product-v2-node
+#: tools.yaml), in order, at every level.
+INC21_FIELDS = {
+    "boom": ["totalCount", "items"],
+    "boom_item": ["itemCode", "itemName", "industryCode", "industryName", "productTypeCode",
+                  "productTypeName", "price", "finalPrice", "finalPriceHotSale",
+                  "hotSalePromotionCode", "priceChangeDate", "lastModificationTime", "isDemo",
+                  "templates"],
+    "template": ["groupCode", "code", "typePrintBoomCode"],
+    "stock": ["inventories"],
+    "stock_row": ["itemCode", "whsCode", "whsName", "onHand", "qtyAvailable", "onOrder",
+                  "qtyOrder"],
+    "pim": ["items"],
+    "pim_item": ["skuCode", "skuName", "categories"],
+    "category": ["level", "code", "name"],
+    # #2129: be-rsa-v2 product-redis, ONE flat object (never rootIndustry / rootProductType)
+    "product": ["skuCode", "skuName", "industryCode", "industryName", "productTypeCode",
+                "productTypeName"],
+}
+#: JSON type per field from the source DTOs (aegis openapi.yaml: BoomData, BoomTemplate,
+#: StockLib, GetRootCategoriesBySkusRes, CategoryBySkusDto — bài học #1810).
+INC21_DTO_TYPES = {
+    ("boom", "totalCount"): "number", ("boom_item", "price"): "number",
+    ("boom_item", "finalPrice"): "number", ("boom_item", "finalPriceHotSale"): "number",
+    ("boom_item", "isDemo"): "boolean", ("boom_item", "industryCode"): "string",
+    ("boom_item", "lastModificationTime"): "string",
+    ("boom_item", "hotSalePromotionCode"): "string",
+    ("template", "groupCode"): "string", ("template", "typePrintBoomCode"): "string",
+    ("stock_row", "whsCode"): "string", ("stock_row", "onHand"): "number",
+    ("stock_row", "qtyAvailable"): "number", ("stock_row", "onOrder"): "number",
+    ("stock_row", "qtyOrder"): "number", ("category", "level"): "number",
+    ("category", "code"): "string", ("pim_item", "skuCode"): "string",
+    ("product", "skuCode"): "string", ("product", "industryCode"): "string",
+    ("product", "productTypeCode"): "string",
+}
+#: Cut at aegis (R-9): template attributes, installments, promotion texts, coupons, brand, model,
+#: the online catalogue tree; and never a customer / employee field.
+INC21_FORBIDDEN = ("attribute", "installment", "promotiontext", "coupon", "voucher", "brand",
+                   "model", "rootcategor", "rootindustry", "rootproduct", "displayname", "screensize", "cust", "phone",
+                   "employee", "email", "address")
+
+
+def _fixture_tool(server: str, name: str) -> dict:
+    doc = json.loads((FIXTURES / f"{server}.json").read_text(encoding="utf-8"))
+    return next(t for t in doc["tools"] if t["name"] == name)
+
+
+def _inc21_levels() -> dict[str, dict]:
+    boom = _fixture_tool(BOOM, "getBoomStatus")["output_schema"]
+    stock = _fixture_tool(BOOM, "getShopStock")["output_schema"]
+    pim = _fixture_tool(PIM, "getProductCategories")["output_schema"]
+    product = _fixture_tool(*RSA_PRODUCT)["output_schema"]
+    item = boom["properties"]["items"]["items"]
+    pim_item = pim["properties"]["items"]["items"]
+    return {"boom": boom, "boom_item": item, "template": item["properties"]["templates"]["items"],
+            "stock": stock, "stock_row": stock["properties"]["inventories"]["items"],
+            "pim": pim, "pim_item": pim_item,
+            "category": pim_item["properties"]["categories"]["items"], "product": product}
+
+
+def _inc21_entry(skill_id: str) -> dict:
+    (entry,) = [e for e in _entries() if e["skill_id"] == skill_id]
+    return entry
+
+
+def test_inc21_reads_are_appended_and_the_published_ones_stay():
+    pack = load_pack(PACK_ID)
+    assert [(e["skill_id"], e["version"]) for e in pack["skills"]][5:8] == [
+        (sid, "1.0.0") for sid, _ in INC21_SKILLS.values()]
+
+
+def test_the_rsa_product_read_is_appended_once_and_the_pim_one_stays_published():
+    """#2129 (library 1.7.0): ONE new definition @1.0.0 after the #2083 one; the PIM definition the
+    workflow no longer calls is still there, same version (a published version is immutable)."""
+    ids = [(e["skill_id"], e["version"]) for e in load_pack(PACK_ID)["skills"]]
+    new = (RSA_SKILLS[RSA_PRODUCT][0], "1.0.0")
+    assert ids.count(new) == 1 and ids.index(new) > ids.index(
+        ("mcp_ict_order_read_get_order_check_snapshot", "1.1.0"))
+    assert (INC21_SKILLS[(PIM, "getProductCategories")][0], "1.0.0") in ids
+    assert _inc21_entry(new[0])["mcp_server"] == BOOM  # home = the server already granted
+
+
+@pytest.mark.parametrize("key", list(ALL_SKILLS), ids=lambda k: k[1])
+def test_inc21_definition_is_one_aegis_read(key):
+    server, name = key
+    skill_id, inputs = ALL_SKILLS[key]
+    e, t = _inc21_entry(skill_id), _fixture_tool(server, name)
+    assert (e["mcp_server"], e["tools"]) == (server, [name])
+    assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
+        "published", "1.0.0", "required", "L0")
+    assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
+    assert t["verified_against"] is None  # no call on the aegis CI gateway yet (T-7)
+    spec = e["spec"]
+    assert (spec["skill_id"], spec["skill_type"]) == (skill_id, "fetch")
+    assert spec["provenance"]["library_key"] == f"mcp:{server}.{name}"
+    assert [(i["name"], i["type"], i["required"]) for i in spec["inputs"]] == [
+        (n, "string", True) for n, _a in inputs]
+    (op,) = spec["operations"]
+    assert (op["params"]["server"], op["params"]["tool"], op["params"]["idempotency"]) == (
+        server, name, "none")
+    assert op["params"]["arguments"] == {a: "${" + n + "}" for n, a in inputs}
+    schema = t["input_schema"]
+    assert schema["additionalProperties"] is False
+    assert list(schema["properties"]) == schema["required"] == [a for _n, a in inputs]
+    props = t["output_schema"]["properties"]
+    assert [(o["name"], o["type"]) for o in spec["outputs"]] == [
+        (k, next(x for x in p["type"] if x != "null")) for k, p in props.items()]
+
+
+@pytest.mark.parametrize("key", list(ALL_SKILLS), ids=lambda k: k[1])
+def test_inc21_definition_contract_on_the_mock(mock, key):
+    assert trial(mock, _inc21_entry(ALL_SKILLS[key][0]))
+
+
+def test_inc21_an_output_aegis_cuts_fails_the_trial(mock):
+    broken = copy.deepcopy(_inc21_entry("mcp_ict_pim_category_read_get_product_categories"))
+    broken["spec"]["outputs"].append({"name": "rootCategories", "type": "array"})
+    with pytest.raises(ContractTrialError, match="rootCategories"):
+        trial(mock, broken)
+
+
+def test_inc21_the_rsa_product_output_aegis_cuts_fails_the_trial(mock):
+    """#2129: rootIndustry is the other tree (a laptop: industry 05, rootIndustry 04) — a definition
+    that declares it is refused by the contract trial."""
+    broken = copy.deepcopy(_inc21_entry(RSA_SKILLS[RSA_PRODUCT][0]))
+    broken["spec"]["outputs"].append({"name": "rootIndustry", "type": "object"})
+    with pytest.raises(ContractTrialError, match="rootIndustry"):
+        trial(mock, broken)
+
+
+def test_inc21_fixtures_are_the_aegis_select_field_for_field():
+    levels = _inc21_levels()
+    for level, fields in INC21_FIELDS.items():
+        obj = levels[level]
+        assert list(obj["properties"]) == fields, level
+        assert obj["additionalProperties"] is False, level
+        assert all("null" in p["type"] for p in obj["properties"].values()), level
+    for top in ("boom", "stock", "pim", "product"):
+        assert levels[top]["required"] == []  # GJSON multipath omits a missing field
+
+
+def test_inc21_every_field_has_the_dto_type():
+    levels = _inc21_levels()
+    assert {(lvl, f): levels[lvl]["properties"][f]["type"] for lvl, f in INC21_DTO_TYPES} == {
+        k: [t, "null"] for k, t in INC21_DTO_TYPES.items()}
+
+
+def test_inc21_no_cut_or_personal_field_crosses_the_boundary():
+    def names(node: dict):
+        for key, prop in (node.get("properties") or {}).items():
+            yield key
+            yield from names(prop)
+        if isinstance(node.get("items"), dict):
+            yield from names(node["items"])
+
+    for server, name in ALL_SKILLS:
+        schema = _fixture_tool(server, name)["output_schema"]
+        assert [n for n in names(schema) if any(f in n.casefold() for f in INC21_FORBIDDEN)] == []
+
+
+def _inc21_call(mock, server: str, name: str, args: dict):
+    out = mock.resolve_output(server, name, args)
+    if "$tool_error" not in out:
+        jsonschema.validate(out, _fixture_tool(server, name)["output_schema"])
+    return out
+
+
+def test_inc21_golden_records(mock):
+    """The synthetic records the INC-21.1 golden is built on (shop 99901, SKU 990001xx)."""
+    def groups(sku):
+        out = _inc21_call(mock, BOOM, "getBoomStatus", {"shopCode": "99901", "itemCode": sku})
+        return out["totalCount"], sorted(t["groupCode"] for i in out["items"]
+                                         for t in i.get("templates") or [])
+
+    def stock(sku, shop="99901"):
+        out = _inc21_call(mock, BOOM, "getShopStock", {"shopCode": shop, "itemCode": sku})
+        return out.get("$tool_error") or {r["whsCode"]: r["onHand"] for r in out["inventories"]}
+
+    def levels(sku):
+        out = _inc21_call(mock, PIM, "getProductCategories", {"sku": sku})
+        return [(c["level"], c["code"]) for i in out["items"] for c in i["categories"]]
+
+    all3 = ["BoomCauHinh", "BoomGia", "BoomGia_Hotsale"]
+    assert groups("99000101") == (1, all3) and stock("99000101") == {"99901010": 5}
+    assert groups("99000102") == (0, []) and stock("99000102") == {"99901010": 3}
+    assert groups("99000103") == (1, ["BoomCauHinh"])
+    assert groups("99000104") == (1, ["BoomCauHinh", "BoomGia"])
+    assert groups("99000105") == (1, ["BoomGia", "BoomGia_Hotsale"])
+    assert groups("99000106") == (1, all3) and stock("99000106") == {"99901060": 1}
+    assert groups("99000107") == (0, []) and stock("99000107") == {}
+    assert stock("99000108") == {"99901010": 0, "99901051": 1}
+    for sku, shop in (("99000109", "99901"), ("99000101", "99909")):
+        assert "RSA_ADJUST_ORDER_SHOP_CODE_WRONG" in stock(sku, shop)
+    boom = _inc21_call(mock, BOOM, "getBoomStatus", {"shopCode": "99901", "itemCode": "99000103"})
+    assert boom["items"][0]["price"] == 0 and "hotSalePromotionCode" not in boom["items"][0]
+    boom = _inc21_call(mock, BOOM, "getBoomStatus", {"shopCode": "99901", "itemCode": "99000104"})
+    assert "hotSalePromotionCode" not in boom["items"][0]
+    # PIM: level order is NOT by level (R-4); 04 = Máy cũ; an unknown SKU ⇒ items []
+    assert levels("99000101") == [(2, "202"), (3, "20201"), (1, "02")]
+    assert dict(levels("99000106"))[1] == "04"
+    assert _inc21_call(mock, PIM, "getProductCategories", {"sku": "99000110"}) == {"items": []}
+    # #2129 getProductBySku: ONE flat object, level 1 = industry, level 2 = product type; 04 = Máy cũ;
+    # an unknown SKU ⇒ {}; and the SAME pair for every SKU the PIM fixture serves (one pair table)
+    def product(sku):
+        return _inc21_call(mock, *RSA_PRODUCT, {"sku": sku})
+
+    assert product("99000101") == {
+        "skuCode": "99000101", "skuName": "Điện thoại mẫu 101", "industryCode": "02",
+        "industryName": "ĐTDĐ", "productTypeCode": "202", "productTypeName": "ĐTDĐ - Mẫu A"}
+    assert product("99000106")["industryCode"] == "04" and product("99000110") == {}
+    for n in range(1, 16):
+        sku = f"990001{n:02d}"
+        cats = {c["level"]: c["code"] for i in _inc21_call(
+            mock, PIM, "getProductCategories", {"sku": sku})["items"] for c in i["categories"]}
+        assert (product(sku).get("industryCode"), product(sku).get("productTypeCode")) == (
+            cats.get(1), cats.get(2)), sku
+    # the defaults the contract trial reads carry every field, at every level
+    lv = _inc21_levels()
+    assert set(product("1")) == set(lv["product"]["properties"])
+    default = _inc21_call(mock, BOOM, "getBoomStatus", {"shopCode": "1", "itemCode": "1"})
+    assert set(default["items"][0]) == set(lv["boom_item"]["properties"])
+    row = _inc21_call(mock, BOOM, "getShopStock", {"shopCode": "1", "itemCode": "1"})
+    assert set(row["inventories"][0]) == set(lv["stock_row"]["properties"])
+
+
+@pytest.mark.parametrize("key", list(ALL_SKILLS), ids=lambda k: k[1])
+def test_inc21_mock_serves_the_aegis_wire_and_refuses_a_wrong_argument(mock, key):
+    server, name = key
+    args = {a: "99901" for _n, a in ALL_SKILLS[key][1]}
+    assert server not in mock.contract_server_keys()
+    served = {t["name"]: t for t in mock.wire_tools(server)}[name]
+    assert "annotations" not in served and "outputSchema" not in served
+    assert served["inputSchema"]["required"] == list(args)
+    mock.validate_arguments(server, name, args)
+    first = next(iter(args))
+    for bad in ({k: v for k, v in args.items() if k != first}, {**args, "employeeCode": "x"},
+                {**args, first: 99901}):
+        with pytest.raises(jsonschema.ValidationError):
+            mock.validate_arguments(server, name, bad)

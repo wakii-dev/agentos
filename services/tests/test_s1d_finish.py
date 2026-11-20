@@ -209,6 +209,19 @@ def test_an_omitted_last_step_is_dropped_and_nothing_else_moves(library):
     assert ids(done) == want
 
 
+def test_an_authored_name_renames_the_workflow_and_its_definition(library):
+    """#2057: the list reads wf.name, the run page definition.name — one authored value
+    sets both (as HR-12a's 'HR-12a - …'); blank text is refused."""
+    overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
+    overlay["workflows"].setdefault("wf_ams_w1_04", {})["name"] = "W1-04 - Synthetic"
+    wf = next(w for w in _finish(PILOTS[0], overlay, library)["workflows"]
+              if w["id"] == "wf_ams_w1_04")
+    assert wf["name"] == wf["definition"]["name"] == "W1-04 - Synthetic"
+    overlay["workflows"]["wf_ams_w1_04"]["name"] = " "
+    with pytest.raises(fin.FinishError, match="name: must be non-empty text"):
+        _finish(PILOTS[0], overlay, library)
+
+
 def test_an_overlay_authors_how_a_generated_server_is_reached(library):
     """spec mcp-aegis-jira-confluence R-1: identity + wire of a GENERATED server (token
     strategy, aegis transport + mock URL, PAT system/headers) are author values merged by
@@ -259,10 +272,33 @@ def test_deploy_false_drops_the_workflow_its_label_its_tools_and_narrows_tenants
     draft = _load(cli.DRAFT_DIR / "ams-w3-finance-reconciliation.json")
     assert {"ar", "pim", "rsa-ecom"} <= {s["server_key"] for s in draft["mcp_servers"]}
     w3_overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / "ams-w3-finance-reconciliation.json"))
-    for wf_id in ("wf_ams_inc_12_1", "wf_ams_inc_19_1"):  # the only users of ar/pim/rsa-ecom
-        w3_overlay["workflows"][wf_id] = {"deploy": False}
+    # INC-12.1 is the only user of pim / rsa-ecom; ar has no user since INC-19.1 left for W2 (#2219)
+    w3_overlay["workflows"]["wf_ams_inc_12_1"] = {"deploy": False}
     w3 = _finish("ams-w3-finance-reconciliation", w3_overlay, library)
     assert not {"ar", "pim", "rsa-ecom"} & {s["server_key"] for s in w3["mcp_servers"]}
+
+
+def test_a_pack_whose_draft_workflows_are_all_held_finishes_with_its_fragments(library,
+                                                                               tmp_path):
+    """spec hr-07a-econtract-import-prep AD-1: the deployed fragments count — a pack that
+    holds every draft workflow back still finishes with what it includes."""
+    _write(tmp_path, frag_a=_fragment())  # tenants ["long_chau"]
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}  # wf_hr_12 is already held back
+    overlay["include_workflows"] = ["frag_a"]
+    pack = _finish_with(overlay, library, tmp_path)
+    assert [w["id"] for w in pack["workflows"]] == [FRAG_WF]
+    assert pack["intent_labels"] == [f"workflow:{FRAG_WF}"]
+    assert [s["server_key"] for s in pack["mcp_servers"]] == ["lc-inside-hr"]
+    dep = pack["deployment"]  # narrowed to the fragment's tenants; the scope is implied
+    assert (dep["tenants"], "workflow_tenants" in dep) == (["long_chau"], False)
+
+
+def test_no_draft_workflow_and_no_fragment_is_still_refused(library):
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}
+    with pytest.raises(fin.FinishError, match="no workflow is deployed"):
+        _finish(H6, overlay, library)
 
 
 def test_a_dispatcher_widens_every_target_to_the_union_of_required_inputs():
@@ -326,7 +362,8 @@ def _h6_overlay() -> dict:
 
 def test_the_shipped_h6_includes_fragments_the_draft_does_not_have():
     included = _included_workflows(H6)
-    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e"}
+    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e",
+                        "wf_hr_12f"}
     draft_ids = {w["id"] for w in _load(cli.DRAFT_DIR / f"{H6}.json")["workflows"]}
     assert not included & draft_ids
     assert included <= {w["id"] for w in _load(PACKS / f"{H6}.json")["workflows"]}
@@ -479,6 +516,49 @@ def test_a_fragment_is_refused_loud(library, tmp_path, mutate, match):
     overlay["include_workflows"] = ["frag_a"]
     with pytest.raises(fin.FinishError, match=match):
         _finish_with(overlay, library, tmp_path)
+
+
+def test_a_fragment_binds_another_pack_s_table_only_through_external_tables(library, tmp_path):
+    """#2333: a fragment reading a table another pack owns (W2 SR-22/23 → W1's
+    ams_required_fields) lists it in ``external_tables`` — the SAME rule as a block's
+    (``_pack_from_template_blocks``): not declared and not listed ⇒ refused; listed ⇒ bound by
+    name, not copied into the pack; the key never lands on the finished workflow."""
+    frag = _fragment()
+    frag.pop("tables")
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    for listed in (None, ["another_table"]):
+        if listed is not None:
+            frag["external_tables"] = listed
+        _write(tmp_path, frag_a=frag)
+        with pytest.raises(fin.FinishError, match=r"binds table\(s\) \['fragment_codes'\]"):
+            _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    frag["external_tables"] = ["fragment_codes"]
+    _write(tmp_path, frag_a=frag)
+    pack = _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    assert "fragment_codes" not in [t["name"] for t in pack["tables"]]
+    assert pack["workflows"][1] == frag["workflow"] and "external_tables" not in pack["workflows"][1]
+    frag["external_tables"] = ["fragment_codes", "fragment_codes"]
+    _write(tmp_path, frag_a=frag)
+    with pytest.raises(fin.FinishError, match="distinct non-empty names"):
+        _finish_with(copy.deepcopy(overlay), library, tmp_path)
+
+
+def test_a_fragment_replaces_a_draft_workflow_only_when_the_overlay_held_it_back(
+        library, tmp_path):
+    """#2172 (spec ams-sr-13-1): a hand-written body may take over the id of a draft workflow,
+    but ONLY one the overlay un-deployed (``deploy: false``): the id is then free, never two
+    workflows under one id / Thay workflow nháp chỉ khi overlay đã `deploy: false`."""
+    _write(tmp_path, frag_a=_fragment("wf_hr_08"))
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    with pytest.raises(fin.FinishError, match="already a workflow"):  # still deployed
+        _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}
+    pack = _finish_with(overlay, library, tmp_path)
+    got = [w for w in pack["workflows"] if w["id"] == "wf_hr_08"]
+    assert len(got) == 1 and got[0]["name"] == "Synthetic fragment"
+    assert pack["intent_labels"].count("workflow:wf_hr_08") == 1
 
 
 @pytest.mark.parametrize(("include", "match"), [

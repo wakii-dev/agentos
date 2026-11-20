@@ -1,7 +1,9 @@
 {
   "_comment": [
     "Contract cases of library-table (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
-    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
+    "ams-inc-15-1-aegis #2297: table_row_window@1.1.0 — group_by windows each order's rows apart (A: a2 with 1 above, B: b3 with 1 above).",
+    "hr-16-work-assignment-decision #2343: table_group_summary@1.1.0 — join_unique merges one person's duplicate titles (same text once, different text on a new line); sort_groups=false keeps shop order of first appearance."
   ],
   "cases": [
     {
@@ -434,6 +436,97 @@
             "sheet": ""
           },
           "match": "operations/0/params/sheet"
+        }
+      ]
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.2.0",
+      "params": {
+        "sheet": "Bảng mẫu",
+        "required_columns": [
+          "Mã kho",
+          "Mã vùng"
+        ],
+        "text_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "unique_key_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "max_rows": 5
+      },
+      "inputs": {
+        "file": [
+          {
+            "Mã kho": 10001,
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": null,
+            "Mã vùng": " "
+          },
+          {
+            "Mã kho": 10002.0,
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "Mã kho": "10001",
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": "10002",
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "required_columns": "Mã kho"
+          },
+          "match": "required_columns"
+        },
+        {
+          "params": {
+            "sheet": ""
+          },
+          "match": "operations/0/params/sheet"
+        },
+        {
+          "params": {
+            "unique_key_columns": [
+              "Mã kho"
+            ]
+          },
+          "match": "operations/0/params/unique_key_columns"
+        },
+        {
+          "params": {
+            "max_rows": 0
+          },
+          "match": "operations/0/params/max_rows"
         }
       ]
     },
@@ -949,6 +1042,242 @@
       }
     },
     {
+      "skill_id": "comment_staleness",
+      "version": "1.4.1",
+      "params": {
+        "bot_username": "bot.mau",
+        "awaiting_requester_patterns": [
+          "vui lòng cung cấp ảnh"
+        ],
+        "asker_usernames": [
+          "bot.mau",
+          "monitor"
+        ]
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Cho khach gui anh",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Khach da tra loi bang comment",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              },
+              {
+                "author": "nv.r",
+                "created": "2026-10-02T08:00:00+07:00",
+                "body": "em da gui lai roi"
+              }
+            ]
+          },
+          {
+            "key": "AMS-3",
+            "summary": "[AI TEST] Khach da tra loi bang dinh kem",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "1",
+                "filename": "ck.png",
+                "author": "nv.r",
+                "created": "2026-10-02T09:00:00+07:00"
+              }
+            ]
+          },
+          {
+            "key": "AMS-4",
+            "summary": "[AI TEST] Dinh kem khong ro nguoi dang",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "2",
+                "filename": "anh.png"
+              }
+            ]
+          },
+          {
+            "key": "AMS-5",
+            "summary": "[AI TEST] Nguoi xin khong thuoc asker",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.a",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 25.0
+          },
+          {
+            "key": "AMS-3",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 50.0
+          },
+          {
+            "key": "AMS-4",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 50.0
+          },
+          {
+            "key": "AMS-5",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.a",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.5.0",
+      "params": {
+        "bot_username": "bot.mau"
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Loi dong bo",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-03T08:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-1 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Sai so lieu",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-02T17:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-2 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 1,
+            "mention_usernames": [
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "table_totals",
       "version": "1.0.0",
       "params": {
@@ -1265,6 +1594,85 @@
       ]
     },
     {
+      "skill_id": "table_sort",
+      "version": "1.0.1",
+      "params": {
+        "by": [
+          {
+            "field": "n",
+            "order": "desc"
+          }
+        ],
+        "group_first_seen": "g"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          },
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          }
+        ]
+      },
+      "expect": {
+        "rows_sorted": [
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "by": "n"
+          },
+          "match": "operations/0/params/rules/0/by"
+        }
+      ]
+    },
+    {
       "skill_id": "table_group_summary",
       "version": "1.0.0",
       "params": {
@@ -1337,6 +1745,454 @@
           "match": "operations/0/params/group_by"
         }
       ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.1",
+      "params": {
+        "group_by": [
+          "g"
+        ],
+        "aggregations": [
+          {
+            "field": "k",
+            "func": "count",
+            "as": "n"
+          },
+          {
+            "field": "v",
+            "func": "first",
+            "as": "v_first"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "k": "a",
+            "v": null
+          },
+          {
+            "g": "y",
+            "k": "b",
+            "v": "p"
+          },
+          {
+            "g": "x",
+            "k": "c",
+            "v": "q"
+          },
+          {
+            "g": "x",
+            "k": "d",
+            "v": "r"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "g": "x",
+            "n": 3,
+            "v_first": "q"
+          },
+          {
+            "g": "y",
+            "n": 1,
+            "v_first": "p"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "g",
+            "aggregations": [
+              {
+                "field": "k",
+                "func": "count",
+                "as": "n"
+              }
+            ]
+          },
+          "match": "operations/0/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_unnest",
+      "version": "1.0.0",
+      "params": {
+        "column": "items",
+        "carry": [
+          "key"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "key": "K1",
+            "note": "x",
+            "items": [
+              {
+                "code": "c1",
+                "amount": 10
+              },
+              {
+                "code": "c2"
+              }
+            ]
+          },
+          {
+            "key": "K2",
+            "note": "y",
+            "items": []
+          },
+          {
+            "key": "K3",
+            "note": "z",
+            "items": [
+              {
+                "code": "c3",
+                "amount": 5
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_unnested": [
+          {
+            "key": "K1",
+            "code": "c1",
+            "amount": 10
+          },
+          {
+            "key": "K1",
+            "code": "c2",
+            "amount": null
+          },
+          {
+            "key": "K3",
+            "code": "c3",
+            "amount": 5
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "column": "items",
+            "carry": "key"
+          },
+          "match": "param 'carry' must be a array"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_row_window",
+      "version": "1.0.0",
+      "params": {
+        "match_column": "code",
+        "before": 2,
+        "after": 1,
+        "fill_other_side": true,
+        "flag_column": "main",
+        "row_number_column": "no"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "99001000000000000001502",
+            "at": "2026-11-05T03:00:00Z"
+          },
+          {
+            "code": "99001000000000000001501",
+            "at": "2026-11-04T03:00:00Z"
+          },
+          {
+            "code": "VC-1",
+            "at": "2026-11-03T03:00:00Z"
+          },
+          {
+            "code": "99001000000000000001500",
+            "at": "2026-11-02T03:00:00Z"
+          },
+          {
+            "code": "X-9",
+            "at": "2026-11-01T03:00:00Z"
+          }
+        ],
+        "match_value": "99001000000000000001501",
+        "nearest_value": ""
+      },
+      "expect": {
+        "rows_window": [
+          {
+            "code": "99001000000000000001502",
+            "main": "",
+            "no": 1
+          },
+          {
+            "code": "99001000000000000001501",
+            "main": "x",
+            "no": 2
+          },
+          {
+            "code": "VC-1",
+            "main": "",
+            "no": 3
+          },
+          {
+            "code": "99001000000000000001500",
+            "main": "",
+            "no": 4
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "match_column": "code",
+            "before": "two",
+            "after": 1
+          },
+          "match": "rules/0/before"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_row_window",
+      "version": "1.1.0",
+      "params": {
+        "match_column": "code",
+        "before": 1,
+        "after": 0,
+        "flag_column": "main",
+        "group_by": "ord"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ord": "A",
+            "code": "a1"
+          },
+          {
+            "ord": "A",
+            "code": "a2"
+          },
+          {
+            "ord": "B",
+            "code": "b1"
+          },
+          {
+            "ord": "A",
+            "code": "a3"
+          },
+          {
+            "ord": "B",
+            "code": "b2"
+          },
+          {
+            "ord": "B",
+            "code": "b3"
+          }
+        ],
+        "match_value": "a2,b3",
+        "nearest_value": ""
+      },
+      "expect": {
+        "rows_window": [
+          {
+            "ord": "A",
+            "code": "a1",
+            "main": ""
+          },
+          {
+            "ord": "A",
+            "code": "a2",
+            "main": "x"
+          },
+          {
+            "ord": "B",
+            "code": "b2",
+            "main": ""
+          },
+          {
+            "ord": "B",
+            "code": "b3",
+            "main": "x"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "match_column": "code",
+            "before": "two",
+            "after": 0
+          },
+          "match": "rules/0/before"
+        }
+      ]
+    },
+    {
+      "skill_id": "plan_time_slices",
+      "version": "1.0.0",
+      "params": {
+        "interval_seconds": 300,
+        "target": 100,
+        "max_slices": 10,
+        "partition_by": [
+          "src"
+        ],
+        "carry": [
+          "srv"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:00:00Z",
+            "count": 60
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:05:00Z",
+            "count": 30
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:10:00Z",
+            "count": 250
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:20:00Z",
+            "count": 5
+          },
+          {
+            "src": "b",
+            "srv": "s2",
+            "ts": "2026-11-10T01:00:00Z",
+            "count": 0
+          }
+        ]
+      },
+      "expect": {
+        "slices": [
+          {
+            "src": "a",
+            "srv": "s1",
+            "from": "2026-11-10T01:00:00+00:00",
+            "to": "2026-11-10T01:10:00+00:00",
+            "expected": 90,
+            "dense": false,
+            "slice_index": 0
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "from": "2026-11-10T01:10:00+00:00",
+            "to": "2026-11-10T01:15:00+00:00",
+            "expected": 250,
+            "dense": true,
+            "slice_index": 1
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "from": "2026-11-10T01:20:00+00:00",
+            "to": "2026-11-10T01:25:00+00:00",
+            "expected": 5,
+            "dense": false,
+            "slice_index": 2
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "interval_seconds": 0,
+            "target": 100,
+            "max_slices": 10
+          },
+          "match": "interval_seconds"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.1.0",
+      "params": {
+        "group_by": [
+          "shopCode",
+          "employeeCode"
+        ],
+        "sort_groups": false,
+        "aggregations": [
+          {
+            "field": "chuc_vu",
+            "func": "join_unique",
+            "as": "chuc_vu"
+          },
+          {
+            "field": "cong_viec",
+            "func": "join_unique",
+            "as": "cong_viec"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "shopCode": "B",
+            "employeeCode": "2",
+            "chuc_vu": "Dược sĩ",
+            "cong_viec": "Kho"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc",
+            "cong_viec": "Khám"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc",
+            "cong_viec": "Khám"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Điều dưỡng",
+            "cong_viec": "Tiêm"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "shopCode": "B",
+            "employeeCode": "2",
+            "chuc_vu": "Dược sĩ",
+            "cong_viec": "Kho"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc\nĐiều dưỡng",
+            "cong_viec": "Khám\nTiêm"
+          }
+        ]
+      }
     }
   ]
 }

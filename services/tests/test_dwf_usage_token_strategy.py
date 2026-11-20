@@ -27,10 +27,12 @@ from services.tests._golden_fake_engine import (
     set_header_names,
     workflow_row,
 )
+from services.tests._legacy_hr_h5_pack import LEGACY_HR_H5_PACK_PATH, legacy_hr_h5_pack
 from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 
 TENANT = "fptshop"
-HR_PACK, HR_WF = "hr-h5-labor-contract-review", f"wf_hr_07.{TENANT}"
+# The frozen hr-h5 1.0.0 (wf_hr_07, fptshop): the shipped 1.1.0 is Long Châu only (R-12).
+HR_PACK, HR_WF = str(LEGACY_HR_H5_PACK_PATH), f"wf_hr_07.{TENANT}"
 LEAVE_PACK, LEAVE_WF = str(LEGACY_LEAVE_PACK_PATH), "wf_leave_request"
 HR_LIBRARIES = ("library-inside", "library-econtract", "library-long-chill",
                 "library-table", "library-rules", "library-report")
@@ -61,11 +63,7 @@ def _install(order: tuple[str, ...]) -> None:
 
 
 def _hr_owner() -> str:
-    import json
-
-    from services.tests._golden_fake_engine import PACKS
-
-    return json.loads((PACKS / f"{HR_PACK}.json").read_text("utf-8"))["worker"]["owner_sub"]
+    return legacy_hr_h5_pack()["worker"]["owner_sub"]
 
 
 @pytest.mark.usefixtures("self_hosted_llm")
@@ -147,3 +145,50 @@ def test_the_hub_presents_the_usage_strategy_and_an_undeclared_usage_the_default
     # a workflow with no declaration (e.g. taught in the Portal) reads the default
     assert _with_usage_strategy(pg_conn, policy, workflow_id="wf_not_from_a_pack",
                                 run_id=None).token_strategy == default
+
+
+# ── GitLab #2359: the strategies follow the version that is CURRENT ──────────────
+
+W2_PACK, INC08 = "ams-w2-order-payment-investigation", "wf_ams_inc_08_1"
+INC08_SERVER = "ict-order-read"
+W2_LIBRARIES = ("library-ict-sales", "library-atlassian-aegis", "library-rules", "library-table",
+                "library-reconcile", "library-workflow", "library-report")
+
+
+def _w2_with_inc08(version: str, strategies: dict | None) -> dict:
+    """The shipped W2 pack, INC-08.1 re-versioned and (maybe) overriding ``ict-order-read``."""
+    from services.runtime.workforce_seed import load_pack
+
+    pack = load_pack(W2_PACK)
+    wf = next(w for w in pack["workflows"] if w["id"] == INC08)
+    pack["workflows"] = [wf]  # one workflow keeps the install to the libraries it needs
+    scope = pack["deployment"]["workflow_tenants"]
+    pack["deployment"]["workflow_tenants"] = {INC08: scope[INC08]}
+    pack["deployment"]["tenants"] = [TENANT]
+    pack["deployment"]["tenant_params"] = {}
+    pack["intent_labels"] = [f"workflow:{INC08}"]
+    wf["version"] = version
+    wf["definition"].pop("mcp_server_strategies", None)
+    if strategies:
+        wf["definition"]["mcp_server_strategies"] = strategies
+    return pack
+
+
+@pytest.mark.usefixtures("self_hosted_llm")
+def test_an_older_pack_that_keeps_a_newer_version_does_not_rewrite_its_strategies(db, pg_conn):
+    """The newer version (INC-08.1 1.9.0: ``ict-order-read`` = item_actor_sso) stays current
+    when an older image's pack syncs; the strategy must still be the newer definition's."""
+    from services.runtime.tools.mcp_credentials_resolve import usage_strategy
+    from services.runtime.workforce_seed import seed_worker_pack
+
+    def strategy() -> str:
+        return usage_strategy(pg_conn, tenant_id=TENANT, server_key=INC08_SERVER,
+                              workflow_id=f"{INC08}.{TENANT}")
+
+    install_libraries(W2_LIBRARIES)
+    seed_worker_pack(db, _w2_with_inc08("1.9.0", {INC08_SERVER: "item_actor_sso"}))
+    assert strategy() == "item_actor_sso"  # the first install of the newer one writes it
+    seed_worker_pack(db, _w2_with_inc08("1.7.2", None))  # older image, no override: records only
+    assert workflow_row(pg_conn, f"{INC08}.{TENANT}")["version_def"]["mcp_server_strategies"] == {
+        INC08_SERVER: "item_actor_sso"}
+    assert strategy() == "item_actor_sso"

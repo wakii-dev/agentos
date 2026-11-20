@@ -136,3 +136,84 @@ def test_audit_store_fault_is_not_swallowed(client, store):
     store.fail = True
     resp = client.post(AUDIT, headers=H, json={"username": "u", "outcome": "success"})
     assert resp.status_code == 500
+
+
+# ── #2207: POST /internal/bff/session/refresh-token ───────────────────────────────────────
+
+HANDOFF = "/internal/bff/session/refresh-token"
+#: Synthetic test-only stand-ins (the decoder below is stubbed; nothing is a credential).
+SSO_AT, PW_AT, SVC_AT, BAD_AT = "at-sso-test", "at-password-test", "at-service-test", "at-bad"
+RT = "rt-test-value"
+_CLAIMS = {
+    SSO_AT: {"preferred_username": "monitor.sub", "groups": ["/chains/fptshop"],
+             "identity_provider": "frt-identity", "azp": "agentos-bff"},
+    PW_AT: {"preferred_username": "finance.lead", "groups": ["/chains/fptshop"],
+            "azp": "agentos-bff"},
+    SVC_AT: {"preferred_username": "service-account-agentos-runtime-fptshop",
+             "azp": "agentos-runtime-fptshop", "chain": "fptshop",
+             "identity_provider": "frt-identity"},
+}
+
+
+@pytest.fixture
+def kept(monkeypatch) -> list[dict]:
+    """Stub the canonical decoder + the refresh-token store; record what would be kept."""
+    import jwt
+
+    from services.runtime import directory_subject
+    from services.runtime.tools import mcp_actor_token_refresh
+
+    from services.api import routes_sessions
+
+    def decode(token: str) -> dict:
+        if token not in _CLAIMS:
+            raise jwt.InvalidTokenError("bad signature")
+        return dict(_CLAIMS[token])
+
+    rows: list[dict] = []
+    monkeypatch.setattr(auth_mod, "_decode_keycloak", decode)
+    monkeypatch.setattr(directory_subject, "subject_of", lambda ref: f"sub:{ref}")
+    monkeypatch.setattr(routes_sessions, "_get_vault", lambda: "the-vault")
+    monkeypatch.setattr(mcp_actor_token_refresh, "store_refresh_token",
+                        lambda vault, **kw: rows.append({"vault": vault, **kw}))
+    return rows
+
+
+def _handoff(client, access=SSO_AT, refresh=RT, headers=H):
+    return client.post(HANDOFF, headers=headers,
+                       json={"access_token": access, "refresh_token": refresh})
+
+
+def test_handoff_accepts_only_the_bff_token(client, kept):
+    assert _handoff(client, headers={}).status_code == 401
+    assert _handoff(client, headers={"Authorization": "Bearer edge-token"}).status_code == 401
+    assert kept == []
+
+
+def test_handoff_keeps_an_sso_sign_in_per_tenant_and_person(client, kept):
+    resp = _handoff(client)
+    assert resp.status_code == 204, resp.text
+    assert kept == [{"vault": "the-vault", "tenant_id": "fptshop",
+                     "person": "sub:monitor.sub", "refresh_token": RT}]
+
+
+@pytest.mark.parametrize("access", [PW_AT, SVC_AT])
+def test_handoff_keeps_nothing_for_a_password_or_service_token(client, kept, access):
+    assert _handoff(client, access=access).status_code == 204
+    assert kept == []
+
+
+def test_handoff_rejects_an_unverifiable_access_token(client, kept):
+    assert _handoff(client, access=BAD_AT).status_code == 401
+    assert kept == []
+
+
+@pytest.mark.parametrize("body", [
+    {"access_token": SSO_AT},
+    {"access_token": SSO_AT, "refresh_token": ""},
+    {"access_token": "a" * 20000, "refresh_token": RT},
+    {"access_token": SSO_AT, "refresh_token": "r" * 20000},
+])
+def test_handoff_rejects_missing_or_unbounded_tokens(client, kept, body):
+    assert client.post(HANDOFF, headers=H, json=body).status_code == 422
+    assert kept == []

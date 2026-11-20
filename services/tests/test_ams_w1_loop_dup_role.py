@@ -20,6 +20,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from services.tests._pack_step_params import effective_steps
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services/runtime/workforce_seed/packs"
 
@@ -27,7 +29,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 def _steps(pack: str, wf_id: str) -> dict[str, dict]:
     data = json.loads((PACKS / pack).read_text("utf-8"))
     wf = next(w for w in data["workflows"] if w["id"] == wf_id)
-    return {s["id"]: s for s in wf["definition"]["steps"]}
+    return {s["id"]: s for s in effective_steps(wf["definition"]["steps"])}
 
 
 def _w1() -> dict[str, dict]:
@@ -35,7 +37,8 @@ def _w1() -> dict[str, dict]:
 
 
 def _sr10() -> dict[str, dict]:
-    return _steps("ams-w6-access-config-admin.json", "wf_ams_sr_10_1")
+    # #2167: the 1.25.0 grant body lives in the per-system child wf_ams_access_grant
+    return _steps("ams-w6-access-config-admin.json", "wf_ams_access_grant")
 
 
 def _guard(expr: str, vars_: dict) -> bool | None:
@@ -67,16 +70,18 @@ ASK = "[~nv.mau] AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nh
     ([{"author": "bot", "body": ASK.replace(": x.", ": y.")}], 0),       # another reason
 ])
 def test_the_same_ask_back_text_is_posted_once_per_ticket(comments, want):
-    got = _derive(_w1()["s05a_ask_text"], {"comments": comments, "body": ASK})
+    got = _derive(_w1()["s05a_ask_text"], {"comments": comments, "body": ASK,
+                                           "ticket_monitor_email": "", "reporter_name": ""})
     assert got["posted_before"] == want
 
 
 @pytest.mark.parametrize("posted,want", [(0, True), (1, False)])
 def test_the_ask_back_is_written_once(posted, want):
     step = _w1()["s05_jira_add_comment"]
-    assert "s05a_ask_text" in step["depends_on"]
+    assert "s05a_ask_text" in step["depends_on"] and "s07b_route" in step["depends_on"]
     assert step["params"]["comment_body"] == "${s05a_ask_text.rows_derived.0.body}"
     vars_ = {"s03_evaluator": {"verdict": {"blocked": 1}},
+             "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_inc_01_1"}]},  # #2154: routed
              "s05a_ask_text": {"rows_derived": [{"posted_before": posted}]}}
     assert _guard(step["guard"], vars_) is want
 
@@ -108,7 +113,8 @@ def _rules() -> list[dict]:
 def _route(text: str) -> dict:
     return _derive(_w1()["s07a_project_key"], {"key": "TADS-1", "text": text,
                                                "use_case_code": "", "target_user": "",
-                                               "comments": None, "kw_rules": _rules()})
+                                               "comments": None, "kw_rules": _rules(),
+                                               "attachments": None})
 
 
 def test_bare_access_word_is_not_epayment_vocabulary():

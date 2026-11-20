@@ -15,6 +15,7 @@ from .contract import FIXTURE_FILTER_KEY, tool_error_text
 from .records import RecordError
 from .records import answer as record_answer
 from .reflects import apply_reflects
+from .selectors import selector_keys
 
 
 def resolve_output(
@@ -29,7 +30,8 @@ def resolve_output(
     1. an explicitly set fixture ``mode`` (``/__fixture``) — the operator asked for
        this branch, so it wins over any argument-derived answer;
     2. a seeded record (``records.py``) that answers this call;
-    2b. ``fixture_overrides[arguments[fixture_by_argument]]`` — per-employee answers;
+    2b. ``fixture_overrides[<key>]`` — per-employee answers; the key is the value of the
+        ``fixture_by_argument`` input, or of several (``selectors.selector_keys``);
     3. ``fixtures['default']``.
 
     A 2b/3 answer is then narrowed by the tool's declared ``fixture_filter``
@@ -69,10 +71,9 @@ def _base_output(entry: dict[str, Any], server_key: str, tool_name: str,
         raise MockFixtureError(str(exc)) from exc
     if seeded is not None:
         return seeded
-    by_argument = entry.get("fixture_by_argument")
-    if by_argument:
-        selector = arguments.get(by_argument)
-        override = (entry.get("fixture_overrides") or {}).get(selector)
+    overrides = entry.get("fixture_overrides") or {}
+    for key in selector_keys(entry, arguments):  # most specific first (selectors.py)
+        override = overrides.get(key)
         if override is not None:
             return apply_filter(entry, arguments, _copy(override))
     if DEFAULT_MODE not in fixtures:

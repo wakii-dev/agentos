@@ -153,35 +153,56 @@ def _resolve_effects(step_id: str, server: str, tool: str, op_effects: str | Non
 
 
 def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) -> dict[str, str]:
-    """``step_id`` → EFFECTIVE delegation level for every MCP step (the ONE resolver)."""
+    """``step_id`` → EFFECTIVE delegation level for every MCP step (the ONE resolver).
+
+    A step whose server/tool is a run-time ``${…}`` (``tools/mcp_targets``, R-6) is
+    resolved for EACH pair of its ``allowed_targets`` exactly as a literal step would be
+    (same effects check, same delegation check) and takes the HIGHEST level; bound with no
+    valid list ⇒ ``ERR_BINDING``."""
     from .binding import check_mcp_tool_delegation
+    from .mcp_policy import _level_int
+    from .mcp_targets import call_targets, is_bound, target_problems
+    from .mcp_soft_read import ON_ERROR_KEY
 
     levels: dict[str, str] = {}
     for step in mcp_steps(definition):
         step_id = str(step.get("id"))
         inputs = step.get("inputs") or {}
-        server, tool = str(inputs.get("server") or ""), str(inputs.get("tool") or "")
         device = _device_write_origin(step)
         origin = device or (step.get(MCP_ORIGIN_KEY)
                             if isinstance(step.get(MCP_ORIGIN_KEY), dict) else {})
         op_effects = MCP_OP_EFFECTS.get(str(origin.get("op_kind") or ""))
-        # A recorded form has no catalog entry: its level comes from the op kind alone.
-        decl = tool_lookup(server, tool) if tool_lookup is not None and not device else None
-        tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
-        effects = _resolve_effects(step_id, server, tool, op_effects, tool_effects)
-        if decl and decl.get("delegation_level"):
-            declared = str(decl["delegation_level"])
-        else:
-            declared = READ_DEFAULT_LEVEL if effects == "read" else ACTION_FLOOR_LEVEL
-        # No catalog row (static / pack lookup without hints) ⇒ destructive (strict).
-        destructive = bool(decl.get("destructive", True)) if decl else True
-        skill_type = origin.get("skill_type")
-        if skill_type:
-            refusal = check_mcp_tool_delegation(
-                str(skill_type), effects=effects, tool_level=declared, destructive=destructive)
-            if refusal:
-                raise McpGateError(ERR_BINDING, f"step {step_id!r}: {refusal}")
-        levels[step_id] = effective_level(declared, effects=effects, destructive=destructive)
+        if not device and (is_bound(inputs) or inputs.get("allowed_targets") is not None):
+            issues = target_problems(inputs, effects=op_effects or "write")
+            if issues:
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: " + "; ".join(issues))
+        literal = (str(inputs.get("server") or ""), str(inputs.get("tool") or ""))
+        pair_levels = []
+        for server, tool in ([literal] if device else call_targets(inputs)):
+            # A recorded form has no catalog entry: its level comes from the op kind alone.
+            decl = tool_lookup(server, tool) if tool_lookup is not None and not device else None
+            tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
+            effects = _resolve_effects(step_id, server, tool, op_effects, tool_effects)
+            if effects != "read" and inputs.get(ON_ERROR_KEY) is not None:  # #2094: any stamp
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: on_tool_error is declared "
+                                   f"but {server}.{tool} resolves to a write — a failed write "
+                                   "is never 'nothing to do' (tools/mcp_soft_read)")
+            if decl and decl.get("delegation_level"):
+                declared = str(decl["delegation_level"])
+            else:
+                declared = READ_DEFAULT_LEVEL if effects == "read" else ACTION_FLOOR_LEVEL
+            # No catalog row (static / pack lookup without hints) ⇒ destructive (strict).
+            destructive = bool(decl.get("destructive", True)) if decl else True
+            skill_type = origin.get("skill_type")
+            if skill_type:
+                refusal = check_mcp_tool_delegation(
+                    str(skill_type), effects=effects, tool_level=declared,
+                    destructive=destructive)
+                if refusal:
+                    raise McpGateError(ERR_BINDING, f"step {step_id!r}: {refusal}")
+            pair_levels.append(effective_level(declared, effects=effects,
+                                               destructive=destructive))
+        levels[step_id] = max(pair_levels, key=_level_int)
     return levels
 
 
@@ -298,6 +319,11 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
     approval branch and authored platform keys. Raises :class:`McpGateError`; a
     definition with nothing to govern is a no-op."""
     _assert_no_hidden_governed_calls(definition)
+    from ..reject_steps import validate_reject_steps  # #2149: a malformed reject list is refused
+
+    problems = validate_reject_steps(s for s in definition.get("steps") or [] if isinstance(s, dict))
+    if problems:
+        raise McpGateError(ERR_BINDING, "; ".join(problems))
     if not mcp_steps(definition) and not external_writes:
         return
     _assert_no_reserved_inputs(definition)

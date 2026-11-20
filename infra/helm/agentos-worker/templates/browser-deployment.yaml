@@ -28,6 +28,9 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # Own ServiceAccount, no API token (#2327 H-19): stock `playwright run-server`.
+      serviceAccountName: {{ .Release.Name }}-browser
+      automountServiceAccountToken: false
       {{- with .Values.browserWorker.securityContext.pod }}
       # Pod security baseline (mirrors agentos-api). Runs NON-ROOT as uid 1000
       # (R-3 / §D-3): worker.Dockerfile creates the `pooluser` account and installs

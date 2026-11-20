@@ -1,0 +1,327 @@
+"""#2132 (spec ams-sr-22-1-aegis) — wf_ams_sr_22_1 «Check log thao tác của user trên đơn hàng», Long Châu / TADS.
+
+The LC twin of SR-23.1 (FADS): ticket → «đủ thông tin» gate (ONE table ``ams_ticket_required_fields``, the order code a
+hard stop) → RSA order (lc-rsa-order-read.getOrderHistory as the ticket's Monitor) → user per step + times + the last
+edit → ONE conclusion → evidence image → WF-W1-02 (the only hand-off, the only write path). Every rule is pack data:
+
+* R-1 / OQ-3 — W1 routes the TADS «log thao tác» tickets to SR-22.1, HĐĐT stays SR-22.3, a ticket asking both ties;
+* R-2 — the gate is SR-23.1's (same patterns, same ticket-reading expressions), the order code is 23 digits (SR-22.3's);
+* R-3 / AD-6 — the order read is SR-22.3's (Monitor SSO, RSA 403 / empty ⇒ order_not_found, other failure ⇒ degraded);
+* R-4 — step labels from ``ams_order_employee_steps``; a step outside the table says so; times VN wall clock as sent;
+* R-5 / AD-3 — only the user code the requester WRITES is matched (the ticket's «User» field is the sender);
+* AD-5 — the system keeps only the last edit, never which field: the note says so, never names who edited a field;
+* R-6 — four closed conclusions; ``order_read`` → PL1.1 (a suggestion for AMS).
+
+Offline: the real ``derive_column`` op / the fake engine (golden once per module), no DB. Red when reverted: each test.
+"""
+from __future__ import annotations
+
+import json
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+import pytest
+
+from services.tests.test_ams_2077_sr223_routing import _route
+from services.tests.test_ams_2121_sr23_gapfix import _derive, _pack, _steps, _table
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKS = ROOT / "services/runtime/workforce_seed/packs"
+W1 = PACKS / "ams-w1-ticket-coordination.json"
+GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
+WF, SR223, SR231, UC = "wf_ams_sr_22_1", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "SR-22.1"
+STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
+         "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text",
+         "s03e_handoff"]
+NOTE = "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
+
+
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text("utf-8"))
+
+
+def _wf(wf_id: str = WF) -> dict:
+    return next(w for w in _pack()["workflows"] if w["id"] == wf_id)
+
+
+def _expr(wf_id: str, step: str, name: str) -> str:
+    return next(d["expr"] for d in _steps(wf_id)[step]["params"]["derivations"] if d["as"] == name)
+
+
+def _cases(name: str = WF) -> dict[str, dict]:
+    rows = (GOLDEN / f"{name}.jsonl").read_text("utf-8").splitlines()[1:]
+    return {c["id"]: c for c in map(json.loads, rows)}
+
+
+def _pinned(case: str, path: str):
+    return _cases()[case]["expect"]["decisions"][path]
+
+
+@lru_cache(maxsize=1)
+def _views() -> dict[str, dict]:
+    """Every golden case once on the fake engine (the finished pack, tenant long_chau)."""
+    from services.runtime.ai.eval.workflow_golden_data import build_view
+    from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+
+    out = Path(tempfile.mkdtemp())
+    code, _scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", out, compile_workflows(
+        load_pack_file("ams-w2-order-payment-investigation.json"), "long_chau"), tenant="long_chau")
+    assert code == 0
+    return {(r := json.loads(line)).get("case_id") or r.get("id"): build_view(r)
+            for line in (out / "results.jsonl").read_text("utf-8").splitlines()}
+
+
+def _value(case: str, path: str):
+    from services.runtime.ai.eval.workflow_golden_data import resolve_view
+
+    found, value = resolve_view(_views()[case], path)
+    return value if found else None
+
+
+# ------------------------------------------------------------------------------- the workflow (R-3, R-6)
+def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
+    from services.tests._dwf_finish_support import finished_text
+
+    frag = _load(PACKS / f"authoring/fragments/{WF}.json")
+    pack = _pack()
+    assert _wf() == frag["workflow"] and frag["tenants"] == ["long_chau"]
+    gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
+    assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
+    assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
+    assert f"workflow:{WF}" in pack["intent_labels"]
+    assert (_wf()["version"], _wf()["status"]) == ("1.0.0", "published")
+    assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
+    assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
+    assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
+
+
+def test_reads_jira_and_the_lc_order_only_as_the_monitor():
+    skills = {s["skill_ref"]["skill_id"] for s in _steps(WF).values()}
+    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_jira_get_issue",
+                                                            "mcp_lc_rsa_order_read_get_order_history"}
+    assert _wf()["definition"]["mcp_server_strategies"] == {"lc-rsa-order-read": "item_actor_sso"}
+    s01a = _steps(WF)["s01a_get_order_history"]
+    assert s01a["for_each"] == _steps(SR223)["s01a_get_order_history"]["for_each"]  # actor_from the Monitor, 1 item
+    assert "customer_personal_data" not in _wf()["data_classes"]
+
+
+def test_the_only_hand_off_is_w1_02_and_w1_01_hands_over_nothing_undeclared():
+    steps = _steps(WF)
+    hands = [sid for sid, s in steps.items() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
+    assert hands == ["s03e_handoff"]
+    hand = steps["s03e_handoff"]
+    assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"] == [hand["params"]["target_workflow"]]
+    assert "wf_ams_log_trace" not in json.dumps(_wf(), ensure_ascii=False)
+    w1 = _load(W1)
+    w1_02 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
+    assert set(hand["params"]["handoff_inputs"]) <= {i["name"] for i in w1_02["definition"]["inputs"]}
+    send = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01" for s in w["definition"]["steps"]
+                if s["id"] == "s07c_action")
+    declared = {i["name"] for i in _wf()["definition"]["inputs"]}
+    assert set(send["params"]["handoff_inputs"]) <= declared and {"requester_goal", "as_of"} <= declared
+
+
+def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
+    rules = _steps(WF)["s03a_detect"]["params"]["rules"]
+    assert [r["id"] for r in rules] == ["missing_info", "order_not_found", "info_incomplete", "order_read"]
+    assert {c["column"] for r in rules for c in r["conditions"]} == {"code_valid", "order_found", "complete"}
+    rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC]
+    assert rows == [{"use_case": UC, "project": "TADS", "conclusion": "order_read", "pl": "PL1.1",
+                     "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
+                     # #2334: columns epic + requester_reply_* (empty: SR-22.1 sends no reply yet)
+                     "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]
+    w1_tbl = next(t for t in _load(W1)["tables"] if t["name"] == "ams_assignee_by_pl")
+    assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
+
+
+# ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
+def test_the_gate_rows_are_sr_23_1_s_and_the_ticket_is_read_with_its_expressions():
+    rows = _table("ams_required_fields")["rows"]
+    mine = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == UC]
+    theirs = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == "SR-23.1"]
+    assert mine == theirs and [r["field"] for r in mine] == ["action", "user", "goal"]
+    # #2333: no `computed`; the ticket text is the gate's (s00r_required), the same for both
+    for name in ("complete", "ticket_unread"):
+        assert _expr(WF, "s00b_ticket_facts", name) == _expr(SR231, "s00b_ticket_facts", name), name
+    assert _expr(WF, "s00b_ticket_facts", "missing") == _expr(SR231, "s00b_ticket_facts", "missing").replace(
+        "'SR-23.1'", "'SR-22.1'")
+
+
+def test_the_log_scope_is_sr_23_1_s_with_rsa_lc_times_and_the_lc_hint():
+    """Review F-5: «Tra log» (s01e) is SR-23.1's expressions. Intended differences only: RSA LC times are already
+    VN wall clock (no ``hours=7``, AD-6 / SR-22.3 AD-16), and the hint does not send AMS to the log trace — the
+    LC log carries no employee code (AD-1, review F-4).
+    Review F-5: s01e dùng biểu thức của SR-23.1; chỉ khác giờ LC không cộng 7 và câu gợi ý (log LC không có mã NV)."""
+    same = ("retention_days", "found", "as_of_label", "log_age_days", "retention", "log_expired")
+    for name in same:
+        assert _expr(WF, "s01e_log_scope", name) == _expr(SR231, "s01e_log_scope", name), name
+    for name in ("as_of_eff", "log_from"):
+        assert _expr(WF, "s01e_log_scope", name) == _expr(SR231, "s01e_log_scope", name).replace(
+            "dt_add(col['created'], hours=7)", "col['created']"), name
+    mine, theirs = _expr(WF, "s01e_log_scope", "log_note"), _expr(SR231, "s01e_log_scope", "log_note")
+    assert "Truy vết thao tác nếu cần" in theirs and "Truy vết thao tác nếu cần" not in mine
+    assert mine.split(" else 'không dùng Truy vết")[0] == theirs.split(" else 'dùng Truy vết")[0]
+
+
+def test_the_order_code_monitor_and_read_failure_are_sr_22_3_s():
+    for name in ("code_valid", "monitor_email", "has_monitor", "can_conclude", "lookup"):
+        assert _expr(WF, "s00b_ticket_facts", name) == _expr(SR223, "s00b_ticket_facts", name), name
+    for name in ("looked", "read_failed", "rsa_refused", "lookup_failed", "failure_text", "order_found",
+                 "done_steps", "pay_times", "pay_raw", "completed_raw", "pay_text", "created_text", "completed_text",
+                 "commit_text", "created_by_text", "status_text"):
+        assert _expr(WF, "s01b_order_facts", name) == _expr(SR223, "s01b_order_facts", name), name
+    mine = _steps(WF)["s01b_order_facts"]["degrade_when_skipped"]
+    theirs = _steps(SR223)["s01b_order_facts"]["degrade_when_skipped"]
+    assert [c["when"] for c in mine["cases"]] == [c["when"] for c in theirs["cases"]]
+    assert all("SR-22.1 tra đơn trên RSA" in c["reason"] for c in mine["cases"])
+
+
+def test_step_labels_come_from_the_one_lc_table_and_an_unknown_step_says_so():
+    s01b = _steps(WF)["s01b_order_facts"]
+    assert s01b["inputs"]["rows"][0]["steps"] == "${table.ams_order_employee_steps}"
+    expr = _expr(WF, "s01b_order_facts", "people_rows")
+    assert "chưa có nghĩa" in expr and "'label'" in expr
+    # the golden: step 11 is the table's «cập nhật ngày dự sinh», step 99 is not in it
+    rows = _pinned("g_open_order_unknown_step_no_payment_step", "outputs.s01b_order_facts.rows_derived.0.people_rows")
+    assert [r["step_label"] for r in rows] == ["tạo đơn", "cập nhật ngày dự sinh", "bước 99 chưa có nghĩa"]
+
+
+def test_times_are_vn_wall_clock_shown_as_sent():
+    rows = _pinned("c_complete_ticket_order_read", "outputs.s01b_order_facts.rows_derived.0.people_rows")
+    assert rows[0] == {"step_label": "tạo đơn", "employee_code": "NV-MOCK-2101", "ts_vn": "10/11/2026 08:05"}
+    assert _pinned("c_complete_ticket_order_read", "outputs.s01b_order_facts.rows_derived.0.pay_details_text") == \
+        "10/11/2026 08:15, 10/11/2026 08:18"  # every payment, sorted, no shift
+
+
+# ------------------------------------------------------------------------------- the asked user (R-5 / AD-3)
+def _ticket_facts(text: str) -> dict:
+    return _derive(WF, "s00b_ticket_facts", [{"summary": "Check log thao tác (mẫu)", "description": text,
+                                              "order_code": "99001000000000000002101", "goal": "", "required":
+                                              _table("ams_required_fields")["rows"], "ticket_error": "",
+                                              "monitor_email": "m@mock.example"}])[0]
+
+
+@pytest.mark.parametrize("text,code", [
+    ("Mã user thao tác: NV-MOCK-2103.", "nv-mock-2103"),       # the trailing dot is not part of the code
+    ("Nhờ kiểm tra user 106119 đã thu tiền đơn", "106119"),
+    ("Mong muốn: xác nhận user thao tác", ""),                 # a label without a code is no code
+    ("Không nêu mã ai.", ""),
+    # review F-2: the 23-digit order code after «user tạo đơn» is not a user code (AD-3: unsure ⇒ no code)
+    # review F-2: mã đơn 23 số đứng sau «user tạo đơn» không phải mã user (AD-3: không chắc ⇒ không có mã)
+    ("Nhờ check user tạo đơn 99001000000000000002101 lúc 08:05.", ""),
+    ("Đơn 99001000000000000002101, user tạo 99001000000000000002101.", ""),
+])
+def test_the_asked_user_is_the_code_written_in_the_ticket(text, code):
+    assert _ticket_facts(text)["asked_user"] == code
+
+
+def test_an_order_code_after_a_user_label_leaves_the_user_field_missing():
+    """Review F-2: the shared ``user`` row of ``ams_ticket_required_fields`` must not count a 23-digit order code
+    as «mã user thao tác» — the ticket is ``info_incomplete``, not complete.
+    Review F-2: dòng ``user`` dùng chung không được coi mã đơn 23 số là «mã user thao tác»."""
+    facts = _ticket_facts("Nhờ check user tạo đơn 99001000000000000002101 lúc 08:05.\nMong muốn: xác nhận")
+    assert "mã user thao tác" in facts["missing"] and facts["complete"] == 0
+
+
+def test_the_ticket_s_user_field_is_never_read():
+    """AD-3: the «User» / reporter field of a TADS ticket is the shop user who SENT it — not an input of any step."""
+    s00b = _steps(WF)["s00b_ticket_facts"]
+    assert not {"reporter", "user", "requester"} & set(s00b["inputs"]["rows"][0])
+    assert "reporter" not in json.dumps(_wf()["definition"]["steps"])
+
+
+def test_the_match_names_steps_creator_and_last_editor_or_says_not_on_the_order():
+    assert _pinned("c_complete_ticket_order_read", "outputs.s02b_check.rows_derived.0.asked_text") == \
+        "Mã user ticket nêu (NV-MOCK-2103) có trên đơn: xác nhận thu tiền lúc 10/11/2026 08:20."
+    assert _pinned("e_asked_user_not_on_order", "outputs.s02b_check.rows_derived.0.asked_text").endswith(
+        "không có trên đơn (không ở bước nào, không phải người tạo hay người sửa đơn lần cuối).")
+    assert _pinned("f_asked_user_is_the_last_editor", "outputs.s02b_check.rows_derived.0.asked_text") == \
+        "Mã user ticket nêu (NV-MOCK-2109) có trên đơn: người sửa đơn lần cuối lúc 10/11/2026 15:40."
+    # the match is a fact line, never a conclusion
+    assert "asked" not in json.dumps(_steps(WF)["s03a_detect"]["params"]["rules"])
+
+
+def test_ad5_the_last_edit_never_names_who_edited_a_field():
+    note = _pinned("f_asked_user_is_the_last_editor", NOTE)
+    assert "hệ thống chỉ lưu lần sửa cuối, không cho biết trường nào được sửa" in note
+    assert "hẹn giao hiện tại: 10/11/2026 17:00" in note
+    assert "cập nhật thời gian hẹn giao" not in note.split("\n", 1)[1]  # the ticket's question is not echoed as a fact
+
+
+# ------------------------------------------------------------------------------- golden (R-9)
+def test_the_golden_covers_every_branch_and_runs_offline():
+    cases = _cases()
+    kinds = {c["kind"] for c in cases.values()}
+    assert kinds == {"missing_info", "order_not_found", "order_read", "info_incomplete", "no_monitor", "lookup_failed"}
+    assert len(cases) >= 8
+    assert {cid: _value(cid, "run.status") for cid in cases} == {
+        cid: c["expect"]["decisions"]["run.status"] for cid, c in cases.items()}
+    for cid in ("i_no_monitor_degrades", "j_lookup_504_degrades", "k_jira_unreadable_degrades"):
+        assert _value(cid, "run.status") == "degraded" and _value(cid, "outputs.s03e_handoff.target_workflow") is None
+    assert _value("i_no_monitor_degrades", "calls.lc-rsa-order-read.getOrderHistory") == 0
+    assert _value("b_order_refused_403", "outputs.s03a_detect.decisions.0.check_id") == "order_not_found"
+    assert _value("h_log_expired_is_a_note_not_a_conclusion", "outputs.s03a_detect.decisions.0.check_id") == "order_read"
+    assert "Tra log: log đã hết hạn lưu" in _value("h_log_expired_is_a_note_not_a_conclusion", NOTE)
+    broken = _cases(f"{WF}_broken")
+    assert list(broken) == ["c_complete_ticket_order_read"]
+
+
+def test_the_note_stays_within_the_cap_of_the_approval_card():
+    row = {"issue_key": "TADS-99999", "issue_type": "Support", "order_code": "9" * 23, "code_valid": 1,
+           "missing": ["mô tả hành động thao tác trên đơn", "mã user thao tác", "mong muốn"],
+           "order_sentence": "S" * 900, "people_text": "P" * 900, "asked_text": "A" * 400,
+           "modified_sentence": "M" * 300, "log_note": "L" * 200, "order_found": 1, "check_id": "info_incomplete",
+           "reason": "R" * 300, "pl_row": "", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
+           "ticket_unread": 0, "ticket_unread_text": ""}
+    assert len(_derive(WF, "s03d_ticket_text", [row])[0]["ticket_note"]) <= 4000  # W1-02 cuts at 4000
+
+
+# ------------------------------------------------------------------------------- W1 (R-1)
+def _w1_table(name: str) -> dict:
+    return next(t for t in _load(W1)["tables"] if t["name"] == name)
+
+
+def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
+    assert {"use_case": UC, "workflow_id": WF, "needs_confirmation": 0} in _w1_table("ams_use_case_routes")["rows"]
+    assert {"project": "TADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
+            "monitor_ams_required": False} in \
+        _w1_table("ams_use_case_fields")["rows"]
+    w01 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")
+    act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
+    # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
+    # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.53.0"  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert _w1_table("ams_use_case_keywords")["version"] == "1.13.0"  # #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
+    assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
+               for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge
+    draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
+    assert {"use_case": UC, "workflow_id": WF} in next(t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]
+
+
+def test_w1_keyword_rows_of_sr_22_1_are_tads_only():
+    rows = [r for r in _w1_table("ams_use_case_keywords")["rows"] if r["use_case"] == UC]
+    assert {r["project"] for r in rows} == {"TADS"}
+    assert [r["all_of"][0] for r in rows] == ["(?i)log\\ thao\\ tác", "(?i)lịch\\ sử\\ thao\\ tác", "(?i)user\\ thao\\ tác"]
+    sr223 = {r["all_of"][0] for r in _w1_table("ams_use_case_keywords")["rows"] if r["use_case"] == "SR-22.3"}
+    assert "(?i)log\\ thao\\ tác" not in sr223 and "(?i)log\\ cấp\\ phát" in sr223
+
+
+@pytest.mark.parametrize("key,text,owner", [
+    ("TADS-1", "Check log thao tác của user trên đơn hàng 99001000000000000002101", UC),
+    ("TADS-1", "Nhờ xem lịch sử thao tác đơn 99001000000000000002101", UC),
+    ("TADS-1", "[RSA] Nhờ kiểm tra log cấp phát hoá đơn điện tử cho đơn 99001000000000000000001", "SR-22.3"),
+    ("TADS-1", "Nhờ kiểm tra đơn hàng, hoá đơn điện tử và log thao tác", ""),  # tie ⇒ AMS confirms
+    ("FADS-1", "Check log thao tác của user trên đơn hàng ICT", "SR-23.1"),
+    ("VADS-1", "Check log thao tác của user trên đơn hàng", ""),
+])
+def test_w1_routes_each_project_to_its_own_use_case(key, text, owner):
+    assert _route(key, text) == owner
+
+
+def test_w1_reverting_the_row_gives_the_ticket_back_to_sr_22_3():
+    rows = json.loads(json.dumps(_w1_table("ams_use_case_keywords")["rows"]))
+    for r in rows:
+        if r["use_case"] == UC:
+            r["use_case"] = "SR-22.3"
+    assert _route("TADS-1", "Check log thao tác của user trên đơn hàng", rules=rows) == "SR-22.3"

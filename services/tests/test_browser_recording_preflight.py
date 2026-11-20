@@ -155,7 +155,7 @@ def test_empty_when_no_browser_worker_in_definition(pg_store) -> None:
 # v2→v3 ETL imports recordings but not the teach-time session rows — was handed to the
 # liveness gate, which answered 409 ``SESSION_NOT_READY`` / ``recommended_action:
 # "configure"``. Every recording-replay process on the cluster was unstartable, while
-# ``_resolve_session_from_recording`` (the resolver that actually BINDS the session)
+# ``recording_authority.recording_rows`` (the lookup that actually BINDS the session)
 # already skipped it. These three pin the two readers to the same filter.
 
 def _seed_recording(store, *, recording_id: str, worker_id: str, tenant: str,

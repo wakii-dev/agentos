@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Runbook cutover prod</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Runbook cutover prod AgentOS v3</h1>
+<div class="sub">Cluster <code>han1a-prod-agentos</code> · Spec <code>docs/specs/prod-readiness.html</code> (R-12 / T-9) + <code>docs/specs/prod-data-relay.html</code> (§7, §12: 2026-11-18) + <code>docs/specs/prod-devops-alignment.html</code> (§3, §5–§8, §10, §12: khớp hạ tầng DevOps bàn giao 2026-11-18) · Owner KhoiPD@fpt.com · 2026-11-17 · <span class="gate">Chờ B duyệt</span></div>
+
+<section class="card">
+<h2>1. Mục đích</h2>
+<p>Từng bước đưa AgentOS v3 lên prod (host <code>oshin.frt.vn</code>): từ lúc DevOps/IAM bàn giao hạ tầng tới lúc cutover dữ liệu từ CI (dev EKS <code>han1a-nonprod-agentos-eks</code>) sang prod. Mỗi bước có lệnh thật trong repo, tiêu chí đạt và điểm dừng. Không bước nào cần dán secret vào chat, argv hay file trong Git.</p>
+<p><b>Chạy ở đâu:</b> EKS API của prod chỉ có endpoint private. <code>preflight.sh</code>, <code>deploy-prod.sh</code>, <code>smoke-prod.sh</code>, <code>rollback-prod.sh</code> và <code>relay_import.py</code> chạy <b>trên <code>prod-jump</code></b>. Chạy từ máy khác thì preflight dừng ở dòng <code>api</code> và nhắc chạy từ jump. Chỉ <code>render-helm.sh</code> (không chạm cluster) và <code>relay_export.py</code> (Mac, phía non-prod) chạy ngoài jump.</p>
+<div class="diagram">
+  <div class="flabel">Thứ tự lớn</div>
+  <div class="flow">
+    <div class="fnode"><span class="t">Điều kiện vào</span><span class="d">§2 checklist</span></div><div class="farrow">→</div>
+    <div class="fnode"><span class="t">Chuẩn bị</span><span class="d">env · DB · Secrets Manager · Keycloak</span></div><div class="farrow">→</div>
+    <div class="fnode act"><span class="t">Deploy DB rỗng</span><span class="d">DevOps chép image → deploy → smoke (trên jump)</span></div><div class="farrow">→</div>
+    <div class="fnode act"><span class="t">Dry-run migrate</span><span class="d">--plan, đo thời gian</span></div><div class="farrow">→</div>
+    <div class="fnode good"><span class="t">Cutover</span><span class="d">freeze CI → migrate → nghiệm thu</span></div>
+  </div>
+  <div class="legend"><span class="l-accent">bước AgentOS chạy</span><span class="l-ok">điểm chốt có B</span></div>
+</div>
+<p class="muted">Nguồn yêu cầu hạ tầng: <code>tmp/prod-agentos/devops-prod-requirements.md</code> (tài liệu local, §4–§8, §11). Trạng thái: <code>tmp/prod-agentos/prod-status.md</code>.</p>
+</section>
+
+<section class="card">
+<h2>2. Điều kiện vào</h2>
+<p>Chỉ bắt đầu §4 khi mọi dòng dưới đã ✅. Thiếu một dòng ⇒ dừng, ghi vào <code>prod-status.md</code>.</p>
+<table>
+<tr><th>#</th><th>Điều kiện</th><th>Cách kiểm</th></tr>
+<tr><td>E1</td><td>DevOps xong §2–§5 tài liệu yêu cầu: network policy VPC CNI bật (K5), NodePool data, StorageClass <code>gp3</code> default (K4), KMS envelope (K11), PG/Redis/Temporal (§4), FCI bucket <code>agentos-prod</code> + key (§5), SecretStore <code>aws-secretsmanager</code> ở ns <code>agentos</code> và <code>agentos-external</code> (§5 bên dưới), Gateway <code>istio-system/istio-external-gateway</code> có host prod, ECR prod đủ repo (§7.2)</td><td><code>scripts/deploy/preflight.sh</code> PASS trên jump (§8)</td></tr>
+<tr><td>E2</td><td>Q1..Q9 đã có câu trả lời (store/KV, NLB, KMS, realm, MCP prod, host, FCI, Cloudflare, control plane)</td><td>Bảng §11.2 tài liệu DevOps không còn ô trống</td></tr>
+<tr><td>E3</td><td>IAM xong §6.1 (realm, IdP alias, quyền chạy provisioner theo KC6)</td><td>Có host realm + tài khoản admin tạm hoặc IAM ngồi cùng</td></tr>
+<tr><td>E4</td><td><b>helm ≥ 4</b> trên jump. Hiện jump đang có <b>helm v3.22.1</b> ⇒ chưa đạt (rollback dùng <code>--force-conflicts</code> của Helm 4)</td><td><code>helm version</code>; preflight dòng <code>tools</code></td></tr>
+<tr><td>E5</td><td><b>crane</b> v0.22.1 trên jump (đã có, <code>~/.local/bin</code>) <b>và</b> trên Mac vận hành (chưa có: cài trước); <b>gpg</b> ở cả hai máy; Python 3.12 trên jump (đọc wheel trong bundle)</td><td><code>crane version</code>, <code>gpg --version</code>, <code>python3 -V</code> trên từng máy</td></tr>
+<tr><td>E6</td><td>File env của operator trên jump (quyền 600) đủ các biến ở §3; không chứa secret</td><td><code>scripts/deploy/render-helm.sh</code> chạy qua bước kiểm env</td></tr>
+<tr><td>E7</td><td>DevOps đã cấp: jump tới được FCI prod (S3) và ECR prod (push); repo ECR prod IMMUTABLE + scan on push; danh sách CIDR egress (N7). <b>Không</b> có quyền nào giữa non-prod và prod (spec <code>prod-data-relay</code> R-1): role prod không đọc ECR dev, Mac không có route tới prod</td><td>Dòng <code>images</code> của <code>preflight.sh</code> trên jump đọc được digest ECR prod (hoặc <code>relay_import.py --plan --images</code> nếu image đi qua relay, §7)</td></tr>
+<tr><td>E8</td><td>Spec <code>prod-readiness</code> đã merge vào <code>ci</code> và image <code>dev-&lt;sha12&gt;</code> chứa thay đổi đó đã chạy ổn trên dev EKS</td><td>Pipeline CI xanh; E2E quick không kém run trước</td></tr>
+</table>
+</section>
+
+<section class="card">
+<h2>3. Chuẩn bị: hợp đồng env (không secret)</h2>
+<p>Nguồn duy nhất: header <code>scripts/deploy/lib/helm-args.sh</code>. Render (<code>render-helm.sh</code>) và deploy (<code>deploy-prod.sh</code>) dùng cùng bộ dựng tham số này. Thiếu hoặc sai định dạng ⇒ script dừng và nêu tên biến. Bảng chỉ có tên và ý nghĩa; <b>không ghi giá trị thật vào tài liệu này</b>.</p>
+<table>
+<tr><th>Biến</th><th>Ý nghĩa</th><th>Ai cấp</th></tr>
+<tr><td><code>PROD_KUBE_CONTEXT</code></td><td>Context kubeconfig của cluster prod (không bao giờ dùng context hiện tại)</td><td>DevOps (N3/N4)</td></tr>
+<tr><td><code>PROD_CLUSTER_NAME</code></td><td>Tuỳ chọn, mặc định <code>han1a-prod-agentos</code>; guard từ chối mọi tên giống dev/nonprod</td><td>—</td></tr>
+<tr><td><code>PROD_ECR_PREFIX</code></td><td><code>&lt;account&gt;.dkr.ecr.&lt;region&gt;.amazonaws.com/&lt;path&gt;</code>; mọi image phải nằm dưới prefix này</td><td>DevOps (§7.2)</td></tr>
+<tr><td><code>IMAGE_TAG</code></td><td>Tag app <code>dev-&lt;sha12&gt;</code> DevOps chép sang ECR prod (hoặc relay, §7); cùng tag cho mọi image app; prod deploy đúng tag CI đang chạy</td><td>AgentOS</td></tr>
+<tr><td><code>PROD_HOST</code></td><td>Host public (Portal, <code>/api</code>, <code>/bff</code>, <code>/edge/connect</code>). Prod: <code>oshin.frt.vn</code> (B chốt 2026-11-18)</td><td>DevOps (Q6)</td></tr>
+<tr><td><code>AGENTOS_KEYCLOAK_ISSUER</code> / <code>AGENTOS_KEYCLOAK_JWKS_URL</code></td><td>Issuer realm prod + JWKS</td><td>IAM (Q4)</td></tr>
+<tr><td><code>PROD_KEYCLOAK_ROPC_CLIENT_ID</code></td><td>Client của form mật khẩu Portal (direct grants trên <code>agentos-bff</code>, giữ tạm theo CTO)</td><td>AgentOS/IAM</td></tr>
+<tr><td><code>AGENTOS_TEMPORAL_HOST</code></td><td><code>host:port</code> frontend Temporal</td><td>DevOps (§4.3)</td></tr>
+<tr><td><code>AGENTOS_S3_ENDPOINT</code> / <code>AGENTOS_S3_EXTERNAL_URL</code> / <code>AGENTOS_S3_BUCKET</code> / <code>AGENTOS_S3_REGION</code> / <code>AGENTOS_S3_ADDRESSING_STYLE</code></td><td>FCI S3: endpoint cho pod, endpoint public cho presign, bucket, region SigV4, <code>auto|virtual|path</code>. Prod: bucket <code>agentos-prod</code>, region <code>han02</code>, endpoint <code>https://s3-han02.fptcloud.com</code>. Ba giá trị này không phải secret; lấy từ secret DevOps <code>/agentos/prod/s3/agentos-prod</code> (cùng chỗ với key, §5)</td><td>DevOps/FCI (Q7)</td></tr>
+<tr><td><code>PROD_DB_HOST</code> / <code>PROD_DB_NAME</code> / <code>PROD_DB_DIRECT_HOST</code></td><td>Host PG cho runtime, tên DB, host direct cho migrate (<code>AGENTOS_DB_MIGRATE_URL</code>)</td><td>DevOps (P13)</td></tr>
+<tr><td><code>PROD_LLM_BASE_URL</code></td><td>Gốc server H100 (tier thêm <code>/v1</code>)</td><td>CTO đã chốt (H100 dùng chung)</td></tr>
+<tr><td><code>PROD_OTEL_ENDPOINT</code></td><td><b>Tuỳ chọn.</b> OTLP gRPC <code>http(s)://host:port</code>. Không đặt ⇒ tracing tắt (prod chưa có collector, 2026-11-18); render và plan in dòng <code>NOTE</code></td><td>AgentOS (khi dựng collector)</td></tr>
+<tr><td><code>PROD_FPTCHAT_ESCALATION_GROUP</code> / <code>PROD_FPTCHAT_ESCALATION_EMAIL</code></td><td>Nhóm/email escalation FPT Chat</td><td>B (OQ-4 spec)</td></tr>
+<tr><td><code>PROD_LOG_CENTER_INDEX_PREFIX</code></td><td>Tiền tố index Log Center</td><td>B (OQ-4 spec)</td></tr>
+<tr><td><code>PROD_EGRESS_LLM</code> / <code>_OIDC</code> / <code>_S3</code> / <code>_HTTPS</code> / <code>_MCP</code></td><td>Allow-list egress <code>CIDR:PORT[,…]</code>, IPv4, không <code>/0</code>: LLM→api+worker, OIDC→api+worker+bff, S3→api+worker, HTTPS (FPT Chat, Log Center, Jira)→api+worker, MCP→worker. Anthropic (chỉ tier <code>faq</code>, ADR-0084, #2306) không có CIDR ở đây: prod tới được qua egress do DevOps quản (đo 2026-11-19)</td><td>DevOps (N7)</td></tr>
+<tr><td><code>PROD_MCP_GATEWAY_VALUES</code></td><td>File values: target + RBAC của internal gateway (prod)</td><td>AgentOS (Q5)</td></tr>
+<tr><td><code>PROD_MCP_EXTERNAL_GATEWAY_VALUES</code></td><td>File values sinh bởi <code>scripts/render_external_gateway_values.py --env prod</code></td><td>AgentOS</td></tr>
+<tr><td><code>PROD_OIDC_JWKS_FILE</code></td><td>JSON JWKS (khoá public) realm prod cho external gateway</td><td>AgentOS tải từ JWKS URL</td></tr>
+<tr><td><code>PROD_CHARTS</code></td><td>Tuỳ chọn: các chart của lượt chạy (cách nhau bằng dấu cách/phẩy). Không đặt ⇒ đủ 8 chart. <b>Đợt 1</b> (2026-11-18): <code>agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-public-route</code>; hai MCP gateway chờ repo ECR <code>agentgateway</code> và host MCP nội bộ. Mọi script (<code>preflight</code>, <code>render-helm</code>, <code>deploy-prod</code>, <code>smoke-prod</code>, <code>rollback-prod</code>) phải chạy với cùng giá trị</td><td>AgentOS</td></tr>
+<tr><td><code>PROD_EGRESS_S3</code> / <code>_HTTPS</code> / <code>_MCP</code> = <code>none</code></td><td>Ba nhóm này nhận chữ <code>none</code> khi không có đích nào đi bằng IP. Prod: FCI S3 đi qua <code>istio-egress</code> (DevOps giữ NetworkPolicy <code>egress</code> mỗi ns, cổng 15008) ⇒ <code>PROD_EGRESS_S3=none</code>; MCP nội bộ chưa có host ⇒ <code>PROD_EGRESS_MCP=none</code>. Giá trị prod của mọi nhóm (LLM, OIDC, HTTPS) nằm trong file env operator trên jump (<code>~/agentos-deploy/prod-wave1.env</code>), không ghi ở đây. HTTPS: KHÔNG <code>none</code> khi Log Center bật (render/preflight từ chối, #2320) — đặt <code>PROD_EGRESS_HTTPS=&lt;CIDR của han-log-ingest.ict.frt.vn&gt;/32:443[,…]</code> trong file env operator trên jump (hiện <code>~/agentos-deploy/prod-wave1.env</code>); Log Center production là <code>han-log-ingest.ict.frt.vn</code> (#2316, thay <code>log-ingest.ict.frt.vn</code> — host non-prod trả 403 cho user prod). CIDR chỉ ghi trong file env đó, không vào repo (P7)</td><td>DevOps (báo cáo đợt 2)</td></tr>
+<tr><td><code>TRUST_PROXY_HOPS</code></td><td>Tuỳ chọn 0..99: số proxy tin cậy trước api + BFF (OQ-5 spec prod-istio-routing)</td><td>DevOps xác nhận</td></tr>
+<tr><td><code>PUBLIC_ROUTE_GATEWAY_REF</code></td><td><b>Bắt buộc</b> <code>&lt;ns&gt;/&lt;name&gt;</code>: Gateway do DevOps sở hữu mà route gắn vào. Prod: <code>istio-system/istio-external-gateway</code>. Chart không tạo Gateway ở prod (<code>gateway.create: false</code>); preflight kiểm Gateway này tồn tại và có <code>PROD_HOST</code></td><td>DevOps (báo cáo 2026-11-18)</td></tr>
+</table>
+<p>Relay (§7, §12) dùng thêm danh sách vùng, mỗi máy đặt trong env của operator (không ghi giá trị vào repo): <code>AGENTOS_ZONE_NONPROD_HOSTS</code> / <code>AGENTOS_ZONE_PROD_HOSTS</code> (host DB/S3, phân cách bằng dấu phẩy; mục bắt đầu bằng <code>.</code> là hậu tố DNS) và <code>AGENTOS_ZONE_NONPROD_REGISTRIES</code> / <code>AGENTOS_ZONE_PROD_REGISTRIES</code> (host ECR). Endpoint không nằm trong danh sách nào ⇒ tool từ chối. Loopback (port-forward) mang vùng của cluster mà context trỏ tới.</p>
+<pre>set -a; . &lt;file env operator trên jump&gt;; set +a
+scripts/deploy/render-helm.sh --output "$TMPDIR/agentos-rendered"   # kiểm env + G4 + in bảng secret §5 (không chạm cluster)</pre>
+</section>
+
+<section class="card">
+<h2>4. Điều kiện DB (DevOps làm, AgentOS kiểm)</h2>
+<table>
+<tr><th>#</th><th>Yêu cầu</th><th>Kiểm</th></tr>
+<tr><td>D1</td><td>Extensions <code>vector</code> (pgvector ≥ 0.8), <code>unaccent</code>, <code>pgcrypto</code> có sẵn trong DB <code>agentos</code> (hoặc role app được phép <code>CREATE EXTENSION</code>)</td><td><code>SELECT extname, extversion FROM pg_extension;</code> (DevOps chạy, gửi output)</td></tr>
+<tr><td>D2</td><td>Role <code>agentos</code> là owner DB <code>agentos</code> và có <code>CREATEROLE</code>, <b>hoặc</b> DevOps tạo sẵn <code>domain_writer</code>/<code>domain_reader</code>. Thiếu ⇒ cô lập domain xuống cấp âm thầm</td><td><code>\du</code></td></tr>
+<tr><td>D3</td><td>3 database: <code>agentos</code>, <code>temporal</code>, <code>temporal_visibility</code></td><td><code>\l</code></td></tr>
+<tr><td>D4</td><td>Temporal namespace <code>default</code> đã đăng ký (retention 7 ngày). Dùng tên khác ⇒ đặt <code>AGENTOS_TEMPORAL_NAMESPACE</code> trong overlay api + worker trước deploy</td><td>Temporal admin-tools: <code>temporal operator namespace describe default</code></td></tr>
+<tr><td>D5</td><td>Backup + WAL archive lên FCI đang chạy, có biên bản test PITR (P8, P13)</td><td>Biên bản DevOps</td></tr>
+</table>
+</section>
+
+<section class="card">
+<h2>5. Secret nạp vào AWS Secrets Manager (prod)</h2>
+<p><b>Store (B 2026-11-18, #2251):</b> AWS Secrets Manager qua <code>SecretStore</code> tên <code>aws-secretsmanager</code> ở từng namespace (<code>agentos</code>, <code>agentos-external</code>). Region ap-southeast-1: Local Zone không có dịch vụ secret — rủi ro tồn dư đã chấp nhận, như control plane (Q9). Chart ghi tên secret đầy đủ (<code>/agentos/prod/…</code>), nên SecretStore <b>không</b> được đặt <code>spec.provider.aws.prefix</code> (ESO sẽ nối prefix vào trước và mọi tên sai). Kiểm trên jump: <code>kubectl --context "$PROD_KUBE_CONTEXT" -n agentos get secretstore aws-secretsmanager -o jsonpath='{.spec.provider.aws.prefix}'</code> ra rỗng (cùng lệnh cho <code>-n agentos-external</code>).</p>
+<p><b>Layout gom theo release (spec <code>prod-devops-alignment</code> R-1):</b> IAM theo namespace chỉ cho đọc <code>/agentos/prod/agentos-{api,worker,bff,edge-gateway}</code> và <code>/agentos/prod/s3/agentos-prod</code> (ns <code>agentos</code>), <code>/agentos/prod/agentos-mcp-external-gateway</code> (ns <code>agentos-external</code>). Vì vậy mỗi release đọc <b>đúng một</b> secret <code>/agentos/prod/&lt;release&gt;</code>, giá trị là JSON lồng <code>{"&lt;path&gt;": {"&lt;prop&gt;": …}}</code>, và ExternalSecret đọc property <code>&lt;path&gt;.&lt;prop&gt;</code> (cú pháp gjson của ESO). Riêng <code>s3</code> đọc phẳng từ secret của DevOps <code>/agentos/prod/s3/agentos-prod</code> (<code>access_key</code>, <code>secret_key</code>); cùng secret đó có bucket, region, endpoint không phải secret, dùng cho env §3. Hình dạng (giá trị giả):</p>
+<pre>/agentos/prod/agentos-api
+{"db":     {"username": "…", "password": "…"},
+ "redis":  {"url": "…", "pubsub_url": "…"},
+ "vault":  {"transit_key": "…"},
+ "keycloak": {"admin_client_secret": "…"},
+ …}
+/agentos/prod/agentos-mcp-external-gateway
+{"mcp-external": {"adapter_key": "…", "&lt;server_key&gt;": {"app_key": "…", "app_secret": "…"}}}</pre>
+<p>Sửa một nhóm thì giữ nguyên các nhóm khác trong cùng secret: ghi đè cả JSON là mất nhóm người khác đã nạp (DevOps nạp nhóm <code>keycloak</code>/<code>bff</code> vào cùng secret).</p>
+<p><b>Danh sách chính xác lấy từ chart, không viết tay:</b> <code>render-helm.sh</code> (§3) in bảng <code>SECRETS MANAGER — secret → required properties</code> từ các ExternalSecret đã render, chỉ có tên. <b>Output của script là nguồn đúng</b>; bản dưới là ảnh chụp ngày 2026-11-18 để hình dung. Danh sách server của <code>mcp-external</code> phụ thuộc file <code>PROD_MCP_EXTERNAL_GATEWAY_VALUES</code>.</p>
+<pre>/agentos/prod/agentos-api                   browser-worker.internal_token, db.password, db.username, edge-signing.private_key, fptchat.bot_token, keycloak.admin_client_secret, llm.rerank_api_key, log-center.auth, redis.pubsub_url, redis.url, vault.transit_key
+/agentos/prod/agentos-bff                   bff.cookie_secret, bff.internal_token, bff.oidc_client_secret, bff.redis_url
+/agentos/prod/agentos-edge-gateway          edge-gateway.internal_token, edge-signing.public_key
+/agentos/prod/agentos-mcp-external-gateway  mcp-external.adapter_key, mcp-external.tiktok-shop.app_key, mcp-external.tiktok-shop.app_secret, mcp-external.zalo-oa.app_key, mcp-external.zalo-oa.app_secret
+/agentos/prod/agentos-worker                browser-worker.internal_token, db.password, db.username, edge-signing.private_key, fptchat.bot_token, keycloak.admin_client_secret, keycloak.client_secret_fptshop, keycloak.client_secret_long_chau, llm.rerank_api_key, log-center.auth, redis.pubsub_url, redis.url, vault.transit_key
+/agentos/prod/s3/agentos-prod               access_key, secret_key</pre>
+<table>
+<tr><th>Property</th><th>Env trong pod</th><th>Secret (release)</th><th>Ai nạp</th></tr>
+<tr><td><code>db.username</code>, <code>db.password</code></td><td><code>AGENTOS_DB_URL</code> (+ <code>AGENTOS_DB_MIGRATE_URL</code> ở api)</td><td>api, worker</td><td>Operator: chép <code>username</code>/<code>password</code> từ secret DevOps <code>/agentos/prod/agentos-infra/postgres</code> vào nhóm <code>db</code> của <b>cả</b> <code>agentos-api</code> và <code>agentos-worker</code></td></tr>
+<tr><td><code>redis.url</code>, <code>redis.pubsub_url</code></td><td><code>REDIS_URL</code>, <code>AGENTOS_REDIS_PUBSUB_URL</code></td><td>api, worker</td><td>Operator</td></tr>
+<tr><td><code>vault.transit_key</code> ⚠️</td><td><code>AGENTOPS_VAULT_KEY</code></td><td>api, worker</td><td>Operator (chép từ CI)</td></tr>
+<tr><td><code>browser-worker.internal_token</code></td><td><code>BROWSER_WORKER_INTERNAL_TOKEN</code></td><td>api, worker</td><td>Operator</td></tr>
+<tr><td><code>keycloak.admin_client_secret</code></td><td><code>AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET</code></td><td>api, worker</td><td>DevOps (client <code>agentos-admin</code>)</td></tr>
+<tr><td><code>keycloak.client_secret_fptshop</code>, <code>keycloak.client_secret_long_chau</code></td><td><code>AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP</code> / <code>_LONG_CHAU</code> (theo <code>externalSecrets.keycloakChains</code>)</td><td>worker</td><td>DevOps (client <code>agentos-runtime-*</code>)</td></tr>
+<tr><td><code>fptchat.bot_token</code></td><td><code>AGENTOS_FPTCHAT_BOT_TOKEN</code></td><td>api, worker</td><td>Operator</td></tr>
+<tr><td><code>edge-signing.private_key</code> ⚠️</td><td><code>AGENTOS_EDGE_SIGNING_KEY</code></td><td>api, worker</td><td>Operator (chép từ CI)</td></tr>
+<tr><td><code>edge-signing.public_key</code> ⚠️</td><td><code>AGENTOS_EDGE_SIGNING_PUBKEY</code></td><td>edge-gateway</td><td>Operator (chép từ CI)</td></tr>
+<tr><td><code>llm.anthropic_api_key</code> (chỉ tier FAQ, ADR-0084, #2306)</td><td><code>ANTHROPIC_API_KEY</code></td><td>api, worker</td><td>B</td></tr>
+<tr><td><code>llm.rerank_api_key</code></td><td><code>AGENTOS_RERANK_API_KEY</code></td><td>api, worker</td><td>Operator</td></tr>
+<tr><td><code>log-center.auth</code></td><td><code>AGENTOS_LOG_CENTER_AUTH</code></td><td>api, worker</td><td>Operator</td></tr>
+<tr><td><code>bff.cookie_secret</code>, <code>bff.internal_token</code>, <code>bff.redis_url</code></td><td><code>AGENTOS_BFF_COOKIE_SECRET</code>, <code>_INTERNAL_TOKEN</code>, <code>_REDIS_URL</code></td><td>bff (api đọc <code>internal_token</code> qua Secret của bff)</td><td>Operator</td></tr>
+<tr><td><code>bff.oidc_client_secret</code></td><td><code>AGENTOS_BFF_OIDC_CLIENT_SECRET</code></td><td>bff</td><td>DevOps (client <code>agentos-bff</code>)</td></tr>
+<tr><td><code>edge-gateway.internal_token</code></td><td><code>AGENTOS_EDGE_INTERNAL_TOKEN</code></td><td>edge-gateway (api đọc qua Secret của edge)</td><td>Operator</td></tr>
+<tr><td><code>mcp-external.adapter_key</code></td><td>Secret <code>agentos-mcp-ext-adapter-key</code>, key <code>key</code></td><td>mcp-external-gateway</td><td>Operator</td></tr>
+<tr><td><code>mcp-external.&lt;server_key&gt;.app_key</code>, <code>.app_secret</code> (+ <code>.client_id</code> nếu thuộc <code>clientIdServers</code>)</td><td>Secret <code>agentos-mcp-ext-app-credentials</code></td><td>mcp-external-gateway (Q5)</td><td>Operator</td></tr>
+<tr><td><code>access_key</code>, <code>secret_key</code> (phẳng, secret <code>/agentos/prod/s3/agentos-prod</code>)</td><td><code>AGENTOS_S3_ACCESS_KEY</code> / <code>_SECRET_KEY</code> (key app F4a)</td><td>api, worker</td><td>DevOps</td></tr>
+</table>
+<p><b>Giá trị dùng chung api + worker</b> (<code>db</code>, <code>redis</code>, <code>vault</code>, <code>browser-worker</code>, <code>keycloak.admin_client_secret</code>, <code>fptchat</code>, <code>edge-signing.private_key</code>, <code>llm</code>, <code>log-center</code>) nạp vào <b>cả hai</b> secret <code>agentos-api</code> và <code>agentos-worker</code>, cùng giá trị. Mỗi release chỉ đọc secret của chính nó, nên lệch giữa hai secret nghĩa là hai pod chạy với hai giá trị khác nhau.</p>
+<p><b>Client secret Keycloak</b> (<code>bff.oidc_client_secret</code>, <code>keycloak.admin_client_secret</code>, <code>keycloak.client_secret_{fptshop,long_chau}</code>) do DevOps (người tạo client) nạp thẳng vào đúng secret, theo yêu cầu đã gửi <code>tmp/prod-agentos/devops-keycloak-request-2026-11-18.md</code> §B5 (tài liệu local). AgentOS chỉ nhận xác nhận đã nạp, không nhận giá trị.</p>
+<p>Key có điều kiện (<code>LLM_API_KEY_&lt;TIER&gt;</code>, <code>AGENTOS_EMBEDDING_API_KEY</code>, <code>AGENTOS_REDIS_CACHE_URL</code>/<code>_LOCK_URL</code>) chỉ thêm khi cần, qua <code>externalSecrets.extraData</code> (<code>{env, path, property}</code>); ở layout gom chúng cũng đọc <code>&lt;path&gt;.&lt;property&gt;</code> từ secret của release. Bật key nào thì chạy lại <code>render-helm.sh</code> để thấy nó trong bảng. Property thiếu ⇒ ExternalSecret không sync, deploy dừng ở bước <code>eso-wait</code>.</p>
+<p><b>⚠️ Chép y nguyên từ CI, không sinh mới:</b> <code>vault.transit_key</code> (= <code>AGENTOPS_VAULT_KEY</code>; đổi là mất khả năng giải mã credential trong DB) và cặp <code>edge-signing.private_key</code> + <code>public_key</code> (đổi là mọi thiết bị Cowork phải enroll lại). <b>Operator tự chép từ Vault của CI sang Secrets Manager prod; không bao giờ qua chat, email, ticket hay file trong repo.</b></p>
+</section>
+
+<section class="card">
+<h2>6. Keycloak realm prod</h2>
+<p><b>DevOps dựng realm và client</b> (yêu cầu <code>tmp/prod-agentos/devops-keycloak-request-2026-11-18.md</code> §B: client <code>agentos-bff</code>, <code>rai-cowork</code>, <code>agentos-api</code>, <code>agentos-runtime-{fptshop,long_chau}</code>, <code>agentos-admin</code>; 32 client role trên <code>agentos-api</code>; group; mapper; hai optional scope). DevOps chọn làm tay hoặc dùng script trong repo. AgentOS chỉ chạy <code>--plan</code> (đọc) để đối chiếu, trên jump, bằng tài khoản chỉ-đọc realm DevOps cấp tạm. Mật khẩu vào qua env <code>KC_ADMIN_USER</code>/<code>KC_ADMIN_PASS</code> (nhập bằng <code>read -s</code>) hoặc stdin, không bao giờ trên argv. Realm khác <code>ain-dev</code> bắt buộc <code>--allow-realm</code> cùng tên.</p>
+<pre>export KC_URL=https://&lt;keycloak-host&gt; KC_ADMIN_REALM=&lt;realm-prod&gt;
+read -r KC_ADMIN_USER; read -rs KC_ADMIN_PASS; export KC_ADMIN_USER KC_ADMIN_PASS
+R="--realm &lt;realm-prod&gt; --allow-realm &lt;realm-prod&gt;"
+
+.venv/bin/python infra/keycloak/provision_ain_realm.py $R --web-origin https://$PROD_HOST --plan
+.venv/bin/python infra/keycloak/provision-mcp-external-scope.py $R --plan
+.venv/bin/python infra/keycloak/provision-kb-replay-scope.py   $R --plan
+.venv/bin/python infra/keycloak/provision-kb-groups.py         $R --plan    # chỉ khi IAM không push group /kb/* (--group/--assign theo README)
+
+unset KC_ADMIN_USER KC_ADMIN_PASS
+.venv/bin/python infra/keycloak/verify-pkce-login.py \
+  --issuer https://&lt;keycloak-host&gt;/realms/&lt;realm-prod&gt; --app-host $PROD_HOST --username &lt;user thật&gt;   # chạy SAU §8</pre>
+<p>Đạt: <code>--plan</code> toàn <code>= ok</code>; hai optional scope <code>= ok</code>. Dòng nào khác <code>= ok</code> ⇒ gửi DevOps đúng dòng đó để sửa, AgentOS không tự <code>--apply</code> vào realm prod. DevOps xác nhận đã nạp client secret (§5). <code>verify-pkce-login.py</code> hỏi mật khẩu, chỉ gọi hai host đã nêu.</p>
+</section>
+
+<section class="card">
+<h2>7. Image: DevOps chép theo digest</h2>
+<p>DevOps chép image app từ ECR dev sang ECR prod <b>theo digest</b> (không build lại; index đa kiến trúc giữ nguyên), cùng một tag <code>dev-&lt;sha12&gt;</code> = <code>IMAGE_TAG</code>. Đủ <b>6 image</b>: <code>agentos-api</code>, <code>agentos-worker</code>, <code>agentos-bff</code>, <code>agentos-edge-gateway</code>, <code>agentos-ui-v2</code>, <code>agentos-mcp-vendor-rest</code>. <code>agentos-mcp-vendor-rest</code> chỉ có trên ECR dev từ commit sau khi spec <code>prod-devops-alignment</code> merge (pipeline <code>deploy-eks</code> build cả 6 image cùng tag, R-6), nên tag gửi DevOps phải là tag của commit đó. Image ngoài app trong manifest (vd <code>agentgateway</code>) cũng phải nằm dưới <code>PROD_ECR_PREFIX</code>. Kiểm: dòng <code>images</code> của <code>preflight.sh</code> (§8) đọc digest mọi image trong manifest đã render.</p>
+<p><b>Cách khác: relay bundle</b> (khi DevOps không chép được). Không có đường nào giữa non-prod và prod (spec <code>prod-data-relay</code>): image đi trong bundle mã hoá, theo digest. Danh sách mặc định nằm ở <code>scripts/data/mirror_config.py</code> (<code>DEFAULT_IMAGES</code>): 6 image app ở trên, <code>postgresql-pgvector</code>, <code>agentgateway</code>, <code>nginx-unprivileged</code>, <code>redis</code>. <b>Temporal và OTel collector chưa có</b>: thêm bằng <code>--image-list</code> khi DevOps chốt tag. Làm trước cửa sổ freeze.</p>
+<p><b>Mac (non-prod):</b></p>
+<pre>.venv/bin/python scripts/data/relay_export.py --plan  --images --image-tag "$IMAGE_TAG" \
+  --source-ecr-prefix "&lt;dev ECR host&gt;/frt/agentos" --source-profile agentos-dev
+.venv/bin/python scripts/data/relay_export.py --apply --images --image-tag "$IMAGE_TAG" \
+  --source-ecr-prefix "&lt;dev ECR host&gt;/frt/agentos" --source-profile agentos-dev
+#   hỏi passphrase 2 lần (≥ 16 ký tự, không ghi ra đâu) → tmp/relay/agentos-relay-&lt;ts&gt;.tar.gpg (0600) + sha256
+scp tmp/relay/agentos-relay-&lt;ts&gt;.tar.gpg &lt;prod-jump&gt;:relay/</pre>
+<p><b>Jump (prod):</b> giải mã, dựng venv từ wheel trong bundle (không cần Internet), rồi import.</p>
+<pre>cd ~/relay &amp;&amp; umask 077
+gpg --decrypt agentos-relay-&lt;ts&gt;.tar.gpg | tar -x          # gpg hỏi passphrase
+(cd agentos-relay-&lt;ts&gt; &amp;&amp; sha256sum -c --quiet SHA256SUMS)   # in dòng nào là có file hỏng ⇒ dừng, không dựng venv
+python3 -m venv "$HOME/relay-venv"
+"$HOME/relay-venv/bin/pip" install --no-index --find-links agentos-relay-&lt;ts&gt;/wheels -r agentos-relay-&lt;ts&gt;/wheels/requirements.txt
+I="$HOME/relay-venv/bin/python agentos-relay-&lt;ts&gt;/importer/relay_import.py --images --target-context $PROD_KUBE_CONTEXT --kubeconfig &lt;kubeconfig prod&gt; --target-ecr-prefix $PROD_ECR_PREFIX --target-profile agentos-prod"
+$I --plan       # kiểm SHA256SUMS + vùng; mỗi image SKIP / WOULD PUSH
+$I --apply --confirm-target "$PROD_KUBE_CONTEXT"   # crane push, đọc lại digest == manifest
+$I --verify</pre>
+<p>Tag đã ở đúng digest ⇒ SKIP; tag đã có digest khác ⇒ dừng (IMMUTABLE, dùng tag mới); digest đọc lại khác manifest ⇒ dừng. Sau đó <code>preflight.sh</code> (§8) kiểm mọi image có trong ECR prod.</p>
+</section>
+
+<section class="card">
+<h2>8. Deploy (DB rỗng trước)</h2>
+<div class="flow">
+  <div class="fnode"><span class="t">1 preflight</span><span class="d">context, env, tools, api, ns, CRD, store, gp3, istio, gateway, images</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">2 eso-apply</span><span class="d">mọi chart, nhãn sở hữu Helm</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">3 eso-wait</span><span class="d">Ready=True, ESO_WAIT_TIMEOUT</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">4 helm</span><span class="d">api (migrate hook) → worker → bff → edge → ui-v2 → mcp → external → public-route</span></div><div class="farrow">→</div>
+  <div class="fnode good"><span class="t">5 smoke</span><span class="d">smoke-prod.sh</span></div>
+</div>
+<pre># trên prod-jump (EKS API private), LUÔN qua login shell: ssh prod-jump 'bash -lc "…"'
+# (shell không login thấy helm v3 và không có crane — script dừng và nhắc bash -lc, #2327 H-31)
+scripts/deploy/preflight.sh                 # bảng PASS/WARN/FAIL; FAIL ⇒ dừng
+scripts/deploy/deploy-prod.sh --plan        # in mọi bước + argv, không chạm cluster/registry/helm
+scripts/deploy/deploy-prod.sh --apply       # image phải có trong ECR prod trước (§7); log ở RUN_DIR</pre>
+<p>Ghim image (#2327 H-12): <code>--apply</code> đọc <code>crane digest</code> của mọi image app ở <code>IMAGE_TAG</code> một lần, TRƯỚC preflight, rồi mọi lệnh helm render <code>&lt;image&gt;:&lt;tag&gt;@sha256:…</code> (ghi ở <code>RUN_DIR/image-pin.log</code>). Dòng <code>scan</code> của preflight quét đúng digest đó: CRITICAL trong scan ECR (trạng thái <code>COMPLETE</code> của basic scanning hoặc <code>ACTIVE</code> của enhanced scanning) ⇒ FAIL; không đọc được digest hay kết quả scan ⇒ WARN, không chặn.</p>
+<p>Trước <code>--apply</code> đầu tiên của #2327 (mỗi pod chuyển từ SA <code>default</code> sang SA riêng, H-19), kiểm trên prod rằng không gì còn dựa vào <code>agentos/default</code>: <code>kubectl get authorizationpolicy,peerauthentication -A -o yaml | grep -n 'ns/agentos/sa/default'</code> rỗng; <code>kubectl -n agentos get sa default -o yaml</code> không có annotation <code>eks.amazonaws.com/role-arn</code>; <code>aws eks list-pod-identity-associations --cluster-name han1a-prod-agentos --namespace agentos</code> rỗng (không có quyền ⇒ ghi lại, hỏi DevOps). Có ràng buộc ⇒ dừng.</p>
+<p>ui-v2 đổi cổng 80 → 8080 cùng lúc với user không root (#2327 H-1): chart mới (probe 8080) với image cũ (listen 80), hay ngược lại, đều hỏng readiness. Lần deploy đầu của thay đổi này phải áp chart và image cùng lúc: <code>deploy-prod.sh --apply</code> đủ chart (prod), <code>deploy-fast.sh --helm ui-v2</code> (dev EKS) — không chỉ <code>kubectl set image</code>. <code>lifecycle.preStop.sleep</code> cần Kubernetes ≥ 1.30 (đã kiểm 2026-11-19: dev EKS và prod đều v1.35).</p>
+<p>Hai dòng preflight mới (spec <code>prod-devops-alignment</code>): <code>api</code> — API server trả <code>/readyz</code>; lỗi mạng ⇒ dừng và nhắc chạy trên <code>prod-jump</code>, lỗi khác (auth/RBAC) in nguyên văn. <code>gateway</code> — Gateway <code>PUBLIC_ROUTE_GATEWAY_REF</code> tồn tại và một host của nó nhận <code>PROD_HOST</code> cho ns <code>agentos</code>; không có ⇒ nhờ DevOps thêm host vào Gateway (chart không tạo Gateway ở prod).</p>
+<p>Không dùng <code>--atomic</code>: migration chỉ tiến, lần cài đầu lỗi mà uninstall sẽ xoá ExternalSecret đã nhận. Lỗi ⇒ script dừng, nêu release và in lệnh <code>rollback-prod.sh</code> để operator quyết.</p>
+</section>
+
+<section class="card">
+<h2>9. Smoke</h2>
+<pre>scripts/deploy/smoke-prod.sh   # trên prod-jump; probe theo infra/helm/agentos-public-route/probes.yaml + rollout + restartCount 0</pre>
+<p>Đạt: mọi probe đúng <code>live_status</code> (vd <code>/api/healthz</code> 200, <code>/api/metrics</code> và <code>/api/internal/*</code> 403, <code>/api/docs</code> · <code>/api/openapi.json</code> 404), <code>/</code>, <code>/api/healthz</code> và <code>/api/metrics</code> (một đường bị chặn ở gateway) có đủ header bảo mật của <code>securityHeaders</code> (#2327 H-8), mọi Deployment rollout xong, không pod nào restart. Sau đó chạy <code>verify-pkce-login.py</code> (§6) và đăng nhập Portal qua BFF bằng cả hai IdP.</p>
+</section>
+
+<section class="card">
+<h2>10. Kiểm FCI</h2>
+<table>
+<tr><th>#</th><th>Kiểm</th><th>Đạt</th></tr>
+<tr><td>F-a</td><td>Từ máy <b>ngoài VPN</b>: tải một file kết quả qua Portal (presigned GET tới <code>AGENTOS_S3_EXTERNAL_URL</code>)</td><td>Tải được, đúng nội dung</td></tr>
+<tr><td>F-b</td><td>Từ máy ngoài VPN: upload qua presigned PUT (Portal upload hoặc Cowork)</td><td>Object xuất hiện trong <code>agentos-prod</code></td></tr>
+<tr><td>F-c</td><td>CORS bucket (F7): <code>curl -sI -X OPTIONS -H "Origin: https://$PROD_HOST" -H "Access-Control-Request-Method: GET" "$AGENTOS_S3_EXTERNAL_URL/agentos-prod/&lt;key&gt;"</code></td><td>Có <code>Access-Control-Allow-Origin</code> đúng host; expose <code>ETag</code>, <code>Content-Length</code>, <code>Content-Range</code>. Ngày 2026-11-18 bucket <code>agentos-prod</code> chưa có CORS (TECHDEBT TD-2345) ⇒ F-c chưa đạt tới khi DevOps/FCI đặt</td></tr>
+<tr><td>F-d</td><td>Key app ghi vào bucket backup bị từ chối (F4)</td><td>DevOps gửi output</td></tr>
+</table>
+</section>
+
+<section class="card">
+<h2>11. Giới hạn Cloudflare / Istio</h2>
+<ul>
+<li><b>Q8</b> (Cloudflare): proxy read timeout ≥ 600 s, upload ≥ 100 MB, WebSockets bật. Gói không nâng được ⇒ lời gọi dài phải chuyển async/SSE trước go-live.</li>
+<li><b>OQ-2</b> (spec <code>prod-istio-routing</code>): <code>httpStreamIdleTimeout</code> của external gateway ≥ 600 s; mặc định Envoy 5′ sẽ cắt SSE/WS nghỉ lâu. ALB idle timeout ≥ 600 s (N8).</li>
+<li>Nghiệm thu: SSE giữ ≥ 5′, WSS <code>/edge/connect</code> giữ ≥ 30′, upload 50 MB qua Portal (<code>/bff/api/…</code>) thành công.</li>
+</ul>
+</section>
+
+<section class="card">
+<h2>12. Migrate dữ liệu CI → prod (relay bundle)</h2>
+<div class="flow">
+  <div class="fnode"><span class="t">Mac: relay_export.py</span><span class="d">đọc CI read-only, chỉ nhận endpoint non-prod</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">agentos-relay-&lt;ts&gt;.tar.gpg</span><span class="d">AES256, 0600, kèm importer + wheel</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">scp → jump</span><span class="d">chuyển tay qua SSH</span></div><div class="farrow">→</div>
+  <div class="fnode good"><span class="t">Jump: relay_import.py</span><span class="d">chỉ nhận endpoint prod; checksum trước lần ghi đầu</span></div>
+</div>
+<p>Không process nào giữ kết nối tới cả hai phía (spec <code>prod-data-relay</code> R-1). Export: mỗi bảng một file <code>COPY … TO STDOUT</code> (binary, TEXT cho kiểu mang OID), sequence, ledger migration, object mà dòng DB tham chiếu. Import: catalog đích (cột + kiểu từng bảng) phải <b>bằng</b> manifest, lệch ⇒ dừng trước khi ghi và nêu bảng/cột; so catalog là cổng duy nhất chứng minh dữ liệu vừa schema. Ledger <code>schema_migrations</code> của hai bên chỉ được in ra (CI gắn tag theo số build Jenkins, prod theo <code>dev-&lt;sha&gt;</code>, ledger nguồn có thể rỗng): khác nhau ⇒ một dòng <code>NOTE ledger: source … / target … — catalog comparison is the gate</code>, không dừng. Prod phải đã deploy và migrate (§8); import không ghi đè <code>schema_migrations</code> của prod. DSN, key, endpoint đi qua <b>tên biến env</b>, không argv, không in ra.</p>
+<h3>12.1 Dry-run (sau §9, trước cửa sổ; R-11)</h3>
+<p><b>Mac:</b> export đọc <b>bản clone CI trên dev EKS</b> (PG + MinIO của context <code>eks-agentos-dev</code>, ns <code>agentos-infra</code>, qua port-forward operator tự mở; hoặc host CI có trong <code>AGENTOS_ZONE_NONPROD_HOSTS</code>). <code>--plan</code> in <i>source ledger</i> = <code>schema_migrations.version</code> mới nhất của nguồn (<code>NONE</code> khi bảng rỗng); số này chỉ để đối chiếu, import không dừng vì nó.</p>
+<pre>E="--db --objects --source-context eks-agentos-dev \
+   --source-dsn-env CI_PG_DSN --source-endpoint-env CI_S3_ENDPOINT --source-bucket-env CI_S3_BUCKET \
+   --source-access-key-env CI_S3_ACCESS_KEY --source-secret-key-env CI_S3_SECRET_KEY"
+.venv/bin/python scripts/data/relay_export.py --plan  $E    # số dòng/dung lượng, số object, vùng
+.venv/bin/python scripts/data/relay_export.py --apply $E    # passphrase → tmp/relay/agentos-relay-&lt;ts&gt;.tar.gpg + sha256
+scp tmp/relay/agentos-relay-&lt;ts&gt;.tar.gpg &lt;prod-jump&gt;:relay/</pre>
+<p><b>Jump:</b> giải mã + venv như §7, rồi mở port-forward tới PG prod (role superuser tạm, P6) trong một shell riêng và đóng ngay khi xong (<code>kill %1</code>):</p>
+<pre>kubectl --context "$PROD_KUBE_CONTEXT" -n &lt;ns PG&gt; port-forward --address 127.0.0.1 svc/&lt;pg-rw&gt; 15432:5432 &amp;
+I="$HOME/relay-venv/bin/python agentos-relay-&lt;ts&gt;/importer/relay_import.py --db --objects \
+   --target-context $PROD_KUBE_CONTEXT --kubeconfig &lt;kubeconfig prod&gt; --target-dsn-env PROD_PG_DSN \
+   --target-endpoint-env FCI_S3_ENDPOINT --target-region $AGENTOS_S3_REGION --target-addressing-style $AGENTOS_S3_ADDRESSING_STYLE \
+   --target-access-key-env FCI_S3_ACCESS_KEY --target-secret-key-env FCI_S3_SECRET_KEY \
+   --target-bucket agentos-prod \
+   --map-host ci-aegis.frt.local=aegis-gw.frt.local --source-only-host ci-aegis.frt.local"
+   # --target-bucket: bucket prod khác bucket CI ⇒ import đổi tham chiếu minio://&lt;CI&gt;/, s3://&lt;CI&gt;/ sang agentos-prod
+   # --map-host / --source-only-host: host MCP hub của CI → host của prod (bước chuyển đổi, xem dưới)
+$I --plan      # SHA256SUMS, vùng, cluster, catalog = manifest, dòng ledger hoặc NOTE ledger, overwrite guard, số object cần upload, dòng refs/REWRITE/NOTE, ADDITIVE, transform</pre>
+<p><b>Đổi tham chiếu bucket (spec <code>prod-devops-alignment</code> R-4):</b> dòng DB lưu tham chiếu kèm tên bucket (<code>minio://agentos-ci/&lt;key&gt;</code>), app từ chối ref trỏ bucket khác bucket của nó. Vì vậy export <b>phải</b> có <code>--source-bucket-env</code> (đã có trong <code>$E</code>): export đếm, trong cùng snapshot, số dòng chứa <code>minio://&lt;bucket&gt;/</code> hoặc <code>s3://&lt;bucket&gt;/</code> theo từng bảng/cột kiểu chữ (<code>text</code>, <code>varchar</code>, <code>char</code>, <code>json</code>, <code>jsonb</code>, mảng chuỗi) và ghi vào manifest. Bundle thiếu số đếm này ⇒ import <code>--db</code> vào bucket khác bị từ chối trước khi ghi (<code>the bundle carries no ref counts</code>), phải export lại. Import thay tiền tố ở đúng các cột manifest liệt kê, trong cùng transaction của bảng, sau COPY; số dòng đổi khác manifest ⇒ cả bảng rollback, exit 2. Object upload vào <code>agentos-prod</code>, key giữ nguyên.</p>
+<p>Đọc <code>--plan</code>: dòng <code>refs: rewrite … → bucket agentos-prod on N column(s), M row(s)</code> rồi một dòng <code>REWRITE &lt;bảng&gt;.&lt;cột&gt;</code> cho mỗi cột. Dòng <code>NOTE &lt;bảng&gt;.&lt;cột&gt;: n row(s) name 'agentos-ci' …</code> là chỗ tên bucket xuất hiện ở dạng khác tiền tố ref: relay <b>không</b> sửa chúng và không chặn. Đọc từng dòng NOTE, chỗ nào là tham chiếu thật thì hỏi B trước cửa sổ. Relay cũng không thấy ref nằm trong payload mã hoá (<code>bytea</code>, vd các cột <code>*_encrypted</code> của bảng <code>unverified_*</code>), cột không phải kiểu chữ, hay lịch sử Temporal (spec OQ-3, TECHDEBT TD-2348).</p>
+<p><b>Bước chuyển đổi (spec <code>prod-data-relay</code> R-12..R-18, B 2026-11-18):</b> dữ liệu CI được chuyển đổi <b>một lần, lúc import</b>; app không có lớp tương thích nào, sau import dữ liệu hai môi trường độc lập. Bước này chạy sau khi nạp xong các bảng, trong một transaction, không kích trigger. Việc nó làm:</p>
+<ul>
+<li><b>T1</b> xoá phiên đăng nhập (<code>sessions</code>) đã hết hạn (<code>expires_at</code> trong quá khứ; <code>NULL</code> = không hết hạn, giữ) <b>chỉ khi không còn gì trỏ tới nó</b>: không có <code>session_worker_binding</code>, <code>skill_recordings.session_ref</code>, <code>workflow_session_bindings</code> hay <code>supersedes_session_key</code> của phiên khác, và không chuỗi nào trong JSON định nghĩa / đầu vào đã lưu bằng khoá phiên (<code>workflows</code>, <code>workflow_versions</code>, <code>workflow_drafts</code> cột <code>definition_json</code>; <code>workflow_schedules.default_inputs</code>; <code>workflow_param_sets.rows</code>; <code>skill_versions.spec_json</code>; <code>workers.config_json</code>). Phiên hết hạn còn được trỏ tới thì giữ nguyên cùng mọi liên kết, để lần đăng nhập lại kế thừa được. Không liên kết nào bị xoá hay sửa. In hai số: <code>T1.1 DELETE</code> (đã xoá) và <code>T1.2 COUNT</code> (hết hạn nhưng giữ vì còn được trỏ tới).</li>
+<li><b>T2</b> đổi host trong <code>mcp_servers.base_url</code> theo <code>--map-host &lt;host nguồn&gt;=&lt;host đích&gt;</code> (khớp đúng cả host; giữ scheme, cổng, đường dẫn). Dòng nào sau đó vẫn nằm trên host nêu ở <code>--source-only-host</code> thì bị tắt (<code>enabled = false</code>). Cuối cùng một kiểm tra: còn dòng <b>đang bật</b> nào chứa một host nguồn (nguyên host, ở bất kỳ chỗ nào trong URL, vd URL thiếu scheme mà bước đổi host không đọc được) ⇒ cả bước chuyển đổi rollback, dòng <code>T2 check …</code> nêu số dòng; sửa dòng đó (hoặc hỏi B) rồi chạy lại. Không đụng <code>mcp_endpoints</code>.</li>
+<li><b>T3</b> huỷ lượt chạy đang dở (<code>pending</code>, <code>running</code>, <code>awaiting_approval</code>, <code>awaiting_login</code> → <code>cancelled</code>, lý do ghi ở <code>runs.error</code>) vì lịch sử Temporal không được chép; phiếu duyệt và việc chờ người của các lượt đó (và của lượt bị reaper đánh <code>failed</code> với lỗi <code>Run timed out — orphaned…</code>, app vẫn coi là đang chờ) chuyển <code>cancelled</code>, bước đang <code>running</code> chuyển <code>failed</code>. Sau đó in hai số không đổi gì: <code>T3.5 COUNT</code> phiếu duyệt và <code>T3.6 COUNT</code> việc chờ người còn <code>pending</code> (lượt của chúng đã kết thúc trước khi export, hoặc không có lượt); xem lại trong hộp duyệt sau cutover.</li>
+<li><b>T4</b> tắt mọi lịch chạy (<code>workflow_schedules.enabled = false</code>, xoá <code>temporal_schedule_id</code>; giữ cron và chế độ). Quy trình đang <code>published</code> mà định nghĩa có khai trigger <code>schedule</code> hoặc <code>ticket</code> được đưa về <code>tested</code> (chỉ đổi <code>status</code>; phiên bản, <code>published_at</code> giữ nguyên) và dòng <code>trigger_cursor</code> của nó về <code>disabled</code>, để worker prod không tự bật trigger khi khởi động. Mỗi quy trình bị giữ in một dòng <code>T4.3 public.workflows id = &lt;id&gt;</code>.</li>
+<li><b>T5</b> bảng gắn với máy người dùng của CI không có trong bundle (export bỏ: <code>edge_devices</code>, <code>edge_pairings</code>, <code>edge_jobs</code>, <code>edge_device_denylist</code>, <code>edge_standing_approvals</code>, <code>edge_write_confirmations</code>, <code>device_session_probes</code>, <code>edge_test_replays</code>). Không dòng nào bị sửa: nếu một bảng được chép có khoá ngoại trỏ vào các bảng đó thì import <b>từ chối trước khi ghi</b> và nêu bảng.</li>
+</ul>
+<p>Đọc các dòng: <code>--plan</code> in <code>transform: 5 rule(s) …</code>, hai tuỳ chọn host, rồi mỗi bước một dòng <code>T&lt;n&gt;.&lt;k&gt; UPDATE|DELETE|COUNT &lt;bảng&gt; — &lt;việc&gt; (up to N row(s) in the bundle)</code> (N là số dòng của bảng trong bundle, tức chặn trên) và <code>NOT CARRIED &lt;bảng&gt;</code> cho bảng export bỏ. <code>--apply</code> in cùng các dòng đó với số dòng thật đã đổi (<code>… : 4 row(s)</code>) và dòng tổng <code>transform: … row(s) changed in … step(s)</code>; số này được ghi vào file tiến độ. <b>Ghi lại các số này vào dòng audit ở bước 7.</b> Chạy lại với <code>--skip-done</code> in <code>transform: done earlier, skipped</code> (không chạy lần hai); đổi <code>--map-host</code>/<code>--source-only-host</code> giữa hai lượt, hoặc còn bảng chưa nạp trong khi bước chuyển đổi đã có bản ghi ⇒ từ chối trước khi nạp bảng nào, phải chạy lại không có <code>--skip-done</code>. Trước khi commit, bước chuyển đổi đếm lại WHERE của mọi bước và mọi dòng <code>T&lt;n&gt; CHECK</code>: còn dòng nào ⇒ rollback cả bước (<code>transform phase rolled back — rows it should have changed remain: …</code>). Bảng đã nạp vẫn ở lại; sửa nguyên nhân rồi chạy <code>--apply --skip-done …</code> (bước chuyển đổi chưa có bản ghi nên chạy lại). Theo từng kiểm tra: <code>T1 check … stored as a quoted JSON string</code> ⇒ dòng định nghĩa/đầu vào lưu JSON dạng chuỗi có nháy: sửa dòng đó trên CI rồi export lại, hoặc hỏi B; <code>T2 check</code> ⇒ xem T2 ở trên; <code>T3 check</code>/<code>T4 check</code> ⇒ không được xảy ra (bước của chính rule đã đổi các dòng đó), dừng và hỏi B. Đo trên CI ngày 2026-11-18 (chỉ đọc): mọi kiểm tra T1/T3/T4 = 0, T2 sau khi đổi host = 0, nên lượt diễn tập 12.1 là nơi đầu tiên một lỗi như vậy sẽ hiện ra. Dòng <code>ADDITIVE &lt;bảng&gt;.&lt;cột&gt; — target only; the target fills NULL|DEFAULT &lt;biểu thức&gt;</code>: cột chỉ có ở prod, cho phép NULL hoặc có default (prod đi trước CI một migration cộng thêm, vd <code>approvals.surfaced_at</code>); import vẫn chạy, prod điền đúng giá trị in ra. Mọi lệch catalog khác vẫn dừng như cũ.</p>
+<p>Khi <code>--target-bucket</code> khác bucket của bundle, cuối <code>--apply</code> và trong <code>--verify</code> import quét <b>mọi cột</b> (ép về chữ) của mọi bảng đã nạp tìm <code>minio://&lt;bucket CI&gt;/</code>, <code>s3://&lt;bucket CI&gt;/</code>: còn dòng nào ⇒ <code>MISMATCH &lt;bảng&gt;.&lt;cột&gt;: n row(s) still reference bucket …</code>, exit 1, hỏi B. Sau đó (cùng ở <code>--verify</code>) import quét mọi cột tìm host nguồn của <code>--map-host</code>/<code>--source-only-host</code>: dòng <code>NOTE host &lt;bảng&gt;.&lt;cột&gt;: n row(s)</code> chỉ để đọc (lịch sử có thể nêu host CI); chép danh sách vào dòng audit, chỗ nào là cấu hình thật thì hỏi B. Cột <code>json</code> được đọc qua <code>jsonb</code> (ref viết dạng <code>minio:\/\/…</code> vẫn bị thấy). Cột <code>bytea</code> không quét được; dòng <code>NOTE bytea is not scanned …</code> liệt kê các cột <code>bytea</code> có dữ liệu. Cùng bucket (hoặc không có <code>--target-bucket</code>) ⇒ in <code>refs scan: skipped (…)</code>.</p>
+<p>Đọc kết quả: <code>MISMATCH</code> catalog ⇒ prod chưa migrate tới schema của nguồn (hoặc ngược lại): deploy và migrate cho khớp rồi chạy lại; overwrite guard (DB: <code>user_domain_assignments</code>/<code>runs</code>/<code>audit_events</code>; bucket: object relay không ghi) báo <code>WOULD REFUSE</code> ⇒ dừng, hỏi B (không tự thêm cờ). Bucket do DevOps tạo; relay không bao giờ tạo bucket. Lượt dry-run đầu tiên chạy <code>--apply</code> thật vào prod lúc DB còn trống để đo thời gian (T-7), rồi DevOps khôi phục DB trống trước cửa sổ.</p>
+<h3>12.2 Migrate thật (cửa sổ freeze)</h3>
+<ol>
+<li>DevOps mở cửa sổ: role superuser tạm (P6/M2), base backup PG prod lên FCI (M3). Không mở route nào giữa dev và prod.</li>
+<li><b>Không freeze CI</b> (quyết định của B 2026-11-18, issue #2276): export là ảnh chụp tại một thời điểm; việc xảy ra trên CI sau đó ở lại CI, dữ liệu hai môi trường độc lập từ lúc import. Lượt chạy còn dở trong ảnh chụp được bước chuyển đổi T3 huỷ. Export trên Mac như 12.1 (<code>relay_export.py --apply $E</code>) và <code>scp</code> lên jump.</li>
+<li>Prod: dừng ghi trong lúc import — <code>kubectl --context "$PROD_KUBE_CONTEXT" -n agentos scale deployment/agentos-api deployment/agentos-worker deployment/agentos-worker-browser --replicas=0</code>.</li>
+<li>Jump: <code>$I --plan</code> rồi <code>$I --apply --confirm-target "$PROD_KUBE_CONTEXT"</code> (kiểm toàn bộ checksum trước lần ghi đầu; mỗi bảng một transaction, số dòng và số tham chiếu đã đổi phải bằng manifest, lệch ⇒ bảng đó rollback; sau đó bước chuyển đổi T1–T5 và lượt quét tham chiếu) → <code>$I --verify</code> (thoát 1 nếu lệch dòng, sequence, catalog, sha256 object trong <code>agentos-prod</code>, còn dòng nào ở bất kỳ cột nào trỏ tới bucket CI: <code>… row(s) still reference bucket …</code>, hoặc bước chuyển đổi chưa có hiệu lực trên dữ liệu đích: <code>MISMATCH transform T&lt;n&gt;.&lt;k&gt; … row(s) still match</code>). <code>--verify</code> chạy lại điều kiện WHERE của mọi bước T1–T4 và mọi kiểm tra của rule trên prod, mỗi cái phải đếm được 0 dòng; vì vậy dùng đúng <code>$I</code> (cùng <code>--map-host</code>/<code>--source-only-host</code>) và chạy <b>trước</b> khi mở app (sau đó chủ quy trình bật lại lịch, publish lại, và các số đó đổi theo). <code>sessions</code> được so bằng: số dòng trên prod + số dòng T1 đã xoá (ghi trong file tiến độ) = số dòng trong bundle. Bản ghi được ghi trước khi commit kèm mã transaction; nếu mất kết nối sau commit, lượt chạy sau hỏi prod <code>pg_xact_status</code> và giữ đúng số đã xoá, không chạy bước chuyển đổi lần hai (in <code>transform: committed earlier …, recorded now</code>). Vì thế chạy <code>--verify</code> <b>trước</b> bước dọn (<code>--purge</code> xoá file tiến độ).</li>
+<li>Bị ngắt giữa chừng ⇒ <code>$I --apply --skip-done --allow-nonempty-target --confirm-target "$PROD_KUBE_CONTEXT"</code> (bảng đã xong bỏ qua; object đã đúng sha256 bỏ qua; file tiến độ ghi bucket đích của từng bảng, resume với <code>--target-bucket</code> khác lượt trước ⇒ từ chối trước khi ghi). <code>--allow-nonempty-target</code> <b>chỉ</b> để resume lượt import của chính cửa sổ này.</li>
+<li><b>Điều kiện cứng trước khi mở lại app</b> (spec <code>prod-data-relay</code> R-15): <code>agentos-api</code> và <code>agentos-worker</code> của prod <b>không</b> có <code>AGENTOS_PACK_SYNC_MODE</code> khác <code>off</code> và <b>không</b> có <code>AGENTOS_SEED_DEMO_PACKS</code>, ở <code>env:</code> lẫn trong ConfigMap/Secret nạp qua <code>envFrom</code>. Lý do: đồng bộ pack lúc API khởi động publish lại quy trình <code>tested</code> mà pack muốn <code>published</code>, tức đúng các quy trình T4 vừa giữ, rồi worker bật trigger của chúng (test <code>test_a_pack_install_would_publish_a_held_workflow_again</code>). Đọc (chỉ in tên khoá, giá trị của hai khoá này không phải bí mật):
+<pre>K="kubectl --context $PROD_KUBE_CONTEXT -n agentos"
+KEYS='^AGENTOS_(PACK_SYNC_MODE|SEED_DEMO_PACKS)$'
+for d in agentos-api agentos-worker; do
+  $K get deploy "$d" -o json | jq -r --arg d "$d" --arg k "$KEYS" \
+    '.spec.template.spec.containers[] | .name as $c | (.env // [])[] | select(.name|test($k))
+     | "\($d)/\($c) env \(.name)=\(.value // "(valueFrom)")"'
+  for cm in $($K get deploy "$d" -o jsonpath='{.spec.template.spec.containers[*].envFrom[*].configMapRef.name}'); do
+    $K get cm "$cm" -o json | jq -r --arg d "$d" --arg cm "$cm" --arg k "$KEYS" \
+      '.data // {} | to_entries[] | select(.key|test($k)) | "\($d) configmap/\($cm) \(.key)=\(.value)"'
+  done
+  for sec in $($K get deploy "$d" -o jsonpath='{.spec.template.spec.containers[*].envFrom[*].secretRef.name}'); do
+    $K get secret "$sec" -o json | jq -r --arg d "$d" --arg s "$sec" --arg k "$KEYS" \
+      '.data // {} | keys[] | select(test($k)) | "\($d) secret/\($s) has \(.)"'
+  done
+done</pre>
+Đạt khi lệnh <b>không in dòng nào</b> (hoặc chỉ <code>AGENTOS_PACK_SYNC_MODE=off</code>). Có dòng khác ⇒ <b>không</b> scale app lên, hỏi B. Giữ nguyên điều kiện này cho tới khi mọi quy trình bị giữ ở T4 đã được chủ của nó publish lại.</li>
+<li>Đóng port-forward PG. Mở lại app rồi migrate schema hai lần (lần 2 áp phần tenant augmentation): <code>kubectl --context "$PROD_KUBE_CONTEXT" -n agentos scale deployment/agentos-api deployment/agentos-worker --replicas=2</code>, <code>kubectl --context "$PROD_KUBE_CONTEXT" -n agentos scale deployment/agentos-worker-browser --replicas=1</code>; sau đó <code>kubectl --context "$PROD_KUBE_CONTEXT" -n agentos exec deploy/agentos-api -- python -m services.runtime.migrate</code> (chạy 2 lần) và <code>kubectl --context "$PROD_KUBE_CONTEXT" -n agentos rollout restart deployment/agentos-api deployment/agentos-worker deployment/agentos-worker-browser</code>.</li>
+<li>§9 smoke + §13 nghiệm thu. Ghi một dòng audit vào <code>prod-status.md</code>: thời điểm, sha256 bundle (in ở bước export), người chạy (OQ-2 spec).</li>
+<li><b>Dọn (M5):</b> jump — <code>"$HOME/relay-venv/bin/python" agentos-relay-&lt;ts&gt;/importer/relay_import.py --purge --bundle agentos-relay-&lt;ts&gt;</code> (xoá thư mục giải nén, file <code>.tar.gpg</code> và file tiến độ bên cạnh, in một dòng xác nhận), <code>rm -rf "$HOME/relay-venv"</code>; Mac — <code>rm tmp/relay/agentos-relay-&lt;ts&gt;.tar.gpg</code> (thư mục plaintext đã tự xoá sau khi mã hoá). DevOps thu hồi superuser tạm, xoá credential migrate.</li>
+</ol>
+<p><b>Sau cutover, việc của người dùng:</b> máy người dùng (Cowork) phải <b>liên kết lại</b> với prod (thiết bị, mã ghép, phê duyệt theo máy của CI không được chép). Lịch chạy do người dùng tạo đều đang tắt: chủ quy trình <b>bật lại</b> từng lịch trên Portal, lúc đó lịch được tạo mới trong Temporal của prod với cron cũ. Quy trình bị giữ ở T4 phải được chủ quy trình publish lại (danh sách ở dưới). Lượt chạy bị huỷ ở T3 phải chạy lại. Phiên đăng nhập cổng đã hết hạn không còn: người dùng đăng nhập lại và gắn phiên mới cho quy trình.</p>
+<p class="muted">Trạng thái Temporal không migrate; worker tự dựng lại lịch nền tảng khi khởi động.</p>
+<p><b>Quy trình bị giữ ở T4 (spec <code>prod-data-relay</code> OQ-6, đã quyết):</b> danh sách lấy từ các dòng <code>T4.3 public.workflows id = …</code> của <code>--apply</code> (cũng nằm trong file tiến độ, mục <code>transform.listed</code>); chép danh sách này vào dòng audit ở bước 7 <b>trước</b> khi dọn. Khi tích hợp của prod đã sẵn sàng, chủ quy trình <b>publish lại</b> từng quy trình trên Portal; lúc đó trigger được bật trong Temporal của prod. Lưu ý: bước đồng bộ pack lúc API khởi động sẽ tự publish lại quy trình <code>tested</code> mà pack muốn <code>published</code>, nếu các cổng publish đều qua; vì vậy điều kiện cứng ở bước 6 (đồng bộ pack tắt, không seed pack demo) phải đúng trước khi mở app. Sau khi mở app vẫn kiểm lại <code>status</code> của các quy trình trong danh sách và báo B nếu có cái nào đã <code>published</code>.</p>
+</section>
+
+<section class="card">
+<h2>13. Nghiệm thu</h2>
+<ul>
+<li><code>preflight.sh</code> PASS; <code>smoke-prod.sh</code> 0 FAIL; không pod restart sau 30′ soak.</li>
+<li>Đăng nhập Portal qua BFF bằng cả 2 IdP; <code>/bff/api/auth/me</code> đúng tenant, roles, <code>identity_provider</code>.</li>
+<li><code>relay_import.py --verify</code> (cả <code>--db --objects --images</code>) exit 0.</li>
+<li>Credential đã mã hoá trong DB giải mã được (một kết nối MCP/BYOT có sẵn chạy được) ⇒ vault key đúng.</li>
+<li>Một thiết bị Cowork đã enroll trên CI kết nối được <code>/edge/connect</code> không cần enroll lại ⇒ cặp khoá ký đúng.</li>
+<li>Một lượt chạy workflow end-to-end + một lượt KB chat có trích dẫn.</li>
+<li>F-a..F-d (§10) và giới hạn §11 đạt; alert bắn thử tới nhóm FPT Chat vận hành.</li>
+<li>B ký biên bản cutover.</li>
+</ul>
+</section>
+
+<section class="card">
+<h2>14. Rollback</h2>
+<pre>scripts/deploy/rollback-prod.sh --plan                                   # in lệnh, không chạm cluster
+scripts/deploy/rollback-prod.sh --apply                                  # mọi release, ngược thứ tự deploy
+scripts/deploy/rollback-prod.sh --apply --release agentos-api --revision &lt;N&gt;
+scripts/deploy/smoke-prod.sh</pre>
+<p><b>Migration DB chỉ tiến.</b> <code>helm rollback</code> trả image/manifest, không trả schema. Nếu image cũ không chạy được trên schema mới, khôi phục bằng PITR:</p>
+<ol>
+<li>Scale api, worker, worker-browser về 0 (lệnh ở 12.2 bước 3).</li>
+<li>DevOps restore PITR theo runbook restore của họ (P8, P13) về thời điểm ngay trước lần deploy/migrate (base backup M3 khi cutover).</li>
+<li><code>rollback-prod.sh --apply</code> về revision tương ứng; scale lại; <code>smoke-prod.sh</code>.</li>
+<li>Cutover lỗi trước khi mở cho người dùng ⇒ bỏ freeze CI, người dùng tiếp tục trên CI; ghi lại nguyên nhân trước lần thử sau.</li>
+</ol>
+</section>
+
+<section class="card">
+<h2>15. Rủi ro tồn dư</h2>
+<table>
+<tr><th>Rủi ro</th><th>Hiện trạng</th><th>Giảm thiểu / chủ</th></tr>
+<tr><td>K8s Secret (do ESO sync) nằm trong etcd của control plane EKS ở <b>Singapore</b> (Q9)</td><td>Không tránh được với EKS</td><td>KMS envelope encryption bằng CMK (K11), audit truy cập, xoay vòng; DevOps liệt kê đầy đủ (Q9). B chấp nhận rủi ro bằng văn bản</td></tr>
+<tr><td>Chart <code>agentos-mcp-gateway</code> không có NetworkPolicy (egress không giới hạn)</td><td>Ghi nợ TECHDEBT</td><td>Thêm NetworkPolicy theo <code>PROD_EGRESS_MCP</code> trước khi mở MCP nội bộ prod</td></tr>
+<tr><td>Cowork kênh prod + feed cập nhật chưa làm (OQ-1)</td><td>Ngoài phạm vi spec này</td><td>Spec riêng sau Q4/Q6/Q7; trước đó Cowork prod chưa phát hành</td></tr>
+<tr><td>Image Temporal/OTel chưa pin và mirror vào ECR prod</td><td>Ghi nợ TECHDEBT</td><td>DevOps chốt tag, thêm qua <code>relay_export.py --image-list</code></td></tr>
+<tr><td>Bucket FCI <code>agentos-prod</code> chưa mã hoá lúc nghỉ (SSE-S3 của FCI lỗi), chưa có CORS, chưa có lifecycle/giữ backup hằng tháng</td><td>Go-live không chờ (spec <code>prod-devops-alignment</code> OQ-1); TECHDEBT TD-2344…TD-2346</td><td>B hỏi FCI default encryption; SSE-C trong app là spec riêng nếu FCI không làm được. CORS phải có trước F-c (§10)</td></tr>
+<tr><td>Tham chiếu bucket CI trong payload mã hoá (<code>bytea</code>), cột không phải kiểu chữ, lịch sử Temporal không được relay đổi</td><td>Spec <code>prod-devops-alignment</code> OQ-3 chờ B; TECHDEBT TD-2348</td><td>Đọc dòng NOTE của <code>--plan</code> (§12.1); phương án alias bucket ở phía đọc nằm trong OQ-3</td></tr>
+<tr><td>Form mật khẩu Portal (direct grants trên <code>agentos-bff</code>)</td><td>Giữ tạm theo CTO</td><td>Rate limit <code>/bff/auth/*</code> (N12), bỏ sau</td></tr>
+</table>
+</section>
+
+</div>
+</body>
+</html>

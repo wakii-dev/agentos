@@ -30,6 +30,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/deploy-fast.sh"
 CHARTS = ("api", "worker", "bff")
+APPS = ("api", "ui-v2", "worker", "bff", "edge-gateway")   # the images `all` rolls out
+VENDOR_REST_DF = "connectors/agentos-mcps-template/servers/vendor-rest/Dockerfile"
 REGISTRY = "registry.example.test"
 
 STUB = """#!/usr/bin/env bash
@@ -46,6 +48,12 @@ def _fake_repo(tmp_path: Path, with_secret: tuple[str, ...]) -> Path:
     shutil.copytree(ROOT / "scripts/lib", repo / "scripts/lib")
     shutil.copy2(SCRIPT, repo / "scripts/deploy-fast.sh")
     (repo / ".dockerignore").write_text("", encoding="utf-8")
+    # Build sources: the script only checks the Dockerfile exists; the stub docker builds nothing.
+    (repo / "infra/docker").mkdir(parents=True)
+    for svc in APPS:
+        (repo / f"infra/docker/{svc}.Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    (repo / VENDOR_REST_DF).parent.mkdir(parents=True)
+    shutil.copy2(ROOT / VENDOR_REST_DF, repo / VENDOR_REST_DF)
     secrets = repo / "tmp/dev-eks/secrets"
     secrets.mkdir(parents=True)
     for svc in CHARTS:
@@ -86,7 +94,8 @@ def _stub_bin(tmp_path: Path) -> Path:
 
 
 def _run(
-    tmp_path: Path, *args: str, with_secret: tuple[str, ...] = CHARTS
+    tmp_path: Path, *args: str, with_secret: tuple[str, ...] = CHARTS,
+    extra_env: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     repo = _fake_repo(tmp_path, with_secret)
     log = tmp_path / "calls.log"
@@ -101,6 +110,7 @@ def _run(
         "DEV_EKS_KUBECONFIG": str(tmp_path / "kubeconfig"),
         "DEV_EKS_REGISTRY": REGISTRY,
         "DEV_EKS_REGISTRY_AUTH_FILE": str(tmp_path / "auth.json"),
+        **(extra_env or {}),
     }
     for key in ("KUBE_CONTEXT", "KIND_CLUSTER_NAME", "APP_NAMESPACE", "DEV_EKS_OIDC_CLIENT_FILE",
                 "DEV_EKS_HOST", "DEV_EKS_OIDC_ISSUER"):
@@ -184,3 +194,59 @@ def test_explicit_target_eks_still_works(tmp_path: Path) -> None:
     out, calls = _run(tmp_path, "--target", "eks", "--no-build", "api", with_secret=())
     assert out.returncode == 0, out.stdout + out.stderr
     assert any("set image deployment/agentos-api" in c for c in calls), calls
+
+
+def _builds(calls: list[str]) -> dict[str, str]:
+    """image ref → the `docker buildx build` call that pushed it."""
+    out = {}
+    for c in calls:
+        if c.startswith("docker buildx build "):
+            argv = c.split()
+            out[argv[argv.index("-t") + 1]] = c
+    return out
+
+
+def test_all_builds_vendor_rest_with_the_apps_tag_and_never_rolls_it(tmp_path: Path) -> None:
+    # spec prod-devops-alignment R-6: the CI deploy (`deploy-eks.sh` → `deploy-fast.sh --target
+    # eks all`) leaves ECR dev with every image prod deploys under ONE tag, vendor-rest included.
+    out, calls = _run(tmp_path, "--target", "eks", "all", with_secret=(),
+                      extra_env={"EKS_BUILDER_USE_EXISTING": "1"})
+    assert out.returncode == 0, out.stdout + out.stderr
+    builds = _builds(calls)
+    repos = {ref.rsplit(":", 1)[0]: ref.rsplit(":", 1)[1] for ref in builds}
+    names = {f"agentos-{s}" for s in (*APPS, "mcp-vendor-rest")}
+    assert set(repos) == {f"{REGISTRY}/frt/agentos/{n}" for n in names}, sorted(repos)
+    assert len(set(repos.values())) == 1, repos            # one tag for all six
+    tag = repos[f"{REGISTRY}/frt/agentos/agentos-api"]
+    vr = builds[f"{REGISTRY}/frt/agentos/agentos-mcp-vendor-rest:{tag}"]
+    argv = vr.split()
+    assert argv[argv.index("-f") + 1].endswith(f"/{VENDOR_REST_DF}"), vr
+    # Context = the MCP repo template (the Dockerfile's COPY paths are relative to it).
+    assert argv[argv.index("--progress=plain") - 1].endswith("/connectors/agentos-mcps-template"), vr
+    assert "BASE_REGISTRY=docker.io/library" in vr
+    # Build + push only: no dev chart runs it, so nothing is rolled or upgraded for it.
+    assert not [c for c in calls if "vendor-rest" in c and not c.startswith("docker buildx build ")]
+    assert any("set image deployment/agentos-api" in c for c in calls), calls
+
+
+def test_app_builds_keep_the_repo_root_context(tmp_path: Path) -> None:
+    out, calls = _run(tmp_path, "api", with_secret=(), extra_env={"EKS_BUILDER_USE_EXISTING": "1"})
+    assert out.returncode == 0, out.stdout + out.stderr
+    (api,) = _builds(calls).values()
+    argv = api.split()
+    assert argv[argv.index("-f") + 1].endswith("/repo/infra/docker/api.Dockerfile"), api
+    assert argv[argv.index("--progress=plain") - 1].endswith("/repo"), api
+
+
+def test_no_build_all_skips_the_build_only_image(tmp_path: Path) -> None:
+    out, calls = _run(tmp_path, "--no-build", "all", with_secret=())
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "[mcp-vendor-rest] build-only image: nothing to roll out" in out.stdout
+    assert not [c for c in calls if "vendor-rest" in c], calls
+
+
+def test_vendor_rest_dockerfile_takes_the_builders_base_registry() -> None:
+    # The in-cluster builder cannot reach harbor; it passes BASE_REGISTRY (eks-builder.sh).
+    text = (ROOT / VENDOR_REST_DF).read_text(encoding="utf-8")
+    assert "ARG BASE_REGISTRY=" in text
+    assert "FROM ${BASE_REGISTRY}/python:3.12-slim" in text

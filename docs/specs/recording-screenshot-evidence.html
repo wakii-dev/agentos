@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chụp màn hình trong bản ghi thao tác</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chụp màn hình trong bản ghi thao tác → ảnh bằng chứng trên Jira</h1>
+  <div class="sub">Spec slug <code>recording-screenshot-evidence</code> · Issue <code>#2029</code> · Owner <code>HungNT49</code> · Born 2026-11-12</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td>Bản nháp đầu.</td></tr>
+      <tr><td>2026-11-12</td><td>B duyệt spec. OQ-5: mặc định chụp <b>cả trang</b> (<code>scope</code> vắng ⇒ <code>full_page</code>). B tách phần năng lực chụp ảnh (T-1…T-5, T-7) làm trước; T-6 (gắn INC-15.1) chờ OQ-1…OQ-4.</td></tr>
+      <tr><td>2026-11-12</td><td>Review Pass 1 tìm ra P1-B: skill thư viện không tìm được bản ghi, vì bản ghi và phiên gắn theo <code>skill_id</code>. B chọn hướng <b>gắn theo bản ghi</b>. Thêm R-11 và T-9 (cần B duyệt lại vì đổi luật sở hữu bản ghi; B đã chọn trong chat).</td></tr>
+      <tr><td>2026-11-12</td><td>Review Pass 2 (T-9 / R-11): khôi phục điều kiện chủ sở hữu khi nạp bản ghi (P1-C); chặn <code>POST /runs</code> tự khai <code>_on_behalf_of</code> / <code>_run_chain</code> (P0 có sẵn từ trước); cập nhật cột Status ở §Tasks.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Template AMS của <code>wf_ams_inc_15_1</code> (Đơn hàng đã huỷ nhưng điểm không hoàn) có hai bước
+      <b>Ghi</b>. Bước 4.3 chụp lưới voucher đổi điểm Fsell trên <b>Web Promotion</b>, bước 4.5 chụp lưới lịch sử
+      tích/tiêu điểm trên <b>Outbound</b>; cả hai ảnh được đính kèm lên ticket Jira. Hiện nền tảng chưa có bước
+      nào dạng "mở web → chụp → đính kèm":</p>
+    <ul>
+      <li>Replay phía server (<code>services/runtime/browser_worker.py</code>) chụp một ảnh full-page ở cuối, chỉ để
+        làm bằng chứng nội bộ. <code>writer.upload</code> trả về <b>artifact id</b> chứ không trả tham chiếu
+        <code>minio://</code>, và không bước sau nào đọc được ảnh này.</li>
+      <li>Bước fetch <code>browser_recording</code> (<code>activities/recording_fetch.py:351</code>) <b>bắt buộc</b>
+        replay phải tải về một tệp; không có tệp thì báo lỗi.</li>
+      <li>Danh sách thao tác (<code>skill_types/_schemas.py:14</code>) không có thao tác chụp ảnh.
+        <code>capture_page</code> chỉ lưu HTML, và chỉ chạy được trên Cowork extension.</li>
+      <li>Đường đính kèm hiện có (INC-08.1 → WF-W1-02 <code>s06a_jira_add_attachment</code>, chạy sau bước duyệt, qua
+        <code>tools/mcp_file_input.py</code>) chỉ nhận <b>một</b> ảnh (<code>evidence_ref</code>).</li>
+    </ul>
+    <p>Người dùng (B) chốt hướng làm: <b>ghi thao tác + chụp ảnh</b>, chạy bằng <b>phiên đăng nhập đã lưu</b>. Không dựng
+      ảnh từ dữ liệu.</p>
+    <p><b>Harness component:</b> Tool (thao tác ghi/replay) + Observability (bằng chứng) + Governance (đính kèm
+      sau khi duyệt). Năng lực tổng quát: mọi bản ghi đều dùng được, INC-15.1 chỉ là ca dùng đầu tiên.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Thao tác mới <code>screenshot</code> trong bản ghi: <code>name</code> (tên ảnh, slug), <code>scope</code>
+        = <code>viewport</code> | <code>full_page</code> | <code>element</code> (dùng <code>selectors</code>), <code>mask</code>
+        (danh sách selector bị che, tuỳ chọn). Đây là bước thụ động, không đổi trạng thái trang.</td>
+        <td>Schema nhận đúng bước hợp lệ; <code>element</code> không có selector, <code>name</code> sai mẫu hoặc trùng tên trong cùng bản ghi ⇒ bị từ chối khi lưu. Test schema đỏ khi bỏ ràng buộc.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Replay trên server thực hiện <code>screenshot</code>: lưu PNG vào kho tệp của lượt chạy và trả
+        <code>screenshots[] = {name, ref (minio://…), filename, size_bytes, sha256}</code>.</td>
+        <td>Không tìm thấy element ⇒ bước lỗi kèm ảnh lỗi như mọi bước khác, <b>không</b> sinh ảnh rỗng. Ảnh &gt; 5 MB ⇒ lỗi (không cắt bớt). Key nằm dưới <code>tenants/&lt;t&gt;/runs/&lt;run&gt;/browser/</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Bước fetch <code>browser_recording</code> chạy được với bản ghi <b>chỉ chụp ảnh</b> (không có tệp tải về) và đưa ảnh ra cho bước sau.
+        Thêm skill thư viện <code>web_capture_by_recording@1.0.0</code> (loại kỹ năng <code>fetch</code>).</td>
+        <td>Output là bảng, mỗi ảnh một dòng <code>{name, ref, filename}</code>, đọc được bằng <code>${step.…}</code>. Bản ghi không có tệp tải về <b>và</b> không có ảnh ⇒ vẫn lỗi như hiện nay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Replay chạy bằng <b>phiên đăng nhập đã lưu</b> gắn với nhân viên số, theo cơ chế hiện có (binding, run gate, <code>awaiting_login</code>). Không có đường đăng nhập mới.</td>
+        <td>Phiên chết hoặc không rõ trạng thái ⇒ lượt dừng ở <code>awaiting_login</code> và không chụp gì. Test dùng lại phiên giả lập của lane hiện có.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>WF-W1-02 đính kèm <b>nhiều</b> ảnh: thêm input <code>evidence_files</code> (danh sách <code>{ref, filename}</code>, handoff_only). Đính kèm từng ảnh sau bước duyệt bằng <code>for_each</code>, bỏ qua tệp ticket đã có cùng tên. <code>evidence_ref</code> cũ vẫn chạy (INC-08.1 không đổi).</td>
+        <td>Golden W1-02: 0 ảnh, 1 ảnh (đường cũ), 2 ảnh, 1 ảnh đã có trên ticket. Tệp không do chuỗi lượt tạo ⇒ bị từ chối (<code>_require_own_file</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Gắn vào <code>wf_ams_inc_15_1</code>: bước 4.3 chụp Web Promotion theo SĐT, bước 4.5 chụp Outbound theo SĐT. Hai ảnh được chuyển cho bước đính kèm (xem OQ-1).</td>
+        <td>Golden INC-15.1 (mock) có đủ 2 ảnh; pack lint 0 finding; version workflow +1 patch (R-16 của factory).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><code>mask</code> che các element được khai bằng một khối đặc (Playwright <code>mask</code>).</td>
+        <td>Test: element được che không còn chữ trong ảnh (so pixel vùng che). Mặc định cho INC-15.1 theo OQ-2.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td>Sửa bước chụp trong Recording Studio: chèn bước "Chụp ảnh" sau một bước bất kỳ; sửa <code>name</code>/<code>scope</code>/selector/<code>mask</code>; nhãn vi + en.</td>
+        <td><code>npm run check:fe</code> + vitest xanh; user guide VN/EN cập nhật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Cowork extension (lane thiết bị) <b>từ chối rõ ràng</b> bản ghi có <code>screenshot</code>, vì lane này chưa hỗ trợ chụp ảnh.</td>
+        <td>Dispatch tới thiết bị ⇒ lỗi có lý do, không bỏ qua bước một cách âm thầm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Đo được: metric <code>agentos_replay_screenshot_total{outcome}</code> + histogram kích thước ảnh. Đính kèm vẫn ghi audit <code>mcp.file.outbound</code>.</td>
+        <td><code>/metrics</code> của worker có metric; test đếm theo outcome.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-11</td><td><b>Quyền replay theo bản ghi</b> (B, 2026-11-12). Một bước được replay bản ghi <code>recording_id</code> khi bản ghi đó cùng tenant với lượt chạy <b>và</b> được khai trong chính bước đó của định nghĩa workflow đang chạy. Bỏ điều kiện "chỉ skill đã dạy mới replay được". Phiên đăng nhập lấy theo bản ghi (<code>session_ref</code> của bản ghi, đường resolver đã có sẵn), không theo <code>skill_id</code>. Đường skill tự dạy hiện có vẫn chạy như cũ.</td>
+        <td>(a) Skill thư viện chạy được trong workflow với bản ghi gắn riêng. (b) Một workflow dùng 2 bản ghi ở 2 web ⇒ mỗi bước dùng đúng phiên của bản ghi mình, test đỏ khi lẫn. (c) Bản ghi tenant khác, hoặc không được khai trong bước ⇒ từ chối, có lý do. (d) Kiểm <code>on_behalf_of</code> = chủ phiên (BYOT) giữ nguyên. (e) Test hiện có của đường skill tự dạy vẫn xanh.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted"><b>Không làm:</b> chụp ảnh trên Cowork extension; đổi logic kết luận của INC-15.1 (hoàn điểm theo
+      Outbound, PL2.2), việc này có issue riêng; dựng ảnh từ dữ liệu (đã có <code>table_evidence_image</code>);
+      nâng Playwright.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Dạy (một lần)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Thu phiên đăng nhập</span><span class="d">/sessions/start → capture (có sẵn)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Recording Studio</span><span class="d">ghi tra cứu theo SĐT + chèn bước "Chụp ảnh"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Bản ghi</span><span class="d">action <code>screenshot</code> (schema)</span></div>
+      </div>
+      <div class="flabel">Chạy (mỗi lượt)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">web_capture_by_recording</span><span class="d">fetch · browser_recording · phone</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Replay (pool trình duyệt)</span><span class="d">phiên đã lưu → PNG → minio://</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">INC-15.1 handoff</span><span class="d">evidence_files[]</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">WF-W1-02</span><span class="d">duyệt → for_each add_attachment</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Hợp đồng</h3>
+    <pre>// bước trong recorded_steps (R-1)
+{ "seq": 7, "action": "screenshot", "name": "promotion-voucher",
+  "scope": "element", "selectors": [{"strategy": "css", "value": "#voucherGrid"}],
+  "mask": [{"strategy": "css", "value": ".col-phone"}] }      // mask tuỳ chọn
+
+// ReplayResult.screenshots / evidence.screenshots (R-2)
+[{ "name": "promotion-voucher", "filename": "promotion-voucher.png",
+   "ref": "minio://&lt;bucket&gt;/tenants/&lt;t&gt;/runs/&lt;run&gt;/browser/&lt;id&gt;-promotion-voucher.png",
+   "size_bytes": 182344, "sha256": "…" }]
+
+// output của web_capture_by_recording (R-3): bảng `screenshots`
+// W1-02 input mới (R-5)
+"evidence_files": [{ "ref": "minio://…", "filename": "INC15-promotion-${run_id}.png" }, …]</pre>
+
+    <h3>Vị trí sửa (G4.1)</h3>
+    <table>
+      <tr><th>Phần</th><th>File</th><th>Ghi chú</th></tr>
+      <tr><td>Schema</td><td><code>services/runtime/skill_types/_schemas.py</code></td><td>Thêm enum <code>screenshot</code>, field <code>name</code>/<code>scope</code>/<code>mask</code>. Lấy <code>capture_page</code> làm mẫu.</td></tr>
+      <tr><td>Phân loại thụ động</td><td><code>services/runtime/devices/step_noise.py</code> (<code>PASSIVE_ACTIONS</code>)</td><td>Không tạo điểm commit ghi.</td></tr>
+      <tr><td>Replay</td><td><b>mới</b> <code>services/runtime/replay/screenshot.py</code>; <code>replay_engine.py</code> chỉ thêm nhánh gọi</td><td><code>replay_engine.py</code> (732 dòng) và <code>browser_worker.py</code> (568) đã vượt budget nên không được phình (ratchet).</td></tr>
+      <tr><td>Lưu ảnh</td><td><code>browser_worker_artifacts.py</code></td><td>Uploader trả cả key, để dựng <code>minio://</code> qua <code>object_refs</code>; không mở client S3 thứ hai.</td></tr>
+      <tr><td>Fetch</td><td><code>activities/recording_fetch.py</code>, <code>specs/fetch_sources.py</code></td><td>Bản ghi có ảnh ⇒ không bắt buộc tải tệp; <code>fetch_data[op]</code> = bảng ảnh.</td></tr>
+      <tr><td>Skill thư viện</td><td><code>workforce_seed/packs/library-*.json</code> (thư viện có sẵn phù hợp, hoặc mới)</td><td><code>web_capture_by_recording@1.0.0</code>, L0, chỉ đọc.</td></tr>
+      <tr><td>Extension</td><td><code>apps/cowork-extension/src/steps.ts</code>, <code>replay.ts</code></td><td>Giữ danh sách thao tác đồng bộ với schema; replay từ chối (R-9).</td></tr>
+      <tr><td>FE</td><td><code>services/ui-v2/src/lib/recordingApi.ts</code>, <code>components/recording/stepEditorModel.ts</code>, <code>StepEditorTable.tsx</code>/<code>StepTeachCells.tsx</code>, <code>src/i18n/en/*</code></td><td>Không thêm trang mới, chỉ thêm loại bước trong editor có sẵn. Không đổi IA.</td></tr>
+      <tr><td>Pack</td><td><code>ams-w1-ticket-coordination.json</code> (+authoring/drafts), <code>ams-w2-order-payment-investigation.json</code> (+authoring/drafts), goldens</td><td>Pack chỉ sửa qua <code>scripts/pack_from_template.py</code> + overlay, không sửa tay pack thành phẩm.</td></tr>
+    </table>
+
+    <h3>Quyết định tự đưa ra (Autonomous Decisions)</h3>
+    <ul>
+      <li>Chụp ảnh là một <b>thao tác trong bản ghi</b>, không phải loại bước workflow mới, để tái dùng toàn bộ đường replay, phiên và binding.</li>
+      <li>Ảnh đi tới Jira qua <b>đường duy nhất đang chạy</b> (W1-02 → <code>mcp_jira_files_write_jira_add_attachment</code> → <code>mcp_file_input</code>), không dùng tool <code>add_attachment</code> kiểu presigned URL (chưa workflow nào dùng).</li>
+      <li>Chỉ chạy trên pool trình duyệt phía server; lane thiết bị từ chối (R-9).</li>
+      <li>R-9 làm ở tầng chung: Cowork extension kiểm <b>mọi</b> thao tác nó không replay được (<code>screenshot</code>, <code>new_page</code>, <code>close_page</code>, <code>wait_manual</code>) <b>trước</b> khi chạy bước đầu tiên (<code>unsupported_action:&lt;action&gt;</code>). Trước đây các bước này chỉ lỗi khi chạy tới, tức là sau khi các bước trước đã chạy xong.</li>
+      <li><code>screenshot</code> <b>không</b> nằm trong <code>PASSIVE_ACTIONS</code>, vì danh sách đó dùng để lọc nhiễu và sẽ gộp mất hai ảnh liền nhau. Nó vẫn không phải điểm commit ghi.</li>
+      <li>Pack W1 được sửa thẳng ở bản thành phẩm (W1-02 1.12.3 → 1.12.4), vì draft và overlay đã lệch xa (W1-02 draft 1.0.0); build lại sẽ xoá các commit sau. Nợ này ghi ở #2030.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>playwright (python)</td><td>1.59.0 (<code>services/requirements.txt</code>)</td><td>1.65.1 (<code>pip index versions</code>, 2026-11-12)</td><td><span class="ok">OK</span>: <code>page.screenshot(full_page, mask)</code> và <code>locator.screenshot(mask)</code> đã có từ lâu, không deprecated. Không nâng phiên bản trong spec này. Context7: <code>unverified</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Schema + phân loại thụ động + extension đồng bộ/từ chối (R-1, R-9)</td><td>M</td><td>—</td><td>✅ code + test (Pass 1: <code>_schemas.py</code>, <code>steps.test.ts</code> drift, <code>native_bridge</code> 9/9)</td></tr>
+      <tr><td>T-2</td><td>Replay <code>screenshot</code> + mask + uploader trả ref + metric (R-2, R-7, R-10)</td><td>M</td><td>T-1</td><td>✅ code + test (<code>test_replay_screenshot.py</code> incl. Chromium thật, chạy local; chưa chạy trên EKS)</td></tr>
+      <tr><td>T-3</td><td>FE editor: chèn/sửa bước chụp, i18n, user guide (R-8)</td><td>M</td><td>T-1</td><td>✅ code + test (<code>check:fe</code> rc 0, vitest; Pass 1)</td></tr>
+      <tr><td>T-4</td><td>Fetch chỉ-ảnh + skill <code>web_capture_by_recording</code> (R-3, R-4)</td><td>M</td><td>T-2</td><td>✅ code + test offline (<code>test_recording_fetch_screenshot.py</code>; skill thư viện chạy được nhờ T-9). Test PG chưa chạy</td></tr>
+      <tr><td>T-5</td><td>W1-02 <code>evidence_files</code> + for_each + goldens (R-5)</td><td>M</td><td>—</td><td>✅ code + test (pack 1.12.4 + golden; danh sách đỏ offline = HEAD trừ 1)</td></tr>
+      <tr><td>T-6</td><td>INC-15.1: 2 bước chụp + handoff ảnh + goldens (R-6)</td><td>M</td><td>T-4, T-5, OQ-1</td><td>⬜ chờ OQ-1…OQ-4</td></tr>
+      <tr><td>T-7</td><td>E2E trên EKS với cổng giả lập (<code>byot-mock-portal</code> hoặc mock riêng): thu phiên → ghi → chạy → ảnh lên Jira mock</td><td>M</td><td>T-3, T-6</td><td>⬜ chưa chạy: máy này không có quyền EKS</td></tr>
+      <tr><td>T-8</td><td>Pool trình duyệt EKS truy cập được Web Promotion + Outbound non-prod; thu phiên tài khoản test; chạy thật</td><td>DevOps + AMS</td><td>OQ-3, OQ-4</td><td>⬜ ngoài code (DevOps + AMS), chờ OQ-3, OQ-4</td></tr>
+      <tr><td>T-9</td><td>Quyền replay và phiên theo bản ghi (R-11)</td><td>M</td><td>T-4</td><td>✅ code + test offline (<code>test_recording_scoped_replay.py</code> 10 test; Pass 2 vá P1-C). Test PG + E2E chưa chạy</td></tr>
+    </table>
+    <p class="muted">DAG (handoff <code>docs/_handoff/recording-screenshot-evidence.md</code>): Stage 1 song song, 3 agent không chung file: A = T-1 (phía Python) + T-2 + T-4 · B = T-1 (extension) + T-3 · C = T-5. Stage 2 = T-7 (E2E EKS) + review. T-6 chờ OQ-1…OQ-4 · T-8 ngoài code.</p>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-9: pytest schema + test đồng bộ thứ tự thao tác giữa schema và extension; vitest cho phần extension từ chối.</li>
+      <li>R-2, R-7, R-10: pytest chạy replay thật bằng Chromium trên trang HTML tĩnh: đủ 3 scope, có mask, element thiếu, ảnh &gt; 5 MB (chạy qua <code>scripts/test-eks.sh</code>).</li>
+      <li>R-3, R-4: pytest <code>recording_fetch</code> với bản ghi chỉ-ảnh, bản ghi không ảnh không tệp, phiên chết ⇒ <code>awaiting_login</code>.</li>
+      <li>R-5, R-6: golden W1-02 và INC-15.1 (<code>services/tests/fixtures/workflow_golden/</code>) + <code>test_s3_w2_pack.py</code>.</li>
+      <li>R-8: <code>npm run check:fe && npm run test</code>; Playwright lane chụp màn editor.</li>
+      <li>E2E (T-7): qua ingress EKS, đăng nhập thật realm CI; xác nhận Jira mock nhận đúng 2 tệp có tên và sha256 khớp.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nhánh "voucher Huỷ → Bước 8" của INC-15.1 chuyển sang W1-04, không qua W1-02. Ai đính kèm ảnh ở nhánh này? Đề xuất: W1-04 cũng nhận <code>evidence_files</code> (cùng bước for_each, sau khi duyệt).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Có che SĐT/tên KH trên ảnh không? Template 4.5 yêu cầu ảnh có SĐT và tên KH. Đề xuất: không che, vì ticket nội bộ và chỉ đính kèm sau khi duyệt.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Tài khoản non-prod Web Promotion + Outbound để thu phiên: ai sở hữu phiên, gắn vào nhân viên số nào?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>URL non-prod hai web, và pool trình duyệt trên EKS có tới được không (chưa kiểm; egress của pool hiện mở mặc định, worker chặn dải private).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Mặc định chụp chỉ vùng lưới (<code>element</code>) hay cả trang?</td><td>Cả trang: <code>scope</code> vắng ⇒ <code>full_page</code> (B)</td><td>2026-11-12</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/recording-session-auth-model.html</code>: mô hình phiên đăng nhập</li>
+      <li><code>docs/specs/recording-replay-submitter.html</code>: fetch <code>browser_recording</code></li>
+      <li><code>docs/specs/browser-record-multiuser-isolation.html</code>: pool trình duyệt</li>
+      <li><code>docs/specs/ams-inc-08-1-aegis.html</code>: ảnh bằng chứng → W1-02</li>
+      <li><code>docs/specs/digital-worker-factory.html</code>: pack AMS, R-16</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-12</h3>
+    <p>Senior review (G8) trên diff chưa commit của nhánh <code>feat/2029-recording-screenshot-evidence</code>. Chi tiết: <code>docs/_handoff/recording-screenshot-evidence-stage-1-done.md</code> mục "Senior review — Pass 1".</p>
+    <ul>
+      <li><b>[P1] Đã sửa: lưu bản ghi kiểm quá phạm vi.</b> Trước nhánh này, đường lưu ở Studio (<code>recording_update</code>) không kiểm schema nào. Agent D bắt đường này kiểm TOÀN BỘ schema, và kiểm lại toàn bộ danh sách đã dựng trong <code>prepare_step_list</code>. Hệ quả: bản ghi cũ không còn lưu lại được. Đã thu hẹp: hàm mới <code>check_screenshot_steps</code> chỉ kiểm bước <code>screenshot</code> (schema của bước + tên không trùng). Studio save và danh sách đã dựng chỉ chạy hàm này. Danh sách client gửi lên vẫn kiểm toàn bộ schema như trước. Fixture <code>test_recording_lifecycle_v3.py</code> trả về như HEAD. Thêm 2 test giữ hành vi cũ. Khi gỡ phần kiểm ảnh chụp, 4 test đỏ.</li>
+      <li><b>[P1] Còn mở, cần B quyết: skill thư viện <code>web_capture_by_recording@1.0.0</code> chưa dùng được từ workflow.</b> Lượt dùng <code>skill_ref</code> giữ <code>skill_spec.skill_id = "web_capture_by_recording"</code>. Replay chỉ tìm bản ghi theo <code>skill_recordings.skill_id = skill_spec.skill_id</code>, mà cột đó là FK tới <code>skills.id</code>. Dòng skill thư viện lại có id <code>web_capture_by_recording.&lt;tenant&gt;</code>, nên không bản ghi nào khớp được. Bản đồ phiên <code>{session_key: worker_id}</code> cũng tính theo <code>skill_id</code>, nên hai lượt dùng trong một workflow (Web Promotion + Outbound) sẽ đè phiên của nhau. Muốn sửa phải đổi mô hình chủ sở hữu bản ghi và phiên cho skill thư viện. Chặn T-6/T-7.</li>
+      <li>Ranh giới đã đối chiếu từng field: bước ghi (Python ⇄ extension ⇄ Rust ⇄ portal), <code>screenshots[]</code> ⇄ bảng fetch, <code>evidence_files</code> ⇄ <code>for_each</code> ⇄ <code>mcp_file_input</code>. Key <code>tenants/&lt;t&gt;/runs/&lt;run&gt;/browser/…</code> qua được <code>_require_own_file</code>.</li>
+      <li>Phạm vi: R-1, R-2, R-5, R-7, R-8, R-9, R-10 ✅ ở mức code + test. R-3 làm được một phần: fetch chỉ có ảnh ✅, skill thư viện ❌ (xem P1 trên). R-4 ✅ (đi qua đường hiện có). R-6/T-6 và T-8 để lại cho lượt sau. T-7 chưa chạy vì không có quyền vào EKS.</li>
+    </ul>
+    <h3>Pass 2 — 2026-11-12</h3>
+    <p>Review T-9 / R-11 (agent E), rồi quét lại toàn nhánh. Chi tiết: <code>docs/_handoff/recording-screenshot-evidence-stage-1-done.md</code>, mục "Senior review — Pass 2".</p>
+    <ul>
+      <li><b>[P1] Đã sửa: replay bỏ qua cổng R-11 qua activity DSL <code>fetch_via_recording</code>.</b> Agent E đổi câu nạp bản ghi trong <code>BrowserWorker._fetch_via_recording</code> thành chỉ lọc theo tenant. Cổng <code>authorize_recording_replay</code> chỉ nằm ở <code>resolve_browser_recording_fetch_data</code>. Một bước gọi thẳng activity có thể ghép một phiên bất kỳ trong bản đồ phiên với một bản ghi bất kỳ cùng tenant. Đã sửa: câu nạp lọc thêm <code>skill_id = job.worker_id</code>. Danh tính đăng nhập theo R-11 vốn là chủ bản ghi, nên đường đã qua cổng không đổi gì. Thêm test, test đỏ khi gỡ điều kiện.</li>
+      <li><b>[P0] Đã sửa, có từ trước nhánh này: người gọi <code>POST /runs</code> tự khai được người mà lượt chạy đại diện.</b> <code>build_run_inputs</code> chép nguyên <code>inputs</code> của client. <code>resolve_run_actor</code> ưu tiên <code>_on_behalf_of</code> hơn <code>initiator</code>. Vì vậy chỉ cần gửi <code>{"_on_behalf_of": "&lt;người dạy&gt;"}</code> là qua được kiểm BYOT và đọc được phiên đăng nhập của người khác, điều kiện R-11 (d) mất tác dụng. <code>_run_chain</code> cũng giả được khi bản đồ phiên rỗng. Đã sửa: thêm <code>SERVER_OWNED_RUN_INPUT_KEYS</code>, bỏ các khoá này khỏi inputs của client; <code>_run_chain</code> luôn do server đặt. Thêm 2 test, đỏ trước khi sửa. Cần mở issue GitLab <code>kind::bug P1 area::security</code>.</li>
+      <li><b>[P2] Còn mở, cần B quyết.</b> Ủy quyền <code>service_eligible</code> gắn vào dòng skill thư viện, mà dòng này dùng chung cho cả tenant, nên phạm vi ủy quyền rộng hơn người ủy quyền nghĩ. Lịch chạy định kỳ không có phiên service thì vẫn thiếu <code>_run_chain</code>: lỗi vẫn báo to nhưng không có nút "gắn phiên".</li>
+      <li><b>[P3] Còn mở:</b> nút "gắn phiên" của lượt dùng skill thư viện trỏ tới dòng thư viện, không tới bước đang chạy (khoảng trống UI agent E đã ghi). Điều kiện (ii) chỉ có ý nghĩa vì spec lấy từ định nghĩa đã kích hoạt phía server.</li>
+      <li>Kết quả kiểm: đường skill tự dạy giữ hành vi cũ; phiên tách theo từng lượt dùng; không test nào bị nới assertion; test byot thêm dòng bản ghi là dữ liệu chuẩn bị hợp lệ. ruff sạch, guardrails rc 0, secret-scan CLEAN, kích thước file trong ngưỡng. Test offline 811 passed. Chưa chạy: test PG (EKS) và E2E T-7.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

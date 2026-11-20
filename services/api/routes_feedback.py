@@ -1,16 +1,19 @@
 """``/feedback`` — "Báo lỗi & góp ý" phase 1 (spec platform-feedback T-4, GitLab #1809).
 
-Eight operations, exactly as ``contracts/openapi/agentos-core.yaml`` tag ``feedback``
+Nine operations, exactly as ``contracts/openapi/agentos-core.yaml`` tag ``feedback``
 declares them (``get_feedback_settings`` · ``create_feedback`` · ``list_my_feedback``
-· ``list_feedback_triage`` · ``get_feedback`` · ``update_feedback`` ·
-``create_feedback_reply`` · ``download_feedback_attachment``). No ``/api`` prefix
-(the ingress strips it, P3.3).
+· ``list_feedback_domain`` · ``list_feedback_triage`` · ``get_feedback`` ·
+``update_feedback`` · ``create_feedback_reply`` · ``download_feedback_attachment``);
+``export_feedback`` lives in :mod:`.routes_feedback_export` (400-LOC budget). No
+``/api`` prefix (the ingress strips it, P3.3).
 
 Gates, in order: the kill switch (router dependency — EVERY route answers
 ``404 FEEDBACK_DISABLED`` while ``AGENTOS_FEEDBACK_ENABLED`` is off, even before
 auth) → the permission (``feedback.submit`` for reporters; ``feedback.triage`` for
-humans of the AI team — platform admin by default; a ``kind=service`` principal is
-refused on every triage/viewer route in phase 1, AD-5) → ``tenant_of`` fail-closed.
+humans of the AI team — platform admin by default; ``feedback.view_domain`` for domain
+leads and ``feedback.view_all`` (read + reply, never status — R-27); a ``kind=service`` principal is refused on every
+triage/viewer/lead route, AD-5) → ``tenant_of`` fail-closed. A person's domains come
+from ``authz_evaluator.principal_pairs`` — the authz scope itself (AD-32).
 Rules live in ``services/runtime/feedback``; these handlers resolve the caller and
 map the typed errors to ``{"detail": {"error": <CODE>, "detail": <text>}}``.
 Registered from ``_v2_bootstrap.include_tail_routers`` (AD-2: app.py is at budget).
@@ -96,17 +99,48 @@ def require_triage(p: Principal = Depends(current_principal)) -> Principal:
     raise permission_denied("feedback.triage")
 
 
+def _domains(p: Principal, *, skill_type: str | None = None) -> frozenset[str]:
+    """The caller's domains (at ``skill_type`` rank when given) — from the ONE authz
+    scope (``principal_pairs``: JWT roles ∪ the tenant's assignment rows)."""
+    from .authz_evaluator import principal_pairs
+    return frozenset(dom for dom, rank in principal_pairs(p)
+                     if skill_type is None or rank == skill_type)
+
+
+def _lead_domains(p: Principal) -> frozenset[str]:
+    """Domains a ``feedback.view_domain`` holder leads (R-19); none without the key."""
+    if not _allowed(p, "feedback.view_domain"):
+        return frozenset()
+    return _domains(p, skill_type="lead")
+
+
 def require_viewer(p: Principal = Depends(current_principal)) -> fb_store.Viewer:
     """Triage first (any report, tenant optional), else the reporter gate
-    (``feedback.submit`` + tenant, own reports only). A service principal is
-    neither a reporter nor a triager ⇒ 403 ``feedback.triage``."""
+    (``feedback.submit`` + tenant, own reports — plus the reports of the domains the
+    caller leads when it holds ``feedback.view_domain``, or every report with
+    ``feedback.view_all``; read and reply alike, R-27). A service
+    principal is neither a reporter nor a triager ⇒ 403 ``feedback.triage``."""
     if p.is_service:
         raise permission_denied("feedback.triage")
     if _is_triager(p):
         return fb_store.Viewer(sub=p.username, tenant_id=p.tenant_id, is_triage=True)
+    if _allowed(p, "feedback.view_all"):
+        # Same gate as the "Tất cả" list (no tenant / submit needed): reads and replies
+        # follow the read rule (R-27); the reply is stored under the REPORT's tenant.
+        return fb_store.Viewer(sub=p.username, tenant_id=p.tenant_id, view_all=True)
     if not _allowed(p, "feedback.submit"):
         raise permission_denied("feedback.submit")
-    return fb_store.Viewer(sub=p.username, tenant_id=tenant_of(p))
+    return fb_store.Viewer(sub=p.username, tenant_id=tenant_of(p),
+                           lead_domains=_lead_domains(p))
+
+
+def require_domain_lead(p: Principal = Depends(current_principal)) -> Principal:
+    """1c lead list: a HUMAN with ``feedback.view_domain`` or ``feedback.view_all``;
+    service principals ⇒ 403."""
+    if not p.is_service and (_allowed(p, "feedback.view_domain")
+                             or _allowed(p, "feedback.view_all")):
+        return p
+    raise permission_denied("feedback.view_domain")
 
 
 def _page(result: tuple[list[dict], str | None, bool]) -> dict:
@@ -130,8 +164,12 @@ class FeedbackTriagePatchBody(BaseModel):
 def get_feedback_settings(
     p: Principal = Depends(require_permission("feedback.submit")),
 ) -> dict:
-    """Contract ``FeedbackSettings`` — the widget shows only when this is a 200."""
-    return {"enabled": True, "limits": {
+    """Contract ``FeedbackSettings`` — the widget shows only when this is a 200. Carries
+    the status transition table (R-28) so the AI team's status control never keeps a
+    second copy of ``feedback.TRANSITIONS``."""
+    return {"enabled": True,
+            "transitions": {k: list(v) for k, v in fb.TRANSITIONS.items()},
+            "limits": {
         "max_files": fb.MAX_FILES, "max_total_bytes": fb.MAX_TOTAL_BYTES,
         "max_description": fb.MAX_DESCRIPTION, "max_reply": fb.MAX_REPLY,
         "max_recording_seconds": fb.MAX_RECORDING_SECONDS,
@@ -154,10 +192,12 @@ async def create_feedback(
     with _errors():
         ctx = parse_context(context)
         incoming = await read_files(files)
+        # principal_pairs reads the tenant's assignment rows (DB) — off the event loop.
+        domains = await asyncio.to_thread(_domains, p)
         return await asyncio.to_thread(
             fb_store.create, _get_store(), tenant_id, reporter_sub=p.username,
             category=category, severity=severity, description=description,
-            context=ctx, files=incoming)
+            context=ctx, files=incoming, reporter_domains=domains)
 
 
 @router.get("/mine")
@@ -171,6 +211,28 @@ def list_my_feedback(
     with _errors():
         return _page(fb_store.list_mine(_get_store(), tenant_id, p.username,
                                         cursor=cursor, limit=limit))
+
+
+@router.get("/domain")
+def list_feedback_domain(
+    status: str | None = Query(None),
+    category: str | None = Query(None),
+    cursor: str | None = Query(None, description="Opaque cursor from next_cursor."),
+    limit: int = Query(50, ge=1, le=200),
+    p: Principal = Depends(require_domain_lead),
+) -> dict:
+    """Reports of the caller's tenant whose reporter was in a domain the caller leads
+    (``FeedbackPage``, R-19) — every tenant's reports with ``feedback.view_all``
+    (R-24, the triage list read-only). Declared before ``/{feedback_id}``."""
+    if _allowed(p, "feedback.view_all"):
+        with _errors():
+            return _page(fb_store.list_triage(_get_store(), status=status, category=category,
+                                              cursor=cursor, limit=limit))
+    tenant_id = tenant_of(p)
+    with _errors():
+        return _page(fb_store.list_domain(_get_store(), tenant_id, _lead_domains(p),
+                                          status=status, category=category,
+                                          cursor=cursor, limit=limit))
 
 
 @router.get("/triage")
@@ -245,6 +307,6 @@ def download_feedback_attachment(
 __all__ = [
     "FeedbackTriagePatchBody", "create_feedback", "create_feedback_reply",
     "download_feedback_attachment", "get_feedback", "get_feedback_settings",
-    "list_feedback_triage", "list_my_feedback", "require_triage", "require_viewer",
-    "router", "update_feedback",
+    "list_feedback_domain", "list_feedback_triage", "list_my_feedback",
+    "require_domain_lead", "require_triage", "require_viewer", "router", "update_feedback",
 ]

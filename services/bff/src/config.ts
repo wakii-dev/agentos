@@ -23,6 +23,7 @@ import {
   parseAllowedOrigins,
   parseBoolean,
   parsePositiveInt,
+  parseTrustProxy,
   read,
   type EnvSource,
 } from './configParse.js';
@@ -190,8 +191,11 @@ export interface BffConfig {
   readonly publicBasePath: string;
   /** `undefined` = chưa cấu hình OIDC ⇒ chỉ còn đường đăng nhập mật khẩu. */
   readonly oidc: BffOidcConfig | undefined;
-  /** Đọc `X-Forwarded-*` (cần cho `cookieSecure:'auto'` sau ingress). */
-  readonly trustProxy: boolean;
+  /**
+   * Đọc `X-Forwarded-*` (cần cho `cookieSecure:'auto'` sau ingress). `number` = số
+   * proxy tin cậy (`AGENTOS_BFF_TRUST_PROXY_HOPS`, T-3 — bắt buộc sau Envoy).
+   */
+  readonly trustProxy: boolean | number;
   /** Timeout (ms) cho một lượt gọi core không-stream. */
   readonly coreTimeoutMs: number;
   /**
@@ -473,9 +477,9 @@ export function loadConfig(source: EnvSource = process.env): BffConfig {
     publicBasePath: (read(source, 'AGENTOS_BFF_PUBLIC_BASE_PATH') ?? CONFIG_DEFAULTS.publicBasePath)
       .replace(/\/+$/, ''),
     oidc: parseOidc(source, environment, problems),
-    trustProxy: parseBoolean(
+    trustProxy: parseTrustProxy(
       read(source, 'AGENTOS_BFF_TRUST_PROXY'),
-      'AGENTOS_BFF_TRUST_PROXY',
+      read(source, 'AGENTOS_BFF_TRUST_PROXY_HOPS'),
       CONFIG_DEFAULTS.trustProxy,
       problems,
     ),

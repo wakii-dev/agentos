@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-13.1 — Kiểm tra SMS/ZNS/OTP (khách không thao tác nhưng nhận OTP)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-13.1 — Kiểm tra SMS/ZNS/OTP</h1>
+  <div class="sub">Spec slug <code>ams-sr-13-1</code> · Workflow <code>wf_ams_sr_13_1</code> · Owner AMS (B) · Born 2026-11-18</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-18</td><td>Draft 1. Đối chiếu template v02 với workflow hiện có (1.2.6, chạy trên mock), 3 ticket mẫu và câu trả lời AMS (sr-13.1-Q-1, Q-2). Chưa sửa code. B duyệt 2026-11-18 09:40 (<code>approve spec ams-sr-13-1</code>).</td></tr>
+      <tr><td>2026-11-18</td><td>T-4 xong trên mock: <code>list_messages</code> nhận ngày hoặc ngày giờ (<code>pattern</code>, vì hub không kiểm <code>format</code>), mỗi tin có <code>from_sys</code>; mode <code>__several__</code> / <code>__none__</code> / <code>__error__</code>; skill 1.1.0 (<code>window_from</code> / <code>window_to</code>), 1.0.0 giữ nguyên; golden SR-15.1 cập nhật theo output mới. Issue #2172. Bằng chứng: <code>docs/_handoff/ams-sr-13-1-stage-1-done.md</code>.</td></tr>
+      <tr><td>2026-11-18</td><td>T-5 + T-6 xong trên mock: workflow 2.0.0 là <b>fragment thay workflow nháp cùng id</b> (overlay <code>deploy: false</code> + <code>include_workflows</code>; sửa nhỏ ở bộ sinh <code>_pack_from_template_finish.py</code> / <code>_pack_from_template_include.py</code> + test), bảng kết luận 1.20.0 (2 dòng SR-13.1), golden 7 ca + <code>_broken</code>, test <code>test_ams_2172_sr131_pack.py</code>; tài liệu hợp đồng sinh lại. Chưa chạy trên EKS (máy này không có kubeconfig). Bằng chứng: <code>docs/_handoff/ams-sr-13-1-stage-2-done.md</code>.</td></tr>
+      <tr><td>2026-11-18</td><td>Sửa sau lượt chạy EKS: seed từ chối <code>library-ptt-notify</code> 1.1.0 vì đổi tên đầu vào thành <code>window_from</code> / <code>window_to</code>, tức đổi hợp đồng I/O của 1.0.0 (R-20). Skill 1.1.0 giữ tên <code>date_from</code> / <code>date_to</code> (nhận ngày hoặc ngày giờ), bước <code>s02_list_messages</code> truyền mép khung giờ vào hai đầu vào này; test mới chốt <code>infer_bump</code> ≠ major. EKS (3 file): 2 failed / 116 passed / 1 skipped, hai test đỏ trùng nền sạch 44897127.</td></tr>
+      <tr><td>2026-11-18</td><td>Senior review pass 1 (G8): bàn giao W1-04 thiếu <code>cause</code> (cổng trả lời của W1-04 đòi cả <code>result</code> lẫn <code>cause</code>, thiếu thì không soạn comment) ⇒ thêm <code>cause</code> = các nguồn gửi; <code>s02b</code> đọc <code>messages</code> bắt buộc (không còn <code>?</code>); golden đổi SĐT thành dạng che <code>090****131</code>. Chi tiết ở Reviewer Log.</td></tr>
+      <tr><td>2026-11-18</td><td>Đưa nhánh lên <code>ci</code> 72f19c5d. Overlay W2 giữ cả comment #2260 lẫn #2172; pack W2 hoàn chỉnh = bản của <code>ci</code> + đúng phần SR-13.1 do bộ sinh xuất (workflow 13_1, nhãn intent, bảng <code>ams_w2_conclusions</code> 1.20.0); tài liệu hợp đồng sinh lại. Theo #2259 (một phiếu W1-02 mỗi ticket), <code>s06b_handoff_project</code> dùng <code>workflow_handoff</code> 1.3.0 với <code>item_key</code> <code>${issue_key}:conclusion</code>, <code>single_card</code>, <code>business_keys</code> [assignee, pl]. EKS (10 file): 7 failed / 522 passed / 2 skipped; 7 test đỏ giống hệt trên <code>ci</code> sạch 72f19c5d (7 failed / 93 passed cho 3 file đó), không có đỏ mới.</td></tr>
+      <tr><td>2026-11-19</td><td>Đưa nhánh lên <code>ci</code> f031d097. INC-19.1 (#2219) đã dùng <code>ams_w2_conclusions</code> 1.20.0 nên hai dòng SR-13.1 vào 1.21.0; fragment SR-13.1 đứng sau fragment INC-19.1; bộ sinh giữ <code>BLOCKS.check_servers</code> của #2275 cạnh luật thay bản nháp. Spec bỏ tên host PTT (chỉ ghi «PTT (Budibase)»).</td></tr>
+      <tr><td>2026-11-19</td><td>MR !638 xung đột với <code>ci</code> c1eb466e (INC-13.1 #2293 chuyển sang W2, lấy <code>ams_w2_conclusions</code> 1.21.0): merge <code>ci</code> vào nhánh, hai dòng SR-13.1 vào 1.22.0, fragment SR-13.1 đứng sau INC-13.1; pack W2 hoàn chỉnh = bản của <code>ci</code> + phần SR-13.1; tài liệu hợp đồng sinh lại (kèm phần INC-13.1 mà #2293 chưa sinh).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Template AMS-Top20 v02, dòng SR-13.1 (Support Request, TADS + VADS): khách báo không thao tác nhưng vẫn nhận OTP/SMS/ZNS. AMS tra PTT (Check SMS) theo SĐT. Có log gửi ⇒ Bước 8: báo Requester tin đến từ nguồn nào. Không có log ⇒ Bước 5: chuyển dự án. Khoảng 16 ticket/tháng, thời gian xử lý trung bình khoảng 3.300 phút (số trong template).</p>
+    <p><b>Hiện trạng code (đã đọc, nhánh <code>ci</code> f9176edb).</b> <code>wf_ams_sr_13_1</code> 1.2.6 có trong pack <code>ams-w2-order-payment-investigation</code>, trạng thái <code>published</code>, gồm 7 bước: hỏi bổ sung khi thiếu ngày, tra <code>ptt-notify.list_messages</code>, quyết định, chuyển W1-02 / W1-04. Server <code>ptt-notify</code> trên CI trỏ vào <code>mcp-mock</code> (<code>infra/helm/agentos-mcp-gateway/values-local.yaml</code>). aegis chưa có server PTT nào (đã tìm trong repo <code>ecc-public/aegis</code>, commit b0bb926).</p>
+    <p><b>Cách AMS trả lời thật (3 ticket mẫu, chỉ đọc).</b> TADS-66682, TADS-66905, TADS-66283 đều do AMS tự trả (Bước 8), không ticket nào chuyển dự án. Câu trả lời gồm giờ gửi, kênh (Sms / Zalo) và <b>nguồn gửi</b> (FROMSYS, ví dụ <code>WebVaccine</code>, <code>WEBKHICT</code>). Requester thường chỉ đưa SĐT + ngày (có khi kèm giờ), ít khi ghi kênh hay loại tin.</p>
+    <p><b>PTT là gì (đã kiểm 2026-11-18).</b> PTT là Budibase tự host (<code>GET /api/system/environment</code> → 200, <code>/builder</code> → trang Budibase). Repo test <code>frt_oms/fsdxtest</code> đã đọc một bảng PTT qua API search của Budibase. Trường nguồn gửi có thật ở nguồn phát tin: <code>FromSys</code> trong <code>retail-platform/delivery-engine-service</code> (<code>SendMessage.cs</code>) và <code>notification-service</code> (<code>NotificationEto.cs</code>).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Phạm vi: ticket TADS và VADS (AMS, sr-13.1-Q-2a). FADS ngoài phạm vi.</td><td>Ticket project khác ⇒ workflow dừng ở bước đầu với lý do "SR-13.1 chỉ áp dụng TADS, VADS", không tra PTT.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Đầu vào bắt buộc: SĐT khách + ngày nhận tin. Giờ nhận tin, kênh, nội dung là tuỳ chọn.</td><td>Thiếu SĐT hoặc ngày ⇒ comment hỏi bổ sung (qua duyệt, như bản hiện tại), không tra PTT. Thiếu kênh / loại tin / ảnh <b>không</b> chặn (lệch template Bước 2.1, xem bảng điểm lệch).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Khung tra cứu: có giờ ⇒ giờ khách báo ± 2 tiếng (AMS, sr-13.1-Q-1). Chỉ có ngày ⇒ cả ngày đó (00:00–23:59, giờ VN).</td><td>Golden: giờ 09:33 ⇒ tra 07:33–11:33; chỉ ngày ⇒ tra 00:00:00–23:59:59 cùng ngày. Khung tràn sang ngày khác vẫn đúng (vd 23:10 ⇒ tới 01:10 hôm sau).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Tra log PTT thật, chỉ đọc, bằng quyền của Monitor ticket.</td><td>Lời gọi đi qua <code>agentos-mcp-gateway</code> → aegis → PTT. Khoá PTT là của Monitor, gửi theo từng lời gọi, không lưu trong repo / log. Tool chỉ có thao tác search.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Hợp đồng <code>list_messages</code> trả đủ thông tin AMS dùng: giờ gửi, kênh, nguồn gửi, trạng thái.</td><td>Output mỗi tin có <code>at</code>, <code>channel</code>, <code>from_sys</code>, <code>status</code> (+ <code>template</code> nếu PTT có). Input nhận khung giờ (<code>from</code>/<code>to</code> dạng date-time). Mock + skill library + tài liệu hợp đồng đổi cùng lúc.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Kết luận theo <b>mọi</b> tin trong khung, không chỉ tin đầu.</td><td>Có ≥ 1 tin ⇒ <code>system_sent</code>. 0 tin ⇒ <code>not_sent</code>. PTT lỗi / hết hạn khoá ⇒ dừng, báo rõ (fail-loud), không coi là "không có tin".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Bước 8: comment trả Requester liệt kê các tin trong khung (giờ, kênh, nguồn), không ghi SĐT.</td><td>W1-04 nhận <code>result</code> đã dựng sẵn (bảng tin), comment qua duyệt của Monitor như W1-04 hiện tại. SĐT không xuất hiện trong comment.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Bước 5: không có tin ⇒ chuyển dự án, PL2.3, Assignee theo bảng (TADS và VADS giống nhau, AMS sr-13.1-Q-2b).</td><td>PL + assignee lấy từ dữ liệu bảng (<code>ams_w2_conclusions</code> / <code>ams_assignee_by_pl</code>), không hard-code trong bước. Kết quả: PL2.3, Assignee VietHQ3, cho cả TADS và VADS.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Bằng chứng thay ảnh chụp PTT (template Bước 4.2) là bảng log dựng từ dữ liệu của lượt.</td><td>Comment Bước 5 có bảng tin trong khung (hoặc dòng "không có tin trong khung … ") ghi rõ nguồn "đọc từ PTT lúc chạy lượt", không phải ảnh chụp màn hình.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi sửa</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Ticket (W1-01 / tay)</span><span class="d">SĐT, ngày, giờ?</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Kiểm đầu vào</span><span class="d">R-1 project, R-2 SĐT + ngày</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Tính khung</span><span class="d">R-3 ±2h hoặc cả ngày</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">PTT list_messages</span><span class="d">R-4/R-5 qua aegis, khoá Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Quyết định</span><span class="d">R-6 đếm tin trong khung</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Thiếu SĐT / ngày</span><span class="d">comment hỏi bổ sung (duyệt)</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode good"><span class="t">system_sent → W1-04</span><span class="d">R-7 result = bảng tin, Bước 8</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode act"><span class="t">not_sent → W1-02</span><span class="d">R-8 PL2.3 + assignee bảng, R-9 bảng bằng chứng</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Harness component (G0)</h3>
+    <table>
+      <tr><th>Phần</th><th>Component</th><th>Ghi chú</th></tr>
+      <tr><td>Đọc PTT qua aegis, khoá của Monitor</td><td>Tool + Security</td><td>Một tool chỉ đọc trong registry; khoá đi theo lời gọi, không vào model.</td></tr>
+      <tr><td>Khung ± 2h, đếm tin, PL theo bảng</td><td>Validation + Context</td><td>Quyết định deterministic (rule table), không để model đoán "có gửi hay không".</td></tr>
+      <tr><td>Comment W1-04 / W1-02 qua duyệt</td><td>Governance</td><td>Giữ duyệt Monitor như hiện tại.</td></tr>
+    </table>
+
+    <h3>Truy cập PTT (R-4)</h3>
+    <ul>
+      <li><b>Đường đi.</b> AgentOS <code>agentos-mcp-gateway</code> → aegis → PTT (Budibase), đúng ADR-0095. Server <code>ptt-notify</code> đổi từ mock sang aegis như các server đã lên (<code>transport: aegis</code>).</li>
+      <li><b>API PTT.</b> Budibase public API: <code>POST /api/public/v1/tables/{tableId}/rows/search</code>, header <code>x-budibase-api-key</code> (khoá riêng từng người dùng) + <code>x-budibase-app-id</code> (app đã publish, không có <code>_dev_</code>). Nếu "Check SMS" là một query của Budibase chứ không phải bảng thì dùng <code>POST /api/public/v1/queries/{queryId}</code>. Chọn cái nào sau khi xem app bằng khoá (T-2).</li>
+      <li><b>Phía aegis.</b> Viết tay <code>kong-routes/apis/ptt/{api.yaml,openapi.yaml,tools.yaml}</code> theo mẫu <code>ict-log-center</code> (cũng là API không thuộc Catalyst): <code>auth: client-apikey</code>, khoá do AgentOS gửi theo từng lời gọi, aegis không lưu. Chỉ một operation search, <code>response.select</code> chỉ lấy giờ, kênh, nguồn, trạng thái (bỏ SĐT, bỏ nội dung có mã OTP). <code>dataClass: [pii]</code> vì input là SĐT.</li>
+      <li><b>Khoá của ai.</b> Khoá Budibase của Monitor ticket (như INC-03.1 dùng quyền Monitor đọc RSA, inc-3.1-Q-07). Monitor test: 106403.</li>
+    </ul>
+
+    <h3>Hợp đồng <code>list_messages</code> (R-5)</h3>
+    <table>
+      <tr><th>Phần</th><th>Hiện tại</th><th>Mới</th></tr>
+      <tr><td>Input</td><td><code>phone, from (date), to (date), channel?</code></td><td><code>phone, from (date-time), to (date-time), channel?</code></td></tr>
+      <tr><td>Output mỗi tin</td><td><code>at, channel, template, status</code></td><td><code>at, channel, from_sys, status, template?</code></td></tr>
+    </table>
+    <p class="muted">Tên field thật của bảng PTT chưa biết (cần khoá để xem, T-2). Phần map tên thật → hợp đồng nằm ở <code>response.select</code> phía aegis; hợp đồng AgentOS giữ ổn định. Kênh thật AMS ghi là "Sms" / "Zalo"; enum đổi theo giá trị thật đo được.</p>
+
+    <h3>Thay đổi phía AgentOS</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th><th>R</th></tr>
+      <tr><td><code>tools/mcp_mock/fixtures/ptt-notify.json</code></td><td>Hợp đồng mới + fixture có nhiều tin, có <code>from_sys</code>, có ca rỗng.</td><td>R-5</td></tr>
+      <tr><td><code>services/runtime/workforce_seed/packs/library-ptt-notify.json</code></td><td>Skill 1.1.0 (bản 1.0.0 giữ nguyên): input khung giờ, output mới.</td><td>R-5</td></tr>
+      <tr><td><code>packs/authoring/ams-w2-order-payment-investigation.json</code> → regenerate bằng <code>scripts/pack_from_template.py</code></td><td>WF 13_1 version +1: guard project (R-1), guard SĐT + ngày (R-2), bước tính khung (R-3), quyết định theo số tin (R-6), handoff W1-04 kèm <code>result</code> (R-7), dòng SR-13.1 trong <code>ams_w2_conclusions</code> PL2.3 cho TADS và VADS (R-8), bảng bằng chứng (R-9). Sửa tiêu đề bước <code>s04c</code> (đang ghi nhầm "WF-W1-02"). <code>mcp_servers.ptt-notify</code> sang aegis khi T-3 xong.</td><td>R-1…R-9</td></tr>
+      <tr><td>Bảng <code>ams_assignee_by_pl</code> (pack W1)</td><td>Thêm dòng VADS · PL2.3 = VietHQ3 nếu chưa có (đọc lại khi làm, chưa kiểm).</td><td>R-8</td></tr>
+      <tr><td><code>services/tests/fixtures/workflow_golden/wf_ams_sr_13_1.jsonl</code></td><td>Ca: có giờ + có tin, chỉ ngày + có tin, không tin, thiếu ngày, project ngoài phạm vi, PTT lỗi.</td><td>R-1…R-6</td></tr>
+      <tr><td><code>docs/integrations/mcp-requirements.html</code>, <code>docs/specs/mcp-enabler.html</code> (bảng ptt-notify)</td><td>Hợp đồng mới.</td><td>R-5</td></tr>
+    </table>
+    <p class="muted">Bước tính khung ± 2h dùng phép biến đổi chung có sẵn nếu engine đã có (cộng / trừ thời gian); không có thì thêm một phép chung, không viết riêng cho SR-13.1. Kiểm khi làm T-4.</p>
+
+    <h3>Bảng điểm lệch so với cách AMS làm tay</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Template / AMS làm tay</th><th>Hệ thống</th><th>Căn cứ</th></tr>
+      <tr><td>Đầu vào bắt buộc</td><td>5 trường (SĐT, loại tin, giờ, kênh, ảnh)</td><td>SĐT + ngày</td><td>3 ticket mẫu chỉ có SĐT + ngày/giờ mà AMS vẫn trả được. Chờ B ký.</td></tr>
+      <tr><td>Bằng chứng Bước 4.2</td><td>Ảnh chụp màn PTT</td><td>Bảng log trong comment</td><td>Ticket mẫu không có file đính kèm; AMS trả bằng chữ.</td></tr>
+      <tr><td>SĐT trong comment</td><td>AMS có ghi SĐT</td><td>Không ghi</td><td>SĐT đã có trong ticket; bớt dữ liệu cá nhân, không đổi nghĩa. Quyết định tự chọn.</td></tr>
+      <tr><td>Câu hỏi IP đăng nhập (TADS-66905)</td><td>AMS không trả</td><td>Không làm</td><td>Ngoài SR-13.1.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Bộ sinh cho phép một fragment thay workflow nháp <b>chỉ khi</b> overlay đã <code>deploy: false</code> workflow đó (trước đây mọi id nháp đều bị từ chối): bản nháp 13_1 chỉ có 6 bước cố định từ xlsx (không có trên máy này), mà R-1…R-9 cần thêm bước (phạm vi, khung giờ, đếm tin, dựng câu trả lời). Một test mới ở <code>test_s1d_finish.py</code>.</li>
+      <li>SĐT là đầu vào <b>bắt buộc</b> của lượt (cổng chạy hỏi trước), không đi qua bước tính nào: bước tính lưu lại hàng đầu vào trong bản ghi lượt (golden PII bắt được). Workflow chỉ tự hỏi lại khi thiếu <b>ngày</b>.</li>
+      <li>Phạm vi dự án (R-1) là <b>dữ liệu</b>: dự án có dòng SR-13.1 trong <code>ams_w2_conclusions</code> (TADS, VADS). Thêm dự án = thêm dòng.</li>
+      <li>Giờ nhận tin là đầu vào mới <code>message_time</code> (HH:MM, giờ VN, tuỳ chọn). Khung ± 2 tiếng nằm trong biểu thức bước <code>s00_scope</code> (<code>dt_add</code>); hợp đồng tool đọc ngày giờ không ghi múi giờ là giờ VN.</li>
+      <li>PL2.3 + VietHQ3 nằm ở <code>ams_w2_conclusions</code> 1.22.0 (<code>not_sent</code>, TADS và VADS; 1.20.0 là của INC-19.1 #2219, 1.21.0 của INC-13.1 #2293), không sửa bảng W1 <code>ams_assignee_by_pl</code>: VietHQ3 đã có ở đó (TADS · PL2.3) và W1-02 nhận <code>assignee</code> tường minh. Test #2068 (không dòng nào có tên người) nới đúng hai dòng này. VADS · PL2.3 chưa có trong Masterdata W1 nên dòng VADS ghi <code>in_masterdata: false</code>: <b>AMS xác nhận</b> (sr-13.1-Q-2b nói dùng cùng PL).</li>
+      <li>Đầu vào <code>pl</code> (AMS khai PL khi chạy) bỏ: PL lấy từ bảng.</li>
+      <li>Bàn giao W1-04 mang <code>result</code> = tối đa 20 tin (giờ · kênh · nguồn · trạng thái, không SĐT); W1-02 mang <code>ticket_note</code> một câu «không có tin trong khung» + PL + người phụ trách. Bằng chứng R-9 là bảng chữ, chưa có ảnh.</li>
+      <li>Ticket chỉ có ngày ⇒ tra cả ngày (theo đề nghị trong phiên 2026-11-18).</li>
+      <li>Comment không ghi SĐT.</li>
+      <li>Trả mã nguồn (FROMSYS) nguyên văn, không map sang tên thao tác: 3 ticket mẫu AMS cũng chỉ trả mã và Requester đã nhận.</li>
+      <li>Review pass 1: W1-04 nhận thêm <code>cause</code> = «Hệ thống phát tin đã gửi các tin trên tới số khách; nguồn gửi: &lt;các mã FROMSYS, sắp xếp, không trùng&gt;» (dựng từ tin của lượt, không do model viết) vì cổng trả lời của W1-04 (<code>s01b_reply_check</code>) chặn khi thiếu nguyên nhân. <code>keep_status</code> không đặt: sau khi Monitor duyệt comment, ticket chuyển trạng thái như mọi bàn giao W1-04 bình thường.</li>
+      <li>Review pass 1: <code>s02b_count</code> đọc <code>${s02_list_messages.messages}</code> không có <code>?</code> (bước chỉ chạy sau <code>s02</code> nhờ guard), để câu trả lời thiếu danh sách tin dừng lượt thay vì đếm thành 0 tin ⇒ <code>not_sent</code>.</li>
+      <li>Rebase lên <code>ci</code> 72f19c5d (#2259): bàn giao W1-02 xin một phiếu mỗi ticket (<code>item_key</code> <code>${issue_key}:conclusion</code>, <code>single_card</code>, <code>business_keys</code> [assignee, pl], <code>workflow_handoff</code> 1.3.0). Không có <code>item_version</code> vì workflow không đọc ticket Jira, không có <code>monitor</code> vì lượt không chọn Monitor; giống SR-02.1 / SR-03.1.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Kiểm</th><th>Kết quả</th></tr>
+      <tr><td>PTT = Budibase tự host</td><td><code>GET &lt;PTT&gt;/api/system/environment</code></td><td><span class="ok">200</span> (2026-11-18)</td></tr>
+      <tr><td>Budibase public API search</td><td>docs.budibase.com/docs/public-api (web search 2026-11-18)</td><td><code>x-budibase-api-key</code> + <code>x-budibase-app-id</code>, khoá theo người dùng. Bản Budibase trên PTT: <span class="warn">unverified</span></td></tr>
+      <tr><td>Mẫu aegis cho API không thuộc Catalyst</td><td><code>kong-routes/apis/ict-log-center/*</code> (aegis b0bb926)</td><td><span class="ok">có</span>, <code>auth: client-apikey</code></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Monitor 106403 tạo khoá API Budibase trên PTT (menu người dùng → View API key), đưa vào kho bí mật của AgentOS cho tài khoản đó. Không dán vào chat / repo.</td><td>B / Monitor</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Dùng khoá ở T-1 xem app PTT (list app, bảng / query "Check SMS"), ghi app id, table id hoặc query id, tên field thật của giờ / kênh / nguồn / trạng thái. Chỉ đọc.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>MR aegis: <code>kong-routes/apis/ptt/*</code>, server <code>ptt-notify</code>, tool <code>list_messages</code>, select theo R-5; cấp cho use case AgentOS trên CI.</td><td>M (MR) · aegis owner (duyệt)</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Hợp đồng mới: mock fixture + skill library 1.1.0 + tài liệu hợp đồng.</td><td>M</td><td>—</td><td>🔄 mock + skill ✅ (test offline xanh); tài liệu <code>mcp-tool-contracts.html</code> sinh lại cuối T-5 (đang lệch sẵn trên ci)</td></tr>
+      <tr><td>T-5</td><td>Workflow 13_1 version mới trong authoring pack + regenerate; dòng SR-13.1 ở <code>ams_w2_conclusions</code>; dòng VADS · PL2.3 ở <code>ams_assignee_by_pl</code> nếu thiếu.</td><td>M</td><td>T-4</td><td>✅ mock + offline (fragment thay bản nháp, bảng 1.22.0; bảng W1 không đổi, xem Autonomous Decisions)</td></tr>
+      <tr><td>T-6</td><td>Golden <code>wf_ams_sr_13_1.jsonl</code> (6 ca ở §Design) + test pack W2 chạy trên EKS (<code>scripts/test-eks.sh</code>).</td><td>M</td><td>T-5</td><td>🔄 golden 7 ca + test pack ✅ offline; chạy trên EKS chờ kubeconfig</td></tr>
+      <tr><td>T-7</td><td>Chuyển <code>ptt-notify</code> từ mock sang aegis trên CI; E2E qua ingress trên TADS-67171, TADS-67172.</td><td>M</td><td>T-3, T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Senior review (G8), scan (G9), MR vào <code>ci</code>.</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">T-4…T-6 làm được ngay trên mock. T-7 bị chặn bởi T-1…T-3. Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1…R-6: golden <code>wf_ams_sr_13_1.jsonl</code> trên mock, chạy bằng test pack W2 trên EKS.</li>
+      <li>R-4, R-5: <code>tools/list</code> + một lời gọi <code>list_messages</code> qua aegis CI bằng khoá Monitor; kiểm output không có SĐT, không có nội dung OTP.</li>
+      <li>R-7…R-9: E2E qua ingress <code>ci-agentos.frt.vn</code> trên 2 ticket test, đọc lại comment W1-04 / W1-02 trên Jira.</li>
+    </ul>
+    <h3>So với AMS làm tay</h3>
+    <table>
+      <tr><th>Ticket test</th><th>Dựng từ</th><th>Kết quả AMS trên ticket gốc</th><th>Hệ thống phải ra</th></tr>
+      <tr><td>TADS-67171</td><td>TADS-66283 (có giờ 09:33)</td><td>6 tin 09:08–09:45, Zalo/Sms, WebVaccine + WEBKHICT</td><td>Khung 07:33–11:33, đủ 6 tin đó, <code>system_sent</code> → W1-04</td></tr>
+      <tr><td>TADS-67172</td><td>TADS-66905 (chỉ ngày)</td><td>13:03:03 SMS OTP, WEBKHICT</td><td>Khung cả ngày, có tin 13:03:03 WEBKHICT, <code>system_sent</code> → W1-04</td></tr>
+    </table>
+    <p class="muted">Chưa có ticket test cho nhánh "không có tin" vì chưa biết SĐT nào không có log; golden mock phủ nhánh này.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Phạm vi tin trả lời</td><td>Giờ khách báo ± 2 tiếng (AMS, sr-13.1-Q-1)</td><td>2026-11-18</td></tr>
+      <tr><td>OQ-2</td><td>Project và Assignee</td><td>TADS + VADS; VADS cùng PL (PL2.3) và Assignee với TADS (AMS, sr-13.1-Q-2)</td><td>2026-11-18</td></tr>
+      <tr><td>OQ-3</td><td>Tài khoản PTT của Monitor có tạo được khoá API Budibase không? (Budibase có thể giới hạn khoá API theo vai trò người dùng.) Không được thì cần chủ PTT cấp khoá chỉ đọc cho tài khoản dịch vụ.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>B ký điểm lệch "đầu vào bắt buộc chỉ SĐT + ngày" (bảng điểm lệch).</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Template <code>AMS-Top20-usecase-v02-template.xlsx</code>, sheet "Use case" + "Bước", dòng SR-13.1; sheet "Masterdata Assignee" (TADS · PL2.3 → VietHQ3).</li>
+      <li>Sheet câu hỏi AMS (AMS_OQ), dòng sr-13.1-Q-1, sr-13.1-Q-2.</li>
+      <li>Ticket mẫu TADS-66682, TADS-66905, TADS-66283; ticket test TADS-67171, TADS-67172 (label AI-TEST).</li>
+      <li>ADR-0095 (MCP nội bộ qua aegis); <code>docs/integrations/aegis-platform-checklist.md</code>; spec <code>ams-inc-15-1-aegis</code> (mẫu chuyển một server từ mock sang aegis).</li>
+      <li>aegis <code>kong-routes/apis/ict-log-center/</code> (mẫu API không thuộc Catalyst, khoá của bên gọi).</li>
+      <li>Budibase public API: <code>https://docs.budibase.com/docs/public-api</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 - 2026-11-18</h3>
+    <p class="muted">Phạm vi: T-4…T-6 (mock). Đọc spec + 3 bàn giao, mọi file đổi (pack W2 chỉ phần <code>wf_ams_sr_13_1</code>, nhãn intent, bảng <code>ams_w2_conclusions</code> 1.20.0), cả hai phía của biên W1-04 / W1-02. T-1…T-3, T-7 chờ khoá Budibase (OQ-3).</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F-1</td><td>P1</td><td>Biên W1-04: bàn giao chỉ có <code>issue_key</code> + <code>result</code>. Cổng <code>s01b_reply_check</code> của W1-04 tính <code>missing</code> theo cả <code>result_text</code> lẫn <code>cause_text</code> ⇒ thiếu <code>cause</code> thì <code>ready = 0</code>, không có duyệt, không có comment: Bước 8 không bao giờ tới Requester. Hub nhận bàn giao vì <code>cause</code> là đầu vào tuỳ chọn, golden dừng ở bước bàn giao nên không thấy. Mẫu có sẵn: INC-03.1 / INC-03.2 / INC-14.1 truyền đủ <code>cause</code>.</td><td>Fragment: <code>s02b</code> thêm <code>sources</code>, <code>s05_text</code> thêm <code>requester_cause</code>, <code>s06a</code> truyền <code>cause</code>. Golden ca <code>with_time_window_several_messages</code> chốt chuỗi nguồn (đã thử đổi giá trị ⇒ đỏ). Test mới đọc cả hai phía (khoá bàn giao ⊆ đầu vào khai báo của W1-04 / W1-02; cổng W1-04 vẫn đòi <code>result</code> + <code>cause</code>).</td></tr>
+      <tr><td>F-2</td><td>P2</td><td><code>s02b</code> đọc <code>${s02_list_messages.messages?}</code>: một câu trả lời PTT thiếu danh sách tin bị đếm thành 0 ⇒ <code>not_sent</code> (im lặng sai, G0 bất biến 4).</td><td>Bỏ <code>?</code> (guard của <code>s02b</code> đã chặn ca <code>s02</code> bị bỏ qua; ca thiếu ngày / ngoài phạm vi vẫn xanh). Test chốt.</td></tr>
+      <tr><td>F-3</td><td>P3</td><td>Golden dùng SĐT dạng thật <code>0900000000</code> (khớp mẫu SĐT VN của P7); các golden khác dùng dạng che <code>090****123</code> / <code>SDT-MOCK-0001</code>.</td><td>Đổi sang <code>090****131</code> ở golden, <code>_broken</code> và test.</td></tr>
+      <tr><td>F-4</td><td>P2 (mở)</td><td>Mock không lọc theo <code>from</code> / <code>to</code> (chỉ <code>fixture_filter</code>), workflow cũng không lọc lại tin theo khung; đúng khung phụ thuộc PTT / aegis áp <code>from</code> / <code>to</code>. Golden chỉ chốt khung workflow tính, chưa chốt đối số lời gọi.</td><td>Không sửa trong lượt này (ngoài phạm vi, không có tên field thật). Kiểm ở T-2 / T-7: lời gọi aegis thật phải trả đúng khung; cân nhắc lọc xác định theo <code>at</code> khi biết múi giờ trả về (F-5).</td></tr>
+      <tr><td>F-5</td><td>P3 (mở)</td><td><code>at</code> hiện nguyên giá trị PTT trả, nhãn «giờ VN»; nếu aegis trả UTC (<code>Z</code>) thì nhãn sai.</td><td>Xác nhận múi giờ thật ở T-2.</td></tr>
+      <tr><td>F-6</td><td>P3</td><td>R-2 nói thiếu SĐT cũng comment hỏi bổ sung; thực tế SĐT là đầu vào bắt buộc nên cổng chạy hỏi trước (đã ghi ở Autonomous Decisions từ stage 2).</td><td>Giữ; không đổi.</td></tr>
+      <tr><td>F-7</td><td>Ghi nhận</td><td>Hai test đỏ trên nền sạch 44897127 ngoài danh sách đã biết: <code>test_handoff_only_inputs::test_the_shipped_packs_flag_exactly_the_widened_inputs</code> (W1-02 <code>assignee_team</code>) và <code>test_mcp_requirements_doc::test_no_deferred_tool_is_asked_for</code>. Đã chạy lại trên worktree sạch: cùng đỏ.</td><td>Không thuộc nhánh này.</td></tr>
+    </table>
+    <p><b>Đã kiểm, không có lỗi:</b> khung ±2 tiếng, cả ngày 00:00:00–23:59:59, qua nửa đêm (23:10 ⇒ 21:10 … 01:10 hôm sau); PTT lỗi ⇒ bước <code>s02</code> hỏng, lượt <code>failed</code>, không thành <code>not_sent</code>; SĐT chỉ có ở lời gọi PTT (test), không ở comment, <code>derive</code>, bàn giao; phạm vi / PL / người phụ trách là dữ liệu bảng (test); bộ sinh chỉ cho fragment thay workflow nháp khi overlay đã <code>deploy: false</code> (pack 20 workflow, chỉ <code>wf_ams_sr_13_1</code> đổi, thứ tự các workflow khác giữ); <code>list_messages</code> 1.1.0 giữ hợp đồng I/O của 1.0.0, <code>wf_ams_inc_10_1</code> và <code>wf_ams_sr_15_1</code> không đổi hành vi (golden SR-15.1 chỉ thêm <code>from_sys: WebVaccine</code> vì golden so cả danh sách tin mà mock mặc định nay có <code>from_sys</code>: đúng, giữ); khoá bảng <code>use_case, project, conclusion</code> ↔ cột bảng; đầu vào W1-02 (<code>assignee, issue_key, issue_type, pl, project_key, ticket_note</code>) đều được khai báo.</p>
+    <p><b>Kết quả test (offline, <code>--noconftest</code>):</b> xem bảng trong báo cáo review; không có đỏ mới so với nền sạch.</p>
+  </section>
+
+  <section class="card">
+    <h3>Pass 2 - 2026-11-19</h3>
+    <p class="muted">Phạm vi: chỉ phần đổi trong hai lần đưa nhánh lên <code>ci</code> (72f19c5d, f031d097): bước <code>s06b_handoff_project</code> theo #2259, hai file pack W2 (authoring, đã hoàn thiện) sau xung đột, xung đột <code>scripts/_pack_from_template_finish.py</code>, các hunk gộp của <code>test_s3_w2_pack.py</code>, tên máy PTT trong spec. So từng cái với <code>origin/ci</code> bằng script JSON tạm (đã xoá).</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>G-1</td><td>Ghi nhận (P3)</td><td><code>s06b</code> không có <code>item_version</code> (SR-22.1, SR-23.1, INC-19.1 có, lấy từ <code>s00a_jira_get_issue.updated</code>). Engine: không có version ⇒ <code>reuse_reason</code> trả <code>no_version</code> ⇒ phiếu đã <code>succeeded</code> của cùng <code>item_key</code> và cùng <code>business_keys</code> được dùng lại mãi, ticket cập nhật sau đó không cắt phiếu mới. Đúng với SR-02.1 / SR-03.1 (cũng không có version, workflow không đọc Jira) và đúng ý «một phiếu mỗi ticket»; R-5 của spec W1-02 nói «item_key + item_version» nhưng workflow này không có nguồn version.</td><td>Giữ. Đã ghi ở Autonomous Decisions. Nếu sau này thêm bước đọc ticket thì thêm <code>item_version</code> lúc đó.</td></tr>
+      <tr><td>G-2</td><td>Đã kiểm</td><td>Bước <code>s06b</code> khớp SR-02.1 / SR-03.1 (<code>workflow_handoff</code> 1.3.0, <code>single_card</code>, <code>item_key ${issue_key}:conclusion</code>); <code>business_keys</code> chỉ khác ở tên (<code>assignee</code> thêm, vì cả người phụ trách lẫn PL lấy từ bảng theo dự án; <code>monitor</code> bỏ vì lượt không chọn Monitor). Cùng ticket ⇒ cùng dự án ⇒ cùng giá trị, nên so khoá không tạo phiếu thừa. Mọi khoá <code>handoff_inputs</code> (<code>assignee, issue_key, issue_type, pl, project_key, ticket_note</code>) là đầu vào khai báo của <code>wf_ams_w1_02</code>; kỹ năng <code>workflow_handoff</code> 1.3.0 khai <code>business_keys</code>, <code>single_card</code>, <code>item_key</code>, <code>item_version</code>.</td><td>Không lỗi.</td></tr>
+      <tr><td>G-3</td><td>Đã kiểm</td><td>Pack authoring so với <code>origin/ci</code>: chỉ khác <code>include_workflows</code> (+ <code>wf_ams_sr_13_1</code> cuối), <code>workflows.wf_ams_sr_13_1</code> (bản nháp ⇒ <code>deploy: false</code>), <code>pack.tables[0]</code> (version 1.20.0 ⇒ 1.21.0, 44 ⇒ 46 dòng, 44 dòng cũ nguyên), <code>_comment</code> (16 ⇒ 17, 16 dòng cũ nguyên). Không mất gì của ci (#2177 / #2219 / #2275 / #2287); các workflow khác bằng nhau.</td><td>Không lỗi.</td></tr>
+      <tr><td>G-4</td><td>Đã kiểm</td><td>Pack hoàn thiện so với <code>origin/ci</code>: 21 workflow, 20 workflow khác bằng nhau từng byte JSON và giữ thứ tự, <code>wf_ams_sr_13_1</code> chuyển xuống cuối; chỉ khác nhãn intent (chuyển xuống cuối), bảng <code>ams_w2_conclusions</code> (version + 2 dòng); các khoá còn lại và 7 bảng khác bằng nhau. Thân <code>wf_ams_sr_13_1</code>, nhãn intent, bảng và thứ tự workflow bằng đúng <code>_dwf_finish_support.finished_text</code>. (Diff 3968/3708 dòng là do dời vị trí workflow, không phải đổi nội dung; file không có CRLF.)</td><td>Không lỗi.</td></tr>
+      <tr><td>G-5</td><td>Đã kiểm</td><td><code>BLOCKS.check_servers(pack, inserted, library)</code> chạy trước <code>INCLUDE.include</code>; <code>replaced</code> chỉ gồm id có <code>deploy: false</code> trong overlay, nên workflow đó không nằm trong <code>kept</code> và không có khối chèn (<code>inserted</code>) nào của nó; fragment không đi qua <code>inserted</code>. Không tương tác giữa id bị thay và <code>include_blocks</code> (#2275). Test <code>test_a_fragment_replaces_a_draft_workflow_only_when_the_overlay_held_it_back</code> chốt cả hai chiều (còn deploy ⇒ bị từ chối).</td><td>Không lỗi.</td></tr>
+      <tr><td>G-6</td><td>Đã kiểm</td><td><code>test_s3_w2_pack.py</code>: danh sách thứ tự (<code>[:-7]</code>, 7 fragment), chú thích bảng 1.21.0 giữ đủ lịch sử, <code>own</code> có INC-19.1 và SR-13.1, tập <code>assignee</code> chốt đúng 2 dòng SR-13.1. Spec không còn tên máy PTT (chỉ còn <code>ci-agentos.frt.vn</code>, máy dev của AgentOS).</td><td>Không lỗi.</td></tr>
+    </table>
+    <p><b>Kết quả test (offline, <code>--noconftest</code>):</b> <code>test_ams_2172_sr131_pack.py</code> 13 passed · <code>test_2259_w1_02_handoff_keys.py</code> 4 passed · <code>test_2259_handoff_single_card.py</code> 36 passed + 36 error (thiếu fixture <code>pg_store</code> vì <code>--noconftest</code>, cần PG trên EKS) · <code>test_s3_w2_pack.py</code> 29 passed, 1 skipped, 1 failed + 2 error (đúng danh sách đỏ đã biết) · <code>test_s1d_finish.py</code> 55 passed, 1 skipped, 4 failed (đúng 4 đỏ đã biết) · <code>test_s3_w2_golden.py -k sr_13_1</code> 3 passed · ruff sạch trên <code>_pack_from_template_finish.py</code>, <code>_pack_from_template_include.py</code>, <code>test_s3_w2_pack.py</code>, <code>test_s1d_finish.py</code>. Không có đỏ mới. Không sửa mã trong lượt này.</p>
+  </section>
+
+</div>
+</body>
+</html>

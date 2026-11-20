@@ -1,0 +1,1459 @@
+{
+  "server_key": "lc-payment-read",
+  "display_name": "Long Châu — đọc yêu cầu và lịch sử thanh toán (aegis lc-payment-read)",
+  "_comment": [
+    "aegis lc-payment-read (spec ams-inc-03-1-aegis R-1 / R-2 / T-1; aegis MR !149, branch feat/dieppnn/lc-order-payment-read, not delivered to CI yet): TWO tools on the payment-gateway upstream of Long Châu (RSA Thuốc) — getPaymentRequest(paymentRequestCode) and getPaymentHistory(paymentCode). No tools/list probe yet: names and inputSchema follow the spec (+ \"additionalProperties\": false, which the mock contract requires of every input schema); the descriptions are ours until a probe. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own SSO token.",
+    "SYNTHETIC. output_schema is the platform contract = the aegis response.select of each tool (10 keys / 14 keys, in the select's order): every field OPTIONAL and nullable — GJSON multipath OMITS a missing field instead of returning null, so required is []. Types are UNVERIFIED on the real upstream until the spec gate T-0a. getPaymentHistory.methods is an object of TRANSACTION COUNTS per method (cash, card, transfer, eWallet, eWalletOnline, voucher, cod, installment, debtSale, qr), not amounts. getPaymentHistory.transfers[] (NEW in aegis MR !149, spec R-2) is one object per bank transfer with exactly amount / realAmount / transferNum / referenceBanking / isConfirm / dateTranfer (the field name keeps the system's spelling); the account number, account holder, bank name, image, original image and transfer content are cut at aegis and are not here.",
+    "Keyed on the one argument of each tool (fixture_by_argument) — the golden cases of INC-03.1, chained to fixtures/lc-order-read.json: PR-MOCK-0301 → PC-MOCK-0301 = paid by TWO bank transfers (300000 + 400000, both confirmed); PR-MOCK-0302 → PC-MOCK-0302 = not paid (isPayment false, remainingAmount = total, paymentDate null, transfers []). Any other code answers the default PR-MOCK-0300 → PC-MOCK-0300 (paid by one bank transfer) so the contract trial sees every field. The integer codes (typePayment, status, paymentRequestStatus, type) are placeholders, not the system's enumeration.",
+    "getPaymentHistory 18 keys (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176 adds four keys beside the 14): qr[] (txnCode / referenceId / realAmount / orgAmount / transactionTime / isPayed / status / partnerName / paymentMethod), eWallets[] and eWalletsOnline[] (transactionVendor / amount / realAmount / typeWalletId / createdDate — the same shape), payoo (ONE object: isPayed / orderAmount / referenceId / uniqueNo / paymentMethodPayoo). Every new field is optional and nullable like the rest; no account number / holder / bank name / card number / customer / content field (cut at aegis). Union types (isPayed boolean|integer, status integer|string|boolean, paymentMethod string|integer) are UNVERIFIED on the real upstream until the spec gate T-0a. Synthetic QR case PC-MOCK-0304 (code kept apart from the chain 0300-0303): the payment record says not paid (isPayment false, totalRealAmount 0) while the gateway has a received QR transaction (isPayed 1, realAmount = total) — the shape of the QR-paid-but-not-recorded incident. Every other record answers the four keys with [] / null.",
+    "INC-11.1 records (spec ams-inc-11-1-aegis T-4; chained to fixtures/vac-order-read.json, PC-MOCK-11xx; SYNTHETIC): 1101 total 500000 / real 0 / remaining 500000 (open; equals the round amount of VAC-MOCK-1101 ⇒ the equal boundary, NOT an error); 1102 paid (500000 / 500000 / 0); 1106 open 500000 (the order's own remainingAmount is absent); 1107 remaining 700000 (≠ the order's 500000 ⇒ remaining_mismatch); 1108 remainingAmount ABSENT (the field is optional; total − totalRealAmount = 500000 is still computable ⇒ amount_unknown); 1109 remaining 300000 < the round 500000 ⇒ exceeds by 200000; 1122 open 500000 (the round of VAC-MOCK-1112, whose other code PC-MOCK-1121 is canceled — it has no payment record: a canceled code is never read); 1131 paid first round of VAC-MOCK-1103 (500000 / 500000 / 0); 1132 open second round: total 1500000, real 200000, remainingAmount 1000000 — remainingAmount ≠ total − totalRealAmount (1300000), so remaining_payment_calc differs on purpose (spec OQ-4). 1110 open 500000 (the order's payment / depositedAmount are absent) · 1111 answers {} (a code the gateway does not know ⇒ the INC-11.1 stop 'Không tìm thấy mã thanh toán'). isPayment / status follow the mock's own convention only.",
+    "#2175 (aegis#305, spec ams-inc-03-1-aegis T-15): eWallets[] / eWalletsOnline[] items also carry transactionId (eWalletDetail.transactionId) and referenceId (transaction.referenceId) — the wallet's OWN transaction codes the picture shows; transactionVendor is the wallet's NAME (MoMo, Zalopay), never a transaction code. Both are optional / nullable, types UNVERIFIED (string or integer) until the first real answer. Synthetic wallet records: PC-MOCK-0305 = one eWalletsOnline item MoMo 184000 (transactionId EW-MOCK-0305-1, referenceId EWREF-MOCK-0305-1), chained to LC-MOCK-0305 of lc-rsa-order-read.json; PC-MOCK-0327 = one eWallets item MoMo 250000 (transactionId EW-MOCK-0327-1, referenceId EWREF-MOCK-0327-1), chained to LC-MOCK-0327 (INC-03.2). Every other record still answers [] for both lists.",
+    "INC-14.1 (#2171), ADD only: PC-MOCK-1401 isPayment true, one paid QR; PC-MOCK-1402 isPayment false, totalRealAmount 0, one unpaid QR; PC-MOCK-1404 = aegis 504.",
+    "#2217 (specs ams-inc-03-1-aegis R-21 / ams-inc-03-2-aegis R-17, the wallet rule): the INC-03.x goldens also read the wallet item's transactionVendor (the wallet NAME, compared with the name the OCR reads on the picture after lower-case / no diacritics / no space), amount / realAmount and createdDate (offset-less VN wall-clock time like the RSA order times; the picture's time must be within wallet_minutes of it) of PC-MOCK-0305 (MoMo 184000, 2026-11-06T10:05:30) and PC-MOCK-0327 (MoMo 250000, 2026-11-06T11:03:00). Keep those three values: the wallet goldens (matched · another wallet · 19.5 / 27 minutes off · 6.000 / 10.000 đ off) are computed from them. No record changed.",
+    "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, TADS-67150): the real upstream answers transfers[].isConfirm as the NUMBER 0/1 (run_8f4c7097716f4da6: 'transfers/0/isConfirm: 0 is not of type boolean, null' failed the whole read), so every confirmed / collected flag — transfers[].isConfirm, qr[].isPayed, payoo.isPayed — is boolean | integer | null. ADD only: PC-MOCK-0306 (chained to LC-MOCK-0306 of lc-rsa-order-read.json, INC-03.1) paid 537000 = one transfer 337000 (transferNum FT-MOCK-0306-1, referenceBanking DBF-MOCK-0306-1, isConfirm 0) + one QR 200000 (isPayed 1); PC-MOCK-0328 (LC-MOCK-0328, INC-03.2) paid by one transfer 480000 (FT-MOCK-0328-1 / DBF-MOCK-0328-1, isConfirm 0); PC-MOCK-0307 (LC-MOCK-0307, INC-03.1) and PC-MOCK-0329 (LC-MOCK-0329, INC-03.2) = the aegis 504 (the payment history cannot be read ⇒ the order is 'chưa tra được', never a mismatch). The order's own payment detail of those four keeps no transaction code, so the picture can only match through getPaymentHistory."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-payment-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getPaymentRequest",
+      "description": "Đọc một yêu cầu thanh toán của đơn Long Châu (RSA Thuốc) theo mã yêu cầu: mã đơn, mã thanh toán, số tiền yêu cầu, loại, trạng thái, thanh toán lại, ngày tạo / sửa. Không tìm thấy ⇒ {} (không trường nào); trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "paymentRequestCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "paymentRequestCode": {
+            "type": "string",
+            "description": "Mã yêu cầu thanh toán"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn của yêu cầu thanh toán"
+          },
+          "paymentCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã thanh toán (khoá sang getPaymentHistory; vắng = yêu cầu chưa có mã thanh toán)"
+          },
+          "paymentRequestCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã yêu cầu thanh toán"
+          },
+          "totalPayment": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số tiền yêu cầu thanh toán"
+          },
+          "typePayment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã loại thanh toán"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái"
+          },
+          "paymentRequestStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái yêu cầu thanh toán"
+          },
+          "isRepayment": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Yêu cầu là thanh toán lại"
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm tạo yêu cầu"
+          },
+          "modifiedDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm sửa yêu cầu lần cuối"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "LC-MOCK-0300",
+          "paymentCode": "PC-MOCK-0300",
+          "paymentRequestCode": "PR-MOCK-0300",
+          "totalPayment": 700000,
+          "typePayment": 1,
+          "status": 1,
+          "paymentRequestStatus": 1,
+          "isRepayment": false,
+          "createdDate": "2026-11-04T09:01:00",
+          "modifiedDate": "2026-11-04T09:04:00"
+        }
+      },
+      "fixture_by_argument": "paymentRequestCode",
+      "fixture_overrides": {
+        "PR-MOCK-0301": {
+          "orderCode": "LC-MOCK-0301",
+          "paymentCode": "PC-MOCK-0301",
+          "paymentRequestCode": "PR-MOCK-0301",
+          "totalPayment": 700000,
+          "typePayment": 1,
+          "status": 1,
+          "paymentRequestStatus": 1,
+          "isRepayment": false,
+          "createdDate": "2026-11-04T10:01:00",
+          "modifiedDate": "2026-11-04T10:05:00"
+        },
+        "PR-MOCK-0302": {
+          "orderCode": "LC-MOCK-0302",
+          "paymentCode": "PC-MOCK-0302",
+          "paymentRequestCode": "PR-MOCK-0302",
+          "totalPayment": 312000,
+          "typePayment": 1,
+          "status": 0,
+          "paymentRequestStatus": 0,
+          "isRepayment": false,
+          "createdDate": "2026-11-05T10:00:00",
+          "modifiedDate": "2026-11-05T10:00:00"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getPaymentHistory",
+      "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức và danh sách giao dịch chuyển khoản (số tiền, số đã nhận, mã giao dịch, đã xác nhận, ngày chuyển), danh sách giao dịch QR, ví điện tử, ví điện tử online và giao dịch Payoo. Không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh, nội dung chuyển khoản. Không tìm thấy ⇒ {} (không trường nào); trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "paymentCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "paymentCode": {
+            "type": "string",
+            "description": "Mã thanh toán"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "paymentCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã thanh toán"
+          },
+          "paymentRequestCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã yêu cầu thanh toán"
+          },
+          "isPayment": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Mã thanh toán đã được thanh toán (true) hay chưa"
+          },
+          "isPaymentRequest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Có yêu cầu thanh toán đi kèm"
+          },
+          "status": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Trạng thái của mã thanh toán"
+          },
+          "type": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã loại thanh toán"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền của mã thanh toán"
+          },
+          "totalRealAmount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số tiền đã thu thực tế"
+          },
+          "remainingAmount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số tiền còn phải thu"
+          },
+          "paymentDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ngày thanh toán (null / vắng = chưa thanh toán)"
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm tạo mã thanh toán"
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã cửa hàng"
+          },
+          "methods": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "Số giao dịch theo từng phương thức thanh toán (số lần, không phải số tiền)",
+            "properties": {
+              "cash": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch tiền mặt"
+              },
+              "card": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch thẻ"
+              },
+              "transfer": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch chuyển khoản"
+              },
+              "eWallet": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch ví điện tử"
+              },
+              "eWalletOnline": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch ví điện tử online"
+              },
+              "voucher": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch voucher"
+              },
+              "cod": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch COD"
+              },
+              "installment": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch trả góp"
+              },
+              "debtSale": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch bán nợ"
+              },
+              "qr": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Số giao dịch QR"
+              }
+            }
+          },
+          "transfers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch chuyển khoản của mã thanh toán, một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch chuyển khoản",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền của giao dịch chuyển khoản"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch"
+                },
+                "transferNum": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch chuyển khoản (transferNum)"
+                },
+                "referenceBanking": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu ngân hàng (referenceBanking)"
+                },
+                "isConfirm": {
+                  "type": [
+                    "boolean",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Giao dịch đã được xác nhận (boolean hoặc 0/1 — upstream thật trả 0/1, #2231)"
+                },
+                "dateTranfer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm chuyển khoản (tên trường giữ nguyên chính tả của hệ thống)"
+                }
+              }
+            }
+          },
+          "qr": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch QR của mã thanh toán, một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch QR",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "txnCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch QR (txnCode)"
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu của giao dịch QR (referenceId)"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch QR"
+                },
+                "orgAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền gốc của giao dịch QR"
+                },
+                "transactionTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm giao dịch QR"
+                },
+                "isPayed": {
+                  "type": [
+                    "boolean",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Giao dịch QR đã thu tiền (kiểu chưa xác minh trên upstream thật: boolean hoặc 0/1)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Trạng thái giao dịch QR (kiểu chưa xác minh trên upstream thật: mã số, chuỗi hoặc boolean)"
+                },
+                "partnerName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên đối tác QR"
+                },
+                "paymentMethod": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Phương thức thanh toán của giao dịch QR (kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số)"
+                }
+              }
+            }
+          },
+          "eWallets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch ví điện tử của mã thanh toán, một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch ví điện tử",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "transactionVendor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên nhà cung cấp ví (MoMo, Zalopay…), KHÔNG phải mã giao dịch (transactionVendor)"
+                },
+                "transactionId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch phía ví (eWalletDetail.transactionId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu của giao dịch ví (transaction.referenceId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền của giao dịch ví điện tử"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch ví điện tử"
+                },
+                "typeWalletId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã loại ví điện tử"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm tạo giao dịch ví điện tử"
+                }
+              }
+            }
+          },
+          "eWalletsOnline": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch ví điện tử online của mã thanh toán (cùng dạng eWallets), một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch ví điện tử online",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "transactionVendor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên nhà cung cấp ví (MoMo, Zalopay…), KHÔNG phải mã giao dịch (transactionVendor)"
+                },
+                "transactionId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch phía ví (eWalletDetail.transactionId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu của giao dịch ví (transaction.referenceId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền của giao dịch ví điện tử online"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch ví điện tử online"
+                },
+                "typeWalletId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã loại ví điện tử"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm tạo giao dịch ví điện tử online"
+                }
+              }
+            }
+          },
+          "payoo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "Giao dịch Payoo của mã thanh toán (một object; null / vắng = không có giao dịch Payoo)",
+            "properties": {
+              "isPayed": {
+                "type": [
+                  "boolean",
+                  "integer",
+                  "null"
+                ],
+                "description": "Giao dịch Payoo đã thu tiền (boolean hoặc 0/1, #2231)"
+              },
+              "orderAmount": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Số tiền đơn của giao dịch Payoo"
+              },
+              "referenceId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã tham chiếu của giao dịch Payoo (referenceId)"
+              },
+              "uniqueNo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã duy nhất của giao dịch Payoo (uniqueNo)"
+              },
+              "paymentMethodPayoo": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ],
+                "description": "Phương thức thanh toán Payoo (kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số)"
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "paymentCode": "PC-MOCK-0300",
+          "paymentRequestCode": "PR-MOCK-0300",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 700000,
+          "totalRealAmount": 700000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-04T09:04:00",
+          "createdDate": "2026-11-04T09:01:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 700000,
+              "realAmount": 700000,
+              "transferNum": "TF-MOCK-0300-1",
+              "referenceBanking": "REF-MOCK-0300-1",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-04T09:03:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        }
+      },
+      "fixture_by_argument": "paymentCode",
+      "fixture_overrides": {
+        "PC-MOCK-0301": {
+          "paymentCode": "PC-MOCK-0301",
+          "paymentRequestCode": "PR-MOCK-0301",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 700000,
+          "totalRealAmount": 700000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-04T10:05:00",
+          "createdDate": "2026-11-04T10:01:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 2,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 300000,
+              "realAmount": 300000,
+              "transferNum": "TF-MOCK-0301-1",
+              "referenceBanking": "REF-MOCK-0301-1",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-04T10:03:00"
+            },
+            {
+              "amount": 400000,
+              "realAmount": 400000,
+              "transferNum": "TF-MOCK-0301-2",
+              "referenceBanking": "REF-MOCK-0301-2",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-04T10:04:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0302": {
+          "paymentCode": "PC-MOCK-0302",
+          "paymentRequestCode": "PR-MOCK-0302",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 312000,
+          "totalRealAmount": 0,
+          "remainingAmount": 312000,
+          "paymentDate": null,
+          "createdDate": "2026-11-05T10:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0304": {
+          "paymentCode": "PC-MOCK-0304",
+          "paymentRequestCode": "PR-MOCK-0304",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 198000,
+          "totalRealAmount": 0,
+          "remainingAmount": 198000,
+          "paymentDate": null,
+          "createdDate": "2026-11-01T12:03:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 1
+          },
+          "transfers": [],
+          "qr": [
+            {
+              "txnCode": "QR-MOCK-0304-1",
+              "referenceId": null,
+              "realAmount": 198000,
+              "orgAmount": 198000,
+              "transactionTime": "2026-11-01T12:06:49",
+              "isPayed": 1,
+              "status": 1,
+              "partnerName": "PARTNER-MOCK-QR",
+              "paymentMethod": "QR"
+            }
+          ],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0305": {
+          "paymentCode": "PC-MOCK-0305",
+          "paymentRequestCode": "PR-MOCK-0305",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 184000,
+          "totalRealAmount": 184000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-06T10:05:30",
+          "createdDate": "2026-11-06T10:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 1,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [
+            {
+              "transactionVendor": "MoMo",
+              "transactionId": "EW-MOCK-0305-1",
+              "referenceId": "EWREF-MOCK-0305-1",
+              "amount": 184000,
+              "realAmount": 184000,
+              "typeWalletId": 1,
+              "createdDate": "2026-11-06T10:05:30"
+            }
+          ],
+          "payoo": null
+        },
+        "PC-MOCK-0327": {
+          "paymentCode": "PC-MOCK-0327",
+          "paymentRequestCode": "PR-MOCK-0327",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 250000,
+          "totalRealAmount": 250000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-06T11:03:00",
+          "createdDate": "2026-11-06T11:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 1,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [
+            {
+              "transactionVendor": "MoMo",
+              "transactionId": "EW-MOCK-0327-1",
+              "referenceId": "EWREF-MOCK-0327-1",
+              "amount": 250000,
+              "realAmount": 250000,
+              "typeWalletId": 1,
+              "createdDate": "2026-11-06T11:03:00"
+            }
+          ],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0306": {
+          "paymentCode": "PC-MOCK-0306",
+          "paymentRequestCode": "PR-MOCK-0306",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 537000,
+          "totalRealAmount": 537000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-07T09:05:00",
+          "createdDate": "2026-11-07T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 1
+          },
+          "transfers": [
+            {
+              "amount": 337000,
+              "realAmount": 337000,
+              "transferNum": "FT-MOCK-0306-1",
+              "referenceBanking": "DBF-MOCK-0306-1",
+              "isConfirm": 0,
+              "dateTranfer": "2026-11-07T09:03:00"
+            }
+          ],
+          "qr": [
+            {
+              "txnCode": "QR-MOCK-0306-1",
+              "referenceId": null,
+              "realAmount": 200000,
+              "orgAmount": 200000,
+              "transactionTime": "2026-11-07T09:04:00",
+              "isPayed": 1,
+              "status": 1,
+              "partnerName": "PARTNER-MOCK-QR",
+              "paymentMethod": "QR"
+            }
+          ],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0307": {
+          "$tool_error": "call failed, status: 504, response: The upstream server is timing out (mock)"
+        },
+        "PC-MOCK-0328": {
+          "paymentCode": "PC-MOCK-0328",
+          "paymentRequestCode": "PR-MOCK-0328",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 480000,
+          "totalRealAmount": 480000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-07T10:05:00",
+          "createdDate": "2026-11-07T10:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 480000,
+              "realAmount": 480000,
+              "transferNum": "FT-MOCK-0328-1",
+              "referenceBanking": "DBF-MOCK-0328-1",
+              "isConfirm": 0,
+              "dateTranfer": "2026-11-07T10:03:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0329": {
+          "$tool_error": "call failed, status: 504, response: The upstream server is timing out (mock)"
+        },
+        "PC-MOCK-1101": {
+          "paymentCode": "PC-MOCK-1101",
+          "paymentRequestCode": "PR-MOCK-1101",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 0,
+          "remainingAmount": 500000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1122": {
+          "paymentCode": "PC-MOCK-1122",
+          "paymentRequestCode": "PR-MOCK-1122",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 0,
+          "remainingAmount": 500000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1102": {
+          "paymentCode": "PC-MOCK-1102",
+          "paymentRequestCode": "PR-MOCK-1102",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 500000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-10T09:00:00",
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 500000,
+              "realAmount": 500000,
+              "transferNum": "TF-MOCK-1102-1",
+              "referenceBanking": "REF-MOCK-1102-1",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-10T09:00:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1106": {
+          "paymentCode": "PC-MOCK-1106",
+          "paymentRequestCode": "PR-MOCK-1106",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 0,
+          "remainingAmount": 500000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1107": {
+          "paymentCode": "PC-MOCK-1107",
+          "paymentRequestCode": "PR-MOCK-1107",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 700000,
+          "totalRealAmount": 0,
+          "remainingAmount": 700000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1108": {
+          "paymentCode": "PC-MOCK-1108",
+          "paymentRequestCode": "PR-MOCK-1108",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 0,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1109": {
+          "paymentCode": "PC-MOCK-1109",
+          "paymentRequestCode": "PR-MOCK-1109",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 200000,
+          "remainingAmount": 300000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 200000,
+              "realAmount": 200000,
+              "transferNum": "TF-MOCK-1109-1",
+              "referenceBanking": "REF-MOCK-1109-1",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-10T09:00:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1131": {
+          "paymentCode": "PC-MOCK-1131",
+          "paymentRequestCode": "PR-MOCK-1131",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 500000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-01T09:00:00",
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 500000,
+              "realAmount": 500000,
+              "transferNum": "TF-MOCK-1131-1",
+              "referenceBanking": "REF-MOCK-1131-1",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-10T09:00:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1132": {
+          "paymentCode": "PC-MOCK-1132",
+          "paymentRequestCode": "PR-MOCK-1132",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 1500000,
+          "totalRealAmount": 200000,
+          "remainingAmount": 1000000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 1,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [
+            {
+              "amount": 200000,
+              "realAmount": 200000,
+              "transferNum": "TF-MOCK-1132-1",
+              "referenceBanking": "REF-MOCK-1132-1",
+              "isConfirm": true,
+              "dateTranfer": "2026-11-10T09:00:00"
+            }
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1110": {
+          "paymentCode": "PC-MOCK-1110",
+          "paymentRequestCode": "PR-MOCK-1110",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 500000,
+          "totalRealAmount": 0,
+          "remainingAmount": 500000,
+          "paymentDate": null,
+          "createdDate": "2026-11-10T09:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1111": {},
+        "PC-MOCK-1401": {
+          "paymentCode": "PC-MOCK-1401",
+          "paymentRequestCode": "PR-MOCK-1401",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 250000,
+          "totalRealAmount": 250000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-17T09:05:00",
+          "createdDate": "2026-11-17T09:02:00",
+          "shopCode": "99001",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 1
+          },
+          "transfers": [],
+          "qr": [
+            {
+              "txnCode": "QR-MOCK-1401-1",
+              "referenceId": null,
+              "realAmount": 250000,
+              "orgAmount": 250000,
+              "transactionTime": "2026-11-17T09:05:00",
+              "isPayed": 1,
+              "status": 1,
+              "partnerName": "PARTNER-MOCK-QR",
+              "paymentMethod": "QR"
+            }
+          ],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1402": {
+          "paymentCode": "PC-MOCK-1402",
+          "paymentRequestCode": "PR-MOCK-1402",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 180000,
+          "totalRealAmount": 0,
+          "remainingAmount": 180000,
+          "paymentDate": null,
+          "createdDate": "2026-11-17T09:02:00",
+          "shopCode": "99001",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 1
+          },
+          "transfers": [],
+          "qr": [
+            {
+              "txnCode": "QR-MOCK-1402-1",
+              "referenceId": null,
+              "realAmount": null,
+              "orgAmount": 180000,
+              "transactionTime": "2026-11-17T09:04:00",
+              "isPayed": 0,
+              "status": 2,
+              "partnerName": "PARTNER-MOCK-QR",
+              "paymentMethod": "QR"
+            }
+          ],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-1404": {
+          "$tool_error": "call failed, status: 504, response: The upstream server is timing out (mock)"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

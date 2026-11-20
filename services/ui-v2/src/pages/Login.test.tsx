@@ -43,8 +43,12 @@ function renderLogin(url = "/login") {
   return router;
 }
 
-function submit(username = "finance.lead", password = "demo") {
-  fireEvent.change(screen.getByLabelText("Tài khoản"), { target: { value: username } });
+/**
+ * Điền + gửi form mật khẩu. Form chỉ render sau khi danh sách IdP tải xong (rỗng/lỗi ⇒ hiện
+ * ngay, có IdP ⇒ cần `?method=password` — spec login-sso-first), nên chờ ô xuất hiện.
+ */
+async function submit(username = "finance.lead", password = "demo") {
+  fireEvent.change(await screen.findByLabelText("Tài khoản"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
 }
@@ -72,7 +76,7 @@ describe("đăng nhập đi qua BFF", () => {
   it("POST /bff/auth/login kèm cookie, không gắn Authorization", async () => {
     renderLogin();
 
-    submit();
+    await submit();
 
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === "/bff/auth/login")).toBe(true));
     const [url, init] = callTo("/bff/auth/login");
@@ -86,7 +90,7 @@ describe("đăng nhập đi qua BFF", () => {
   it("thành công ⇒ điều hướng tới ?next (replace, không để /login trong history)", async () => {
     const router = renderLogin("/login?next=%2Fruns%2F7");
 
-    submit();
+    await submit();
 
     expect(await screen.findByText("trang-lan-chay-7")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/runs/7");
@@ -95,7 +99,7 @@ describe("đăng nhập đi qua BFF", () => {
   it("không có ?next ⇒ về /workflows", async () => {
     renderLogin();
 
-    submit();
+    await submit();
 
     expect(await screen.findByText("trang-quy-trinh")).toBeTruthy();
   });
@@ -103,7 +107,7 @@ describe("đăng nhập đi qua BFF", () => {
   it("đăng nhập xong KHÔNG có token nào trong localStorage/sessionStorage", async () => {
     renderLogin();
 
-    submit();
+    await submit();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const harvest: string[] = [];
@@ -122,7 +126,7 @@ describe("lỗi hiện ra chữ làm được", () => {
     fetchMock.mockResolvedValue(response({ error: "invalid_credentials" }, 401));
     const router = renderLogin();
 
-    submit();
+    await submit();
 
     expect(await screen.findByText("Sai tài khoản hoặc mật khẩu.")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/login");
@@ -132,7 +136,7 @@ describe("lỗi hiện ra chữ làm được", () => {
     fetchMock.mockResolvedValue(response({ error: "forbidden", reason: "origin_mismatch" }, 403));
     renderLogin();
 
-    submit();
+    await submit();
 
     expect(await screen.findByText("Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.")).toBeTruthy();
   });
@@ -141,7 +145,7 @@ describe("lỗi hiện ra chữ làm được", () => {
     fetchMock.mockResolvedValue(response({ error: "rate_limited" }, 429));
     renderLogin();
 
-    submit();
+    await submit();
 
     expect(await screen.findByText(t(RATE_LIMITED_MESSAGE))).toBeTruthy();
     expect(screen.queryByText("Sai tài khoản hoặc mật khẩu.")).toBeNull();
@@ -151,7 +155,7 @@ describe("lỗi hiện ra chữ làm được", () => {
     fetchMock.mockResolvedValue(response({ error: "core_unavailable" }, 503));
     renderLogin();
 
-    submit();
+    await submit();
 
     expect(await screen.findByText(/tạm thời không sẵn sàng/)).toBeTruthy();
   });
@@ -160,7 +164,7 @@ describe("lỗi hiện ra chữ làm được", () => {
     fetchMock.mockResolvedValue(response({ error: "forbidden", reason: "origin_mismatch" }, 403));
     renderLogin();
 
-    submit();
+    await submit();
 
     await screen.findByText(/Tải lại trang/);
     expect(document.body.textContent).not.toContain("origin_mismatch");
@@ -170,7 +174,7 @@ describe("lỗi hiện ra chữ làm được", () => {
     fetchMock.mockResolvedValue(response({ error: "invalid_credentials" }, 401));
     renderLogin();
 
-    submit();
+    await submit();
 
     await screen.findByText("Sai tài khoản hoặc mật khẩu.");
     expect(screen.getByRole("button", { name: "Đăng nhập" }).hasAttribute("disabled")).toBe(false);
@@ -221,13 +225,14 @@ describe("nút SSO", () => {
     Object.defineProperty(window, "location", { configurable: true, value: original });
   });
 
-  it("mỗi IdP từ /bff/auth/providers một nút, nhãn lấy từ API; form mật khẩu vẫn còn (OQ-2)", async () => {
+  it("mỗi IdP từ /bff/auth/providers một nút, nhãn lấy từ API; form mật khẩu ẩn sau liên kết (#2005)", async () => {
     routeFetch(PROVIDERS);
     renderLogin();
 
     expect(await screen.findByRole("button", { name: "Đăng nhập FPTShop" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Đăng nhập Long Châu" })).toBeTruthy();
-    expect(screen.getByLabelText("Mật khẩu")).toBeTruthy();
+    expect(screen.queryByLabelText("Mật khẩu")).toBeNull();
+    expect(screen.getByRole("button", { name: "Đăng nhập bằng tài khoản nội bộ" })).toBeTruthy();
     expect(callTo("/bff/auth/providers")[1].credentials).toBe("include");
   });
 
@@ -254,8 +259,9 @@ describe("nút SSO", () => {
     renderLogin();
 
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === "/bff/auth/providers")).toBe(true));
+    expect(await screen.findByRole("button", { name: "Đăng nhập" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Đăng nhập FPTShop/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Đăng nhập" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Đăng nhập bằng tài khoản nội bộ" })).toBeNull();
   });
 });
 
@@ -275,7 +281,7 @@ describe("đăng nhập mật khẩu với next là app riêng (Văn phòng số
   it("next=/living-enterprise/office ⇒ chuyển CẢ TRANG (router portal không có route đó)", async () => {
     const router = renderLogin("/login?next=%2Fliving-enterprise%2Foffice%3Fa%3D1");
 
-    submit();
+    await submit();
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/living-enterprise/office?a=1"));
     expect(router.state.location.pathname).toBe("/login");
@@ -290,7 +296,7 @@ describe("đăng nhập mật khẩu với next là app riêng (Văn phòng số
   ])("next=%s ⇒ không chuyển cả trang; router đi tới %s", async (next, landed) => {
     const router = renderLogin(`/login?next=${encodeURIComponent(next)}`);
 
-    submit();
+    await submit();
 
     await waitFor(() => expect(router.state.location.pathname).toBe(landed));
     expect(assign).not.toHaveBeenCalled();
@@ -345,11 +351,11 @@ describe("bố cục mobile ưu tiên form (issue #1635)", () => {
     return section;
   }
 
-  it("form đứng trước khối giới thiệu ở mobile, trả về thứ tự DOM từ lg", () => {
+  it("form đứng trước khối giới thiệu ở mobile, trả về thứ tự DOM từ lg", async () => {
     routeFetch({ providers: [] });
     renderLogin();
 
-    const formSection = sectionOf(screen.getByRole("button", { name: "Đăng nhập" }));
+    const formSection = sectionOf(await screen.findByRole("button", { name: "Đăng nhập" }));
     const heroSection = sectionOf(screen.getByText("Nhân viên số tự động hóa"));
 
     expect(formSection).not.toBe(heroSection);
@@ -372,5 +378,106 @@ describe("bố cục mobile ưu tiên form (issue #1635)", () => {
     const heroInner = container.querySelector(".lg\\:min-h-80");
     expect(heroInner).not.toBeNull();
     expect(container.querySelector(".min-h-80:not(.lg\\:min-h-80)")).toBeNull();
+  });
+});
+
+// ── SSO-first: SSO là nút chính, form mật khẩu sau liên kết phụ (#2005, spec login-sso-first) ──
+
+describe("SSO-first (#2005)", () => {
+  const SHOW = "Đăng nhập bằng tài khoản nội bộ";
+  const BACK = "Quay lại đăng nhập bằng tài khoản công ty";
+  const primaryClass = "bg-gradient-ai";
+
+  const primaries = () => screen.getAllByRole("button").filter((b) => b.className.includes(primaryClass));
+
+  it("có IdP ⇒ chỉ các nút SSO là nút chính; không có ô tài khoản/mật khẩu trong DOM", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin();
+
+    await screen.findByRole("button", { name: "Đăng nhập FPTShop" });
+    expect(primaries().map((b) => b.textContent)).toEqual(["Đăng nhập FPTShop", "Đăng nhập Long Châu"]);
+    expect(screen.queryByLabelText("Tài khoản")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đăng nhập" })).toBeNull();
+    const toggle = screen.getByRole("button", { name: SHOW });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe("login-password-form");
+    expect(toggle.className).not.toContain(primaryClass);
+  });
+
+  it("bấm liên kết ⇒ form hiện, URL thêm method=password (giữ next), focus ô Tài khoản, SSO lùi về nút phụ", async () => {
+    routeFetch(PROVIDERS);
+    const router = renderLogin("/login?next=%2Fruns%2F7");
+
+    fireEvent.click(await screen.findByRole("button", { name: SHOW }));
+
+    const user = await screen.findByLabelText("Tài khoản");
+    await waitFor(() => expect(document.activeElement).toBe(user));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("method")).toBe("password");
+    expect(search.get("next")).toBe("/runs/7");
+    expect(primaries().map((b) => b.textContent)).toEqual(["Đăng nhập"]);
+    expect(screen.getByRole("button", { name: BACK })).toBeTruthy();
+  });
+
+  it("?method=password ⇒ form mở sẵn, đăng nhập xong về đúng next", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?method=password&next=%2Fruns%2F7");
+
+    await screen.findByRole("button", { name: "Đăng nhập FPTShop" });
+    // AD-2: mở thẳng bằng URL thì không tự cướp focus (như trang cũ).
+    expect(document.activeElement).not.toBe(screen.getByLabelText("Tài khoản"));
+    await submit();
+
+    expect(await screen.findByText("trang-lan-chay-7")).toBeTruthy();
+  });
+
+  it("Quay lại ⇒ bỏ method khỏi URL, form ẩn, focus về liên kết mở", async () => {
+    routeFetch(PROVIDERS);
+    const router = renderLogin("/login?method=password&next=%2Fruns%2F7");
+
+    fireEvent.click(await screen.findByRole("button", { name: BACK }));
+
+    await waitFor(() => expect(screen.queryByLabelText("Tài khoản")).toBeNull());
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.has("method")).toBe(false);
+    expect(search.get("next")).toBe("/runs/7");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: SHOW })));
+  });
+
+  it("method khác 'password' ⇒ bỏ qua, vẫn SSO-first", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?method=sso");
+
+    await screen.findByRole("button", { name: "Đăng nhập FPTShop" });
+    expect(screen.queryByLabelText("Tài khoản")).toBeNull();
+  });
+
+  it("danh sách IdP rỗng ⇒ form hiện ngay như cũ, không có liên kết phụ", async () => {
+    routeFetch({ providers: [] });
+    renderLogin();
+
+    expect(await screen.findByLabelText("Tài khoản")).toBeTruthy();
+    expect(primaries().map((b) => b.textContent)).toEqual(["Đăng nhập"]);
+    expect(screen.queryByRole("button", { name: SHOW })).toBeNull();
+    expect(screen.queryByRole("button", { name: BACK })).toBeNull();
+  });
+
+  it("đang tải danh sách ⇒ chưa hiện form (không chớp), liên kết phụ vẫn bấm được", async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    renderLogin();
+
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByLabelText("Tài khoản")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: SHOW }));
+    expect(await screen.findByLabelText("Tài khoản")).toBeTruthy();
+  });
+
+  it("?error= từ SSO ⇒ vẫn SSO-first (nút SSO chính, form ẩn)", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?error=no_tenant");
+
+    expect(await screen.findByText(t(NO_TENANT_MESSAGE))).toBeTruthy();
+    expect((await screen.findByRole("button", { name: "Đăng nhập FPTShop" })).className).toContain(primaryClass);
+    expect(screen.queryByLabelText("Tài khoản")).toBeNull();
   });
 });

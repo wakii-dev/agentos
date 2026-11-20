@@ -237,6 +237,25 @@ def test_the_manifest_serves_every_fixture_from_one_deployment():
     assert {"mcp-mock-inside", "mcp-mock-ssc"} <= set(deploys)
 
 
+PACKS_DIR = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
+#: An in-cluster mock host a pack points a server at (``mcp_servers`` / authoring overlays).
+_PACK_MOCK_HOST = re.compile(r"http://(mcp-mock-[a-z0-9-]+)\.agentos\.svc\.cluster\.local")
+
+
+def test_every_mock_host_a_pack_names_has_a_service():
+    """GitLab #2092: a pack whose ``base_url`` names ``mcp-mock-<key>`` with no Service of that
+    name in the manifest calls a host that does not exist on mock. Every pack file (incl.
+    ``authoring/`` + ``drafts/``) is scanned, so a new pack cannot ship a dangling host."""
+    services = {d["metadata"]["name"] for d in _docs(MANIFEST) if d["kind"] == "Service"}
+    named: dict[str, set[str]] = {}
+    for path in sorted(PACKS_DIR.rglob("*.json")):
+        for host in _PACK_MOCK_HOST.findall(path.read_text(encoding="utf-8")):
+            named.setdefault(host, set()).add(str(path.relative_to(PACKS_DIR)))
+    assert named, "no pack names an in-cluster mock host — the scan pattern is stale"
+    missing = {h: sorted(p) for h, p in sorted(named.items()) if h not in services}
+    assert not missing, f"pack base_url host(s) with no Service in {MANIFEST.name}: {missing}"
+
+
 def test_the_gateway_registers_every_mock_server():
     values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
     targets = {t["name"]: t for t in values["agentgateway-standalone"]["config"]["mcp"]["targets"]}
@@ -296,8 +315,21 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
-    assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "ict-order-read",
-                       "ict-log-read", "ict-payment-read", "dsms-master-data",
+    assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
+                       "ict-order-read", "ict-product-read", "ict-product-search",
+                       # ams-inc-02-3-aegis AD-9: product page + CMS image reads
+                       "ict-boom-read", "ict-pim-category-read",
+                       "ict-einvoice-read", "ict-promotion-read",
+                       "ict-log-read", "ict-payment-read", "lc-order-read", "lc-payment-read",
+                       # ams-log-trace-multi-chain AD-1 / R-7: one Log Center pair per chain
+                       "ict-log-errors", "lc-log-read", "lc-log-errors", "vac-log-read",
+                       "vac-log-errors",
+                       "lc-rsa-order-read", "lc-rsa-order-customer-read", "lc-voucher-read",
+                       "lc-loyalty-point-read", "lc-rsa-order-invoice-read",
+                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-shipment-read",
+                       "lc-inventory-read", "lc-booking-read",
+                       "vac-order-read", "lc-loyalty-exchange-read",
+                       "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",
                        "jira-requester-read", "jira-admin", "confluence-admin"}

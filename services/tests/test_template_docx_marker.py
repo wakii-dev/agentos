@@ -250,3 +250,15 @@ def test_stored_template_accepts_docx_and_fingerprints_marker_names():
         template_store.check_header(fp, changed, sheet=None)
     assert dm.object_name_of("a.DOCX", "template.xlsx") == "template.docx"
     assert dm.content_type_of("a.xlsx", "x") == "x"
+
+
+def test_newline_in_a_value_becomes_a_word_line_break_inside_the_cell():
+    """R-22 (#2343): several job texts of one person share a cell, one per line."""
+    doc = _docx(_para(_run("{{x}}", HL)))
+    out = fill_docx_marker(pd.DataFrame([("Dòng 1\nDòng 2\nDòng 3",)], columns=["x"]), doc)
+    body = _body(out.content)
+    assert body.count("<w:br/>") == 2
+    assert _texts(out.content) == ["Dòng 1Dòng 2Dòng 3"]
+    assert body.index("Dòng 1") < body.index("<w:br/>") < body.index("Dòng 2") < body.rindex(
+        "<w:br/>") < body.index("Dòng 3")
+    assert "\n" not in re.findall(r"<w:t[^>]*>([^<]*)</w:t>", body)[0]

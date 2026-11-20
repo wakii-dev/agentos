@@ -297,11 +297,14 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
     "which step calls which server". A declared ``ticket`` trigger is a usage of its
     own (``usage_id = "trigger:<trigger_id>"``, + ``trigger_id``/``label``), so binding,
     the readiness gate and the poll all read it here (``triggers.pack_triggers``).
+    A step whose server is chosen at run time (``tools/mcp_targets``) yields one usage
+    per distinct server of its ``allowed_targets`` — same ``usage_id`` (the step id).
     """
     from ..ai.mcp_step import compile_mcp_steps
     from ..triggers.pack_triggers import trigger_usages
     from .mcp_gate import MCP_ACTIVITY, MCP_ORIGIN_KEY
-    from .mcp_soft_read import degrades
+    from .mcp_soft_read import declared_optional
+    from .mcp_targets import target_servers
 
     out: list[dict[str, Any]] = []
     for step in compile_mcp_steps(list((definition or {}).get("steps") or [])):
@@ -309,10 +312,12 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
             continue
         inputs = step.get("inputs") or {}
         origin = step.get(MCP_ORIGIN_KEY) or {}
-        out.append({"usage_id": str(inputs.get("step_id") or step.get("id")),
-                    "server_key": str(inputs.get("server") or ""),
-                    "skill_id": origin.get("skill_id"),
-                    **({"optional": True} if degrades(inputs) else {})})
+        # R-6/AD-5: a run-time server is one usage per server of its allowed_targets;
+        # a server the tenant has no row for is skipped by every reader (usage_strategies).
+        for server_key in target_servers(inputs):
+            out.append({"usage_id": str(inputs.get("step_id") or step.get("id")),
+                        "server_key": server_key, "skill_id": origin.get("skill_id"),
+                        **({"optional": True} if declared_optional(step) else {})})
     return out + trigger_usages(definition)
 
 
@@ -430,12 +435,15 @@ def missing_credentials(
                          "(tenant_id, workflow_id, definition)")
     servers = {key for key, strategy in usage_strategies(
         conn, tenant_id=tenant_id, workflow_id=workflow_id).items() if strategy == STRATEGY}
+    from .mcp_soft_read import mandatory_usages
+
+    usages = definition_usages(definition)
+    if scope != SCOPE_ALL:  # no credential ⇒ an optional call is refused and degrades
+        usages = mandatory_usages(usages)
     missing: list[dict[str, Any]] = []
-    for usage in definition_usages(definition):
+    for usage in usages:
         if usage["server_key"] not in servers or not _in_scope(usage["usage_id"], scope):
             continue
-        if usage.get("optional") and scope != SCOPE_ALL:
-            continue  # no credential ⇒ the call is refused and degrades: not a door's business
         reason, row = _usage_state(conn, tenant_id=tenant_id, workflow_id=workflow_id,
                                    usage_id=usage["usage_id"],
                                    server_key=usage["server_key"])

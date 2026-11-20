@@ -558,7 +558,7 @@
     },
     "WorkerPackSkillUsageStep": {
       "title": "WorkerPackSkillUsageStep",
-      "description": "One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.",
+      "description": "One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.",
       "type": "object",
       "required": [
         "id",
@@ -608,9 +608,42 @@
         "for_each": {
           "$ref": "#/$defs/WorkerPackForEach"
         },
+        "config": {
+          "type": "object",
+          "description": "Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).",
+          "additionalProperties": false,
+          "properties": {
+            "input_constraints": {
+              "$ref": "#/$defs/WorkerPackInputConstraints"
+            }
+          }
+        },
         "source_ref": {
           "type": "string",
           "description": "Trace back to the template row."
+        }
+      }
+    },
+    "WorkerPackInputConstraints": {
+      "title": "WorkerPackInputConstraints",
+      "description": "Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "exclude_policy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "exclude_policy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value_from": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -902,6 +935,10 @@
                       }
                     }
                   },
+                  "columns_only": {
+                    "type": "boolean",
+                    "description": "Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps)."
+                  },
                   "headline": {
                     "type": "string",
                     "description": "Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as \"Kết luận: …\"). Must be in this item's `columns` (pack_checks.check_result_steps).",
@@ -945,6 +982,10 @@
             "real"
           ],
           "description": "Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system."
+        },
+        "sample": {
+          "type": "boolean",
+          "description": "A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it)."
         },
         "owner": {
           "type": "string",

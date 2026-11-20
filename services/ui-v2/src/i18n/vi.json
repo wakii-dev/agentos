@@ -459,6 +459,18 @@
     "defaultMessage": "Tự duyệt (dưới ngưỡng)",
     "description": "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`"
   },
+  "admin.audit.event.approval-auto-rule-retired": {
+    "defaultMessage": "Tắt luật tự duyệt cũ",
+    "description": "Nhãn loại sự kiện nhật ký `approval.auto_rule.retired` (#2285)"
+  },
+  "admin.audit.event.approval-auto-rule-skipped": {
+    "defaultMessage": "Không tự duyệt lần này — người đứng tên chưa có PAT",
+    "description": "Nhãn loại sự kiện nhật ký `approval.auto_rule.skipped`"
+  },
+  "admin.audit.event.approval-cancelled": {
+    "defaultMessage": "Đóng phiếu vì ca làm đã kết thúc",
+    "description": "Nhãn loại sự kiện nhật ký `approval.cancelled` (#2111)"
+  },
   "admin.audit.event.approval-created": {
     "defaultMessage": "Tạo phiếu duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.created`"
@@ -466,6 +478,10 @@
   "admin.audit.event.approval-decided": {
     "defaultMessage": "Đã quyết định duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.decided`"
+  },
+  "admin.audit.event.approval-file-previewed": {
+    "defaultMessage": "Xem trước tệp sẽ đính kèm của phiếu duyệt",
+    "description": "Nhãn loại sự kiện nhật ký `approval.file_previewed` (spec run-form-inputs-image-preview R-6): người duyệt mở xem một tệp (vd ảnh bằng chứng) mà việc duyệt sẽ đính kèm"
   },
   "admin.audit.event.approval-parent-approver-refused": {
     "defaultMessage": "Không tự duyệt theo người duyệt ca trước",
@@ -490,6 +506,22 @@
   "admin.audit.event.approval-skipped": {
     "defaultMessage": "Bỏ qua bước duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.skipped`"
+  },
+  "admin.audit.event.approval-step-policy-changed": {
+    "defaultMessage": "Đổi chế độ tự duyệt của bước",
+    "description": "Nhãn loại sự kiện nhật ký `approval.step_policy.changed` (#2285)"
+  },
+  "admin.audit.event.approval-step-policy-needs-attention": {
+    "defaultMessage": "Luật tự duyệt cần chú ý",
+    "description": "Nhãn loại sự kiện nhật ký `approval.step_policy.needs_attention` (#2285)"
+  },
+  "admin.audit.event.approval-step-policy-needs-review": {
+    "defaultMessage": "Luật tự duyệt cần xem lại",
+    "description": "Nhãn loại sự kiện nhật ký `approval.step_policy.needs_review` (#2285)"
+  },
+  "admin.audit.event.approval-step-policy-skipped": {
+    "defaultMessage": "Không tự duyệt theo luật, chờ người duyệt",
+    "description": "Nhãn loại sự kiện nhật ký `approval.step_policy.skipped` (#2285)"
   },
   "admin.audit.event.artifact-created": {
     "defaultMessage": "Tạo file kết quả",
@@ -667,6 +699,10 @@
     "defaultMessage": "Nhận báo lỗi & góp ý mới",
     "description": "Nhãn loại sự kiện nhật ký `feedback.created` (spec platform-feedback)"
   },
+  "admin.audit.event.feedback-exported": {
+    "defaultMessage": "Xuất danh sách báo lỗi & góp ý",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV"
+  },
   "admin.audit.event.feedback-replied": {
     "defaultMessage": "Trả lời báo lỗi & góp ý",
     "description": "Nhãn loại sự kiện nhật ký `feedback.replied`"
@@ -674,6 +710,10 @@
   "admin.audit.event.feedback-status-changed": {
     "defaultMessage": "Đổi trạng thái báo lỗi & góp ý",
     "description": "Nhãn loại sự kiện nhật ký `feedback.status_changed`"
+  },
+  "admin.audit.event.feedback-viewed-by-domain-lead": {
+    "defaultMessage": "Lead mảng xem báo lỗi & góp ý của người cùng mảng",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình"
   },
   "admin.audit.event.governance-denied": {
     "defaultMessage": "Cổng quản trị từ chối thao tác",
@@ -891,6 +931,22 @@
     "defaultMessage": "Sửa bộ tham số chạy",
     "description": "Nhãn loại sự kiện nhật ký `param_set.updated`"
   },
+  "admin.audit.event.people-cross-tenant-granted": {
+    "defaultMessage": "Cấp quyền làm việc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.granted`"
+  },
+  "admin.audit.event.people-cross-tenant-notified": {
+    "defaultMessage": "Gửi tin FPT Chat báo cấp/gỡ quyền làm việc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.notified`"
+  },
+  "admin.audit.event.people-cross-tenant-revoked": {
+    "defaultMessage": "Gỡ quyền làm việc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.revoked`"
+  },
+  "admin.audit.event.people-cross-tenant-used": {
+    "defaultMessage": "Dùng mã truy cập/phiên của đơn vị gốc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.used`"
+  },
   "admin.audit.event.portal-catalog-delete": {
     "defaultMessage": "Xóa cổng cần đăng nhập",
     "description": "Nhãn loại sự kiện nhật ký `portal_catalog.delete`"
@@ -1031,9 +1087,17 @@
     "defaultMessage": "Chuyển việc sang quy trình khác",
     "description": "Nhãn loại sự kiện nhật ký `run.handoff`"
   },
+  "admin.audit.event.run-handoff-bumped": {
+    "defaultMessage": "Phiếu đang chờ được đưa lên đầu — không tạo phiếu mới",
+    "description": "Nhãn loại sự kiện nhật ký `run.handoff.bumped`"
+  },
   "admin.audit.event.run-handoff-reused": {
     "defaultMessage": "Việc này đã được chuyển trước đó — không chuyển lại",
     "description": "Nhãn loại sự kiện nhật ký `run.handoff.reused`"
+  },
+  "admin.audit.event.run-handoff-superseded": {
+    "defaultMessage": "Phiếu cũ đã huỷ, thay bằng phiếu mới",
+    "description": "Nhãn loại sự kiện nhật ký `run.handoff.superseded`"
   },
   "admin.audit.event.run-login-resolved": {
     "defaultMessage": "Đã đăng nhập / đăng ký — chạy tiếp",
@@ -1690,6 +1754,350 @@
   "admin.audit.timeline.to": {
     "defaultMessage": "Đến ngày",
     "description": "Bộ lọc ngày kết thúc"
+  },
+  "admin.auto-approval-log.all": {
+    "defaultMessage": "Tất cả",
+    "description": "Lựa chọn không lọc"
+  },
+  "admin.auto-approval-log.changes-caption": {
+    "defaultMessage": "Lịch sử đổi chế độ tự duyệt",
+    "description": "Caption bảng đổi chế độ"
+  },
+  "admin.auto-approval-log.col-at": {
+    "defaultMessage": "Lúc",
+    "description": "Cột thời điểm"
+  },
+  "admin.auto-approval-log.col-by": {
+    "defaultMessage": "Ai",
+    "description": "Cột người đổi"
+  },
+  "admin.auto-approval-log.col-event": {
+    "defaultMessage": "Sự kiện",
+    "description": "Cột loại sự kiện"
+  },
+  "admin.auto-approval-log.col-mode": {
+    "defaultMessage": "Chế độ (cũ → mới)",
+    "description": "Cột chế độ"
+  },
+  "admin.auto-approval-log.col-on-behalf": {
+    "defaultMessage": "Thay mặt",
+    "description": "Cột duyệt thay mặt ai"
+  },
+  "admin.auto-approval-log.col-reason": {
+    "defaultMessage": "Lý do",
+    "description": "Cột lý do"
+  },
+  "admin.auto-approval-log.col-run": {
+    "defaultMessage": "Lượt chạy",
+    "description": "Cột lượt chạy"
+  },
+  "admin.auto-approval-log.col-source": {
+    "defaultMessage": "Nguồn",
+    "description": "Cột nguồn quyết định"
+  },
+  "admin.auto-approval-log.col-step": {
+    "defaultMessage": "Quy trình · bước",
+    "description": "Cột quy trình và bước"
+  },
+  "admin.auto-approval-log.col-tenant": {
+    "defaultMessage": "Chuỗi",
+    "description": "Cột chuỗi"
+  },
+  "admin.auto-approval-log.decisions-caption": {
+    "defaultMessage": "Các lần đã tự duyệt",
+    "description": "Caption bảng đã tự duyệt"
+  },
+  "admin.auto-approval-log.desc": {
+    "defaultMessage": "Lịch sử đổi chế độ tự duyệt và các lần bước duyệt đã được duyệt tự động. Lọc theo quy trình, chuỗi và khoảng ngày (giờ UTC).",
+    "description": "Mô tả dưới tiêu đề thẻ Nhật ký tự duyệt"
+  },
+  "admin.auto-approval-log.empty-title": {
+    "defaultMessage": "Không có mục nào khớp bộ lọc",
+    "description": "Trạng thái rỗng"
+  },
+  "admin.auto-approval-log.event-attention": {
+    "defaultMessage": "Chuyển cần chú ý",
+    "description": "Sự kiện luật không dùng được lúc chạy"
+  },
+  "admin.auto-approval-log.event-retired": {
+    "defaultMessage": "Tắt luật cũ (theo người bật)",
+    "description": "Sự kiện migration tắt luật cũ"
+  },
+  "admin.auto-approval-log.event-review": {
+    "defaultMessage": "Chuyển cần xem lại",
+    "description": "Sự kiện bước đổi, luật cần xem lại"
+  },
+  "admin.auto-approval-log.event-set": {
+    "defaultMessage": "Đặt chế độ",
+    "description": "Sự kiện admin đặt chế độ"
+  },
+  "admin.auto-approval-log.filter-flow": {
+    "defaultMessage": "Quy trình",
+    "description": "Bộ lọc quy trình"
+  },
+  "admin.auto-approval-log.filter-from": {
+    "defaultMessage": "Từ ngày",
+    "description": "Bộ lọc từ ngày"
+  },
+  "admin.auto-approval-log.filter-tenant": {
+    "defaultMessage": "Chuỗi",
+    "description": "Bộ lọc chuỗi"
+  },
+  "admin.auto-approval-log.filter-to": {
+    "defaultMessage": "Đến ngày",
+    "description": "Bộ lọc đến ngày"
+  },
+  "admin.auto-approval-log.load-error": {
+    "defaultMessage": "Không tải được nhật ký tự duyệt.",
+    "description": "Lỗi tải nhật ký"
+  },
+  "admin.auto-approval-log.loading": {
+    "defaultMessage": "Đang tải nhật ký…",
+    "description": "Spinner tải nhật ký"
+  },
+  "admin.auto-approval-log.mode-change": {
+    "defaultMessage": "{from} → {to}",
+    "description": "Chế độ cũ → mới"
+  },
+  "admin.auto-approval-log.more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút tải trang kế"
+  },
+  "admin.auto-approval-log.source-auto": {
+    "defaultMessage": "Luật tự duyệt",
+    "description": "Nguồn: chế độ tự duyệt"
+  },
+  "admin.auto-approval-log.source-fallback": {
+    "defaultMessage": "Dự phòng tự duyệt",
+    "description": "Nguồn: dự phòng auto"
+  },
+  "admin.auto-approval-log.source-inherit": {
+    "defaultMessage": "Kế thừa người duyệt quy trình cha",
+    "description": "Nguồn: kế thừa từ quy trình cha"
+  },
+  "admin.auto-approval-log.source-legacy": {
+    "defaultMessage": "Luật cũ",
+    "description": "Nguồn: cơ chế bật theo người trước đây"
+  },
+  "admin.auto-approval-log.tab-changes": {
+    "defaultMessage": "Đổi chế độ",
+    "description": "Tab lịch sử đổi chế độ"
+  },
+  "admin.auto-approval-log.tab-decisions": {
+    "defaultMessage": "Đã tự duyệt",
+    "description": "Tab các lần đã tự duyệt"
+  },
+  "admin.auto-approval-log.tabs": {
+    "defaultMessage": "Loại nhật ký",
+    "description": "aria-label dải tab"
+  },
+  "admin.auto-approval.actor-approver": {
+    "defaultMessage": "người duyệt",
+    "description": "Lệnh ghi dùng PAT người duyệt"
+  },
+  "admin.auto-approval.actor-item": {
+    "defaultMessage": "người phụ trách từng mục",
+    "description": "Lệnh ghi đứng tên người của từng mục (vd người theo dõi ticket)"
+  },
+  "admin.auto-approval.actor-owner": {
+    "defaultMessage": "chủ kỹ năng",
+    "description": "Lệnh ghi dùng tài khoản chủ kỹ năng"
+  },
+  "admin.auto-approval.actor-runner": {
+    "defaultMessage": "người chạy",
+    "description": "Lệnh ghi dùng tài khoản người chạy"
+  },
+  "admin.auto-approval.actor-service": {
+    "defaultMessage": "tài khoản dịch vụ",
+    "description": "Lệnh ghi dùng tài khoản dịch vụ"
+  },
+  "admin.auto-approval.actor-unknown": {
+    "defaultMessage": "chưa rõ",
+    "description": "Không biết tài khoản ghi"
+  },
+  "admin.auto-approval.badge-admin-pat": {
+    "defaultMessage": "Dùng PAT của bạn",
+    "description": "Badge: lệnh ghi sau bước này dùng PAT của người đặt luật khi tự duyệt"
+  },
+  "admin.auto-approval.badge-attention": {
+    "defaultMessage": "Cần chú ý",
+    "description": "Badge: luật không dùng được lúc chạy (vd PAT hết hạn), đang cần người duyệt"
+  },
+  "admin.auto-approval.badge-review": {
+    "defaultMessage": "Cần xem lại",
+    "description": "Badge: bước đã đổi từ lúc đặt luật, đang cần người duyệt"
+  },
+  "admin.auto-approval.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút bỏ thay đổi chưa lưu của dòng"
+  },
+  "admin.auto-approval.cancel-aria": {
+    "defaultMessage": "Huỷ thay đổi của bước {step}",
+    "description": "aria-label nút Huỷ của dòng"
+  },
+  "admin.auto-approval.cell-error": {
+    "defaultMessage": "Không lưu được: {reason}",
+    "description": "Lý do máy chủ từ chối ở một chuỗi; {reason} = mã lý do"
+  },
+  "admin.auto-approval.cell-fallback-aria": {
+    "defaultMessage": "Khi quy trình cha không có người duyệt, bước {step} ở chuỗi {entity}",
+    "description": "aria-label ô chọn dự phòng; {step} = tên bước, {entity} = chuỗi"
+  },
+  "admin.auto-approval.cell-mode-aria": {
+    "defaultMessage": "Chế độ của bước {step} ở chuỗi {entity}",
+    "description": "aria-label ô chọn chế độ; {step} = tên bước, {entity} = chuỗi"
+  },
+  "admin.auto-approval.col-actions": {
+    "defaultMessage": "Thao tác",
+    "description": "Cột nút Lưu / Huỷ của dòng"
+  },
+  "admin.auto-approval.col-step": {
+    "defaultMessage": "Bước duyệt",
+    "description": "Cột tên + ý nghĩa của bước"
+  },
+  "admin.auto-approval.col-tool": {
+    "defaultMessage": "Tool / tác động",
+    "description": "Cột lệnh ghi do bước mở: hệ thống, kỹ năng, mức L"
+  },
+  "admin.auto-approval.col-writes-as": {
+    "defaultMessage": "Ghi bằng tài khoản",
+    "description": "Cột lệnh ghi đứng tên ai, theo từng chuỗi"
+  },
+  "admin.auto-approval.confirm-pat": {
+    "defaultMessage": "Ghi bằng PAT của bạn",
+    "description": "Checkbox xác nhận lệnh ghi dùng PAT của người đặt"
+  },
+  "admin.auto-approval.confirm-pat-hint": {
+    "defaultMessage": "Ở các chuỗi có nhãn \"Dùng PAT của bạn\", lệnh ghi sau bước này dùng mã truy cập (PAT) của chính bạn.",
+    "description": "Giải thích checkbox PAT"
+  },
+  "admin.auto-approval.desc": {
+    "defaultMessage": "Chọn bước duyệt nào được duyệt tự động, ở chuỗi nào. Mặc định mọi bước cần người duyệt. Bạn là người chịu trách nhiệm cho các bước đặt tự duyệt; mọi thay đổi được ghi nhật ký.",
+    "description": "Mô tả dưới tiêu đề thẻ Tự duyệt"
+  },
+  "admin.auto-approval.empty-hint": {
+    "defaultMessage": "Danh mục tự sinh từ các quy trình đã phát hành; quy trình mới hiện ở đây với chế độ cần người duyệt.",
+    "description": "Gợi ý trạng thái rỗng"
+  },
+  "admin.auto-approval.empty-title": {
+    "defaultMessage": "Chưa có quy trình đã phát hành nào có bước duyệt",
+    "description": "Trạng thái rỗng"
+  },
+  "admin.auto-approval.fallback-auto": {
+    "defaultMessage": "Tự duyệt thay mặt bạn",
+    "description": "Dự phòng auto"
+  },
+  "admin.auto-approval.fallback-label": {
+    "defaultMessage": "Khi quy trình cha không có người duyệt",
+    "description": "Nhãn hiện trên ô chọn dự phòng"
+  },
+  "admin.auto-approval.fallback-require": {
+    "defaultMessage": "Cần người duyệt",
+    "description": "Dự phòng require"
+  },
+  "admin.auto-approval.flow-heading": {
+    "defaultMessage": "Quy trình {name}",
+    "description": "Nút mở/đóng bảng bước duyệt của một quy trình; {name} = tên quy trình"
+  },
+  "admin.auto-approval.flow-step-count": {
+    "defaultMessage": "{count} bước duyệt",
+    "description": "Số bước duyệt của một quy trình, cạnh tên quy trình"
+  },
+  "admin.auto-approval.flow-table-aria": {
+    "defaultMessage": "Bước duyệt của quy trình {name}",
+    "description": "aria-label vùng bảng bước duyệt của một quy trình"
+  },
+  "admin.auto-approval.load-error": {
+    "defaultMessage": "Không tải được danh mục bước duyệt.",
+    "description": "Lỗi tải danh mục"
+  },
+  "admin.auto-approval.loading": {
+    "defaultMessage": "Đang tải danh mục bước duyệt…",
+    "description": "Spinner tải danh mục"
+  },
+  "admin.auto-approval.mode-auto": {
+    "defaultMessage": "Tự duyệt (thay mặt bạn)",
+    "description": "Chế độ auto"
+  },
+  "admin.auto-approval.mode-inherit": {
+    "defaultMessage": "Theo người đã duyệt quy trình cha",
+    "description": "Chế độ inherit_parent"
+  },
+  "admin.auto-approval.mode-require": {
+    "defaultMessage": "Luôn cần người duyệt",
+    "description": "Chế độ require"
+  },
+  "admin.auto-approval.no-writes": {
+    "defaultMessage": "Bước này không mở lệnh ghi nào ra hệ thống ngoài.",
+    "description": "Bước không gác lệnh ghi nào"
+  },
+  "admin.auto-approval.not-installed": {
+    "defaultMessage": "Chưa cài ở chuỗi này",
+    "description": "Ô của chuỗi chưa cài quy trình có bước này"
+  },
+  "admin.auto-approval.reconfirm": {
+    "defaultMessage": "Lưu lại chế độ này",
+    "description": "Nút đưa luật cần xem lại / cần chú ý vào danh sách lưu lại, giữ nguyên chế độ"
+  },
+  "admin.auto-approval.reconfirm-aria": {
+    "defaultMessage": "Lưu lại chế độ của bước {step} ở chuỗi {entity}",
+    "description": "aria-label nút Lưu lại chế độ này"
+  },
+  "admin.auto-approval.refusal-editable": {
+    "defaultMessage": "Người duyệt phải sửa nội dung trên phiếu.",
+    "description": "Lý do khoá: bước có ô sửa"
+  },
+  "admin.auto-approval.refusal-gone": {
+    "defaultMessage": "Bước không còn trong quy trình hiện hành.",
+    "description": "Lý do khoá: bước đã bị xoá"
+  },
+  "admin.auto-approval.refusal-not-allowed": {
+    "defaultMessage": "Quy trình chưa cho phép tự duyệt bước này.",
+    "description": "Lý do khoá: thiếu cờ cho phép"
+  },
+  "admin.auto-approval.save": {
+    "defaultMessage": "Lưu",
+    "description": "Nút lưu thay đổi của một dòng"
+  },
+  "admin.auto-approval.save-aria": {
+    "defaultMessage": "Lưu bước {step}",
+    "description": "aria-label nút Lưu của dòng"
+  },
+  "admin.auto-approval.save-error": {
+    "defaultMessage": "Không lưu được chế độ tự duyệt.",
+    "description": "Lỗi lưu"
+  },
+  "admin.auto-approval.saved": {
+    "defaultMessage": "Đã lưu bước {step} cho: {entities}.",
+    "description": "Thông báo đã lưu; {step} = tên bước, {entities} = các chuỗi"
+  },
+  "admin.auto-approval.set-by": {
+    "defaultMessage": "Bật bởi {who}, {when}",
+    "description": "Ai đặt luật, ngày nào"
+  },
+  "admin.auto-approval.step-locked": {
+    "defaultMessage": "Khoá",
+    "description": "Badge bước không đặt tự duyệt được"
+  },
+  "admin.auto-approval.table-caption": {
+    "defaultMessage": "Bước duyệt và chế độ theo từng chuỗi của quy trình {name}",
+    "description": "Caption (sr-only) bảng bước duyệt"
+  },
+  "admin.auto-approval.title": {
+    "defaultMessage": "Bước duyệt theo nhân viên số và quy trình",
+    "description": "Tiêu đề vùng cây bước duyệt"
+  },
+  "admin.auto-approval.worker-close": {
+    "defaultMessage": "▾ {name} ({count} quy trình)",
+    "description": "Nút đóng nhóm nhân viên số"
+  },
+  "admin.auto-approval.worker-open": {
+    "defaultMessage": "▸ {name} ({count} quy trình)",
+    "description": "Nút mở nhóm nhân viên số; {name} = tên, {count} = số quy trình"
+  },
+  "admin.auto-approval.write-row": {
+    "defaultMessage": "{title} — {server} · kỹ năng {skill} · mức {level}",
+    "description": "Một lệnh ghi; {server} = hệ thống, {skill} = mã kỹ năng, {level} = mức L"
   },
   "admin.capabilities.action-failed": {
     "defaultMessage": "Không thực hiện được.",
@@ -4651,6 +5059,150 @@
     "defaultMessage": "Quy trình {workflow} đã dùng bảng mới nhất — không tạo phiên bản mới.",
     "description": "Thông báo quy trình đã mới nhất"
   },
+  "admin.people.page.action-error": {
+    "defaultMessage": "Không thực hiện được thao tác.",
+    "description": "Lỗi khi cấp/gỡ"
+  },
+  "admin.people.page.caption": {
+    "defaultMessage": "Nhân sự của phòng và các đơn vị được làm việc",
+    "description": "Mô tả bảng cho trình đọc màn hình"
+  },
+  "admin.people.page.col-grant": {
+    "defaultMessage": "Cấp thêm",
+    "description": "Cột cấp thêm đơn vị"
+  },
+  "admin.people.page.col-last-used": {
+    "defaultMessage": "Lần dùng gần nhất",
+    "description": "Cột lần dùng gần nhất của từng quyền"
+  },
+  "admin.people.page.col-person": {
+    "defaultMessage": "Nhân sự",
+    "description": "Cột người"
+  },
+  "admin.people.page.col-roles": {
+    "defaultMessage": "Vai trò trong phòng",
+    "description": "Cột vai trò"
+  },
+  "admin.people.page.col-tenants": {
+    "defaultMessage": "Đơn vị được làm việc",
+    "description": "Cột đơn vị đang được làm việc"
+  },
+  "admin.people.page.depts": {
+    "defaultMessage": "Phòng đang quản lý: {depts} · đơn vị gốc {home}",
+    "description": "Dòng đầu trang; {depts} danh sách phòng, {home} đơn vị gốc"
+  },
+  "admin.people.page.depts-admin": {
+    "defaultMessage": "Quản trị nền tảng: toàn bộ nhân sự đơn vị gốc {home}",
+    "description": "Dòng đầu trang cho quản trị; {home} đơn vị gốc"
+  },
+  "admin.people.page.desc": {
+    "defaultMessage": "Cấp cho nhân sự của phòng quyền làm việc ở đơn vị khác. Quy trình của đơn vị đó sẽ dùng mã truy cập và phiên đăng nhập của họ ở đơn vị gốc; mọi lượt dùng đều ghi nhật ký. Gỡ quyền có hiệu lực ngay.",
+    "description": "Mô tả trang Nhân sự của phòng"
+  },
+  "admin.people.page.empty-hint": {
+    "defaultMessage": "Nhân sự xuất hiện ở đây khi có vai trò thuộc phòng anh/chị trong danh bạ công ty.",
+    "description": "Gợi ý trạng thái rỗng"
+  },
+  "admin.people.page.empty-title": {
+    "defaultMessage": "Phòng chưa có nhân sự nào trong danh bạ",
+    "description": "Trạng thái rỗng"
+  },
+  "admin.people.page.granted": {
+    "defaultMessage": "Đã cấp cho {person} làm việc ở {unit}.",
+    "description": "Sau khi cấp; {person} người, {unit} đơn vị"
+  },
+  "admin.people.page.load-error": {
+    "defaultMessage": "Không tải được nhân sự của phòng.",
+    "description": "Lỗi tải trang"
+  },
+  "admin.people.page.loading": {
+    "defaultMessage": "Đang tải nhân sự của phòng…",
+    "description": "Spinner khi tải"
+  },
+  "admin.people.page.notify-failed": {
+    "defaultMessage": "Chưa gửi được tin FPT Chat cho người này ({outcome}). Quyền vẫn đã được ghi; anh/chị có thể báo trực tiếp.",
+    "description": "Cảnh báo không chặn khi gửi tin lỗi; {outcome} mã kết quả"
+  },
+  "admin.people.page.revoked": {
+    "defaultMessage": "Đã gỡ quyền làm việc ở {unit} của {person}.",
+    "description": "Sau khi gỡ; {person} người, {unit} đơn vị"
+  },
+  "admin.people.page.title": {
+    "defaultMessage": "Nhân sự của phòng",
+    "description": "Tiêu đề trang Nhân sự của phòng"
+  },
+  "admin.people.page.unchanged": {
+    "defaultMessage": "Không có gì thay đổi — quyền này đã ở trạng thái đó.",
+    "description": "Cấp/gỡ lặp lại"
+  },
+  "admin.people.revoke.body": {
+    "defaultMessage": "{person} sẽ không làm việc được ở {unit} nữa, có hiệu lực ngay. Quy trình đang chờ người này ở {unit} sẽ dừng với lý do \"đã bị gỡ quyền\".",
+    "description": "Nội dung hộp xác nhận gỡ; {person} người, {unit} đơn vị"
+  },
+  "admin.people.revoke.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ hộp xác nhận gỡ"
+  },
+  "admin.people.revoke.confirm": {
+    "defaultMessage": "Gỡ quyền",
+    "description": "Nút xác nhận gỡ"
+  },
+  "admin.people.revoke.note": {
+    "defaultMessage": "Ghi chú gửi kèm (tuỳ chọn)",
+    "description": "Nhãn ô ghi chú khi gỡ"
+  },
+  "admin.people.revoke.note-hint": {
+    "defaultMessage": "Gửi trong tin FPT Chat tới người bị gỡ. Không chèn liên kết.",
+    "description": "Gợi ý ô ghi chú khi gỡ"
+  },
+  "admin.people.revoke.title": {
+    "defaultMessage": "Gỡ quyền làm việc ở {unit}?",
+    "description": "Tiêu đề hộp xác nhận gỡ; {unit} đơn vị"
+  },
+  "admin.people.row.all-granted": {
+    "defaultMessage": "Đã cấp mọi đơn vị",
+    "description": "Khi không còn đơn vị nào để cấp thêm"
+  },
+  "admin.people.row.from-migration": {
+    "defaultMessage": "Chuyển từ PAT nhóm",
+    "description": "Nhãn nguồn: dòng quyền chuyển từ PAT nhóm tự tick trước đây"
+  },
+  "admin.people.row.grant": {
+    "defaultMessage": "Cấp",
+    "description": "Nút cấp quyền làm việc ở đơn vị đã chọn"
+  },
+  "admin.people.row.grant-aria": {
+    "defaultMessage": "Cấp quyền làm việc ở đơn vị đã chọn cho {person}",
+    "description": "aria-label nút cấp; {person} tên đăng nhập"
+  },
+  "admin.people.row.never-used": {
+    "defaultMessage": "{unit}: chưa dùng",
+    "description": "Quyền ở một đơn vị chưa được dùng lần nào; {unit} mã đơn vị"
+  },
+  "admin.people.row.none": {
+    "defaultMessage": "Chỉ làm việc ở đơn vị gốc",
+    "description": "Người chưa được cấp đơn vị nào khác"
+  },
+  "admin.people.row.pick": {
+    "defaultMessage": "Đơn vị cấp thêm cho {person}",
+    "description": "aria-label ô chọn đơn vị cấp thêm; {person} tên đăng nhập"
+  },
+  "admin.people.row.pick-placeholder": {
+    "defaultMessage": "Chọn đơn vị…",
+    "description": "Lựa chọn rỗng của ô chọn đơn vị"
+  },
+  "admin.people.row.revoke": {
+    "defaultMessage": "Gỡ {unit}",
+    "description": "Nút gỡ quyền làm việc ở một đơn vị; {unit} mã đơn vị"
+  },
+  "admin.people.row.revoke-aria": {
+    "defaultMessage": "Gỡ quyền làm việc ở {unit} của {person}",
+    "description": "aria-label nút gỡ; {unit} đơn vị, {person} tên đăng nhập"
+  },
+  "admin.people.row.used-at": {
+    "defaultMessage": "{unit}: {when}",
+    "description": "Lần dùng gần nhất ở một đơn vị; {unit} mã đơn vị, {when} ngày giờ"
+  },
   "admin.policies.auto-approve-hint": {
     "defaultMessage": "Số tiền (VND). 0 nghĩa là không tự động duyệt.",
     "description": "Gợi ý ô auto_approve_below"
@@ -4826,6 +5378,14 @@
   "admin.shell.reference-tables-desc": {
     "defaultMessage": "Dữ liệu tham chiếu mà nhân viên số tra khi làm việc (PL → nhóm phụ trách, use case → quy trình, kết luận → mã PL và Label). Mỗi lần lưu là một phiên bản mới, có ghi kiểm toán; quy trình đang chạy giữ dữ liệu cũ cho tới khi được phát hành lại.",
     "description": "Mô tả dưới tiêu đề màn quản trị reference-tables"
+  },
+  "admin.shell.section-auto-approval": {
+    "defaultMessage": "Tự duyệt",
+    "description": "Mục nội khu Quản trị + tiêu đề màn /admin/auto-approval"
+  },
+  "admin.shell.section-auto-approval-log": {
+    "defaultMessage": "Nhật ký tự duyệt",
+    "description": "Mục nội khu Quản trị + tiêu đề màn /admin/auto-approval-log"
   },
   "admin.shell.section-capabilities": {
     "defaultMessage": "Năng lực & thẻ mô tả",
@@ -5471,6 +6031,10 @@
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
   },
+  "feedback.actor.lead": {
+    "defaultMessage": "Lead mảng",
+    "description": "Người thực hiện trên dòng thời gian: lead mảng / người xem mọi báo cáo (không phải người báo, không phải team AI)"
+  },
   "feedback.actor.reporter": {
     "defaultMessage": "Bạn",
     "description": "Người thực hiện trên dòng thời gian: chính người báo"
@@ -5655,6 +6219,26 @@
     "defaultMessage": "Chi tiết báo cáo",
     "description": "Tiêu đề Modal khi chưa tải xong"
   },
+  "feedback.export.error": {
+    "defaultMessage": "Không xuất được báo cáo.",
+    "description": "Lỗi xuất khi server không trả câu cụ thể"
+  },
+  "feedback.export.heading": {
+    "defaultMessage": "Xuất báo cáo cho team AI",
+    "description": "Tiêu đề khối xuất Excel trên /feedback (chỉ team AI thấy)"
+  },
+  "feedback.export.hint": {
+    "defaultMessage": "Tệp Excel gồm sheet \"Báo cáo\" (từng báo cáo, mô tả đã che, link mở báo cáo), \"Tệp đính kèm\" (link tải từng ảnh, video, tệp — cần đăng nhập) và \"Tổng hợp\" (đếm theo trạng thái, loại, mức độ, mảng, pháp nhân, tuần).",
+    "description": "Giải thích nội dung tệp xuất"
+  },
+  "feedback.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút Xuất Excel khi đang tải"
+  },
+  "feedback.export.xlsx": {
+    "defaultMessage": "Xuất Excel",
+    "description": "Nút tải tệp xlsx"
+  },
   "feedback.files.bad-type": {
     "defaultMessage": "Tệp {name} không thuộc loại được gửi (ảnh PNG/JPEG/GIF/WEBP, video WEBM/MP4, tệp TXT/LOG/JSON).",
     "description": "Chặn trước khi gửi: loại tệp lạ; {name} = tên tệp"
@@ -5667,9 +6251,37 @@
     "defaultMessage": "Tối đa {max} tệp mỗi lần gửi.",
     "description": "Chặn trước khi gửi: quá số tệp; {max} = số tệp tối đa"
   },
+  "feedback.filters.any-category": {
+    "defaultMessage": "Mọi loại",
+    "description": "Lựa chọn: không lọc loại"
+  },
+  "feedback.filters.any-status": {
+    "defaultMessage": "Mọi trạng thái",
+    "description": "Lựa chọn: không lọc trạng thái"
+  },
+  "feedback.filters.category": {
+    "defaultMessage": "Loại",
+    "description": "Nhãn ô lọc loại báo cáo"
+  },
+  "feedback.filters.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn ô lọc trạng thái"
+  },
   "feedback.my-reports": {
     "defaultMessage": "Báo cáo của tôi",
     "description": "Tên trang /feedback + link từ panel báo lỗi"
+  },
+  "feedback.page.all-desc": {
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.",
+    "description": "Giải thích tab Tất cả"
+  },
+  "feedback.page.all-empty": {
+    "defaultMessage": "Chưa có báo cáo nào khớp bộ lọc",
+    "description": "Trạng thái trống tab Tất cả"
+  },
+  "feedback.page.all-table": {
+    "defaultMessage": "Danh sách mọi báo cáo",
+    "description": "aria-label bảng mọi báo cáo"
   },
   "feedback.page.col-category": {
     "defaultMessage": "Loại",
@@ -5678,6 +6290,10 @@
   "feedback.page.col-code": {
     "defaultMessage": "Mã",
     "description": "Cột mã báo cáo"
+  },
+  "feedback.page.col-reporter": {
+    "defaultMessage": "Người báo",
+    "description": "Cột người gửi báo cáo (tab Của mảng)"
   },
   "feedback.page.col-status": {
     "defaultMessage": "Trạng thái",
@@ -5690,6 +6306,18 @@
   "feedback.page.desc": {
     "defaultMessage": "Các lỗi và góp ý bạn đã gửi cho team AI. Mở một báo cáo để xem tiến độ, tải tệp và trả lời khi team cần thêm thông tin.",
     "description": "Mô tả trang Báo cáo của tôi"
+  },
+  "feedback.page.domain-desc": {
+    "defaultMessage": "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.",
+    "description": "Giải thích tab Của mảng"
+  },
+  "feedback.page.domain-empty": {
+    "defaultMessage": "Chưa có báo cáo nào của mảng khớp bộ lọc",
+    "description": "Trạng thái trống tab Của mảng"
+  },
+  "feedback.page.domain-table": {
+    "defaultMessage": "Danh sách báo cáo của mảng",
+    "description": "aria-label bảng báo cáo của mảng"
   },
   "feedback.page.empty-hint": {
     "defaultMessage": "Bấm nút \"Báo lỗi\" ở góc phải dưới màn hình để gửi lỗi hoặc góp ý.",
@@ -5719,9 +6347,29 @@
     "defaultMessage": "Đang tải thêm…",
     "description": "Nút Xem thêm khi đang tải"
   },
+  "feedback.page.tab-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tab mọi báo cáo (người có quyền xem mọi báo lỗi)"
+  },
+  "feedback.page.tab-domain": {
+    "defaultMessage": "Của mảng",
+    "description": "Tab báo cáo của người cùng mảng (chỉ lead mảng thấy)"
+  },
+  "feedback.page.tab-mine": {
+    "defaultMessage": "Của tôi",
+    "description": "Tab báo cáo do chính người dùng gửi"
+  },
   "feedback.page.table": {
     "defaultMessage": "Danh sách báo cáo của tôi",
     "description": "aria-label bảng báo cáo"
+  },
+  "feedback.page.tabs": {
+    "defaultMessage": "Phạm vi báo cáo",
+    "description": "aria-label dải tab Của tôi / Của mảng"
+  },
+  "feedback.page.triage-desc": {
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Mở một báo cáo để trả lời người báo.",
+    "description": "Giải thích tab Tất cả cho team AI"
   },
   "feedback.panel.another": {
     "defaultMessage": "Gửi báo cáo khác",
@@ -5805,7 +6453,11 @@
   },
   "feedback.reply.label": {
     "defaultMessage": "Trả lời team AI",
-    "description": "Nhãn ô trả lời trong chi tiết báo cáo"
+    "description": "Nhãn ô trả lời trong chi tiết báo cáo (người báo)"
+  },
+  "feedback.reply.label-other": {
+    "defaultMessage": "Trả lời",
+    "description": "Nhãn ô trả lời khi người xem không phải người báo (team AI, lead mảng — R-27)"
   },
   "feedback.reply.need-info": {
     "defaultMessage": "Team AI cần thêm thông tin — hãy trả lời bên dưới.",
@@ -5891,6 +6543,10 @@
     "defaultMessage": "Trả lời",
     "description": "Sự kiện trả lời"
   },
+  "feedback.timeline.reporter-other": {
+    "defaultMessage": "Người báo",
+    "description": "Người thực hiện trên dòng thời gian khi người xem KHÔNG phải người báo (lead xem báo cáo của mảng)"
+  },
   "feedback.timeline.status-changed": {
     "defaultMessage": "Đổi trạng thái: {from} → {to}",
     "description": "Sự kiện đổi trạng thái; {from},{to} = nhãn trạng thái"
@@ -5898,6 +6554,54 @@
   "feedback.timeline.status-set": {
     "defaultMessage": "Trạng thái: {to}",
     "description": "Sự kiện đổi trạng thái khi không có trạng thái cũ"
+  },
+  "feedback.triage.closed-hint": {
+    "defaultMessage": "Báo cáo đã đóng — chọn \"Đang xem xét\" để mở lại thì mới gửi lời nhắn được.",
+    "description": "Gợi ý khi báo cáo đóng: lời nhắn chỉ đi kèm việc mở lại"
+  },
+  "feedback.triage.error": {
+    "defaultMessage": "Không cập nhật được — vui lòng thử lại.",
+    "description": "Lỗi chung khi cập nhật"
+  },
+  "feedback.triage.heading": {
+    "defaultMessage": "Xử lý (team AI)",
+    "description": "Tiêu đề khối đổi trạng thái trong chi tiết báo cáo (chỉ team AI thấy)"
+  },
+  "feedback.triage.keep": {
+    "defaultMessage": "Giữ nguyên ({current})",
+    "description": "Lựa chọn không đổi trạng thái; {current} = trạng thái hiện tại"
+  },
+  "feedback.triage.message": {
+    "defaultMessage": "Lời nhắn cho người báo (tuỳ chọn)",
+    "description": "Nhãn ô lời nhắn công khai gửi kèm khi cập nhật"
+  },
+  "feedback.triage.message-hint": {
+    "defaultMessage": "Người báo thấy lời nhắn này trên dòng thời gian. Tối đa {max} ký tự.",
+    "description": "Gợi ý ô lời nhắn"
+  },
+  "feedback.triage.no-move": {
+    "defaultMessage": "Trạng thái này không chuyển tiếp được.",
+    "description": "Khi trạng thái hiện tại không có bước kế tiếp"
+  },
+  "feedback.triage.saved": {
+    "defaultMessage": "Đã cập nhật báo cáo.",
+    "description": "Thông báo cập nhật thành công"
+  },
+  "feedback.triage.status": {
+    "defaultMessage": "Chuyển trạng thái",
+    "description": "Nhãn ô chọn trạng thái kế tiếp"
+  },
+  "feedback.triage.submit": {
+    "defaultMessage": "Cập nhật",
+    "description": "Nút lưu thay đổi xử lý"
+  },
+  "feedback.triage.submitting": {
+    "defaultMessage": "Đang cập nhật…",
+    "description": "Nút Cập nhật khi đang gửi"
+  },
+  "feedback.triage.work-key": {
+    "defaultMessage": "Mã việc (Jira / GitLab)",
+    "description": "Nhãn ô mã việc liên kết, vd TADS-123 hoặc #2196"
   },
   "kb.admin-page.badge": {
     "defaultMessage": "{n} việc cần xử lý",
@@ -10859,6 +11563,14 @@
     "defaultMessage": "Tệp chưa được lưu vào kho dùng cho ca làm.",
     "description": "Lỗi tệp chưa lưu"
   },
+  "kb.intent-form-file-field.sample-download": {
+    "defaultMessage": "Tải file mẫu",
+    "description": "Nút tải file mẫu của ô tệp trong thẻ form chat (chỉ để tham khảo, không phải dữ liệu lượt chạy)"
+  },
+  "kb.intent-form-file-field.sample-download-label": {
+    "defaultMessage": "Tải file mẫu {name}",
+    "description": "Nhãn a11y nút tải file mẫu; {name} = tên tệp mẫu"
+  },
   "kb.intent-form-file-field.upload-error": {
     "defaultMessage": "Không tải được tệp. Anh chị thử lại giúp em.",
     "description": "Lỗi tải tệp"
@@ -11090,6 +11802,14 @@
   "kb.labels.intent-clarify-group": {
     "defaultMessage": "Chọn việc anh chị muốn làm",
     "description": "aria-label nhóm lựa chọn việc"
+  },
+  "kb.labels.intent-edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa thông tin trên thẻ xác nhận chạy"
+  },
+  "kb.labels.intent-edit-back": {
+    "defaultMessage": "Quay lại thẻ xác nhận",
+    "description": "Nút bỏ sửa, về thẻ xác nhận chạy"
   },
   "kb.labels.intent-open-run": {
     "defaultMessage": "Xem lượt chạy",
@@ -14103,6 +14823,18 @@
     "defaultMessage": "Nhân viên số tự động hóa",
     "description": "Khẩu hiệu lớn ở cột trái trang đăng nhập"
   },
+  "login.password.back": {
+    "defaultMessage": "Quay lại đăng nhập bằng tài khoản công ty",
+    "description": "Liên kết đóng form mật khẩu, về SSO"
+  },
+  "login.password.hint": {
+    "defaultMessage": "Chỉ dành cho tài khoản do quản trị AgentOS cấp.",
+    "description": "Dòng nhỏ dưới liên kết mở form mật khẩu"
+  },
+  "login.password.show": {
+    "defaultMessage": "Đăng nhập bằng tài khoản nội bộ",
+    "description": "Liên kết phụ mở form tài khoản/mật khẩu (SSO là cách chính, #2005)"
+  },
   "login.sso.button": {
     "defaultMessage": "Đăng nhập {provider}",
     "description": "Nút SSO; {provider} = tên IdP do quản trị đặt"
@@ -14110,6 +14842,10 @@
   "login.sso.list": {
     "defaultMessage": "Đăng nhập bằng tài khoản công ty",
     "description": "aria-label danh sách nút SSO"
+  },
+  "login.sso.loading": {
+    "defaultMessage": "Đang tải cách đăng nhập…",
+    "description": "Spinner khi đang tải danh sách nút SSO"
   },
   "login.sso.or": {
     "defaultMessage": "hoặc dùng tài khoản và mật khẩu",
@@ -15331,10 +16067,6 @@
     "defaultMessage": "Độ phủ",
     "description": "Tiêu đề phần độ phủ"
   },
-  "misc.trust.reconciliation.disabled": {
-    "defaultMessage": "Quy trình này chưa bật đối soát.",
-    "description": "Quy trình chưa bật đối soát"
-  },
   "misc.trust.reconciliation.discrepancy": {
     "defaultMessage": "Có chênh lệch — cần kiểm",
     "description": "Huy hiệu có chênh lệch"
@@ -15415,6 +16147,10 @@
     "defaultMessage": "An toàn nội dung",
     "description": "Mục điều hướng chính /content-safety"
   },
+  "nav.department-staff": {
+    "defaultMessage": "Nhân sự của phòng",
+    "description": "Mục điều hướng chính /department-staff (lead cấp quyền làm việc ở đơn vị khác)"
+  },
   "nav.devices": {
     "defaultMessage": "Thiết bị",
     "description": "Mục điều hướng chính /devices"
@@ -15478,6 +16214,90 @@
   "nav.workforce": {
     "defaultMessage": "Nhân viên số",
     "description": "Mục điều hướng chính /workforce"
+  },
+  "notifications.bell.label-unread": {
+    "defaultMessage": "Thông báo, {count} chưa đọc",
+    "description": "aria-label nút chuông khi có thông báo chưa đọc; {count} = số chưa đọc"
+  },
+  "notifications.bell.title": {
+    "defaultMessage": "Thông báo",
+    "description": "Tiêu đề panel thông báo và nhãn chuông khi không có mục chưa đọc"
+  },
+  "notifications.desc.unknown-workflow": {
+    "defaultMessage": "Quy trình không rõ tên",
+    "description": "Mô tả dự phòng khi server không trả tên quy trình"
+  },
+  "notifications.desc.workflow-step": {
+    "defaultMessage": "{workflow} — bước {step}",
+    "description": "Mô tả thông báo; {workflow} = tên quy trình, {step} = tên bước"
+  },
+  "notifications.kind.approval-new": {
+    "defaultMessage": "Phiếu duyệt mới",
+    "description": "Tiêu đề: có phiếu mới chờ người dùng duyệt"
+  },
+  "notifications.kind.run-failed": {
+    "defaultMessage": "Ca làm lỗi",
+    "description": "Tiêu đề: ca làm tự động lỗi/dừng/huỷ"
+  },
+  "notifications.kind.run-started": {
+    "defaultMessage": "Ca làm bắt đầu",
+    "description": "Tiêu đề: ca làm tự động vừa bắt đầu"
+  },
+  "notifications.kind.run-succeeded": {
+    "defaultMessage": "Ca làm hoàn thành",
+    "description": "Tiêu đề: ca làm tự động chạy xong"
+  },
+  "notifications.kind.run-waiting": {
+    "defaultMessage": "Ca làm chờ người xử lý",
+    "description": "Tiêu đề: ca làm tự động đang chờ duyệt hoặc chờ đăng nhập"
+  },
+  "notifications.link.open-approval": {
+    "defaultMessage": "Mở phiếu",
+    "description": "Link mở phiếu duyệt từ thông báo"
+  },
+  "notifications.link.view-result": {
+    "defaultMessage": "Xem kết quả",
+    "description": "Link mở kết quả ca làm đã hoàn thành"
+  },
+  "notifications.link.view-run": {
+    "defaultMessage": "Xem ca làm",
+    "description": "Link mở trang ca làm từ thông báo"
+  },
+  "notifications.panel.empty": {
+    "defaultMessage": "Không có thông báo mới",
+    "description": "Panel trống"
+  },
+  "notifications.panel.load-error": {
+    "defaultMessage": "Không tải được thông báo — sẽ thử lại sau ít phút.",
+    "description": "Lỗi khi đọc feed thông báo"
+  },
+  "notifications.panel.mark-all": {
+    "defaultMessage": "Đánh dấu tất cả đã đọc",
+    "description": "Nút đánh dấu mọi thông báo đã đọc"
+  },
+  "notifications.panel.mark-read": {
+    "defaultMessage": "Đánh dấu đã đọc",
+    "description": "aria-label nút chấm xanh đánh dấu một thông báo đã đọc"
+  },
+  "notifications.panel.unread-count": {
+    "defaultMessage": "{count} chưa đọc",
+    "description": "Dòng phụ cạnh tiêu đề panel; {count} = số chưa đọc"
+  },
+  "notifications.panel.window": {
+    "defaultMessage": "Hiển thị thông báo trong {days} ngày gần nhất",
+    "description": "Chân panel; {days} = số ngày của cửa sổ feed"
+  },
+  "notifications.toast.dismiss": {
+    "defaultMessage": "Đóng thông báo",
+    "description": "aria-label nút X đóng một toast"
+  },
+  "notifications.toast.overflow": {
+    "defaultMessage": "+{count} thông báo khác",
+    "description": "Viên gộp khi có hơn 3 toast; bấm mở panel; {count} = số toast bị ẩn"
+  },
+  "notifications.toast.region": {
+    "defaultMessage": "Thông báo mới",
+    "description": "aria-label vùng hiện toast"
   },
   "overview.flow.badge": {
     "defaultMessage": "Có kiểm soát",
@@ -18215,6 +19035,10 @@
     "defaultMessage": "Bấm phím",
     "description": "Loại thao tác đã ghi: bấm phím"
   },
+  "teach.recording-api.action-screenshot": {
+    "defaultMessage": "Chụp ảnh",
+    "description": "Loại bước: chụp ảnh trang web làm bằng chứng (chèn trong màn sửa bước)"
+  },
   "teach.recording-api.action-scroll": {
     "defaultMessage": "Cuộn trang",
     "description": "Loại thao tác đã ghi: cuộn trang"
@@ -18672,8 +19496,12 @@
     "description": "Nút quay về màn xem lại bản ghi"
   },
   "teach.recording-studio-edit-page.desc": {
-    "defaultMessage": "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, hoặc bỏ bước không cần.",
+    "defaultMessage": "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, chèn bước chụp ảnh, hoặc bỏ bước không cần.",
     "description": "Mô tả màn sửa các bước"
+  },
+  "teach.recording-studio-edit-page.fix-screenshots": {
+    "defaultMessage": "Sửa lỗi ở các bước chụp ảnh trước khi lưu.",
+    "description": "Lý do khoá nút lưu: còn bước Chụp ảnh sai tên / thiếu dấu nhận biết"
   },
   "teach.recording-studio-edit-page.forked": {
     "defaultMessage": "Bản đang dùng không bị ghi đè. Hệ thống đã tạo <b>bản nháp v{version}</b> với thay đổi của bạn — bạn đang sửa tiếp trên bản nháp đó. Muốn đưa vào dùng thì vào “Xem lại bản ghi” và chọn “Dùng bản này”.",
@@ -19383,6 +20211,66 @@
     "defaultMessage": "{description}, múi giờ {timezone}.",
     "description": "Câu tóm tắt lịch kèm múi giờ IANA"
   },
+  "teach.screenshot-step-cells.mask": {
+    "defaultMessage": "Vùng che (mỗi dòng một dấu nhận biết)",
+    "description": "Nhãn ô các vùng bị che bằng khối đặc trên ảnh"
+  },
+  "teach.screenshot-step-cells.mask-aria": {
+    "defaultMessage": "Vùng che của bước {n}",
+    "description": "aria-label ô vùng che; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.name": {
+    "defaultMessage": "Tên ảnh",
+    "description": "Nhãn ô tên ảnh của bước chụp (thành tên tệp <tên>.png)"
+  },
+  "teach.screenshot-step-cells.name-aria": {
+    "defaultMessage": "Tên ảnh của bước {n}",
+    "description": "aria-label ô tên ảnh; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.name-duplicate": {
+    "defaultMessage": "Tên ảnh này đã dùng cho một bước chụp khác.",
+    "description": "Lỗi: tên ảnh trùng trong cùng bản ghi"
+  },
+  "teach.screenshot-step-cells.name-pattern": {
+    "defaultMessage": "Tên ảnh chỉ gồm chữ thường không dấu, số và dấu gạch nối, bắt đầu bằng chữ, tối đa 63 ký tự.",
+    "description": "Lỗi: tên ảnh sai mẫu"
+  },
+  "teach.screenshot-step-cells.scope": {
+    "defaultMessage": "Chụp",
+    "description": "Nhãn ô chọn vùng chụp"
+  },
+  "teach.screenshot-step-cells.scope-aria": {
+    "defaultMessage": "Vùng chụp của bước {n}",
+    "description": "aria-label ô chọn vùng chụp; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.scope-element": {
+    "defaultMessage": "Một vùng trên trang",
+    "description": "Vùng chụp: một phần tử trên trang (theo dấu nhận biết)"
+  },
+  "teach.screenshot-step-cells.scope-full-page": {
+    "defaultMessage": "Cả trang",
+    "description": "Vùng chụp: toàn bộ trang, kể cả phần phải cuộn"
+  },
+  "teach.screenshot-step-cells.scope-viewport": {
+    "defaultMessage": "Phần đang hiện trên màn hình",
+    "description": "Vùng chụp: phần trang đang thấy trên màn hình"
+  },
+  "teach.screenshot-step-cells.selector": {
+    "defaultMessage": "Dấu nhận biết vùng chụp",
+    "description": "Nhãn ô dấu nhận biết (selector) của vùng cần chụp"
+  },
+  "teach.screenshot-step-cells.selector-aria": {
+    "defaultMessage": "Dấu nhận biết vùng chụp của bước {n}",
+    "description": "aria-label ô dấu nhận biết vùng chụp; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.selector-missing": {
+    "defaultMessage": "Chụp một vùng cần dấu nhận biết của vùng đó.",
+    "description": "Lỗi: chọn chụp một vùng nhưng chưa có dấu nhận biết"
+  },
+  "teach.screenshot-step-cells.server-only": {
+    "defaultMessage": "Chỉ chạy trên trình duyệt của máy chủ, không chạy trên Cowork.",
+    "description": "Ghi chú: bước chụp ảnh không chạy được trên máy người dùng (Cowork)"
+  },
   "teach.session-unavailable.back": {
     "defaultMessage": "Về danh sách bản nháp",
     "description": "Nút quay lại danh sách bản nháp"
@@ -19502,6 +20390,10 @@
   "teach.step-editor-table.fixed-date": {
     "defaultMessage": "Ngày cố định",
     "description": "Lựa chọn ngày cố định (không gán tham số)"
+  },
+  "teach.step-editor-table.insert-screenshot": {
+    "defaultMessage": "Chèn bước chụp ảnh sau {subject}",
+    "description": "aria-label + title nút chèn bước Chụp ảnh; {subject} = \"bước N\" hoặc \"mốc đăng nhập\""
   },
   "teach.step-editor-table.login-end": {
     "defaultMessage": "Hết pha đăng nhập",
@@ -20547,26 +21439,6 @@
     "defaultMessage": "Không tải được danh sách — vui lòng thử lại.",
     "description": "Lỗi chung khi tải danh sách phiếu duyệt / việc chờ (thao tác ĐỌC, chưa ghi gì)"
   },
-  "work.approvals-api.reason-compliance": {
-    "defaultMessage": "Tuân thủ quy định",
-    "description": "Nhóm lý do quyết định: tuân thủ"
-  },
-  "work.approvals-api.reason-data-quality": {
-    "defaultMessage": "Chất lượng dữ liệu",
-    "description": "Nhóm lý do quyết định: chất lượng dữ liệu"
-  },
-  "work.approvals-api.reason-other": {
-    "defaultMessage": "Lý do khác",
-    "description": "Nhóm lý do quyết định: khác"
-  },
-  "work.approvals-api.reason-process-exception": {
-    "defaultMessage": "Ngoại lệ quy trình",
-    "description": "Nhóm lý do quyết định: ngoại lệ quy trình"
-  },
-  "work.approvals-api.reason-risk": {
-    "defaultMessage": "Rủi ro",
-    "description": "Nhóm lý do quyết định: rủi ro"
-  },
   "work.approvals-api.risk-high": {
     "defaultMessage": "Rủi ro cao",
     "description": "Huy hiệu mức rủi ro cao"
@@ -20582,6 +21454,10 @@
   "work.approvals-api.status-approved": {
     "defaultMessage": "Đã duyệt",
     "description": "Trạng thái phiếu duyệt: đã duyệt"
+  },
+  "work.approvals-api.status-cancelled": {
+    "defaultMessage": "Đã huỷ",
+    "description": "Trạng thái phiếu duyệt: lượt chạy đã kết thúc trước khi có người quyết định (#2111)"
   },
   "work.approvals-api.status-pending": {
     "defaultMessage": "Chờ duyệt",
@@ -20643,6 +21519,30 @@
     "defaultMessage": "{name} — cần anh/chị duyệt",
     "description": "Tiêu đề dự phòng của phiếu duyệt; {name} = tên quy trình"
   },
+  "work.approvals.actor-ready.after-approve": {
+    "defaultMessage": "Phiếu vẫn ở «Chờ duyệt». Đồng ý duyệt bị khoá vì duyệt sẽ ghi lên ticket đứng tên Monitor. Từ chối vẫn dùng được. Monitor đăng ký xong thì khung này tự tắt và nút Đồng ý mở lại. Hoặc đổi Monitor ở ô sửa bên dưới (nếu phiếu có) rồi duyệt.",
+    "description": "Câu cuối khung vàng khi reject_blocked=false: chỉ khoá Đồng ý, vẫn Từ chối được, tự hết khi đăng ký PAT, hoặc đổi Monitor ở ô sửa"
+  },
+  "work.approvals.actor-ready.after-both": {
+    "defaultMessage": "Phiếu vẫn ở «Chờ duyệt». Cả Đồng ý duyệt lẫn Từ chối đều bị khoá vì cả hai đều ghi lên ticket đứng tên Monitor. Monitor đăng ký xong thì khung này tự tắt và hai nút mở lại. Hoặc đổi Monitor ở ô sửa bên dưới (nếu phiếu có) rồi duyệt.",
+    "description": "Câu cuối khung vàng khi reject_blocked=true: phiếu giữ ở tab Chờ duyệt, khoá cả hai nút quyết định, tự hết khi đăng ký PAT, hoặc đổi Monitor ở ô sửa"
+  },
+  "work.approvals.actor-ready.heading-approve": {
+    "defaultMessage": "Chưa duyệt được — Monitor chưa đăng ký PAT",
+    "description": "Tiêu đề khung vàng khi server báo reject_blocked=false: chỉ khoá Đồng ý, vẫn Từ chối được"
+  },
+  "work.approvals.actor-ready.heading-both": {
+    "defaultMessage": "Chưa duyệt hoặc từ chối được — Monitor chưa đăng ký PAT",
+    "description": "Tiêu đề khung vàng khi server báo reject_blocked=true: khoá cả Đồng ý lẫn Từ chối"
+  },
+  "work.approvals.actor-ready.missing": {
+    "defaultMessage": "Monitor <b>{actor}</b> chưa có PAT {system} kèm đồng ý tự động ghi. Nhờ người đó vào <link>Kết nối của tôi</link> → {system}, đăng ký PAT và tick ô đồng ý tự động ghi.",
+    "description": "Một Monitor còn thiếu PAT; {actor} = tên Monitor (in đậm qua <b>), {system} = tên hệ thống; <link> = liên kết tới trang Kết nối của tôi"
+  },
+  "work.approvals.actor-ready.unknown": {
+    "defaultMessage": "Monitor của một lần ghi chưa có PAT dùng được. Nhờ họ vào <link>Kết nối của tôi</link> để đăng ký.",
+    "description": "Khi server báo chưa sẵn sàng nhưng không nêu được ai; <link> = liên kết tới trang Kết nối của tôi"
+  },
   "work.approvals.amend.changed": {
     "defaultMessage": "· Đã sửa (trước: {before})",
     "description": "Ô đã đổi so với giá trị của ca làm; {before} = giá trị cũ"
@@ -20695,62 +21595,6 @@
     "defaultMessage": "Giá trị: <b>{value}</b>",
     "description": "Giá trị hiện tại của ô sửa; {value} in đậm qua thẻ <b>"
   },
-  "work.approvals.auto.attention": {
-    "defaultMessage": "Cần bật lại / cần đổi PAT — phiếu đang về duyệt tay",
-    "description": "Cảnh báo khi luật tự duyệt không dùng được (PAT hết hạn, mất quyền, người bật là người khởi chạy)"
-  },
-  "work.approvals.auto.disable": {
-    "defaultMessage": "Tắt tự duyệt",
-    "description": "Nút tắt tự duyệt của một bước"
-  },
-  "work.approvals.auto.empty": {
-    "defaultMessage": "Chưa bước duyệt nào được bật tự duyệt.",
-    "description": "Khối tự duyệt khi chưa có bước nào bật"
-  },
-  "work.approvals.auto.enable": {
-    "defaultMessage": "Tự duyệt bước này từ lần sau",
-    "description": "Nút trên phiếu duyệt: bật tự duyệt cho bước duyệt này của quy trình"
-  },
-  "work.approvals.auto.enable-hint": {
-    "defaultMessage": "Các ca làm sau, bước này được duyệt tự động thay mặt anh/chị; lệnh ghi dùng đúng tài khoản ghi ở mục \"Nếu duyệt, hệ thống sẽ\". Tắt được bất cứ lúc nào ở trang quy trình (khối Tự duyệt).",
-    "description": "Giải thích dưới nút bật tự duyệt"
-  },
-  "work.approvals.auto.enabled-by": {
-    "defaultMessage": "Đang tự duyệt — bật bởi {who} lúc {when}",
-    "description": "Dòng trạng thái: bước đang tự duyệt; {who} = tài khoản người bật, {when} = thời điểm"
-  },
-  "work.approvals.auto.load-error": {
-    "defaultMessage": "Không tải được thông tin tự duyệt.",
-    "description": "Lỗi tải danh sách tự duyệt"
-  },
-  "work.approvals.auto.reason-account": {
-    "defaultMessage": "Tài khoản của người bật đã bị khoá.",
-    "description": "Lý do cần chú ý: tài khoản người bật bị khoá hoặc gỡ khỏi danh bạ"
-  },
-  "work.approvals.auto.reason-initiator": {
-    "defaultMessage": "Người bật là người khởi chạy ca làm này.",
-    "description": "Lý do cần chú ý: người bật cũng là người khởi chạy"
-  },
-  "work.approvals.auto.reason-other": {
-    "defaultMessage": "Bước này hiện không tự duyệt được.",
-    "description": "Lý do cần chú ý khác"
-  },
-  "work.approvals.auto.reason-pat": {
-    "defaultMessage": "Người bật chưa có PAT còn hạn.",
-    "description": "Lý do cần chú ý: PAT của người bật thiếu hoặc hết hạn"
-  },
-  "work.approvals.auto.reason-permission": {
-    "defaultMessage": "Người bật không còn quyền duyệt của nhân viên số này.",
-    "description": "Lý do cần chú ý: người bật mất quyền duyệt"
-  },
-  "work.approvals.auto.save-error": {
-    "defaultMessage": "Không đổi được tự duyệt.",
-    "description": "Lỗi chung khi bật/tắt tự duyệt"
-  },
-  "work.approvals.auto.title": {
-    "defaultMessage": "Tự duyệt",
-    "description": "Tiêu đề khối tự duyệt ở trang quy trình"
-  },
   "work.approvals.badges.escalated": {
     "defaultMessage": "Vượt ngưỡng",
     "description": "Huy hiệu phiếu vượt ngưỡng số tiền"
@@ -20779,41 +21623,33 @@
     "defaultMessage": "Đồng ý duyệt",
     "description": "Nút đồng ý duyệt phiếu"
   },
-  "work.approvals.decision.category-required": {
-    "defaultMessage": "Hãy chọn nhóm lý do.",
-    "description": "Lỗi khi chưa chọn nhóm lý do"
-  },
-  "work.approvals.decision.choose-category": {
-    "defaultMessage": "— Chọn nhóm lý do —",
-    "description": "Lựa chọn trống của ô nhóm lý do"
-  },
   "work.approvals.decision.created-at": {
     "defaultMessage": "Tạo lúc {time}",
     "description": "Thời điểm tạo phiếu; {time} đã định dạng"
   },
-  "work.approvals.decision.note-count": {
-    "defaultMessage": "Đã nhập {count}/{min} ký tự tối thiểu.",
-    "description": "Gợi ý độ dài ghi chú; {count} đã nhập, {min} tối thiểu"
+  "work.approvals.decision.note": {
+    "defaultMessage": "Ghi chú",
+    "description": "Nhãn ô ghi chú của người duyệt"
+  },
+  "work.approvals.decision.note-hint": {
+    "defaultMessage": "Không bắt buộc khi Đồng ý; bắt buộc (ít nhất {min} ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.",
+    "description": "Gợi ý dưới ô ghi chú; {min} = số ký tự tối thiểu khi từ chối"
   },
   "work.approvals.decision.note-placeholder": {
     "defaultMessage": "Nói rõ căn cứ quyết định để người sau tra lại được.",
     "description": "Placeholder ô ghi chú lý do"
   },
-  "work.approvals.decision.note-too-short": {
-    "defaultMessage": "Ghi chú cần ít nhất {min} ký tự.",
-    "description": "Lỗi ghi chú quá ngắn; {min} = số ký tự tối thiểu"
+  "work.approvals.decision.note-required-on-reject": {
+    "defaultMessage": "Từ chối cần ghi chú ít nhất {min} ký tự — nói rõ vì sao để người sau tra lại được.",
+    "description": "Lỗi khi bấm Từ chối mà ghi chú trống hoặc quá ngắn; {min} = số ký tự tối thiểu"
+  },
+  "work.approvals.decision.note-required-when": {
+    "defaultMessage": "(bắt buộc khi Từ chối)",
+    "description": "Chữ cạnh nhãn ô ghi chú: chỉ bắt buộc khi từ chối phiếu"
   },
   "work.approvals.decision.read-only": {
     "defaultMessage": "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.",
     "description": "Ghi chú khi phiếu chỉ xem (can_decide=false) mà không có lý do cụ thể"
-  },
-  "work.approvals.decision.reason-category": {
-    "defaultMessage": "Nhóm lý do",
-    "description": "Nhãn ô chọn nhóm lý do"
-  },
-  "work.approvals.decision.reason-note": {
-    "defaultMessage": "Ghi chú lý do",
-    "description": "Nhãn ô ghi chú lý do"
   },
   "work.approvals.decision.reject": {
     "defaultMessage": "Từ chối",
@@ -20875,6 +21711,114 @@
     "defaultMessage": "(đã rút gọn) — nội dung dài, chỉ hiện phần đầu.",
     "description": "Tham số đã bị rút gọn vì quá dài"
   },
+  "work.approvals.filter.active-region": {
+    "defaultMessage": "Bộ lọc đang áp dụng",
+    "description": "Tên (aria-label) của hàng chip bộ lọc đang bật"
+  },
+  "work.approvals.filter.chip-date-from": {
+    "defaultMessage": "Ngày tạo: từ {from}",
+    "description": "Chip bộ lọc ngày tạo chỉ có đầu bắt đầu; {from} = ngày dd/mm/yyyy"
+  },
+  "work.approvals.filter.chip-date-range": {
+    "defaultMessage": "Ngày tạo: {from} – {to}",
+    "description": "Chip bộ lọc khoảng ngày tạo có cả hai đầu; {from}/{to} = ngày dd/mm/yyyy"
+  },
+  "work.approvals.filter.chip-date-to": {
+    "defaultMessage": "Ngày tạo: đến {to}",
+    "description": "Chip bộ lọc ngày tạo chỉ có đầu kết thúc; {to} = ngày dd/mm/yyyy"
+  },
+  "work.approvals.filter.chip-decider": {
+    "defaultMessage": "Người duyệt: {value}",
+    "description": "Chip bộ lọc đang bật theo người duyệt; {value} = tên tài khoản"
+  },
+  "work.approvals.filter.chip-priority": {
+    "defaultMessage": "Priority: {value}",
+    "description": "Chip bộ lọc đang bật theo priority; {value} = mức ưu tiên"
+  },
+  "work.approvals.filter.chip-project": {
+    "defaultMessage": "Project: {value}",
+    "description": "Chip bộ lọc đang bật theo project; {value} = mã project"
+  },
+  "work.approvals.filter.chip-remove": {
+    "defaultMessage": "Gỡ bộ lọc {label}",
+    "description": "aria-label/tooltip của chip bộ lọc; bấm để gỡ bộ lọc đó; {label} = chữ trên chip"
+  },
+  "work.approvals.filter.clear-all": {
+    "defaultMessage": "Xoá tất cả",
+    "description": "Nút xoá toàn bộ bộ lọc phiếu duyệt"
+  },
+  "work.approvals.filter.date-from": {
+    "defaultMessage": "Từ ngày",
+    "description": "Nhãn ô ngày bắt đầu của khoảng ngày tạo"
+  },
+  "work.approvals.filter.date-order": {
+    "defaultMessage": "“Từ ngày” phải trước hoặc bằng “Đến ngày”. Bộ lọc ngày chưa được áp dụng.",
+    "description": "Lỗi dưới ô ngày khi Từ ngày lớn hơn Đến ngày"
+  },
+  "work.approvals.filter.date-to": {
+    "defaultMessage": "Đến ngày",
+    "description": "Nhãn ô ngày kết thúc của khoảng ngày tạo"
+  },
+  "work.approvals.filter.done": {
+    "defaultMessage": "Xong",
+    "description": "Nút đóng bảng bộ lọc phiếu duyệt"
+  },
+  "work.approvals.filter.group-date": {
+    "defaultMessage": "Ngày tạo",
+    "description": "Tên nhóm lọc theo ngày tạo phiếu"
+  },
+  "work.approvals.filter.group-decider": {
+    "defaultMessage": "Người duyệt",
+    "description": "Tên nhóm lọc theo người đã duyệt/từ chối phiếu (chỉ ở tab đã quyết định và tab Tất cả)"
+  },
+  "work.approvals.filter.group-priority": {
+    "defaultMessage": "Priority",
+    "description": "Tên nhóm lọc theo mức ưu tiên Jira (priority); giữ nguyên chữ Priority như trên Jira"
+  },
+  "work.approvals.filter.group-project": {
+    "defaultMessage": "Project",
+    "description": "Tên nhóm lọc theo mã project Jira (TADS, FADS…); giữ nguyên chữ Project như trên Jira"
+  },
+  "work.approvals.filter.no-options": {
+    "defaultMessage": "Chưa có giá trị nào để chọn.",
+    "description": "Chữ trong một nhóm lọc khi không có lựa chọn nào (danh sách rỗng)"
+  },
+  "work.approvals.filter.popover-title": {
+    "defaultMessage": "Bộ lọc phiếu duyệt",
+    "description": "Tên (aria-label) của bảng bộ lọc phiếu duyệt"
+  },
+  "work.approvals.filter.preset-30": {
+    "defaultMessage": "30 ngày",
+    "description": "Nút chọn nhanh khoảng ngày tạo: 30 ngày gần nhất tính cả hôm nay"
+  },
+  "work.approvals.filter.preset-7": {
+    "defaultMessage": "7 ngày",
+    "description": "Nút chọn nhanh khoảng ngày tạo: 7 ngày gần nhất tính cả hôm nay"
+  },
+  "work.approvals.filter.preset-today": {
+    "defaultMessage": "Hôm nay",
+    "description": "Nút chọn nhanh khoảng ngày tạo: hôm nay"
+  },
+  "work.approvals.filter.search-label": {
+    "defaultMessage": "Tìm phiếu theo mã ticket",
+    "description": "Nhãn (chỉ cho trình đọc màn hình) của ô tìm phiếu duyệt"
+  },
+  "work.approvals.filter.search-placeholder": {
+    "defaultMessage": "Mã ticket, ví dụ TADS-123",
+    "description": "Placeholder ô tìm phiếu duyệt; TADS-123 là mã ticket Jira mẫu, giữ nguyên"
+  },
+  "work.approvals.filter.trigger": {
+    "defaultMessage": "Bộ lọc",
+    "description": "Nút mở bảng bộ lọc phiếu duyệt khi chưa bật bộ lọc nào"
+  },
+  "work.approvals.filter.trigger-count": {
+    "defaultMessage": "Bộ lọc ({count})",
+    "description": "Nút mở bảng bộ lọc phiếu duyệt; {count} = số nhóm bộ lọc đang bật"
+  },
+  "work.approvals.filter.unset": {
+    "defaultMessage": "Không xác định",
+    "description": "Lựa chọn lọc các phiếu không có giá trị priority / project (không phải phiếu ticket)"
+  },
   "work.approvals.list.approved-by": {
     "defaultMessage": "Đã duyệt bởi <b>{name}</b>",
     "description": "Người đã duyệt phiếu; {name} = tên tài khoản người duyệt, in đậm qua thẻ <b>"
@@ -20886,6 +21830,10 @@
   "work.approvals.list.aria": {
     "defaultMessage": "Danh sách phiếu duyệt",
     "description": "aria-label danh sách phiếu duyệt"
+  },
+  "work.approvals.list.monitor": {
+    "defaultMessage": "Monitor: {name}",
+    "description": "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản"
   },
   "work.approvals.list.open": {
     "defaultMessage": "Mở phiếu duyệt: {title}",
@@ -20907,12 +21855,20 @@
     "defaultMessage": "Xem ca làm →",
     "description": "Liên kết tới ca làm của phiếu"
   },
+  "work.approvals.list.waiting-pat": {
+    "defaultMessage": "Chờ người phụ trách đăng ký PAT",
+    "description": "Huy hiệu vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT nên chưa duyệt được (#2156)"
+  },
   "work.approvals.page.approved": {
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"
   },
+  "work.approvals.page.clear-filters": {
+    "defaultMessage": "Xoá bộ lọc",
+    "description": "Nút xoá mọi bộ lọc và ô tìm khi không có phiếu nào khớp"
+  },
   "work.approvals.page.desc": {
-    "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm nhóm lý do và ghi chú để sau này tra lại được.",
+    "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
   },
   "work.approvals.page.empty-all": {
@@ -20922,6 +21878,14 @@
   "work.approvals.page.empty-approved": {
     "defaultMessage": "Chưa có phiếu nào được duyệt.",
     "description": "Trống: chưa có phiếu đã duyệt"
+  },
+  "work.approvals.page.empty-filtered": {
+    "defaultMessage": "Không có phiếu nào khớp bộ lọc.",
+    "description": "Trống vì bộ lọc/ô tìm đang bật loại hết phiếu (khác với chưa có phiếu nào)"
+  },
+  "work.approvals.page.empty-filtered-hint": {
+    "defaultMessage": "Thử bỏ bớt bộ lọc hoặc đổi từ khoá tìm kiếm.",
+    "description": "Gợi ý dưới thông báo không có phiếu khớp bộ lọc"
   },
   "work.approvals.page.empty-hint": {
     "defaultMessage": "Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy.",
@@ -20975,6 +21939,18 @@
     "defaultMessage": "Phiếu duyệt",
     "description": "Tiêu đề trang Phiếu duyệt"
   },
+  "work.approvals.picker.add": {
+    "defaultMessage": "+ Thêm",
+    "description": "Chữ nút mở danh sách của ô nhiều giá trị (thêm một giá trị)"
+  },
+  "work.approvals.picker.choose": {
+    "defaultMessage": "— Chọn —",
+    "description": "Chữ của ô chọn khi chưa chọn giá trị nào"
+  },
+  "work.approvals.picker.group-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tiêu đề nhóm các lựa chọn còn lại (sau nhóm Đề xuất)"
+  },
   "work.approvals.picker.has-more": {
     "defaultMessage": "Còn nữa — gõ thêm để thu hẹp.",
     "description": "Còn nhiều kết quả hơn — gõ thêm để lọc"
@@ -20991,21 +21967,25 @@
     "defaultMessage": "Gõ để tìm…",
     "description": "Placeholder ô tìm lựa chọn"
   },
-  "work.approvals.picker.placeholder-selected": {
-    "defaultMessage": "Đang chọn: {value} — gõ để tìm giá trị khác…",
-    "description": "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn"
-  },
   "work.approvals.picker.results": {
     "defaultMessage": "Kết quả tìm",
     "description": "aria-label danh sách kết quả tìm"
+  },
+  "work.approvals.picker.search-label": {
+    "defaultMessage": "Tìm trong danh sách",
+    "description": "aria-label ô tìm trong khung lựa chọn"
   },
   "work.approvals.picker.searching": {
     "defaultMessage": "Đang tìm…",
     "description": "Spinner khi đang tìm lựa chọn"
   },
+  "work.approvals.picker.selected-mark": {
+    "defaultMessage": "Đang chọn",
+    "description": "Chữ cho trình đọc màn hình ở dấu ✓ của lựa chọn đang chọn"
+  },
   "work.approvals.picker.suggested": {
     "defaultMessage": "Đề xuất",
-    "description": "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)"
+    "description": "Nhãn / tiêu đề nhóm các lựa chọn do quy trình đề xuất"
   },
   "work.approvals.picker.typed-hint": {
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
@@ -21027,9 +22007,17 @@
     "defaultMessage": "Người duyệt: {name}",
     "description": "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản"
   },
+  "work.approvals.planned.files": {
+    "defaultMessage": "Tệp sẽ đính kèm",
+    "description": "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt"
+  },
   "work.approvals.planned.heading": {
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
+  },
+  "work.approvals.planned.if-rejected": {
+    "defaultMessage": "Nếu từ chối: {label}",
+    "description": "Việc chỉ chạy khi từ chối phiếu (vd gán người từ chối làm Assignee/Monitor); {label} = câu mô tả việc đó"
   },
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
@@ -21051,9 +22039,45 @@
     "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
     "description": "Quyền dùng để ghi"
   },
+  "work.approvals.planned.technical": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
+  },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",
     "description": "Quyền dùng để ghi"
+  },
+  "work.approvals.ticket-view.empty": {
+    "defaultMessage": "chưa có",
+    "description": "Giá trị ticket chưa có"
+  },
+  "work.approvals.ticket-view.heading": {
+    "defaultMessage": "Thông tin ticket",
+    "description": "Tiêu đề khối thông tin ticket trên phiếu duyệt"
+  },
+  "work.approvals.ticket-view.key": {
+    "defaultMessage": "Mã ticket",
+    "description": "Nhãn mã ticket Jira"
+  },
+  "work.approvals.ticket-view.monitor": {
+    "defaultMessage": "Monitor",
+    "description": "Nhãn tài khoản Monitor đã gắn cho ticket"
+  },
+  "work.approvals.ticket-view.priority": {
+    "defaultMessage": "Mức ưu tiên",
+    "description": "Nhãn mức ưu tiên ticket"
+  },
+  "work.approvals.ticket-view.reporter": {
+    "defaultMessage": "Người tạo",
+    "description": "Nhãn người tạo ticket"
+  },
+  "work.approvals.ticket-view.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn trạng thái ticket"
+  },
+  "work.approvals.ticket-view.title": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Nhãn tiêu đề ticket"
   },
   "work.artifact-preview.close": {
     "defaultMessage": "Đóng",
@@ -21402,22 +22426,6 @@
   "work.connections.register.label-hint": {
     "defaultMessage": "Ví dụ: Jira của tôi (tuỳ chọn).",
     "description": "Gợi ý ô tên gợi nhớ"
-  },
-  "work.connections.register.multi": {
-    "defaultMessage": "Tôi làm việc ở nhiều đơn vị",
-    "description": "Ô bật đăng ký cùng mã cho nhiều đơn vị (người làm việc xuyên đơn vị)"
-  },
-  "work.connections.register.multi-confirm": {
-    "defaultMessage": "Tôi xác nhận được phép làm việc ở các đơn vị đã chọn.",
-    "description": "Ô xác nhận khi đăng ký cho nhiều đơn vị"
-  },
-  "work.connections.register.multi-hint": {
-    "defaultMessage": "Tick các đơn vị anh chị được phép làm việc. Mỗi đơn vị giữ một bản riêng; đổi mã hoặc thu hồi áp cho tất cả.",
-    "description": "Gợi ý ô làm việc ở nhiều đơn vị"
-  },
-  "work.connections.register.multi-legend": {
-    "defaultMessage": "Đơn vị dùng thêm mã này",
-    "description": "Tiêu đề nhóm ô chọn đơn vị"
   },
   "work.connections.register.no-servers": {
     "defaultMessage": "Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.",
@@ -24255,6 +25263,10 @@
     "defaultMessage": "Danh sách chạy lặp",
     "description": "Tiêu đề thẻ danh sách chạy lặp"
   },
+  "work.workflows.run.advanced": {
+    "defaultMessage": "Tuỳ chọn nâng cao",
+    "description": "Tiêu đề mục thu gọn chứa các ô không bắt buộc ít dùng của form chạy"
+  },
   "work.workflows.run.back": {
     "defaultMessage": "← Về chi tiết",
     "description": "Nút về trang chi tiết quy trình"
@@ -24270,6 +25282,22 @@
   "work.workflows.run.data-title": {
     "defaultMessage": "Dữ liệu cho ca làm",
     "description": "Tiêu đề thẻ dữ liệu nhập cho ca làm"
+  },
+  "work.workflows.run.derive-failed": {
+    "defaultMessage": "Không tự lấy được giá trị cho ô này — nhập tay rồi chạy lại.",
+    "description": "Lỗi dưới ô khi server không tự suy được giá trị (thiếu câu chi tiết của server)"
+  },
+  "work.workflows.run.derive-from-slot": {
+    "defaultMessage": "Để trống để tự lấy từ {source}.",
+    "description": "Gợi ý dưới ô tự suy được từ một ô khác; {source} = nhãn ô nguồn (vd Mã ticket Jira)"
+  },
+  "work.workflows.run.derive-generic": {
+    "defaultMessage": "Để trống để hệ thống tự điền khi chạy.",
+    "description": "Gợi ý dưới ô hệ thống tự điền khi chạy (không nêu được ô nguồn)"
+  },
+  "work.workflows.run.derive-lookup": {
+    "defaultMessage": "Để trống để tự tra theo {source} trên hệ thống nguồn.",
+    "description": "Gợi ý dưới ô tự tra từ hệ thống nguồn theo giá trị một ô khác; {source} = nhãn ô đó"
   },
   "work.workflows.run.desc": {
     "defaultMessage": "Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu.",
@@ -24298,6 +25326,14 @@
   "work.workflows.run.override-used": {
     "defaultMessage": "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.",
     "description": "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu"
+  },
+  "work.workflows.run.sample-download": {
+    "defaultMessage": "Tải file mẫu",
+    "description": "Nút tải file mẫu của ô tệp ở form chạy (file mẫu chỉ để tham khảo, không phải dữ liệu lượt chạy)"
+  },
+  "work.workflows.run.sample-download-label": {
+    "defaultMessage": "Tải file mẫu {name}",
+    "description": "Nhãn a11y nút tải file mẫu; {name} = tên tệp mẫu"
   },
   "work.workflows.run.start-error": {
     "defaultMessage": "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.",
@@ -24330,6 +25366,38 @@
   "work.workflows.run.using-stored": {
     "defaultMessage": "Đang dùng mẫu đã lưu (phiên bản {version}, ngày {date}).",
     "description": "Ô tệp có mẫu cố định: lượt chạy dùng mẫu đã lưu; {version} = số phiên bản, {date} = ngày lưu"
+  },
+  "work.workflows.sample-template.current": {
+    "defaultMessage": "File mẫu: phiên bản {version} · {filename} · {date}",
+    "description": "File mẫu đang dùng; {version} = số phiên bản, {filename} = tên tệp, {date} = ngày lưu"
+  },
+  "work.workflows.sample-template.hint": {
+    "defaultMessage": "Người chạy bấm 'Tải file mẫu' để lấy file này; lượt chạy KHÔNG dùng file này làm dữ liệu.",
+    "description": "Gợi ý dưới ô tải file mẫu: file mẫu chỉ để người chạy tải về, không phải dữ liệu lượt chạy"
+  },
+  "work.workflows.sample-template.none": {
+    "defaultMessage": "Chưa lưu file mẫu. Form chạy sẽ không có nút \"Tải file mẫu\".",
+    "description": "Ô tệp có file mẫu nhưng chưa lưu bản nào"
+  },
+  "work.workflows.sample-template.replace": {
+    "defaultMessage": "Thay file mẫu (tạo phiên bản mới, bản cũ vẫn giữ)",
+    "description": "Nhãn ô chọn tệp để thay file mẫu"
+  },
+  "work.workflows.sample-template.save-error": {
+    "defaultMessage": "Không lưu được file mẫu.",
+    "description": "Lỗi chung khi lưu file mẫu"
+  },
+  "work.workflows.sample-template.saving": {
+    "defaultMessage": "Đang lưu file mẫu…",
+    "description": "Đang tải file mẫu lên"
+  },
+  "work.workflows.sample-template.title": {
+    "defaultMessage": "File mẫu cho người chạy tải về",
+    "description": "Tiêu đề khối file mẫu của ô tệp trên trang cấu hình quy trình"
+  },
+  "work.workflows.sample-template.upload": {
+    "defaultMessage": "Tải file mẫu lên",
+    "description": "Nhãn ô chọn tệp khi chưa có file mẫu"
   },
   "work.workflows.schedule-editor.current": {
     "defaultMessage": "Lịch hiện tại:",

@@ -477,7 +477,7 @@
 <text class="bt" x="264" y="178">2 · test  (song song)</text>
 <text class="bs" x="264" y="198">PG: be-checks · conformance-gate · phase4-postgres-contract ·</text>
 <text class="bs" x="264" y="214">fresh-db-migrate-pg · runtime-proof · temporal-cancel-e2e</text>
-<text class="bs" x="264" y="234">Node 20: fe-checks (ui-v2) · bff-checks (tsc+eslint+vitest+audit)</text>
+<text class="bs" x="264" y="234">Node 20: fe-checks (ui-v2) · Node 24: bff-checks (tsc+eslint+vitest+audit)</text>
 <text class="bs" x="264" y="250">Rust: rust-checks (fmt · clippy -D warnings · test)</text>
 <text class="bs" x="264" y="270">contracts-check (codegen drift) · error-contract-check</text>
 <text class="bs" x="264" y="286">assurance-selftest · proto-drift · domain-pack</text>
@@ -701,7 +701,7 @@
 <td>PostgreSQL · Redis · Temporal · Keycloak · MinIO · endpoint LLM · browser pool</td>
 </tr>
 <tr>
-<td>2</td><td><b>agentos-worker</b><br>(Temporal)</td><td>Python 3.12 · temporalio 1.30 · <code>tini</code> PID1 · uid 1000</td>
+<td>2</td><td><b>agentos-worker</b><br>(Temporal)</td><td>Python 3.12 · temporalio 1.36.1 · <code>tini</code> PID1 · uid 1000</td>
 <td><code>harbor.frt.vn/frt/python:3.12-slim</code></td><td><b>9100</b> metrics<br><b>9101</b> health</td>
 <td>1 — <b>HPA bật</b>: min 2 / max 5<br>scale-down 600s, 1 pod / 300s</td><td>250m / 2Gi</td><td>2 CPU / 8Gi</td>
 <td>readiness <code>/health:9101</code> 10s/5s/to 3s/f3<br><b>startup</b> 5s×40 = <b>200s</b><br>liveness 20s/10s/to 5s/f10</td>
@@ -723,15 +723,15 @@
 <td>không</td><td>proxy <code>/api</code> → <code>agentos-api</code>; <code>/config.js</code> sinh từ env lúc start</td>
 </tr>
 <tr>
-<td>5</td><td><b>agentos-bff</b></td><td>Node 20 · Fastify 5.12.7 · openid-client 6.8.8 · ioredis 6</td>
-<td><code>harbor.frt.vn/frt/node:20-alpine</code></td><td><b>8081</b></td>
+<td>5</td><td><b>agentos-bff</b></td><td>Node 24 · Fastify 5.12.7 · openid-client 6.8.8 · ioredis 6</td>
+<td><code>harbor.frt.vn/frt/node:24-alpine</code></td><td><b>8081</b></td>
 <td><b>2</b> — yêu cầu, không phải ước lượng (BFF chết = web chết)</td><td>50m / 96Mi</td><td>500m / 384Mi</td>
 <td>readiness <code>/healthz</code> 3s/10s/to 2s/f3<br>liveness 10s/20s/to 2s/f3</td>
 <td>không (rootfs read-only)</td><td><code>agentos-api:8000</code> · Redis:6379 · Keycloak</td>
 </tr>
 <tr>
 <td>6</td><td><b>agentos-edge-gateway</b></td><td>Rust · axum 0.8.9 + tokio 1.53 (binary tĩnh musl)</td>
-<td>build <code>rust:1-alpine</code> → runtime <code>alpine:3.22</code></td><td><b>8080</b><br>WSS <code>/edge/connect</code></td>
+<td>build <code>rust:1-alpine</code> → runtime <code>alpine:3.23</code></td><td><b>8080</b><br>WSS <code>/edge/connect</code></td>
 <td><b>2</b> — yêu cầu: lease phải chuyển được pod khi 1 pod chết</td><td>25m / 32Mi</td><td>500m / 192Mi</td>
 <td>readiness <code>/healthz</code> 2s/10s/to 2s/f3<br>liveness 5s/20s/to 2s/f3</td>
 <td>không (rootfs read-only, <b>không cả <code>/tmp</code></b>)</td><td><code>agentos-api:8000</code> là upstream duy nhất (T-7 thêm Redis)</td>
@@ -1053,7 +1053,7 @@
 <tbody>
 <tr><td><b>Docker + BuildKit</b></td><td>—</td><td>build image (<code>DOCKER_BUILDKIT=1</code>)</td></tr>
 <tr><td><b>Python</b></td><td><b>3.12</b></td><td>mọi job backend (<code>python:3.12-slim</code> / <code>-bookworm</code> / <code>-alpine</code>)</td></tr>
-<tr><td><b>Node</b></td><td><b>20</b></td><td><code>fe-checks</code> (<code>services/ui-v2</code>), <code>bff-checks</code> (<code>services/bff</code>, <code>engines.node &gt;= 20</code>)</td></tr>
+<tr><td><b>Node</b></td><td><b>20 / 24</b></td><td><code>fe-checks</code> (<code>services/ui-v2</code>, Node 20), <code>bff-checks</code> (<code>services/bff</code>, Node 24 như image runtime; <code>engines.node &gt;= 20</code>)</td></tr>
 <tr><td><b>Node</b></td><td><b>≥ 22</b></td><td>⚠️ toolchain contracts khai <code>engines.node &gt;= 22</code> (<code>scripts/contracts/package.json</code>) nhưng job <code>contracts-check</code> cài <code>nodejs</code> từ apt của image <b>không pin version</b> ⇒ <b>nên pin Node 22 cho job này</b>. <span class="pill p-est">chưa kiểm chạy thật</span></td></tr>
 <tr><td><b>Rust</b></td><td>stable; <code>services/edge-gateway</code> khai <code>rust-version 1.85</code>, <b>Cowork cần ≥ 1.90</b> (TD-0520)</td><td><code>rust-checks</code> (image <code>rust:1-alpine</code> + <code>musl-dev</code>); build Cowork (ngoài CI hiện tại)</td></tr>
 <tr><td><b>k6</b></td><td>image <code>grafana/k6:latest</code></td><td><code>perf-gate</code></td></tr>
@@ -1080,7 +1080,7 @@
 <tr><td><code>runtime-proof</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>pgvector pg16</td><td><code>AGENTOS_PROOF_REQUIRE_TEMPORAL=1</code>; <b>cần egress</b> để tải binary test-server</td></tr>
 <tr><td><code>be-checks</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td><code>ruff==0.16.0</code> + <code>lint-guardrails.sh</code> + pytest subset + <code>check-be-auth.mjs</code> + <code>check-be-pagination.mjs</code> (<b>cần nodejs</b>)</td></tr>
 <tr><td><code>fe-checks</code></td><td>test</td><td><code>node:20</code></td><td>—</td><td><code>services/ui-v2</code>: <code>npm ci</code> → <code>npm run check:fe</code> (lint + tsc + tsc e2e) → <code>npm run test</code> (vitest)</td></tr>
-<tr><td><code>bff-checks</code></td><td>test</td><td><code>node:20</code></td><td>—</td><td><code>services/bff</code>: <code>npm ci</code> → <code>npm run check</code> → <code>npm run build</code> → <code>npm audit --omit=dev</code></td></tr>
+<tr><td><code>bff-checks</code></td><td>test</td><td><code>node:24</code></td><td>—</td><td><code>services/bff</code>: <code>npm ci</code> → <code>npm run check</code> → <code>npm run build</code> → <code>npm audit --omit=dev</code></td></tr>
 <tr><td><code>rust-checks</code></td><td>test</td><td><code>rust:1-alpine</code> + <code>musl-dev</code></td><td>—</td><td><code>services/edge-gateway</code>: <code>cargo fmt --check</code> + <code>clippy --locked -D warnings</code> + <code>cargo test --locked</code>. <b>Không</b> build <code>apps/cowork</code> (TD-0423)</td></tr>
 <tr><td><code>contracts-check</code></td><td>test</td><td><code>python:3.12-slim</code> + git, make, curl, nodejs, npm</td><td>—</td><td><code>scripts/contracts/install.sh</code> rồi <code>make contracts-check</code>; xem cảnh báo Node 22 ở §9.2</td></tr>
 <tr><td><code>error-contract-check</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>—</td><td>so với baseline <code>docs/reports/error-contract-inventory.json</code></td></tr>
@@ -1168,8 +1168,8 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <tr><td>Hiệu năng</td><td><code>GRANIAN_WORKERS</code> · <code>OMP_NUM_THREADS</code> · <code>MKL_NUM_THREADS</code> · <code>AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES</code> · <code>AGENTOS_WORKER_METRICS_PORT</code></td></tr>
 <tr><td>Trích xuất</td><td><code>AGENTOS_EXTRACT_MAX_INPUT_TOKENS</code> · <code>_MAX_OUTPUT_TOKENS</code> · <code>_MAX_FIELDS</code> · <code>_MAX_FIELD_NAME_CHARS</code> · <code>_MAX_INSTRUCTION_CHARS</code></td></tr>
 <tr><td>Thiết bị / Edge</td><td><code>AGENTOS_EDGE_GATEWAY_URL</code> · <code>AGENTOS_EDGE_SIGNING_KID</code> · <code>AGENTOS_EDGE_BIND_ADDR</code> · <code>_LOG_LEVEL</code> · <code>_SHUTDOWN_GRACE_SECS</code> · <code>_CORE_API_URL</code> · <code>_CREDENTIAL_ISSUER</code> · <code>_CREDENTIAL_AUDIENCE</code> · <code>_OUTBOX_POLL_MS</code> · <code>_PRESENCE_INTERVAL_SECS</code></td></tr>
-<tr><td>BFF</td><td><code>AGENTOS_BFF_ENV</code> (<b>production</b> ⇒ fail-loud khi thiếu core URL) · <code>_HOST</code> · <code>_PORT</code> · <code>_LOG_LEVEL</code> · <code>_CORE_BASE_URL</code> · <code>_SESSION_STORE</code> (<b>redis</b> bắt buộc ở production) · <code>_REDIS_URL</code> · <code>_SESSION_TTL_SECONDS</code> · <code>_SESSION_IDLE_TTL_SECONDS</code> · <code>_COOKIE_HOST_PREFIX</code> · <code>_COOKIE_SECURE</code> · <code>_TRUST_PROXY</code> (<b>true</b> sau ingress) · <code>_ALLOWED_ORIGINS</code> · <code>_PUBLIC_BASE_PATH</code> · <code>_OIDC_ISSUER</code> · <code>_OIDC_CLIENT_ID</code> · <code>_OIDC_REDIRECT_URI</code> · <code>_OIDC_POST_LOGOUT_URI</code></td></tr>
-<tr><td>Portal</td><td><code>AGENTOS_API_BASE</code> · <code>AGENTOS_WS_BASE</code> · <code>AGENTOS_API_UPSTREAM</code></td></tr>
+<tr><td>BFF</td><td><code>AGENTOS_BFF_ENV</code> (<b>production</b> ⇒ fail-loud khi thiếu core URL) · <code>_HOST</code> · <code>_PORT</code> · <code>_LOG_LEVEL</code> · <code>_CORE_BASE_URL</code> · <code>_SESSION_STORE</code> (<b>redis</b> bắt buộc ở production) · <code>_REDIS_URL</code> · <code>_SESSION_TTL_SECONDS</code> · <code>_SESSION_IDLE_TTL_SECONDS</code> · <code>_COOKIE_HOST_PREFIX</code> · <code>_COOKIE_SECURE</code> · <code>_TRUST_PROXY</code> (<b>true</b> sau ingress) · <code>_TRUST_PROXY_HOPS</code> (số proxy tin cậy trước BFF; cùng giá trị với <code>AGENTOS_TRUST_PROXY_HOPS</code> của api — dev EKS đo được <b>3</b>) · <code>_ALLOWED_ORIGINS</code> · <code>_PUBLIC_BASE_PATH</code> · <code>_OIDC_ISSUER</code> · <code>_OIDC_CLIENT_ID</code> · <code>_OIDC_REDIRECT_URI</code> · <code>_OIDC_POST_LOGOUT_URI</code></td></tr>
+<tr><td>Portal</td><td><code>AGENTOS_API_BASE</code> · <code>AGENTOS_WS_BASE</code> (nginx của ui-v2 <b>không</b> còn proxy <code>/api</code> — biến <code>AGENTOS_API_UPSTREAM</code> đã gỡ, spec <code>prod-istio-routing</code> T-4)</td></tr>
 <tr><td>Nội bộ</td><td><code>AGENTOS_API_INTERNAL_URL</code> · <code>AGENTOS_BROWSER_WORKER_URL</code></td></tr>
 <tr><td>Browser pool (opt-in)</td><td><code>AGENTOS_RECORDING_ISOLATION_ENABLED</code> (mặc định <code>false</code>) · <code>AGENTOS_BROWSER_POOL_WS_ENDPOINT</code> (khớp tên Service pool của môi trường)</td></tr>
 <tr><td>MCP</td><td><code>AGENTOS_MCP_GATEWAY_URL</code> · <code>AGENTOS_MCP_TRANSPORT</code> (<code>legacy_http</code> | <code>gateway</code>)</td></tr>
@@ -1189,7 +1189,7 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <div class="tw"><table>
 <thead><tr><th>Path</th><th>Backend</th><th>Rewrite</th><th>Annotation đáng chú ý</th></tr></thead>
 <tbody>
-<tr><td><code>/</code></td><td><code>agentos-ui-v2:80</code></td><td>không</td><td><code>proxy-read/send-timeout: 600</code> · <code>proxy-body-size: 80m</code>. nginx trong pod proxy tiếp <code>/api</code> sang <code>agentos-api</code></td></tr>
+<tr><td><code>/</code></td><td><code>agentos-ui-v2:80</code></td><td>không</td><td><code>proxy-read/send-timeout: 600</code> · <code>proxy-body-size: 80m</code>. nginx trong pod <b>không</b> proxy <code>/api</code> (đã gỡ, spec <code>prod-istio-routing</code> T-4)</td></tr>
 <tr><td><code>/api(/|$)(.*)</code></td><td><code>agentos-api:8000</code></td><td><b>strip</b> <code>rewrite-target: /$2</code></td><td><code>proxy-read/send-timeout: 600</code> (WS ghi/replay có thể idle lâu) · <code>proxy-body-size: 80m</code></td></tr>
 <tr><td><code>/healthz</code></td><td><code>agentos-api:8000</code></td><td><b>không</b> strip (pathType Prefix)</td><td>—</td></tr>
 <tr><td><code>/bff(/|$)(.*)</code></td><td><code>agentos-bff:8081</code></td><td><b>strip</b> <code>/$2</code></td><td><code>proxy-read/send-timeout: 600</code> · <b><code>proxy-buffering: off</code></b> (SSE)</td></tr>
@@ -1204,6 +1204,17 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <ul style="margin-bottom:0">
   <li>Vì <code>/api</code> bị <b>strip</b>, route trong code <b>không</b> mang prefix <code>/api</code>. Khi test: <code>404</code> = sai route · <code>401/403</code> = route đúng + RBAC · <code>5xx</code> = lỗi backend.</li>
   <li>Vì <code>/edge</code> <b>không</b> rewrite, <code>/healthz</code> và <code>/metrics</code> của edge-gateway <b>không reachable từ ngoài</b> — đó là thiết kế (an toàn hơn là mở rồi chặn). Health chứng minh bằng probe của kubelet; metrics bằng scraper trong cụm.</li>
+</ul>
+</div>
+
+<div class="note">
+<b>Trên EKS (dev, prod) — Istio thay ingress-nginx</b> (spec <code>docs/specs/prod-istio-routing.html</code>, chart <code>infra/helm/agentos-public-route</code>): Cloudflare (TLS) → ALB → Istio external gateway (HTTP :80, pod <code>istio=external-gateway</code>) → <b>một</b> VirtualService <code>agentos-public</code> (ns <code>agentos</code>) → thẳng Service của AgentOS. Giữ nguyên hợp đồng path ở bảng trên; khác biệt:
+<ul style="margin-bottom:0">
+  <li>Chặn ở VS, trước catch-all: path chứa <code>%2F</code>/<code>%5C</code> → <b>400</b>; <code>/api/metrics[/…]</code>, <code>/api/internal/bff[/…]</code>, <code>/bff/metrics[/…]</code> (mọi hoa/thường, <code>//</code>) → <b>403</b>.</li>
+  <li><b>Không</b> route nào đặt <code>timeout</code> (Istio 1.30 từ chối <code>timeout: 0s</code>; bỏ trống = không có trần tổng) — thay cho các annotation <code>proxy-*-timeout</code> ở trên.</li>
+  <li><code>s3.&lt;host&gt;</code> đi thẳng MinIO (<code>minio.agentos-infra:9000</code>), CORS đặt trên VS.</li>
+  <li>Dev EKS (<code>ci-agentos.frt.vn</code>, 2026-11-17): Gateway của DevOps <code>istio-system/istio-external-gateway</code>; chuỗi XFF tới app = <code>&lt;client&gt;, &lt;Cloudflare&gt;, &lt;ALB&gt;</code> ⇒ <code>AGENTOS_TRUST_PROXY_HOPS</code> / <code>AGENTOS_BFF_TRUST_PROXY_HOPS</code> = <b>3</b>. ingress-nginx vẫn cài để rollback (<code>install-all.sh --public-route-rollback</code>) và cho harness E2E; gỡ ở T-9.</li>
+  <li>Prod: chart tự tạo Gateway (<code>values-prod.example.yaml</code>) trừ khi DevOps sở hữu Gateway (<code>PUBLIC_ROUTE_GATEWAY_REF</code>).</li>
 </ul>
 </div>
 
@@ -1337,7 +1348,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 <h3>I · CI</h3>
 <ul class="ck">
   <li>Đăng ký <b>GitLab runner</b> cho project — công ty hiện <b>không</b> có shared runner</li>
-  <li>Runner có: Docker+BuildKit · Python 3.12 · Node 20 <b>và</b> Node 22 (contracts) · Rust stable (≥1.90 nếu build Cowork) · k6 · helm/kubectl</li>
+  <li>Runner có: Docker+BuildKit · Python 3.12 · Node 20 <b>và</b> Node 22 (contracts), Node 24 (bff-checks) · Rust stable (≥1.90 nếu build Cowork) · k6 · helm/kubectl</li>
   <li>Cho phép service container <code>pgvector/pgvector:pg16</code> và <code>temporalio/auto-setup:1.25.0</code></li>
   <li>Đặt biến CI/CD của <code>keycloak-provision</code> (§10.4), masked + protected</li>
   <li>Biết rằng pipeline <b>chỉ chạy khi <code>RUN_CI=true</code></b> và <b>vắng job ≠ job xanh</b></li>

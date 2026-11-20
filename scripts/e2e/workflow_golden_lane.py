@@ -33,7 +33,7 @@ def run_and_score(golden: Path, out: Path, *, users: dict[str, str],
     accounts = os.environ.get("E2E_PASSWORD_FILE", "").strip()  # guardrail-ignore: standalone E2E CLI, path only (never read here) — TD-0366
     if accounts:
         argv += ["--password-file", accounts]
-    if T.TARGET == "eks":  # non-public sandbox certificate (e2e_target.insecure_tls)
+    if T.DIAL_MODE == "nginx":  # unverified only on the nginx dial (e2e_target.dial_tls)
         argv.append("--insecure-tls")
     ran = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
     if ran.returncode != 0:

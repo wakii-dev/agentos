@@ -63,6 +63,25 @@ secrets:
   # PUBLIC half of AGENTOS_EDGE_SIGNING_KEY (api/worker). Never mount the seed here.
   AGENTOS_EDGE_SIGNING_PUBKEY: "REPLACE-ME-EDGE-SIGNING-PUBKEY"
 
+# ExternalSecrets (spec prod-readiness R-3). false (LOCAL / dev EKS, default) ⇒
+# templates/secret.yaml renders {release}-secret; true (PROD) ⇒ templates/externalsecret.yaml
+# syncs the SAME Secret from Vault (<keyPrefix>/<path>; layout in that file) and
+# templates/secret.yaml is NOT rendered.
+externalSecrets:
+  useExternalSecrets: false
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  keyPrefix: kv/agentos
+  # Secret layout (spec prod-devops-alignment R-1; refs built by agentos.esRemoteRef in
+  # templates/_helpers.tpl). "" (default) = one secret per path: key <keyPrefix>/<path>,
+  # property <property>. Set (prod: the release name) = ONE secret for this service: key
+  # <keyPrefix>/<bundle>, property <path>.<property> in a nested JSON value.
+  bundle: ""
+  # path → secret name read flat (key <keyPrefix>/<name>, property <property>); wins over
+  # bundle.
+  pathOverrides: {}
+  refreshInterval: 1h
+
 # A Rust axum service with no model and no DB: a few MB RSS at idle.
 resources:
   requests:
@@ -73,6 +92,10 @@ resources:
     memory: 192Mi
 
 # Static binary, no runtime writes at all — not even /tmp.
+# Seconds the pod keeps serving after it is marked Terminating, so the gateway drops the
+# endpoint first (#2327 H-17). Below terminationGracePeriodSeconds.
+preStopSleepSeconds: 5
+
 securityContext:
   runAsNonRoot: true
   runAsUser: 1000
@@ -88,4 +111,11 @@ networkPolicy:
   # Default-deny with an explicit allowlist (DNS only today — the gateway makes
   # no outbound calls yet). T-7 adds Redis.
   enabled: true
+  # Prod / dev EKS: the Istio ingress gateway — namespace "istio-system" plus
+  # ingressControllerPodLabels {istio: external-gateway} (label verified on prod
+  # 2026-11-17; spec prod-istio-routing R-6).
   ingressControllerNamespace: "ingress-nginx"
+  # Pod labels of the ingress controller. Non-empty ⇒ the same `from` element also
+  # carries podSelector.matchLabels (AND: only those pods in that namespace).
+  # Empty ⇒ any pod in ingressControllerNamespace (unchanged behaviour).
+  ingressControllerPodLabels: {}

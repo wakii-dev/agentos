@@ -19,6 +19,7 @@ from numpy import bool_, floating
 from pandas import isna
 from pandas.api.types import is_scalar
 
+from .image_info import info_lines, info_table, local_times, source_line
 from .capabilities import CAPABILITIES, DeliveryRequest
 from .cell_safety import neutralize_formula_cells
 from .contracts import CanonicalReport, RenderedDelivery
@@ -31,12 +32,18 @@ _FONTS_REGISTERED = False
 #: Largest image a png deliverable may produce: the ceiling of the file-attachment tools it
 #: is handed to (spec ams-inc-08-1-aegis R-13). Over it the render fails, never truncates.
 PNG_MAX_BYTES = 5 * 1024 * 1024
-#: Pages one image may stitch: a raster page is ~8 MB in memory at PNG_DPI, so this bounds
-#: the worker's memory before PNG_MAX_BYTES can be measured.
-PNG_MAX_PAGES = 20
+#: Pages one image may stitch: a raster page (A3, the png tile) is ~16 MB in memory at PNG_DPI,
+#: so this bounds the worker's memory before PNG_MAX_BYTES can be measured.
+PNG_MAX_PAGES = 10
 PNG_DPI = 150
 #: White space kept above and under the printed part of a page (PDF points).
 _PNG_PAGE_EDGE_PT = 12
+#: Page of a png's PDF (#2047): an image is never printed, so the 1-inch print margin only took
+#: room from the table, and the tile is A3 portrait — the width of landscape A4, twice its
+#: height — so a 16-row window is not cut under a repeated header.
+_PNG_MARGIN_PT = 24
+#: What an empty cell and an empty info value say, vi and en alike (#2361).
+ABSENT = "—"
 #: A table cell's left + right padding (reportlab's ``Table`` default, 6 pt each side), plus 1 pt
 #: so a word measured to the exact width of its column still fits.
 _CELL_PADDING_PT = 13
@@ -137,7 +144,7 @@ def _cell_text(value: Any, absent: str, language: str = "vi", *, quantity: bool 
         return number
     if isinstance(value, (float, floating)) and value.is_integer():
         return str(int(value))
-    return str(value).strip() or absent
+    return local_times(str(value).strip()) or absent
 
 
 def _grant(widths: list[float], wanted: list[float], room: float) -> float:
@@ -151,23 +158,29 @@ def _grant(widths: list[float], wanted: list[float], room: float) -> float:
     return room
 
 
-def _column_widths(lines: list[list[str]], measure: Callable[[str], float], total: float
-                   ) -> list[float]:
+def _column_widths(lines: list[list[str]], measure: Callable[[str], float], total: float,
+                   head: int = 0) -> list[float]:
     """Column widths by content, summing to ``total``. Each column first gets its longest
     unbreakable word, so a code stays whole whenever the page can hold it; the room left goes
     to the columns needing least first, so a short label stays on one line and only the longest
     text wraps. Words that together exceed the page: the shortest stay whole, the longest wrap
-    (see :func:`_soft_broken`)."""
+    (see :func:`_soft_broken`). The first ``head`` texts of a column are its header: with more
+    body rows than header rows, room goes to the body cells first (#2047) — a wrapped header
+    costs one line, a wrapped body column one line on every row."""
     if len(lines) * _MIN_COLUMN_PT > total:
         raise ValueError(f"report image has {len(lines)} columns, the page holds "
                          f"{int(total // _MIN_COLUMN_PT)}; reduce the columns")
     words = [max(_MIN_COLUMN_PT, _CELL_PADDING_PT + max(
         (measure(word) for text in col for word in text.split()), default=0)) for col in lines]
-    wanted = [max(word, _CELL_PADDING_PT + max((measure(text) for text in col), default=0))
-              for col, word in zip(lines, words)]
+    def full(texts: list[str], floor: list[float]) -> list[float]:
+        return [max(low, _CELL_PADDING_PT + max((measure(text) for text in col), default=0))
+                for col, low in zip(texts, floor)]
+
+    body = full([col[head:] if len(col) > 2 * head else col for col in lines], words)
     widths = [float(_MIN_COLUMN_PT)] * len(lines)
     room = _grant(widths, words, total - sum(widths))
-    room = _grant(widths, wanted, room)
+    room = _grant(widths, body, room)
+    room = _grant(widths, full(lines, body), room)
     share = room / len(lines)  # everything fits on one line: the spare room goes evenly
     return [width + share for width in widths]
 
@@ -188,22 +201,44 @@ def _soft_broken(text: str, measure: Callable[[str], float], width: float) -> st
     return " ".join(words)
 
 
-def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: float) -> Any:
+def _highlighted(report: CanonicalReport, records: list[tuple], highlight: dict[str, Any] | None,
+                 language: str) -> list[int]:
+    """Indexes of the records whose ``highlight.column`` reads ``highlight.equals`` (R-11):
+    the cell text with plain digits (a quantity column's thousands marks are not compared,
+    so ``equals: -1000`` matches a cell shown ``-1.000``); a missing value never matches. A column the table does not
+    have fails loud — a flag that can never match would silently highlight nothing."""
+    if not highlight:
+        return []
+    names = [str(name) for name in report.frame.columns]
+    if highlight["column"] not in names:
+        raise ValueError(f"report image highlight column {highlight['column']!r} is not a "
+                         f"column of the image ({', '.join(names)})")
+    at = names.index(highlight["column"])
+    return [i for i, row in enumerate(records)
+            if _cell_text(row[at], "", language) == highlight["equals"]]
+
+
+def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: float,
+                  highlight: dict[str, Any] | None = None) -> Any:
     """The table across the page width, columns by content and wrapped: a wide table can not
     run off the page. Cells go through ``Paragraph``, so their text is escaped. No rows ⇒ one
-    row of the absent label: a reader never takes an empty grid for a checked result."""
+    row of the absent label: a reader never takes an empty grid for a checked result.
+    ``highlight`` (R-11) draws the matching rows on its fill, bold when asked; columns are
+    already measured in the bold face, so a bold row wraps like a plain one."""
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import Paragraph, Table
 
-    absent = "not available" if language == "en" else "chưa có"
+    absent = ABSENT
     body = styles["BodyText"]
     head = ParagraphStyle("TableHead", parent=body, fontName="ReportNotoBold")
     columns = report.frame.columns
     if not len(columns):
         raise ValueError("report image needs at least one column")
     names = [str(name) for name in columns]
-    records = list(report.frame.itertuples(index=False, name=None)) or [(None,) * len(columns)]
+    data = list(report.frame.itertuples(index=False, name=None))
+    marked = set(_highlighted(report, data, highlight, language))
+    records = data or [(None,) * len(columns)]
     quantity = [name in report.number_columns for name in columns]
     cells = [[_cell_text(value, absent, language, quantity=quantity[i])
               for i, value in enumerate(row)] for row in records]
@@ -215,30 +250,41 @@ def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: fl
         return stringWidth(text, body.fontName, body.fontSize)
 
     widths = _column_widths([[name, *(row[i] for row in cells)] for i, name in enumerate(names)],
-                            lambda text: max(bold(text), plain(text)), width)
+                            lambda text: max(bold(text), plain(text)), width, head=1)
     room = [w - _CELL_PADDING_PT for w in widths]
     rows = [[Paragraph(_soft_broken(name, bold, room[i]), head) for i, name in enumerate(names)]]
-    rows.extend([Paragraph(_soft_broken(text, plain, room[i]), body)
-                 for i, text in enumerate(row)] for row in cells)
-    return Table(rows, colWidths=widths, repeatRows=1)
+    strong = bool(highlight and highlight.get("bold"))
+    rows.extend([Paragraph(_soft_broken(text, bold, room[i]), head)
+                 if strong and r in marked else Paragraph(_soft_broken(text, plain, room[i]), body)
+                 for i, text in enumerate(row)] for r, row in enumerate(cells))
+    table = Table(rows, colWidths=widths, repeatRows=1)
+    if marked:
+        from reportlab.lib import colors
+        from reportlab.platypus import TableStyle
+
+        fill = colors.HexColor(highlight["fill"])
+        table.setStyle(TableStyle([("BACKGROUND", (0, r + 1), (-1, r + 1), fill)
+                                   for r in sorted(marked)]))
+    return table
 
 
 def _drawn_at(language: str) -> str:
-    """The moment a png is drawn, zone named (spec ams-inc-08-1-aegis AD-33): the image outlives
-    the run on a ticket and nothing inside it would say which moment its numbers describe."""
+    """When a png is fetched, to the minute in the tenant's own time, no zone named (AD-33, #2361):
+    the image outlives the run on a ticket; nothing inside it would say which moment it describes."""
     from services.api.config_tunables import tenant_timezone
 
-    zone = tenant_timezone()
-    moment = datetime.now(ZoneInfo(zone)).strftime("%d/%m/%Y %H:%M:%S")
-    return f"Drawn at {moment} ({zone})" if language == "en" else f"Ảnh tạo lúc {moment} ({zone})"
+    moment = datetime.now(ZoneInfo(tenant_timezone())).strftime("%d/%m/%Y %H:%M")
+    return f"Fetched at {moment}" if language == "en" else f"Lấy lúc {moment}"
 
 
 def _pdf_bytes(
-    report: CanonicalReport, language: str, *, image: DeliveryRequest | None = None
+    report: CanonicalReport, language: str, *, image: DeliveryRequest | None = None,
+    header: dict[str, Any] | None = None,
 ) -> bytes:
-    """``image`` is the png deliverable this PDF is rasterized for: landscape, its heading
-    lines and the moment it is drawn above a table fitted to the page."""
-    from reportlab.lib.pagesizes import A4, landscape
+    """``image`` is the png deliverable this PDF is rasterized for: an A3 tile, its heading
+    lines (title, info block, source line) and the moment it is drawn above a table fitted
+    to the page. ``header`` is the record the info lines' ``from`` fields read."""
+    from reportlab.lib.pagesizes import A3, A4
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
@@ -256,24 +302,27 @@ def _pdf_bytes(
             pdfmetrics.registerFont(TTFont("ReportNotoBold", str(bold)))
             _FONTS_REGISTERED = True
     output = BytesIO()
-    document = SimpleDocTemplate(output, pagesize=landscape(A4) if image else A4)
+    margins = {f"{side}Margin": _PNG_MARGIN_PT for side in ("left", "right", "top", "bottom")}
+    document = SimpleDocTemplate(output, pagesize=A3 if image else A4,
+                                 **(margins if image else {}))
     styles = getSampleStyleSheet()
     styles["BodyText"].fontName = "ReportNoto"
     styles["Heading1"].fontName = "ReportNotoBold"
     story = []
     if image and image.title:
         story.append(Paragraph(escape(image.title), styles["Heading1"]))
-    if image and image.source_note:
-        story.append(Paragraph(escape(image.source_note), styles["BodyText"]))
+    if image and image.info:
+        story.append(info_table(info_lines(image, header, language), styles, document.width))
+        story.append(Spacer(1, 6))
     if image:
-        story.append(Paragraph(escape(_drawn_at(language)), styles["BodyText"]))
+        story.append(Paragraph(escape(source_line(image, _drawn_at(language))), styles["BodyText"]))
         story.append(Spacer(1, 6))
     if report.kind == "extraction":
         for index, line in enumerate(_plain_text(report, language).splitlines()):
             story.append(Paragraph(escape(line) or " ", styles["Heading1"] if index == 0 else styles["BodyText"]))
             story.append(Spacer(1, 6))
     elif image:
-        table = _fitted_table(report, language, styles, document.width)
+        table = _fitted_table(report, language, styles, document.width, image.highlight)
         table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -294,7 +343,8 @@ def _pdf_bytes(
     return output.getvalue()
 
 
-def _png_bytes(report: CanonicalReport, request: DeliveryRequest, language: str) -> bytes:
+def _png_bytes(report: CanonicalReport, request: DeliveryRequest, language: str,
+               header: dict[str, Any] | None = None) -> bytes:
     """The PDF render as ONE image, so the bundled Vietnamese font applies unchanged.
 
     Pages are cropped to their printed part and stacked: every row stays at reading size and
@@ -302,7 +352,8 @@ def _png_bytes(report: CanonicalReport, request: DeliveryRequest, language: str)
     reading, and a split into several files would break the one-file hand-on."""
     import pymupdf
 
-    document = pymupdf.open(stream=_pdf_bytes(report, language, image=request), filetype="pdf")
+    document = pymupdf.open(stream=_pdf_bytes(report, language, image=request, header=header),
+                            filetype="pdf")
     try:
         if document.page_count > PNG_MAX_PAGES:
             raise ValueError(
@@ -405,6 +456,7 @@ def render_delivery(
     template_loader: "Callable[[dict[str, Any]], bytes] | None" = None,
     warnings: "list[str] | None" = None,
     diff: "list[dict[str, Any]] | None" = None,
+    header: dict[str, Any] | None = None,
 ) -> RenderedDelivery:
     from .metrics import REPORT_RENDER_ERRORS, REPORT_RENDER_SECONDS
 
@@ -434,7 +486,7 @@ def render_delivery(
         elif request.format == "pdf":
             content = _pdf_bytes(report, language)
         elif request.format == "png":
-            content = _png_bytes(report, request, language)
+            content = _png_bytes(report, request, language, header)
         else:  # capability registry and renderer dispatch must never drift
             raise RuntimeError(f"no renderer registered for {request.format!r}")
         return RenderedDelivery(request.channel, request.format, request.filename,

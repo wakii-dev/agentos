@@ -7,9 +7,10 @@ server:
     persistence:
       defaultStore: default
       visibilityStore: visibility
-      # Few shards = fast setup, low PG load. IMMUTABLE after the first install
-      # (changing it requires dropping the temporal databases).
-      numHistoryShards: 4
+      # IMMUTABLE after the first install (changing it requires dropping the
+      # temporal databases). 512 since 2026-11-11: the EKS dev-ci temporal DB was
+      # restored from the FCI CI cluster, whose persisted shard count is 512.
+      numHistoryShards: 512
       datastores:
         default:
           sql:
@@ -57,6 +58,13 @@ server:
     replicaCount: 1
   history:
     replicaCount: 1
+    # 512 shards: history keeps shard state in memory (~1.3Gi observed on FCI).
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
   matching:
     replicaCount: 1
   worker:

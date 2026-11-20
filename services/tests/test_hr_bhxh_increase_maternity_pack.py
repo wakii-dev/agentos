@@ -9,7 +9,7 @@ Pinned (red when the property breaks):
     L0), the mock answers the 21-field ``EmployeeMaternityEndDto`` and the 403 stops the run;
   * R-2: the form dates reach the tool untouched (no day shift), the window is the mock key;
   * R-3 / R-4: X = AD = ``maternityEndDate`` + 1 (dd/MM/yyyy, real Excel dates), Y its month;
-  * R-5: AB TL ⇔ ``dualInsuranceFlag`` true (null ⇒ TM + warn note);
+  * R-5: AB TL ⇔ ``dualInsuranceFlag`` true, else ON (v9 #2002; null ⇒ ON + warn note);
   * R-6: unreadable date ⇒ X, AD empty + reason, row kept; a column with no readable date at
     all fails the run loud;
   * R-11: no sổ BHXH ⇒ C empty, "Thiếu số sổ BHXH" (12c: no reason); AC and AG always
@@ -91,12 +91,12 @@ def test_the_workflow_is_hr_12d_of_the_bhxh_worker_long_chau_only_chat_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.2", "published", WF)  # 1.0.2: the shared s05 / s06 also take 12c's ON (#1981)
+        "1.1.0", "published", WF)  # 1.1.0: AB TL / ON like 12c v8 (#2002)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12d-bhxh-increase-maternity-return.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
-    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.4.0"
+    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.5.0"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
 
@@ -164,10 +164,10 @@ def test_s01_reads_the_maternity_end_tool_with_the_form_dates_untouched():
 def test_the_lc_inside_hr_server_is_declared_identically_by_every_fragment():
     """The finisher refuses two different declarations of one server (fragment rule)."""
     blocks = [json.loads((PACKS / "authoring" / "fragments" / f"{w}.json").read_text("utf-8"))
-              ["mcp_servers"] for w in (WF_A, "wf_hr_12b", WF_C, WF, "wf_hr_12e")]
-    assert blocks[0] == blocks[1] == blocks[2] == blocks[3] == blocks[4]
+              ["mcp_servers"] for w in (WF_A, "wf_hr_12b", WF_C, WF, "wf_hr_12e", "wf_hr_12f")]
+    assert all(b == blocks[0] for b in blocks)
     assert {"getResignedEmployees", "getMaternityLeaveEmployees", "getFirstContractEmployees",
-            TOOL, "getSalaryChangeEmployees"} == set(blocks[3][0]["allow_tools"])
+            TOOL, "getSalaryChangeEmployees", "getLongLeaveEmployees"} == set(blocks[3][0]["allow_tools"])
 
 
 def test_the_mock_publishes_the_aegis_tool_verbatim_on_the_wire():
@@ -231,7 +231,7 @@ def test_the_variant_step_makes_the_boundary_columns_from_maternity_end_date():
     assert by_as == {
         "hieu_luc_tu_ngay": PLUS_ONE, "ngay_ky_qd": PLUS_ONE, "so_qd": "null",
         "chua_co_so": "null",
-        "phuong_an": "'TL' if dualInsuranceFlag == true else 'TM'",
+        "phuong_an": "'TL' if dualInsuranceFlag == true else 'ON'",
         "bat_buoc_so_so_bhxh": "true"}
     assert "contractSignDate" not in json.dumps(_wf()["definition"], ensure_ascii=False)
 
@@ -295,14 +295,14 @@ def test_the_window_is_the_form_window_nobody_is_in_two_windows(golden_records):
 
 
 def test_ab_follows_the_dual_flag_and_ae_af_follow_ab(golden_records):
-    """R-5: TL (0,5 / 6) only for a true flag; false ⇒ TM (32 / 1); null ⇒ TM + a warn note."""
+    """R-5 (v9): TL (0,5 / 6) only for a true flag; false ⇒ ON (32 / 1); null ⇒ ON + a warn note."""
     rows = _rows(golden_records[2], MONTH)
     assert [(rows[c]["phuong_an"], rows[c]["ty_le"], rows[c]["doi_tuong"]) for c in (
         "NV-MOCK-0511", "NV-MOCK-0512", "NV-MOCK-0514", "NV-MOCK-0516")] == [
-        ("TM", 32, 1), ("TL", 0.5, 6), ("TM", 32, 1), ("TL", 0.5, 6)]
-    assert rows["NV-MOCK-0514"]["ghi_chu"].split("; ")[1] == "Chưa có cờ đóng BHXH 2 nơi, tạm để TM"
+        ("ON", 32, 1), ("TL", 0.5, 6), ("ON", 32, 1), ("TL", 0.5, 6)]
+    assert rows["NV-MOCK-0514"]["ghi_chu"].split("; ")[1] == "Chưa có cờ đóng BHXH 2 nơi, tạm để ON"
     assert {r["phuong_an"] for case in (MONTH, NOVEMBER, DECEMBER, EDGES)
-            for r in _rows(golden_records[2], case).values()} == {"TM", "TL"}  # never ON
+            for r in _rows(golden_records[2], case).values()} == {"ON", "TL"}  # never TM (v9)
 
 
 def test_a_missing_book_number_is_a_reason_and_ag_stays_empty(golden_records):

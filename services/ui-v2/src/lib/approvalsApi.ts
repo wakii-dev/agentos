@@ -14,13 +14,16 @@
  * raw fetch ngoài lib).
  */
 import { ApiError, call, isPermissionDenied, noPermissionMessage, qs } from "@/lib/http";
+import { filtersToQuery, type ApprovalFacets, type ApprovalFilters } from "@/lib/approvalFilters";
 import { t, type MessageDescriptor } from "@/lib/i18n";
 import type { StatusLabel } from "@/lib/labels";
 import { APPROVALS_API_MSG as M } from "@/lib/approvalsApi.messages";
+import { isPlainObject } from "@/lib/approvalEgress";
 
 // ── Phiếu duyệt ────────────────────────────────────────────────────────────
 
-export type ApprovalStatus = "pending" | "approved" | "rejected";
+/** `cancelled` = lượt chạy đã kết thúc trước khi có người quyết định (#2111). */
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 /** Phần `payload` tự do của phiếu (do bước workflow sinh ra — mọi field đều optional). */
 export interface ApprovalPayload {
@@ -35,74 +38,29 @@ export interface ApprovalPayload {
   ai_summary?: { text: string; fallback?: boolean; model?: string };
   /** Những lần GHI ra hãng ngoài mà phiếu này cho phép (spec mcp-external-gateway R-6/R-7). */
   egress_bindings?: unknown;
+  /** Thông tin ticket chỉ-đọc hiện trên phiếu (spec ams-w1-02-approval-ticket-view R-1). */
+  ticket_view?: unknown;
   [key: string]: unknown;
 }
 
-/** Ai đọc được nội dung sắp gửi (do gateway suy từ tool; vắng ở phiếu cũ). */
-export type EgressAudience = "public" | "direct" | "none";
+/** Ai đọc được nội dung sắp gửi + đọc `payload.egress_bindings`: `lib/approvalEgress.ts`. */
+export {
+  EGRESS_AUDIENCE_LABELS,
+  EXTERNAL_CONTENT_HINT,
+  EXTERNAL_CONTENT_LABEL,
+  egressBindingsOf,
+  isPlainObject,
+  shortContentHash,
+  type EgressAudience,
+  type EgressBinding,
+} from "@/lib/approvalEgress";
 
 /**
- * Một lần ghi ra hãng ngoài mà phiếu duyệt gắn với — khớp
- * `services/runtime/tools/mcp_egress_guard.py::approval_binding`. Phiếu cũ chỉ có
- * `{step_id, server, tool, content_hash, external_content}`; phiếu mới có thêm
- * `audience`, `arguments` (đúng nội dung sẽ gửi) và `arguments_truncated`.
+ * Thời điểm phiếu hiện trước người duyệt: `surfaced_at` (phiếu được giữ và đẩy lên, #2259
+ * D-2) ‖ `created_at` — cùng khoá server sắp danh sách.
  */
-export interface EgressBinding {
-  step_id: string;
-  server: string;
-  tool: string;
-  content_hash: string;
-  external_content: boolean;
-  audience?: EgressAudience;
-  arguments?: Record<string, unknown>;
-  arguments_truncated?: boolean;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Đọc `payload.egress_bindings` một cách phòng thủ: payload là JSON tự do từ DB nên
- * phần tử sai hình dạng bị BỎ QUA thay vì làm vỡ thẻ duyệt. `external_content`
- * chỉ coi là "không" khi đúng giá trị `false` — mọi giá trị lạ đều hiện cờ cảnh báo
- * (fail-closed: thà cảnh báo thừa còn hơn giấu nguồn không tin cậy).
- */
-export function egressBindingsOf(approval: Approval | null | undefined): EgressBinding[] {
-  const raw = approval?.payload?.egress_bindings;
-  if (!Array.isArray(raw)) return [];
-  const out: EgressBinding[] = [];
-  for (const item of raw) {
-    if (!isPlainObject(item)) continue;
-    const { step_id, server, tool, content_hash, audience, arguments: args } = item;
-    if (typeof server !== "string" || typeof tool !== "string") continue;
-    out.push({
-      step_id: typeof step_id === "string" ? step_id : String(step_id ?? ""),
-      server,
-      tool,
-      content_hash: typeof content_hash === "string" ? content_hash : "",
-      external_content: item.external_content !== false,
-      audience: audience === "public" || audience === "direct" || audience === "none" ? audience : undefined,
-      arguments: isPlainObject(args) ? args : undefined,
-      arguments_truncated: item.arguments_truncated === true,
-    });
-  }
-  return out;
-}
-
-/** Nhãn người đọc của lần gửi; `none` ⇒ không hiện (không ai ngoài hệ thống đọc). */
-export const EGRESS_AUDIENCE_LABELS: Record<Exclude<EgressAudience, "none">, MessageDescriptor> = {
-  public: M.audiencePublic,
-  direct: M.audienceDirect,
-};
-
-/** Descriptor — dịch bằng `t()` lúc render. */
-export const EXTERNAL_CONTENT_LABEL = M.externalLabel;
-export const EXTERNAL_CONTENT_HINT = M.externalHint;
-
-/** 12 ký tự đầu của mã nội dung — đủ để đối chiếu với nhật ký mà không dài dòng. */
-export function shortContentHash(hash: string): string {
-  return hash.slice(0, 12);
+export function shownAtOf(approval: Pick<Approval, "surfaced_at" | "created_at">): string | null {
+  return approval.surfaced_at || approval.created_at || null;
 }
 
 /** Một chữ ký đã thu được (quorum nhiều người duyệt). */
@@ -129,6 +87,12 @@ export interface Approval {
   decided_by?: string | null;
   decided_at?: string | null;
   created_at?: string | null;
+  /**
+   * Lần cuối phiếu được đưa lại trước người duyệt (cột `approvals.surfaced_at`, #2259 D-2:
+   * phiếu được giữ và đẩy lên đầu). `null` ⇒ dùng `created_at`; danh sách server sắp theo
+   * `COALESCE(surfaced_at, created_at) DESC`.
+   */
+  surfaced_at?: string | null;
   /** Số người đã duyệt (phân biệt) — quorum. */
   approvals?: number;
   /** Số người duyệt cần có để phiếu thành terminal (≥1). */
@@ -169,33 +133,17 @@ export function approvalTitle(approval: Approval, workflowName?: string | null):
   return name ? t(M.titleWithName, { name }) : t(M.titleGeneric);
 }
 
-/** Nhóm lý do bắt buộc khi quyết định (ADR-0002 — giữ snake_case cho đúng backend). */
-export const REASON_CATEGORIES = [
-  "compliance",
-  "risk",
-  "data_quality",
-  "process_exception",
-  "other",
-] as const;
-
-export type ReasonCategory = (typeof REASON_CATEGORIES)[number];
-
-/** Descriptor — dịch bằng `t()` lúc render. */
-export const REASON_CATEGORY_LABELS: Record<ReasonCategory, MessageDescriptor> = {
-  compliance: M.reasonCompliance,
-  risk: M.reasonRisk,
-  data_quality: M.reasonDataQuality,
-  process_exception: M.reasonProcessException,
-  other: M.reasonOther,
-};
-
-/** Độ dài tối thiểu của ghi chú lý do (giữ nguyên luật v2 để người duyệt phải nói rõ). */
+/**
+ * Độ dài tối thiểu của ghi chú khi TỪ CHỐI (ADR-0104, thay một phần ADR-0002): Đồng ý không
+ * cần ghi chú; Từ chối phải nói rõ vì sao. Ghi chú chỉ lưu ở nhật ký duyệt, không đăng lên Jira.
+ */
 export const REASON_NOTE_MIN = 10;
 
 export interface ApprovalDecisionBody {
   status: "approved" | "rejected";
   comment?: string;
-  reason_category?: string;
+  /** Ghi chú của người duyệt — chỉ gửi khi có chữ (ADR-0104). Backend vẫn nhận
+   *  `reason_category` (tuỳ chọn) để tương thích, FE không gửi nữa. */
   reason_note?: string;
   /** Ô người duyệt đã sửa (R-10) — chỉ khi Đồng ý; hợp đồng ở `lib/approvalAmendments.ts`. */
   amendments?: Record<string, string>;
@@ -242,6 +190,7 @@ const APPROVAL_STATUS: Record<string, LabelDef> = {
   pending: { message: M.statusPending, cls: "bg-status-warn-bg text-status-warn" },
   approved: { message: M.statusApproved, cls: "bg-status-ok-bg text-status-ok" },
   rejected: { message: M.statusRejected, cls: "bg-status-err-bg text-status-err" },
+  cancelled: { message: M.statusCancelled, cls: "bg-line-soft text-muted" },
 };
 
 export function approvalStatusLabel(status: string | null | undefined): StatusLabel {
@@ -345,14 +294,27 @@ export function listLoadErrorMessage(error: unknown): string {
 }
 
 export const approvalsApi = {
-  /** `GET /approvals?status=` — mảng phẳng, mới nhất trước. */
-  list(status?: ApprovalStatus | string): Promise<Approval[]> {
-    return call(`/approvals${qs({ status })}`);
+  /** `GET /approvals?status=&…bộ lọc` — mảng phẳng, mới nhất trước; lọc ở server (spec approvals-filter). */
+  list(status?: ApprovalStatus | string, filters?: ApprovalFilters): Promise<Approval[]> {
+    return call(`/approvals${qs({ status, ...(filters ? filtersToQuery(filters) : {}) })}`);
+  },
+  /** `GET /approvals/facets?status=` — giá trị có thật cho option bộ lọc; không áp bộ lọc hiện tại. */
+  facets(status?: ApprovalStatus | string): Promise<ApprovalFacets> {
+    return call(`/approvals/facets${qs({ status })}`);
   },
 
   /** `POST /approvals/{id}/decide` — xem `ApprovalDecisionResult` về hai hình dạng trả về. */
   decide(approvalId: string, body: ApprovalDecisionBody): Promise<ApprovalDecisionResult> {
     return call(`/approvals/${encodeURIComponent(approvalId)}/decide`, { method: "POST", body });
+  },
+
+  /**
+   * `GET /approvals/{id}/files/{file_id}` — nội dung một tệp sẽ đính kèm khi duyệt
+   * (`PlannedAction.preview_files`, spec run-form-inputs-image-preview R-6). Server chỉ trả tệp
+   * thuộc phiếu đó cho người được xem/duyệt phiếu.
+   */
+  approvalFileBlob(approvalId: string, fileId: string, signal?: AbortSignal): Promise<Blob> {
+    return call<Blob>(`/approvals/${encodeURIComponent(approvalId)}/files/${encodeURIComponent(fileId)}`, { signal });
   },
 };
 

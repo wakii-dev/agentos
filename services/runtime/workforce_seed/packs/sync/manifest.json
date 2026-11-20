@@ -41,8 +41,13 @@
     "library-fptshop-web",
     "library-facebook",
     "library-atlassian-aegis",
+    "library-ict-product",
     "library-ict-sales",
-    "library-ict-log"
+    "library-lc",
+    "library-log-center",
+    "library-vac-sales",
+    "library-mkt-admin",
+    "library-ams-intake"
   ],
   "workers": [
     "ams-w1-ticket-coordination",
@@ -61,7 +66,8 @@
     "hr-h8-hr-analytics",
     "hr-leave-request",
     "ams-log-trace",
-    "hr-h9-work-assignment-decision"
+    "hr-h9-work-assignment-decision",
+    "mkt-m1-store-profile"
   ],
   "excluded": [
     "device-sample"

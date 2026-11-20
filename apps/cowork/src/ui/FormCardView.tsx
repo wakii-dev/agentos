@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Button, DatePicker, ErrorNote, Field, TextInput } from "@/components/ui";
 
 import type { FormCard } from "../cards";
-import { type FormField, type FormValues, allFields, validateValues } from "../form";
-import { runPickUpload } from "../ipc";
+import { type FormField, type FormSampleRef, type FormValues, allFields, validateValues } from "../form";
+import { runPickUpload, sampleDownload } from "../ipc";
 
 const CONTROL =
   "w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
@@ -23,6 +23,57 @@ function fileNameOf(key: string): string {
   const trimmed = key.replace(/[\\/]+$/, "");
   const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   return cut >= 0 ? trimmed.slice(cut + 1) : trimmed;
+}
+
+/** Short Vietnamese text for a failed "Tải file mẫu", from the host's error code. */
+function sampleError(err: unknown): string {
+  const code = String((err as { message?: unknown })?.message ?? err ?? "");
+  if (code.includes("not_authenticated") || code.includes("status_401")) {
+    return "Phiên đăng nhập đã hết. Anh chị đăng nhập lại nhé.";
+  }
+  if (code.includes("status_403")) return "Anh chị chưa có quyền tải file mẫu này.";
+  if (code.includes("status_404")) {
+    return "File mẫu không còn nữa. Anh chị báo người phụ trách quy trình giúp em.";
+  }
+  return "Chưa tải được file mẫu. Anh chị thử lại sau giúp em.";
+}
+
+/**
+ * "Tải file mẫu" (spec run-input-sample-file R-5): the host opens the saved
+ * sample in the browser. It never touches the field's value — the person still
+ * picks the file the run reads.
+ */
+function SampleButton({ field, sample }: { field: FormField; sample: FormSampleRef }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function download() {
+    setBusy(true);
+    setError(null);
+    try {
+      await sampleDownload(sample);
+    } catch (err) {
+      setError(sampleError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => void download()}
+        disabled={busy}
+        aria-label={`Tải file mẫu ${sample.filename} cho ${field.label}`}
+        data-testid={`field-${field.name}-sample`}
+      >
+        {busy ? "Đang mở file mẫu…" : "Tải file mẫu"}
+      </Button>
+      {error && <ErrorNote message={error} />}
+    </>
+  );
 }
 
 /**
@@ -81,6 +132,7 @@ function FileControl({ field, value, onChange }: {
         </span>
       )}
       {error && <ErrorNote message={error} />}
+      {field.sample && <SampleButton field={field} sample={field.sample} />}
     </div>
   );
 }

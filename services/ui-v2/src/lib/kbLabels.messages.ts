@@ -23,6 +23,8 @@ export const KBL = defineMessages({
   scopeClearAria: { id: "kb.labels.scope-clear-aria", defaultMessage: "Bỏ chọn phạm vi đang xem", description: "aria-label nút gỡ phạm vi" },
   intentOpenRun: { id: "kb.labels.intent-open-run", defaultMessage: "Xem lượt chạy", description: "Nút mở ca làm của thẻ ý định" },
   intentClarifyGroup: { id: "kb.labels.intent-clarify-group", defaultMessage: "Chọn việc anh chị muốn làm", description: "aria-label nhóm lựa chọn việc" },
+  intentEdit: { id: "kb.labels.intent-edit", defaultMessage: "Sửa", description: "Nút sửa thông tin trên thẻ xác nhận chạy" },
+  intentEditBack: { id: "kb.labels.intent-edit-back", defaultMessage: "Quay lại thẻ xác nhận", description: "Nút bỏ sửa, về thẻ xác nhận chạy" },
   intentSteps: { id: "kb.labels.intent-steps", defaultMessage: "Bước {done}/{total}", description: "Tiến độ bước của thẻ" },
   verdictAbstained: { id: "kb.labels.verdict-abstained", defaultMessage: "Không đủ căn cứ", description: "Nhãn verdict lượt hỏi `abstained`" },
   verdictVerifyFailed: { id: "kb.labels.verdict-verify-failed", defaultMessage: "Không xác minh được", description: "Nhãn verdict lượt hỏi `verify_failed`" },

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>item_actor_sso token refresh</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>item_actor_sso: làm mới token người đứng tên</h1>
+  <div class="sub">Spec slug <code>item-actor-sso-token-refresh</code> · Issue #2207 (aegis: <code>ecc-public/aegis#310</code>) · Born 2026-11-17</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>Initial draft. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-17</td><td>Approved (phương án A). T-0 xong: realm <code>ain-dev</code> Revoke Refresh Token = Disabled. Chốt OQ-1, OQ-2, OQ-3; thêm §Design "Autonomous Decisions"; T-1…T-5 đang làm (issue #2207).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hiện tượng.</b> Lượt chạy dùng <code>token_strategy: item_actor_sso</code> (INC-03.1 → <code>lc-rsa-order-read</code>, <code>lc-payment-read</code>; INC-15.1; SR-22.x) báo "phiên hết hạn" và bắt Monitor đăng xuất rồi đăng nhập lại, trong khi Monitor vẫn đang đăng nhập AgentOS.</p>
+    <p><b>Hai nguyên nhân độc lập</b> (đã đọc code, chưa đo trên EKS):</p>
+    <ol>
+      <li><b>Token AgentOS (spec này).</b> Vault chỉ giữ <b>bản chụp access token</b> Keycloak của người đứng tên (<code>mcp_user_token.store_actor_token</code>), nạp lúc <code>GET /auth/me</code> (<code>mcp_person_session.refill_waits</code>) và không bao giờ làm mới. Access token sống <code>accessTokenLifespan</code> (realm template 300 s) ⇒ sau ~5 phút <code>bearer_expired</code> chặn trước khi gọi, hoặc aegis trả 401 ⇒ <code>awaiting_login</code>. BFF làm mới phiên web bằng refresh token (<code>services/bff/src/refresh.ts</code>) nhưng worker không có refresh token.</li>
+      <li><b>Token SSO công ty (ngoài phạm vi, aegis#310).</b> aegis <code>lc-sso-user</code> đổi JWT AgentOS sang broker token Keycloak lưu lúc đăng nhập; token cũ ⇒ 403 <code>token exchange failed</code> (#2082). Keycloak không làm mới broker token ⇒ hiện phải đăng xuất hẳn. Việc làm mới thuộc aegis + DevOps.</li>
+    </ol>
+    <p><b>Harness component:</b> Security (danh tính lời gọi) + Governance (chờ đăng nhập giao đúng người). Outcome đo được: số lượt <code>item_actor_sso</code> phải chờ đăng nhập trong khi người đứng tên vẫn còn phiên SSO → 0 (<code>agentos_wait_login_total</code> trước/sau).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Giữ quyền xin token, không giữ token.</b> Với người đứng tên của <code>item_actor_sso</code>, vault giữ <b>refresh token</b> Keycloak (mã hoá, khoá theo tenant + người), không giữ bản chụp access token theo run.</td><td>Test: sau khi người đó đăng nhập, vault có refresh token; không còn đường ghi access token vào slot actor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Lấy access token lúc gọi.</b> Mỗi lời gọi dùng access token còn hạn: còn hạn trong cache thì dùng, sắp hết (≤ <code>CLOCK_SKEW_S</code>) thì đổi refresh token lấy token mới qua Keycloak token endpoint.</td><td>Test: access token hết hạn nhưng refresh token còn ⇒ lời gọi đi bằng token mới, KHÔNG <code>awaiting_login</code>. E2E: lượt chạy &gt; 5 phút sau khi Monitor đăng nhập vẫn gọi được RSA (khi token SSO công ty còn hạn).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Hết phiên thật mới chờ đăng nhập.</b> Không có refresh token, hoặc Keycloak trả <code>invalid_grant</code> ⇒ <code>PersonSessionExpired(item_actor=True)</code> như hiện nay, giao việc đúng người, kèm link đăng nhập ép <code>prompt=login</code>.</td><td>Test: <code>invalid_grant</code> ⇒ wait đúng người; câu thông báo không còn yêu cầu "đăng xuất".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Đăng xuất / thu hồi thì xoá.</b> Đăng xuất AgentOS xoá refresh token trong vault; refresh token bị Keycloak thu hồi thì lần gọi sau rơi về R-3.</td><td>Test logout + vault rỗng sau đăng xuất.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Giữ rào chắn ADR-0103.</b> Chỉ tool đọc L0, chỉ server khai trong pack, không bao giờ dùng token người khác; token không vào log / <code>runs.inputs_json</code>.</td><td>Test hiện có của <code>test_mcp_item_actor_sso.py</code> vẫn xanh; thêm test token người A không phục vụ người B.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Đo được.</b> Metric <code>agentos_item_actor_token_refresh_total{outcome}</code> (cache_hit / refreshed / invalid_grant / error) + latency; lỗi mạng khi refresh ⇒ retry có jitter qua gateway, hết retry ⇒ lỗi tạm, không phải chờ đăng nhập.</td><td>Test metric; <code>/metrics</code> có series mới.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td><b>Đọc lý do mới của aegis khi có.</b> aegis#310 trả lý do riêng cho "phải đăng nhập lại SSO công ty" ⇒ map sang R-3 (link <code>prompt=login</code>). Khi aegis chưa đổi, <code>token exchange failed</code> giữ hành vi #2082 nhưng câu thông báo dùng link thay vì "đăng xuất".</td><td>Test map lý do; không hồi quy hành vi #2082.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi sửa</h3>
+    <div class="diagram">
+      <div class="flabel">Lúc đăng nhập / BFF làm mới phiên</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">BFF</span><span class="d">đăng nhập SSO, có refresh token</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">API (route nội bộ)</span><span class="d">nhận refresh token theo (tenant, người)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Vault</span><span class="d">thay slot access token theo run</span></div>
+      </div>
+      <div class="flabel">Lúc quy trình gọi RSA</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Worker · item_actor_sso</span><span class="d">đọc refresh token của Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Keycloak token endpoint</span><span class="d">đổi lấy access token mới (qua http_gateway)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">aegis</span><span class="d">exchange sang token SSO công ty (aegis#310)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">RSA</span><span class="d">dữ liệu theo quyền Monitor</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div>
+    </div>
+
+    <h3>Vị trí (G4.1)</h3>
+    <table>
+      <tr><th>Phần</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>Lưu / đọc refresh token</td><td><code>services/runtime/tools/mcp_user_token.py</code></td><td>slot mới theo (tenant, người), TTL theo hạn phiên Keycloak; bỏ ghi access token vào slot actor.</td></tr>
+      <tr><td>Đổi refresh → access</td><td><span class="tag">mới</span> <code>services/runtime/tools/mcp_actor_token_refresh.py</code> qua <code>tools/http_gateway.py</code></td><td>cache access token tới <code>exp − CLOCK_SKEW_S</code>; ghi lại refresh token mới nếu Keycloak xoay vòng.</td></tr>
+      <tr><td>Identity</td><td><code>services/runtime/tools/mcp_item_actor_sso.py</code></td><td>gọi module trên thay cho <code>load_actor_token</code>.</td></tr>
+      <tr><td>Chờ đăng nhập</td><td><code>mcp_person_session.py</code>, <code>mcp_gateway_deny.py</code></td><td>refill ghi refresh token; câu thông báo dùng link <code>prompt=login</code>.</td></tr>
+      <tr><td>Nhận refresh token từ BFF</td><td><code>services/api/routes_auth.py</code> (route nội bộ cạnh <code>/auth/me</code>), <code>services/bff/src/authRoutes.ts</code>, <code>refresh.ts</code>, <code>logoutRoute.ts</code></td><td>BFF gửi refresh token sau đăng nhập và khi xoay vòng; xoá khi đăng xuất (OQ-1, OQ-2).</td></tr>
+      <tr><td>Config</td><td>settings worker (<code>*config*.py</code> trong allowlist)</td><td>token endpoint + client cho worker; secret qua vault/Secret.</td></tr>
+      <tr><td>ADR</td><td><code>docs/roadmap/decisions/0103-item-actor-sso.md</code></td><td>sửa mục Thời hạn + Rủi ro còn lại (L3 ⇒ B duyệt).</td></tr>
+    </table>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li>BFF ↔ API: payload refresh token (route nội bộ, auth dịch vụ, không log giá trị).</li>
+      <li>Worker ↔ Keycloak: <code>grant_type=refresh_token</code>; <code>invalid_grant</code> ⇒ R-3.</li>
+      <li>Worker ↔ aegis: không đổi (bearer = access token AgentOS).</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Keycloak realm CI <code>ain-dev</code></td><td>Revoke Refresh Token = Disabled (kiểm 2026-11-17)</td><td>—</td><td>verified (T-0) — BFF và worker dùng chung refresh token không làm hỏng nhau</td></tr>
+      <tr><td>OAuth 2.0 refresh token (RFC 6749 §6)</td><td>—</td><td>—</td><td>chuẩn, không đổi</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td><b>Phương án A:</b> giữ refresh token của lượt đăng nhập SSO (client OIDC của BFF), worker tự đổi lấy access token. Không dùng <code>offline_access</code>.</td><td>OQ-2 = Disabled ⇒ dùng chung một refresh token an toàn; refresh token sống theo phiên SSO nên thu hồi tự động khi phiên kết thúc.</td></tr>
+      <tr><td>AD-2</td><td><b>Kho theo người, không theo run:</b> vault qua <code>api_credentials</code>, khoá (tenant, người), gắn service id cố định <code>system-mcp-item-actor</code> (mẫu <code>REQUESTER_SERVICE_ID</code>). TTL = <code>exp</code> của refresh token (không có ⇒ 12 giờ). Access token cache theo người tới <code>exp − CLOCK_SKEW_S</code>.</td><td>Một lần đăng nhập phục vụ mọi lượt chạy có cùng người đứng tên.</td></tr>
+      <tr><td>AD-3</td><td><b>OQ-1: lưu cho mọi đăng nhập SSO</b> (core chỉ giữ khi access token có <code>identity_provider</code> và có tenant; đăng nhập mật khẩu / dịch vụ không lưu).</td><td>Lúc đăng nhập chưa biết người đó sẽ là Monitor của ticket nào; lọc theo pack cần đọc dữ liệu quy trình ở đường đăng nhập.</td></tr>
+      <tr><td>AD-4</td><td><b>OQ-3: worker dùng client của BFF</b> (<code>AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID</code> / <code>_SECRET</code>, chart <code>agentos-worker</code>; secret từ Secret <code>agentos-bff-secret</code>; id là config theo môi trường: code mặc định <code>agentos-bff</code> (local), dev EKS đặt trong env map của worker từ <code>scripts/lib/dev-eks.sh</code> (client id của BFF env đó). Chart chỉ render literal <code>env:</code> khi <code>.Values.itemActorOidcClientId</code> được đặt, vì literal đè lên ConfigMap). Đọc ở <code>services/api/config_infra.py</code> (allowlist).</td><td>Refresh token gắn với client đã cấp nó. Thiếu cấu hình ⇒ warning một lần + metric <code>not_configured</code>, rơi về luồng chờ đăng nhập hiện có.</td></tr>
+      <tr><td>AD-5</td><td><b>Route nội bộ ở <code>routes_auth_internal.py</code></b>: <code>POST /internal/bff/session/refresh-token</code>, <code>verify_bff_token</code>, kiểm access token bằng <code>auth.current_principal</code>, trả 204. Ingress <code>ingress-internal-deny.yaml</code> đã chặn <code>/api/internal/bff/*</code>; BFF thêm path vào <code>DENIED_CORE_PATHS</code>.</td><td>Cùng cửa nội bộ với <code>/internal/bff/login/*</code> (canonical path), thay cho "cạnh <code>/auth/me</code>" ở bảng Vị trí.</td></tr>
+      <tr><td>AD-6</td><td><b>BFF gửi sau mỗi đăng nhập qua Keycloak</b> (<code>issueSession</code>, <code>loginMethod = oidc</code>), best-effort: lỗi ⇒ warn + metric <code>agentos_bff_refresh_token_handoff_total</code>, đăng nhập không hỏng. Không gửi khi BFF tự làm mới phiên (refresh token cũ vẫn dùng được vì Revoke Refresh Token tắt).</td><td>Thu hẹp thay đổi BFF về một chỗ.</td></tr>
+      <tr><td>AD-7</td><td><b>R-1 / R-4 điều chỉnh:</b> giữ slot access token theo run làm đường dự phòng (chưa có refresh token ⇒ đọc slot run như cũ) để không hồi quy. Đăng xuất không xoá vault: Keycloak kết thúc phiên ⇒ lần đổi token sau nhận <code>invalid_grant</code> ⇒ xoá kho, chờ đăng nhập.</td><td>Hướng dẫn thiết kế của B cho #2207. Rủi ro còn lại ghi trong ADR-0103.</td></tr>
+      <tr><td>AD-8</td><td><b>Phân loại lỗi:</b> <code>invalid_grant</code> ⇒ xoá kho, trả None; mạng / 5xx hết 3 lần thử (jitter) ⇒ <code>McpCallError(reason="timeout", retryable=True)</code>, nếu slot run còn token sống thì dùng slot đó; Keycloak từ chối client của nền tảng (vd <code>invalid_client</code>) ⇒ <code>reason="auth"</code>, giữ refresh token.</td><td>Sự cố hạ tầng không bao giờ biến thành "đăng nhập lại"; lỗi cấu hình không bị đổ cho người dùng.</td></tr>
+      <tr><td>AD-9</td><td><b>Câu thông báo:</b> bỏ "đăng xuất", nói đăng nhập lại bằng tài khoản công ty tại trang đăng nhập (<code>LOGIN_PATH</code> = <code>/login</code>). Không thêm tham số <code>prompt</code> vào link: trang <code>/login</code> của ui-v2 không đọc tham số đó; BFF luôn gửi <code>prompt=login</code> cho SSO (<code>oidc.ts</code>).</td><td>G4: không bịa tham số.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Đọc cấu hình realm CI <code>ain-dev</code>: <code>accessTokenLifespan</code>, <code>ssoSession*</code>, <code>revokeRefreshToken</code>, client BFF; chốt OQ-1…OQ-3.</td><td>M + DevOps</td><td>—</td><td>✅ Revoke Refresh Token = Disabled (2026-11-17); OQ-1…OQ-3 chốt (AD-3, AD-1, AD-4)</td></tr>
+      <tr><td>T-1</td><td>Sửa ADR-0103 (thời hạn = phiên Keycloak, giữ refresh token, thu hồi). B duyệt.</td><td>M + B</td><td>T-0</td><td>🔄 ADR đã sửa, chờ B duyệt</td></tr>
+      <tr><td>T-2</td><td>Slot refresh token + module đổi token + identity (R-1, R-2, R-5, R-6) + test.</td><td>M</td><td>T-1</td><td>🔄 code + test viết xong (<code>mcp_actor_token_refresh.py</code>, <code>test_mcp_actor_token_refresh.py</code>), chưa chạy trên EKS</td></tr>
+      <tr><td>T-3</td><td>BFF/API gửi + xoá refresh token (R-1, R-4) + test BFF và API.</td><td>M</td><td>T-1</td><td>🔄 code + test viết xong (route nội bộ, <code>refreshTokenHandoff.ts</code>), chưa chạy</td></tr>
+      <tr><td>T-4</td><td>Chờ đăng nhập: refill ghi refresh token, link <code>prompt=login</code>, map lý do aegis (R-3, R-7).</td><td>M</td><td>T-2</td><td>🔄 câu thông báo đã đổi (AD-9); map lý do mới của aegis chờ aegis#310</td></tr>
+      <tr><td>T-5</td><td>Cập nhật <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> (câu thông báo đăng nhập).</td><td>M</td><td>T-4</td><td>🔄</td></tr>
+      <tr><td>T-6</td><td>E2E trên dev EKS qua ingress: INC-03.1 chạy &gt; 5 phút sau khi Monitor đăng nhập; đăng xuất ⇒ chờ đăng nhập.</td><td>M</td><td>T-2…T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-2, R-5: pytest <code>test_mcp_item_actor_sso.py</code> + test module mới (cache, refresh, xoay vòng, người khác) qua <code>scripts/test-eks.sh</code>.</li>
+      <li>R-3, R-7: test <code>invalid_grant</code>, map lý do aegis, câu thông báo.</li>
+      <li>R-4: vitest BFF (logout, refresh xoay vòng) + pytest route API.</li>
+      <li>R-6: test metric + <code>/metrics</code>.</li>
+      <li>E2E (T-6): lượt INC-03.1 thật; so <code>agentos_wait_login_total</code> trước/sau.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Lưu refresh token cho mọi người đăng nhập SSO, hay chỉ người đang đứng tên <code>item_actor_sso</code> (có lượt chờ / là Monitor trong pack đang bật)? Đề xuất: chỉ nhóm sau, để thu hẹp phạm vi.</td><td>Mọi đăng nhập SSO (AD-3)</td><td>2026-11-17</td></tr>
+      <tr><td>OQ-2</td><td>Realm có bật <code>revokeRefreshToken</code> (xoay vòng) không? Có ⇒ worker và BFF dùng chung một refresh token sẽ làm hỏng nhau; khi đó cần token riêng (scope <code>offline_access</code>, xin một lần với đồng ý của người đứng tên).</td><td>Disabled trên <code>ain-dev</code> ⇒ dùng chung (AD-1)</td><td>2026-11-17</td></tr>
+      <tr><td>OQ-3</td><td>Worker dùng client của BFF để refresh, hay cần client riêng? Refresh token gắn với client đã cấp nó.</td><td>Client của BFF (AD-4)</td><td>2026-11-17</td></tr>
+      <tr><td>OQ-4</td><td>Giữ hạn chờ đăng nhập 2h / 3 lần (<code>LOGIN_WAIT_TIMEOUT</code>, <code>MAX_LOGIN_WAITS</code>)?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>ADR-0103 <code>docs/roadmap/decisions/0103-item-actor-sso.md</code></li>
+      <li>Spec <code>ams-inc-03-1-aegis</code> (R-3, R-4), <code>ams-inc-15-1-monitor-sso</code>, <code>mcp-aegis-jira-confluence</code> (R-11, P1-1)</li>
+      <li>Handoff <code>docs/_handoff/ams-sr-22-3-fix-2082-stage-1-done.md</code> (#2082, token SSO công ty cũ)</li>
+      <li>Issue #2207 · aegis <code>frt-public-projects/ecc-public/aegis#310</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa review</h3>
+    <p class="muted">—</p>
+  </section>
+</div>
+</body>
+</html>

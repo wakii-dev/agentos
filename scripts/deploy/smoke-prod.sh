@@ -1,96 +1,105 @@
 #!/usr/bin/env bash
+# smoke-prod.sh — AgentOS v3 prod smoke (spec docs/specs/prod-readiness.html R-7 / R-8).
+#
+#   probes   every entry of infra/helm/agentos-public-route/probes.yaml (the ONE probe table the
+#            render test also replays) with live_status != null: GET https://$PROD_HOST<path>
+#            (--path-as-is, so //api and %2F reach the gateway as written) must return exactly
+#            live_status.
+#   headers  GET https://$PROD_HOST/, /api/healthz and one denied path (/api/metrics, a gateway
+#            directResponse) carry every header of the public route's `securityHeaders`
+#            (infra/helm/agentos-public-route/values.yaml, #2327 H-8).
+#   rollout  `kubectl rollout status` of every Deployment in each release namespace.
+#   restarts every pod in those namespaces has restartCount 0 on all containers.
+# Prints a table and exits 1 on any mismatch. Read-only (GET + kubectl get/rollout status).
+#
+# Usage: scripts/deploy/smoke-prod.sh
+# Env:   PROD_HOST, PROD_KUBE_CONTEXT (required); PROD_CLUSTER_NAME (default han1a-prod-agentos);
+#        SMOKE_ROLLOUT_TIMEOUT (default 120s); SMOKE_CURL_TIMEOUT seconds (default 15).
 set -Eeuo pipefail
 
-usage() {
-  cat <<'USAGE'
-Usage: scripts/deploy/smoke-prod.sh [--external-only]
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/deploy/lib/helm-args.sh
+. "$ROOT/scripts/deploy/lib/helm-args.sh"
+# shellcheck source=scripts/deploy/lib/prod-common.sh
+. "$ROOT/scripts/deploy/lib/prod-common.sh"
+prod_err_trap smoke-prod.sh
 
-Runs production smoke gates for API, UI, Temporal worker, browser worker,
-Keycloak, ingress, and optional business workflow checks.
-
-Required env: PROD_HOST
-Optional env: APP_NAMESPACE, INFRA_NAMESPACE, SMOKE_USERNAME, SMOKE_PASSWORD,
-  SMOKE_WORKFLOW_ID, SMOKE_UPLOAD_FILE, RUN_BUSINESS_SMOKE=1.
-USAGE
-}
-
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
-INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentos-infra}"
-RUN_BUSINESS_SMOKE="${RUN_BUSINESS_SMOKE:-0}"
-EXTERNAL_ONLY=0
-
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --external-only) EXTERNAL_ONLY=1; shift ;;
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+for arg in "$@"; do
+  case "$arg" in
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+    *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
 
-need_env() { [ -n "${!1:-}" ] || { echo "Missing required env: $1" >&2; exit 1; }; }
-say() { printf '\n==> %s\n' "$*"; }
-pass() { printf 'PASS: %s\n' "$*"; }
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+PROBES_FILE="$ROOT/infra/helm/agentos-public-route/probes.yaml"
+ROUTE_VALUES="$ROOT/infra/helm/agentos-public-route/values.yaml"
+HEADER_PATHS="/ /api/healthz /api/metrics"
+ROLLOUT_TIMEOUT="${SMOKE_ROLLOUT_TIMEOUT:-120s}"
+CURL_TIMEOUT="${SMOKE_CURL_TIMEOUT:-15}"
+[ -n "${PROD_HOST:-}" ] || die "Missing required env: PROD_HOST"
+[[ "$PROD_HOST" =~ $_HA_HOST_RE ]] || die "PROD_HOST is malformed: '$PROD_HOST'"
+command -v curl >/dev/null 2>&1 || die "curl not on PATH"
+command -v python3 >/dev/null 2>&1 || die "python3 not on PATH (parses probes.yaml, stdlib only)"
+ctx="$(prod_context_guard)" || exit 1
+say "$ctx"
 
-need_env PROD_HOST
-command -v curl >/dev/null || fail "Missing curl"
+probes="$(python3 -I "$ROOT/scripts/deploy/lib/probes.py" "$PROBES_FILE")"
+headers="$(python3 -I "$ROOT/scripts/deploy/lib/probes.py" --headers "$ROUTE_VALUES")"
 
-BASE_URL="${BASE_URL:-https://$PROD_HOST}"
+ROWS=""; FAILED=0; N=0
+row() {  # <check> <target> <expected> <got>
+  local res=OK
+  [ "$3" = "$4" ] || { res=FAIL; FAILED=1; }
+  N=$((N + 1))
+  ROWS="$ROWS$(printf '%-8s %-44s %-9s %-9s %s' "$1" "$2" "$3" "$4" "$res")
+"
+}
 
-say "G6 - API and ingress health"
-curl -fsS "$BASE_URL/healthz" | grep >/dev/null '"status"' || fail "API /healthz failed"
-pass "API /healthz returned status"
-curl -fsSI "$BASE_URL/" >/dev/null || fail "UI root did not respond"
-pass "UI root responded through ingress"
+while IFS="$(printf '\t')" read -r want path; do
+  [ -n "$path" ] || continue
+  got="$(curl -sS -o /dev/null --path-as-is --max-time "$CURL_TIMEOUT" \
+    -w '%{http_code}' "https://$PROD_HOST$path" 2>/dev/null || true)"
+  row probe "$path" "$want" "${got:-ERR}"
+done <<EOF
+$probes
+EOF
 
-if [ "$EXTERNAL_ONLY" != "1" ]; then
-  command -v kubectl >/dev/null || fail "Missing kubectl"
-  say "G6 - pod rollouts"
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-api --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-ui --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker-browser --timeout=2m
-  pass "Application deployments are rolled out"
+for path in $HEADER_PATHS; do
+  got_headers="$(curl -sS -o /dev/null -D - --max-time "$CURL_TIMEOUT" "https://$PROD_HOST$path" \
+    2>/dev/null | tr -d '\r' | sed -nE 's/^([A-Za-z0-9-]+):.*$/\1/p' | tr 'A-Z' 'a-z' || true)"
+  for h in $headers; do
+    lower="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"
+    if printf '%s\n' "$got_headers" | grep -qx -- "$lower"; then
+      row header "$path $h" present present
+    else
+      row header "$path $h" present missing
+    fi
+  done
+done
 
-  say "G6 - worker log heartbeat"
-  kubectl -n "$APP_NAMESPACE" logs deployment/agentos-worker --tail=80 | grep -Ei 'worker|temporal|task' >/dev/null \
-    || fail "Temporal worker logs do not show startup/polling signal"
-  kubectl -n "$APP_NAMESPACE" logs deployment/agentos-worker-browser --tail=80 | grep -Ei 'browser|worker|mode' >/dev/null \
-    || fail "Browser worker logs do not show startup signal"
-  pass "Worker logs show expected startup signals"
-fi
+for ns in $(prod_namespaces); do
+  for d in $(kube get deployments -n "$ns" -o name 2>/dev/null || echo "LIST-FAILED"); do
+    if [ "$d" = LIST-FAILED ]; then row rollout "$ns/*" listed failed; continue; fi
+    if kube rollout status "$d" -n "$ns" --timeout="$ROLLOUT_TIMEOUT" >/dev/null 2>&1; then
+      row rollout "$ns/${d#*/}" "done" "done"
+    else
+      row rollout "$ns/${d#*/}" "done" "not-done"
+    fi
+  done
+  restarts="$(kube get pods -n "$ns" -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{range .status.containerStatuses[*]}{.restartCount}{" "}{end}{"\n"}{end}' 2>/dev/null || echo "LIST-FAILED")"
+  while IFS="$(printf '\t')" read -r pod counts; do
+    [ -n "$pod" ] || continue
+    if [ "$pod" = LIST-FAILED ]; then row restarts "$ns/*" listed failed; continue; fi
+    total=0
+    for c in $counts; do total=$((total + c)); done
+    row restarts "$ns/$pod" 0 "$total"
+  done <<EOF
+$restarts
+EOF
+done
 
-say "G7 - authentication smoke"
-if [ -n "${SMOKE_USERNAME:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ]; then
-  token="$(
-    curl -fsS -X POST "$BASE_URL/api/auth/login" \
-      -H 'content-type: application/json' \
-      -d "{\"username\":\"$SMOKE_USERNAME\",\"password\":\"$SMOKE_PASSWORD\"}" |
-      sed -n 's/.*"access_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
-  )"
-  [ -n "$token" ] || fail "Login did not return access_token"
-  curl -fsS "$BASE_URL/api/auth/me" -H "authorization: Bearer $token" | grep >/dev/null "$SMOKE_USERNAME" \
-    || fail "/auth/me did not return smoke user"
-  pass "Keycloak login and API JWT validation passed"
-else
-  pass "Skipped login smoke; set SMOKE_USERNAME and SMOKE_PASSWORD to enable"
-fi
-
-say "G7 - business workflow smoke"
-if [ "$RUN_BUSINESS_SMOKE" = "1" ]; then
-  [ -n "${token:-}" ] || fail "Business smoke requires login token"
-  curl -fsS "$BASE_URL/api/workflows" -H "authorization: Bearer $token" | grep >/dev/null "${SMOKE_WORKFLOW_ID:-finance.tax_reconciliation.v1}" \
-    || fail "Workflow catalog missing expected workflow"
-  pass "Workflow catalog is accessible"
-  if [ -n "${SMOKE_UPLOAD_FILE:-}" ] && [ -f "$SMOKE_UPLOAD_FILE" ]; then
-    curl -fsS -X POST "$BASE_URL/api/uploads" -H "authorization: Bearer $token" \
-      -F "file=@$SMOKE_UPLOAD_FILE" | grep >/dev/null 'upload_id' || fail "Upload smoke failed"
-    pass "Upload smoke passed"
-  else
-    pass "Skipped upload/run smoke; set SMOKE_UPLOAD_FILE for full business path"
-  fi
-else
-  pass "Skipped business smoke; set RUN_BUSINESS_SMOKE=1 to enable"
-fi
-
-say "G8 - smoke complete"
+printf '%-8s %-44s %-9s %-9s %s\n' CHECK TARGET EXPECTED GOT RESULT
+printf '%s' "$ROWS"
+if [ "$FAILED" -ne 0 ]; then echo " ✗ smoke-prod FAILED" >&2; exit 1; fi
+echo " ✓ smoke-prod PASS ($N checks)"

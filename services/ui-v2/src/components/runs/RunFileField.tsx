@@ -3,7 +3,13 @@
  * `hr-12-bhxh-decrease-resigned` R-11) thì KHÔNG bắt buộc chọn tệp: form hiện "Đang dùng mẫu
  * đã lưu (phiên bản N, ngày …)" và cho tải tệp khác dùng cho riêng lượt này. Tên tệp mẫu kèm nút
  * xem trước / tải về (spec `hr-bhxh-worker-consolidation` R-10, `StoredTemplateActions`).
+ *
+ * Ô khai `"sample": true` đã có file mẫu (spec `run-input-sample-file` R-4) ⇒ nút "Tải file mẫu"
+ * (kèm tên tệp) tải bản mới nhất qua link ký sẵn (`useFileDownload`, route `?role=sample`). File
+ * mẫu KHÔNG thay cho tệp của lượt chạy (R-3): ô vẫn bắt buộc như thường. Mọi ô tệp hiện `note`
+ * của ô (R-6) — nối với ô chọn tệp bằng `aria-describedby`.
  */
+import { SampleDownloadButton } from "@/components/runs/SampleDownloadButton";
 import { StoredTemplateActions } from "@/components/runs/StoredTemplateActions";
 import { Field } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
@@ -19,24 +25,35 @@ const MSG = defineMessages({
   usingStored: { id: "work.workflows.run.using-stored", defaultMessage: "Đang dùng mẫu đã lưu (phiên bản {version}, ngày {date}).", description: "Ô tệp có mẫu cố định: lượt chạy dùng mẫu đã lưu; {version} = số phiên bản, {date} = ngày lưu" },
   overrideHint: { id: "work.workflows.run.override-hint", defaultMessage: "Không cần chọn tệp. Chỉ chọn khi muốn dùng tệp khác cho riêng lượt chạy này; tiêu đề tệp phải giống mẫu đã lưu.", description: "Gợi ý dưới ô tệp có mẫu cố định" },
   overrideUsed: { id: "work.workflows.run.override-used", defaultMessage: "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.", description: "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu" },
+  sampleDownload: { id: "work.workflows.run.sample-download", defaultMessage: "Tải file mẫu", description: "Nút tải file mẫu của ô tệp ở form chạy (file mẫu chỉ để tham khảo, không phải dữ liệu lượt chạy)" },
+  sampleDownloadLabel: { id: "work.workflows.run.sample-download-label", defaultMessage: "Tải file mẫu {name}", description: "Nhãn a11y nút tải file mẫu; {name} = tên tệp mẫu" },
 });
 
 export interface RunFileFieldProps {
   input: WorkflowInput;
   /** Mẫu đã lưu mới nhất của ô (chỉ ô `stored`); `null`/vắng ⇒ ô tệp như thường. */
   stored?: StoredTemplateVersion | null;
+  /** File mẫu mới nhất cho người chạy tải về (chỉ ô `sample`); `null`/vắng ⇒ không có nút. KHÔNG bỏ `required`. */
+  sample?: StoredTemplateVersion | null;
   uploaded?: string | string[];
   uploading: boolean;
   disabled: boolean;
   onFiles: (files: FileList | null) => void;
 }
 
-export function RunFileField({ input, stored, uploaded, uploading, disabled, onFiles }: RunFileFieldProps) {
+export function RunFileField({ input, stored, sample, uploaded, uploading, disabled, onFiles }: RunFileFieldProps) {
   const id = `run-${input.name}`;
+  const noteId = `${id}-note`;
+  const note = typeof input.note === "string" ? input.note.trim() : "";
   const count = uploaded === undefined ? 0 : Array.isArray(uploaded) ? uploaded.length : 1;
   return (
     <Field id={id} label={input.label || input.name} hint={stored ? t(MSG.overrideHint) : inputTypeLabel(input.type)}>
       <div className="space-y-1">
+        {note && <p id={noteId} className="whitespace-pre-line text-xs text-muted" data-i18n="user-content">{note}</p>}
+        {sample?.workflow_id && (
+          <SampleDownloadButton workflowId={sample.workflow_id} version={sample} label={t(MSG.sampleDownload)}
+            ariaLabel={t(MSG.sampleDownloadLabel, { name: sample.filename })} testId={`sample-download-${sample.input_name}`} />
+        )}
         {stored && (
           <p className="rounded-xl bg-status-info-bg px-3 py-2 text-sm text-ink" role="status">
             {count > 0 ? t(MSG.overrideUsed) : t(MSG.usingStored, { version: stored.version, date: fmtDateTime(stored.uploaded_at) })}
@@ -49,6 +66,7 @@ export function RunFileField({ input, stored, uploaded, uploading, disabled, onF
           multiple={isMultiFileInput(input)}
           accept={acceptedFileTypes(input) ?? (stored ? ".xlsx" : undefined)}
           required={!!input.required && !stored && count === 0}
+          aria-describedby={note ? noteId : undefined}
           disabled={disabled}
           onChange={(event) => {
             onFiles(event.target.files);

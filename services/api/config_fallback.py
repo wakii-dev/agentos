@@ -12,6 +12,13 @@ from __future__ import annotations
 
 import os
 
+#: Dev-only S3 fallbacks (local MinIO). ONE definition: ``_Fallback`` reads them and
+#: ``config_infra.assert_no_dev_s3_fallback`` refuses them in production (R-2).
+#: ``Settings`` in ``config.py`` repeats the literals — pinned equal by a test.
+DEV_S3_ENDPOINT = "http://localhost:9000"
+DEV_S3_ACCESS_KEY = "minioadmin"
+DEV_S3_SECRET_KEY = "minioadmin12345"
+
 
 class _Fallback:
     dev_auth = os.environ.get("AGENTOS_DEV_AUTH", "1") == "1"
@@ -26,7 +33,7 @@ class _Fallback:
         "http://localhost:8080/realms/ho-agentos/protocol/openid-connect/certs",
     )
     keycloak_audience = os.environ.get("AGENTOS_KEYCLOAK_AUDIENCE", "agentos-api")
-    s3_endpoint = os.environ.get("AGENTOS_S3_ENDPOINT", "http://localhost:9000")
+    s3_endpoint = os.environ.get("AGENTOS_S3_ENDPOINT", DEV_S3_ENDPOINT)
     # Host a PRESIGNED url is minted for — what a browser or an enrolled machine
     # dials, which is NOT reachable at ``s3_endpoint`` (that one is in-cluster).
     #
@@ -43,8 +50,8 @@ class _Fallback:
     # ``infra/helm/agentos-{api,worker}/values*.yaml``.
     s3_external_url = os.environ.get("AGENTOS_S3_EXTERNAL_URL", "")
     s3_bucket = os.environ.get("AGENTOS_S3_BUCKET", "agentos-artifacts")
-    s3_access_key = os.environ.get("AGENTOS_S3_ACCESS_KEY", "minioadmin")
-    s3_secret_key = os.environ.get("AGENTOS_S3_SECRET_KEY", "minioadmin12345")
+    s3_access_key = os.environ.get("AGENTOS_S3_ACCESS_KEY", DEV_S3_ACCESS_KEY)
+    s3_secret_key = os.environ.get("AGENTOS_S3_SECRET_KEY", DEV_S3_SECRET_KEY)
     dev_jwt_secret = os.environ.get("AGENTOS_DEV_JWT_SECRET", "")
     # LLM / AI
     anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY", "")

@@ -78,6 +78,9 @@ _REASON_LABEL_VI = {
     "missing": "không tìm thấy",
     "unknown": "chưa rõ trạng thái (cần đăng nhập lại)",
     "not_captured": "chưa đăng nhập",
+    # HR-07b ruling B: the scheduled lane found no session of the schedule's person BOUND
+    # to the portal's worker (the runtime never self-binds) — ``session_scheduled_gate``.
+    "unbound": "chưa gắn phiên",
 }
 
 

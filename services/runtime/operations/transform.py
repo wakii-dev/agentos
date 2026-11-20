@@ -8,7 +8,10 @@ an expr), ``fill`` (null fill), ``dedupe``, ``normalize`` (no-expression column
 cleanup — the messy-Excel-export fixes: strip the Excel TEXT-guard apostrophe,
 reformat a date to ``dd/MM/yyyy``, trim, upper/lower, strip leading zeros, keep
 alnum), ``select`` (keep / rename / order a column subset — spec teach-compose-v2
-R-2), ``sort`` (stable multi-key row sort — spec hr-16 G-3, ``_sort_rows.py``). Rules apply in declared order.
+R-2), ``sort`` (stable multi-key row sort — spec hr-16 G-3, ``_sort_rows.py``), ``explode``
+(one row per element of a list column — spec ams-inc-08-1-aegis AD-54, ``_explode_rows.py``),
+``window`` (rows around the rows a row filter matches, + flag / row-number columns — spec
+ams-inc-15-1-aegis R-10, ``_window_rows.py``). Rules apply in declared order.
 
 ``run_date`` (spec teach-compose-v2 R-2): a ``predicate`` / ``derive`` expression may name
 the run's calendar date. It is taken ONLY from the run's frozen parameter clock
@@ -35,6 +38,9 @@ from ._conditions_vectorised import ConditionError, conditions_mask
 from ._numeric import to_numeric_locale
 from ._predicate import row_mask, strip_expr_prefix
 from ._sort_rows import sort_rows
+from ._explode_rows import explode_rows
+from ._window_rows import window_rows
+from ._run_zone import bind_run_zone
 from services.runtime.reconciliation.provenance import derive_lineage, select_lineage
 
 
@@ -159,7 +165,7 @@ def _cast_series(s: pd.Series, to_type: str, fmt: str | None) -> pd.Series:
 
 def _rule_expr(rule: dict) -> str:
     """The expression body a rule evaluates (``predicate`` / ``derive`` value), else ''."""
-    if rule.get("type") in ("drop_rows", "keep_rows") and not rule.get("conditions"):
+    if rule.get("type") in ("drop_rows", "keep_rows", "window") and not rule.get("conditions"):
         raw = rule.get("predicate")
     elif rule.get("type") == "derive":
         raw = rule.get("value")
@@ -270,43 +276,50 @@ def _nested_values(df: pd.DataFrame, source: str, head: str) -> pd.Series:
     return pd.Series(out, index=df.index, dtype=object)  # values as read (no int→float)
 
 
+def _row_filter_mask(df: pd.DataFrame, rule: dict, ctx: OpContext, rtype: str) -> pd.Series:
+    """The boolean row mask of a row-filter rule (``keep_rows`` / ``drop_rows`` / ``window``)."""
+    # Depth-2 (Q3): a row-filter rule carries EITHER structured ``conditions`` (the
+    # canonical stored representation the executor evaluates directly) OR a legacy
+    # ``predicate`` string (raw/expert mode). Conditions take precedence; the
+    # predicate path is byte-for-byte UNCHANGED (backward-compat for every existing
+    # spec + golden). The composed expr for ``conditions`` is derived HERE at eval
+    # time and never persisted — no lossy compose-then-store artifact.
+    conditions = rule.get("conditions")
+    predicate = rule.get("predicate")
+    if isinstance(conditions, list) and conditions:
+        # Structured conditions (no-expression filter builder) → VECTORISED mask: a
+        # closed op vocabulary, so the boolean mask is built with pandas directly — no
+        # per-row Python loop, no MAX_PREDICATE_ROWS cap. A 1M-row đối-soát report
+        # filters in ms instead of blowing the predicate guard, and the result is
+        # row-for-row identical to the per-row path (test_conditions_vectorised_parity).
+        try:
+            mask = conditions_mask(df, conditions, str(rule.get("match") or "all"))
+        except ConditionError as exc:
+            if "un-buildable" in str(exc):
+                raise OperationError(
+                    f"{rtype} conditions are empty or un-buildable — each needs a "
+                    "column + op (and a value for contains/not_contains/startswith/in)",
+                    kind="transform",
+                ) from exc
+            raise OperationError(f"conditions failed: {exc}", kind="transform") from exc
+    elif predicate:
+        try:
+            mask = row_mask(df, predicate, ctx.expr)
+        except ExprError as exc:
+            raise OperationError(f"predicate failed: {exc}", kind="transform") from exc
+    else:
+        raise OperationError(
+            f"{rtype} rule missing predicate or conditions", kind="transform"
+        )
+    return mask
+
+
 def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
     rtype = rule.get("type")
     ctx = _bind_run_date(rule, df, ctx)
+    ctx = bind_run_zone(ctx, [_rule_expr(rule)], df.columns, "transform")
     if rtype in ("drop_rows", "keep_rows"):
-        # Depth-2 (Q3): a row-filter rule carries EITHER structured ``conditions`` (the
-        # canonical stored representation the executor evaluates directly) OR a legacy
-        # ``predicate`` string (raw/expert mode). Conditions take precedence; the
-        # predicate path is byte-for-byte UNCHANGED (backward-compat for every existing
-        # spec + golden). The composed expr for ``conditions`` is derived HERE at eval
-        # time and never persisted — no lossy compose-then-store artifact.
-        conditions = rule.get("conditions")
-        predicate = rule.get("predicate")
-        if isinstance(conditions, list) and conditions:
-            # Structured conditions (no-expression filter builder) → VECTORISED mask: a
-            # closed op vocabulary, so the boolean mask is built with pandas directly — no
-            # per-row Python loop, no MAX_PREDICATE_ROWS cap. A 1M-row đối-soát report
-            # filters in ms instead of blowing the predicate guard, and the result is
-            # row-for-row identical to the per-row path (test_conditions_vectorised_parity).
-            try:
-                mask = conditions_mask(df, conditions, str(rule.get("match") or "all"))
-            except ConditionError as exc:
-                if "un-buildable" in str(exc):
-                    raise OperationError(
-                        f"{rtype} conditions are empty or un-buildable — each needs a "
-                        "column + op (and a value for contains/not_contains/startswith/in)",
-                        kind="transform",
-                    ) from exc
-                raise OperationError(f"conditions failed: {exc}", kind="transform") from exc
-        elif predicate:
-            try:
-                mask = row_mask(df, predicate, ctx.expr)
-            except ExprError as exc:
-                raise OperationError(f"predicate failed: {exc}", kind="transform") from exc
-        else:
-            raise OperationError(
-                f"{rtype} rule missing predicate or conditions", kind="transform"
-            )
+        mask = _row_filter_mask(df, rule, ctx, rtype)
         keep = ~mask if rtype == "drop_rows" else mask
         selected = select_lineage(df, df[keep])
         return selected.reset_index(drop=True)
@@ -398,6 +411,12 @@ def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
 
     if rtype == "sort":
         return sort_rows(df, rule)
+
+    if rtype == "explode":
+        return explode_rows(df, rule)
+
+    if rtype == "window":
+        return window_rows(df, rule, _row_filter_mask(df, rule, ctx, rtype))
 
     raise OperationError(f"unknown transform rule type {rtype!r}", kind="transform")
 

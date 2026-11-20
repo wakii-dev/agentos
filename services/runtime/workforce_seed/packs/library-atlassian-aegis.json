@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.10.0",
+  "pack_version": "1.12.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -16,7 +16,9 @@
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py.",
     "1.9.0 (spec ams-w1-auto-access-monitor R-25, aegis !127): jira_get_issue answers pl (mcp_jira_jira_get_issue 1.0.3, mcp_jira_requester_read_jira_get_issue 1.0.1) — the PL values (customfield_10530) already on the ticket; absent/empty = none.",
-    "1.10.0 (spec ams-w1-auto-access-monitor R-28, aegis !130): jira_get_user_access answers last_login (Jira lastLoginTime) — empty = never signed in to Jira (an AD-synced account); mcp_jira_jira_get_user_access 1.0.2."
+    "1.10.0 (spec ams-w1-auto-access-monitor R-28, aegis !130): jira_get_user_access answers last_login (Jira lastLoginTime) — empty = never signed in to Jira (an AD-synced account); mcp_jira_jira_get_user_access 1.0.2.",
+    "1.11.0 (#2085 review F-2, SR-22.3 / SR-23.2 / SR-23.3): mcp_jira_jira_get_issue@1.1.0 APPENDED = 1.0.3 + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_ict_order_read_get_order_check_snapshot@1.1.0): a ticket that cannot be read (Jira 404 / no permission / 5xx / timeout) ends the step with {tool_error, degraded} instead of failing the whole run, so the workflow can still read the order and the e-invoice it already has the code of and say «chưa đọc được ticket» (OQ-3: missing information ⇒ «chưa đủ thông tin»). The published 1.0.3 is untouched: every other usage keeps its hard read. A transient failure (http / timeout) still takes the activity's own retries first.",
+    "1.12.0 (spec ams-sr10-access-split R-2/R-7/R-8, aegis #307, owner D-8): + four confluence reads (mcp_confluence_confluence_get_space_permissions, _get_user_by_username, _get_page_read_restrictions, _get_page_relevant_view_restrictions) and the confluence-admin write mcp_confluence_admin_confluence_grant_user_space_permissions (L3): a direct space grant to one userKey, root-array body, only the D-8 operations; a 204 is a receipt, the workflow verifies by reading the space permissions filtered by subject.type=user + userKey."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -931,6 +933,69 @@
       }
     },
     {
+      "skill_id": "mcp_confluence_confluence_find_user_by_cql",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_find_user"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "cql",
+          "description": "Câu CQL tìm đúng một người: type=user and user=\"<username>\" (bước gọi dựng)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_find_user_by_cql",
+        "name": "Tìm một người trên Confluence (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tìm ĐÚNG một tài khoản Confluence qua aegis (CQL type=user) — chỉ đọc; 0 kết quả = người đó chưa đăng nhập Confluence lần nào (tài khoản sync sẵn vẫn chưa tìm được để cấp quyền).",
+        "inputs": [
+          {
+            "name": "cql",
+            "type": "string",
+            "required": true,
+            "description": "Câu CQL tìm đúng một người: type=user and user=\"<username>\""
+          }
+        ],
+        "outputs": [
+          {
+            "name": "size",
+            "type": "integer"
+          },
+          {
+            "name": "users",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_find_user",
+            "kind": "fetch",
+            "description": "Tìm ĐÚNG một tài khoản Confluence qua aegis (CQL type=user) — chỉ đọc; 0 kết quả = người đó chưa đăng nhập Confluence lần nào (tài khoản sync sẵn vẫn chưa tìm được để cấp quyền).",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_find_user",
+              "idempotency": "none",
+              "arguments": {
+                "cql": "${cql}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_find_user"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_confluence_confluence_list_spaces",
       "version": "1.0.0",
       "status": "published",
@@ -1651,6 +1716,520 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:confluence-admin.confluence_add_user_to_group"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_jira_get_issue",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue, ví dụ AMS-123",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_get_issue",
+        "name": "Đọc ticket Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis — chỉ đọc. Đọc mềm (bản 1.1.0, on_tool_error = degrade): ticket không đọc được ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được ticket.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "summary",
+            "type": "string"
+          },
+          {
+            "name": "issuetype",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "type": "string"
+          },
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "reporter",
+            "type": "string"
+          },
+          {
+            "name": "assignee_name",
+            "type": "string"
+          },
+          {
+            "name": "reporter_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor",
+            "type": "string"
+          },
+          {
+            "name": "monitor_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor_email",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "array"
+          },
+          {
+            "name": "created",
+            "type": "string"
+          },
+          {
+            "name": "updated",
+            "type": "string"
+          },
+          {
+            "name": "duedate",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "array"
+          },
+          {
+            "name": "description",
+            "type": "string"
+          },
+          {
+            "name": "comments",
+            "type": "array"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          },
+          {
+            "name": "links",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_issue",
+            "kind": "fetch",
+            "description": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis — chỉ đọc. Đọc mềm (bản 1.1.0, on_tool_error = degrade): ticket không đọc được ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được ticket.",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_get_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_space_permissions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_space_permissions"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "space_key",
+          "description": "Mã space Confluence",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_space_permissions",
+        "name": "Đọc quyền của một space Confluence (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc toàn bộ quyền của ĐÚNG một space Confluence qua aegis (operation + subject) — chỉ đọc; dùng để gợi ý group đang xem được space và kiểm quyền của một userKey trước/sau khi cấp.",
+        "inputs": [
+          {
+            "name": "space_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã space Confluence"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "permissions",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_space_permissions",
+            "kind": "fetch",
+            "description": "Đọc toàn bộ quyền của ĐÚNG một space Confluence qua aegis (operation + subject) — chỉ đọc; dùng để gợi ý group đang xem được space và kiểm quyền của một userKey trước/sau khi cấp.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_space_permissions",
+              "idempotency": "none",
+              "arguments": {
+                "space_key": "${space_key}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_space_permissions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_user_by_username",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_user_by_username"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Username Confluence chính xác",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_user_by_username",
+        "name": "Tra userKey Confluence theo username (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra userKey của ĐÚNG một username Confluence qua aegis — chỉ đọc; không có tài khoản thì found = false, không đoán theo tên hiển thị.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Confluence chính xác"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "username",
+            "type": "string"
+          },
+          {
+            "name": "userKey",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_user_by_username",
+            "kind": "fetch",
+            "description": "Tra userKey của ĐÚNG một username Confluence qua aegis — chỉ đọc; không có tài khoản thì found = false, không đoán theo tên hiển thị.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_user_by_username",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_user_by_username"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_page_read_restrictions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_page_read_restrictions"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "page_id",
+          "description": "Id trang Confluence",
+          "required": true
+        },
+        {
+          "name": "start",
+          "description": "Vị trí bắt đầu (mặc định 0)",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "description": "Số mục tối đa mỗi trang",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_page_read_restrictions",
+        "name": "Đọc hạn chế xem trực tiếp của trang (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hạn chế xem đặt trực tiếp trên một trang Confluence qua aegis — chỉ đọc; thiếu trang hoặc lỗi là chưa rõ, không kết luận không có hạn chế.",
+        "inputs": [
+          {
+            "name": "page_id",
+            "type": "string",
+            "required": true,
+            "description": "Id trang Confluence"
+          },
+          {
+            "name": "start",
+            "type": "integer",
+            "required": false,
+            "description": "Vị trí bắt đầu (mặc định 0)"
+          },
+          {
+            "name": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "Số mục tối đa mỗi trang"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "operation",
+            "type": "string"
+          },
+          {
+            "name": "restrictions",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_page_read_restrictions",
+            "kind": "fetch",
+            "description": "Đọc hạn chế xem đặt trực tiếp trên một trang Confluence qua aegis — chỉ đọc; thiếu trang hoặc lỗi là chưa rõ, không kết luận không có hạn chế.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_page_read_restrictions",
+              "idempotency": "none",
+              "arguments": {
+                "page_id": "${page_id}",
+                "start": "${start}",
+                "limit": "${limit}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_page_read_restrictions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_page_relevant_view_restrictions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_page_relevant_view_restrictions"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "page_id",
+          "description": "Id trang Confluence",
+          "required": true
+        },
+        {
+          "name": "start",
+          "description": "Vị trí bắt đầu (mặc định 0)",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "description": "Số mục tối đa mỗi trang",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_page_relevant_view_restrictions",
+        "name": "Đọc hạn chế xem kế thừa của trang (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc các hạn chế xem liên quan tới một trang Confluence (kể cả kế thừa từ trang cha) qua aegis — chỉ đọc; quyền space không bảo đảm xem được trang có hạn chế.",
+        "inputs": [
+          {
+            "name": "page_id",
+            "type": "string",
+            "required": true,
+            "description": "Id trang Confluence"
+          },
+          {
+            "name": "start",
+            "type": "integer",
+            "required": false,
+            "description": "Vị trí bắt đầu (mặc định 0)"
+          },
+          {
+            "name": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "Số mục tối đa mỗi trang"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "viewContentRestrictions",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_page_relevant_view_restrictions",
+            "kind": "fetch",
+            "description": "Đọc các hạn chế xem liên quan tới một trang Confluence (kể cả kế thừa từ trang cha) qua aegis — chỉ đọc; quyền space không bảo đảm xem được trang có hạn chế.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_page_relevant_view_restrictions",
+              "idempotency": "none",
+              "arguments": {
+                "page_id": "${page_id}",
+                "start": "${start}",
+                "limit": "${limit}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_page_relevant_view_restrictions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_admin_confluence_grant_user_space_permissions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence-admin",
+      "tools": [
+        "confluence_grant_user_space_permissions"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "space_key",
+          "description": "Mã space đã được duyệt",
+          "required": true
+        },
+        {
+          "name": "user_key",
+          "description": "userKey Confluence của đúng người được cấp",
+          "required": true
+        },
+        {
+          "name": "operations",
+          "description": "Các cặp {targetType, operationKey} còn thiếu đã được duyệt",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_admin_confluence_grant_user_space_permissions",
+        "name": "Cấp quyền space Confluence cho một người (aegis)",
+        "skill_type": "action",
+        "mission": "Cấp thêm các cặp quyền space đã duyệt cho ĐÚNG một userKey qua aegis — ghi quyền, cần duyệt; chỉ trong danh sách cho phép (space.read, page/blogpost/comment/attachment.create); hệ thống không trả nội dung (204), phải đọc lại quyền space để xác minh.",
+        "inputs": [
+          {
+            "name": "space_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã space đã được duyệt"
+          },
+          {
+            "name": "user_key",
+            "type": "string",
+            "required": true,
+            "description": "userKey Confluence của đúng người được cấp"
+          },
+          {
+            "name": "operations",
+            "type": "array",
+            "required": true,
+            "description": "Các cặp {targetType, operationKey} còn thiếu đã được duyệt"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "result",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_grant_user_space_permissions",
+            "kind": "tool_call",
+            "description": "Cấp thêm các cặp quyền space đã duyệt cho ĐÚNG một userKey qua aegis — ghi quyền, cần duyệt; chỉ trong danh sách cho phép (space.read, page/blogpost/comment/attachment.create); hệ thống không trả nội dung (204), phải đọc lại quyền space để xác minh.",
+            "params": {
+              "server": "confluence-admin",
+              "tool": "confluence_grant_user_space_permissions",
+              "idempotency": "run_step",
+              "arguments": {
+                "space_key": "${space_key}",
+                "user_key": "${user_key}",
+                "operations": "${operations}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence-admin.confluence_grant_user_space_permissions"
         }
       }
     }

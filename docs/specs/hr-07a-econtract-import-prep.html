@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HR-07a — Chuẩn bị file import HĐLĐ lên eContract và PPX (Flow 1, giai đoạn 1)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+
+  .diagram { margin: 20px 0; }
+  .lanes { display: flex; flex-direction: column; gap: 14px; }
+  .lane { padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 8px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode code { font-size: 11px; padding: 1px 4px; overflow-wrap: anywhere; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 2px 0 4px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HR-07a — Chuẩn bị file import HĐLĐ lên eContract và PPX (Flow 1, giai đoạn 1)</h1>
+  <div class="sub">Spec slug <code>hr-07a-econtract-import-prep</code> · Workflow <code>wf_hr_07a</code> · Worker <code>wk_hr_h5</code> "An QHLĐ Hợp Đồng Đánh Giá" · Tenant <code>long_chau</code> · Born 2026-11-09 · Issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/work_items/1997">#1997</a> · Jira <a href="https://reqs.frt.vn/browse/AIN-1513">AIN-1513</a> (parent AIN-1372) · Milestone <code>hr-07a-econtract-import-prep</code> · Nhánh <code>feat/1997-hr-07a-econtract-import-prep</code> · Nền: <code>ci</code> 9d9122a9</div>
+
+  <!-- ═══ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-15</td><td><b>RAI:</b> A (daidx) ký pack_version <b>1.5.0</b> ("ký và build lại kí rai"), gồm wf_hr_07a 1.6.0 (AD-35); hồ sơ RAI revision 2.4, <code>pack_lint</code> 0 finding.</td></tr>
+      <tr><td>2026-11-15</td><td><b>wf_hr_07a 1.6.0, AD-35 (thay AD-33):</b> B chốt "loại" (BU hỏi lại HR: cảnh báo hay loại). HĐ sẽ ký cần ngày hết hạn HĐ hiện tại (thời hạn theo mã cột C khác "Theo chức danh") mà Inside không có <code>currentContractEndDate</code> ⇒ Bị loại (<code>v1_currentContractEndDate</code>); bỏ ngày vào Long Châu thay thế và Cảnh báo <code>w_chua_co_hd</code>. Luật theo mã HĐ sẽ ký, không theo mẫu (BU 14/11 "bắt lỗi này với HĐ thử việc thì không đúng"): 0018 / 0004 không bao giờ bị loại vì thiếu ngày này. Ngày sai dạng cũng chỉ kiểm khi HĐ cần. Golden: NV-MOCK-0725 Bị loại (15 hợp lệ / 11 Bị loại / 2 Cảnh báo).</td></tr>
+      <tr><td>2026-11-14</td><td><b>RAI:</b> A (daidx) ký pack_version <b>1.4.0</b> ("ok, ký rai"), gồm wf_hr_07a 1.3.1 / 1.4.0 (AD-33) / 1.5.0 (AD-34); hồ sơ <code>docs/governance/rai/hr-h5-labor-contract-review.json</code> revision 2.3, <code>pack_lint</code> 0 finding.</td></tr>
+      <tr><td>2026-11-14</td><td><b>wf_hr_07a 1.5.0, AD-34:</b> BU 14/11 "bỏ cái này đi" (mã ngoài 7 mã ⇒ loại), "chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả", "bỏ bắt lỗi này đi" (cặp không có trong sheet HĐ); B: mã không tra được ⇒ "loại luôn". Bỏ <code>e_file_loai_hd</code>, <code>e_template_mau</code>, bước <code>s04m_contract_pair</code> / <code>s05d_join_contract_pair</code> (35 bước); sheet HĐ chỉ đọc mã + ký hiệu. Mã mẫu phải là 1 trong 4 mẫu (sai ⇒ "Mẫu '…' không có trong 4 mẫu…"). Cột C cắt khoảng trắng rồi tra ký hiệu (sheet HĐ cột B) + bảng cố định; thiếu giá trị ⇒ loại, nêu mã và giá trị thiếu. Loai_HD thêm 0024 / 0005 "Hợp đồng lao động xác định thời hạn 12 tháng" (mẫu HD24T với mã 12 tháng — đề xuất, chờ BU). Thay luật cặp của AD-32 (R-2 v12, R-4 v12).</td></tr>
+      <tr><td>2026-11-14</td><td><b>wf_hr_07a 1.4.0, AD-33:</b> B 14/11 "bỏ cái chặn nếu thiếu ngày hết hạn HĐ hiện tại… nhân viên mới chưa có hợp đồng nào thì sẽ không có ngày hết hạn HĐ hiện tại". Bỏ luật V1 <code>v1_currentContractEndDate</code>. Ngày bắt đầu HĐ có thời hạn / không thời hạn (R-7) = <code>currentContractEndDate</code> + 1; Inside trống ⇒ <code>longChauStartDate</code> và Cảnh báo <code>w_chua_co_hd</code> "Inside chưa có ngày hết hạn HĐ hiện tại (nhân viên chưa có HĐ): ngày bắt đầu HĐ lấy ngày vào Long Châu &lt;ngày&gt;" (không đoán âm thầm, §0). Ngày hết hạn có mà không đọc được vẫn loại; cả hai ngày trống ⇒ "Không tính được ngày bắt đầu HĐ" (<code>ngay_bat_dau_thieu</code> chỉ còn miễn cho HDTV). Golden thêm NV-MOCK-0725 (0005 + HD12T, chưa có HĐ ⇒ hợp lệ, 01/10/2026 – 30/09/2027). pack_version giữ 1.3.0 (như AD-31); A xem lại RAI.</td></tr>
+      <tr><td>2026-11-14</td><td><b>wf_hr_07a 1.3.1:</b> B "bỏ các mô tả dài dòng đi" — ghi chú 7 ô tệp ở form chạy rút gọn (1 câu mỗi ô; chi tiết đánh dấu ô mẫu, phiên bản, cột sheet ở spec / hướng dẫn). Ghi chú danh sách ký nêu: cột C = mã HĐ sẽ ký, dùng lấy ký hiệu HĐ và kiểm "đã có 2 HĐ có thời hạn liên tiếp" (B 14/11, đúng luật v12: <code>chan_2hd</code>, ký hiệu theo mã cột C). Không đổi bước / luật; pack_version giữ 1.3.0.</td></tr>
+      <tr><td>2026-11-13</td><td><b>v12 (chờ B duyệt), AD-32 thay AD-28 phần quy đổi:</b> BU 13/11 (file <code>Template Econtract.PPX. Mapping (2).xlsx</code> + tin nhắn): "ko quy đổi gì hết", "cột C là hợp đồng sẽ ký luôn"; BU đã xoá các cột mũi tên. Cột "Mã loại HĐ" của file danh sách ký = <b>mã HĐ sẽ ký</b>, không quy đổi. Sheet HĐ còn 5 cột (mã, ký hiệu, tên, mẫu chuẩn, tên mẫu eContract); cặp (mã, mẫu) hợp lệ đọc từ sheet, không cố định trong quy trình. Bỏ s04m / s05d (mũi tên), bỏ đối chiếu <code>currentContract</code> (E-FILE + cảnh báo của OQ-T23). Bảng cố định thêm 0024, 0007 (mở lại OQ-B4). Xem "v12 — Không quy đổi". Mở OQ-B22 … B25, OQ-T25, OQ-T26.</td></tr>
+      <tr><td>2026-11-13</td><td><b>AD-31 (sửa theo dữ liệu thật):</b> một lượt chạy thật trên CI dừng ở s03 vì <code>idCardIssueDate</code> Inside trả <code>'10/21/2024 00:00:00'</code> mà hợp đồng output chỉ cho ngày không giờ. Đo lại trên CI qua aegis (58 hồ sơ thật, chỉ đếm): <code>currentContractEndDate</code> và <code>idCardIssueDate</code> là <b><code>MM/dd/yyyy HH:mm:ss</code></b> (tháng trước ngày), không phải <code>dd/MM</code> như AD-23 giả định. Hợp đồng mock (pattern <code>idCardIssueDate</code> cho phép giờ, mô tả), dữ liệu mock, s06a <code>column_formats</code> + 2 lý do, catalog, tài liệu MCP đổi theo; <code>wf_hr_07a</code> 1.2.1 (pack_version giữ 1.2.0). Thêm test đỏ khi hoàn tác.</td></tr>
+      <tr><td>2026-11-12</td><td><b>v11.2 review:</b> thêm s04j (bỏ khoảng trắng mã sheet HĐ trước khi gom, 37 bước) — mã "0018 " trong sheet HĐ từng nhân 4 lần dòng HR; đồng bộ "Các bước", "Kiểm dòng", boundary, R-3 với code; thêm OQ-T24 (hai chỗ spec lệch nhau, chờ B). Reviewer Log Pass 13.</td></tr>
+      <tr><td>2026-11-13</td><td>B: cột C "Tên Hợp đồng hiện tại" và D "Tên Hợp đồng Econtract" của sheet HĐ không liên kết với nhau; D chỉ là căn cứ để HR chọn mẫu khi upload lên eContract. Quy trình không đọc C, D ⇒ s04h chỉ bắt buộc 5 cột (A, B, F, G, H). Làm cùng spec <code>run-input-sample-file</code> (R-7), <code>wf_hr_07a</code> 1.2.2.</td></tr>
+      <tr><td>2026-11-12</td><td>A ký RAI hr-h5 1.2.0 (daidx; chat "commit push. kí rai và build ci đi"); <code>pack_lint</code> 0 finding. Push MR !445 + aegis!165, merge !445 vào <code>ci</code> ⇒ <code>deploy-eks</code>.</td></tr>
+      <tr><td>2026-11-12</td><td><b>v11.2 (chờ B duyệt, cùng v11 / v11.1):</b> BU (qua B) trả lời: mã loại HĐ HR ghi được quy đổi <b>theo cột mũi tên</b> của sheet HĐ (vd đang 0007 ⇒ ký 0008). Mã HR ghi = mã HĐ hiện tại khi tái ký, = mã thử việc với HDTV. Bảng cố định chỉ còn theo 4 mã HĐ sẽ ký (0018/0004, 0005, 0006, 0008); "0006 / 0007 + HD24T_PLBN" hợp lệ (ký 0008 kèm phụ lục); bỏ thời hạn 36 tháng và câu hỏi 0007 / 0024 (OQ-B19 đóng). Thêm OQ-B21 (tiêu đề cột file HR), OQ-T23 (đối chiếu mã hiện tại với Inside).</td></tr>
+      <tr><td>2026-11-12</td><td><b>v11.1 (chờ B duyệt, cùng v11):</b> theo trả lời của HR trong group (12/11) và B: (1) trần một đợt <b>500</b> người (HR: 7–8 đợt/tháng, ~350 người/đợt, 45–60 phút) — <code>max_rows: 500</code>, tool aegis / skill / mock "tối đa 500" (AD-30); đã gọi thử Inside CI: 500 mã trong một lần chạy được (HTTP 200, ~0,9 s), 1000 mã ⇒ HTTP 414; (2) HD24T_PLBN dùng được cho 0006, 0007, 0008 (OQ-B-BU2 đóng); (3) đóng OQ-B-BU1 (file Excel), OQ-B-BU7 (PPX import sau khi lên eContract), OQ-B-BU8, OQ-B18; thêm OQ-B20 (luật cố định trong quy trình hay cột Excel).</td></tr>
+      <tr><td>2026-11-12</td><td><b>v11 (chờ B duyệt):</b> sheet HĐ đọc đúng file BU <code>Script AI_HĐLĐ_V2.xlsx</code> (B: "HĐ là quy đổi tên trên eContract khi HR import; theo file này làm chuẩn"). Sheet HĐ chỉ còn cấp ký hiệu HĐ (theo mã loại) và tên HĐ trên eContract (theo mã loại HĐ mới); bỏ 5 cột đề nghị thêm; cặp mã–mẫu, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu nằm trong quy trình. 33 → 36 bước. R-2, R-4, R-7 đổi; AD-28, AD-29; OQ-B4, OQ-B15 đóng; thêm OQ-B19, OQ-T22; T-11. 5 file mẫu tách từ file BU (khớp từng ô với fixture).</td></tr>
+      <tr><td>2026-11-12</td><td>Theo review aegis!165: tool sang server riêng <code>lc-hr-profile</code>, select allowlist 17 trường (bỏ <code>currentContract</code>, <code>placeOfBirth</code>) — AD-27.</td></tr>
+      <tr><td>2026-11-12</td><td>B chọn (b): Inside 404 "không tìm thấy ai" ⇒ lượt dừng với câu của Inside; bỏ AD-26.</td></tr>
+      <tr><td>2026-11-12</td><td>v10 (B duyệt): Inside đã trả mảng khi truyền <code>a,b,c</code> ⇒ hợp đồng output <code>{"items": [...]}</code> theo quy ước <code>hub_view</code> có sẵn, không cần <code>response.select</code> ở aegis; bỏ giới hạn file 1 nhân viên. A1 (AD-21) và tool aegis (nhánh <code>feat/lc-inside-hr-profiles-by-codes</code>) xong.</td></tr>
+      <tr><td>2026-11-12</td><td><b>v10 (chờ B duyệt):</b> chỉnh hợp đồng Inside theo API thật trên CI (<code>get-employee-profile-by-code</code>, truyền <code>a,b,c</code>, hiện chỉ trả 1 hồ sơ). Tool aegis nhận chuỗi; AgentOS nối danh sách bằng chú thích chung <code>x-agentos-list-separator</code>; aegis bọc kết quả về <code>{"data": [...]}</code>; 404 = không có ⇒ E-INSIDE; <code>currentContractEndDate</code> có giờ. Trước mắt chạy thật với file 1 nhân viên; thêm OQ-T21, AD-21…AD-24.</td></tr>
+      <tr><td>2026-11-12</td><td>Sau review cuối: AD-18 (mỗi bước điền có <code>guard</code>: mẫu không có nhân viên thì không ra file, đúng R-8), AD-19 (cặp chặn 2 HĐ mà Inside không trả cờ ⇒ loại), AD-20 (Khối trống ⇒ V4 với mẫu có level; Trạng thái trống có lý do riêng). Bảng "Kiểm dòng" cập nhật. Vẫn 33 bước; golden không đổi (10 / 2 / 8 / 5 file).</td></tr>
+      <tr><td>2026-11-12</td><td>Review cuối (T-8): thêm AD-16 (cột "Chặn khi đã có 2 HĐ liên tiếp" phải là Có / Không) và AD-17 (Mã NV có khoảng trắng thừa ở đầu / cuối ⇒ E-FILE), hai lỗi lọt im lặng đã tái hiện, kèm test đỏ-khi-gỡ; bảng "Kiểm dòng" cập nhật. <code>dt_add_months</code>: tháng NaN / <code>pd.NA</code> ⇒ null, nhận số nguyên numpy. Khoá nhiều cột: ô NaT / <code>pd.NA</code> không tính là khoá. Playwright kiểm nhãn cột 2 bảng (R-10). Pack sinh lại; vẫn 33 bước. Reviewer Log Pass 9.</td></tr>
+      <tr><td>2026-11-11</td><td>Stage 3 xong (T-6b golden + test pack, T-6d intent golden mù, T-6e Playwright + script Cowork + lane <code>hr_07a</code>; handoff <code>…-stage-3-done.md</code>). Thêm <code>wf_hr_07a</code> vào <code>factory_scenario.json</code>; <code>contracts/naming-map.json</code> cho phép nguyên văn tiêu đề BU "Template chuẩn sẽ tạo trên Agent (flow 0)". Thêm OQ-T20. Offline: chỉ 6 test đỏ có sẵn trên HEAD.</td></tr>
+      <tr><td>2026-11-11</td><td>Stage 2 xong (T-5 fragment + overlay + pack 1.1.0, T-7 RAI, T-6c pack 1.0.0 đóng băng + guide, T-3d sửa chung <code>jsonsafe_outputs</code>; handoff <code>…-stage-2-done.md</code>). Quy trình <b>33</b> bước (thêm <code>s07r_reason_values</code>, AD-13). Thêm AD-13…AD-15, OQ-T17…OQ-T19. Smoke offline: 10 Bị loại, 2 Cảnh báo, 8 hợp lệ, 5 file.</td></tr>
+      <tr><td>2026-11-11</td><td>Stage 1 xong (T-3a, T-3b, T-3c, T-4, T-6a; handoff <code>docs/_handoff/hr-07a-econtract-import-prep-stage-1-done.md</code>). Sửa spec cho khớp code: PPX <b>27</b> cột B–AB (cột B marker <code>action</code>; 28 là đếm sai); quy trình <b>32</b> bước, thêm <code>s02f_with_code</code> để Inside chỉ nhận mã khác rỗng (s03 <code>employeeCodes = ${s02f_with_code.unmatched.*.ma_nv}</code>); lương mẫu đổi sang "4.812.000" để không trùng ô thật của BU (R-17); E-INSIDE dùng <code>_join_status</code> (AD-5); <code>uploaded_table_intake@1.2.0</code> bỏ dòng trống hoàn toàn trước khi kiểm.</td></tr>
+      <tr><td>2026-11-11</td><td>Viết plan <code>docs/_handoff/hr-07a-econtract-import-prep.md</code> (6 stage, DAG); ghi AD-1 … AD-12 vào §Design; thêm OQ-T16 (Inside trùng mã). Jira AIN-1513 (Sub-task của AIN-1372). B chọn chạy subagent-driven.</td></tr>
+      <tr><td>2026-11-11</td><td>B chốt OQ-T13 theo đề xuất: thêm tham số chung <code>max_rows</code> vào <code>uploaded_table_intake@1.2.0</code> (R-15); s01 lên <code>@1.2.0</code>, khai <code>max_rows: 200</code>; file 0 dòng hoặc quá 200 dòng ⇒ từ chối cả file, nêu số dòng (R-1). Sửa R-1, R-3, R-15, bảng bước, boundary, T-3, Verification. OQ-T15: B cung cấp tài khoản E2E sau, trước T-9. <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-11</td><td>
+        <p>v9 — chat Tím trên <b>Cowork</b> theo ý BU (B yêu cầu sau khi vẽ lại quy trình HR trên Cowork, mục 2 báo cáo BU):</p>
+        <ul>
+          <li><b>(1)</b> Hai cửa vào cùng một quy trình, đều Must: chat Tím trên Cowork (R-13) và trang chạy trên Portal (R-1). Bỏ chữ "cửa vào phụ". HR làm một lần cho cả đợt.</li>
+          <li><b>(2)</b> Sửa sai của v8 "kết quả không trả trong chat": chat Cowork hiện thẻ "Kết quả ca làm" có bảng (≤ 20 dòng mỗi bảng) và nút tải file (<code>run_result_chat.chat_results</code>, <code>RunResultView.tsx</code>); trang Ca làm có đủ dòng. R-10 nêu cả hai nơi.</li>
+          <li><b>(3)</b> R-10: s08e, s08w2 khai <code>title</code> "Bị loại", "Cảnh báo"; thiếu thì bảng mang tên id bước (<code>run_result_tables.py:297</code>).</li>
+          <li><b>(4)</b> E2E đường chat chuyển từ Tím trên Portal (<code>/kb-chat</code>) sang cửa chat Cowork qua ingress (<code>scripts/e2e/hr_07a_cowork_e2e.py</code>, khuôn <code>intent_chat_e2e.py::cowork_turn</code>), cộng một lần B chạy trên ứng dụng Cowork thật. Đường chọn tệp của Cowork chưa từng chạy đầu-cuối (<code>cowork-run-form-file-upload</code> T-6 ⬜).</li>
+          <li><b>(5)</b> Ngoài phạm vi: đưa file đính kèm bằng nút ghim vào quy trình (BU gợi ý, việc chung nền tảng); tiêu đề thẻ xác nhận của chat bị viết thường (<code>park_confirmation</code>: <code>name.lower()</code>), đề nghị mở issue nợ.</li>
+        </ul>
+        <p>Không đổi: 31 bước, 7 input, quy tắc kiểm và tính, không sửa code chat hay Cowork.</p>
+        <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-11</td><td>v8 rà lại (B yêu cầu): bổ sung test và tài liệu phụ thuộc <code>wf_hr_07</code> vào R-12 và bảng file; R-18 thành Must; chỗ đặt file giả cho E2E; kiểu <code>file</code> của <code>contract_list</code>; R-16 cho đường chat; T-5 phủ R-13; sửa chữ link của Tím (tới trang quy trình); thêm OQ-B17, OQ-B18 (2 câu báo cáo BU spec chưa có) và OQ-T13 … OQ-T15 cần B quyết. Chi tiết ở Reviewer Log Pass 7. <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-11</td><td>
+        <p>v8 — góp ý tiếp của BU (chat 11/11 13:45–13:50):</p>
+        <ul>
+          <li>HR làm một lần cho cả đợt (một file vài chục người, nhiều loại HĐ), không chat cho từng người; chat từng người thì chậm.</li>
+          <li>Chat có thể là cửa vào: HR nhắn, Tím xác nhận quy trình rồi mời HR vào ca chạy để tải danh sách; hoặc chat nhận file rồi đưa vào quy trình.</li>
+          <li>Hiện BU chưa thấy khung chat có nút đính file.</li>
+        </ul>
+        <p>B đồng ý đưa vào spec. Thay đổi:</p>
+        <ul>
+          <li><b>(1)</b> R-13 thành <b>Must</b>: chat Tím trên Portal là <b>cửa vào phụ</b>. HR nhắn → Tím trả thẻ chỉ hỏi "Danh sách ký" (ô chọn tệp, vì 6 file lưu sẵn thành không bắt buộc) kèm link "Mở biểu mẫu đầy đủ" sang trang quy trình (bấm "Chạy quy trình" là tới form chạy) → chọn tệp, gửi → thẻ xác nhận "Đồng ý" → lượt chạy → kết quả trên trang Ca làm như đường chính.</li>
+          <li><b>(2)</b> Cả hai cách BU nêu đã có trong code (đã đọc code, chưa chạy với HR-07a): <code>services/api/_intent_chat.py::_missing_inputs</code>, <code>intent/plan.py::_workflow_slot_specs</code>, <code>chat_card_form.missing_form</code>, <code>components/kb/IntentFormFileField.tsx</code>. 07a không viết code chat; chỉ khai input <code>contract_list</code> kiểu <code>file</code> (như HR-12c) và câu ý định.</li>
+          <li><b>(3)</b> Thêm bước E2E Playwright cho đường chat, cạnh bước chạy thẳng trên Portal.</li>
+          <li><b>(4)</b> Ngoài phạm vi: nút đính file ở khung soạn tin của chat; nhận file kết quả trong chat (kết quả luôn xem trên trang Ca làm).</li>
+        </ul>
+        <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-11</td><td>
+        <p>v7 — góp ý của BU về 07a (chat 11/11):</p>
+        <ul>
+          <li>Chat hiện chưa cho đính file, mà HR luôn gửi một file Excel theo mẫu.</li>
+          <li>HR vào thẳng Portal chạy quy trình thì tiện hơn qua chat.</li>
+          <li>HR nào cũng phải xem file kết quả; với HR-12, HR-16 đang chạy, kết quả hiện trên trang Ca làm, không qua chat.</li>
+        </ul>
+        <p>Thay đổi:</p>
+        <ul>
+          <li><b>(1)</b> Đường chính: HR mở quy trình trên Portal, bấm "Chạy quy trình" (<code>/workflows/wf_hr_07a.long_chau/run</code>), tải file danh sách ký; 6 file còn lại dùng bản đã lưu.</li>
+          <li><b>(2)</b> Kết quả xem trên trang Ca làm của lượt (<code>/runs/:id</code>): thẻ "Kết quả" hiện bảng Bị loại và bảng Cảnh báo (<code>RunResultTables</code>), thẻ "Báo cáo" có 5 file, xem trước và tải về được.</li>
+          <li><b>(3)</b> Thay các chỗ của v5 nói "HR chỉ thao tác qua chat Cowork" (v5 (5)) và "thẻ kết quả trong chat" (v5 (4), (7)). OQ-B-BU3 chốt theo BU.</li>
+          <li><b>(4)</b> E2E trên EKS bằng Playwright qua ingress, theo khuôn <code>services/ui-v2/e2e/team-guide-sample.spec.ts</code>. Bỏ bước "B chạy bằng app Cowork".</li>
+          <li><b>(5)</b> Chat vẫn khai ý định như HR-12c (<code>triggers: [{"kind": "chat"}]</code>, cần cho <code>_pack_lint_workflow.check_intent</code>), nhưng không phải đường chính và không nằm trong E2E bắt buộc.</li>
+        </ul>
+        <p>Không đổi: 31 bước, 7 input, quy tắc kiểm và tính. Không thêm trang, mục điều hướng hay component nào: trang chạy và trang Ca làm đã có, HR-12c và HR-16 đang dùng.</p>
+        <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-11</td><td>v6: tạo issue <b>#1997</b> (<code>kind::feature</code>, <code>P2</code>, <code>area::worker</code>); nhận việc bằng <code>scripts/gitlab/claim.sh 1997 --spec hr-07a-econtract-import-prep</code>, tức gán @daidx, <code>status::doing</code>, milestone theo slug, nhánh <code>feat/1997-hr-07a-econtract-import-prep</code> từ <code>origin/ci</code> 9d9122a9. Có 56 commit mới trên <code>ci</code> kể từ 45f3a30a, nhưng không đổi gì spec dựa vào: <code>uploaded_table_intake</code> vẫn chỉ có 1.0.0 và 1.1.0, nên 1.2.0 còn trống; <code>expr_engine.py</code> vẫn 1010 dòng; fragment 12c lên 1.1.0 (cột AB ra TL/ON) không đụng phần dùng lại. Báo cáo gửi BU: <code>docs/architecture/hr-07a.html</code>. <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-11</td><td>
+        <p>v5 — B chốt (brainstorming 11/11):</p>
+        <ul>
+          <li><b>(1)</b> Giai đoạn đầu chỉ làm cho Long Châu. Về sau mở ra toàn FRT, mọi phòng ban, vì nhân sự HO quản lý chung.</li>
+          <li><b>(2)</b> Giữ <code>wk_hr_h5</code> theo cách anh khoipd đã xếp (nhóm H5 của workbook BU). Không tạo nhân viên số riêng cho HR-07.</li>
+          <li><b>(3)</b> Tắt <code>wf_hr_07</code> bản mock.</li>
+          <li><b>(4)</b> HR-07a làm tới bước trả kết quả cho HR (thẻ kết quả trong chat, xem (7)).</li>
+          <li><b>(5)</b> File mẫu có sẵn trong quy trình (lưu sẵn). HR chỉ thao tác qua chat Cowork; nhân viên số lấy thông tin trên Inside và điền vào mẫu. HR không tự tạo mẫu có bố cục mới, mẫu mới do dev thêm (OQ-T9). Kết quả trả về qua chat (OQ-B-BU3).</li>
+          <li><b>(6)</b> B duyệt phần 1 (cấu trúc 32 bước, 7 input) và phần 2 (quy tắc kiểm và tính, kèm nguồn từng quy tắc). B đồng ý điểm lệch "lỗi API Inside thì dừng cả lượt, HR chạy lại".</li>
+          <li><b>(7)</b> <b>Làm đúng BU (B, 11/11): giai đoạn 1 không có bước duyệt.</b> Căn cứ [HD]: UC-05 trả cho HR file import và báo cáo kết quả; UC-06 GĐ1 "HR kiểm tra file kết quả, tự import"; "xác nhận với Agent" chỉ có ở GĐ2, trước khi nhân viên số import. Bỏ s12, còn 31 bước. Lượt kết thúc sau khi tạo file; thẻ kết quả trong chat hiện 5 file và 2 bảng. Không vướng luật nền tảng: bước duyệt chỉ bắt buộc trước lời gọi ghi L3+ (<code>loader</code> → <code>mcp_gate</code>, <code>pack_lint.check_approvals</code>), mà 07a chỉ đọc. Đóng OQ-T12.</li>
+        </ul>
+        <p>Hệ quả: finisher thu hẹp deployment của hr-h5 về các tenant có workflow được cài, tức chỉ <code>long_chau</code>. <code>wf_hr_07.fptshop</code> và <code>wf_hr_07.long_chau</code> chuyển <code>archived</code> (<code>pack_retire.archive_stale_workflows</code>). Bộ dữ liệu quy đổi chỉ có một, của Long Châu. Câu hỏi "riêng từng công ty hay chung" để tới khi mở rộng.</p>
+      </td></tr>
+      <tr><td>2026-11-10</td><td>
+        <p>v4: có file <code>Template Econtract.PPX. Mapping.xlsx</code> (10 sheet: HDTV, HD12T, HD24T, HD24T_PLBN, PPX_Import HĐ, Rules tổng quan, HĐ, Template nhắc ký, Chức danh, Sheet1). BU chốt qua chat:</p>
+        <ul>
+          <li>4 mẫu HĐ eContract định nghĩa ở Flow 0;</li>
+          <li>"file mẫu" còn lại là 3 sheet Chức danh, PPX import, HĐ, và người dùng phải tự cập nhật hoặc bổ sung dữ liệu được.</li>
+        </ul>
+        <p>Thay đổi:</p>
+        <ul>
+          <li><b>(1)</b> Danh mục mẫu chính là sheet <b>HĐ</b> (BU đã có cột "Template chuẩn sẽ tạo trên Agent (flow 0)" và "Template hợp đồng Econtract"); bỏ sheet "Danh mục mẫu" riêng của v3.</li>
+          <li><b>(2)</b> Sheet HĐ có mã 0008 hai dòng (HD24T và HD24T_PLBN), nên khoá là cặp (mã loại HĐ, mẫu). Thêm yêu cầu chung: <code>uploaded_table_intake@1.2.0</code> nhận khoá nhiều cột.</li>
+          <li><b>(3)</b> Bố cục PPX theo sheet "PPX_Import HĐ" (28 cột, tiêu đề 5 dòng).</li>
+          <li><b>(4)</b> Field 4 mẫu trong file khớp đúng danh sách của mockup (55 / 43 / 29 / 65).</li>
+          <li><b>(5)</b> Dòng mẫu cho thấy ký hiệu tên tài liệu khác ký hiệu số tài liệu (HĐTV, HĐ12TH, HĐ24TH, HĐKXĐTH), và "Loai_HD" của HD24T khác cột "Tên Hợp đồng" của sheet HĐ. Đề nghị BU thêm 5 cột vào sheet HĐ (§Design).</li>
+          <li><b>(6)</b> HR cập nhật dữ liệu bằng cách lưu bản mới của file trên trang cấu hình, có phiên bản. Có thể lưu nguyên file mapping của BU.</li>
+        </ul>
+        <span class="gate">CHỜ approve spec hr-07a-econtract-import-prep</span></td></tr>
+      <tr><td>2026-11-10</td><td>v3: viết lại theo tài liệu BU bản 10/11 (UC-00…UC-12): 4 mẫu do HR chọn, file 9 cột, file PPX cùng lượt, mã lỗi của BU, <code>split_text</code> có trên <code>ci</code> 45f3a30a.</td></tr>
+      <tr><td>2026-11-09</td><td>v2: HR-07 gồm 3 use case: 07a, 07b nhắc ký, 07c PPX. v1: bản nháp đầu trên <code>ci</code> 20ffe82a, dùng lại đường HR-12.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Use case của BU và nơi làm</h3>
+    <table>
+      <tr><th>BU</th><th>Việc</th><th>Làm ở đâu</th></tr>
+      <tr><td>UC-00</td><td>Khai báo mẫu eContract (Flow 0)</td><td><b>07a</b>, gồm ba phần:
+        <ul>
+          <li>dòng mẫu trong sheet HĐ;</li>
+          <li>file import đã đánh dấu của từng mẫu, lưu sẵn;</li>
+          <li>danh sách field của từng mẫu trong fragment, có test so với sheet mapping.</li>
+        </ul>
+        Kiểm tên mẫu trên eContract làm ở giai đoạn 2.</td></tr>
+      <tr><td>UC-01</td><td>Chốt danh sách ký</td><td>HR, ngoài hệ thống</td></tr>
+      <tr><td>UC-02 … UC-05</td><td>Import danh sách, Inside, kiểm, tạo file, báo kết quả</td><td><b>07a</b></td></tr>
+      <tr><td>UC-06</td><td>Import eContract</td><td>Giai đoạn 1: HR tự import. Giai đoạn 2: spec sau.</td></tr>
+      <tr><td>UC-07</td><td>Import PPX (PeopleX), "07c" của B</td><td>Giai đoạn 1: <b>07a giao file PPX</b> (OQ-T10). Giai đoạn 2: spec sau.</td></tr>
+      <tr><td>UC-08 … UC-10</td><td>Nhắc ký qua FChat, báo cáo, HR xác nhận</td><td><b>07b</b>, spec sau</td></tr>
+      <tr><td>UC-11, UC-12</td><td>PDF lên Inside (qua giao diện), báo cáo tổng hợp</td><td>spec sau</td></tr>
+    </table>
+
+    <h3>Việc HR làm trong 07a</h3>
+    <ol>
+      <li><b>Lưu một lần, và lưu lại khi có thay đổi</b> trên trang cấu hình workflow:
+        <ul>
+          <li>file quy đổi (sheet Chức danh và HĐ; lưu nguyên file mapping của BU cũng được);</li>
+          <li>4 file import eContract đã đánh dấu (Flow 0);</li>
+          <li>file import PPX đã đánh dấu.</li>
+        </ul>
+        Mỗi lần lưu là một phiên bản, có ghi người và thời điểm lưu (<code>template_store</code>: <code>uploaded_by</code> + audit).</li>
+      <li><b>Mỗi đợt, một lần cho cả đợt</b> (một file vài chục người, nhiều loại HĐ; BU 11/11: không chat cho từng người). Hai cách, cùng một quy trình:
+        <p><b>Cách 1 — trên Cowork, nhắn Tím</b> (theo ý BU, hình từng bước ở mục 2 báo cáo BU <code>docs/architecture/hr-07a.html</code>):</p>
+        <ol>
+          <li>nhắn một câu, kiểu "chuẩn bị hợp đồng ký eContract cho đợt 01/12";</li>
+          <li>Tím nhận ra HR-07a, trả thẻ chỉ có một ô "Danh sách ký" với nút "Chọn tệp" (6 file lưu sẵn không hỏi lại);</li>
+          <li>bấm "Chọn tệp", chọn file Excel trên máy, thẻ ghi "Đã chọn: …", bấm "Tiếp tục";</li>
+          <li>thẻ xác nhận hiện ra, bấm "Đồng ý" (hoặc "Thôi");</li>
+          <li>thẻ trạng thái "Đang chạy · bước i/33" rồi "Xong";</li>
+          <li>thẻ "Kết quả ca làm" trong chat: bảng Bị loại, bảng Cảnh báo (mỗi bảng tối đa 20 dòng, dài hơn thì "Còn N dòng — xem chi tiết" mở trang Ca làm trên Portal), nút "Tải …" cho 5 file, nút "Xem chi tiết" mở tab "Lượt chạy";</li>
+          <li>kiểm file rồi tự import lên eContract và PPX. Lượt cũ: tab "Việc của tôi" trong Cowork hoặc mục "Ca làm" trên Portal.</li>
+        </ol>
+        <p><b>Cách 2 — trên Portal, không cần chat</b> (như HR-12, HR-16):</p>
+        <ul>
+          <li>mở quy trình HR-07a, bấm "Chạy quy trình" (<code>/workflows/wf_hr_07a.long_chau/run</code>);</li>
+          <li>tải file danh sách ký 9 cột (Mã NV, Tên NV, Mã loại HĐ mới, Mã mẫu, Mức lương HĐ, cộng 4 cột phụ lục bổ nhiệm); 6 ô còn lại hiện "Đang dùng mẫu đã lưu", không phải chọn lại;</li>
+          <li>bấm "Chạy", Portal chuyển sang trang Ca làm của lượt (<code>/runs/:id</code>);</li>
+          <li>khi lượt xong, trang Ca làm hiện bảng Bị loại, bảng Cảnh báo và thẻ "Báo cáo" có 4 file eContract (mỗi mẫu có nhân viên một file) cùng 1 file PPX, xem trước và tải về được;</li>
+          <li>kiểm file rồi tự import (giai đoạn 1 không có bước duyệt). Lượt cũ ở mục "Ca làm" (<code>/runs</code>).</li>
+        </ul>
+      </li>
+    </ol>
+
+    <h3>Hiện trạng (đã kiểm 2026-11-10 trên <code>ci</code> 45f3a30a và file mapping BU; mục Portal, chat Tím, test phụ thuộc kiểm 2026-11-11 trên nhánh <code>feat/1997-hr-07a-econtract-import-prep</code>)</h3>
+    <ul>
+      <li><b><code>wf_hr_07</code></b> có sẵn nhưng chỉ chạy mock, 1 CBNV mỗi lượt, gọi <code>econtract.create_contract</code>. Pack <code>hr-h5</code> 1.0.0, <code>ho_shared</code>.</li>
+      <li><b>Đường HR-12 dùng lại được:</b>
+        <ul>
+          <li>fragment + <code>include_workflows</code>;</li>
+          <li><code>deploy: false</code>;</li>
+          <li>file lưu sẵn;</li>
+          <li>các skill <code>uploaded_table_intake@1.1.0</code>, <code>table_lookup@1.0.0</code> (nối trái, dòng không tra được giữ lại, <code>_join_status = left_only</code>), <code>column_derive@1.1.0</code>, <code>row_rule_check@1.2.0</code>, <code>rule_partition@1.0.0</code>, <code>template_columns_select@1.0.1</code>, <code>template_report_fill@1.2.0</code> marker.</li>
+        </ul>
+        Không bước LLM.</li>
+      <li><b>Cột của file → tham số mảng của tool:</b> <code>${s.rows.*.col}</code> (<code>refs.walk_path</code>, tiền lệ hr-h4).</li>
+      <li><b>Chạy trên Portal và xem kết quả trên trang Ca làm</b> (đã kiểm 2026-11-11 trên <code>services/ui-v2</code>; HR-12c, HR-16 đang chạy theo đường này):
+        <ul>
+          <li>trang quy trình <code>/workflows/:id</code> có nút "Chạy quy trình" mở form <code>/workflows/:id/run</code> (<code>WorkflowRunPage</code>);</li>
+          <li>ô file của form là <code>RunFileField</code>: ô có mẫu đã lưu hiện "Đang dùng mẫu đã lưu (phiên bản N, ngày …)", không bắt buộc chọn file, có nút xem trước / tải về (<code>StoredTemplateActions</code>);</li>
+          <li>bấm "Chạy" thì chuyển sang <code>/runs/:id</code> (<code>RunResultPage</code>): thẻ "Kết quả" vẽ mỗi bước khai trong <code>definition.result_steps</code> thành một bảng (<code>RunResultTables</code>, đọc <code>GET /runs/{id}/summary</code>); thẻ "Báo cáo" liệt kê file kết quả, xem trước và tải về được;</li>
+          <li>mục điều hướng "Ca làm" là <code>/runs</code> (<code>lib/nav.ts</code>).</li>
+        </ul>
+      </li>
+      <li><b>Luật chat chung cho quy trình có file</b> (Cowork và Tím trên Portal dùng chung phía server: <code>surface_cowork.park_confirmation</code> "ONE implementation for every chat surface"; đã đọc code 2026-11-11, chưa chạy với HR-07a):
+        <ul>
+          <li>Tím nhận ra quy trình mà còn thiếu input ⇒ trả thẻ form chỉ hỏi ô còn thiếu, nút gửi "Tiếp tục" (<code>chat_card_form.missing_form</code>; Cowork: <code>surface_cowork.py</code> nhánh <code>missing_params</code>). Riêng Tím trên Portal kèm thêm link "Mở biểu mẫu đầy đủ" tới <code>/workflows/:id</code> (<code>services/api/_intent_chat.py::_missing_inputs</code>); Cowork không có link này.</li>
+          <li>Input <code>"stored": true</code> đã có bản lưu trong tenant được tính là không bắt buộc (<code>intent/plan.py::_workflow_slot_specs</code>, cùng luật trang chạy), nên với 07a thẻ chỉ hỏi <code>contract_list</code>.</li>
+          <li>Ô kiểu <code>file</code> trên thẻ là ô chọn tệp (<code>chat_card_schema.FIELD_TYPES</code> có <code>file</code>). Tím trên Portal tải qua đúng đường của trang chạy (<code>components/kb/IntentFormFileField.tsx</code> → <code>api.uploadRunFile</code>); Cowork xem mục dưới.</li>
+          <li>Gửi thẻ ⇒ giá trị qua guard (<code>guard_form_values</code>) ⇒ đủ input ⇒ thẻ xác nhận "Đồng ý" / "Thôi" (<code>park_confirmation</code>, <code>chat_cards.confirm_from_plan</code>) ⇒ bấm ⇒ lượt chạy.</li>
+          <li>Lượt xong ⇒ thẻ kết quả trong chat (<code>run_result_chat.chat_results</code>): bảng của <code>result_steps</code>, tên bảng = <code>title</code> của bước (thiếu thì là id bước, <code>run_result_tables.py:297</code>), tối đa 20 dòng mỗi bảng (<code>CHAT_RESULT_MAX_ROWS</code>), một ô quá 500 ký tự (<code>CHAT_CELL_MAX_CHARS</code>) thì cả bảng chỉ còn câu "Bảng này lớn — xem ở trang lượt chạy."; kèm file kết quả để tải.</li>
+        </ul>
+      </li>
+      <li><b>Chat Tím trên Cowork</b> (ứng dụng máy tính; đã đọc code 2026-11-11, chưa chạy với HR-07a):
+        <ul>
+          <li>ô <code>file</code> trên thẻ: nút "Chọn tệp" → hộp chọn file của máy "Chọn tệp để chạy việc" → tải qua <code>POST /uploads</code>, giá trị là khoá kho; thẻ ghi "Đã chọn: &lt;tên&gt;" (<code>apps/cowork/src/ui/FormCardView.tsx</code> <code>FileControl</code>, <code>src-tauri/src/ipc_run.rs::run_pick_upload</code>, giới hạn 32 MB);</li>
+          <li>thẻ xác nhận lấy tiêu đề "Xác nhận " + tên quy trình viết thường (<code>park_confirmation</code>: <code>name.lower()</code>), nên hiện "xác nhận hr-07a - chuẩn bị file import hđlđ…" (lỗi hiển thị chung, ngoài 07a);</li>
+          <li>thẻ trạng thái: "Đang chạy", "Xong", "· bước i/N" (<code>runStatus.ts</code>, <code>CardView.tsx</code> <code>RunStatusView</code>);</li>
+          <li>thẻ "Kết quả ca làm" (<code>RunResultView.tsx</code>, <code>RunResultTablesView.tsx</code>): bảng ≤ 20 dòng, phần dư "Còn N dòng — xem chi tiết" mở trang lượt chạy trên Portal; mỗi file một nút "Tải &lt;tên&gt;"; nút "Xem chi tiết" mở tab "Lượt chạy"; lượt cũ ở tab "Việc của tôi" (<code>CoworkApp.tsx</code>);</li>
+          <li>nút ghim "Đính kèm bảng tính" ở khung soạn tin có trên bản máy tính, nhưng file đính kèm chỉ đi vào đường đọc bảng tính (<code>chat_attachment_turn.py</code> → <code>sheet_page_read</code>), không điền input của quy trình;</li>
+          <li>đường chọn tệp trên thẻ của Cowork chưa từng chạy đầu-cuối: spec <code>cowork-run-form-file-upload</code> T-6 còn ⬜.</li>
+        </ul>
+      </li>
+      <li><b>Bước chọn cột cho một cột nguồn ra nhiều tên</b> (<code>operations/transform.py::_select</code>).</li>
+      <li><b>Engine marker:</b> một dòng đánh dấu mỗi sheet; tên đánh dấu = đúng tập cột; không chèn dòng; bảng rỗng xoá chữ đánh dấu.</li>
+      <li><b>Biểu thức:</b> có <code>dt_add_days</code>, <code>dt_gt</code>, <code>dt_text</code>, <code>split_text</code>, <code>num</code>, <code>regex_match</code>; <b>không có cộng tháng</b>. <code>expr_engine.py</code> đúng trần 1010 dòng.</li>
+      <li><b>Khoá không trùng của file tải lên chỉ nhận một cột</b> (<code>operations/_intake_checks.py</code>: "phải là một tên cột"; tham số <code>unique_key</code> của 1.1.0 kiểu chuỗi). Phép nối của <code>table_lookup</code> không chặn khoá trùng ở bảng tham chiếu (<code>operations/merge.py</code>, pandas <code>merge</code> không <code>validate</code>). Bảng tham chiếu trùng khoá sẽ nhân dòng mà không báo, nên khoá phải được kiểm ngay lúc đọc.</li>
+      <li><b>File mapping BU:</b>
+        <ul>
+          <li>Sheet <b>HĐ</b> có 5 cột: Mã loại Hợp đồng · Ký hiệu Hợp đồng · Tên Hợp đồng · Template chuẩn sẽ tạo trên Agent (flow 0) · Template hợp đồng Econtract. Có 11 dòng; 0008 hai dòng; 0012, 0014, 0017 không có mẫu.</li>
+          <li>4 sheet mẫu có 4 dòng: Tên dữ liệu / Chú thích / Nguồn / Mẫu. HD24T có 2 dòng mẫu (24T, KTH).</li>
+          <li>Sheet <b>PPX_Import HĐ</b>: cột B–AB, tiêu đề 5 dòng (nhóm, tên tiếng Việt, mã field, mã field có dấu *, chú thích), dòng 6–7 là ghi chú mapping, dòng 8–11 là mẫu.</li>
+          <li>Sheet Chức danh: cùng tiêu đề như bản cũ, 399 dòng.</li>
+          <li>Có <b>Sheet1</b> 4 cột (Mã NV, Mã loại HĐ, Lương ký HĐLĐ, Phụ lục bổ nhiệm Y), khác file 9 cột của tài liệu (OQ-B16).</li>
+        </ul>
+      </li>
+      <li><b>Chưa có:</b>
+        <ul>
+          <li>(a) tool Inside tra theo danh sách mã;</li>
+          <li>(b) cộng tháng;</li>
+          <li>(c) khoá nhiều cột; trần số dòng của file tải lên;</li>
+          <li>(d) file import trống thật của 4 mẫu eContract và của PPX. Sheet trong file mapping là bản mô tả (cột A ghi nhãn, dòng mẫu là người thật), chưa phải file import.</li>
+          <li>(e) response Inside thật (gọi từ máy dev trả 401).</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h3>Phạm vi</h3>
+    <table>
+      <tr><th>Trong phạm vi</th><th>Ngoài phạm vi</th></tr>
+      <tr><td>
+        <ul>
+          <li><code>wf_hr_07a</code>: fragment <code>hr-h5</code>, Long Châu.</li>
+          <li>UC-00 theo cách ở trên.</li>
+          <li>UC-02 … UC-05.</li>
+          <li>UC-07 giai đoạn 1.</li>
+          <li>4 mẫu eContract và mẫu PPX.</li>
+          <li>Hợp đồng tool Inside, skill thư viện, mock.</li>
+          <li>Hai thay đổi chung: <code>dt_add_months</code>, khoá nhiều cột.</li>
+          <li>Tắt <code>wf_hr_07</code> (bản mock).</li>
+          <li>Golden, test, intent golden, RAI, E2E EKS qua ingress: trang chạy Portal (Playwright) và chat Tím trên Cowork (gọi cửa chat Cowork, cộng một lần B chạy trên ứng dụng thật).</li>
+        </ul>
+      </td>
+          <td>
+        <ul>
+          <li>Giai đoạn 2 của UC-06 / UC-07.</li>
+          <li>Kiểm tên mẫu trên eContract.</li>
+          <li>07b, UC-11, UC-12.</li>
+          <li>HR tự thêm mẫu có bố cục mới mà không cần dev (OQ-T9).</li>
+          <li>Đưa file đính kèm bằng nút ghim "Đính kèm bảng tính" vào input của quy trình (BU 11/11 gợi ý; việc chung của nền tảng chat, spec riêng).</li>
+          <li>Sửa giao diện Cowork hay Portal (kể cả tiêu đề viết thường của thẻ xác nhận).</li>
+          <li>Trang, mục điều hướng hay component Portal mới: dùng trang chạy và trang Ca làm có sẵn.</li>
+          <li>Chạy theo lịch.</li>
+          <li>FPTShop và các công ty khác của FRT (giai đoạn sau; khi đó trả lời câu hỏi dữ liệu riêng từng công ty hay chung).</li>
+        </ul>
+      </td></tr>
+    </table>
+    <p><b>Harness component (G0):</b></p>
+    <ul>
+      <li><b>Context:</b> sheet Chức danh, HĐ và các mẫu là dữ liệu HR sửa được, có phiên bản.</li>
+      <li><b>Tool:</b> tool aegis L0, chỉ đọc, token người chạy.</li>
+      <li><b>Validation:</b> file vào thiếu cột hoặc trùng khoá thì dừng; mỗi dòng được kiểm với mã lỗi BU; tên đánh dấu khớp tập cột.</li>
+      <li><b>Governance:</b> chỉ đọc, không ghi hệ thống nào, nên giai đoạn 1 không có bước duyệt (đúng BU). Bước duyệt thêm vào ở giai đoạn 2, trước bước nhân viên số import. RAI của hr-h5.</li>
+      <li><b>Orchestration:</b> DAG trong pack.</li>
+    </ul>
+    <p><b>Outcome đo được:</b> golden khớp 100% từng ô của 5 file; recall 1.0 trên mọi mã lỗi; 0 dòng bị loại lọt vào file; thời gian một lượt 50 nhân viên trên EKS.</p>
+  </section>
+
+  <!-- ═══ REQUIREMENTS ═══ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>File danh sách ký (UC-02).</b> Input mỗi lượt <code>contract_list</code> (.xlsx) có 9 cột:
+        <ul>
+          <li>bắt buộc: <code>Mã NV</code>, <code>Tên NV</code>, <code>Mã loại HĐ mới</code> <i>(v11.2: đổi thành <code>Mã loại HĐ</code> — tái ký: mã HĐ hiện tại, hệ thống quy đổi theo cột mũi tên của sheet HĐ; thử việc: 0018 / 0004; OQ-B21)</i>, <code>Mã mẫu</code>, <code>Mức lương HĐ</code>;</li>
+          <li>phụ lục bổ nhiệm: <code>Số quyết định bổ nhiệm</code>, <code>Ngày quyết định</code>, <code>Ngày kết thúc</code>, <code>Mức lương phụ lục</code>.</li>
+        </ul>
+        Đọc bằng <code>uploaded_table_intake@1.2.0</code>: đủ 9 cột, mã đọc dạng chữ, Mã NV không trùng, từ 1 tới <s>200</s> <b>500</b> dòng (<code>max_rows: 500</code> từ v11.1, AD-30; trần của tool Inside, R-3; OQ-T13). Thiếu cột, trùng mã, file không có dòng nào hoặc quá 500 dòng thì từ chối cả file, nêu cột / mã / số dòng. HR tải file ở ô "Danh sách ký" của form chạy trên Portal (<code>RunFileField</code>), hoặc ở ô chọn tệp trên thẻ của Tím (R-13). Input khai <code>"type": "file"</code>, bắt buộc, như HR-12c.</td>
+          <td>Golden thiếu cột / trùng mã / 0 dòng / <s>201</s> 501 dòng ⇒ dừng, nêu cột / mã / số dòng; <s>200</s> 500 dòng ⇒ chạy (v11.1: thêm đo thời gian và kích thước bảng của lượt 500 dòng). "0005" vẫn là "0005". Trên EKS (Playwright qua ingress): mở form chạy của <code>wf_hr_07a.long_chau</code>, tải file, bấm "Chạy" thì sang <code>/runs/:id</code> và lượt chạy xong.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Kiểm dòng của file.</b>
+        <ul>
+          <li><b>E-FILE:</b> ô bắt buộc trống; lương không phải số dương; ngày phụ lục sai dạng.</li>
+          <li><b>E-TEMPLATE:</b> <s>cặp (Mã loại HĐ mới, Mã mẫu) không có trong sheet HĐ; mẫu ở trạng thái ngừng dùng;</s> <b>(v11.2, AD-28)</b> HDTV với mã khác 0018 / 0004; tái ký mà mã hiện tại không có mũi tên ở sheet HĐ; mẫu không dùng được cho mã HĐ sẽ ký (sau quy đổi); mẫu chưa có nhánh điền. Mã 0008, 0012, 0014, 0017 (không có mũi tên) rơi vào đây khi tái ký.</li>
+          <li><b>(v12, AD-32 — thay luật v11.2 ở trên):</b> mã HR ghi là mã HĐ sẽ ký. <b>E-TEMPLATE</b> = cặp (Mã loại HĐ, Mã mẫu) không có trong sheet HĐ (vd "0005 + HD24T", "0006 + HD24T_PLBN", "0012 + bất kỳ"); mẫu chưa có nhánh điền; mã thiếu giá trị trong bảng cố định (thời hạn, ký hiệu tên tài liệu, tên loại HĐ ghi trên hợp đồng). Không còn luật "không có mũi tên" và luật riêng HDTV (HDTV chỉ hợp lệ với 0018 / 0004 vì sheet chỉ có hai cặp đó). Mã ngoài 7 mã (0012, 0014, 0017, mã lạ) vẫn E-FILE.</li>
+          <li><b>E-PLBN:</b> mẫu cần cột phụ lục mà dòng thiếu một cột; lý do nêu tên cột.</li>
+        </ul>
+      </td>
+          <td>Golden mỗi trường hợp một ca. "0005 + HDTV" ⇒ E-TEMPLATE. "0008 + HD24T_PLBN" đủ 4 cột ⇒ hợp lệ. <s>"0006 + HD24T_PLBN" ⇒ E-TEMPLATE</s> v11.2 (mã HR = mã hiện tại): "0006 + HD24T_PLBN" và "0007 + HD24T_PLBN" ⇒ ký 0008 kèm phụ lục, hợp lệ; "0005 + HD12T" ⇒ E-TEMPLATE (0005 quy đổi thành 0006, cần HD24T); "0008 + HD24T" ⇒ E-TEMPLATE (không có HĐ chuyển tiếp). <b>v12:</b> "0005 + HD12T", "0024 + HD12T", "0007 + HD24T", "0008 + HD24T_PLBN" ⇒ hợp lệ; "0005 + HD24T", "0006 + HD24T_PLBN", "0004 + HD12T" ⇒ E-TEMPLATE nêu cả mã và mẫu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Tra Inside một lần cho cả đợt (UC-03).</b> Tool aegis <code>lc-inside-hr.getEmployeeProfilesByCodes(employeeCodes[])</code>, L0, chỉ đọc, <code>token_strategy: user</code>, 1 … <s>200</s> 500 mã (v11.1) lấy từ cột <code>ma_nv</code> (s01 đã chặn số dòng, R-1). Trả 19 field của UC-03 <i>(qua aegis <code>lc-hr-profile</code>: 17 trường từ AD-27, 18 từ v11.2 OQ-T23 — thêm lại <code>currentContract</code>; v12: quy trình không đọc <code>currentContract</code> nữa, OQ-T26)</i>. Mã không có ⇒ <b>E-INSIDE</b>. Lỗi API ⇒ lượt dừng, báo rõ, HR chạy lại ("Điểm lệch").</td>
+          <td>Tool có trong <code>allow_tools</code>, mock, skill thư viện, catalog; test catalog aegis xanh. Trên CI với aegis thật: đủ 19 field.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Dữ liệu tham chiếu do HR cập nhật.</b> Input lưu sẵn <code>hdld_mapping</code> (.xlsx, có phiên bản), đọc theo tên sheet và tên cột:
+        <ul>
+          <li>sheet <b>Chức danh</b>, khoá <code>Mã chức danh</code>;</li>
+          <li><s>sheet <b>HĐ</b>, khoá cặp (<code>Mã loại Hợp đồng</code>, <code>Template chuẩn sẽ tạo trên Agent (flow 0)</code>).</s> <b>(v11, AD-28)</b> sheet <b>HĐ</b> theo đúng file BU V2: 7 cột <code>Mã loại Hợp đồng hiện tại</code>, <code>Ký hiệu Hợp đồng hiện tại</code>, <code>Tên Hợp đồng hiện tại</code>, <code>Tên Hợp đồng Econtract</code>, <code>Tên Hợp đồng mới (Econtract)</code>, <code>Ký hiệu Hợp đồng mới</code>, <code>Mã loại Hợp đồng mới</code>; cột khác (đợt dự báo, link báo cáo) bỏ qua. Một mã ghi hai ký hiệu khác nhau, hoặc một mã loại HĐ mới ghi hai tên eContract khác nhau ⇒ dòng HR dùng mã đó bị loại (E-FILE, nêu mã), không chọn bừa.</li>
+          <li><b>(v12, AD-32 — thay 7 cột v11)</b> sheet <b>HĐ</b> theo file BU 13/11: 5 cột (bắt buộc 3 cột quy trình đọc: A, B, D) <code>Mã loại Hợp đồng</code>, <code>Ký hiệu Hợp đồng</code>, <code>Tên Hợp đồng</code>, <code>Template chuẩn sẽ tạo trên Agent (flow 0)</code>, <code>Template hợp đồng Econtract</code> (file BU có khoảng trắng cuối ở 3 tiêu đề đầu — OQ-T25). Mỗi dòng = một cặp (mã, mẫu) dùng được; ký hiệu lấy theo mã. Một mã ghi hai ký hiệu khác nhau ⇒ dòng HR dùng mã đó E-FILE nêu mã. Dòng không có mẫu (0012, 0014, 0017) không tạo cặp nào.</li>
+        </ul>
+        Sheet khác trong file bị bỏ qua, nên lưu nguyên file mapping của BU được. Thiếu sheet, thiếu cột hoặc trùng khoá ⇒ dừng, nêu sheet, cột, giá trị. HR đổi ký hiệu, tên HĐ trên eContract, thêm / bỏ chuyển loại HĐ, đổi người ký… bằng cách sửa file và lưu bản mới, không cần dev. <b>(v11)</b> Cặp mã–mẫu, thời hạn, nhóm chặn 2 HĐ và ký hiệu tên tài liệu không có trong file BU ⇒ nằm trong quy trình; đổi cần dev (AD-28).</td>
+          <td>Golden thiếu sheet / cột. <s>Golden: thêm một dòng "0006 + HD24T_PLBN" vào sheet HĐ thì dòng đó hết E-TEMPLATE, không cần đổi workflow.</s> v11.2: golden sheet HĐ có một mã hiện tại trỏ hai mã mới khác nhau ⇒ dòng đó E-FILE; golden bỏ mũi tên của 0005 ⇒ dòng "0005 + HD24T" E-TEMPLATE, không đổi workflow. <b>v12:</b> golden thêm dòng "0006 + HD24T_PLBN" vào sheet HĐ ⇒ dòng HR đó hết E-TEMPLATE, không đổi workflow; golden bỏ dòng "0005 + HD12T" ⇒ dòng HR đó E-TEMPLATE; golden một mã hai ký hiệu ⇒ E-FILE.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Kiểm nhân viên (UC-04).</b>
+        <ul>
+          <li><b>V1:</b> thiếu field Inside mà mẫu dùng (nêu tên field).</li>
+          <li><b>V2:</b> cờ 2 HĐ liên tiếp = true và loại HĐ mới thuộc nhóm chặn.</li>
+          <li><b>V4:</b> mã chức danh không có trong sheet Chức danh, hoặc thiếu người ký / xem xét / đóng dấu / chức danh HĐ mà mẫu dùng.</li>
+          <li><b>V5:</b> mẫu có level và level FPT không đúng dạng "2.1N" (Inside thật, 12/11) hoặc "21N".</li>
+        </ul>
+        Ghi đủ mọi lỗi của một dòng, nối bằng "; ". Dòng bị loại không vào file nào.</td>
+          <td>Golden mỗi mã một ca, có ca nhiều lỗi. Số dòng hợp lệ + số dòng bị loại = số dòng HR gửi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Cảnh báo, không loại.</b>
+        <ul>
+          <li><b>W-NAME:</b> tên HR nhập khác tên trên Inside.</li>
+          <li><b>E-PPX-DATA:</b> thiếu <code>ppxCode</code> hoặc <code>employeeRecordNumber</code>. Nhân viên chỉ bị loại khỏi file PPX; giá trị "0" là hợp lệ (dòng mẫu PPX có HSNS = 0); không điền mặc định.</li>
+        </ul>
+      </td>
+          <td>Golden: lệch tên vẫn có trong file. Thiếu HSNS: có trong file eContract, không có trong file PPX, có trong bảng cảnh báo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Ngày (UC-05),</b> theo <s>cột "Thời hạn" của sheet HĐ</s> thời hạn của mã HĐ sẽ ký sau quy đổi (v11.2: bảng trong quy trình, AD-28 — 0018/0004 theo chức danh · 0005: 12 · 0006: 24 · 0008: không thời hạn; <b>v12:</b> mã HR ghi, không quy đổi — thêm 0024: 12 · 0007: 36):
+        <ul>
+          <li><b>Theo chức danh</b> (thử việc): bắt đầu = <code>longChauStartDate</code>; kết thúc = bắt đầu + (số ngày ở cột "Thời hạn thử việc" − 1).</li>
+          <li><b>12 / 24 / 36 tháng:</b> bắt đầu = <code>currentContractEndDate</code> + 1; kết thúc = <code>dt_add_months(bắt đầu, N) − 1 ngày</code>.</li>
+          <li><b>Không thời hạn:</b> chỉ có ngày bắt đầu.</li>
+          <li><b>Phụ lục:</b> bắt đầu = ngày muộn hơn giữa bắt đầu HĐ và Ngày quyết định; kết thúc = ngày sớm hơn giữa kết thúc HĐ và Ngày kết thúc bổ nhiệm (HĐ không thời hạn: Ngày kết thúc bổ nhiệm).</li>
+        </ul>
+        eContract ghi <code>dd-MM-yyyy</code>; PPX ghi <code>dd/MM/yyyy</code>.</td>
+          <td>Golden khớp dòng mẫu BU, đã thay người thật bằng dữ liệu giả và giữ ngày:
+            <ul>
+              <li>PPX thử việc 03/11/2026 ⇒ 01/01/2027;</li>
+              <li>12T 14/11/2026 ⇒ 13/11/2027;</li>
+              <li>HD24T 15-11-2026 ⇒ 14-11-2028;</li>
+              <li>KTH chỉ có ngày bắt đầu.</li>
+            </ul>
+            Thêm ca năm nhuận (01-03-2027 + 12 tháng ⇒ 29-02-2028) và hai ca phụ lục.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>File import eContract, mỗi mẫu có nhân viên một file.</b> Điền đủ field theo sheet mẫu của BU: HDTV 55, HD12T 43, HD24T 29, HD24T_PLBN 65. Nguồn và cách tính ở §Design. File mẫu đã đánh dấu là input lưu sẵn của từng mẫu (Flow 0).</td>
+          <td>Golden so từng ô. Test: tập đánh dấu của mỗi mẫu = tập cột của bước chọn; danh sách field của fragment = dòng "Tên dữ liệu" của sheet mẫu trong fixture (đỏ khi lệch).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>File import PPX (UC-07 giai đoạn 1)</b> theo sheet "PPX_Import HĐ", cho dòng hợp lệ có đủ <code>ppxCode</code> và HSNS:
+        <ul>
+          <li><code>Action</code> = CREATE;</li>
+          <li><code>EmployeeId</code> = <code>ppxCode</code>;</li>
+          <li><code>EmployeeRecordNumber</code> = <code>employeeRecordNumber</code>;</li>
+          <li><code>ContractTypeCode</code> = ký hiệu HĐ;</li>
+          <li><code>ContractNumber</code> = số tài liệu eContract;</li>
+          <li><code>StartDate</code>;</li>
+          <li><code>ExpectedDateTo</code> (trống với KTH);</li>
+          <li><code>IncludingProbationPeriod</code> = N.</li>
+        </ul>
+        23 cột còn lại để trống, kể cả phụ lục.</td>
+          <td>Golden so từng ô, khớp 4 dòng mẫu của sheet PPX (đã thay dữ liệu giả).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Trả kết quả cho HR (UC-05), DW không ghi hệ thống nào, giai đoạn 1 không có bước duyệt</b> (UC-06 GĐ1: HR kiểm file rồi tự import). Hai bảng khai trong <code>definition.result_steps</code>, mỗi mục có <code>step</code>, <code>columns</code>, <code>labels</code> tiếng Việt như HR-16; bước s08e, s08w2 khai <code>title</code> "Bị loại", "Cảnh báo" (thiếu thì tên bảng là id bước):
+        <ul>
+          <li><b>Bị loại:</b> Mã NV, Tên NV, Mã mẫu, mã lỗi + lý do.</li>
+          <li><b>Cảnh báo:</b> Mã NV, Tên NV, cảnh báo.</li>
+        </ul>
+        Khi lượt kết thúc, HR thấy kết quả ở:
+        <ul>
+          <li><b>trang Ca làm</b> của lượt (<code>/runs/:id</code>, như HR-12, HR-16): thẻ "Kết quả" đủ dòng, thẻ "Báo cáo" có 5 file xem trước và tải về được;</li>
+          <li><b>thẻ "Kết quả ca làm" trong chat Cowork</b> khi chạy từ chat (R-13): hai bảng, mỗi bảng tối đa 20 dòng (dư thì "Còn N dòng — xem chi tiết" mở trang Ca làm), 5 nút "Tải …".</li>
+        </ul>
+      </td>
+          <td>Test pack: mọi <code>mcp_call</code> là <code>read</code>; không có bước <code>approval</code>; <code>result_steps</code> trỏ s08e, s08w2, đúng cột và nhãn; s08e, s08w2 có <code>title</code>. E2E trên EKS: trang Ca làm có 5 file tải được ở thẻ "Báo cáo" và 2 bảng đúng cột, đúng tên ở thẻ "Kết quả" (Playwright); thẻ kết quả của chat Cowork có 2 bảng tên "Bị loại", "Cảnh báo" và 5 file (R-13).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Worker, tenant, form.</b> <code>wf_hr_07a</code> "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX", thuộc <code>wk_hr_h5</code>, <code>tenants: ["long_chau"]</code>. HR chạy từ chat Tím trên Cowork (R-13) hoặc trang chạy trên Portal (R-1); khai <code>triggers: [{"kind": "chat"}]</code> như HR-12c. Form chạy có 7 input: danh sách ký (mỗi lượt), cùng 6 input lưu sẵn: file quy đổi, 4 mẫu eContract, mẫu PPX.</td>
+          <td>Sau sync trên EKS, tài khoản Long Châu thấy HR-07a trong danh sách quy trình trên Portal. Khi 6 file đã lưu, form chạy hiện "Đang dùng mẫu đã lưu" ở 6 ô đó và chỉ bắt buộc danh sách ký.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Tắt <code>wf_hr_07</code> cũ</b> bằng <code>deploy: false</code> (B chốt 2026-11-11).</td>
+          <td>Sau sync, <code>wf_hr_07.long_chau</code> và <code>wf_hr_07.fptshop</code> archived; golden và test của nó được dọn. Test dùng <code>wf_hr_07</code> làm mẫu cho chuyện khác (<code>test_dwf_usage_token_strategy.py</code>, xem §Design "Vị trí, file sẽ sửa") đọc bản đóng băng hr-h5 1.0.0, vẫn xanh. Hướng dẫn kiểm thử đội (<code>docs/guide/digital-worker-team-test-guide.html</code>) thay dòng <code>wf_hr_07</code> bằng <code>wf_hr_07a</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Chạy từ chat Tím trên Cowork</b> (BU 11/11 13:45–13:50; một lần cho cả đợt):
+        <ul>
+          <li>Câu ý định khai như HR-12c, đủ cho <code>_pack_lint_workflow.check_intent</code> (≥ 8 câu đúng, ≥ 3 câu không thuộc). "Chuẩn bị / chạy hợp đồng ký eContract cho danh sách / cho đợt này" vào HR-07a; "báo tăng BHXH ký HĐLĐ lần đầu" vẫn vào 12c.</li>
+          <li>Khi 6 file đã lưu, thẻ của Tím chỉ hỏi một ô: "Danh sách ký" kiểu <code>file</code>, HR bấm "Chọn tệp" chọn file trên máy, rồi "Tiếp tục".</li>
+          <li>Thẻ xác nhận "Đồng ý" / "Thôi" ⇒ lượt chạy ⇒ thẻ trạng thái ⇒ thẻ "Kết quả ca làm" có 2 bảng và 5 file (R-10).</li>
+          <li>Dùng đúng đường chat có sẵn; 07a không sửa code chat hay Cowork. Tím trên Portal dùng chung luật server nên cũng chạy được (thêm link "Mở biểu mẫu đầy đủ"), nhưng không có bước E2E riêng.</li>
+        </ul>
+      </td>
+          <td>Pack lint xanh. Intent golden ≥ 5 dòng do agent độc lập viết, không lẫn 12a–12e. E2E qua ingress EKS ở cửa chat Cowork (<code>POST /api/chat</code>, <code>surface: "cowork"</code>, script <code>scripts/e2e/hr_07a_cowork_e2e.py</code>): câu ý định → thẻ form có đúng 1 ô kiểu <code>file</code> → tải file giả qua <code>POST /api/uploads</code>, gửi thẻ với khoá kho → thẻ xác nhận → đồng ý → lượt xong → thẻ kết quả có 2 bảng tên "Bị loại", "Cảnh báo" và 5 file; tải 5 file, so từng ô với golden. B chạy một lần trên ứng dụng Cowork thật (bấm "Chọn tệp"), cũng là lần đầu đường chọn tệp của Cowork chạy đầu-cuối.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b><code>dt_add_months(value, months)</code></b> (chung):
+        <ul>
+          <li>tháng là số nguyên, âm hay dương đều được;</li>
+          <li>ngày kẹp về cuối tháng đích, như <code>addMonthsMinus1</code> của mockup;</li>
+          <li>null ⇒ null; tham số sai ⇒ lỗi cú pháp;</li>
+          <li>có call shape và vocab vi / en.</li>
+        </ul>
+      </td>
+          <td>Unit test kẹp cuối tháng, năm nhuận, số âm, null; <code>test_safe_expression_vocabulary.py</code> xanh; <code>expr_engine.py</code> ≤ 1010 dòng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Khoá nhiều cột và trần số dòng khi đọc file (chung):</b> <code>uploaded_table_intake@1.2.0</code> = 1.1.0, cộng hai thứ, mỗi thứ chỉ áp khi bước khai:
+        <ul>
+          <li><code>unique_key</code> nhận thêm một danh sách cột. Cặp giá trị trùng ⇒ dừng, nêu cặp. Ô trống trong khoá: dòng không tính là khoá, như 1.1.0.</li>
+          <li><code>max_rows</code> (số nguyên ≥ 1, OQ-T13): bảng đọc được 0 dòng hoặc hơn <code>max_rows</code> dòng ⇒ dừng, nêu số dòng đọc được và trần, ví dụ "bảng tải lên có 250 dòng, quá 200 dòng một lần chạy". Tham số sai kiểu ⇒ lỗi khai báo, như các khoá khác của <code>_intake_checks</code>.</li>
+        </ul>
+        Bản 1.1.0 giữ nguyên.</td>
+          <td>Unit test <code>_intake_checks</code>: khoá một cột như cũ; khoá hai cột trùng ⇒ lỗi nêu cặp; không trùng ⇒ qua; <code>max_rows</code> với 0 dòng, đúng trần, trần + 1; <code>max_rows</code> sai kiểu ⇒ lỗi; không khai ⇒ như cũ. Pack đang dùng 1.1.0 không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Dữ liệu cá nhân và RAI:</b> <code>data_classes</code> <code>employee_personal_data</code> + <code>labor_contract</code>; <code>data_purpose</code> liệt kê 19 field; không vào mô hình. Đường chat (R-13): chỉ câu HR nhắn đi qua guard và bộ định tuyến ý định; nội dung file không vào mô hình (<code>surface_cowork.guard_form_values</code> chỉ xét ô kiểu chữ, <code>_FREE_TEXT_TYPES</code>; ô <code>file</code> mang khoá kho). RAI hr-h5 cập nhật, nâng <code>pack_version</code>, A ký.</td>
+          <td>Pack lint, <code>scripts/wf_readiness.py</code>, <code>validate_checklist</code> xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Chỉ dữ liệu giả</b> trong mock, golden, fixture. Dòng mẫu của 4 sheet mẫu, của sheet PPX (Mã PS, số HĐ) và của sheet Chức danh (người ký, email) là dữ liệu thật: không chép. Fixture file quy đổi giữ đúng tiêu đề, thay giá trị.</td>
+          <td><code>scripts/secret-scan.sh</code> sạch; grep diff không ra tên, email, Mã PS nào của file mapping.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>File lưu sẵn trên EKS dev</b> (bản giả lập, R-17) cho <code>wf_hr_07a.long_chau</code>, lưu qua <code>POST /workflows/{wf_id}/stored-templates/{input_name}</code> (<code>routes_workflow_templates.py</code>). Cần trước E2E R-1, R-10, R-13.</td>
+          <td><code>GET /workflows/wf_hr_07a.long_chau/stored-templates</code> có đủ 6 input.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ DESIGN ═══ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="lanes">
+        <div class="lane">
+          <div class="flabel">HR, một lần cho cả đợt (BU 11/11): Cowork hoặc Portal</div>
+          <div class="flow">
+            <div class="fnode act"><span class="t">Cách 1: chat Tím trên Cowork</span><span class="d">nhắn một câu → thẻ 1 ô "Danh sách ký" ("Chọn tệp") → "Tiếp tục" → "Đồng ý"</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">33 bước bên dưới</span><span class="d">chỉ đọc, không bước duyệt</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode good"><span class="t">Thẻ "Kết quả ca làm"</span><span class="d">2 bảng (≤ 20 dòng, dư thì mở trang Ca làm) · 5 nút "Tải …"</span></div>
+          </div>
+          <div class="flow">
+            <div class="fnode act"><span class="t">Cách 2: trang chạy trên Portal</span><span class="d"><code>/workflows/<wbr>wf_hr_07a.long_chau/<wbr>run</code>: tải danh sách ký; 6 ô "Đang dùng mẫu đã lưu"</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">33 bước bên dưới</span><span class="d">chỉ đọc, không bước duyệt</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode good"><span class="t">Trang Ca làm</span><span class="d"><code>/runs/:id</code>: thẻ "Kết quả" (2 bảng) · thẻ "Báo cáo" (5 file); HR kiểm rồi tự import</span></div>
+          </div>
+        </div>
+        <div class="lane">
+          <div class="flabel">Phần chung</div>
+          <div class="flow">
+            <div class="fnode act"><span class="t">s01 · s02</span><span class="d">đọc file 9 cột · đổi tên cột sang ASCII</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode good"><span class="t">s03 Inside</span><span class="d"><code>getEmployeeProfiles<wbr>ByCodes</code>, mã từ cột <code>ma_nv</code></span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">s04c · s04h</span><span class="d">sheet Chức danh · sheet HĐ (khoá cặp, <code>@1.2.0</code>)</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">s05a · b · c</span><span class="d">nối trái: Inside theo mã NV · Chức danh theo <code>jobCode</code> · HĐ theo (mã loại HĐ, mã mẫu)</span></div>
+          </div>
+          <div class="flow">
+            <div class="fnode act"><span class="t">s06a · s06b</span><span class="d">tính ngày · tính chữ, level, cờ</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">s07 · s07w</span><span class="d">lỗi → <code>ly_do_loi</code> · cảnh báo → <code>canh_bao</code></span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">s08</span><span class="d"><code>rule_partition</code>: <code>ly_do_loi != ""</code></span></div>
+            <span class="farrow">→</span>
+            <div class="fnode bad"><span class="t">s08e · s08w1 · s08w2</span><span class="d">bảng Bị loại · bảng Cảnh báo (tách + chọn cột)</span></div>
+          </div>
+        </div>
+        <div class="lane">
+          <div class="flabel">5 nhánh (HDTV, HD12T, HD24T, HD24T_PLBN, PPX), mỗi nhánh 3 bước</div>
+          <div class="flow">
+            <div class="fnode act"><span class="t">s09_&lt;mẫu&gt;</span><span class="d"><code>rule_partition</code>: <code>ma_mau == id</code> · PPX: đủ <code>ppxCode</code> + HSNS</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">s10_&lt;mẫu&gt;</span><span class="d"><code>template_columns_select</code>: cột làm việc → tên đánh dấu</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode act"><span class="t">s11_&lt;mẫu&gt;</span><span class="d"><code>template_report_fill</code> marker, mẫu lưu sẵn</span></div>
+            <span class="farrow">→</span>
+            <div class="fnode good"><span class="t">Trang Ca làm</span><span class="d">5 file ở thẻ "Báo cáo"; bảng Bị loại, Cảnh báo ở thẻ "Kết quả"</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Skill có sẵn, chỉ viết dữ liệu pack</span>
+        <span class="l-ok">Mới</span>
+        <span class="l-err">Dòng bị loại</span>
+      </div>
+    </div>
+
+    <h3>Các bước (B duyệt phần 1, 2026-11-11)</h3>
+    <table>
+      <tr><th>Bước</th><th>Skill</th><th>Làm gì</th></tr>
+      <tr><td>s01</td><td><code>uploaded_table_intake@1.2.0</code></td><td>đọc <code>contract_list</code>: đủ 9 cột, mã đọc dạng chữ, Mã NV không trùng, 1 … <s>200</s> 500 dòng (<code>max_rows: 500</code>, v11.1)</td></tr>
+      <tr><td>s02</td><td><code>template_columns_select@1.0.1</code></td><td>đổi tên cột sang <code>ma_nv</code>, <code>ten_nv</code>, <s><code>loai_hd_moi</code></s> <code>ma_loai_hd</code> <i>(v11.2: cột HR là mã hiện tại khi tái ký)</i>, <code>ma_mau</code>, <code>muc_luong</code>, <code>so_quyet_dinh</code>, <code>ngay_quyet_dinh</code>, <code>ngay_ket_thuc_bn</code>, <code>muc_luong_pl</code> (+ bản sao khoá <code>khoa_loai_hd</code>, <code>ma_nv_goc</code>)</td></tr>
+      <tr><td>s02f_with_code</td><td><code>rule_partition@1.0.0</code></td><td>tách dòng thiếu Mã NV; nhánh <code>unmatched</code> (dòng có mã) cấp mã cho s03 — tool đòi mỗi mã dài ≥ 1</td></tr>
+      <tr><td>s03</td><td>mới: <code>mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0</code></td><td>tra Inside một lần, <code>employeeCodes = ${s02f_with_code.unmatched.*.ma_nv}</code></td></tr>
+      <tr><td>s04c</td><td><code>uploaded_table_intake@1.1.0</code></td><td>sheet Chức danh của <code>hdld_mapping</code>, khoá <code>Mã chức danh</code></td></tr>
+      <tr><td>s04h</td><td><code>uploaded_table_intake@1.2.0</code></td><td><s>sheet HĐ, khoá cặp (Mã loại Hợp đồng, Template chuẩn …)</s> <b>v11:</b> sheet HĐ, 7 cột của file BU V2 (R-4), không khoá (một mã có thể có nhiều dòng)</td></tr>
+      <tr><td>s04j <i>(v11.2, review)</i></td><td><code>column_derive@1.1.0</code></td><td>bỏ khoảng trắng đầu / cuối của <code>Mã loại Hợp đồng hiện tại</code> (như phép nối s05c / s05d cắt khoảng trắng khoá), để khoá gom của s04k / s04m là khoá nối: "0018 " và "0018" là một nhóm, không thành hai dòng tóm tắt cùng khớp và nhân dòng HR</td></tr>
+      <tr><td>s04k <i>(v11)</i></td><td><code>table_group_summary@1.0.1</code></td><td>gom theo <code>Mã loại Hợp đồng hiện tại</code>: ký hiệu HĐ (<code>first</code>) + số ký hiệu khác nhau (<code>nunique</code>)</td></tr>
+      <tr><td>s04m <i>(v11)</i></td><td><code>table_group_summary@1.0.1</code></td><td><i>(v11.2)</i> các dòng có mũi tên, gom theo <code>Mã loại Hợp đồng hiện tại</code>: mã mới, ký hiệu mới, tên HĐ trên eContract (<code>first</code>) + số giá trị khác nhau mỗi cột (<code>nunique</code>)</td></tr>
+      <tr><td>s05a / b / c / d</td><td><code>table_lookup@1.0.0</code></td><td>nối trái lần lượt: Inside theo mã NV → Chức danh theo <code>jobCode</code> → <s>HĐ theo cặp</s> s04k theo mã HR ghi → <i>(v11.2)</i> s04m theo mã HR ghi (mã hiện tại)</td></tr>
+      <tr><td>s06a / b</td><td><code>column_derive@1.1.0</code></td><td>tính ngày, rồi tính chữ / level / cờ. <b>v11.2:</b> mã HĐ sẽ ký = mã HR ghi (HDTV) hoặc mã mới qua mũi tên (tái ký); ký hiệu HĐ, Loai_HD theo đó; cặp hợp lệ, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu là biểu thức theo bảng cố định trên mã HĐ sẽ ký (AD-28)</td></tr>
+      <tr><td>s07 / s07w</td><td><code>row_rule_check@1.2.0</code></td><td>lỗi → <code>ly_do_loi</code>; cảnh báo → <code>canh_bao</code></td></tr>
+      <tr><td>s07r_reason_values</td><td><code>column_derive@1.1.0</code></td><td>thay token <code>§cột§</code> trong lý do bằng giá trị thật của dòng (lý do trích đúng giá trị HR gõ: '5', 'HD12T ', mức lương…); row_rule_check chỉ có lý do cố định</td></tr>
+      <tr><td>s08</td><td><code>rule_partition@1.0.0</code></td><td>tách bị loại / hợp lệ</td></tr>
+      <tr><td>s08e</td><td><code>template_columns_select</code></td><td>bảng Bị loại (Mã NV, Tên NV, Mã mẫu, lý do)</td></tr>
+      <tr><td>s08w1 / s08w2</td><td><code>rule_partition</code> + <code>template_columns_select</code></td><td>bảng Cảnh báo (Mã NV, Tên NV, cảnh báo)</td></tr>
+      <tr><td>s09_x / s10_x / s11_x × 5</td><td><code>rule_partition</code> → <code>template_columns_select</code> → <code>template_report_fill@1.2.0</code> marker</td><td>HDTV, HD12T, HD24T, HD24T_PLBN, PPX</td></tr>
+    </table>
+    <p class="muted">Thứ tự chạy: s01 → s02 → s02f_with_code → s03 chạy song song với s04c, s04h; rồi s05a → … → s08. Sau s08 có 7 nhánh song song (s08e, s08w, 5 mẫu); lượt kết thúc khi tất cả xong (không có bước duyệt, OQ-T12). <code>definition.result_steps</code> = [s08e, s08w2], mỗi mục có <code>step</code>, <code>columns</code>, <code>labels</code> như HR-16: trang Ca làm vẽ 2 bảng này ở thẻ "Kết quả" (<code>RunResultTables</code>, qua <code>GET /runs/{id}/summary</code>); 5 file của các bước s11_x hiện ở thẻ "Báo cáo".</p>
+
+    <h3>Quyết định thiết kế</h3>
+    <ul>
+      <li><b>Hai cửa vào cùng một quy trình (BU 11/11): chat Tím trên Cowork (R-13) và trang chạy trên Portal (R-1); kết quả ở thẻ "Kết quả ca làm" của chat và trang Ca làm (R-10).</b> Dùng đúng thẻ chat, trang chạy và trang Ca làm có sẵn mà HR-12c, HR-16 đang dùng; không thêm trang, mục điều hướng hay component, không sửa code chat hay Cowork. Việc của 07a chỉ là dữ liệu pack: 7 input (1 mỗi lượt, 6 lưu sẵn), <code>result_steps</code> có nhãn tiếng Việt, <code>title</code> của s08e / s08w2, câu ý định. HR làm một lần cho cả đợt, không chat từng người. Nút ghim "Đính kèm bảng tính" chưa đưa file vào quy trình và nằm ngoài phạm vi.</li>
+      <li><b>Fragment <code>wf_hr_07a</code> của pack <code>hr-h5</code></b>, tắt <code>wf_hr_07</code> bằng <code>deploy: false</code> như HR-12 R-13. Finisher không cho fragment trùng id workflow của draft; mỗi pack có 1 worker.</li>
+      <li><b>Sheet HĐ là danh mục mẫu (Flow 0), theo đúng file BU.</b> <i>(v10; v11 thay bằng AD-28: sheet HĐ là bảng quy đổi tên eContract, cặp mã–mẫu nằm trong quy trình)</i>
+        <ul>
+          <li>Mỗi dòng là một cặp (mã loại HĐ, mẫu) được phép, kèm ký hiệu, tên mẫu trên eContract và các cột đề nghị thêm bên dưới.</li>
+          <li>Kiểm "mẫu khớp loại HĐ" bằng nối trái theo cặp: không tra được ⇒ E-TEMPLATE. Không cần cột <code>contract_type_codes</code> hay hàm tách chuỗi.</li>
+          <li>Ngừng dùng một mẫu: cột "Trạng thái" (đề nghị thêm), hoặc bỏ dòng; lịch sử nằm trong các phiên bản file đã lưu.</li>
+        </ul>
+      </li>
+      <li><b>Khoá cặp được kiểm ngay lúc đọc (R-15)</b> vì phép nối không chặn khoá trùng ở bảng tham chiếu. Sửa ở tầng đọc file chung (<code>_intake_checks</code>), không thêm luật riêng cho HR. <code>table_lookup</code> giữ nguyên, để không đổi hành vi của pack khác.</li>
+      <li><b>3 "file mẫu" người dùng cập nhật được (BU, 10/11):</b> Chức danh và HĐ nằm trong input lưu sẵn <code>hdld_mapping</code>; mẫu PPX là input lưu sẵn <code>tpl_ppx</code>. HR lưu bản mới trên trang cấu hình. Lượt chạy không gửi file thì dùng bản mới nhất đã lưu; lượt gửi file riêng thì chỉ lượt đó dùng file đó (<code>template_store.choose_for_run</code>).</li>
+      <li><b>4 mẫu eContract (Flow 0) = file import đã đánh dấu (4 input lưu sẵn) + danh sách field trong fragment.</b>
+        <ul>
+          <li>Fragment ghi danh sách field theo đúng thứ tự dòng "Tên dữ liệu" của sheet mẫu BU.</li>
+          <li>Nguồn mỗi field quy về một cột của bảng làm việc.</li>
+          <li>Test so fragment với sheet mẫu.</li>
+          <li>HR sửa dữ liệu hay đổi file import của mẫu thì không cần dev. Thêm mẫu có bố cục mới thì cần dev: 1 nhánh 3 bước, 1 input, golden, workflow lên phiên bản mới. Muốn HR tự thêm thì cần bước nền tảng chung (OQ-T9).</li>
+        </ul>
+      </li>
+      <li><b>Input <code>contract_list</code> khai <code>"type": "file"</code>, bắt buộc, không <code>stored</code></b>, cùng dạng với các ô file lưu sẵn của HR-12c (bỏ <code>stored</code>). Trang chạy vẽ ô chọn tệp khi kiểu là <code>file</code> (<code>workflowRunInputs.isFileInput</code>); thẻ chat cũng vậy (<code>chat_card_schema.FIELD_TYPES</code>). Không theo hr-h4 / hr-h7 (<code>"type": "table"</code>, form chỉ thành ô tệp nhờ <code>spec_inputs.normalize_upload_input_types</code>). Chưa có pack nào khai một ô <code>file</code> bắt buộc, tải mỗi lượt, cho <code>uploaded_table_intake</code>; gần nhất là HR-12c khi HR tải file riêng cho một lượt thay mẫu đã lưu. T-5 kiểm bằng golden và test pack.</li>
+      <li><b>Đầu vào 9 cột; Inside một lần cho cả đợt.</b> Mã đưa vào tool bằng <code>${s02f_with_code.unmatched.*.ma_nv}</code> (chỉ mã khác rỗng; dòng thiếu Mã NV vẫn ở bảng trái và thành E-FILE); aegis nối "a,b,c" khi gọi Inside. Danh sách HR là bảng trái, nên mã không có trên Inside được đánh dấu khi nối.</li>
+      <li><b>File PPX tạo cùng lượt (OQ-T10).</b> Cùng dữ liệu và cùng một lần kiểm; mockup BU đặt cột PPX trong cùng bảng kết quả.</li>
+      <li><b>Lỗi và cảnh báo là hai bước kiểm</b> (<code>row_rule_check@1.2.0</code> giữ mọi dòng, ghi <code>reason_column</code>). s08 chỉ tách theo <code>ly_do_loi</code>.</li>
+      <li><b>Mẫu có trong sheet HĐ nhưng chưa có nhánh điền ⇒ E-TEMPLATE</b> (cờ <code>co_nhanh_dien</code>), để danh mục và workflow lệch nhau thì báo ngay.</li>
+      <li><b>Khối server <code>lc-inside-hr</code> trong fragment chép đúng khối của hr-h6</b> (display_name, transport aegis, token_strategy user, L0, timeout); chỉ <code>allow_tools</code> khác. Lý do: dòng <code>mcp_servers</code> là chung của tenant (<code>writers._seed_servers</code>): <code>allow_tools</code> được gộp, còn <code>display_name</code> và <code>delegation_level</code> lấy theo pack cài sau. Khác nhau thì tên server sẽ đổi qua lại sau mỗi lần sync.</li>
+      <li><b>Lương và ngày do HR gõ:</b>
+        <ul>
+          <li>Lương có thể là số hoặc chữ "4.812.000"; đọc bằng cách bỏ dấu chấm, dấu phẩy, khoảng trắng rồi <code>num()</code>, như <code>money()</code> của mockup. <code>num()</code> riêng không đọc đúng dấu chấm phân cách nghìn kiểu VN.</li>
+          <li>Ngày phụ lục có thể là ô ngày Excel hoặc chữ dd/MM/yyyy; golden có cả hai ca.</li>
+        </ul>
+      </li>
+      <li><b>Mã loại HĐ ngoài 7 mã BU liệt kê</b> (0018, 0004, 0024, 0005, 0006, 0007, 0008) ⇒ E-FILE, theo [HD] UC-02. Mã đúng nhưng chọn sai mẫu ⇒ E-TEMPLATE.</li>
+      <li><b><code>dt_add_months</code> ở module mới <code>specs/expr_dates.py</code></b>; dời <code>_dt_add_days</code>, <code>_dt_add</code> sang cùng module để engine ≤ 1010 dòng; stdlib <code>calendar</code>.</li>
+    </ul>
+
+    <h3>v12 — Không quy đổi: mã HR ghi là HĐ sẽ ký, cặp (mã, mẫu) đọc từ sheet HĐ (AD-32, chờ B duyệt)</h3>
+    <p>BU 13/11, trả lời ghi chú "quy đổi theo cột mũi tên" của file mẫu: <i>"cái này bỏ đi nhé", "ko quy đổi gì hết nhé em", "cột C là hợp đồng sẽ ký luôn ấy"</i>; file template cuối BU gửi đã xoá các cột phía sau (mũi tên). File <code>Template Econtract.PPX. Mapping (2).xlsx</code> là chuẩn mới. 5 sheet mẫu (HDTV, HD12T, HD24T, HD24T_PLBN, PPX) có tiêu đề giống từng ô 5 file mẫu lưu sẵn v2 ⇒ không đổi file mẫu. Đổi: sheet HĐ, nghĩa cột C của file danh sách ký.</p>
+    <table>
+      <tr><th>Sheet HĐ (file BU 13/11)</th><th>Mã</th><th>Ký hiệu</th><th>Mẫu chuẩn (cột D)</th></tr>
+      <tr><td>Thử việc 01 / 02 tháng</td><td>0018 / 0004</td><td>THV</td><td>HDTV</td></tr>
+      <tr><td>HĐLĐ xác định thời hạn / 12 tháng</td><td>0024 / 0005</td><td>PR3 / PR4</td><td>HD12T</td></tr>
+      <tr><td>HĐLĐ 24 / 36 tháng</td><td>0006 / 0007</td><td>PR6 / PR5</td><td>HD24T</td></tr>
+      <tr><td>HĐ không thời hạn (2 dòng)</td><td>0008</td><td>PR2</td><td>HD24T, HD24T_PLBN</td></tr>
+      <tr><td>Khoán dịch vụ, khoán 06 tháng, thoả thuận hợp tác</td><td>0012, 0014, 0017</td><td>HDDV, KHO, KDV</td><td>(trống ⇒ không ký qua quy trình này)</td></tr>
+    </table>
+    <p><b>Luật mới (deterministic, fail-loud):</b></p>
+    <ul>
+      <li><b>Mã HĐ sẽ ký = mã HR ghi</b> ở cột "Mã loại HĐ" (cột C), mọi mẫu. Không quy đổi, không đọc mã HĐ hiện tại.</li>
+      <li><b>Cặp hợp lệ đọc từ sheet HĐ</b>, khoá (cột A, cột D) — dữ liệu BU, HR thêm / bỏ cặp bằng cách lưu bản mới của <code>hdld_mapping</code>, không cần dev (trở lại cách v10, R-4 golden "thêm dòng 0006 + HD24T_PLBN"). Không có cặp ⇒ E-TEMPLATE "Mẫu '&lt;mẫu&gt;' không dùng được cho HĐ &lt;mã&gt; (sheet HĐ không có cặp này)". Bỏ luật riêng HDTV và luật "không có mũi tên".</li>
+      <li><b>Ký hiệu HĐ</b> (số tài liệu, PPX) = cột B theo mã; một mã hai ký hiệu khác nhau ⇒ E-FILE nêu mã (giữ luật gom + <code>nunique</code> của v11.2).</li>
+      <li><b>Bảng cố định trong quy trình</b> (file BU không có; theo mã HĐ sẽ ký; OQ-B20 giữ cách cố định). Ô "?" là đề xuất chờ BU — đến khi BU trả lời, dùng giá trị đề xuất; nếu BU bảo chưa có, để trống ⇒ dòng mã đó E-TEMPLATE "chưa có …" (không điền đoán âm thầm):</li>
+    </ul>
+    <table>
+      <tr><th>Mã</th><th>Thời hạn</th><th>Chặn khi đã có 2 HĐ liên tiếp</th><th>Ký hiệu tên tài liệu</th><th>Loai_HD (HD24T, PLBN)</th></tr>
+      <tr><td>0018, 0004</td><td>theo chức danh</td><td>Không</td><td>HĐTV</td><td>—</td></tr>
+      <tr><td>0024</td><td>12 tháng</td><td>Có</td><td>HĐ12TH ? (OQ-B22)</td><td>—</td></tr>
+      <tr><td>0005</td><td>12 tháng</td><td>Có</td><td>HĐ12TH</td><td>—</td></tr>
+      <tr><td>0006</td><td>24 tháng</td><td>Có</td><td>HĐ24TH</td><td>Hợp đồng lao động xác định thời hạn 24 tháng</td></tr>
+      <tr><td>0007</td><td>36 tháng</td><td>Có</td><td>HĐ36TH ? (OQ-B22)</td><td>Hợp đồng lao động xác định thời hạn 36 tháng ? (OQ-B23)</td></tr>
+      <tr><td>0008</td><td>không thời hạn</td><td>Không</td><td>HĐKXĐTH</td><td>Hợp đồng lao động không xác định thời hạn</td></tr>
+    </table>
+    <ul>
+      <li><b>Loai_HD từ bảng cố định, không từ cột "Tên Hợp đồng"</b> của sheet HĐ: cột đó là tên nội bộ, viết không thống nhất ("HĐLĐ Xác định thời hạn36 tháng", "Hợp đồng không thời hạn (kèm Phụ lục bổ nhiệm)"), khác chữ ghi trên hợp đồng ở dòng mẫu HD24T (OQ-B15). Thời hạn, chặn 2 HĐ như bảng v10 (0024: 12, 0007: 36, chặn 0024 / 0005 / 0006 / 0007).</li>
+      <li><b>Bỏ:</b> s04m, s05d (cột mũi tên); E-FILE "Mã loại HĐ hiện tại HR ghi khác Inside" và cảnh báo "Inside không có mã loại HĐ hiện tại" (OQ-T23 — mã HR ghi giờ là mã sẽ ký, không so được với mã hiện tại); E-FILE trùng mã mới / ký hiệu mới / tên mới; E-TEMPLATE HDTV sai mã, không có mũi tên.</li>
+      <li><b>Thêm (cùng số bước, 37):</b> s04m → <code>s04m_contract_pair</code> (<code>table_group_summary@1.0.1</code> gom theo (mã, mẫu) đã cắt khoảng trắng ⇒ mỗi cặp một dòng, không nhân dòng HR); s05d → <code>s05d_join_contract_pair</code> (<code>table_lookup@1.0.0</code> nối trái theo (<code>khoa_loai_hd</code>, <code>khoa_ma_mau</code>)). s02 thêm bản sao khoá <code>khoa_ma_mau</code>; s04j cắt khoảng trắng cả mã lẫn mẫu. Không thêm skill, không đổi code nền tảng.</li>
+      <li><b>File danh sách ký:</b> tiêu đề cột C trở lại <b>"Mã loại HĐ mới"</b> (BU gọi "hợp đồng sẽ ký"; OQ-B24, đề xuất). File mẫu tải về (sample) đổi ghi chú: bỏ đoạn quy đổi mũi tên, ghi "Cột C: mã loại HĐ sẽ ký; cột D: mẫu, phải là cặp có trong sheet HĐ"; sheet "Mã mẫu" liệt kê đúng 8 cặp của sheet HĐ. File dữ liệu test 6 dòng CI đổi mã sang mã sẽ ký.</li>
+      <li><b>HD24T_PLBN chỉ với 0008</b> theo sheet HĐ BU 13/11. Trả lời HR 12/11 "0006, 0007 dùng được HĐ24T_PLBN" là theo nghĩa quy đổi (ký 0008). Nếu HR thật sự ký 0006 / 0007 kèm phụ lục: BU thêm dòng vào sheet HĐ, không đổi code (OQ-B25).</li>
+      <li><b><code>hdld_mapping</code> v3</b> trên CI: tách lại 2 sheet "Chức danh" + "HĐ" từ file BU 13/11 (ngoài repo), lưu bằng <code>factory.admin</code> như v2. Fixture <code>hr07a-mapping-synthetic.xlsx</code> đổi sheet HĐ sang 5 cột; <code>hr07a-mapping-conflicting-target.xlsx</code> → <code>hr07a-mapping-conflicting-symbol.xlsx</code> (một mã hai ký hiệu); <code>hr07a-mapping-no-arrow-0005.xlsx</code> → <code>hr07a-mapping-no-pair-0005.xlsx</code> (bỏ cặp 0005 + HD12T); thêm lại <code>hr07a-mapping-plbn-0006.xlsx</code> (thêm cặp 0006 + HD24T_PLBN ⇒ hợp lệ, không đổi workflow). Golden tính lại, ghi số mới.</li>
+      <li><b>Phiên bản:</b> <code>wf_hr_07a</code> 1.3.0 (đổi nghĩa cột input), <code>pack_version</code> 1.3.0 ⇒ A ký lại RAI (luật chọn loại HĐ đổi).</li>
+    </ul>
+
+    <h3>v11.2 — Sheet HĐ theo file BU V2, quy đổi theo cột mũi tên (AD-28, chờ B duyệt) — <i>thay bởi v12 (AD-32): BU 13/11 bỏ quy đổi</i></h3>
+    <p>B 12/11: "HĐ là quy đổi tên trên eContract khi HR import lên eContract; theo file này làm chuẩn" (<code>Script AI_HĐLĐ_V2.xlsx</code>). BU 12/11 (qua B): mã loại HĐ HR ghi trong file danh sách ký được quy đổi <b>"theo cột mũi tên"</b> — ví dụ nhân viên đang HĐ 36 tháng, HR ghi <b>0007</b>, hệ thống đổi sang <b>0008</b>. Sheet HĐ (không có dữ liệu cá nhân): nửa trái là loại HĐ hiện tại (mã, ký hiệu, tên, tên mẫu eContract); mũi tên "-&gt;" dẫn sang HĐ mới (tên HĐ trên eContract, ký hiệu mới, mã mới); cột K–L là đợt dự báo, của Flow 0, bỏ qua.</p>
+    <table>
+      <tr><th>Dòng HR</th><th>Mã HR ghi</th><th>Mã HĐ sẽ ký</th><th>Ký hiệu HĐ (số tài liệu, PPX)</th><th>Loai_HD (HD24T, PLBN)</th></tr>
+      <tr><td>Mã mẫu = HDTV (nhân viên mới, thử việc)</td><td>0018 / 0004 = HĐ thử việc sẽ ký</td><td>giữ nguyên, không qua mũi tên</td><td>"Ký hiệu Hợp đồng hiện tại" của dòng mã đó (THV)</td><td>—</td></tr>
+      <tr><td>Mã mẫu khác (tái ký)</td><td>mã HĐ <b>hiện tại</b> của nhân viên</td><td>"Mã loại Hợp đồng mới" của dòng có mũi tên (0018/0004 ⇒ 0005 · 0024/0005 ⇒ 0006 · 0006/0007 ⇒ 0008)</td><td>"Ký hiệu Hợp đồng mới" (PR4 / PR6 / PR2)</td><td>"Tên Hợp đồng mới (Econtract)"</td></tr>
+    </table>
+    <p>Thông tin file BU không có, cố định trong quy trình theo <b>mã HĐ sẽ ký</b> (OQ-B20; đề xuất cố định):</p>
+    <table>
+      <tr><th>Mã HĐ sẽ ký</th><th>Mẫu dùng được</th><th>Thời hạn</th><th>Chặn khi đã có 2 HĐ liên tiếp</th><th>Ký hiệu tên tài liệu</th></tr>
+      <tr><td>0018, 0004</td><td>HDTV</td><td>theo chức danh</td><td>Không</td><td>HĐTV</td></tr>
+      <tr><td>0005</td><td>HD12T</td><td>12 tháng</td><td>Có</td><td>HĐ12TH</td></tr>
+      <tr><td>0006</td><td>HD24T</td><td>24 tháng</td><td>Có</td><td>HĐ24TH</td></tr>
+      <tr><td>0008</td><td>HD24T, HD24T_PLBN</td><td>không thời hạn</td><td>Không</td><td>HĐKXĐTH</td></tr>
+    </table>
+    <ul>
+      <li><b>Khớp trả lời của HR 12/11:</b> "0006, 0007 dùng được mẫu HĐ24T_PLBN" = nhân viên đang 0006 / 0007 ⇒ ký 0008 kèm phụ lục (OQ-B-BU2). 0007 và 0024 chỉ là mã hiện tại, không là mã sẽ ký ⇒ không cần thời hạn 36 tháng hay ký hiệu tên tài liệu cho 0007 / 0024 (đóng OQ-B4, OQ-B19). Ký hiệu tên tài liệu lấy từ dòng mẫu BU; HR 12/11 xác nhận tên file HĐ dạng "Mã – Họ tên – HĐTV".</li>
+      <li><b>Bị loại có lý do (E-TEMPLATE):</b> HDTV với mã khác 0018 / 0004; tái ký mà mã hiện tại không có mũi tên trong sheet (0008, 0012, 0014, 0017 — "Loại HĐ hiện tại &lt;mã&gt; không có HĐ chuyển tiếp trong sheet HĐ"); mẫu HR chọn không dùng được cho mã HĐ sẽ ký, lý do nêu cả hai mã ("Mẫu HD12T không dùng được cho HĐ 0006, quy đổi từ 0005"). Mã ngoài 7 mã BU vẫn E-FILE.</li>
+      <li><b>Trùng mã trong sheet là bình thường</b> (0008 có 2 dòng hiện tại; 0005, 0006, 0008 là đích của 2 mũi tên). Nối thẳng sẽ nhân đôi dòng HR, nên gom trước bằng <code>table_group_summary@1.0.1</code> (có sẵn, có <code>first</code> / <code>nunique</code>): s04k gom nửa trái theo mã hiện tại (ký hiệu); s04m gom các dòng có mũi tên theo mã hiện tại (mã mới, ký hiệu mới, tên mới). Một mã có hai giá trị khác nhau ⇒ dòng HR dùng mã đó E-FILE nêu mã; không lấy bừa giá trị đầu (§0 fail-loud).</li>
+      <li><b>Không đọc bảng cặp từ cột "Tên Hợp đồng Econtract":</b> tên mẫu eContract mang hậu tố phiên bản ("02.2026", "09.09.2026"), BU đổi khi lên mẫu mới ⇒ so tên sẽ gãy âm thầm mỗi lần đổi. Bảng cặp theo mã HĐ sẽ ký ổn định hơn.</li>
+      <li><b>Cột của file HR:</b> tiêu đề "Mã loại HĐ mới" đổi thành <b>"Mã loại HĐ"</b>, mô tả "tái ký: mã HĐ hiện tại; thử việc: 0018 / 0004" (OQ-B21). Rủi ro HR ghi sai mã hiện tại ⇒ ra sai loại HĐ mà không báo: đề xuất đối chiếu với <code>currentContract</code> của Inside (OQ-T23).</li>
+      <li><b>Bỏ kiểm cũ:</b> Trạng thái trống / ngừng dùng (AD-20 phần Trạng thái), cột Chặn phải là Có / Không (AD-16): nay là hằng của quy trình. Test đỏ-khi-gỡ của hai luật này đổi thành test cho quy đổi, bảng cặp và luật trùng giá trị.</li>
+      <li><b><code>hdld_mapping</code> lưu = 2 sheet "Chức danh" + "HĐ" tách từ file BU</b> (bỏ sheet mẫu, Rules, PPX). Sheet Chức danh có tên, email người ký thật ⇒ cần A cho phép trước khi lưu lên CI (OQ-T8, OQ-T22).</li>
+      <li><b>Fixture + golden:</b> <code>hr07a-mapping-synthetic.xlsx</code> đổi sheet HĐ sang 7 cột BU V2 (mã / ký hiệu / tên loại HĐ chép từ file BU vì không phải dữ liệu cá nhân; bỏ cột K–L có host nội bộ). <code>hr07a-mapping-duplicate-pair.xlsx</code> → <code>hr07a-mapping-conflicting-target.xlsx</code> (một mã hiện tại hai mã mới); <code>hr07a-mapping-plbn-0006.xlsx</code> → <code>hr07a-mapping-no-arrow-0005.xlsx</code> (bỏ mũi tên của 0005). File danh sách ký giả đổi mã sang mã hiện tại (vd "0018 + HD12T", "0007 + HD24T_PLBN"), giữ số người mỗi nhóm; golden tính lại và ghi số mới.</li>
+      <li><b>5 file mẫu lưu sẵn</b> đã tách từ file BU: sheet <code>Import</code>, giữ dòng tiêu đề BU (PPX 5 dòng), bỏ cột nhãn, dòng chú thích / nguồn / dòng mẫu, thêm dòng marker. Đã kiểm khớp từng ô với 5 fixture, điền thử bằng <code>fill_marker_template</code> thật, không còn email / số điện thoại / tên tác giả.</li>
+    </ul>
+
+    <h3>Đề nghị BU thêm vào sheet HĐ (dữ liệu, không phải code) — <i>thay bởi v11.2 (AD-28): BU không thêm; giá trị dưới nằm trong quy trình theo mã HĐ sẽ ký</i></h3>
+    <table>
+      <tr><th>Cột thêm</th><th>Giá trị ban đầu</th><th>Vì sao cần</th></tr>
+      <tr><td>Ký hiệu tên tài liệu</td><td>0018, 0004: HĐTV · 0005: HĐ12TH · 0006: HĐ24TH · 0008: HĐKXĐTH (lấy từ dòng mẫu) · 0024, 0007: BU điền</td><td>Tên tài liệu dùng ký hiệu khác số tài liệu (OQ-B4)</td></tr>
+      <tr><td>Tên loại HĐ ghi trên hợp đồng</td><td>0006: "Hợp đồng lao động xác định thời hạn 24 tháng" · 0008: "Hợp đồng lao động không xác định thời hạn" (dòng mẫu HD24T) · 0007: BU điền</td><td>Field Loai_HD của HD24T và HD24T_PLBN. Dòng mẫu khác cột "Tên Hợp đồng", và nguồn ghi "HĐ!E2" giờ là cột tên mẫu eContract (OQ-B15)</td></tr>
+      <tr><td>Thời hạn</td><td>Theo chức danh (0018, 0004) · 12 (0005, 0024) · 24 (0006) · 36 (0007) · Không thời hạn (0008)</td><td>Cách tính ngày kết thúc (tài liệu BU mục 3, UC-05)</td></tr>
+      <tr><td>Chặn khi đã có 2 HĐ liên tiếp</td><td>Có: 0024, 0005, 0006, 0007 · Không: các mã khác</td><td>V2 (tài liệu BU mục 8)</td></tr>
+      <tr><td>Trạng thái</td><td>Đang dùng</td><td>Ngừng dùng mẫu mà không xoá (UC-00)</td></tr>
+    </table>
+    <p class="muted">Nếu BU không muốn thêm cột, 4 thông tin đầu nằm trong fragment (đổi luật cần dev). Đề xuất thêm cột vì BU muốn người dùng tự bổ sung dữ liệu.</p>
+
+    <h3>Hợp đồng nguồn (đề nghị cho Inside + aegis): <code>lc-inside-hr.getEmployeeProfilesByCodes</code></h3>
+    <p>Input <code>{"employeeCodes": string[1..200]}</code>. Output <code>{"totalEmployee": int, "data": [...]}</code>, một dòng cho mỗi mã tìm thấy. Mọi ngày trả <code>dd/MM/yyyy</code>, không kèm giờ. "" và null đều là thiếu. <code>effects: read</code>, <code>L0</code>.</p>
+    <table>
+      <tr><th>Field (UC-03)</th><th>Kiểu</th><th>Dùng cho</th></tr>
+      <tr><td><code>employeeCode</code>, <code>employeeName</code></td><td>string</td><td>khoá nối; Họ tên; W-NAME</td></tr>
+      <tr><td><code>longChauStartDate</code></td><td>dd/MM/yyyy</td><td>bắt đầu thử việc</td></tr>
+      <tr><td><code>currentContract</code>, <code>currentContractEndDate</code></td><td>string, dd/MM/yyyy | null <i>(AD-31: thực tế <code>MM/dd/yyyy HH:mm:ss</code>)</i></td><td>bắt đầu HĐ tái ký</td></tr>
+      <tr><td><code>dateOfBirth</code>, <code>placeOfBirth</code>, <code>gender</code></td><td>dd/MM/yyyy, string</td><td>người lao động</td></tr>
+      <tr><td><code>idCardAddress</code>, <code>idCardNumber</code>, <code>idCardIssueDate</code>, <code>idCardIssuePlace</code></td><td>string, dd/MM/yyyy <i>(AD-31: <code>idCardIssueDate</code> thực tế <code>MM/dd/yyyy HH:mm:ss</code> | null)</i></td><td>CCCD (giữ số 0 đầu)</td></tr>
+      <tr><td><code>phoneNumber1</code>, <code>fptEmail</code></td><td>string</td><td>người nhận eContract; 07b</td></tr>
+      <tr><td><code>jobCode</code>, <code>fptLevel</code></td><td>string ("2.1N" trên Inside CI; "21N" vẫn nhận)</td><td>nối Chức danh; level HĐ, level phụ lục</td></tr>
+      <tr><td><code>hasTwoConsecutiveFixedTermContracts</code></td><td>boolean | null</td><td>V2</td></tr>
+      <tr><td><code>ppxCode</code>, <code>employeeRecordNumber</code></td><td>string | null</td><td>file PPX</td></tr>
+    </table>
+
+    <h3>Hợp đồng nguồn — bản chạy với Inside hiện tại (v10, B duyệt 2026-11-12; server aegis <code>lc-hr-profile</code>, 17 trường — AD-27)</h3>
+    <p>Đã gọi thử Inside CI (tài khoản HR do B cấp, chỉ xem cấu trúc, không lưu giá trị). API có sẵn <code>GET /api/inside/v2/employee-working-info/get-employee-profile-by-code?EmployeeCode=…</code> trả đúng 19 field ở bảng trên, cùng tên, cùng thứ tự. Khác đề nghị ở 4 điểm:</p>
+    <table>
+      <tr><th>Thấy trên CI</th><th>Cách làm (v10)</th></tr>
+      <tr><td>Truyền <code>a,b,c</code> (BU 12/11: "truyền vào theo kiểu a,b,c"): hiện chỉ trả <b>một object</b> (1 hồ sơ), không phải danh sách. Gọi từng mã thì đúng.</td><td>Giữ thiết kế một lần gọi cho cả đợt. Chờ Inside sửa để trả danh sách (OQ-T21). <b>Đã xong phía Inside (gọi lại 12/11: 10 mã ⇒ 9 hồ sơ, đủ mọi mã có hồ sơ)</b>; không còn giới hạn file 1 nhân viên.</td></tr>
+      <tr><td>Tham số aegis là chuỗi: không có kiểu mảng cho query.</td><td>Tool aegis <code>getEmployeeProfilesByCodes</code> nhận <code>employeeCodes</code> là chuỗi <code>"a,b,c"</code> gắn vào <code>EmployeeCode</code>. Phía AgentOS: thêm chú thích chung <code>x-agentos-list-separator</code> vào input schema của tool; <code>mcp_arg_format.render_arguments</code> nối danh sách thành chuỗi bằng dấu đó trước khi gửi (cùng cơ chế với <code>x-agentos-date-format</code> đang có). Bước s03 không đổi.</td></tr>
+      <tr><td>Kết quả là một object (sau này là mảng), không có <code>totalEmployee</code>.</td><td>(Cập nhật 12/11, sau khi Inside sửa: truyền <code>a,b,c</code> nay trả <b>mảng</b> mọi hồ sơ tìm thấy; trùng mã gộp 1 dòng.) Không cần <code>response.select</code>: hub đọc mảng trần thành <code>{"items": [...]}</code> (quy ước chung <code>mcp_wire.hub_view</code>, spec mcp-aegis-inside R-5; ams-w1, ams-w6 đang dùng). Hợp đồng AgentOS: output <code>{"items": [19 field]}</code>, bỏ <code>totalEmployee</code>; s05a đọc <code>${s03_inside.items}</code>.</td></tr>
+      <tr><td>Không mã nào tìm thấy ⇒ 404 <code>{"error":"EMPLOYEE_NOT_FOUND","message":"Không tìm thấy nhân viên."}</code>. Có mã sai lẫn trong danh sách ⇒ mã sai bị bỏ qua (dòng đó E-INSIDE).</td><td>(B 12/11, chọn (b)) 404 "không tìm thấy ai" là lỗi của Inside: lượt dừng ở s03, báo đúng câu của Inside "Không tìm thấy nhân viên.", HR sửa file rồi chạy lại (như "lỗi API Inside thì dừng cả lượt", v5). Mã sai lẫn trong file thì Inside bỏ qua ⇒ chỉ dòng đó E-INSIDE. 401/403 vẫn dừng lượt như cũ.</td></tr>
+      <tr><td><code>currentContractEndDate</code> có giờ: <s><code>dd/MM/yyyy HH:mm:ss</code></s> <b><code>MM/dd/yyyy HH:mm:ss</code></b> (AD-31: đo lại 13/11 — lần thử 12/11 chỉ ghi dạng chữ số, không ghi thứ tự ngày / tháng); <code>idCardIssueDate</code> cũng <code>MM/dd/yyyy HH:mm:ss</code> (AD-31); <code>longChauStartDate</code>, <code>dateOfBirth</code> <code>dd/MM/yyyy</code>. Một số field null (ngày cấp, nơi cấp, địa chỉ CCCD, số hồ sơ NS) trên dữ liệu CI.</td><td>Output schema cho phép giờ ở hai field này; s06a đọc chúng theo <code>MM/dd/yyyy HH:mm:ss</code> (AD-31; định dạng <code>column_formats</code> đã hỗ trợ). Field null ⇒ V1 / thiếu PPX như spec (không đổi luật). Mock đổi theo mẫu thật (ngày có giờ, bỏ <code>totalEmployee</code>), ghi <code>verified_against: 2026-11-12</code>.</td></tr>
+    </table>
+    <p class="muted">Cũng kiểm: <code>fptLevel</code> trên CI có dạng "2.1N" (bảng trên ghi "21N") — T-5 kiểm lại luật chuẩn hoá level (V5) với dạng này. Lưu ý bảo mật cho B: SSO beta nhận mật khẩu bất kỳ và token đó đọc được hồ sơ HR trên Inside CI.</p>
+
+    <h3>Cột tính (s06a, s06b: <code>column_derive@1.1.0</code>)</h3>
+    <pre>s06a — ngày (column_formats: longChauStartDate, dateOfBirth dd/MM/yyyy; currentContractEndDate, idCardIssueDate MM/dd/yyyy HH:mm:ss (AD-31, thay AD-23); 2 ngày phụ lục dd/MM/yyyy)
+  so_ngay_tv    = số trong "Thời hạn thử việc"                  # "60 ngày" ⇒ 60
+  ngay_bat_dau  = longChauStartDate                              Thời hạn == "Theo chức danh"
+                  dt_add_days(currentContractEndDate, 1)         các trường hợp khác
+  ngay_ket_thuc = dt_add_days(ngay_bat_dau, so_ngay_tv - 1)     Theo chức danh
+                  dt_add_days(dt_add_months(ngay_bat_dau, N), -1) N = 12 / 24 / 36
+                  null                                           Không thời hạn
+  pl_bat_dau    = ngày muộn hơn (ngay_bat_dau, ngay_quyet_dinh)       # dt_gt
+  pl_ket_thuc   = ngay_ket_thuc_bn nếu ngay_ket_thuc null, ngược lại ngày sớm hơn hai ngày
+
+s06b — chữ và cờ
+  *_ec  = dt_text(…, 'dd-MM-yyyy')      *_ppx = dt_text(…, 'dd/MM/yyyy')
+  so_tai_lieu      = ma_nv + '/' + dt_text(ngay_bat_dau, 'ddMMyyyy') + '/' + "Ký hiệu Hợp đồng" + '/FLC'
+  ten_tai_lieu     = ma_nv + ' - ' + employeeName + ' - ' + "Ký hiệu tên tài liệu"
+  tu_ngay_den_ngay = ngay_bat_dau_ec + ' đến ngày ' + ngay_ket_thuc_ec   (không thời hạn: ngay_bat_dau_ec)
+  level_fpt_chuan  = "2.1N" giữ nguyên; "21N" ⇒ "2.1N"; không đúng ^[0-9][.]?[0-9][A-Z]$ ⇒ ""    (V5)
+  level_hd         = '2.1N' nếu Khối == 'Khối Shop'; '2.1N' nếu chữ M và số ≥ 3.2; còn lại level_fpt_chuan
+  luong_hop_le     = num(bỏ '.', ',', ' ' khỏi cell_text(muc_luong)) &gt; 0     # "4.812.000" và 4812000 đều đọc được
+  co_nhanh_dien    = ma_mau in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN']
+  ten_to_chuc = 'Công Ty Cổ Phần Dược Phẩm FPT Long Châu'; action_ppx = 'CREATE'; bao_gom_thu_viec = 'N'</pre>
+    <p class="muted">Đây là ý nghĩa của từng cột; biểu thức viết ở T-5 và được golden kiểm. Cột tiếng Việt của sheet đọc qua <code>col['…']</code>.</p>
+
+    <h3>Điền mẫu</h3>
+    <ul>
+      <li><b>File mẫu</b> = file import thật của eContract / PPX: giữ tiêu đề, thêm một dòng đánh dấu ngay dưới (PPX: dưới 5 dòng tiêu đề). <b>Tên đánh dấu</b> = "Tên dữ liệu" (PPX: mã field dòng 3) viết thường, bỏ dấu, ký tự khác chữ / số thành <code>_</code>; field lặp thêm <code>_2</code>, <code>_3</code>… theo thứ tự cột.</li>
+      <li><b>Nguồn trong sheet mẫu ⇒ cột làm việc:</b>
+        <ul>
+          <li>"Inside" ⇒ field cùng nghĩa (ngày dùng <code>*_ec</code>).</li>
+          <li>"Chức danh'!X2" ⇒ cột có tiêu đề ở chữ X của sheet Chức danh, đọc theo tên.</li>
+          <li>"HĐ!B2" ⇒ ký hiệu / số / tên tài liệu.</li>
+          <li>"QHLĐ import" ⇒ cột của file HR.</li>
+          <li>Câu tính ngày ⇒ cột s06.</li>
+          <li>"Mặc định" ⇒ hằng số.</li>
+          <li>"Rules tổng quan'!B20" ⇒ <code>level_hd</code>.</li>
+          <li>"Level Inside" ⇒ level FPT.</li>
+        </ul>
+        Bảng đầy đủ field → cột cho từng mẫu sinh trong T-5 và nằm trong test.</li>
+    </ul>
+    <table>
+      <tr><th>Mẫu</th><th>Field</th><th>Chỗ riêng / điểm cần BU xác nhận</th></tr>
+      <tr><td>HDTV (0018, 0004)</td><td>55, B–BD</td><td>Thoi_han_HD, Ngay_bat_dau_HD, Ngay_ket_thuc_HD tách riêng; 2 người ký, 2 người đóng dấu. AX / AY ("Tên / Email người đóng dấu 1") trỏ Chức danh Z / AA, tức Email người xem xét 2 và một cột trống (OQ-B5).</td></tr>
+      <tr><td>HD12T (0005, 0024)</td><td>43, B–AR</td><td>tu_ngay_den_ngay; chuc_danh = chức danh chạy HĐ chính thức; level</td></tr>
+      <tr><td>HD24T (0006, 0007, 0008)</td><td>29, B–AD</td><td>Loai_HD = "Tên loại HĐ ghi trên hợp đồng" (OQ-B15); Tungay_denngay (KTH: chỉ ngày bắt đầu, khớp dòng "Mẫu KTH")</td></tr>
+      <tr><td>HD24T_PLBN (0008; 0006 / 0007 khi HR thêm dòng)</td><td>65, B–BN</td><td>Như HD24T, cộng phụ lục: số / ngày quyết định, ngày phụ lục, Chuc_danh_bo_nhiem = "Tên chức danh Inside", Level_PL (OQ-B13), lương phụ lục. BH / BI và BJ / BK đều trỏ người đóng dấu 1 (OQ-B5).</td></tr>
+      <tr><td>PPX</td><td>27, B–AB (cột B marker <code>action</code>)</td><td>R-9; tiêu đề 5 dòng; dòng 6–7 (Chú thích, Nguồn) của sheet là ghi chú, không có trong file import thật (OQ-T11)</td></tr>
+    </table>
+
+    <h3>Kiểm dòng</h3>
+    <table>
+      <tr><th>Bước</th><th>Mã</th><th>Điều kiện</th><th>Lý do ghi cho HR</th></tr>
+      <tr><td>s07</td><td>E-FILE</td><td>ô bắt buộc trống · mã loại HĐ ngoài 7 mã của BU · <code>luong_hop_le == false</code> · ngày phụ lục có chữ mà không đọc được · Mã NV HR gõ có khoảng trắng thừa ở đầu / cuối, khác mã mà phép nối Inside dùng (AD-17)</td><td>Dòng file sai: &lt;chi tiết&gt;</td></tr>
+      <tr><td>s07</td><td>E-TEMPLATE</td><td><b>v11.2:</b> HDTV với mã khác 0018 / 0004 · tái ký mà mã hiện tại không có mũi tên ở sheet HĐ · mẫu không dùng được cho mã HĐ sẽ ký · <code>co_nhanh_dien == false</code>. <s>Trạng thái trống / ngừng dùng (AD-20) · cột Chặn không phải Có / Không (AD-16)</s></td><td>Mẫu &lt;id&gt; không dùng được cho HĐ &lt;mã sẽ ký&gt; (quy đổi từ &lt;mã HR ghi&gt;) / Loại HĐ hiện tại &lt;mã&gt; không có HĐ chuyển tiếp trong sheet HĐ / chưa có nhánh điền</td></tr>
+      <tr><td>s07</td><td>E-FILE <i>(v11)</i></td><td>sheet HĐ ghi 2 giá trị khác nhau (ký hiệu, mã mới, ký hiệu mới, tên HĐ eContract) cho mã HR ghi của dòng</td><td>Sheet HĐ ghi nhiều ký hiệu / tên HĐ eContract khác nhau cho loại HĐ &lt;mã&gt;</td></tr>
+      <tr><td>s07</td><td>E-FILE <i>(v11.2, OQ-T23)</i></td><td>có trên Inside, tái ký (Mã mẫu khác HDTV), mã HR ghi thuộc 7 mã, <code>currentContract</code> khác rỗng và khác mã HR ghi</td><td>Dòng file sai: Mã loại HĐ hiện tại HR ghi &lt;a&gt; khác Inside &lt;b&gt;</td></tr>
+      <tr><td>s07</td><td>E-PLBN</td><td><code>ma_mau == 'HD24T_PLBN'</code> và một trong 4 cột phụ lục trống (mỗi cột một luật)</td><td>Thiếu &lt;tên cột&gt; của phụ lục bổ nhiệm</td></tr>
+      <tr><td>s07</td><td>E-INSIDE</td><td><code>_join_status == "left_only"</code> ở lần nối Inside (AD-5)</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
+      <tr><td>s07</td><td>V1</td><td>có trên Inside và, với mỗi field Inside f: <code>ma_mau in [mẫu dùng f]</code> và f trống (gồm <code>longChauStartDate</code> cho HDTV, <code>currentContractEndDate</code> cho mẫu tái ký)</td><td>Thiếu &lt;field&gt; trên Inside</td></tr>
+      <tr><td>s07</td><td>V2</td><td>có trên Inside, cờ == true và "Chặn khi đã có 2 HĐ liên tiếp" == Có</td><td>Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký</td></tr>
+      <tr><td>s07</td><td>V1 (AD-19)</td><td>có trên Inside, "Chặn khi đã có 2 HĐ liên tiếp" == Có và cờ trống / null</td><td>Thiếu cờ đã có 2 HĐ có thời hạn liên tiếp (hasTwoConsecutiveFixedTermContracts) trên Inside</td></tr>
+      <tr><td>s07</td><td>V4</td><td>có trên Inside và (Chức danh không tra được · thiếu người ký / xem xét / đóng dấu / chức danh HĐ mà mẫu dùng · Khối trống với mẫu có level: HD12T, HD24T, HD24T_PLBN, AD-20)</td><td>Thiếu &lt;cột&gt; ở sheet Chức danh</td></tr>
+      <tr><td>s07</td><td>V5</td><td>có trên Inside, mẫu có level và <code>level_fpt_chuan == ""</code></td><td>Level FPT "&lt;giá trị&gt;" không chuẩn hoá được</td></tr>
+      <tr><td>s07w</td><td>W-NAME</td><td>có trên Inside và <code>ten_nv != employeeName</code> (bỏ khoảng trắng thừa)</td><td>HR nhập "…", Inside là "…"</td></tr>
+      <tr><td>s07w</td><td>E-PPX-DATA</td><td><code>ppxCode == ""</code> hoặc <code>employeeRecordNumber == ""</code></td><td>Thiếu &lt;field&gt;, không vào file PPX</td></tr>
+      <tr><td>s07w</td><td>W <i>(v11.2, OQ-T23)</i></td><td>có trên Inside, tái ký, <code>currentContract</code> trống</td><td>Inside không có mã loại HĐ hiện tại, chưa đối chiếu được</td></tr>
+    </table>
+    <p class="muted">Toán tử dùng (<code>== != in contains</code>) có trong <code>MULTI_COND_OPS</code>. Nhóm "mẫu dùng field f" sinh từ sheet mẫu (nguồn Inside), giống <code>needs</code> của mockup.</p>
+
+    <h3>Điểm lệch so với đề xuất của BU</h3>
+    <table>
+      <tr><th>Hành vi</th><th>BU</th><th>Spec này</th><th>Căn cứ</th></tr>
+      <tr><td>Lỗi API Inside</td><td>Ghi lý do cho nhân viên đó, thử lại 3 lần</td><td>Gọi một lần cho cả đợt: lỗi ⇒ lượt dừng, báo, HR chạy lại. Mã không có vẫn là E-INSIDE từng dòng.</td><td>G0 inv. 4; B đồng ý 2026-11-11</td></tr>
+      <tr><td>HR tự thêm mẫu bố cục mới</td><td>Khai báo ở Flow 0</td><td>Sửa dữ liệu, đổi file mẫu: không cần dev. Mẫu có bố cục mới: dev thêm nhánh.</td><td>Engine marker cần tập cột cố định mỗi mẫu; OQ-T9</td></tr>
+      <tr><td>Kiểm tên mẫu trên eContract</td><td>Sau khai báo và trước mỗi lần import</td><td>Giai đoạn 2</td><td>Cần tài khoản eContract</td></tr>
+      <tr><td>Trạng thái hợp đồng IMPORTED … ARCHIVED_INSIDE</td><td>Một bản ghi qua các flow</td><td>07a lưu bảng kết quả của lượt; 07b đọc lại bằng <code>prior_run_table@1.0.0</code></td><td>Đường có sẵn</td></tr>
+    </table>
+
+    <h3>Vị trí, file sẽ sửa (G4.1)</h3>
+    <table>
+      <tr><th>Việc</th><th>File</th><th>Khuôn</th></tr>
+      <tr><td><code>dt_add_months</code></td><td>mới <code>services/runtime/specs/expr_dates.py</code>; sửa <code>expr_engine.py</code>; test <code>test_s1e_derive_dates.py</code>, <code>test_safe_expression_vocabulary.py</code></td><td><code>expr_text.py</code></td></tr>
+      <tr><td>Khoá nhiều cột</td><td><code>services/runtime/operations/_intake_checks.py</code>; <code>packs/library-table.json</code> (thêm <code>uploaded_table_intake@1.2.0</code>); test cạnh test hiện có của <code>_intake_checks</code></td><td>bản 1.1.0 (thêm version như <code>template_report_fill</code> 1.1 → 1.2)</td></tr>
+      <tr><td>Tool, skill, mock, yêu cầu MCP</td><td><code>tools/mcp_mock/fixtures/lc-inside-hr.json</code>; <code>packs/library-inside.json</code>; <code>docs/specs/_tools/dwf_catalog.py</code> → sinh lại <code>docs/integrations/mcp-requirements.{html,xlsx}</code></td><td><code>getFirstContractEmployees</code></td></tr>
+      <tr><td>Workflow</td><td>mới <code>packs/authoring/fragments/wf_hr_07a.json</code>; sửa overlay <code>hr-h5-labor-contract-review.json</code>; sinh lại pack (<code>--finish</code>)</td><td><code>wf_hr_12c.json</code></td></tr>
+      <tr><td>Test, golden</td><td>mới <code>services/tests/test_hr_07a_econtract_import_pack.py</code>, <code>fixtures/workflow_golden/wf_hr_07a{,_broken}.jsonl</code>; file giả trong <code>services/tests/fixtures/workflow_golden/files/</code>: <code>hr07a-contract-list-synthetic.xlsx</code>, <code>hr07a-mapping-synthetic.xlsx</code>, <code>hr07a-{hdtv,hd12t,hd24t,hd24t-plbn,ppx}-marked-template.xlsx</code> (golden và E2E dùng chung); sửa <code>test_s3_h5_pack.py</code>, <code>test_s3_h5_golden.py</code> (bỏ phần của <code>wf_hr_07</code>), xoá <code>wf_hr_07{,_broken}.jsonl</code>; intent golden</td><td><code>test_hr_bhxh_increase_pack.py</code>; file giả <code>hr12-bhxh-mapping-synthetic.xlsx</code>, <code>d02lt-*-marked-template.xlsx</code></td></tr>
+      <tr><td>Test dùng <code>wf_hr_07</code> làm mẫu (R-12)</td><td>mới <code>services/tests/fixtures/packs/hr-h5-labor-contract-review-1.0.0.json</code> (bản đóng băng của pack hiện tại) + <code>services/tests/_legacy_hr_h5_pack.py</code>; sửa <code>services/tests/test_dwf_usage_token_strategy.py</code> (<code>HR_PACK</code> trỏ bản đóng băng; test này kiểm hai pack giữ token strategy riêng cho một server, không kiểm HR-07)</td><td><code>services/tests/_legacy_leave_pack.py</code> + <code>fixtures/packs/hr-leave-request-1.2.0.json</code></td></tr>
+      <tr><td>Tài liệu (R-12)</td><td>sửa <code>docs/guide/digital-worker-team-test-guide.html</code>: dòng <code>wf_hr_07</code> (vai QHLĐ, câu chat mẫu) thành <code>wf_hr_07a</code>. Chú thích code nhắc <code>wf_hr_07</code> (<code>routes_runs_views.py</code>, <code>workflow_golden_data.py</code>, <code>test_run_user_isolation.py</code>) là lịch sử, giữ nguyên.</td><td>—</td></tr>
+      <tr><td>Governance</td><td><code>docs/governance/rai/hr-h5-labor-contract-review.json</code></td><td>RAI hr-h6</td></tr>
+      <tr><td>E2E Portal</td><td>mới <code>services/ui-v2/e2e/hr-07a-econtract-import.spec.ts</code>: mở form chạy, tải danh sách ký, bấm "Chạy", chờ lượt xong, đọc 2 bảng, tải 5 file. Sửa <code>services/ui-v2/playwright.config.ts</code> (thêm project <code>hr-07a</code>)</td><td><code>services/ui-v2/e2e/team-guide-sample.spec.ts</code> + <code>e2e/helpers/guideRun.ts</code></td></tr>
+      <tr><td>E2E chat Cowork</td><td>mới <code>scripts/e2e/hr_07a_cowork_e2e.py</code>: gọi cửa chat Cowork qua ingress (<code>POST /api/chat</code>, <code>surface: "cowork"</code>) như app làm: câu ý định → thẻ form → <code>POST /api/uploads</code> file giả → gửi thẻ với khoá kho → thẻ xác nhận → đồng ý → đọc luồng tới thẻ kết quả → tải 5 file, so từng ô. Phần bấm "Chọn tệp" trên ứng dụng máy tính do B chạy tay (không tự động được hộp chọn file của máy)</td><td><code>scripts/e2e/intent_chat_e2e.py::cowork_turn</code>; <code>scripts/e2e/e2e_target.py</code></td></tr>
+    </table>
+    <p class="muted">Đường dẫn <code>packs/…</code> trong bảng tính từ <code>services/runtime/workforce_seed/</code>. Không sửa file nào trong <code>services/ui-v2/src</code>.</p>
+
+    <h3>Boundary contracts</h3>
+    <table>
+      <tr><th>Biên</th><th>Hai phía</th><th>Kiểm</th></tr>
+      <tr><td>File HR ↔ s01</td><td>9 tiêu đề, số dòng ↔ <code>required_columns</code> / <code>text_columns</code> / <code>unique_key</code> / <code>max_rows: 200</code> <i>(v11.1: 500)</i></td><td>golden</td></tr>
+      <tr><td>s02 ↔ s03</td><td><code>${…*.ma_nv}</code> (list, 1 … 200 phần tử nhờ <code>max_rows</code> của s01; <i>v11.1: 500</i>) ↔ <code>employeeCodes</code> (array 1 … 200; <i>v11.1: 500</i>)</td><td>test pack; mock gate</td></tr>
+      <tr><td>Tool ↔ mock ↔ aegis</td><td>19 field, ngày dd/MM/yyyy <i>(AD-31: trừ currentContractEndDate, idCardIssueDate là MM/dd/yyyy HH:mm:ss)</i> <i>(v11.2: 18 trường của select aegis, cùng tên, cùng thứ tự với <code>output_schema</code> của mock; <code>currentContract</code> chuỗi | null)</i></td><td>catalog test; CI thật</td></tr>
+      <tr><td>File quy đổi ↔ s04c / s04h</td><td>tên sheet, tên cột, khoá cặp ↔ params <code>@1.2.0</code> <i>(v11.2: sheet HĐ 7 tiêu đề BU V2, không khoá; khoá gom s04k / s04m = khoá nối s05c / s05d, đã cắt khoảng trắng ở s04j)</i></td><td>golden</td></tr>
+      <tr><td>Sheet mẫu BU ↔ s10_&lt;mẫu&gt; ↔ file mẫu</td><td>thứ tự field ↔ danh sách chọn ↔ tập đánh dấu</td><td>test so 3 phía</td></tr>
+      <tr><td>Form chạy Portal ↔ input file</td><td>ô "Danh sách ký" (<code>RunFileField</code>, tải qua <code>POST /v2/setup/uploads</code>) ↔ input <code>contract_list</code>; 6 ô lưu sẵn ↔ <code>template_store.choose_for_run</code> (không chọn file ⇒ bản mới nhất đã lưu)</td><td>E2E Playwright EKS</td></tr>
+      <tr><td>Thẻ chat Tím (Cowork) ↔ input file</td><td><code>contract_list</code> (<code>"type": "file"</code>, bắt buộc) + 6 input <code>"stored": true</code> đã lưu ↔ <code>intent/plan.py::_workflow_slot_specs</code> (6 ô thành không bắt buộc) ↔ <code>chat_card_form.missing_form</code> (thẻ chỉ có 1 ô <code>file</code>) ↔ Cowork <code>FormCardView</code> "Chọn tệp" → <code>run_pick_upload</code> → <code>POST /uploads</code> (giá trị là khoá kho) ↔ <code>guard_form_values</code> → thẻ xác nhận → lượt chạy</td><td>E2E cửa chat Cowork qua ingress (<code>hr_07a_cowork_e2e.py</code>); B chạy trên ứng dụng thật</td></tr>
+      <tr><td>Lượt chạy ↔ thẻ kết quả chat Cowork</td><td><code>result_steps</code> + <code>title</code> của bước ↔ <code>run_result_chat.chat_results</code> (≤ 20 dòng mỗi bảng, ô ≤ 500 ký tự, cả thẻ ≤ 16 KB; nếu không thì "Bảng này lớn — xem ở trang lượt chạy.") ↔ <code>RunResultView</code> / <code>RunResultTablesView</code> (tên bảng, "Còn N dòng — xem chi tiết", "Tải &lt;tên&gt;")</td><td>test pack (title); E2E Cowork: 2 bảng tên đúng, 5 file</td></tr>
+      <tr><td>Lượt chạy ↔ trang Ca làm</td><td><code>result_steps</code> (s08e, s08w2: <code>step</code>, <code>columns</code>, <code>labels</code>) ↔ <code>GET /runs/{id}/summary</code> ↔ <code>RunResultTables</code>; file của 5 bước s11_x ↔ thẻ "Báo cáo" (xem trước, tải về)</td><td>test pack (cột, nhãn); E2E Playwright EKS: 2 bảng đúng cột, tải được 5 file và so từng ô</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <p class="muted">Khi viết plan (2026-11-11, <code>docs/_handoff/hr-07a-econtract-import-prep.md</code>). Bằng chứng file:dòng ở plan.</p>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Vì sao</th></tr>
+      <tr><td>AD-1</td><td>Finisher sửa chung: <code>finish()</code> tính cả fragment trước khi báo <code>no workflow is deployed</code>.</td><td><code>scripts/_pack_from_template_finish.py:350</code> báo lỗi trước <code>INCLUDE.include</code>; hr-h5 đã giữ <code>wf_hr_06</code>, tắt thêm <code>wf_hr_07</code> thì <code>kept</code> rỗng.</td></tr>
+      <tr><td>AD-2</td><td>Khoá nhiều cột là input/param mới <code>unique_key_columns</code> (mảng ≥ 2 cột); <code>unique_key</code> giữ kiểu chuỗi; khai cả hai ⇒ lỗi.</td><td>Đổi kiểu <code>unique_key</code> bị <code>skills/versioning.py::infer_bump</code> coi là major; schema merge <code>additionalProperties: false</code>.</td></tr>
+      <tr><td>AD-3</td><td>Mock <code>getEmployeeProfilesByCodes</code> chỉ trả <code>fixtures.default</code> (mọi nhân viên giả), không <code>fixture_by_argument</code>; mã không có ⇒ không tra được ⇒ E-INSIDE; mode <code>__forbidden__</code> cho ca lỗi API.</td><td><code>tools/mcp_mock/answers.py:72-75</code> tra <code>fixture_overrides</code> bằng giá trị đối số; mảng không băm được.</td></tr>
+      <tr><td>AD-4</td><td>Tên, mô tả, input schema của tool mock theo hợp đồng ĐỀ NGHỊ của spec; chép lại nguyên văn từ aegis khi T-1 xong.</td><td>Tool aegis chưa có.</td></tr>
+      <tr><td>AD-5</td><td>E-INSIDE dùng <code>_join_status == "left_only"</code> (nối thứ nhất); E-TEMPLATE không tra được cặp dùng <code>_join_status_3</code>; V4 không tra được Chức danh dùng <code>_join_status_2</code>.</td><td>Chính xác hơn <code>employeeName == ""</code>; cách đặt tên theo hr-h9 <code>s12_keep</code>.</td></tr>
+      <tr><td>AD-6</td><td>E2E Cowork kiểm kết quả qua <code>GET /runs/{id}/summary</code> và artifact.</td><td>Luồng xác nhận <code>/chat</code> chỉ gửi thẻ <code>run_status</code>; ứng dụng Cowork dựng thẻ "Kết quả ca làm" từ tóm tắt lượt.</td></tr>
+      <tr><td>AD-7</td><td>So từng ô bằng Python (openpyxl) trong <code>hr_07a_cowork_e2e.py</code>; Playwright kiểm đường UI (6 ô lưu sẵn, tải, chạy, 2 bảng, 5 file tải được).</td><td><code>services/ui-v2</code> không có thư viện xlsx.</td></tr>
+      <tr><td>AD-8</td><td><code>_run</code> của <code>test_hr_bhxh_decrease_pack.py</code> thêm tham số <code>intakes</code>, <code>templates</code> (mặc định giữ nguyên).</td><td>Một đường chạy golden có file (DRY); file 772 dòng, dưới trần 800.</td></tr>
+      <tr><td>AD-9</td><td>File Excel giả dựng bằng script openpyxl tạm (không commit), tiêu đề chép nguyên văn từ sheet BU, giá trị giả.</td><td>Tiền lệ HR-12.</td></tr>
+      <tr><td>AD-10</td><td>Lương dạng chữ phải khớp <code>^[0-9]+$</code> hoặc <code>^[0-9]{1,3}([., ][0-9]{3})+$</code>, nếu không ⇒ E-FILE; khớp mới bỏ dấu và <code>num()</code>.</td><td>Tránh đọc sai im lặng "4.812.000,50" thành 481200050.</td></tr>
+      <tr><td>AD-11</td><td>Tên file ra: <code>hr07a-econtract-hdtv.xlsx</code>, <code>…-hd12t</code>, <code>…-hd24t</code>, <code>…-hd24t-plbn</code>, <code>hr07a-ppx-import.xlsx</code>; sheet mẫu giả tên "Import" (dữ liệu của fragment).</td><td>§13.1 tên tiếng Anh; file import thật chờ T-0.</td></tr>
+      <tr><td>AD-12</td><td>Lưu 6 file sẵn trên EKS cần <code>workflow.edit</code> và quyền sở hữu; dùng tài khoản owner hoặc admin (gộp vào OQ-T15).</td><td><code>routes_workflow_templates.py:89</code>, <code>load_for_write</code>.</td></tr>
+      <tr><td>AD-13</td><td>Quy trình 33 bước: thêm <code>s07r_reason_values</code> (Stage 2).</td><td>Lý do bị loại phải trích giá trị thật (Review Focus 1); tiền lệ 12c <code>s06b_ward_note</code>.</td></tr>
+      <tr><td>AD-14</td><td>Sửa chung <code>jsonsafe_outputs</code> (T-3d): ô ngày <code>pd.Timestamp</code> qua ranh giới activity thành <code>{}</code> (mất im lặng); nay Timestamp/Timedelta → text như <code>default=str</code>, NaT → null ở mọi đường.</td><td>Lỗi P0 tầng chung, ảnh hưởng mọi workflow có cột ngày giữa các bước (rules §10 ngoại lệ P0, §0 không sai im lặng).</td></tr>
+      <tr><td>AD-15</td><td>Bản sao khoá <code>khoa_loai_hd</code>, <code>khoa_ma_mau</code> cho phép nối HĐ; <code>ky_hieu_hd</code> dẫn xuất; 4 kiểm E-TEMPLATE dữ liệu thêm (thiếu ký hiệu, tên loại HĐ, Thời hạn không đọc được); ngày Inside sai định dạng ⇒ dòng bị loại.</td><td><code>table_lookup</code> trim khoá ("HD12T " không được khớp im lặng); điều kiện kiểm trim tên cột; ô trống sheet HĐ không được sinh tên tài liệu hỏng.</td></tr>
+      <tr><td>AD-16</td><td>(Review cuối, 2026-11-12) Kiểm E-TEMPLATE dữ liệu thứ 5: cột "Chặn khi đã có 2 HĐ liên tiếp" của cặp tra được phải đúng "Có" hoặc "Không" (<code>s06b chan_2hd_sai</code>, <code>s07 e_template_chan_2hd</code>).</td><td>V2 so đúng chữ "Có": "có", "Có ", ô trống… để lọt người đã có 2 HĐ có thời hạn liên tiếp vào file HĐ có thời hạn thứ 3 mà không báo (đã tái hiện). Cùng loại với AD-15.</td></tr>
+      <tr><td>AD-17</td><td>(Review cuối, 2026-11-12) Bản sao <code>ma_nv_goc</code> (s02) và kiểm E-FILE <code>e_file_ma_nv</code>: Mã NV HR gõ khác mã mà phép nối Inside dùng (khoá nối chỉ <code>trim</code>, nên chỉ khoảng trắng đầu / cuối) ⇒ dòng bị loại, lý do trích nguyên giá trị.</td><td>s01 so mã như gõ, s05a cắt khoảng trắng khoá: "NV01" và "NV01 " qua kiểm trùng rồi cùng nối một nhân viên ⇒ 2 dòng HĐ cho một người, không báo (đã tái hiện). Cùng cách với AD-T5-2 (Mã mẫu, Mã loại HĐ).</td></tr>
+      <tr><td>AD-18</td><td>(Review cuối, 2026-11-12) Mỗi bước điền <code>s11_x</code> có <code>guard</code> chung <code>s09_x.matched.0.check_id == '&lt;id&gt;'</code>: mẫu không có nhân viên thì bỏ qua bước, không ra file; lượt vẫn <code>succeeded</code>.</td><td>R-8 "mỗi mẫu có nhân viên một file"; trước đây luôn ra 5 file, file trống chỉ có tiêu đề. Dùng <code>guard</code> có sẵn (tiền lệ pack AMS), không thêm code.</td></tr>
+      <tr><td>AD-19</td><td>(Review cuối) Cặp có "Chặn khi đã có 2 HĐ liên tiếp" = Có mà Inside trả cờ <code>hasTwoConsecutiveFixedTermContracts</code> trống / null ⇒ dòng bị loại (kiểu V1).</td><td>Không biết người đó đã có 2 HĐ liên tiếp hay chưa thì không được ra HĐ có thời hạn thứ 3 (lựa chọn an toàn nhất; B có thể bỏ).</td></tr>
+      <tr><td>AD-20</td><td>(Review cuối) Khối trống ở sheet Chức danh với mẫu dùng level (HD12T, HD24T, HD24T_PLBN) ⇒ V4; Trạng thái trống có lý do riêng, "đã ngừng dùng" chỉ cho giá trị khác "Đang dùng".</td><td>Khối trống trước đây bị coi là ngoài Khối Shop, level có thể sai mà không báo; lý do cũ cho ô trống là sai nghĩa.</td></tr>
+      <tr><td>AD-21</td><td>(v10) Chú thích chung <code>x-agentos-list-separator</code> trong input schema của tool MCP: <code>mcp_arg_format.render_arguments</code> nối một đối số dạng danh sách thành chuỗi bằng dấu đó (phần tử phải là chuỗi khác rỗng, không chứa dấu phân cách) rồi mới kiểm schema và gửi.</td><td>aegis chỉ nhận chuỗi cho query; cùng tầng Tool và cùng kiểu với <code>x-agentos-date-format</code> có sẵn, không viết riêng cho 07a.</td></tr>
+      <tr><td>AD-22</td><td>(v10, B 12/11) Hợp đồng <code>getEmployeeProfilesByCodes</code>: input <code>employeeCodes</code> chuỗi "a,b,c" (nối bằng AD-21, không khoảng trắng); output <code>{"items": [19 field]}</code> (mảng trần qua <code>hub_view</code>), bỏ <code>totalEmployee</code>; 404 không khai "không có" (là lỗi, lượt dừng — B 12/11).</td><td>Khớp API thật sau khi Inside sửa; quy ước chung có sẵn, không cần select bên aegis, không thêm code.</td></tr>
+      <tr><td>AD-23</td><td>(v10) <code>currentContractEndDate</code> đọc theo <s><code>dd/MM/yyyy HH:mm:ss</code></s> (thứ tự thay bởi AD-31); schema cho phép phần giờ.</td><td>Dạng thấy trên CI.</td></tr>
+      <tr><td>AD-24</td><td><s>(v10) Giữ <code>max_rows: 200</code>. BU: một đợt thường 2–10 người.</s> Thay bởi AD-30.</td><td>Inside đã trả danh sách (OQ-T21 phần danh sách xong).</td></tr>
+      <tr><td>AD-25</td><td>(v10) <code>level_fpt_chuan</code> nhận cả "2.1N" (dạng Inside thật trả) lẫn "21N"; đích vẫn "2.1N" (OQ-B13).</td><td>Gọi thử Inside CI 12/11: <code>fptLevel</code> = "2.1N"; luật cũ chỉ nhận "21N" sẽ loại mọi dòng HD12T/HD24T/PLBN với V5.</td></tr>
+      <tr><td>AD-26</td><td><s>Nối trái với bảng tham chiếu rỗng không cột.</s> <b>Bỏ</b> (B 12/11 chọn coi 404 là lỗi; bản sửa <code>merge.py</code> đã gỡ).</td><td>Câu trả lời rỗng không mang cột nên các bước nối sau vẫn thiếu cột (luật 2 lần, §13.3); cách đúng là bảng rỗng có cột theo schema cho mọi tool MCP — việc lớn, không làm trong 07a.</td></tr>
+      <tr><td>AD-27</td><td>(Review aegis!165, 2026-11-12) Tool <code>getEmployeeProfilesByCodes</code> chuyển sang server aegis riêng <b><code>lc-hr-profile</code></b> (hồ sơ định danh nhân viên, chỉ cấp cho use case HR soạn hợp đồng), không nằm trong <code>lc-inside-hr</code>. aegis dùng <code>response.select</code> allowlist <code>{items:#.{…}}</code> với <b>17 trường</b> WF-HR-07a dùng; bỏ <code>currentContract</code>, <code>placeOfBirth</code> (không mẫu nào dùng). Hợp đồng AgentOS: server_key <code>lc-hr-profile</code>, output <code>{"items": [17 field]}</code>.</td><td>Reviewer aegis (K5: một server một mức nhạy cảm; K6: dữ liệu nhóm đặc biệt phải có select allowlist). Đã đếm trong fragment: 17/19 trường được dùng.</td></tr>
+      <tr><td>AD-28</td><td>(v11.2, chờ B duyệt) Sheet HĐ đọc đúng file BU V2 (7 cột), gom theo mã hiện tại bằng <code>table_group_summary</code> trước khi nối; mã HR ghi quy đổi theo cột mũi tên (BU 12/11), trừ HDTV; cặp mã–mẫu, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu thành bảng cố định theo mã HĐ sẽ ký (xem "v11.2 — Sheet HĐ theo file BU V2"). Không thêm skill, không đổi code nền tảng.</td><td>B: file BU là chuẩn. File không có 5 cột v10 đề nghị; spec v10 đã ghi đường lùi "nằm trong fragment, đổi luật cần dev". Bỏ đi: (a) bắt BU thêm cột — trái "theo file này làm chuẩn"; (b) đoán mẫu từ chữ "Phụ lục bổ nhiệm" hoặc so tên mẫu eContract — tên mang hậu tố phiên bản, gãy khi BU đổi mẫu; (c) HR ghi mã HĐ sẽ ký — BU chọn quy đổi theo mũi tên.</td></tr>
+      <tr><td>AD-29</td><td>(v11) Làm trên nhánh <code>fix/1997-hr-07a-lc-hr-profile</code> (MR !445 chưa merge), giữ hr-h5 1.2.0 của !445, cập nhật hồ sơ RAI 1.2.0 đang chờ A ký; A ký một lần cho cả hai thay đổi. <i>Khi commit:</i> gate pre-commit so với HEAD (1.1.0 / skill 1.0.0 đã commit trên nhánh) ⇒ wf_hr_07a 1.2.0, skill <code>mcp_lc_hr_profile_get_employee_profiles_by_codes@1.1.0</code> (1.0.0 chưa lên ci, bỏ khỏi pack).</td><td>1.1.0 chưa lên CI; tách MR thì A phải ký hai bản liền nhau.</td></tr>
+      <tr><td>AD-30</td><td>(v11.1, B 12/11: "nâng lên 500 max") Trần một đợt 500 người: s01 <code>max_rows: 500</code>; mô tả tool aegis <code>getEmployeeProfilesByCodes</code> (nhánh aegis!165), skill thư viện, mock và golden "tối đa 500". Vẫn một lần gọi Inside cho cả đợt, không chia lô.</td><td>HR 12/11: ~350 người/đợt. Gọi thử Inside CI trực tiếp (tài khoản HR test, chỉ đếm, không lưu giá trị): 200 / 350 / 500 / 600 mã ⇒ HTTP 200, 0,86–0,91 s; 1000 mã (URL ~9,8 KB) ⇒ HTTP 414. 500 mã thật 5–6 chữ số ⇒ URL ~3,5 KB, dưới trần. Chỉ có 131 mã thật trên CI nên chưa đo được câu trả lời 500 hồ sơ (ước ~280 KB, dưới trần 4 MB của <code>MCP_RESPONSE_MAX_BYTES</code>). Chưa kiểm: aegis / Kong với URL 3,5 KB; bảng 500 dòng qua các bước nối (trần payload Temporal 2 MiB, bảng lớn đi qua <code>table_transport</code>) — T-11 đo.</td></tr>
+      <tr><td>AD-31</td><td>(2026-11-13) Các trường ngày giờ của Inside là <code>MM/dd/yyyy HH:mm:ss</code> (tháng trước ngày) — đo trên CI qua aegis <code>lc-hr-profile</code>, 58 hồ sơ thật, chỉ đếm: <code>currentContractEndDate</code> luôn dạng đó (52 dòng phần thứ hai &gt; 12, 0 dòng phần đầu &gt; 12, 6 mơ hồ); <code>idCardIssueDate</code> null hoặc dạng đó (29/29 giá trị khác null có giờ). <code>longChauStartDate</code>, <code>dateOfBirth</code> vẫn <code>dd/MM/yyyy</code>. Hợp đồng output (pattern <code>idCardIssueDate</code> cho phép giờ như <code>currentContractEndDate</code>) và s06a <code>column_formats</code> theo đúng dạng đo. Hỏi Inside xác nhận / thống nhất một dạng ngày. <b>Rủi ro:</b> bộ đọc không phát hiện được thứ tự bị đảo — nếu Inside đổi sang <code>dd/MM</code>, ngày có phần đầu &gt; 12 bị loại (E-INSIDE, có trích giá trị) nhưng ngày mơ hồ (cả hai phần ≤ 12) đảo âm thầm.</td><td>Lượt chạy thật trên CI dừng ở s03: "Kết quả trả về không đạt lược đồ tại items/2/idCardIssueDate: '10/21/2024 00:00:00' does not match …". Các lần thử trước chỉ ghi dạng chữ số, không ghi thứ tự ngày / tháng nên thiết kế giả định dd/MM. Test đỏ khi hoàn tác: hub gate nhận <code>'10/21/2024 00:00:00'</code> / <code>'09/30/2026 00:00:00'</code>; HD24T hết hạn <code>'05/06/2027 00:00:00'</code> ⇒ bắt đầu 07-05-2027 (ca mơ hồ).</td></tr>
+      <tr><td>AD-35</td><td>(2026-11-15, B chat "loại"; thay AD-33) Thiếu <code>currentContractEndDate</code> với HĐ cần ngày đó ⇒ loại; khoá theo thời hạn của mã HĐ sẽ ký (cột C), không theo mẫu.</td><td>HR chốt loại thay cảnh báo. Khoá theo mã thay vì theo mẫu (như bản ≤ 1.3) vì AD-34 cho mọi cặp mã – mẫu: "0018 + HD12T" không được bị loại vì thiếu ngày HĐ thử việc không dùng. Bỏ đi: lấy ngày vào Long Châu + cảnh báo (AD-33) — HR không chọn.</td></tr>
+      <tr><td>AD-34</td><td>(2026-11-14, BU + B chat) Không luật nào trên cột C: bỏ "ngoài 7 mã" và kiểm cặp (mã, mẫu). Chỉ kiểm Mã mẫu ∈ 4 mẫu. Cột C vẫn được đọc (cắt khoảng trắng) để tra ký hiệu HĐ và bảng cố định; mã không tra được ⇒ loại, lý do nêu giá trị thiếu.</td><td>BU muốn HR tự chọn mẫu, không bị chặn theo cặp (3 dòng 0005 + HD24T bị loại trên CI). B chọn "loại luôn" cho mã không tra được thay vì ra file với ô trống. Bỏ đi: (a) giữ cặp — trái BU; (b) ra file + cảnh báo — file eContract thiếu ngày / ký hiệu. Hệ quả B / BU nên biết: "0004 + HD12T" ra file HD12T với ngày thử việc (HR chọn).</td></tr>
+      <tr><td>AD-33</td><td>(2026-11-14, B chat) Nhân viên chưa có HĐ (Inside không có <code>currentContractEndDate</code>) ký HĐ có thời hạn / không thời hạn: không loại; ngày bắt đầu = ngày vào Long Châu, kèm Cảnh báo. Ngày hết hạn có mà sai dạng vẫn E-INSIDE.</td><td>B 14/11. Bỏ đi: (a) giữ chặn — sai với nhân viên mới; (b) để trống ngày bắt đầu — file eContract thiếu ngày, lỗi âm thầm; (c) không cảnh báo — nhân viên cũ mà Inside thiếu ngày sẽ bị tính từ ngày vào làm mà HR không biết. Autonomous: chọn ngày vào Long Châu làm ngày bắt đầu (cách đã dùng cho HĐ thử việc); B có thể bác.</td></tr>
+      <tr><td>AD-32</td><td>(v12, 2026-11-13, chờ B duyệt; thay phần quy đổi của AD-28) Mã loại HĐ HR ghi = mã HĐ sẽ ký, không quy đổi. Sheet HĐ 5 cột của file BU 13/11; cặp (mã, mẫu) hợp lệ đọc từ sheet (gom theo cặp đã cắt khoảng trắng, nối trái theo cặp); ký hiệu theo mã. Thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu, Loai_HD cố định theo mã (7 mã). Bỏ s04m / s05d mũi tên và đối chiếu <code>currentContract</code>. 37 bước, không thêm skill, không đổi code nền tảng.</td><td>BU 13/11: "ko quy đổi gì hết", "cột C là hợp đồng sẽ ký luôn", đã xoá cột mũi tên. Cặp mã–mẫu trở lại dữ liệu vì file BU có cột mẫu chuẩn (D) ⇒ HR tự thêm / bỏ cặp. Bỏ đi: (a) giữ quy đổi — trái BU; (b) cặp cố định trong quy trình như v11.2 — file BU nay có sẵn cặp, cố định thì HR phải nhờ dev; (c) Loai_HD từ cột "Tên Hợp đồng" — tên nội bộ không thống nhất, khác chữ trên hợp đồng; (d) giữ E-FILE so <code>currentContract</code> — mã HR ghi không còn là mã hiện tại.</td></tr>
+    </table>
+
+    <p><b>Autonomous decisions khi B duyệt v12 (2026-11-13):</b></p>
+    <ul>
+      <li><b>Sheet HĐ chỉ bắt buộc 3 cột quy trình đọc</b> (A mã, B ký hiệu, D mẫu chuẩn); C "Tên Hợp đồng" và E "Template hợp đồng Econtract" không bắt buộc — theo quyết định B 13/11 (run-input-sample-file R-7: cột chỉ giúp HR chọn file trên eContract thì thiếu không dừng lượt). Test: xoá C và E ⇒ lô golden ra đúng như cũ (đỏ khi s04h đòi lại C / E).</li>
+      <li><b>Khớp cặp đọc từ cột đếm <code>so_dong_cap</code></b> của s04m, không đọc cờ nối <code>_join_status_N</code> (tên phụ thuộc thứ tự nối). Mẫu HR gõ có khoảng trắng ("HD12T ") bị loại nêu đúng giá trị, như mã loại HĐ (cùng cơ chế <code>khoa_*</code>).</li>
+      <li>Giữ nhãn "File quy đổi" cho input <code>hdld_mapping</code> (tên file mapping, cùng HR-12 và hướng dẫn), không còn nghĩa quy đổi mã.</li>
+      <li>Ghi nợ TD-2330 (thông báo "thiếu cột" không chỉ ra khác biệt khoảng trắng — OQ-T25), TD-2331 (bỏ <code>currentContract</code> khỏi aegis — OQ-T26).</li>
+    </ul>
+    <p><b>Autonomous decisions khi B duyệt v11.2 (2026-11-12, B duyệt không chọn riêng OQ-B20 / B21 / T23 ⇒ theo đề xuất, ghi ở đây; B có thể bác):</b></p>
+    <ul>
+      <li><b>OQ-B20 ⇒ A:</b> 4 thông tin (mẫu dùng được, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu) cố định trong fragment theo mã HĐ sẽ ký.</li>
+      <li><b>OQ-B21 ⇒ đổi tiêu đề</b> cột file danh sách ký "Mã loại HĐ mới" thành "Mã loại HĐ"; R-1, s01, s02, fixture, golden, Playwright / script Cowork đổi theo.</li>
+      <li><b>OQ-T23 ⇒ làm:</b> thêm lại <code>currentContract</code> vào allowlist aegis (aegis!165), hợp đồng AgentOS 17 ⇒ 18 trường (mock, skill <code>mcp_lc_hr_profile_get_employee_profiles_by_codes@1.0.0</code> chưa phát hành nên sửa tại chỗ, catalog, doc MCP). Dòng tái ký mà mã HR ghi ≠ <code>currentContract</code> ⇒ E-FILE "Mã loại HĐ hiện tại HR ghi &lt;a&gt; khác Inside &lt;b&gt;"; Inside trả rỗng ⇒ cảnh báo (s07w), giữ dòng; dòng HDTV không đối chiếu. Đã kiểm Inside CI (chỉ đếm): 78 hồ sơ đều có <code>currentContract</code> dạng 4 chữ số (0005 / 0006 / 0007). RAI: thêm 1 trường mã loại HĐ (không nhạy cảm).</li>
+      <li>Ca nhân viên đang 0008 chỉ thêm phụ lục (không có mũi tên) ⇒ E-TEMPLATE có lý do, chờ BU trả lời (câu 10 báo cáo BU).</li>
+      <li><b>(Review v11.2, 2026-11-12) Thêm s04j</b> (<code>column_derive</code>, 37 bước): bỏ khoảng trắng đầu / cuối của mã ở sheet HĐ trước khi gom. <code>table_lookup</code> cắt khoảng trắng khoá ở cả hai phía, còn <code>table_group_summary</code> gom theo giá trị thô ⇒ một dòng "0018 " (hoặc khoảng trắng không ngắt khi dán) thành nhóm thứ hai cùng khớp 0018, mỗi dòng HR mã đó ra 4 lần, 4 HĐ giống nhau mà không báo (đã tái hiện). Sửa ở khoá gom (cùng phép so với phép nối), test đỏ-khi-gỡ trong <code>test_hr_07a_econtract_import_pack_conversion.py</code>. Sheet Chức danh (khoá <code>Mã chức danh</code> kiểm trùng theo giá trị thô, nối theo giá trị đã cắt) có cùng lỗ từ v10 ⇒ ghi nợ, không sửa trong T-11.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>Thư viện mới</td><td>không có</td><td>Skill có sẵn; stdlib <code>calendar</code></td><td><span class="ok">OK</span></td></tr>
+      <tr><td>openpyxl (test)</td><td>bản đang pin</td><td>kiểm <code>pip index versions</code> ở T-6</td><td>chưa kiểm</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ TASKS ═══ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>BU: file import trống của 4 mẫu eContract và của PPX; thêm 5 cột vào sheet HĐ (hoặc đồng ý để trong fragment); trả lời OQ-B.</td><td>BU (qua B)</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>Tool aegis <code>getEmployeeProfilesByCodes</code>; Inside nhận danh sách mã, trả đủ 19 field.</td><td>B / aegis / Inside</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Issue GitLab, <code>claim.sh</code>, nhánh <code>feat/&lt;n&gt;-hr-07a-econtract-import-prep</code>.</td><td>M</td><td>—</td><td>✅ #1997, nhánh <code>feat/1997-hr-07a-econtract-import-prep</code> (2026-11-11)</td></tr>
+      <tr><td>T-3</td><td>R-14 <code>dt_add_months</code>; R-15 khoá nhiều cột + <code>max_rows</code> + <code>uploaded_table_intake@1.2.0</code>; test. Kiểm: dòng trống hoàn toàn ở cuối file Excel có bị tính là dòng không (đọc qua <code>csv_io</code>).</td><td>M</td><td>T-2</td><td>🟨 code + test xong (Stage 1, 2026-11-11): <code>expr_dates.py</code>, <code>uploaded_table_intake@1.2.0</code> (thêm hằng <code>drop_blank_rows</code>: dòng trống hoàn toàn bị bỏ), finisher đếm fragment (AD-1). Nối vào quy trình ở T-5, E2E ở T-9.</td></tr>
+      <tr><td>T-4</td><td>R-3: mock, skill thư viện, catalog, sinh lại mcp-requirements.</td><td>M</td><td>T-2</td><td>🟨 code + test xong (Stage 1, 2026-11-11): mock 17 dòng NV-MOCK-0701…0717, skill <code>mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0</code>, doc MCP sinh lại. Hợp đồng còn là đề nghị tới khi aegis xong T-1 (AD-4).</td></tr>
+      <tr><td>T-5</td><td>R-1, R-2, R-4 … R-13: fragment (danh sách field sinh từ sheet mẫu BU), overlay, <code>--finish</code>. Kiểm: guard nhánh rỗng; biểu thức <code>in</code>.</td><td>M</td><td>T-3, T-4 (T-0 cho bố cục file thật)</td><td>🟨 fragment + overlay + pack 1.1.0 xong (Stage 2, 2026-11-11), 33 bước; smoke offline 10 Bị loại / 2 Cảnh báo / 8 hợp lệ / 5 file. Golden + E2E ở T-6, T-9.</td></tr>
+      <tr><td>T-6</td><td>Fixture giả (file quy đổi + 5 mẫu), golden + broken, test pack (gồm test so 3 phía, <code>result_steps</code> đúng cột và nhãn), sửa test h5, intent golden; spec Playwright <code>hr-07a-econtract-import.spec.ts</code> (trang chạy Portal) + project <code>hr-07a</code>; script <code>scripts/e2e/hr_07a_cowork_e2e.py</code> (chat Cowork).</td><td>M</td><td>T-5</td><td>🟨 14 file fixture giả xong (T-6a, Stage 1, 2026-11-11); PPX 27 cột. Pack 1.0.0 đóng băng cho test token + guide (T-6c, Stage 2). Stage 3 (2026-11-11): golden 9 ca + 1 ca hỏng (10 Bị loại / 2 Cảnh báo / 8 hợp lệ / 5 file), test pack, 10 dòng intent golden mù, Playwright + script Cowork (chạy offline xanh; chạy thật ở T-9).</td></tr>
+      <tr><td>T-7</td><td>RAI + <code>pack_version</code>; A ký.</td><td>M, A</td><td>T-5</td><td>🟨 hồ sơ RAI viết cho 07a (Stage 2, 2026-11-11), <code>validate_checklist</code> đạt; A ký 1.1.0 và 1.2.0 (daidx, 2026-11-12; 1.2.0 gồm AD-27 + v11.2), <code>pack_lint</code> 0 finding.</td></tr>
+      <tr><td>T-8</td><td>Senior review (G8), scan (G9).</td><td>M</td><td>T-6, T-7</td><td>🟨 review cuối xong (2026-11-12, <code>.superpowers/sdd/hr-07a-econtract-import-prep/final-review-report.md</code>): vá 2 lỗi lọt im lặng (AD-16, AD-17), thêm AD-18 (R-8: mẫu không có nhân viên thì không ra file), AD-19, AD-20 và các minor; re-review đạt; scan CLEAN; không có tên / email / mã thật của BU trong nhánh. Còn: bộ PG trên EKS, T-9, A ký.</td></tr>
+      <tr><td>T-9</td><td>EKS: deploy api + worker, restart mock MCP, kiểm sync (published / archived), lưu 6 file, chạy qua ingress: Playwright trang chạy Portal (form chạy → trang Ca làm → 2 bảng → tải 5 file, so từng ô) và <code>hr_07a_cowork_e2e.py</code> (chat Cowork → thẻ 1 ô file → đồng ý → thẻ kết quả 2 bảng, 5 file, so từng ô); golden + intent golden trên EKS, đo thời gian; B chạy một lần trên ứng dụng Cowork thật và một lần trên Portal, như HR sẽ làm.</td><td>M, B</td><td>T-8; tài khoản E2E (OQ-T15)</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>B test → commit (tham chiếu issue) → MR vào <code>ci</code> (push khi B bảo).</td><td>B, M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>(v11, AD-28) Fragment: s04h 7 cột BU, thêm s04k / s04m / s05d, s06 bảng cố định, s07 bỏ luật Trạng thái / Chặn Có-Không, thêm E-FILE trùng giá trị và E-TEMPLATE mã mới không có trong sheet; 3 fixture mapping; golden + test pack + test đỏ-khi-gỡ; bỏ mục naming-map "Template chuẩn …" nếu không còn dùng; sinh lại pack; RAI 1.2.0 cập nhật. Sau đó: tách <code>hdld_mapping</code> 2 sheet từ file BU (ngoài repo) khi A cho phép; lưu 6 file trên CI (T-9). <b>v11.1:</b> <code>max_rows: 500</code>, fixture 501 dòng thay 201 dòng, golden 500 dòng (đo thời gian, kích thước bảng); <b>v11.2:</b> quy đổi theo mũi tên (s04m theo mã hiện tại, HDTV không đổi), đổi tiêu đề cột file HR (OQ-B21), file danh sách ký giả đổi sang mã hiện tại, test "0006/0007 + HD24T_PLBN" hợp lệ, "0005 + HD12T" và "0008 + HD24T" E-TEMPLATE, mã hiện tại trỏ hai mã mới ⇒ E-FILE; mô tả "tối đa 500" ở tool aegis (nhánh aegis!165), skill thư viện, mock; kiểm aegis / Kong với URL ~3,5 KB trên CI.</td><td>M</td><td>B duyệt v11</td><td>🟨 offline xong (2026-11-12, handoff <code>…-v11-stage-{1,2}-done.md</code>; review <code>.superpowers/sdd/hr-07a-econtract-import-prep/v11-review-report.md</code>): 37 bước (review thêm s04j); golden lô 23 dòng ⇒ 10 hợp lệ / 13 Bị loại / 3 Cảnh báo / 5 file (HDTV 1, HD12T 5, HD24T 2, PLBN 2, PPX 9), 8 dòng hợp lệ cũ ra file giống từng byte; sheet HĐ thật của BU chạy golden exit 0; 500 dòng (fake engine) ~9 s; aegis select 18 trường + "tối đa 500" (nhánh aegis!165). Còn: review, scan, commit; E2E EKS (T-9); lưu <code>hdld_mapping</code> khi A cho phép. 5 file mẫu đã tách (ngoài repo, <code>tmp/hr07a-stored-templates/</code>).</td></tr>
+      <tr><td>T-12</td><td>(v12, AD-32) Fragment <code>wf_hr_07a</code> 1.3.0: s02 khoá <code>khoa_ma_mau</code>; s04h 5 cột; s04j cắt mã + mẫu; s04k ký hiệu theo mã; <code>s04m_contract_pair</code> / <code>s05d_join_contract_pair</code>; s06a mã sẽ ký = mã HR, bảng cố định 7 mã; s06b / s07 / s07w bỏ luật mũi tên, HDTV riêng, <code>currentContract</code>; E-TEMPLATE theo cặp + thiếu giá trị bảng cố định. 4 fixture mapping, danh sách ký giả đổi sang mã sẽ ký, golden + test pack + test đỏ-khi-gỡ (cặp thiếu, thêm cặp PLBN 0006, một mã hai ký hiệu, khoảng trắng cuối mã / mẫu). Sinh lại pack 1.3.0; golden sheet HĐ thật (file BU 13/11, <code>tmp/v11-realhd/run.py</code>). Sample <code>contract_list</code> ghi chú + sheet "Mã mẫu" mới; file dữ liệu test CI; báo cáo BU mục 7–10; hướng dẫn sử dụng. Senior review, scan, commit, MR, merge, deploy. Sau deploy: lưu <code>hdld_mapping</code> v3 + sample v1 trên CI; E2E Playwright + Cowork (gồm nút "Tải file mẫu"); A ký RAI 1.3.0.</td><td>M, A</td><td>B duyệt v12</td><td>✅ offline xong (2026-11-13, handoff <code>…-v12-stage-1-done.md</code>): 37 bước; golden lô 25 dòng ⇒ 11 hợp lệ / 14 Bị loại / 2 Cảnh báo / file HDTV 1, HD12T 5, HD24T 3, PLBN 2, PPX 10; 16 bản ghi của dòng không đổi nghĩa giống từng byte v11.2; thêm cặp 0006 + HD24T_PLBN ⇒ dòng đó hợp lệ, không đổi quy trình; sheet HĐ thật BU 13/11 (đã cắt tiêu đề) golden exit 0, bản gốc có khoảng trắng tiêu đề ⇒ dừng ở s04h nêu cột (TD-2330); 140 test xanh. <code>hdld_mapping</code> v3, file mẫu, file test CI đã dựng (ngoài repo). A ký RAI 1.3.0 (daidx, 2026-11-13, "kí và build"), <code>pack_lint</code> 0 finding. Review + commit xong (MR !477, !478). <b>✅ 2026-11-14:</b> EKS chạy <code>wf_hr_07a</code> 1.3.0; <code>hdld_mapping</code> v3 + file mẫu <code>contract_list</code> v1 lưu trên CI (factory.admin); E2E dữ liệu thật 6 dòng qua Portal (Playwright, run_52a62df24667452d, gồm bấm "Tải file mẫu" 10888 B) và Cowork 11/11 (run_6f24ffab0ded4dd7): 3 Bị loại (0006 + HD12T ⇒ "sheet HĐ không có cặp này"; 2 dòng thiếu CCCD trên Inside CI), 0 Cảnh báo, file HD24T 3 dòng (PR6, HĐ24TH, Loai_HD "…24 tháng") + PPX 3 dòng. Còn chờ BU: OQ-B22 … B25.</td></tr>
+    </table>
+    <p class="muted">DAG:</p>
+    <ul class="muted">
+      <li>Stage 1: T-3 và T-4 song song (không trùng file).</li>
+      <li>Stage 2: T-5, sau đó T-6 và T-7. Fragment viết được trên file mapping đã có; bố cục file import thật (T-0) chỉ đổi tiêu đề của file mẫu giả, không đổi danh sách field.</li>
+      <li>Stage 3: T-8 → T-9 → T-10.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <p class="muted">B duyệt phần 3, 2026-11-11.</p>
+    <ul>
+      <li><b>Offline:</b>
+        <ul>
+          <li>unit test <code>dt_add_months</code> (kẹp cuối tháng, năm nhuận, số âm, null), khoá nhiều cột và <code>max_rows</code>;</li>
+          <li><code>services/tests/test_hr_07a_econtract_import_pack.py</code>:
+            <ul>
+              <li>cấu trúc: đúng số bước, skill / phiên bản, mọi <code>mcp_call</code> là read, chỉ <code>long_chau</code>, thuộc <code>wk_hr_h5</code>; <code>contract_list</code> kiểu <code>file</code>, bắt buộc, không <code>stored</code>; 6 input còn lại kiểu <code>file</code>, <code>"stored": true</code> (trang chạy và thẻ chat đều dựa vào hai điều này);</li>
+              <li>biên giữa các bước: tập tên đánh dấu của 5 mẫu = tập cột bước chọn; danh sách field = dòng "Tên dữ liệu" của sheet mapping, đúng thứ tự;</li>
+            </ul>
+          </li>
+          <li>golden <code>wf_hr_07a.jsonl</code> + <code>_broken.jsonl</code>:
+            <ul>
+              <li>dữ liệu: 12 dòng mockup (tên giả);</li>
+              <li>mỗi mã lỗi ≥ 1 ca, cùng các ca năm nhuận, 2 ca phụ lục, HĐ không thời hạn, thiếu mã PPX, lệch tên, trùng cặp khoá, thiếu sheet, lương dạng chữ "4.812.000", ngày phụ lục dạng ô ngày;</li>
+              <li>so từng ô 5 file, dòng tiêu đề giữ nguyên.</li>
+            </ul>
+          </li>
+          <li>sửa <code>test_s3_h5_pack.py</code>, <code>test_s3_h5_golden.py</code>;</li>
+          <li>intent golden ≥ 5 dòng, do agent độc lập viết.</li>
+        </ul>
+        Lệnh: <code>.venv/bin/python -m pytest --noconftest -o addopts='' &lt;file&gt;</code>; <code>scripts/lint-guardrails.sh</code>; pack lint; <code>scripts/wf_readiness.py</code>.</li>
+      <li><b>PG trên EKS:</b> <code>bash scripts/test-eks.sh &lt;các file test trên&gt;</code>. Có test đỏ sẵn thì so <b>danh sách</b> test đỏ với <code>ci</code> sạch.</li>
+      <li><b>E2E dev EKS qua ingress, đăng nhập thật:</b>
+        <ol>
+          <li><code>./scripts/deploy-fast.sh api worker</code>, rồi <code>kubectl --context eks-agentos-dev rollout restart deployment/mcp-mock -n agentos</code>.</li>
+          <li><code>wf_hr_07a.long_chau</code> ở <code>published</code> dưới <code>wk_hr_h5.long_chau</code>; <code>wf_hr_07.*</code> ở <code>archived</code>; log sạch.</li>
+          <li>Lưu 6 file giả lập (<code>services/tests/fixtures/workflow_golden/files/hr07a-*</code>) qua <code>POST /workflows/wf_hr_07a.long_chau/stored-templates/{input_name}</code>; <code>GET /workflows/wf_hr_07a.long_chau/stored-templates</code> có đủ 6.</li>
+          <li>Playwright qua ingress, tài khoản e2e Long Châu (spec <code>hr-07a-econtract-import.spec.ts</code>):
+            <ul>
+              <li><b>ca a, chạy thẳng:</b> mở <code>/workflows/wf_hr_07a.long_chau</code> → "Chạy quy trình" → 6 ô hiện "Đang dùng mẫu đã lưu" → tải danh sách ký giả → "Chạy" → <code>/runs/:id</code> → chờ lượt xong → thẻ "Kết quả" có 2 bảng đúng cột → thẻ "Báo cáo" có 5 file → tải 5 file, so từng ô với golden;</li>
+              <li><b>ca b, chat Tím trên Cowork</b> (<code>scripts/e2e/hr_07a_cowork_e2e.py</code>, cửa <code>POST /api/chat</code>, <code>surface: "cowork"</code>): nhắn câu ý định → thẻ form có đúng 1 ô kiểu <code>file</code> "Danh sách ký" → <code>POST /api/uploads</code> file giả → gửi thẻ với khoá kho → thẻ xác nhận "Đồng ý" / "Thôi" → đồng ý → luồng trạng thái tới "Xong" → thẻ kết quả có 2 bảng tên "Bị loại", "Cảnh báo" và 5 file → tải 5 file, so từng ô với golden.</li>
+            </ul>
+          </li>
+          <li><code>workflow_golden_run</code> trên EKS và intent golden, so với run trước.</li>
+          <li>Đo thời gian một lượt 50 dòng.</li>
+          <li><b>B chạy như HR sẽ làm:</b> một lần trên <b>ứng dụng Cowork thật</b> (nhắn Tím, bấm "Chọn tệp", chọn file, "Tiếp tục", "Đồng ý", tải file từ thẻ "Kết quả ca làm", mở bằng Excel; đây là lần đầu đường chọn tệp của Cowork chạy đầu-cuối) và một lần trên Portal (trang chạy → trang Ca làm).</li>
+        </ol>
+      </li>
+      <li><b>Inside thật:</b> chỉ trên cụm CI, sau T-1 và khi A cho phép (OQ-T8).</li>
+      <li><b>Outcome:</b> 100% ô khớp; recall 1.0 trên mã lỗi; 0 dòng bị loại trong file; thời gian một lượt 50 dòng ghi vào handoff.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <h3>Câu hỏi mở của BU (mục 11 tài liệu BU)</h3>
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-B-BU1</td><td>Hình thức khai báo mẫu</td><td>Sheet HĐ + file mẫu lưu trên trang cấu hình</td><td>Một phần: BU 10/11 chốt 4 mẫu ở Flow 0; 3 sheet Chức danh, PPX import, HĐ do người dùng cập nhật. <b>HR 12/11: file Excel (dùng luôn sheet mapping)</b> — khớp input lưu sẵn; luật không có trong file xem OQ-B20.</td></tr>
+      <tr><td>OQ-B-BU2</td><td>HD24T_PLBN dùng cho 0006, 0007, 0008? Kết thúc phụ lục của HĐ không thời hạn = ngày kết thúc bổ nhiệm?</td><td>HR thêm dòng "0006 / 0007 + HD24T_PLBN" vào sheet HĐ khi cần; giữ đề xuất ngày</td><td><b>HR 12/11: 0006, 0007 dùng được HĐ24T_PLBN; kết thúc phụ lục của HĐ không thời hạn = ngày kết thúc bổ nhiệm.</b> v11.2: đúng với quy đổi theo mũi tên — đang 0006 / 0007 ⇒ ký 0008 kèm phụ lục (AD-28).</td></tr>
+      <tr><td>OQ-B-BU3</td><td>Kênh gửi kết quả</td><td>Thẻ kết quả trong chat Cowork + trang Ca làm</td><td>HR làm một lần cho cả đợt; nhắn Tím trên Cowork, Tím mời chọn file, kết quả ở thẻ "Kết quả ca làm" và trang Ca làm; hoặc chạy thẳng trên Portal như HR-12, HR-16 (BU 11/11 13:36–13:50; B đồng ý v8, v9)</td></tr>
+      <tr><td>OQ-B-BU7</td><td>Thời điểm import PPX</td><td>Giai đoạn 1: file có ngay, HR import khi muốn</td><td>HR 12/11: sau UC-06 (sau khi up lên eContract) — khớp: file PPX ra cùng lượt, HR import sau.</td></tr>
+      <tr><td>OQ-B-BU8</td><td>Tài khoản eContract / PPX cho DW</td><td>Chỉ cần ở giai đoạn 2</td><td>HR 12/11: tài khoản FPT; eContract không cần VPN, PPX cần VPN. Dùng ở giai đoạn 2.</td></tr>
+      <tr><td>OQ-B-BU-flow</td><td>(ngoài 07a, ghi để không mất) Kênh gửi kết quả + giờ chạy Flow 2/3; HR xác nhận chặn Flow 3; file Flow 3; UC-09 / UC-12</td><td>—</td><td>HR 12/11: gửi file qua email; Flow 2 nhắc ký 12h00, Flow 3 lưu hồ sơ 18h00 hằng ngày; có chặn, ghi nhận qua file "Hủy HĐ" / "Vô hiệu hóa HĐ"; Flow 3 chỉ file HĐ, tên như eContract, loại theo mã HĐ; giữ cả UC-09 (hằng ngày) và UC-12 (chọn khoảng ngày). FIS đã có báo cáo eContract "hợp đồng đang chờ ký ở tài khoản nào" ⇒ 07b xuất báo cáo, không đọc từng HĐ (OQ-T6).</td></tr>
+    </table>
+    <h3>Câu hỏi nghiệp vụ (gửi BU)</h3>
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-B4</td><td>Ký hiệu trong tên tài liệu của HĐ 36 tháng và của mã 0024 là gì? (dòng mẫu đã có HĐTV, HĐ12TH, HĐ24TH, HĐKXĐTH)</td><td>Cột "Ký hiệu tên tài liệu" ở sheet HĐ</td><td>v11.2: đóng — 0024 / 0007 chỉ là mã hiện tại (quy đổi sang 0006 / 0008), không là HĐ sẽ ký; 4 ký hiệu nằm trong quy trình (AD-28)</td></tr>
+      <tr><td>OQ-B5</td><td>Mẫu thử việc, "Tên / Email người đóng dấu 1" đang lấy cột "Email người xem xét 2" và một cột trống; đúng ra là "Người đóng dấu 1", "Email người đóng dấu 1"? Mẫu phụ lục có 2 người đóng dấu nhưng cả hai lấy "Người đóng dấu 1", đúng không?</td><td>Sửa thành người đóng dấu 1; phụ lục giữ như file</td><td>—</td></tr>
+      <tr><td>OQ-B6</td><td>Chức danh chưa có số ủy quyền thì để trống? Chức danh OFF còn chạy HĐ?</td><td>Để trống; vẫn chạy</td><td>—</td></tr>
+      <tr><td>OQ-B8</td><td>HĐ bắt đầu ngày 29/02 kết thúc ngày nào?</td><td>Như mockup</td><td>—</td></tr>
+      <tr><td>OQ-B12</td><td>Chức danh chưa có "Chức danh chạy HĐ chính thức" ⇒ loại (V4)?</td><td>Loại</td><td>—</td></tr>
+      <tr><td>OQ-B13</td><td>Level ở phụ lục ghi "21N" hay "2.1N"?</td><td>"2.1N"</td><td>—</td></tr>
+      <tr><td>OQ-B14</td><td>"Bao gồm thử việc" trong PPX luôn N, kể cả HĐ thử việc?</td><td>Luôn N</td><td>—</td></tr>
+      <tr><td>OQ-B15</td><td>Field "Loại HĐ" của mẫu 24T ghi chữ nào? Dòng mẫu ghi "Hợp đồng lao động xác định thời hạn 24 tháng", khác cột "Tên Hợp đồng" của sheet HĐ; nguồn ghi "HĐ!E2" giờ là cột tên mẫu eContract.</td><td>Cột "Tên loại HĐ ghi trên hợp đồng" ở sheet HĐ</td><td>v11: đóng — lấy "Tên Hợp đồng mới (Econtract)" của sheet HĐ theo mã loại HĐ mới (AD-28)</td></tr>
+      <tr><td>OQ-B16</td><td>Sheet1 (Mã NV, Mã loại HĐ, Lương ký HĐLĐ, Phụ lục bổ nhiệm Y) là gì? File HR gửi theo tài liệu là 9 cột có Mã mẫu.</td><td>Theo tài liệu: 9 cột</td><td>—</td></tr>
+      <tr><td>OQ-B17</td><td>Tên người ký ở phần "Tổ chức" có bỏ chữ "Ông / Bà" không? Ở phần đầu hợp đồng thì giữ. (câu 18 báo cáo BU)</td><td>Theo trả lời của BU; nếu bỏ thì là một cột tính ở s06b, không đổi bước</td><td>—</td></tr>
+      <tr><td>OQ-B18</td><td>HR làm tay một đợt mất bao lâu, khoảng bao nhiêu người? (câu 26 báo cáo BU; dùng làm mốc đo Outcome và trả lời OQ-T13)</td><td>—</td><td>HR 12/11: 7–8 đợt/tháng, ~350 người/đợt, 45–60 phút/đợt ⇒ mốc Outcome; trần 500 (AD-30)</td></tr>
+      <tr><td>OQ-B19</td><td>(v11) File BU V2 không có 0024, 0007 ở cột "Mã loại Hợp đồng mới". HR có bao giờ ký mới HĐ 0024 / 0007 không?</td><td>Không ⇒ dòng HR có mã đó bị loại E-TEMPLATE. Nếu có thì BU thêm dòng chuyển ở sheet HĐ và dev thêm cặp, thời hạn, ký hiệu tên tài liệu</td><td>v11.2: đóng — BU 12/11: mã HR ghi quy đổi theo cột mũi tên ⇒ 0024 ⇒ 0006, 0007 ⇒ 0008.</td></tr>
+      <tr><td>OQ-B20</td><td>(v11.1) Bốn thông tin file BU không có — mẫu nào dùng cho loại HĐ nào, thời hạn, có chặn khi đã có 2 HĐ liên tiếp không, ký hiệu tên tài liệu — để cố định trong quy trình (đổi cần dev) hay BU thêm 4 cột vào sheet HĐ (HR tự sửa)?</td><td>Cố định trong quy trình theo mã HĐ sẽ ký (v11.2: chỉ 4 mã 0018/0004, 0005, 0006, 0008; ít thay đổi; BU muốn "theo file này làm chuẩn")</td><td>—</td></tr>
+      <tr><td>OQ-B21</td><td>(v11.2) Cột mã loại HĐ trong file danh sách ký: đổi tiêu đề "Mã loại HĐ mới" thành "Mã loại HĐ" (tái ký: mã HĐ hiện tại; thử việc: 0018 / 0004)?</td><td>Đổi, để HR không hiểu nhầm là mã HĐ sẽ ký. Mẫu file danh sách ký của HR đổi theo</td><td>—</td></tr>
+      <tr><td>OQ-B22</td><td>(v12, mở lại OQ-B4) Ký hiệu trong tên tài liệu khi ký 0024 và 0007?</td><td>0024: HĐ12TH (cùng 12 tháng như 0005); 0007: HĐ36TH</td><td>—</td></tr>
+      <tr><td>OQ-B23</td><td>(v12) Chữ "Loại HĐ" ghi trên hợp đồng (field Loai_HD, mẫu HD24T) khi ký 0007?</td><td>"Hợp đồng lao động xác định thời hạn 36 tháng"</td><td>—</td></tr>
+      <tr><td>OQ-B24</td><td>(v12, thay OQ-B21) Tiêu đề cột C của file danh sách ký: "Mã loại HĐ mới" hay giữ "Mã loại HĐ"?</td><td>"Mã loại HĐ mới" — rõ là HĐ sẽ ký; file mẫu tải về đổi theo</td><td>—</td></tr>
+      <tr><td>OQ-B25</td><td>(v12) Sheet HĐ BU 13/11 chỉ có HD24T_PLBN với 0008. HR có ký 0006 / 0007 kèm phụ lục bổ nhiệm không (trả lời 12/11 là theo nghĩa quy đổi)?</td><td>Theo sheet: chỉ 0008. Nếu có, BU thêm dòng vào sheet HĐ, không đổi code; kết thúc phụ lục của HĐ có thời hạn = ngày kết thúc bổ nhiệm (cần BU xác nhận)</td><td>—</td></tr>
+    </table>
+    <h3>Câu hỏi kỹ thuật (B)</h3>
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-T1</td><td>Inside nhận <code>EmployeeCode=a,b,c</code>, trả đủ 19 field? Mã không có thì bỏ qua?</td><td>Bỏ qua</td><td>—</td></tr>
+      <tr><td>OQ-T2</td><td>aegis nhận mảng và nối dấu phẩy?</td><td>Mảng</td><td>—</td></tr>
+      <tr><td>OQ-T3</td><td>Importer eContract / PPX đọc ô theo giá trị hay theo chữ hiển thị?</td><td>Ngày dạng chữ; lương dạng số + định dạng ô</td><td>—</td></tr>
+      <tr><td>OQ-T4</td><td>Tắt <code>wf_hr_07</code>? FPTShop mất <code>wk_hr_h5</code>.</td><td>Tắt</td><td>Tắt; giữ <code>wk_hr_h5</code>, không tạo worker riêng (B, 2026-11-11)</td></tr>
+      <tr><td>OQ-T5</td><td>Chỉ Long Châu?</td><td>Có</td><td>Long Châu trước; sau đó toàn FRT (B, 2026-11-11)</td></tr>
+      <tr><td>OQ-T6</td><td>07b: eContract có API / MCP đọc trạng thái ký không? FChat bot nhận diện bằng <code>fptEmail</code>?</td><td>Spec riêng</td><td>—</td></tr>
+      <tr><td>OQ-T7</td><td>Tạo issue GitLab khi nào?</td><td>—</td><td>Đã tạo #1997 (B, 2026-11-11)</td></tr>
+      <tr><td>OQ-T8</td><td>Chạy dữ liệu thật trên CI cần A cho phép. Ai là A?</td><td>Sau khi RAI ký</td><td>—</td></tr>
+      <tr><td>OQ-T9</td><td>Làm bước nền tảng "điền mẫu theo bảng mapping dữ liệu, chọn file mẫu theo cột Mã mẫu", để HR tự thêm mẫu bố cục mới không cần dev?</td><td>Spec nền tảng riêng sau 07a</td><td>Không làm. Mẫu có sẵn trong quy trình; mẫu mới do dev thêm (B, 2026-11-11). HR chạy trên Portal (BU 11/11, v7).</td></tr>
+      <tr><td>OQ-T10</td><td>File PPX (07c) cùng lượt 07a, hay workflow riêng?</td><td>Cùng lượt</td><td>Cùng lượt: mẫu PPX là một trong các mẫu lưu sẵn của quy trình, như HR-12 (B, 2026-11-11; M hiểu từ câu "trong quy trình sẽ có các template rồi")</td></tr>
+      <tr><td>OQ-T11</td><td>File import PPX thật có 5 dòng tiêu đề như sheet và dữ liệu bắt đầu ở dòng 6? Có cột A không?</td><td>Lấy theo file import thật BU gửi (T-0)</td><td>—</td></tr>
+      <tr><td>OQ-T12</td><td>Thẻ duyệt trong chat chỉ hiện người duyệt và nút duyệt. File và bảng kết quả chỉ hiện ở thẻ kết quả khi lượt <b>kết thúc</b> (<code>chat_stream.relay_run_status</code>, <code>chat_cards.approval_from_row</code>, <code>run_result_chat</code>). Nếu giữ bước duyệt s12, HR phải mở trang lượt chạy để xem file trước khi duyệt. Giữ s12 hay bỏ?</td><td>Bỏ s12 ở giai đoạn 1 (chỉ đọc, HR tự import; như HR-16). Thêm lại bước duyệt khi giai đoạn 2 có bước nhân viên số import thay HR.</td><td>Bỏ s12: làm đúng BU, GĐ1 HR kiểm file rồi tự import, xác nhận với Agent chỉ ở GĐ2 (B, 2026-11-11)</td></tr>
+      <tr><td>OQ-T13</td><td>File danh sách ký có 0 dòng hoặc quá 200 dòng (trần của tool Inside, R-3) thì sao? Hiện <code>uploaded_table_intake</code> không giới hạn số dòng; s03 sẽ gọi tool với mảng rỗng hoặc quá dài và lượt dừng với lỗi khó hiểu cho HR.</td><td>Thêm tham số chung <code>max_rows</code> vào <code>uploaded_table_intake@1.2.0</code> (cùng bản đang làm cho R-15, cùng file <code>_intake_checks.py</code>): khi khai, file 0 dòng hoặc hơn <code>max_rows</code> dòng ⇒ từ chối cả file, nêu số dòng. s01 đặt 200. Hỏi BU số người tối đa một đợt (câu 26 báo cáo BU); nếu có thể hơn 200 thì nhờ Inside nâng trần, thay vì chia lô.</td><td>Làm theo đề xuất (B, 2026-11-11): R-1, R-15, s01. Nếu BU trả lời một đợt có thể hơn 200 người (OQ-B18), nhờ Inside nâng trần tool rồi đổi <code>max_rows</code> trong fragment. <b>v11.1 (B 12/11): HR ~350 người/đợt ⇒ trần 500; Inside CI đã nhận 500 mã một lần (AD-30).</b></td></tr>
+      <tr><td>OQ-T14</td><td>Thu hẹp hr-h5 về <code>long_chau</code> thì <code>wf_hr_07.fptshop</code> được archive (<code>pack_retire.archive_stale_workflows</code>), nhưng bản worker <code>wk_hr_h5</code> của fptshop vẫn còn, không có workflow nào (theo code đọc được: chỉ pack bị retire mới archive worker, <code>pack_retire.retire</code> → <code>archive_worker</code>; chưa chạy).</td><td>Giữ: khi mở ra toàn FRT, fptshop có lại workflow. Kiểm trên EKS fptshop thấy gì; ghi sổ nợ nếu cần dọn.</td><td>—</td></tr>
+      <tr><td>OQ-T15</td><td>Tài khoản E2E nào là HR Long Châu, có quyền <code>intent.route</code> và chạy quy trình của <code>wk_hr_h5</code>? File tài khoản (<code>E2E_PASSWORD_FILE</code>) không có trên máy này nên chưa kiểm.</td><td>B chỉ định; dự kiến <code>hr.operator</code> nếu thuộc <code>long_chau</code></td><td>B cung cấp sau, trước T-9 (B, 2026-11-11). Không chặn duyệt spec hay T-3 … T-8: tài khoản chỉ dùng khi chạy E2E trên EKS; tên vai đặt một chỗ trong spec Playwright và script E2E, mật khẩu đọc từ <code>E2E_PASSWORD_FILE</code> như các lane khác.</td></tr>
+      <tr><td>OQ-T16</td><td>Inside trả cùng một <code>employeeCode</code> hai lần thì phép nối nhân đôi dòng HR, ra hai hợp đồng mà không báo (sai im lặng).</td><td>(a) Tuỳ chọn chung <code>reference_unique: true</code> cho <code>table_lookup</code>: bảng tham chiếu trùng khoá ⇒ dừng, nêu mã; (b) dựa vào hợp đồng Inside (một dòng mỗi mã). Đề xuất (a).</td><td>Chờ B. Plan để một test skip ghi rõ hành vi mong muốn.</td></tr>
+      <tr><td>OQ-T17</td><td>R-2 ghi mã 0012/0014/0017 rơi vào E-TEMPLATE, §Design ghi mã ngoài 7 mã BU ⇒ E-FILE. Danh mục 7 mã cố định cũng trái R-4 (HR thêm loại HĐ không cần dev).</td><td>(a) Giữ 7 mã cố định, E-FILE (đang làm); (b) mã hợp lệ = mã có trong sheet HĐ ⇒ 0012/0014/0017 thành E-TEMPLATE, HR thêm loại HĐ bằng dữ liệu.</td><td>Chờ B. Code theo (a).</td></tr>
+      <tr><td>OQ-T18</td><td>Không kiểm ngày quyết định bổ nhiệm ≤ ngày kết thúc phụ lục; nhập ngược thì file ghi "từ ngày … đến ngày …" ngược mà không báo.</td><td>Thêm một luật E-PLBN.</td><td>Chờ B. Chưa làm (spec không yêu cầu).</td></tr>
+      <tr><td>OQ-T19</td><td>Mẫu tái ký mà sheet HĐ ghi "Thời hạn" = "Theo chức danh" vẫn chạy, ngày tính kiểu thử việc (làm đúng dữ liệu khai).</td><td>Cho phép, hoặc thêm một kiểm E-TEMPLATE dữ liệu: "Theo chức danh" chỉ cho HDTV.</td><td>Chờ B.</td></tr>
+      <tr><td>OQ-T20</td><td>Ô "Ngày sinh người ký HĐ" (HDTV, sheet Chức danh) ra nguyên giá trị, không định dạng dd-MM-yyyy như các ngày khác; sheet thật là ô ngày Excel thì ra "1975-05-20 00:00:00".</td><td>Định dạng dd-MM-yyyy như ngày Inside (một dẫn xuất ở s06b), hoặc giữ nguyên chữ HR nhập.</td><td>Chờ B (nhóm OQ-B5).</td></tr>
+      <tr><td>OQ-T21</td><td>Inside trả danh sách khi truyền <code>EmployeeCode=a,b,c</code> (hiện chỉ trả 1 hồ sơ) — khi nào lên CI; mã sai lẫn trong danh sách thì báo lỗi hay bỏ qua; <code>currentContractEndDate</code> giữ giờ hay bỏ.</td><td>Inside sửa; aegis đổi <code>response.select</code> sang <code>{"data":@this}</code>.</td><td>Phần danh sách: <b>xong</b> (gọi lại 12/11: trả mảng, mã sai bỏ qua, trùng gộp). Còn: <code>currentContractEndDate</code> giữ giờ hay bỏ. AgentOS hiện đọc đúng dạng có giờ; nếu Inside bỏ giờ thì dòng có ngày đó bị loại, nêu giá trị (không im lặng) — sửa bằng một chỗ <code>column_formats</code> ở s06a.</td></tr>
+      <tr><td>OQ-T22</td><td>(v11) Lưu <code>hdld_mapping</code> thật (sheet Chức danh có tên, email người ký) lên CI bằng tài khoản nào? Chủ <code>wf_hr_07a.long_chau</code> trên CI là <code>factory.admin</code> (chuyển chủ khi seed CI, TD-2061); <code>hongvtx</code> không lưu được (403).</td><td>A cho phép dữ liệu thật (OQ-T8), rồi B lưu bằng <code>factory.admin</code> / admin long_chau, hoặc đưa M mật khẩu qua biến môi trường</td><td>—</td></tr>
+      <tr><td>OQ-T23</td><td>(v11.2) HR ghi sai mã HĐ hiện tại (vd 0005 thay vì 0006) thì quy đổi ra sai loại HĐ mà không báo. Inside có <code>currentContract</code> (mã loại HĐ hiện tại) nhưng AD-27 đã bỏ khỏi allowlist aegis.</td><td>Thêm lại <code>currentContract</code> vào select của tool (aegis!165; mã loại HĐ, không phải dữ liệu nhạy cảm) và E-FILE khi mã HR ghi khác Inside với dòng tái ký</td><td>—</td></tr>
+      <tr><td>OQ-T24</td><td>(Review v11.2) Hai chỗ spec lệch nhau, code đang theo vế thứ hai của mỗi chỗ: (a) R-2 / §Design v11.2 ghi "0012, 0014, 0017 (không có mũi tên) rơi vào E-TEMPLATE khi tái ký", nhưng cũng ghi "Mã ngoài 7 mã BU vẫn E-FILE" — 0012 / 0014 / 0017 ở ngoài 7 mã nên hiện là E-FILE "Mã loại HĐ '0012' không thuộc 7 mã …"; (b) R-4 ghi "một mã loại HĐ <b>mới</b> ghi hai tên eContract khác nhau ⇒ E-FILE", còn bảng "Kiểm dòng" và s04m (v11.2) so theo <b>mã HR ghi</b> (mã hiện tại): 0005 ⇒ 0006 "tên A" và 0024 ⇒ 0006 "tên B" không bị báo (file BU V2 hiện khớp nhau).</td><td>(a) giữ E-FILE (dòng vẫn bị loại có lý do), sửa chữ R-2; (b) giữ theo mã hiện tại, sửa chữ R-4. Nếu B muốn so theo mã mới: thêm một bước gom theo <code>Mã loại Hợp đồng mới</code> (không đổi code nền tảng)</td><td>—</td></tr>
+      <tr><td>OQ-T25</td><td>(v12) File BU 13/11 có khoảng trắng cuối ở 3 tiêu đề sheet HĐ (<code>'Mã loại Hợp đồng '</code>, <code>'Ký hiệu Hợp đồng '</code>, <code>'Tên Hợp đồng '</code>). <code>uploaded_table_intake</code> so tên cột đúng từng ký tự (đã đọc <code>operations/_intake_checks.py</code>, <code>csv_io</code> không cắt tiêu đề) ⇒ BU sửa khoảng trắng là lượt dừng "thiếu cột", nhìn thì giống hệt.</td><td>Fragment khai tên đã cắt; <code>hdld_mapping</code> v3 tách ra với tiêu đề đã cắt. Ghi nợ (§10): lỗi "thiếu cột" của <code>_intake_checks</code> nên chỉ ra cột tìm thấy khớp sau khi cắt khoảng trắng (sửa chung, MR riêng)</td><td>—</td></tr>
+      <tr><td>OQ-T26</td><td>(v12) <code>currentContract</code> không còn bước nào đọc. Bỏ khỏi select aegis <code>lc-hr-profile</code> (tối thiểu dữ liệu như AD-27 đã bỏ <code>placeOfBirth</code>) hay giữ?</td><td>Giữ trong v12 (mã loại HĐ, không nhạy cảm; bỏ cần MR aegis + đổi hợp đồng output); quy trình không đọc. Ghi nợ để bỏ cùng lần sửa aegis kế tiếp</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Nguồn BU (ngoài repo, có dữ liệu cá nhân thật): <code>Template Econtract.PPX. Mapping.xlsx</code> (10/11); <code>04_huong_dan_flow_hr_agent.html</code> và <code>03_mockup_econtract_import.html</code> (10/11); tin nhắn BU 10/11 16:55–16:57 (4 mẫu ở Flow 0; 3 sheet người dùng cập nhật).</li>
+      <li>Khuôn: <code>docs/specs/hr-12c-bhxh-increase-new-contract.html</code>, <code>docs/specs/hr-bhxh-worker-consolidation.html</code> (R-13), <code>packs/authoring/fragments/wf_hr_12c.json</code>.</li>
+      <li>Nền tảng: <code>scripts/_pack_from_template_{finish,include}.py</code>, <code>services/runtime/refs.py</code>, <code>report_delivery/template_marker.py</code>, <code>report_delivery/template_store.py</code>, <code>operations/{transform,merge,_intake_checks,_conditions}.py</code>, <code>specs/expr_engine.py</code>, <code>specs/expr_text.py</code>, <code>docs/integrations/mcp-requirements.html</code>.</li>
+      <li>Portal (đường chạy của HR, BU 11/11): <code>services/ui-v2/src/pages/{WorkflowDetail,WorkflowRun,RunResult}.tsx</code>, <code>components/runs/{RunFileField,StoredTemplateActions,RunResultTables}.tsx</code>, <code>lib/nav.ts</code> (mục "Ca làm"); khuôn E2E <code>services/ui-v2/e2e/team-guide-sample.spec.ts</code>.</li>
+      <li>Cowork (chat Tím, BU 11/11): <code>apps/cowork/src/ui/{FormCardView,CardView,RunResultView,RunResultTablesView,ChatAttach,CoworkApp}.tsx</code>, <code>apps/cowork/src/runStatus.ts</code>, <code>apps/cowork/src-tauri/src/ipc_run.rs</code>; server <code>services/runtime/ai/surface_cowork.py</code>, <code>chat_card_form.py</code>, <code>services/runtime/run_result_chat.py</code>, <code>services/api/routes_chat_gateway.py</code>; spec <code>docs/specs/cowork-run-form-file-upload.html</code>; khuôn E2E <code>scripts/e2e/intent_chat_e2e.py</code>.</li>
+      <li>Luật: <code>.kiro/steering/rules.md</code>.</li>
+      <li>Đi kèm spec: <code>docs/architecture/hr-07-labor-contract-flow.html</code> (sơ đồ luồng); <code>docs/architecture/hr-07a.html</code> (báo cáo gửi BU xem trước); issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/work_items/1997">#1997</a>; Jira <a href="https://reqs.frt.vn/browse/AIN-1513">AIN-1513</a> (Sub-task của AIN-1372 "Ráp WF-HR-07", cùng mẫu với AIN-1486…1490 của HR-12).</li>
+    </ul>
+  </section>
+
+  <!-- ═══ REVIEWER LOG ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-09</h3>
+    <p>M tự rà. Chưa kiểm: guard đếm dòng; cột tính đọc cột tính trước; response Inside thật.</p>
+    <h3>Pass 2 — 2026-11-10</h3>
+    <p>M rà lại theo tài liệu BU 10/11 và <code>ci</code> 45f3a30a. Đối chiếu ngày, level, phụ lục với <code>addMonthsMinus1</code>, <code>contractLevel</code>, <code>normLevel</code> của mockup.</p>
+    <h3>Pass 3 — 2026-11-10</h3>
+    <p>M đối chiếu file mapping BU:</p>
+    <ul>
+      <li>field 4 sheet mẫu trùng đúng <code>TPL</code> của mockup (55 / 43 / 29 / 65);</li>
+      <li>ngày ở dòng mẫu PPX và HD24T khớp R-7;</li>
+      <li>sheet HĐ có khoá trùng ở 0008.</li>
+    </ul>
+    <p>Đã kiểm trên code:</p>
+    <ul>
+      <li><code>_intake_checks</code> chỉ nhận khoá một cột;</li>
+      <li>phép nối không chặn khoá trùng ở bảng tham chiếu;</li>
+      <li><code>template_store</code> ghi <code>uploaded_by</code> và audit.</li>
+    </ul>
+    <p>Chưa kiểm: bố cục file import thật; 3 điểm của Pass 1.</p>
+    <h3>Pass 4 — 2026-11-11 (rà lại sau khi B duyệt phần 1–3)</h3>
+    <p>Đã sửa trong spec:</p>
+    <ul>
+      <li>thêm bảng các bước đã duyệt;</li>
+      <li>khối server <code>lc-inside-hr</code> chép đúng khối của hr-h6;</li>
+      <li>cách đọc lương dạng chữ VN;</li>
+      <li>mã loại HĐ ngoài danh sách ⇒ E-FILE;</li>
+      <li>E-TEMPLATE "Trạng thái" chỉ áp khi BU thêm cột;</li>
+      <li>Verification theo phần 3; T-9 cập nhật.</li>
+    </ul>
+    <p>Phát hiện cần B quyết: thẻ duyệt trong chat không hiện file hay bảng (OQ-T12). B chốt "làm đúng BU": bỏ bước duyệt ở giai đoạn 1; đã sửa R-10, bảng bước, sơ đồ, boundary.</p>
+    <p>Thêm (khi viết báo cáo cho BU): V1, V2, V4, V5 chỉ xét người có trên Inside, nên người không tìm thấy chỉ có một lý do E-INSIDE, không kèm hàng loạt "thiếu field".</p>
+    <h3>Pass 5 — 2026-11-11 (góp ý BU: chạy trên Portal, xem kết quả trên Ca làm)</h3>
+    <p>Đã kiểm trên code (<code>services/ui-v2</code>, nhánh <code>feat/1997-hr-07a-econtract-import-prep</code>):</p>
+    <ul>
+      <li>route <code>/workflows/:id/run</code> → <code>WorkflowRunPage</code>, <code>/runs/:id</code> → <code>RunResultPage</code> (<code>App.tsx</code>); nút "Chạy quy trình" ở <code>WorkflowDetail.tsx</code>; bấm "Chạy" chuyển sang <code>/runs/:id</code>;</li>
+      <li>ô file tải qua <code>POST /v2/setup/uploads</code>; ô có mẫu đã lưu hiện "Đang dùng mẫu đã lưu (phiên bản N, ngày …)" (<code>RunFileField.tsx</code>);</li>
+      <li>thẻ "Kết quả" vẽ <code>result_steps</code> (<code>RunResultTables</code>, <code>GET /runs/{id}/summary</code>); thẻ "Báo cáo" liệt kê file kết quả (<code>RunResult.tsx</code>);</li>
+      <li>"Ca làm" = <code>/runs</code> (<code>lib/nav.ts</code>);</li>
+      <li>HR-12c khai <code>triggers: [{"kind": "chat"}]</code>; HR-16 khai chat + lịch; cả hai chạy được từ Portal. <code>_pack_lint_workflow.check_intent</code> cần ≥ 8 câu đúng và ≥ 3 câu không thuộc;</li>
+      <li>khuôn <code>result_steps</code> có <code>step</code>, <code>columns</code>, <code>labels</code> (HR-16).</li>
+    </ul>
+    <p>Đã sửa trong spec: Context (việc HR làm, hiện trạng), Phạm vi, R-1, R-10, R-11, R-13, sơ đồ (thêm làn "HR trên Portal"), quyết định thiết kế, bỏ dòng "Kênh báo kết quả" khỏi bảng điểm lệch (BU đã chốt), bảng file (spec Playwright; đường dẫn <code>packs/…</code> tính từ <code>services/runtime/workforce_seed/</code>), boundary, T-6, T-9, Verification, OQ-B-BU3, References.</p>
+    <p>Chưa kiểm: file của <code>template_report_fill</code> hiện ở thẻ "Báo cáo" với đúng 5 tên file (sẽ thấy ở E2E T-9; BU xác nhận HR-12 trả file trên Ca làm).</p>
+    <h3>Pass 6 — 2026-11-11 (góp ý BU: chat Tím làm cửa vào phụ)</h3>
+    <p>Đã đọc code (chưa chạy với HR-07a):</p>
+    <ul>
+      <li><code>services/api/_intent_chat.py::_route</code>: thẻ form đã gửi ⇒ <code>guard_form_values</code> ⇒ <code>gateway_turn</code>; còn thiếu input ⇒ <code>_missing_inputs</code>; đủ ⇒ <code>park_confirmation</code> (thẻ "Đồng ý").</li>
+      <li><code>_missing_inputs</code>: thẻ <code>missing_form</code> + link <code>FULL_FORM_LABEL</code> = "Mở biểu mẫu đầy đủ" tới <code>WORKFLOW_PATH</code> = <code>/workflows/{workflow_id}</code>; không dựng được ô ⇒ link "Mở «…» để nhập thông tin".</li>
+      <li><code>intent/plan.py::_workflow_slot_specs</code>: input <code>stored</code> đã có bản lưu ⇒ không bắt buộc.</li>
+      <li><code>chat_card_schema.FIELD_TYPES</code> có <code>file</code>; <code>IntentFormFileField.tsx</code> tải qua <code>api.uploadRunFile</code>.</li>
+      <li>HR-12c khai input file bằng <code>"type": "file"</code> (+ <code>"stored": true</code> cho file lưu sẵn).</li>
+    </ul>
+    <p>Đã sửa: Changelog v8, Context (việc HR làm, hiện trạng), Phạm vi, R-1, R-11, R-13 (Should → Must), sơ đồ làn 1, quyết định thiết kế, boundary (thêm "Thẻ chat Tím ↔ input file"), bảng file E2E, T-6, T-9, Verification (ca a, ca b), OQ-B-BU3.</p>
+    <p>Chưa kiểm: thẻ của Tím hiện đúng 1 ô với HR-07a (cần 6 file đã lưu trên EKS); thời gian trả lời của Tím khi file vài chục dòng (thẻ chỉ mang khoá kho, không mang nội dung file). Cả hai thấy ở E2E ca b.</p>
+    <h3>Pass 7 — 2026-11-11 (B yêu cầu rà lại toàn bộ v8)</h3>
+    <p>Lỗi hoặc thiếu đã sửa trong spec:</p>
+    <ul>
+      <li><b>Test phụ thuộc <code>wf_hr_07</code> ngoài danh sách file.</b> <code>services/tests/test_dwf_usage_token_strategy.py</code> cài hr-h5 cho fptshop và dùng <code>wf_hr_07.fptshop</code> làm mẫu; tắt <code>wf_hr_07</code> sẽ làm đỏ test này. Gốc: bảng file chỉ liệt kê test của chính H5. Sửa: bản đóng băng hr-h5 1.0.0 theo khuôn <code>_legacy_leave_pack.py</code>; thêm vào R-12 và bảng file. Cùng lúc thêm hướng dẫn kiểm thử đội (<code>docs/guide/digital-worker-team-test-guide.html</code>) có dòng <code>wf_hr_07</code>.</li>
+      <li><b>Link của Tím đi tới trang quy trình</b> (<code>WORKFLOW_PATH = "/workflows/{workflow_id}"</code>), không thẳng tới form chạy; sửa chữ "sang trang chạy" ở v8, Việc HR làm, sơ đồ, quyết định, OQ-B-BU3.</li>
+      <li><b>R-18 là Should nhưng E2E Must cần 6 file đã lưu</b> ⇒ R-18 thành Must; ghi route lưu <code>POST /workflows/{wf_id}/stored-templates/{input_name}</code> (<code>routes_workflow_templates.py</code>).</li>
+      <li><b>File giả cho E2E chưa có chỗ</b>: <code>services/ui-v2</code> không có thư viện xlsx ⇒ E2E dùng chung file giả của golden trong <code>services/tests/fixtures/workflow_golden/files/</code> (khuôn HR-12); đặt tên tiếng Anh <code>hr07a-*</code>.</li>
+      <li><b>Kiểu của <code>contract_list</code></b>: hr-h4 / hr-h7 khai ô tải mỗi lượt là <code>"type": "table"</code>; 07a khai <code>"file"</code> để trang chạy và thẻ chat đều vẽ ô chọn tệp. Chưa có tiền lệ đúng hệt ⇒ ghi vào Quyết định thiết kế, ghim bằng test pack.</li>
+      <li><b>R-16 đường chat</b>: đã kiểm <code>guard_form_values</code> chỉ xét ô kiểu chữ (<code>_FREE_TEXT_TYPES</code>), nội dung file không vào mô hình; ghi vào R-16.</li>
+      <li><b>T-5 thiếu R-13</b> (câu ý định nằm trong fragment) ⇒ T-5 phủ R-1, R-2, R-4 … R-13.</li>
+      <li><b>Báo cáo BU có 2 câu spec chưa theo dõi</b> (câu 18 "Ông / Bà", câu 26 thời gian làm tay) ⇒ OQ-B17, OQ-B18. Đã đối chiếu 26 mục của báo cáo với spec: 24 mục còn lại đã có.</li>
+    </ul>
+    <p>Cần B quyết (thêm vào Open Questions):</p>
+    <ul>
+      <li><b>OQ-T13</b>: file 0 dòng hoặc quá 200 dòng chưa có chặn, lượt sẽ dừng ở s03 với lỗi khó hiểu. Đề xuất <code>max_rows</code> chung trong <code>uploaded_table_intake@1.2.0</code>.</li>
+      <li><b>OQ-T14</b>: worker <code>wk_hr_h5</code> của fptshop còn lại không có workflow sau khi thu hẹp về <code>long_chau</code>.</li>
+      <li><b>OQ-T15</b>: tài khoản E2E HR Long Châu chưa kiểm.</li>
+    </ul>
+    <p>Đã kiểm, không đổi: overlay hr-h5 đã có <code>wf_hr_06</code> <code>deploy: false</code> (sau 07a, hr-h5 chỉ còn <code>wf_hr_07a</code>); tắt workflow theo khuôn HR-12 (<code>{"deploy": false}</code>, golden cũ xoá); khối <code>lc-inside-hr</code> chỉ phải giống nhau giữa các fragment cùng pack (<code>test_hr_bhxh_increase_pack.py</code>), hr-h5 là pack khác nên <code>allow_tools</code> khác được; chú thích code nhắc <code>wf_hr_07</code> là lịch sử.</p>
+    <h3>Pass 8 — 2026-11-11 (v9: chat Tím trên Cowork)</h3>
+    <p>Đã đọc code (chưa chạy với HR-07a):</p>
+    <ul>
+      <li>Cowork: <code>surface_cowork.py</code> nhánh <code>missing_params</code> ⇒ một thẻ <code>missing_form</code>, nút "Tiếp tục"; đủ input ⇒ <code>park_confirmation</code>, thẻ "Đồng ý" / "Thôi"; không có link "Mở biểu mẫu đầy đủ" (chỉ Tím trên Portal có).</li>
+      <li><code>FormCardView.tsx</code> <code>FileControl</code>: "Chọn tệp" / "Chọn tệp khác" / "Đã chọn: …" → <code>run_pick_upload</code> (<code>ipc_run.rs</code>, hộp chọn "Chọn tệp để chạy việc") → <code>POST /uploads</code>.</li>
+      <li>Thẻ kết quả: <code>run_result_chat.chat_results</code> (≤ 20 dòng, ≤ 40 cột, ô ≤ 500 ký tự, ≤ 8 bảng); tên bảng = <code>title</code> của bước (<code>run_result_tables.py:297</code>); Cowork vẽ "Kết quả ca làm", "Tải &lt;tên&gt;", "Xem chi tiết", "Còn N dòng — xem chi tiết" (<code>RunResultView.tsx</code>, <code>RunResultTablesView.tsx</code>).</li>
+      <li>Tab Cowork: "Hộp việc", "Máy này", "Dạy việc", "Lượt chạy", "Việc của tôi" (<code>CoworkApp.tsx</code>).</li>
+      <li>Nút ghim "Đính kèm bảng tính" (<code>ChatAttach.tsx</code>) chỉ dẫn tới đọc bảng tính, không điền input quy trình.</li>
+      <li>Cửa chat Cowork gọi được từ script qua ingress: <code>scripts/e2e/intent_chat_e2e.py::cowork_turn</code> (<code>POST /chat</code>, <code>surface: "cowork"</code>); kiểu tin nhắn text / chip / form / confirm (<code>routes_chat_gateway.py</code> <code>ChatBody</code>).</li>
+    </ul>
+    <p>Đã sửa: Changelog v9; Context (việc HR làm: cách 1 Cowork, cách 2 Portal; hiện trạng: luật chat chung, chat Cowork); Phạm vi; R-10 (hai nơi xem kết quả, <code>title</code>); R-11; R-13 (Cowork, E2E cửa chat Cowork); sơ đồ làn 1 thành hai hàng; quyết định thiết kế; boundary (thẻ chat Cowork ↔ input file, lượt chạy ↔ thẻ kết quả); bảng file (thêm <code>scripts/e2e/hr_07a_cowork_e2e.py</code>, Playwright chỉ còn trang chạy); T-6; T-9; Verification ca b; OQ-B-BU3; References.</p>
+    <p>Chưa kiểm: lý do bị loại dài (nhiều lỗi nối "; ") có vượt 500 ký tự không; nếu vượt, bảng Bị loại trong chat chỉ còn câu "Bảng này lớn — xem ở trang lượt chạy." (golden sẽ đo độ dài lớn nhất); hai bảng 20 dòng có vừa trần 16 KB của cả thẻ không (<code>CHAT_RESULTS_MAX_BYTES</code>). Hộp chọn file của máy không tự động được, nên phần đó chỉ có B chạy tay.</p>
+    <h3>Pass 9 — 2026-11-12 (review cuối T-8, toàn nhánh)</h3>
+    <p>Đã kiểm (đọc code + chạy): cả gói diff; sinh lại pack hr-h5 và 3 tài liệu MCP (khớp từng byte trước khi vá); biên s01 ↔ <code>_intake_checks</code> ↔ schema, tool Inside ↔ mock ↔ skill ↔ s03 / s05a, <code>jsonsafe_outputs</code> ↔ <code>frame_from_envelope</code>, <code>result_steps</code> ↔ <code>/runs/{id}/summary</code> ↔ <code>RunResultTables</code> ↔ 2 script E2E, marker ↔ <code>as</code> của s10, intent golden ↔ <code>factory_scenario.json</code>. Lý do bị loại (có ngày sinh / ngày cấp CCCD) chỉ nằm ở output bước, bảng kết quả, thẻ chat: không log, không OTel, không vào guard / lịch sử mô hình (<code>chat_run_followup.compose</code> chỉ guard phần chữ; <code>history_for_model</code> chỉ lấy <code>content</code>; tóm tắt có mô hình tắt mặc định và chỉ gửi số đếm).</p>
+    <p>Lỗi đã vá (tái hiện trước, test đỏ-khi-gỡ): (1) cột "Chặn khi đã có 2 HĐ liên tiếp" ghi "có" / "Có " / trống ⇒ V2 không chặn, im lặng (AD-16); (2) "NV01" và "NV01 " qua kiểm trùng của s01 rồi cùng nối một nhân viên ⇒ 2 dòng HĐ (AD-17); (3) <code>dt_add_months</code> với tháng NaN / <code>pd.NA</code> báo lỗi cú pháp, với <code>np.int64</code> bị từ chối; (4) khoá có ô NaT / <code>pd.NA</code> bị coi là trùng; (5) Playwright chưa kiểm nhãn cột 2 bảng (R-10). Cùng các minor của ledger.</p>
+    <p>Cần B quyết (không vá): nhánh mẫu không có nhân viên vẫn giao file chỉ có tiêu đề (R-8 "mỗi mẫu có nhân viên một file", T-5 "guard nhánh rỗng"); cờ Inside <code>hasTwoConsecutiveFixedTermContracts</code> = null với loại HĐ chặn thì không loại; ô "Khối" trống ⇒ level tính như không phải Khối Shop; ô "Trạng thái" trống ⇒ lý do "đã ngừng dùng"; 5 cột đề nghị thêm của sheet HĐ đang là cột bắt buộc. Chi tiết: <code>.superpowers/sdd/hr-07a-econtract-import-prep/final-review-report.md</code>.</p>
+    <p>Chưa chạy: bộ PG trên EKS (máy này không có kubeconfig EKS), E2E T-9, chữ ký A.</p>
+    <h3>Pass 10 — 2026-11-12 (v11: sheet HĐ theo file BU V2)</h3>
+    <p>Đã kiểm (đọc file BU, fragment, fixture): 5 sheet mẫu của file BU khớp từng ô tiêu đề với 5 fixture marker (HDTV 55, HD12T 43, HD24T 29, PLBN 65, PPX 27); sheet Chức danh có đủ 17 cột bắt buộc; sheet HĐ thiếu 6 cột v10 bắt buộc (Template chuẩn + 5 cột đề nghị). Trong fragment, sheet HĐ chỉ cấp cho đầu ra: ký hiệu HĐ, ký hiệu tên tài liệu, tên loại HĐ, thời hạn, cờ chặn, trạng thái, khoá cặp; "Tên Hợp đồng " và "Template hợp đồng Econtract" chỉ có ở danh sách cột bắt buộc. <code>table_group_summary@1.0.1</code> có <code>first</code> / <code>nunique</code>. Golden chỉ dùng mã 0018, 0005, 0006, 0008.</p>
+    <p>Rủi ro: R-4 bớt "HR thêm cặp mã–mẫu không cần dev" (nay cần dev) — B quyết khi duyệt v11. Chưa kiểm: <code>table_group_summary</code> với ô mã trống ở cột "Mã loại Hợp đồng mới" (các dòng không có chuyển) — T-11 thêm test; định dạng ô trong file BU (12T dùng <code>0%</code>) không chép sang dòng marker.</p>
+    <h3>Pass 11 — 2026-11-12 (v11.1: trả lời của HR trong group, trần 500)</h3>
+    <p>Đã kiểm: gọi thử Inside CI trực tiếp (không qua aegis) bằng tài khoản HR test, chỉ đếm: 131 mã thật + mã giả 7 chữ số; 10 / 200 / 350 / 500 / 600 mã ⇒ HTTP 200 trong 0,77–0,91 s, mã giả bị bỏ qua; 1000 mã ⇒ HTTP 414. Trần response của hub MCP 4 MB. Tool aegis, skill, mock hiện ghi "tối đa 200".</p>
+    <p>Chưa kiểm: aegis / Kong với URL dài; câu trả lời 500 hồ sơ thật (CI chỉ có 131); 500 dòng qua 36 bước (payload Temporal). Đổi theo HR: PLBN cho 0006, 0007; 0007 thiếu dòng chuyển và ký hiệu tên tài liệu ⇒ E-TEMPLATE có lý do (OQ-B19). OQ-B20 cần B chọn trước khi T-11.</p>
+    <h3>Pass 12 — 2026-11-12 (v11.2: quy đổi theo cột mũi tên)</h3>
+    <p>Đã kiểm (đọc lại sheet HĐ của file BU và tài liệu hướng dẫn BU): mọi mũi tên đều trỏ tới 0005 / 0006 / 0008, nên bảng cố định chỉ cần 4 mã HĐ sẽ ký; tài liệu BU cũ ghi cột HR là "Mã loại HĐ mới (mã HĐ sẽ ký)", trái với trả lời mới ⇒ đổi tiêu đề (OQ-B21). Với HDTV, mã thử việc 0018 / 0004 cũng có mũi tên (⇒ 0005) nên phải phân biệt bằng Mã mẫu, không quy đổi khi Mã mẫu = HDTV.</p>
+    <p>Rủi ro: HR ghi sai mã hiện tại ⇒ sai loại HĐ mà không báo (OQ-T23). 0008 kèm phụ lục cho nhân viên đang 0008 (chỉ thêm phụ lục, không ký HĐ mới) không có mũi tên ⇒ bị loại — chưa rõ BU có ca này không; hỏi cùng OQ-B21.</p>
+    <h3>Pass 13 — 2026-11-12 (senior review v11.2, cả hai nhánh)</h3>
+    <p>Đã kiểm: aegis select 18 trường ↔ <code>output_schema</code> mock (cùng tên, cùng thứ tự, 18 required, <code>currentContract</code> chuỗi | null) ↔ DTO openapi; tiêu đề 7 cột s04h khớp từng chữ sheet HĐ của file BU V2 (chỉ đọc sheet HĐ); tiêu đề "Mã loại HĐ" khớp fixture, test, script E2E; mọi token <code>§…§</code> trong lý do có trong s07r; <code>map_value</code>, <code>regex_extract</code>, <code>cell_text</code> có trong <code>expr_engine.SAFE_FUNCTIONS</code>; mỗi kiểm mới có test đỏ-khi-gỡ; fixture không có email / SĐT / số ≥ 9 chữ số, không giá trị nào của lần gọi thử Inside.</p>
+    <p>Vá: khoá gom s04k / s04m là giá trị thô còn phép nối cắt khoảng trắng ⇒ "0018 " trong sheet HĐ nhân mỗi dòng HR mã 0018 thành 4 dòng hợp lệ (tái hiện: 23 ⇒ 56 dòng). Thêm s04j (AD v11.2 review). Đồng bộ spec với code (s02 <code>ma_loai_hd</code>, 2 dòng OQ-T23 ở "Kiểm dòng", R-3, boundary). Chưa kiểm: EKS (T-9); Chức danh có cùng lỗ khoảng trắng từ v10 (ghi nợ). Chờ B: OQ-T24.</p>
+      <h3>Pass 14 — 2026-11-13 (v12: BU bỏ quy đổi)</h3>
+    <p>Đầu vào: tin nhắn BU 13/11 (ảnh chụp, đọc qua sub-agent) + file <code>Template Econtract.PPX. Mapping (2).xlsx</code> (đã đọc bằng openpyxl: sheet HĐ 5 cột, 11 dòng; 5 sheet mẫu tiêu đề giống file lưu sẵn v2, 0 ô khác). Thay đổi so với v11.2: BU 12/11 (qua B) trả lời mã HR ghi "quy đổi theo cột mũi tên"; BU 13/11 bác lại ("ko quy đổi gì hết") và xoá cột mũi tên. Vì sao lệch: câu trả lời 12/11 đi qua trung gian, không kèm ví dụ một dòng HR cụ thể ⇒ v12 hỏi bằng cặp cụ thể (OQ-B22 … B25). Chờ B: duyệt v12.</p>
+</section>
+
+</div>
+</body>
+</html>

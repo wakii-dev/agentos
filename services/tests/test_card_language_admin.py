@@ -36,6 +36,7 @@ _TENANT = "fptshop"
 _URL = "/admin/intent-settings"
 _MODE = intent_config.KEY_CARD_LANGUAGE_MODE
 _MARGIN = intent_config.KEY_EFFECTFUL_MARGIN
+_INTAKE = intent_config.KEY_TICKET_INTAKE_WORKFLOW
 
 
 def _bust() -> None:
@@ -86,7 +87,7 @@ def _payload(row: dict) -> dict:
 def test_defaults_are_listed_with_their_shape(client):
     rows = _rows(client)
     assert set(rows) == {_MODE, _MARGIN, intent_config.KEY_DECISION_ENABLED,
-                         intent_config.KEY_SLOT_MODEL_FILL}
+                         intent_config.KEY_SLOT_MODEL_FILL, _INTAKE}
     mode, margin = rows[_MODE], rows[_MARGIN]
     assert (mode["kind"], mode["value"], mode["source"]) == ("enum", "vi", "default")
     assert set(mode["choices"]) == {"vi", "en", "bilingual"}
@@ -139,6 +140,9 @@ def test_effectful_margin_round_trips_to_the_reader(client):
     (_MARGIN, True),
     (_MODE, "fr"),
     (_MODE, 1),
+    (_INTAKE, "wf ams w1 01"),
+    (_INTAKE, "x" * 129),
+    (_INTAKE, 7),
 ])
 def test_bad_values_are_refused_and_nothing_is_written(client, key, value):
     n0 = len(_audits())
@@ -156,7 +160,8 @@ def test_unknown_key_is_400(client):
 
 # --- intent.derive_hosts.<name> (spec access-request-chat-self-service T-17) -------------
 
-_FIXED = {_MODE, _MARGIN, intent_config.KEY_DECISION_ENABLED, intent_config.KEY_SLOT_MODEL_FILL}
+_FIXED = {_MODE, _MARGIN, intent_config.KEY_DECISION_ENABLED, intent_config.KEY_SLOT_MODEL_FILL,
+          _INTAKE}
 _JIRA_KEY = intent_config.KEY_DERIVE_HOSTS_PREFIX + "jira"
 _WIKI_KEY = intent_config.KEY_DERIVE_HOSTS_PREFIX + "confluence"
 _JIRA, _WIKI = "jira.example.test", "wiki.example.test"
@@ -254,3 +259,20 @@ def test_a_stored_malformed_entry_shows_what_the_reader_applies(client):
     assert "bad_host!" in row["error"]
     _bust()
     assert intent_config.derive_hosts(_TENANT, "jira") == frozenset({_JIRA})
+
+
+def test_ticket_intake_workflow_round_trips_to_the_reader_and_is_audited(client):
+    """#2201 / spec ams-use-case-contract R-8: the key the chat intake reads is settable
+    through the one admin path (it was read-only in code before — no way to switch it on)."""
+    row = _rows(client)[_INTAKE]
+    assert (row["kind"], row["value"], row["source"]) == ("str", "", "default")
+    assert intent_config.ticket_intake_workflow(_TENANT) is None
+    n0 = len(_audits())
+    resp = _put(client, _INTAKE, "wf_ams_w1_01.fptshop")
+    assert resp.status_code == 200, resp.text
+    _bust()
+    assert intent_config.ticket_intake_workflow(_TENANT) == "wf_ams_w1_01.fptshop"
+    assert len(_audits()) == n0 + 1
+    assert _put(client, _INTAKE, None).status_code == 200
+    _bust()
+    assert intent_config.ticket_intake_workflow(_TENANT) is None

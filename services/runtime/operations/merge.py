@@ -5,8 +5,9 @@ Captures the "An Khoa: gộp 6 file CQT" requirement as parameters: ``mode``
 ``dedupe_key`` + ``dedupe_strategy``. Deterministic: stable concat order, stable
 dedupe (``keep_first`` / ``keep_last``).
 
-Received-file checks (spec hr-12-bhxh-decrease-resigned R-19/R-20), each only when declared:
-``required_columns`` / ``text_columns`` / ``unique_key`` (``_intake_checks``). ``sheet`` /
+Received-file checks (spec hr-12-bhxh-decrease-resigned R-19/R-20; hr-07a-econtract-import-prep
+R-15), each only when declared: ``required_columns`` / ``text_columns`` / ``unique_key`` /
+``unique_key_columns`` / ``max_rows`` / ``drop_blank_rows`` (``_intake_checks``). ``sheet`` /
 ``sheet_pattern`` are read by the upload bridge (``specs/upload_data.py``), not here.
 """
 
@@ -102,6 +103,14 @@ def _keep_integer_columns(result: pd.DataFrame, frames: list[pd.DataFrame]) -> p
     return result
 
 
+def _missing(value) -> bool:
+    """``pd.isna`` for ONE cell: a container (list / tuple / dict / array) is a value — on an
+    empty one ``pd.isna`` answers an empty array, whose truth value raises."""
+    if isinstance(value, (list, tuple, dict, set)) or getattr(value, "ndim", 0) > 0:
+        return False
+    return bool(pd.isna(value))
+
+
 def _nulls_to_none(result: pd.DataFrame) -> pd.DataFrame:
     """Unmatched join rows leave NaN / NaT / pd.NA in the other side's cells. Downstream
     templates read those cells as plain values (``(x.col or '')``) — NaN is truthy and pd.NA
@@ -113,8 +122,8 @@ def _nulls_to_none(result: pd.DataFrame) -> pd.DataFrame:
         col = result[c]
         if pd.api.types.is_float_dtype(col):
             continue
-        if col.isna().any():
-            result[c] = pd.Series([None if pd.isna(v) else v for v in col.tolist()],
+        if col.isna().any():  # a list / dict cell (``labels: []``) is a value, never "missing"
+            result[c] = pd.Series([None if _missing(v) else v for v in col.tolist()],
                                   index=result.index, dtype=object)
     return result
 
@@ -257,8 +266,10 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         result = select_lineage(result, result.drop_duplicates(subset=dedupe_key, keep=keep))
         result = result.reset_index(drop=True)
 
-    # Received-file checks (required_columns / text_columns / unique_key) — only when the
-    # usage declares them (spec hr-12-bhxh-decrease-resigned R-19/R-20; ``_intake_checks``).
+    # Received-file checks (required_columns / text_columns / unique_key / unique_key_columns /
+    # max_rows / drop_blank_rows) — only when the op params declare them (spec
+    # hr-12-bhxh-decrease-resigned R-19/R-20, hr-07a-econtract-import-prep R-15;
+    # ``_intake_checks``).
     from . import _intake_checks
 
     return _intake_checks.apply(result, params)

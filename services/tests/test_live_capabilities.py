@@ -39,7 +39,7 @@ class TestRegistryShape:
             assert isinstance(cap.description, str) and cap.description
             assert isinstance(cap.needs_session, bool)
             for p in cap.params:
-                assert p.type in ("string", "number", "date", "boolean", "array")
+                assert p.type in ("string", "number", "date", "boolean", "array", "object")
                 assert p.name and p.label
 
     def test_price_registered_no_session_with_dedicated_resolver(self):

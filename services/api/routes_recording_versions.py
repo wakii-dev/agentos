@@ -28,6 +28,14 @@ from .routes_recording import _get_store, _legacy_recording_scope
 
 router = APIRouter()
 
+
+def _steps_refused(exc, *, field: str) -> HTTPException:
+    """422 ``recording_invalid`` naming the step — the ONE refusal shape of both step
+    save routes (``recording_update`` here, ``put_recording_steps`` below)."""
+    return HTTPException(422, [{"loc": ["body", field], "msg": str(exc), "type": exc.reason,
+                                "key": exc.key, "reason": exc.field_reason}])
+
+
 @router.put("/{skill_id}/recordings/{recording_id}")
 async def recording_update(
     skill_id: str,
@@ -36,7 +44,9 @@ async def recording_update(
     p: Principal = Depends(require_permission("recording.manage")),
     *, allow_provisional: bool = Depends(_legacy_recording_scope),
 ) -> dict:
-    """Update recording steps and/or session_phase_end (Step Editor save).
+    """Update recording steps and/or session_phase_end (Step Editor save). New steps pass
+    ``step_recordings.check_screenshot_steps`` first (only the screenshot rules — this path
+    never schema-checked other steps), else 422 ``recording_invalid`` (named).
 
     **Copy-on-write (T-31).** When the recording is ``active`` the edit does NOT
     touch it: its steps are snapshotted into ``skill_recording_versions``, a new
@@ -62,6 +72,13 @@ async def recording_update(
             row = store._fetchone(c, "SELECT id FROM skill_recordings WHERE id=%s AND skill_id=%s AND tenant_id=%s", (recording_id, skill_id, tid))
         if not row:
             raise HTTPException(404, "recording not found")
+    if body.recorded_steps is not None:
+        # Screenshot rules only (spec recording-screenshot-evidence R-1).
+        from ..runtime.devices.step_recordings import StepRecordingError, check_screenshot_steps
+        try:
+            check_screenshot_steps(body.recorded_steps)
+        except StepRecordingError as exc:
+            raise _steps_refused(exc, field="recorded_steps") from exc
     forked = copy_on_write(
         store, recording_id=recording_id, tenant_id=tid, actor=p.username,
         steps=body.recorded_steps, session_phase_end=body.session_phase_end,
@@ -352,7 +369,5 @@ async def put_recording_steps(
             config=current.get("dynamic_param_config"), recording_id=recording_id,
             old_effect=current.get("effect"))
     except StepRecordingError as exc:
-        raise HTTPException(422, [{"loc": ["body", "steps"], "msg": str(exc),
-                                   "type": exc.reason, "key": exc.key,
-                                   "reason": exc.field_reason}]) from exc
+        raise _steps_refused(exc, field="steps") from exc
     return save_step_list(store, current=current, prepared=prepared, actor=p.username)

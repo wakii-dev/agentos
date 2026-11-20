@@ -30,18 +30,17 @@ def _finalize_run_summary(run_id: str) -> None:
 
 
 def _with_run_summary(set_run_status: Any) -> Any:
-    """The ``set_run_status`` activity + the end-of-run summary hook (spec
-    teach-recorded-workflow-e2e D-12, R-14).
-
-    Registered under the SAME activity name, so the workflow body (``workflow.py``) and
-    its replay history are unchanged — the hook is activity-side code. When the status
-    written is one that has a result (``run_summary.SUMMARY_STATUSES``), the summary is
-    computed on a worker thread AFTER the status write returns: a slow object-store read
-    can never delay or fail the run's terminal write.
+    """The ``set_run_status`` activity + the end-of-run hooks (spec teach-recorded-workflow-e2e
+    D-12, R-14; access-request-chat-self-service R-12; hr-07b R-19). Registered under the
+    SAME activity name, so the workflow body (``workflow.py``) and its replay history are
+    unchanged. Each hook runs on a worker thread AFTER the status write returns, so a slow
+    read or send can never delay or fail the run's terminal write: the summary, the chat
+    result, and the FChat alert of a failed scheduled run (``run_failure_alert``).
     """
     from temporalio import activity
 
-    from .ai import kb_run_message  # access-request-chat-self-service R-12
+    from . import run_failure_alert
+    from .ai import kb_run_message
     from .run_summary import SUMMARY_STATUSES
 
     @activity.defn(name="set_run_status")
@@ -50,7 +49,8 @@ def _with_run_summary(set_run_status: Any) -> Any:
     ) -> dict:
         result = await set_run_status(run_id, status, outputs, error)
         hooks = ([_finalize_run_summary] if status in SUMMARY_STATUSES else []) + (
-            [kb_run_message.run_end_hook] if status in kb_run_message.RESULT_STATUSES else [])
+            [kb_run_message.run_end_hook] if status in kb_run_message.RESULT_STATUSES else []) + (
+            [run_failure_alert.run_end_hook] if status in run_failure_alert.FAILED_STATUSES else [])
         for hook in hooks:  # + the run's result back into the chat it came from (R-12)
             future = asyncio.get_running_loop().run_in_executor(None, hook, run_id)
             _SUMMARY_FUTURES.add(future)

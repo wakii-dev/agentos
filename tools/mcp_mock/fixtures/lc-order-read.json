@@ -1,0 +1,246 @@
+{
+  "server_key": "lc-order-read",
+  "display_name": "Long Châu — đọc đơn hàng (aegis lc-order-read)",
+  "_comment": [
+    "aegis lc-order-read (spec ams-inc-03-1-aegis R-1 / T-1; aegis MR !149, branch feat/dieppnn/lc-order-payment-read, not delivered to CI yet): ONE tool, getOrderByOrderCode(orderCode), upstream DebitService read of the OMS order (RSA Thuốc, Long Châu). No tools/list probe yet: the name and inputSchema follow the spec (+ \"additionalProperties\": false, which the mock contract requires of every input schema); the description is ours until a probe. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own SSO token.",
+    "SYNTHETIC. output_schema is the platform contract = the aegis response.select (18 keys, in the select's order): a flat object, every field OPTIONAL and nullable — GJSON multipath OMITS a missing field instead of returning null, so required is []. Types are UNVERIFIED on the real upstream until the spec gate T-0a: the integers (orderStatus, payment, fulfilment, shipment) and the strings (orderType, orderChanel) are taken from the aegis select, not from a DTO. No customer / employee / bank field exists (cut at aegis). No order ⇒ the tool returns {count: 0} and every other key is absent.",
+    "Keyed on orderCode (fixture_by_argument) — the golden cases of INC-03.1 (the paymentRequestCode chains to fixtures/lc-payment-read.json): LC-MOCK-0301 = paid by two bank transfers (PR-MOCK-0301 → PC-MOCK-0301); LC-MOCK-0302 = not paid (PR-MOCK-0302 → PC-MOCK-0302); LC-MOCK-0303 = no order ({count: 0}). Any other code answers the default LC-MOCK-0300 (paid by one bank transfer, PR-MOCK-0300 → PC-MOCK-0300) so the contract trial sees every field. orderStatus / payment / fulfilment / shipment integers and orderType / orderChanel / status names are placeholders, not the system's enumeration."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-order-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getOrderByOrderCode",
+      "description": "Đọc một đơn hàng Long Châu (RSA Thuốc) theo mã đơn: trạng thái đơn, tổng tiền, giảm giá, kênh bán, cửa hàng, ngày tạo / sửa / commit và mã yêu cầu thanh toán. Không có đơn ⇒ {count: 0} (mọi trường khác vắng); trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Số đơn tìm thấy (0 = không có đơn; khi đó mọi trường khác vắng)"
+          },
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn"
+          },
+          "orderStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái đơn"
+          },
+          "orderStatusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái đơn"
+          },
+          "payment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái thanh toán của đơn"
+          },
+          "fulfilment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái xử lý đơn (fulfilment)"
+          },
+          "shipment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái giao hàng"
+          },
+          "orderType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loại đơn"
+          },
+          "orderChanel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kênh bán của đơn (tên trường giữ nguyên chính tả của hệ thống)"
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã cửa hàng"
+          },
+          "shopName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên cửa hàng"
+          },
+          "totalBill": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền hoá đơn"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền phải trả"
+          },
+          "totalDiscount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng giảm giá"
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm tạo đơn"
+          },
+          "modifiedDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm sửa đơn lần cuối"
+          },
+          "commitTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm commit đơn"
+          },
+          "paymentRequestCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã yêu cầu thanh toán của đơn (khoá sang lc-payment-read.getPaymentRequest; vắng = đơn chưa có yêu cầu thanh toán)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "count": 1,
+          "orderCode": "LC-MOCK-0300",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "payment": 1,
+          "fulfilment": 1,
+          "shipment": 1,
+          "orderType": "Bán lẻ",
+          "orderChanel": "POS",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "totalBill": 700000,
+          "total": 700000,
+          "totalDiscount": 0,
+          "createdDate": "2026-11-04T09:00:00",
+          "modifiedDate": "2026-11-04T09:05:00",
+          "commitTime": "2026-11-04T09:05:00",
+          "paymentRequestCode": "PR-MOCK-0300"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "LC-MOCK-0301": {
+          "count": 1,
+          "orderCode": "LC-MOCK-0301",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "payment": 1,
+          "fulfilment": 1,
+          "shipment": 1,
+          "orderType": "Bán lẻ",
+          "orderChanel": "POS",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "totalBill": 750000,
+          "total": 700000,
+          "totalDiscount": 50000,
+          "createdDate": "2026-11-04T10:00:00",
+          "modifiedDate": "2026-11-04T10:06:00",
+          "commitTime": "2026-11-04T10:06:00",
+          "paymentRequestCode": "PR-MOCK-0301"
+        },
+        "LC-MOCK-0302": {
+          "count": 1,
+          "orderCode": "LC-MOCK-0302",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "payment": 0,
+          "fulfilment": 0,
+          "shipment": 0,
+          "orderType": "Bán lẻ",
+          "orderChanel": "POS",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "totalBill": 312000,
+          "total": 312000,
+          "totalDiscount": 0,
+          "createdDate": "2026-11-05T10:00:00",
+          "modifiedDate": "2026-11-05T10:00:00",
+          "commitTime": "2026-11-05T10:00:00",
+          "paymentRequestCode": "PR-MOCK-0302"
+        },
+        "LC-MOCK-0303": {
+          "count": 0
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

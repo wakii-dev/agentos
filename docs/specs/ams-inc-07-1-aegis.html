@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>wf_ams_inc_07_1 — hoàn thiện để chạy E2E thật trên CI</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>wf_ams_inc_07_1 — hoàn thiện để chạy E2E thật trên CI</h1>
+  <div class="sub">Spec slug <code>ams-inc-07-1-aegis</code> · Owner <code>B</code> · Born 2026-11-17</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+<table><tr><th>Date</th><th>Change</th></tr><tr><td>2026-11-18</td><td><b>Monitor do người chạy chọn</b> (khuôn #2218 của INC-15.1, chiennd22 chốt 18/11). <code>wf_ams_inc_07_1</code> 2.1.0: ô <code>monitor</code> bắt buộc, chọn trong bảng <code>ams_monitors</code> của W1 (giống hệt ô của INC-15.1); bước mới <code>s00m_monitor_email</code> (<code>jira_get_user_access</code>) ⇒ <code>s00b</code> lấy email của Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; Monitor không có email trên Jira ⇒ degraded, câu lý do nêu Monitor đã chọn; <code>s03d_handoff</code> chuyển W1-02 đúng username đã chọn (W1-02 ghi đè Monitor cũ của ticket). W1: <code>ams_use_case_fields</code> 1.17.0 TADS · INC-07.1 <code>monitor_ams_required = true</code>, <code>wf_ams_w1_01</code> 1.45.3 ⇒ W1-01 chỉ chuyển INC-07.1 khi Monitor của ticket thuộc <code>ams_monitors</code>, ngoài danh sách ⇒ W1-02 để AMS chọn. Golden: mọi ca chạy với <code>monitor = 90005</code>; ca <code>g_no_monitor</code> có Monitor trên ticket nhưng chọn MauFSO01 (không email) ⇒ vẫn degraded. Test <code>test_ams_monitor_chosen_w2.py</code> (đỏ khi hoàn tác). Sau deploy: chủ worker gắn kết nối Jira cho bước <code>s00m_monitor_email</code>.</td></tr><tr><td>2026-11-17</td><td>Build #2177: WF 2.0.0 dựng xong (draft + overlay + finished qua script idempotent, golden 9 ca + broken, test riêng). Quyết định khi build: AD-1..AD-5 ở §Design. Chờ review.</td></tr><tr><td>2026-11-17</td><td>Sinh tự động từ <code>wf_readiness</code> (exit 1; missing 1 · unknown 16 · ok 22). <span class="gate">CHỜ approve spec ams-inc-07-1-aegis</span></td></tr></table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CONTEXT
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+<h3>Nghiệp vụ (từ 14 ticket TADS 05/09–12/10/2026)</h3>
+<p>Khi shop bấm hoàn tất, RSA kiểm các voucher đổi điểm (<code>LCP_…</code>) gắn với đơn; voucher ở trạng thái không hợp lệ ⇒ chặn với câu "Đơn hàng của bạn có đính kèm danh sách voucher…". Nguyên nhân gặp: voucher chưa cancel khi tạo QR đủ tiền (TADS-64496), đơn huỷ + hoàn điểm nhưng voucher treo (TADS-64969), máy lỗi sau khi trừ điểm (TADS-64905), dư tiền voucher (TADS-63981), xoá SĐT khách (TADS-63693), sự cố ES voucher+promotion hàng loạt (TADS-64210, 65036/65044). Gần như mọi ca kết thúc bằng BE RSA "clear voucher + hoàn điểm"; ticket bị chuyển qua lại PL2.2 ↔ PL1.1 ↔ Payment trước khi tới đúng người — WF rút ngắn chỗ này.</p>
+<p>BE RSA đã fix gốc nhánh "chưa cancel khi tạo QR" (NTSALES-4447, tàu 14/10; 0 ticket sau 14/10). AMS (chị Ngân) vẫn muốn làm vì khi hệ thống voucher/ES sự cố ticket trồi lên hàng loạt. AMS chốt: hệ thống kiểm <b>lần lượt từng đơn</b>; TADS-61755 trong sheet là ticket của INC-06.1 (dán nhầm).</p>
+<p><b>Hiện trạng:</b> <code>wf_ams_inc_07_1</code> 1.1.5 (published) là bản sinh từ sheet, gọi mock <code>rsa-by-project.get_order</code> + <code>promotion.get_voucher_status</code>, 1 đơn/ticket. Bảng gap tự sinh bên dưới mô tả bản mock đó; phần lớn gap (T-1…T-9) <b>mất đi khi đổi sang tool aegis</b> ở thiết kế đích.</p>
+<p>Workflow <code>wf_ams_inc_07_1</code> (pack <code>ams-w2-order-payment-investigation</code> 0.4.0) chưa chạy được E2E thật trên CI: <code>scripts/wf_readiness.py</code> lúc 2026-11-17T03:19:23+00:00 báo 15 gap mở (sau khi gộp theo lớp + subject). Spec này biến mỗi gap thành một task có owner + lệnh exit gate; gap <code>unknown</code> thành Open Question.</p>
+<h3>Tổng hợp theo owner</h3><table><tr><th>Owner</th><th>Missing</th><th>Unknown</th><th>OK</th></tr><tr><td>AgentOS (code)</td><td>1</td><td>0</td><td>11</td></tr><tr><td>Team MCP</td><td>0</td><td>9</td><td>6</td></tr><tr><td>Chủ dữ liệu</td><td>0</td><td>1</td><td>0</td></tr><tr><td>Nghiệp vụ</td><td>0</td><td>0</td><td>1</td></tr><tr><td>DevOps</td><td>0</td><td>6</td><td>1</td></tr><tr><td>B (Builder)</td><td>0</td><td>0</td><td>3</td></tr><tr><td><strong>Tổng</strong></td><td>1</td><td>16</td><td>22</td></tr></table>
+<h3>Nguồn bằng chứng (<code>sources</code>)</h3><table><tr><th>Key</th><th>Giá trị</th></tr><tr><td><code>endpoints</code></td><td>&quot;none&quot;</td></tr><tr><td><code>environment</code></td><td>&quot;ci&quot;</td></tr><tr><td><code>env_ci_diffs</code></td><td>true</td></tr><tr><td><code>env_ci_files</code></td><td>[&quot;agentos-api.env.ci.add.yaml&quot;, &quot;agentos-worker.env.ci.add.yaml&quot;]</td></tr><tr><td><code>e2e_files</code></td><td>61</td></tr></table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REQUIREMENTS
+       Gate: approve trước khi chuyển Design
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+<table><tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr><tr><td>R-1</td><td>Lớp <code>tool</code> không còn gap missing/unknown.</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code>: <code>summary.by_layer.tool</code> missing = 0 và unknown = 0.</td><td><span class="pill p2">Should</span></td></tr><tr><td>R-2</td><td>Lớp <code>table</code> không còn gap missing/unknown.</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code>: <code>summary.by_layer.table</code> missing = 0 và unknown = 0.</td><td><span class="pill p2">Should</span></td></tr><tr><td>R-3</td><td>Lớp <code>env</code> không còn gap missing/unknown.</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code>: <code>summary.by_layer.env</code> missing = 0 và unknown = 0.</td><td><span class="pill p2">Should</span></td></tr><tr><td>R-4</td><td>Lớp <code>test</code> không còn gap missing/unknown.</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code>: <code>summary.by_layer.test</code> missing = 0 và unknown = 0.</td><td><span class="pill p1">Must</span></td></tr></table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       DESIGN
+       Gate: approve trước khi chuyển Tasks
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+<h3>Thiết kế đích — <code>wf_ams_inc_07_1</code> 2.0.0 (khuôn SR-22.2)</h3>
+<p>Chỉ đọc (L0), chỉ <code>long_chau</code>, mọi tool aegis đọc bằng SSO của Monitor (<code>item_actor_sso</code>); Jira bằng kết nối chủ nhân viên số (<code>skill_owner_secret</code>). Không đọc PII: các tool dưới đây không trả SĐT/tên khách; SĐT trong mô tả ticket không chép ra ghi chú.</p>
+<table><tr><th>Bước</th><th>Việc</th><th>Skill</th><th>Ghi chú</th></tr>
+<tr><td>s00a</td><td>Đọc ticket</td><td><code>jira_get_issue</code> (như SR-22.2)</td><td>summary + description, không đọc comment</td></tr>
+<tr><td>s00b</td><td>Ticket facts</td><td>trích xuất tất định</td><td><code>order_codes[]</code> (<code>^\d{23}$</code>, tối đa N = bảng giới hạn), <code>voucher_codes[]</code> (<code>LCP_…</code>), thiếu mã đơn ⇒ <code>missing_info</code> → Bước 8</td></tr>
+<tr><td>s01a</td><td>for_each đơn: đọc đơn</td><td><code>mcp_lc_rsa_order_read_get_order_history</code></td><td>trạng thái đơn (huỷ?), voucher/serial trên đơn</td></tr>
+<tr><td>s01b</td><td>for_each đơn: đổi điểm theo đơn</td><td><code>mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code</code></td><td>từng voucher: đã dùng / chưa dùng / đang giữ (book) / đã huỷ — INC-15.2 đang dùng</td></tr>
+
+<tr><td>s02</td><td>Kết luận từng đơn</td><td><code>rule_table_decision</code></td><td>bảng dưới</td></tr>
+<tr><td>s03</td><td>Kết luận ticket + ghi chú</td><td><code>table_lookup</code> + note</td><td>gom bảng đơn · voucher · trạng thái · kết luận; ≥ ngưỡng đơn cùng lỗi ⇒ cờ "nghi sự cố hệ thống"</td></tr>
+<tr><td>s04</td><td>Handoff</td><td><code>workflow_handoff</code></td><td>PL ⇒ W1-02 (AMS duyệt rồi mới ghi Jira); Bước 8 ⇒ W1-04</td></tr></table>
+<h3>Autonomous Decisions (build #2177)</h3><ul>
+<li><b>AD-1</b> Bỏ <code>lc-voucher-read</code>: bản ghi đổi điểm đã có <code>usedDate</code> + trạng thái; <code>voucherSerials</code> của RSA trả [] cho voucher đổi điểm trên CI (INC-15.2#1), nên không dùng serial trên đơn. Chỉ 2 tool aegis: <code>lc-rsa-order-read</code>, <code>lc-loyalty-exchange-read</code>.</li>
+<li><b>AD-2</b> Đơn đã huỷ không có nhánh riêng (OQ-A3): kết luận theo trạng thái voucher của đơn (ca TADS-64969 đơn huỷ + voucher treo vẫn ra PL2.2).</li>
+<li><b>AD-3</b> PL của ticket nhiều đơn (OQ-A2) = kết luận đầu tiên có PL theo <code>pl_rank</code> = ["pl_pl2_2", "pl_pl1"] — dữ liệu của bước s03c, AMS đổi được; PL AMS nhập tay thắng.</li>
+<li><b>AD-4</b> Ngưỡng nghi sự cố (OQ-A4) = <code>incident_min</code> 3 đơn vướng voucher (treo hoặc đã dùng) — dữ liệu của bước s02b; chỉ thêm câu vào ghi chú, không đổi PL.</li>
+<li><b>AD-5</b> Mọi nhánh có Monitor → WF-W1-02 (bỏ W1-04, như INC-15.2); lỗi đọc một đơn (403/timeout) không dừng lượt (<code>on_item_error: continue</code>), đơn đó ra <code>order_read_failed</code>. Không đổi bảng <code>ams_w2_conclusions</code> (hàng pl_pl1 / pl_pl2_2 sẵn có).</li></ul><h3>Bảng kết luận từng đơn</h3>
+<table><tr><th>Điều kiện</th><th>Kết luận</th><th>Đích</th></tr>
+<tr><td>Không đọc được đơn / mã đơn sai</td><td>info_mismatch</td><td>Bước 8 (W1-04)</td></tr>
+<tr><td>Đơn đã huỷ</td><td>order_cancelled</td><td>Bước 8 (OQ-A3)</td></tr>
+<tr><td>Có voucher <b>đã dùng</b> (ở đơn khác)</td><td>voucher_used</td><td>PL1.1</td></tr>
+<tr><td>Có voucher <b>đang giữ / chưa dùng</b> (treo)</td><td>voucher_pending</td><td>PL2.2</td></tr>
+<tr><td>Đơn có voucher nhưng không có bản ghi đổi điểm</td><td>no_exchange_record</td><td>AMS xem tay (kèm dữ liệu)</td></tr>
+<tr><td>Lỗi đọc tool (403/timeout)</td><td>read_failed</td><td>trích lỗi, không kết luận</td></tr></table>
+<p>Ticket nhiều đơn: kết luận ticket = mức nặng nhất theo thứ tự <code>voucher_pending &gt; voucher_used &gt; no_exchange_record &gt; order_cancelled &gt; info_mismatch</code> (OQ-A2). Bảng là dữ liệu pack (version bump), không hard-code (P1.2).</p>
+<h3>8 lớp sẵn sàng (màu theo status)</h3>
+<div class="diagram"><div class="flow">
+<div class="fnode act"><span class="t">tool</span><span class="d">unknown</span></div>
+<span class="farrow">→</span>
+<div class="fnode good"><span class="t">skill</span><span class="d">ok</span></div>
+<span class="farrow">→</span>
+<div class="fnode act"><span class="t">table</span><span class="d">unknown</span></div>
+<span class="farrow">→</span>
+<div class="fnode good"><span class="t">file</span><span class="d">ok</span></div>
+<span class="farrow">→</span>
+<div class="fnode good"><span class="t">structure</span><span class="d">ok</span></div>
+<span class="farrow">→</span>
+<div class="fnode act"><span class="t">env</span><span class="d">unknown</span></div>
+<span class="farrow">→</span>
+<div class="fnode bad"><span class="t">test</span><span class="d">missing</span></div>
+<span class="farrow">→</span>
+<div class="fnode good"><span class="t">governance</span><span class="d">ok</span></div>
+</div><div class="legend"><span class="l-ok">ok</span><span class="l-accent">unknown</span><span class="l-err">missing</span></div></div>
+<h3>Bảng gap đầy đủ</h3><table><tr><th>Status</th><th>Layer</th><th>Owner</th><th>Step</th><th>Subject</th><th>Evidence</th><th>Fix hint</th></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s01a_get_order</td><td><code>mcp_endpoints[rsa-by-project,ci]</code></td><td>không có export/DB registry (--endpoints/--db)</td><td>python scripts/import_mcp_endpoints.py --export &lt;file&gt; rồi chạy lại với --endpoints</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s01a_get_order</td><td><code>mcp_servers[long_chau,rsa-by-project]</code></td><td>không có export/DB registry</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>ok</td><td>tool</td><td>Team MCP</td><td>s01a_get_order</td><td><code>rsa-by-project.get_order</code></td><td>có trong catalog dwf_catalog</td><td>—</td></tr><tr><td>ok</td><td>tool</td><td>Team MCP</td><td>s01a_get_order</td><td><code>rsa-by-project.get_order</code></td><td>fixture rsa-by-project.json có tool (hợp đồng mock hợp lệ)</td><td>—</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s01a_get_order</td><td><code>rsa-by-project.get_order verified_against</code></td><td>fixture không có field verified_against</td><td>đối chiếu rsa-by-project.get_order với hệ thống thật rồi ghi verified_against: YYYY-MM-DD trong tools/mcp_mock/fixtures/rsa-by-project.json</td></tr><tr><td>ok</td><td>tool</td><td>Team MCP</td><td>s01b_jira_get_attachment</td><td><code>jira-confluence.jira_get_attachment</code></td><td>có trong catalog dwf_catalog</td><td>—</td></tr><tr><td>ok</td><td>tool</td><td>Team MCP</td><td>s01b_jira_get_attachment</td><td><code>jira-confluence.jira_get_attachment</code></td><td>fixture jira-confluence.json có tool (hợp đồng mock hợp lệ)</td><td>—</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s01b_jira_get_attachment</td><td><code>jira-confluence.jira_get_attachment verified_against</code></td><td>fixture không có field verified_against</td><td>đối chiếu jira-confluence.jira_get_attachment với hệ thống thật rồi ghi verified_against: YYYY-MM-DD trong tools/mcp_mock/fixtures/jira-confluence.json</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s01b_jira_get_attachment</td><td><code>mcp_endpoints[jira-confluence,ci]</code></td><td>không có export/DB registry (--endpoints/--db)</td><td>python scripts/import_mcp_endpoints.py --export &lt;file&gt; rồi chạy lại với --endpoints</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s01b_jira_get_attachment</td><td><code>mcp_servers[long_chau,jira-confluence]</code></td><td>không có export/DB registry</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s02a_get_voucher_status</td><td><code>mcp_endpoints[promotion,ci]</code></td><td>không có export/DB registry (--endpoints/--db)</td><td>python scripts/import_mcp_endpoints.py --export &lt;file&gt; rồi chạy lại với --endpoints</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s02a_get_voucher_status</td><td><code>mcp_servers[long_chau,promotion]</code></td><td>không có export/DB registry</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>ok</td><td>tool</td><td>Team MCP</td><td>s02a_get_voucher_status</td><td><code>promotion.get_voucher_status</code></td><td>có trong catalog dwf_catalog</td><td>—</td></tr><tr><td>ok</td><td>tool</td><td>Team MCP</td><td>s02a_get_voucher_status</td><td><code>promotion.get_voucher_status</code></td><td>fixture promotion.json có tool (hợp đồng mock hợp lệ)</td><td>—</td></tr><tr><td>unknown</td><td>tool</td><td>Team MCP</td><td>s02a_get_voucher_status</td><td><code>promotion.get_voucher_status verified_against</code></td><td>fixture không có field verified_against</td><td>đối chiếu promotion.get_voucher_status với hệ thống thật rồi ghi verified_against: YYYY-MM-DD trong tools/mcp_mock/fixtures/promotion.json</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s01a_get_order</td><td><code>mcp_rsa_get_order@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s01b_jira_get_attachment</td><td><code>mcp_jira_confluence_jira_get_attachment@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s02a_get_voucher_status</td><td><code>mcp_promotion_get_voucher_status@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s02b_compare</td><td><code>keyed_reconcile@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s03a_detect</td><td><code>rule_table_decision@1.1.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s03b_conclusion</td><td><code>table_lookup@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s03c_handoff</td><td><code>workflow_handoff@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>ok</td><td>skill</td><td>AgentOS (code)</td><td>s03d_handoff</td><td><code>workflow_handoff@1.0.0</code></td><td>resolve được definition published trong library</td><td>—</td></tr><tr><td>unknown</td><td>table</td><td>Chủ dữ liệu</td><td>s03b_conclusion</td><td><code>ams_w2_conclusions</code></td><td>tables[ams_w2_conclusions] không có provenance, owner chưa ghi</td><td>ghi provenance (synthetic|real) + owner cho ams_w2_conclusions trong services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</td></tr><tr><td>ok</td><td>file</td><td>Nghiệp vụ</td><td>—</td><td><code>(không có input file)</code></td><td>workflow không khai input kiểu file</td><td>—</td></tr><tr><td>ok</td><td>structure</td><td>B (Builder)</td><td>—</td><td><code>draft</code></td><td>services/runtime/workforce_seed/packs/drafts/ams-w2-order-payment-investigation.json tồn tại (pack sinh từ template, sửa qua overlay authoring/)</td><td>—</td></tr><tr><td>unknown</td><td>env</td><td>DevOps</td><td>—</td><td><code>AGENTOS_MCP_AEGIS_BASE_URL</code></td><td>không có registry để biết transport của jira-confluence</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>unknown</td><td>env</td><td>DevOps</td><td>—</td><td><code>AGENTOS_MCP_AEGIS_BASE_URL</code></td><td>không có registry để biết transport của promotion</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>unknown</td><td>env</td><td>DevOps</td><td>—</td><td><code>AGENTOS_MCP_AEGIS_BASE_URL</code></td><td>không có registry để biết transport của rsa-by-project</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>ok</td><td>env</td><td>DevOps</td><td>—</td><td><code>AGENTOS_PLATFORM_ENVIRONMENT</code></td><td>luôn cần; có trong [&#x27;agentos-api.env.ci.add.yaml&#x27;, &#x27;agentos-worker.env.ci.add.yaml&#x27;]</td><td>—</td></tr><tr><td>unknown</td><td>env</td><td>DevOps</td><td>—</td><td><code>mcp_credentials[long_chau,jira-confluence]</code></td><td>không có export/DB registry</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>unknown</td><td>env</td><td>DevOps</td><td>—</td><td><code>mcp_credentials[long_chau,promotion]</code></td><td>không có export/DB registry</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>unknown</td><td>env</td><td>DevOps</td><td>—</td><td><code>mcp_credentials[long_chau,rsa-by-project]</code></td><td>không có export/DB registry</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db</td></tr><tr><td>missing</td><td>test</td><td>AgentOS (code)</td><td>—</td><td><code>e2e_lane</code></td><td>không lane nào trong scripts/e2e/ nhắc wf_ams_inc_07_1</td><td>thêm workflow vào một lane scripts/e2e/*.py (scripts/e2e-local.sh LANES_ALL)</td></tr><tr><td>ok</td><td>test</td><td>AgentOS (code)</td><td>—</td><td><code>golden</code></td><td>services/tests/fixtures/workflow_golden/wf_ams_inc_07_1.jsonl tồn tại</td><td>—</td></tr><tr><td>ok</td><td>test</td><td>AgentOS (code)</td><td>—</td><td><code>golden_broken</code></td><td>services/tests/fixtures/workflow_golden/wf_ams_inc_07_1_broken.jsonl tồn tại</td><td>—</td></tr><tr><td>ok</td><td>test</td><td>AgentOS (code)</td><td>—</td><td><code>recording</code></td><td>không có bước máy thiếu recording</td><td>—</td></tr><tr><td>ok</td><td>governance</td><td>B (Builder)</td><td>—</td><td><code>rai</code></td><td>effective level L1 &lt; L3: không cần RAI</td><td>—</td></tr><tr><td>ok</td><td>governance</td><td>B (Builder)</td><td>—</td><td><code>status</code></td><td>status=published</td><td>—</td></tr></table>
+<h3>Autonomous Decisions</h3><ul><li><!-- AD-n: điền khi implement --></li></ul>
+<h3>Technology verification (Context7)</h3><table><tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr><tr><td colspan="4" class="muted">Điền khi một task chọn thư viện/công nghệ (G3).</td></tr></table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TASKS
+       Gate: approve trước khi implement
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+<h3>Kế hoạch đích (thay T-1…T-9 của bản mock)</h3>
+<table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th><th>Exit gate</th></tr>
+<tr><td>A-1</td><td>Viết lại <code>wf_ams_inc_07_1</code> 2.0.0 theo §Design (bỏ <code>rsa-by-project</code>/<code>promotion</code> mock; thêm 3 tool lc-*; for_each nhiều đơn)</td><td>AgentOS code</td><td>approve spec, OQ-A1</td><td>todo</td><td><code>wf_readiness.py --workflow wf_ams_inc_07_1</code> không còn gap tool</td></tr>
+<tr><td>A-2</td><td>Bảng kết luận + PL trong pack W2 (bump bảng + workflow bind); ghi provenance/owner <code>ams_w2_conclusions</code> (T-10)</td><td>AgentOS code + AMS</td><td>OQ-A2, OQ-A3</td><td>todo</td><td>test pack W2 xanh</td></tr>
+<tr><td>A-3</td><td>Từ khoá W1 cho INC-07.1 (không tranh điểm với SR-22.2/INC-15.x — "voucher đổi điểm" đang hoà)</td><td>AgentOS code</td><td>A-1</td><td>todo</td><td><code>test_ams_*_routing</code> xanh</td></tr>
+<tr><td>A-4</td><td>Golden: 6 nguyên nhân + ticket nhiều đơn + đơn huỷ + lỗi đọc 403; broken golden</td><td>AgentOS code</td><td>A-1</td><td>todo</td><td><code>pytest services/tests -k inc_07_1</code></td></tr>
+<tr><td>A-5</td><td>E2E lane (T-15)</td><td>AgentOS code</td><td>A-4</td><td>todo</td><td>lane chứa wf_ams_inc_07_1</td></tr>
+<tr><td>A-6</td><td>Console grant 3 server lc-* cho use case INC-07.1 (nếu grant theo use case)</td><td>anh Đạt / Console</td><td>A-1 merge</td><td>todo</td><td>run không còn "not allowed on tools"</td></tr>
+<tr><td>A-7</td><td>Dữ liệu test CI: đơn có voucher đổi điểm treo (OQ-A5) + ticket TADS test</td><td>B + AMS/RSA</td><td>OQ-A5</td><td>todo</td><td>E2E 1 ticket nhiều đơn trên ci-agentos</td></tr></table>
+<table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th><th>Exit gate (lệnh)</th></tr><tr><td>T-1</td><td>python scripts/import_mcp_endpoints.py --export &lt;file&gt; rồi chạy lại với --endpoints <span class="muted">(không có export/DB registry (--endpoints/--db))</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/mcp_endpoints[rsa-by-project,ci]</code></td></tr><tr><td>T-2</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có export/DB registry)</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/mcp_servers[long_chau,rsa-by-project]</code></td></tr><tr><td>T-3</td><td>đối chiếu rsa-by-project.get_order với hệ thống thật rồi ghi verified_against: YYYY-MM-DD trong tools/mcp_mock/fixtures/rsa-by-project.json <span class="muted">(fixture không có field verified_against)</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/rsa-by-project.get_order verified_against</code></td></tr><tr><td>T-4</td><td>đối chiếu jira-confluence.jira_get_attachment với hệ thống thật rồi ghi verified_against: YYYY-MM-DD trong tools/mcp_mock/fixtures/jira-confluence.json <span class="muted">(fixture không có field verified_against)</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/jira-confluence.jira_get_attachment verified_against</code></td></tr><tr><td>T-5</td><td>python scripts/import_mcp_endpoints.py --export &lt;file&gt; rồi chạy lại với --endpoints <span class="muted">(không có export/DB registry (--endpoints/--db))</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/mcp_endpoints[jira-confluence,ci]</code></td></tr><tr><td>T-6</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có export/DB registry)</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/mcp_servers[long_chau,jira-confluence]</code></td></tr><tr><td>T-7</td><td>python scripts/import_mcp_endpoints.py --export &lt;file&gt; rồi chạy lại với --endpoints <span class="muted">(không có export/DB registry (--endpoints/--db))</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/mcp_endpoints[promotion,ci]</code></td></tr><tr><td>T-8</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có export/DB registry)</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/mcp_servers[long_chau,promotion]</code></td></tr><tr><td>T-9</td><td>đối chiếu promotion.get_voucher_status với hệ thống thật rồi ghi verified_against: YYYY-MM-DD trong tools/mcp_mock/fixtures/promotion.json <span class="muted">(fixture không có field verified_against)</span></td><td>Team MCP</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>tool/promotion.get_voucher_status verified_against</code></td></tr><tr><td>T-10</td><td>ghi provenance (synthetic|real) + owner cho ams_w2_conclusions trong services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json <span class="muted">(tables[ams_w2_conclusions] không có provenance, owner chưa ghi)</span></td><td>Chủ dữ liệu</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>table/ams_w2_conclusions</code></td></tr><tr><td>T-11</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có registry để biết transport của jira-confluence)</span></td><td>DevOps</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>env/AGENTOS_MCP_AEGIS_BASE_URL</code></td></tr><tr><td>T-12</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có export/DB registry)</span></td><td>DevOps</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>env/mcp_credentials[long_chau,jira-confluence]</code></td></tr><tr><td>T-13</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có export/DB registry)</span></td><td>DevOps</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>env/mcp_credentials[long_chau,promotion]</code></td></tr><tr><td>T-14</td><td>chạy lại với --endpoints &lt;export&gt; hoặc --db <span class="muted">(không có export/DB registry)</span></td><td>DevOps</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>env/mcp_credentials[long_chau,rsa-by-project]</code></td></tr><tr><td>T-15</td><td>thêm workflow vào một lane scripts/e2e/*.py (scripts/e2e-local.sh LANES_ALL) <span class="muted">(không lane nào trong scripts/e2e/ nhắc wf_ams_inc_07_1)</span></td><td>AgentOS (code)</td><td>—</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — không còn gap <code>test/e2e_lane</code></td></tr><tr><td>T-16</td><td>Chạy lại <code>wf_readiness</code> ⇒ exit 0</td><td>AgentOS (code)</td><td>T-1..T-15</td><td>⬜</td><td><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> — exit 0</td></tr></table>
+<p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       VERIFICATION
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+<ul><li><code>python scripts/wf_readiness.py --workflow wf_ams_inc_07_1 --json</code> ⇒ exit 0 (mọi lớp ok).</li><li><code>bash scripts/e2e-local.sh --target eks --quick</code> — lane chứa <code>wf_ams_inc_07_1</code> xanh qua ingress thật (G1.7).</li></ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       OPEN QUESTIONS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+<h3>Câu hỏi nghiệp vụ (chặn A-1/A-2)</h3>
+<table><tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+<tr><td>OQ-A1</td><td>Các bước sheet INC-07.1 chị Ngân đã sửa — cần ảnh/bản mới để đối chiếu §Design.</td><td>chờ</td><td></td></tr>
+<tr><td>OQ-A2</td><td>Ánh xạ PL: đã dùng → PL1.1, treo → PL2.2 còn đúng? (thực tế các ca đều do BE RSA clear voucher). Ticket nhiều đơn khác kết luận thì chọn PL nào?</td><td>chờ</td><td></td></tr>
+<tr><td>OQ-A3</td><td>Đơn đã huỷ: phản hồi requester (Bước 8) hay vẫn chuyển dev clear voucher?</td><td>chờ</td><td></td></tr>
+<tr><td>OQ-A4</td><td>Ngưỡng gắn cờ "nghi sự cố hệ thống" (đề xuất ≥ 3 đơn cùng lỗi trong 1 ticket / cùng khung giờ).</td><td>chờ</td><td></td></tr>
+<tr><td>OQ-A5</td><td>Cách tạo đơn có voucher đổi điểm treo trên CI để test E2E (hỏi RSA/Loyalty).</td><td>chờ</td><td></td></tr>
+<tr><td>OQ-A6</td><td>Monitor cần quyền đọc Loyalty/Voucher trên IAM như INC-15.x — xác nhận khi chọn tài khoản test.</td><td>chờ</td><td></td></tr></table>
+<table><tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr><tr><td>OQ-1</td><td>Nguồn nào xác nhận <code>tool/mcp_endpoints[rsa-by-project,ci]</code>? <span class="muted">(không có export/DB registry (--endpoints/--db))</span></td><td>—</td><td>—</td></tr><tr><td>OQ-2</td><td>Nguồn nào xác nhận <code>tool/mcp_servers[long_chau,rsa-by-project]</code>? <span class="muted">(không có export/DB registry)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-3</td><td>Nguồn nào xác nhận <code>tool/rsa-by-project.get_order verified_against</code>? <span class="muted">(fixture không có field verified_against)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-4</td><td>Nguồn nào xác nhận <code>tool/jira-confluence.jira_get_attachment verified_against</code>? <span class="muted">(fixture không có field verified_against)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-5</td><td>Nguồn nào xác nhận <code>tool/mcp_endpoints[jira-confluence,ci]</code>? <span class="muted">(không có export/DB registry (--endpoints/--db))</span></td><td>—</td><td>—</td></tr><tr><td>OQ-6</td><td>Nguồn nào xác nhận <code>tool/mcp_servers[long_chau,jira-confluence]</code>? <span class="muted">(không có export/DB registry)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-7</td><td>Nguồn nào xác nhận <code>tool/mcp_endpoints[promotion,ci]</code>? <span class="muted">(không có export/DB registry (--endpoints/--db))</span></td><td>—</td><td>—</td></tr><tr><td>OQ-8</td><td>Nguồn nào xác nhận <code>tool/mcp_servers[long_chau,promotion]</code>? <span class="muted">(không có export/DB registry)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-9</td><td>Nguồn nào xác nhận <code>tool/promotion.get_voucher_status verified_against</code>? <span class="muted">(fixture không có field verified_against)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-10</td><td>Nguồn nào xác nhận <code>table/ams_w2_conclusions</code>? <span class="muted">(tables[ams_w2_conclusions] không có provenance, owner chưa ghi)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-11</td><td>Nguồn nào xác nhận <code>env/AGENTOS_MCP_AEGIS_BASE_URL</code>? <span class="muted">(không có registry để biết transport của jira-confluence)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-12</td><td>Nguồn nào xác nhận <code>env/mcp_credentials[long_chau,jira-confluence]</code>? <span class="muted">(không có export/DB registry)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-13</td><td>Nguồn nào xác nhận <code>env/mcp_credentials[long_chau,promotion]</code>? <span class="muted">(không có export/DB registry)</span></td><td>—</td><td>—</td></tr><tr><td>OQ-14</td><td>Nguồn nào xác nhận <code>env/mcp_credentials[long_chau,rsa-by-project]</code>? <span class="muted">(không có export/DB registry)</span></td><td>—</td><td>—</td></tr></table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REFERENCES
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+<ul><li>Spec <code>docs/specs/wf-readiness.html</code></li><li><code>docs/integrations/README.md</code> §How far is one workflow from a real E2E on CI?</li><li>Rules <code>.kiro/steering/rules.md</code> G1, G2, G13</li></ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REVIEWER LOG (append-only)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+<h3>Pass 1 — 2026-11-17</h3><p>Chưa review (spec chờ approve).</p>
+  </section>
+
+</div>
+</body>
+</html>

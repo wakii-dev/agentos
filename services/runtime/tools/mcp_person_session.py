@@ -52,6 +52,8 @@ SESSION_EXPIRED_CODE = "session_expired"
 #: approver slot. Namespaced so neither a portal login nor a PAT registration clears it.
 WAIT_SOURCE = "mcp-session"
 _APPROVER_PART = ":approver:"
+#: ``:actor:<person>`` names the per-item acting person's slot (``item_actor_sso``, ADR-0103).
+_ACTOR_PART = ":actor:"
 #: Seconds of clock skew: a token that dies within this window counts as dead already
 #: (the call would land after it).
 CLOCK_SKEW_S = 30
@@ -65,6 +67,20 @@ def session_message(person: str) -> str:
             "để quy trình chạy tiếp từ bước này.")
 
 
+def bearer_claims(token: str | None) -> dict | None:
+    """The UNVERIFIED payload of a JWT-shaped ``token`` (NO signature work: the gateway
+    verifies — a liveness / tenant HINT only), ``None`` when unreadable."""
+    parts = str(token or "").split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except (ValueError, binascii.Error, UnicodeError):
+        return None
+    return claims if isinstance(claims, dict) else None
+
+
 def bearer_expired(token: str | None, *, now: float | None = None,
                    skew: int = CLOCK_SKEW_S) -> bool:
     """``True`` when ``token`` is absent, or a JWT whose UNVERIFIED ``exp`` is at or before
@@ -72,15 +88,8 @@ def bearer_expired(token: str | None, *, now: float | None = None,
     is not judged here (``False``) — the gateway's 401 is then the answer."""
     if not token:
         return True
-    parts = str(token).split(".")
-    if len(parts) != 3:
-        return False
-    try:
-        padded = parts[1] + "=" * (-len(parts[1]) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
-    except (ValueError, binascii.Error, UnicodeError):
-        return False
-    exp = claims.get("exp") if isinstance(claims, dict) else None
+    claims = bearer_claims(token)
+    exp = claims.get("exp") if claims else None
     if not isinstance(exp, (int, float)) or isinstance(exp, bool):
         return False
     return float(exp) <= (time.time() if now is None else now) + skew
@@ -88,21 +97,35 @@ def bearer_expired(token: str | None, *, now: float | None = None,
 
 class PersonSessionExpired(McpCallError):
     """``person``'s bearer for this step is absent or expired — resolvable by THAT person
-    signing in again. ``approval_id`` set ⇒ the approver slot of that approval."""
+    signing in again. ``approval_id`` set ⇒ the approver slot of that approval;
+    ``item_actor`` ⇒ ``person``'s own per-item slot (``item_actor_sso``). ``message`` replaces
+    :func:`session_message` when the cause is known to need more than a reload (#2082)."""
 
-    def __init__(self, person: str, *, approval_id: str | None = None) -> None:
-        super().__init__(session_message(person), reason="auth", code=SESSION_EXPIRED_CODE)
-        self.person, self.approval_id = person, approval_id
+    def __init__(self, person: str, *, approval_id: str | None = None,
+                 item_actor: bool = False, message: str | None = None) -> None:
+        super().__init__(message or session_message(person), reason="auth",
+                         code=SESSION_EXPIRED_CODE)
+        self.person, self.approval_id, self.item_actor = person, approval_id, item_actor
+
+    @property
+    def source(self) -> str:
+        """The wait source this expiry parks on (the slot the resumed step reads)."""
+        return wait_source(self.approval_id, item_actor=self.person if self.item_actor else None)
 
 
-def wait_source(approval_id: str | None) -> str:
+def wait_source(approval_id: str | None = None, *, item_actor: str | None = None) -> str:
     """The park/resume key of a session wait (one definition, both sides)."""
+    if item_actor and approval_id:
+        raise ValueError("a session wait names either an approval or an item actor")
+    if item_actor:
+        return f"{WAIT_SOURCE}{_ACTOR_PART}{item_actor}"
     return f"{WAIT_SOURCE}{_APPROVER_PART}{approval_id}" if approval_id else WAIT_SOURCE
 
 
 def is_session_wait(source: str | None) -> bool:
     text = str(source or "")
-    return text == WAIT_SOURCE or text.startswith(WAIT_SOURCE + _APPROVER_PART)
+    return text == WAIT_SOURCE or text.startswith(
+        (WAIT_SOURCE + _APPROVER_PART, WAIT_SOURCE + _ACTOR_PART))
 
 
 def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
@@ -110,7 +133,7 @@ def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
     """Write ``token`` into the slot ``wait``'s parked step reads, as that step reads it
     (the worker id the activity used, recorded on the wait). ``False`` = not entitled."""
     from .mcp_person_pat import approver_of
-    from .mcp_user_token import store_approver_token, store_user_token
+    from .mcp_user_token import store_actor_token, store_approver_token, store_user_token
 
     run_id, source = str(wait.get("run_id") or ""), str(wait.get("source_system") or "")
     worker_id = wait.get("worker_id") or None
@@ -119,6 +142,13 @@ def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
     if source == WAIT_SOURCE:  # the runner's slot: the wait was assigned to the run's actor
         store_user_token(vault, tenant_id=tenant_id, run_id=run_id, token=token,
                          actor=person, worker_id=worker_id)
+        return True
+    if source.startswith(WAIT_SOURCE + _ACTOR_PART):  # item actor: ONLY that person's slot
+        named = source[len(WAIT_SOURCE + _ACTOR_PART):]
+        if not named or named != person or str(wait.get("assignee") or person) != person:
+            return False
+        store_actor_token(vault, tenant_id=tenant_id, run_id=run_id, person=person,
+                          token=token, actor=person, worker_id=worker_id)
         return True
     approval_id = source[len(WAIT_SOURCE + _APPROVER_PART):]
     current = approver_of(conn, run_id=run_id, step_id=wait.get("step_id"))
@@ -131,14 +161,22 @@ def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
 
 
 def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
-                 token: str | None) -> list[str]:
+                 token: str | None, home_tenant: str | None = None) -> list[str]:
     """``person`` presented a live ``token``: refill every session wait assigned to them
     and return the wait sources to resume (the API signals them). A dead token, or no
-    wait, refills nothing. Per-wait faults are logged, never raised (the login stands)."""
+    wait, refills nothing. Per-wait faults are logged, never raised (the login stands).
+
+    ``home_tenant`` = the tenant the person signed in to. A wait in ANOTHER tenant is
+    refilled only while the person holds a live grant there (spec cross-tenant-staff R-6,
+    read now — a revoked grant refills nothing)."""
     from ..session_resume import pending_login_waits
 
     if not person or not token or bearer_expired(token):
         return []
+    if home_tenant and tenant_id != home_tenant:
+        from ..workers.cross_tenant_staff import access
+        if not access(conn, person_sub=person, target_tenant=tenant_id).active:
+            return []
     waits = [w for w in pending_login_waits(store, tenant_id=tenant_id, assignee=person)
              if is_session_wait(w.get("source_system"))]
     sources: list[str] = []
@@ -158,6 +196,7 @@ __all__ = [
     "SESSION_EXPIRED_CODE",
     "WAIT_SOURCE",
     "PersonSessionExpired",
+    "bearer_claims",
     "bearer_expired",
     "is_session_wait",
     "refill_waits",

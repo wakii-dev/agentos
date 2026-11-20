@@ -271,14 +271,19 @@ def _option_sources(definition: dict, tools: dict[tuple[str, str], dict]):
 def check_input_flags(definition: dict) -> None:
     """``handoff_only`` on a ``definition.inputs`` item is a bool (spec
     access-request-chat-self-service R-3): chat drops only an input flagged ``true``, so a
-    ``"true"`` / ``1`` would silently put a hand-off-only field back on the form."""
+    ``"true"`` / ``1`` would silently put a hand-off-only field back on the form. ``sample``
+    (spec run-input-sample-file R-1): bool, single-file, never with ``stored``."""
     from ..intent.slots import HANDOFF_ONLY_KEY
+    from ..report_delivery.template_sample import declaration_problems
 
     for item in definition.get("inputs") or []:
         if isinstance(item, dict) and HANDOFF_ONLY_KEY in item \
                 and not isinstance(item[HANDOFF_ONLY_KEY], bool):
             raise ValueError(f"input {item.get('name')!r}: {HANDOFF_ONLY_KEY} must be true "
                              f"or false, got {item[HANDOFF_ONLY_KEY]!r}")
+    problems = declaration_problems(definition.get("inputs"))
+    if problems:
+        raise ValueError("; ".join(problems))
 
 
 def _read_source_problem(decl: dict) -> str | None:
@@ -327,12 +332,18 @@ def check_derive_declarations(definition: dict, tools: dict[tuple[str, str], dic
 def check_option_sources(definition: dict, tools: dict[tuple[str, str], dict]) -> None:
     """Each choices source is a tool THIS pack declares, a read whose level needs no
     approval (the ONE rule ``mcp_options.source_tool_problem`` also applies at call
-    time) — a write as a source would run with no approval while a form is drawn."""
+    time) — a write as a source would run with no approval while a form is drawn. A
+    pack-table source (R-24) is checked for SHAPE only: the table may come from another
+    pack of the tenant (OQ-8), so it is read — and refused if absent — at use."""
     from ..tools.mcp_options import OptionsSourceError, parse_source
+    from ..tools.table_options import is_table_source, parse_table_source
 
     for where, raw, default_server in _option_sources(definition, tools):
         try:
-            source = parse_source(raw, default_server=default_server)
+            if is_table_source(raw):
+                parse_table_source(raw)
+                continue
+            source = parse_source(raw, default_server=default_server, definition=definition)
         except OptionsSourceError as exc:
             raise ValueError(f"{where}: {exc}") from exc
         decl = tools.get((source.server, source.tool))
@@ -379,12 +390,14 @@ def mcp_result_keys(step: dict, decl: dict | None) -> frozenset[str] | None:
     keys = set(schema["properties"]) | MCP_RESULT_ENVELOPE
     if isinstance(schema.get(PRESENCE_KEY), str):
         keys.add(schema[PRESENCE_KEY])
-    if contract_zone(str((step.get("inputs") or {}).get("server") or "")) == "external":
-        keys |= {PROVENANCE_KEY, VENDOR_KEY}
-    from ..tools.mcp_soft_read import TOOL_ERROR_FIELD, degrades
+    from ..tools.mcp_targets import target_servers
+
+    if any(contract_zone(s) == "external" for s in target_servers(step.get("inputs") or {})):
+        keys |= {PROVENANCE_KEY, VENDOR_KEY}  # bound: any listed server in the external zone
+    from ..tools.mcp_soft_read import DEGRADED_KEYS, degrades
 
     if degrades(step.get("inputs") or {}):  # the result of a degraded read (activities.mcp_call)
-        keys.add(TOOL_ERROR_FIELD)
+        keys |= DEGRADED_KEYS
     return frozenset(keys)
 
 
@@ -428,28 +441,54 @@ def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> N
     A key the contract does not declare is never in the result, so the guard is always
     false and the step is skipped SILENTLY (access-request-chat-self-service T-20: a
     catalog row older than its contract lacked the presence key ``found``). Fail loud at
-    install instead, naming step, expression, key and tool. Knows no use case."""
+    install instead, naming step, expression, key and tool. Knows no use case.
+
+    A ``for_each`` usage: its items are results of the tool, read as
+    ``<step>.items.<i>.<key>`` (judged here) or handed whole to a later step whose
+    expressions cannot be traced — there the usage's declared ``outputs`` (its skill's
+    output contract) stand for what is read, and each must be a key of an item (judged
+    when the tool's contract declares properties; an empty one, e.g. a write answering
+    nothing, is not)."""
+    from ..step_for_each import FOR_EACH_KEY
     from ..tools.mcp_gate import MCP_ACTIVITY
+    from ..tools.mcp_targets import call_targets
 
     steps = [s for s in definition.get("steps") or [] if isinstance(s, dict)]
-    usages = {}
-    for step in steps:
-        if step.get("activity") == MCP_ACTIVITY:
-            inputs = step.get("inputs") or {}
-            ref = (str(inputs.get("server") or ""), str(inputs.get("tool") or ""))
-            usages[str(step.get("id"))] = (ref, mcp_result_keys(step, tools.get(ref)))
+    usages: dict[str, list[tuple]] = {}  # a bound step: one entry per allowed pair
+    for step in (s for s in steps if s.get("activity") == MCP_ACTIVITY):
+        for ref in call_targets(step.get("inputs") or {}):
+            item = None
+            if isinstance(step.get(FOR_EACH_KEY), dict):
+                item = mcp_result_keys({k: v for k, v in step.items() if k != FOR_EACH_KEY},
+                                       tools.get(ref))
+                schema = (tools.get(ref) or {}).get("output_schema") or {}
+                missing = sorted({str(o) for o in step.get("outputs") or []} - item) \
+                    if item is not None and schema.get("properties") else []
+                if missing:
+                    raise ValueError(_missing_key(step.get("id"), "for_each outputs",
+                                                  f"{step.get('id')}.items.*.{missing[0]}",
+                                                  missing[0], ref, item))
+            usages.setdefault(str(step.get("id")), []).append(
+                (ref, mcp_result_keys(step, tools.get(ref)), item))
     for step in steps:
         for where, name in _step_reads(step):
             root, _, rest = name.partition(".")
-            key = rest.split(".", 1)[0]
-            if not key or root not in usages or usages[root][1] is None:
-                continue
-            (server, tool), keys = usages[root]
-            if key not in keys:
-                raise ValueError(
-                    f"step {step.get('id')!r} {where} reads {root}.{key}, but {server}.{tool} "
-                    f"does not declare {key!r} in its output contract (declares "
-                    f"{sorted(keys)}) — the expression would never see it (silent skip)")
+            parts = rest.split(".")
+            for ref, keys, item in usages.get(root, []) if parts[0] else []:
+                key = parts[0]  # a key must be in the result of EVERY pair it may call
+                if item is not None and key == "items" and len(parts) > 2 \
+                        and parts[1].isdigit():
+                    keys, key = item, parts[2]
+                if keys is not None and key not in keys:
+                    raise ValueError(_missing_key(step.get("id"), where, name, key, ref, keys))
+
+
+def _missing_key(step_id: Any, where: str, read: str, key: str, ref: tuple[str, str],
+                 keys: frozenset[str]) -> str:
+    server, tool = ref
+    return (f"step {step_id!r} {where} reads {read}, but {server}.{tool} does not declare "
+            f"{key!r} in its output contract (declares {sorted(keys)}) — the expression "
+            "would never see it (silent skip)")
 
 
 __all__ = ["ORG_UNIT_KEY", "TENANT_SCOPE_KEY", "check_degrade_declaration",

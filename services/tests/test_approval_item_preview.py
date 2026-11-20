@@ -8,6 +8,8 @@ Red when reverted:
   * per-item rows in ``egress_candidates``          → test_for_each_write_shows_one_row_per_item
   * ITEM_FLAG skipped in ``bindings_for``            → test_item_rows_never_become_bindings
   * ``item`` actor + resolved name in the preview    → test_item_actor_row_names_the_resolved_person
+  * ``actor_ref`` on a PAT item row (#2156)           → test_pat_item_row_carries_the_raw_actor_ref_*
+  * per-argument resolve of an item row (#2156)      → test_argument_picked_after_the_approval_*
 """
 from __future__ import annotations
 
@@ -65,3 +67,30 @@ def test_item_actor_row_names_the_resolved_person(monkeypatch):
         "item", "anhhh30 (AnhHH30@fpt.com)", "TADS-1")
     assert ap.describe_action(blank, strategy="item_actor_pat", owner="", runner="",
                               browse_url="")["actor_name"] == ""
+
+
+def test_pat_item_row_carries_the_raw_actor_ref_for_the_decide_gate(monkeypatch):
+    # #2156: the gate checks the PAT of exactly the reference the call resolves.
+    from services.runtime import directory_subject as ds
+
+    monkeypatch.setattr(ds, "find_enabled_user_by_email", lambda e: {"username": "anhhh30"})
+    [row, blank] = egress_candidates(STEPS, "s04", {"s03": {"stale": STALE}}, _resolve)
+    shown = ap.describe_action(row, strategy="item_actor_pat", owner="", runner="",
+                               browse_url="")
+    assert shown[ap.ACTOR_REF_KEY] == "AnhHH30@fpt.com"
+    assert ap.ACTOR_REF_KEY not in ap.describe_action(
+        blank, strategy="item_actor_pat", owner="", runner="", browse_url="")
+    # an SSO-attributed item write is not a PAT the gate could check
+    assert ap.ACTOR_REF_KEY not in ap.describe_action(
+        row, strategy="item_actor_sso", owner="", runner="", browse_url="")
+
+
+def test_argument_picked_after_the_approval_is_left_off_not_the_whole_row():
+    # #2156 / OQ-11: a transition id chosen by a step AFTER the approval cannot resolve when
+    # the card is built; the row still names the ticket and who it acts as.
+    steps = [STEPS[0], {**STEPS[1], "inputs": {**STEPS[1]["inputs"], "tool": "jira_transition",
+                                               "arguments": {"issue_key": "${item.key}",
+                                                             "transition_id": "${s07b.id}"}}}]
+    rows = egress_candidates(steps, "s04", {"s03": {"stale": STALE[:1]}}, _resolve)
+    assert [(r["arguments"], r["actor"]) for r in rows] == [
+        ({"issue_key": "TADS-1"}, "AnhHH30@fpt.com")]

@@ -26,7 +26,8 @@ import pytest
 from services.runtime.intent.slots import KIND_ENUM, KIND_NONE, spec_from_input, spec_from_property
 from services.runtime.tools import mcp_options
 from services.runtime.tools.mcp_options import (
-    MAX_OPTIONS, OPTIONS_FROM_KEY, Choice, OptionsHint, OptionsSource, OptionsSourceError,
+    MAX_OPTIONS, MAX_SOURCE_ROWS, OPTIONS_FROM_KEY, Choice, OptionsHint, OptionsSource,
+    OptionsSourceError,
     load_options, parse_source, pick,
 )
 from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
@@ -107,9 +108,19 @@ def test_a_list_of_texts_is_its_own_values_and_labels_only_when_declared():
 
 
 def test_too_many_choices_is_an_error_not_a_truncation():
-    rows = [{"code": f"C{i}", "name": f"Loại {i}"} for i in range(MAX_OPTIONS + 1)]
+    rows = [{"code": f"C{i}", "name": f"Loại {i}"} for i in range(MAX_SOURCE_ROWS + 1)]
     with pytest.raises(OptionsSourceError, match="vượt giới hạn"):
         pick({"types": rows}, _src())
+
+
+def test_a_real_list_longer_than_one_page_loads_whole():
+    """#2027 — Confluence answered 179 groups and the card said "vượt giới hạn 100" for any
+    search: the page size (MAX_OPTIONS) capped the source. The source loads whole; the
+    card cuts a page with has_more (approval choices)."""
+    texts = {"types": [f"group-{i:03d}" for i in range(179)]}
+    got = pick(texts, _src(value=mcp_options.ITSELF, label=mcp_options.ITSELF))
+    assert len(got) == 179 and got[-1].value == "group-178"
+    assert MAX_OPTIONS < 179 <= MAX_SOURCE_ROWS
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -265,3 +276,120 @@ def test_the_same_rule_decides_seed_and_call_time():
     assert mcp_options.source_tool_problem("read", "L3")
     assert mcp_options.source_tool_problem("write", "L0")
     assert isinstance(OptionsSource("s", "t", "/x", "v", "l"), OptionsSource)
+
+
+# ── exclude: values a source never offers (GitLab #2052) ─────────────────────
+
+GROUPS = {"types": ["administrators", "Domain Admins", "confluence-administrators",
+                    "DNSAdmins", "Cert Publishers", "dx all team", "bo-fptshop"]}
+TEXTS = {"value": mcp_options.ITSELF, "label": mcp_options.ITSELF}
+
+
+def test_pick_drops_the_excluded_values_and_keeps_the_rest():
+    src = _src(**TEXTS, exclude=["admin", "^cert publishers$"])
+    assert [c.value for c in pick(GROUPS, src)] == ["dx all team", "bo-fptshop"]
+    # without ``exclude`` nothing changes
+    assert len(pick(GROUPS, _src(**TEXTS))) == len(GROUPS["types"])
+    assert _src().exclude == ()
+
+
+def test_excluded_is_a_case_insensitive_search_on_the_value():
+    src = _src(**TEXTS, exclude=["admin", "^domain "])
+    assert mcp_options.excluded(src, "administrators")
+    assert mcp_options.excluded(src, "Confluence-ADMINISTRATORS")  # search, not fullmatch
+    assert mcp_options.excluded(src, "Domain Users")               # anchored prefix, any case
+    assert not mcp_options.excluded(src, "dx all team")
+    assert not mcp_options.excluded(src, "my domain")              # ^ anchors the start
+    assert not mcp_options.excluded(_src(**TEXTS), "administrators")  # none declared
+
+
+def test_a_list_left_empty_by_exclude_is_the_empty_error():
+    with pytest.raises(OptionsSourceError, match="không trả về"):
+        pick({"types": ["administrators"]}, _src(**TEXTS, exclude=["admin"]))
+
+
+@pytest.mark.parametrize("bad,expected", [
+    ("admin", "exclude"),               # not a list
+    (["admin", 3], "exclude"),          # not a list of texts
+    ([""], "exclude"),                  # an empty pattern would ban everything
+    ({"admin": 1}, "exclude"),
+    (["admin", "(unclosed"], "sai cú pháp"),
+])
+def test_a_malformed_exclude_is_refused_naming_the_key(bad, expected):
+    with pytest.raises(OptionsSourceError, match=expected) as err:
+        _src(**TEXTS, exclude=bad)
+    assert "exclude" in str(err.value)
+
+
+# SR-10 R-5: opt-in paging, local key/name search, explicit incomplete scans.
+SPACE_SOURCE = {"server": "confluence", "tool": "confluence_list_spaces", "items": "/results",
+                "value": "key", "label": "name", "search": "space_key",
+                "label_fields": ["name", "key"],
+                "paging": {"start": "start", "limit": "limit",
+                           "results": "/results", "size": "/size"}}
+
+
+def _paged(rows, query="", *, cap=None, error=None):
+    from services.runtime.tools.mcp_options import load_paged_options
+
+    calls = []
+
+    async def call(conn, **kw):
+        calls.append(kw["arguments"])
+        if error:
+            raise error
+        start, limit = kw["arguments"]["start"], kw["arguments"]["limit"]
+        batch = rows[start:start + limit]
+        return SimpleNamespace(output={"results": batch, "size": len(batch)})
+
+    kwargs = {} if cap is None else {"target": cap}
+    result = asyncio.run(load_paged_options(
+        None, tenant_id="t", source=parse_source(SPACE_SOURCE, default_server=None),
+        query=query, principal_token="token", vault=VAULT,
+        resolve=lambda *a, **kw: _policy(), call=call, **kwargs))
+    return result, calls
+
+
+def test_paged_space_name_beyond_default_page_and_option_twenty():
+    rows = [{"key": f"K{i}", "name": f"Space {i}"} for i in range(60)]
+    rows[45]["name"] = "Engineering Knowledge"
+    result, calls = _paged(rows, "engineering KNOW")
+    assert result == [Choice("K45", "Engineering Knowledge (K45)")]
+    assert not result.has_more and result.reason is None
+    assert [c["start"] for c in calls] == [0, 25, 50]
+    assert all(set(c) == {"start", "limit"} for c in calls)  # no name as spaceKey
+    assert _paged(rows, "k45")[0] == result
+
+
+def test_duplicate_space_names_have_distinct_key_labels():
+    result, _ = _paged([{"key": "A", "name": "Same"}, {"key": "B", "name": "Same"}])
+    assert result == [Choice("A", "Same (A)"), Choice("B", "Same (B)")]
+
+
+def test_paged_empty_exhaustion_error_and_scan_cap_are_distinct():
+    result, _ = _paged([])
+    assert result == [] and not result.has_more and result.reason is None
+    result, calls = _paged([{"key": f"K{i}", "name": str(i)} for i in range(1100)], "missing")
+    assert result == [] and result.has_more and "refine query" in result.reason
+    assert len(calls) == 40
+    with pytest.raises(OptionsSourceError, match="cannot verify with this credential"):
+        _paged([], error=OptionsSourceError("403: cannot verify with this credential"))
+
+
+def test_enough_matches_stops_scan_with_more_results():
+    rows = [{"key": f"K{i}", "name": str(i)} for i in range(100)]
+    result, calls = _paged(rows, cap=21)
+    assert len(result) == 25 and result.has_more and len(calls) == 1
+
+
+@pytest.mark.parametrize("extra", [{"paging": {}}, {"paging": {"start": "start"}},
+                                   {"label_fields": ["name"]}])
+def test_malformed_paging_declaration_refuses(extra):
+    with pytest.raises(OptionsSourceError):
+        parse_source({**SPACE_SOURCE, **extra}, default_server=None)
+
+
+def test_paged_source_remains_hashable_for_existing_slot_cache():
+    src = parse_source(SPACE_SOURCE, default_server=None)
+    cache = {src: "loaded"}
+    assert cache[parse_source(SPACE_SOURCE, default_server=None)] == "loaded"

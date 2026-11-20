@@ -324,17 +324,6 @@ def _assignment_decision(target: Any, principal: Any, row: dict) -> Decision:
                     "nhân viên số này chưa giao việc cho bạn", worker_id)
 
 
-@dataclass(frozen=True)
-class _Subject:
-    """A principal stand-in for a non-HTTP caller (a schedule firing)."""
-
-    username: str
-    roles: tuple[str, ...] = ()
-    departments: tuple[str, ...] = ()
-    tenant_id: str = ""
-    is_admin: bool = False
-
-
 def may_run_as_subject(target: Any, *, subject_sub: str,
                        subject_roles: Sequence[str] = (),
                        workflow_id: str = "",
@@ -359,13 +348,16 @@ def may_run_as_subject(target: Any, *, subject_sub: str,
         if not row:
             return Decision(False, "workflow_not_found",
                             f"workflow {workflow_id} không tồn tại")
-    subject = _Subject(username=str(subject_sub),
-                       roles=tuple(r for r in subject_roles if str(r or "").strip()),
-                       tenant_id=str(row.get("tenant_id") or ""))
-    # A schedule firing is authorised by ASSIGNMENT only: the role gate ran when the
-    # schedule was created (``owner_role`` is one stored role, not the person's
-    # current role set), and legacy schedules never had one — gating it here would
-    # silently stop every existing schedule.
+    # A firing is authorised by ASSIGNMENT only (the role gate ran when the schedule was
+    # created) — but AS the subject's CURRENT roles + home tenant from the directory:
+    # admin bypass kept, another home tenant needs a live grant (cross-tenant-staff R-10,
+    # ``auto_subject``). Directory down ⇒ DirectoryUnavailableError (fail-loud).
+    from .auto_subject import auto_subject
+
+    subject, refused = auto_subject(target, sub=str(subject_sub), roles=subject_roles,
+                                    workflow_tenant=str(row.get("tenant_id") or ""))
+    if subject is None:
+        return Decision(False, "cross_tenant_refused", refused, str(row.get("worker_id") or ""))
     return _assignment_decision(target, subject, row)
 
 

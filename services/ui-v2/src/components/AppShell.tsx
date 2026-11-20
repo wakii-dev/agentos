@@ -9,8 +9,10 @@ import { useCapabilitySet } from "@/lib/useCapability";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { NoPermission } from "@/components/NoPermission";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { FeedbackButton } from "@/components/feedback/FeedbackButton";
+import { FAB_CLEARANCE_CLASS, FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { Spinner } from "@/components/ui";
+import { NotificationCenter } from "@/components/notifications/NotificationCenter";
+import { useDesktopLayout } from "@/components/notifications/useDesktopLayout";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -51,6 +53,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const items = NAV_ITEMS.filter((item) => !item.capability || can(item.capability));
   const activeTo = activeNavPath(pathname, items);
   const widthTier = pageWidthTier(pathname);
+  // Chuông thông báo: MỘT bản mỗi tab — thanh mảnh trên <main> (desktop) hoặc hàng logo (mobile).
+  const desktop = useDesktopLayout();
   // Cùng fail-open với nav: chỉ chặn khi server ĐÃ trả `capabilities` chắc chắn.
   // Đang tải ⇒ chưa render màn (không bắn API để rồi 403), cũng không vội báo thiếu quyền.
   const gate = requiredCapability(pathname);
@@ -80,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- product brand name, same in every language */}
             <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOS</div>
           </div>
+          {!desktop && <div className="ml-auto"><NotificationCenter /></div>}
         </div>
         {/* Desktop: chỉ cuộn dọc; nav lấn 12px vào lề phải của aside để thanh cuộn nằm
             sát mép, `pr-2` chừa chỗ cho hiệu ứng hover dịch phải. */}
@@ -137,9 +142,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 scrollbar-ui overflow-y-auto px-4 py-7 sm:px-7 lg:px-10 lg:py-9">
-        <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
-      </main>
+      <div className="min-w-0 lg:flex lg:flex-1 lg:flex-col">
+        {desktop && (
+          <div className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-end border-b border-line bg-card px-10">
+            <NotificationCenter />
+          </div>
+        )}
+        <main className={cn("min-w-0 flex-1 scrollbar-ui overflow-y-auto px-4 pt-7 sm:px-7 lg:px-10 lg:pt-9", FAB_CLEARANCE_CLASS)}>
+          <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
+        </main>
+      </div>
       {/* Nút nổi "Báo lỗi" (spec platform-feedback R-1): boundary riêng — widget lỗi thì ẩn, trang vẫn chạy. */}
       <ErrorBoundary fallback={null}><FeedbackButton /></ErrorBoundary>
     </div>

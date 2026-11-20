@@ -180,6 +180,67 @@ def _remap_refs(config: Any, old_steps: list[dict], seq_map: dict[int, int]) -> 
     return schema
 
 
+#: A broken ``screenshot`` field → the editor's own wording (spec recording-screenshot-evidence
+#: R-1, = ``ScreenshotStepCells.tsx``); any other schema break keeps the schema's message.
+_SCREENSHOT_FIELD_REASONS: dict[str, str] = {
+    "name": "tên ảnh chỉ gồm chữ thường không dấu, số và dấu gạch nối, bắt đầu bằng chữ, "
+            "tối đa 63 ký tự.",
+    "scope": "vùng chụp phải là cả trang, phần đang hiện trên màn hình hoặc một vùng trên trang.",
+    "selectors": "chụp một vùng cần dấu nhận biết của vùng đó.",
+    "mask": "mỗi vùng che cần một dấu nhận biết hợp lệ.",
+}
+
+
+def _schema_reason(steps: list, exc: Any) -> str:
+    """A schema error as a reason naming the step by its ``seq`` (and, for a screenshot
+    field, what to fix) instead of a JSON path only."""
+    path = list(exc.absolute_path)
+    idx = path[0] if path and isinstance(path[0], int) else None
+    step = steps[idx] if idx is not None and isinstance(steps[idx], dict) else None
+    if step is None:
+        return f"Bước ghi sai định dạng tại {exc.json_path}: {exc.message}"
+    field = path[1] if len(path) > 1 else None
+    if field is None and exc.validator == "required" and isinstance(exc.instance, dict):
+        field = next((k for k in exc.validator_value if k not in exc.instance), None)
+    reason = _SCREENSHOT_FIELD_REASONS.get(field) if step.get("action") == "screenshot" else None
+    return (f"Bước {step.get('seq', idx)}: {reason}" if reason else
+            f"Bước {step.get('seq', idx)} sai định dạng tại {exc.json_path}: {exc.message}")
+
+
+def _validate_steps(steps: list, schema: dict) -> None:
+    import jsonschema
+
+    try:
+        jsonschema.validate(steps, schema)
+    except jsonschema.ValidationError as exc:
+        raise _invalid(_schema_reason(steps, exc), reason="format") from exc
+
+
+def check_screenshot_steps(steps: list) -> None:
+    """ONLY the ``screenshot`` rules (spec recording-screenshot-evidence R-1): each
+    screenshot step valid per ``RECORDED_STEP_SCHEMA`` (name pattern, scope, selectors
+    when ``element``, mask shape) + names unique per recording. Other steps are not
+    looked at — a save path that never schema-checked its list keeps accepting it.
+    Raises ``StepRecordingError("recording_invalid")`` whose message names the step."""
+    from ..skill_types._schemas import RECORDED_STEP_SCHEMA, duplicate_screenshot_names
+
+    shots = [s for s in steps or [] if isinstance(s, dict) and s.get("action") == "screenshot"]
+    _validate_steps(shots, {"type": "array", "items": RECORDED_STEP_SCHEMA})
+    for name in duplicate_screenshot_names(shots):
+        seqs = [s.get("seq") for s in shots if s.get("name") == name]
+        raise _invalid(f"Bước {seqs[1]}: tên ảnh {name!r} đã dùng cho bước chụp {seqs[0]} — "
+                       "mỗi ảnh cần một tên riêng.", reason="duplicate", key=name)
+
+
+def check_recorded_steps(steps: list) -> None:
+    """The step-list editor's client list: the WHOLE ``RECORDED_STEPS_ARRAY_SCHEMA`` (as
+    before this spec) + :func:`check_screenshot_steps`."""
+    from ..skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
+
+    _validate_steps(steps, RECORDED_STEPS_ARRAY_SCHEMA)
+    check_screenshot_steps(steps)
+
+
 #: What the step-list editor may change on a kept step (R-3): its read/write class and
 #: the "this step sends the form" mark. Everything else is what was RECORDED.
 EDITABLE_STEP_FIELDS: frozenset[str] = frozenset({"effect", "submits"})
@@ -215,18 +276,11 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
 
     ``old_effect`` is the edited row's stored ``skill_recordings.effect`` (the recorder's
     or the Teach form's class, TD-0674); when set it wins over the old steps' own marks."""
-    import jsonschema
-
     from ..session_recording_policy import login_boundary_seq
-    from ..skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 
     if not isinstance(new_steps, list) or not new_steps:
         raise _invalid("Bản ghi phải còn ít nhất một bước.", reason="required")
-    try:
-        jsonschema.validate(new_steps, RECORDED_STEPS_ARRAY_SCHEMA)
-    except jsonschema.ValidationError as exc:
-        raise _invalid(f"Bước ghi sai định dạng tại {exc.json_path}: {exc.message}",
-                       reason="format") from exc
+    check_recorded_steps(new_steps)
     old_seqs = [s["seq"] for s in old_steps if isinstance(s, dict) and isinstance(s.get("seq"), int)]
     kept = [s["seq"] for s in new_steps]
     if len(set(kept)) != len(kept) or not set(kept) <= set(old_seqs):
@@ -246,6 +300,7 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
     seq_map = {old: start + i for i, old in enumerate(kept)}
     steps = [_kept_step(old_by_seq[step["seq"]], step, seq_map[step["seq"]])
              for step in new_steps]
+    check_screenshot_steps(steps)  # the SAVED list (a kept step is the stored one, R-1)
     effect = derive_effect(steps)
     submit_seq = submit_point(steps, recording_id) if effect != "read" else None
     if effect == "write" and submit_seq is None:
@@ -262,6 +317,8 @@ __all__ = [
     "StepRecordingError",
     "bind",
     "bindings_for_session",
+    "check_recorded_steps",
+    "check_screenshot_steps",
     "derive_effect",
     "submit_point",
     "list_for_session",

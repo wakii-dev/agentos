@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { ScheduleEditor } from "@/components/workflows/ScheduleEditor";
-import { WorkflowAutoApprovePanel } from "@/components/workflows/WorkflowAutoApprovePanel";
 import { WorkflowNotifyRecipientsEditor } from "@/components/workflows/WorkflowNotifyRecipientsEditor";
 import { WorkflowParamSetsEditor } from "@/components/workflows/WorkflowParamSetsEditor";
 import { WorkflowInputSummary, WorkflowSteps } from "@/components/workflows/WorkflowStructure";
@@ -10,7 +9,7 @@ import { WorkflowConnectionsPanel } from "@/components/connections/WorkflowConne
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useCapability } from "@/lib/useCapability";
-import { isStoredInput } from "@/lib/workflowTemplatesApi";
+import { isSampleInput, isStoredInput } from "@/lib/workflowTemplatesApi";
 import { defineMessages, t } from "@/lib/i18n";
 import { workflowDisplayName } from "@/lib/workflowName";
 
@@ -57,8 +56,6 @@ export function ActivatedWorkflowDetailPage() {
       <ScheduleEditor workflowId={workflowId} schedule={data.schedule} />
       {/* mcp-enabler T-7: tab "Kết nối" của từng lượt dùng kỹ năng (chủ sở hữu / quản trị). */}
       <WorkflowConnectionsPanel workflowId={workflowId} />
-      {/* spec auto-approve R-A1/R-A3: bước đang tự duyệt + người bật (ai xem quy trình cũng thấy). */}
-      <WorkflowAutoApprovePanel workflowId={workflowId} />
       {canEdit && (
         <>
           <WorkflowParamSetsEditor workflowId={workflowId}
@@ -66,9 +63,15 @@ export function ActivatedWorkflowDetailPage() {
           <WorkflowNotifyRecipientsEditor workflowId={workflowId} />
         </>
       )}
-      {/* R-11: ô tệp `stored` ⇒ lưu mẫu một lần ngay dưới ô đó (chủ quy trình). */}
-      <WorkflowInputSummary inputs={data.inputs} renderExtra={(input) => isStoredInput(input)
-        ? <StoredTemplateManager workflowId={workflowId} input={input} canEdit={canEdit} /> : null} />
+      {/* R-11: ô tệp `stored` ⇒ lưu mẫu một lần ngay dưới ô đó (chủ quy trình).
+          run-input-sample-file R-2: ô `sample` ⇒ lưu file mẫu cho người chạy tải về (không phải dữ liệu). */}
+      <WorkflowInputSummary inputs={data.inputs} renderExtra={(input) => {
+        if (isStoredInput(input)) return <StoredTemplateManager workflowId={workflowId} input={input} canEdit={canEdit} />;
+        if (isSampleInput(input)) {
+          return <StoredTemplateManager workflowId={workflowId} input={input} canEdit={canEdit} role="sample" />;
+        }
+        return null;
+      }} />
       <WorkflowSteps steps={data.steps} />
     </div>
   );

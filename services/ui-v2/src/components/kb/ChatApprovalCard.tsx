@@ -138,9 +138,9 @@ export function ChatApprovalCard({ card, onDecided, disabled }: {
         deciding={decision.deciding}
         errorMessage={decision.errorMessage}
         fieldErrors={decision.fieldErrors}
-        onDecide={(status, category, note, amendments) => {
+        onDecide={(status, note, amendments) => {
           if (!approval) return;
-          decision.decide({ id: approval.approval_id, status, category, note, amendments });
+          decision.decide({ id: approval.approval_id, status, note, amendments });
         }}
       />
     </div>

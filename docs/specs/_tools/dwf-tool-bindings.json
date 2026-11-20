@@ -274,35 +274,47 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-07.1#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Dữ kiện ticket: danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), mã voucher LCP_ nêu trong ticket, Monitor của ticket (phiên SSO tra aegis)"}]},
+   "note": "Spec ams-inc-07-1-aegis (#2177): như INC-15.2#0 — đọc ticket bằng kết nối Jira của chủ worker rồi lấy Monitor; mọi tra cứu aegis lc-* đứng tên Monitor (item_actor_sso). Mã đơn đọc từ ô nhập VÀ tiêu đề + mô tả ticket (AMS: hệ thống kiểm tra lần lượt từng đơn). Workbook cần thêm dòng TT 0 của INC-07.1 với đúng chữ ở 'skill' (như INC-15.2#0)."
+  },
   "INC-07.1#1": {
    "skill": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester",
    "tools": {
-    "rsa-pharmacy": [
-     "get_order"
-    ],
-    "jira-confluence": [
-     "jira_get_attachment"
+    "lc-rsa-order-read": [
+     "getOrderHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order; ảnh/file requester đính kèm trên ticket",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "after": {"lc-rsa-order-read.getOrderHistory": [{"definition": "column_derive", "suffix": "order_facts", "title": "Dữ kiện từng đơn: tìm thấy / lỗi tra cứu / trạng thái; danh sách đơn đọc được để tra bản ghi đổi điểm"}]},
+   "note": "Spec ams-inc-07-1-aegis (#2177): aegis lc-rsa-order-read.getOrderHistory lần lượt từng đơn (for_each tối đa 10, lỗi một đơn không dừng lượt), thay get_order + ảnh requester của 1.1.5. Không dùng totalVoucher / voucherSerials / tổng các line để kết luận: CI trả 0 / [] cho đơn trả bằng voucher đổi điểm (như INC-15.2#1)."
   },
   "INC-07.1#2": {
    "skill": "Tra Web Promotion: Trạng thái voucher đổi điểm",
    "tools": {
-    "promotion": [
-     "get_voucher_status"
+    "lc-loyalty-exchange-read": [
+     "getLoyaltyExchangesByOrderCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status"
+   "verdict_pass2": "fixed",
+   "after": {"lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode": [{"definition": "column_derive", "suffix": "exchange_facts", "title": "Xếp lớp từng voucher đổi điểm của từng đơn (treo = chưa dùng / giữ chỗ; đã dùng; khác — mã trạng thái là dữ liệu của bước), một dòng dữ kiện cho mỗi đơn"}, {"definition": "column_derive", "suffix": "exchange_rows", "title": "Bảng voucher đổi điểm cho ảnh: mã đơn, serial, tên phiếu, điểm, mệnh giá, trạng thái, giờ đổi / giờ dùng theo múi giờ lượt, lớp"}, {"definition": "table_evidence_image", "suffix": "exchange_evidence", "title": "Tạo ảnh bằng chứng voucher đổi điểm của các đơn từ dữ liệu của lượt"}]},
+   "note": "Spec ams-inc-07-1-aegis (#2177): trạng thái voucher đổi điểm đọc từ bản ghi đổi điểm CÒN HIỆU LỰC của từng đơn — aegis lc-loyalty-exchange-read (như INC-15.2#2), thay get_voucher_status (mock promotion) của 1.1.5. Treo ⇔ status 2 / 5, đã dùng ⇔ 1 (dữ liệu của bước)."
   },
   "INC-07.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "after": {"definition:rule_table_decision": [{"definition": "table_lookup", "suffix": "conclusion", "title": "Tra PL + người phụ trách theo kết luận từng đơn (bảng ams_w2_conclusions)"}, {"definition": "column_derive", "suffix": "ticket_text", "title": "Kết luận ticket (PL theo thứ hạng là dữ liệu của bước), cờ nghi sự cố hệ thống, ghi chú ticket mỗi đơn một dòng, ảnh bằng chứng"}]},
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-07-1-aegis (#2177): mỗi đơn đúng một kết luận (treo ⇒ pl_pl2_2 PL2.2, đã dùng ⇒ pl_pl1 PL1, không tìm thấy / không còn voucher ⇒ Bước 8, lỗi đọc ⇒ chạy lại); PL của ticket theo thứ hạng pl_rank (dữ liệu); ≥ 3 đơn vướng voucher ⇒ câu nghi sự cố hệ thống; mọi nhánh → WF-W1-02 (bỏ W1-04)."
   },
   "INC-08.1#0": {
    "skill": "Đọc ticket Jira: tệp đính kèm",
@@ -312,13 +324,18 @@
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-08-1-aegis R-14 (owner OQ-16 = B, 2026-11-09): trước mọi lời gọi RSA ICT, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc (L1), không cần credential của chủ nhân viên số. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường). Chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-08.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "note": "Spec ams-inc-08-1-aegis R-14 (owner OQ-16 = B, 2026-11-09): trước mọi lời gọi RSA ICT, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc (L1), không cần credential của chủ nhân viên số. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường). Chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-08.1 với đúng chữ ở 'skill', hệ thống Jira. · Bản nháp 7 (R-15, AD-50/AD-52): bước column_derive thứ hai gom các mã đơn của lượt — mã nhập (order_codes + order_code, bỏ trùng, giữ thứ tự) thắng; không có thì regex_findall trên tiêu đề + mô tả ticket theo mẫu mã đơn là dữ liệu của bước (mặc định FPTShop 20–25 chữ số, OQ-18); đếm mã để bước sau dừng có lý do khi 0 hoặc > 10 mã.",
    "after": {
     "jira-requester-read.jira_get_issue": [
      {
       "definition": "column_derive",
       "suffix": "media_check",
       "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "order_codes",
+      "title": "Gom các mã đơn của ticket: mã nhập khi chạy, không có thì mã đọc từ tiêu đề + mô tả ticket (tối đa 10)"
      }
     ]
    }
@@ -331,14 +348,24 @@
     ]
    },
    "verdict_pass1": "ok",
-   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền, payments[] (isPayment, remainingAmount, phương thức, số tiền) và omsPayments[] trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3. Bản nháp 4 (R-8/R-9, B 03/11): bảng thanh toán từng mã (column_derive số đã thu = total − remainingAmount + gộp phương thức / ngày thu / mã giao dịch đối tác, rồi template_columns_select đổi tên cột), tổng một dòng (table_totals), đối chiếu OMS ↔ cổng thanh toán theo mã (keyed_reconcile) và đếm mã lệch (rule_check_summary) — tất định, cùng một lời gọi Bản nháp 5 (R-11, AD-31): mã lệch mà một bên không có số tiền là 'chưa có số tiền để đối chiếu', không phải lệch; bước column_derive riêng trước khi đếm vì điều kiện của rule_check_summary phẳng (all | any), không biểu diễn được 'lệch và (trái rỗng hoặc phải rỗng)'; keyed_reconcile dùng chung không đổi. Sửa #1888 (06/11): bước column_derive một dòng viết câu số tiền cho ticket và ảnh, vì chuỗi mẫu ${…} chỉ thế chỗ, không rẽ nhánh được khi có mã chưa có số.",
+   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền, payments[] (isPayment, remainingAmount, phương thức, số tiền) và omsPayments[] trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3. Bản nháp 4 (R-8/R-9, B 03/11): bảng thanh toán từng mã (column_derive số đã thu = total − remainingAmount + gộp phương thức / ngày thu / mã giao dịch đối tác, rồi template_columns_select đổi tên cột), tổng một dòng (table_totals), đối chiếu OMS ↔ cổng thanh toán theo mã (keyed_reconcile) và đếm mã lệch (rule_check_summary) — tất định, cùng một lời gọi Bản nháp 5 (R-11, AD-31): mã lệch mà một bên không có số tiền là 'chưa có số tiền để đối chiếu', không phải lệch; bước column_derive riêng trước khi đếm vì điều kiện của rule_check_summary phẳng (all | any), không biểu diễn được 'lệch và (trái rỗng hoặc phải rỗng)'; keyed_reconcile dùng chung không đổi. Sửa #1888 (06/11): bước column_derive một dòng viết câu số tiền cho ticket và ảnh, vì chuỗi mẫu ${…} chỉ thế chỗ, không rẽ nhánh được khi có mã chưa có số. · Bản nháp 7 (R-15, AD-53…AD-55): lời gọi đọc đơn lặp theo từng mã (for_each, tối đa 10, đơn lỗi không làm hỏng đơn khác); kết quả gom thành bảng các đơn (đơn chưa tra được giữ dòng kèm lý do), trải các mã thanh toán / ghi nhận OMS thành bảng có mã đơn (table_unnest), tổng và đối chiếu theo mã đơn (table_group_summary, keyed_reconcile khoá mã đơn + mã thanh toán), gắn vào từng đơn (table_lookup) thành một dòng dữ kiện mỗi đơn — chỉ dùng skill có sẵn.",
    "verdict_pass2": "fixed",
    "after": {
     "ict-order-read.getOrderByOrderCode": [
      {
-      "definition": "rule_check_summary",
-      "suffix": "payment_summary",
-      "title": "Gộp các mã thanh toán của đơn (đã thu / chưa thu / còn phải thu)"
+      "definition": "column_derive",
+      "suffix": "order_list",
+      "title": "Gom kết quả tra từng đơn: đơn tra được và đơn chưa tra được kèm lý do"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "order_rows",
+      "title": "Bảng các đơn của ticket (mỗi đơn một dòng)"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "payments",
+      "title": "Bảng các mã thanh toán của mọi đơn (kèm mã đơn)"
      },
      {
       "definition": "column_derive",
@@ -348,17 +375,32 @@
      {
       "definition": "template_columns_select",
       "suffix": "payment_table",
-      "title": "Bảng thanh toán của đơn (mỗi mã thanh toán một dòng)"
+      "title": "Bảng thanh toán của các đơn (mỗi mã thanh toán một dòng)"
      },
      {
-      "definition": "table_totals",
+      "definition": "table_group_summary",
       "suffix": "payment_totals",
-      "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)"
+      "title": "Tổng thanh toán theo từng đơn (số mã, đã thu, còn thiếu)"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "gateway_rows",
+      "title": "Mã thanh toán phía cổng thanh toán của các đơn có ghi nhận OMS"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "oms_rows",
+      "title": "Mã thanh toán phía OMS của các đơn"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "oms_columns",
+      "title": "Giữ đủ cột mã đơn, mã thanh toán, số tiền phía OMS (kể cả khi OMS không ghi nhận mã nào)"
      },
      {
       "definition": "keyed_reconcile",
       "suffix": "oms_reconcile",
-      "title": "Đối chiếu ghi nhận thanh toán OMS ↔ cổng thanh toán theo mã thanh toán"
+      "title": "Đối chiếu ghi nhận thanh toán OMS ↔ cổng thanh toán theo mã đơn + mã thanh toán"
      },
      {
       "definition": "column_derive",
@@ -366,14 +408,24 @@
       "title": "Tách mã chưa có số tiền để đối chiếu khỏi mã lệch thật"
      },
      {
-      "definition": "rule_check_summary",
+      "definition": "table_group_summary",
       "suffix": "reconcile_summary",
-      "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)"
+      "title": "Đếm mã lệch OMS ↔ cổng thanh toán theo từng đơn (lệch số tiền / chỉ một bên có)"
+     },
+     {
+      "definition": "table_lookup",
+      "suffix": "order_totals",
+      "title": "Gắn tổng thanh toán vào từng đơn"
+     },
+     {
+      "definition": "table_lookup",
+      "suffix": "order_reconcile",
+      "title": "Gắn số mã lệch OMS ↔ cổng thanh toán vào từng đơn"
      },
      {
       "definition": "column_derive",
-      "suffix": "payment_text",
-      "title": "Viết câu số tiền của đơn từ các tổng đã tính (chưa đủ số thì nói chưa xác định)"
+      "suffix": "order_facts",
+      "title": "Dữ kiện kết luận từng đơn và câu số tiền (chưa đủ số thì nói chưa xác định)"
      }
     ]
    }
@@ -390,18 +442,38 @@
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không gọi hệ thống · Bản nháp 5 (R-10, R-13): sau kết luận, tra PL + đội ở bảng ams_w2_conclusions và tạo ảnh bằng chứng từ dữ liệu của lượt, rồi chuyển WF-W1-02.",
+   "note": "Chỉ suy luận/duyệt nội bộ, không gọi hệ thống · Bản nháp 5 (R-10, R-13): sau kết luận, tra PL + đội ở bảng ams_w2_conclusions và tạo ảnh bằng chứng từ dữ liệu của lượt, rồi chuyển WF-W1-02. · Bản nháp 7 (R-15, AD-56/AD-57): kết luận từng đơn tra bảng ams_w2_conclusions (thêm cột priority), xếp theo priority, đơn đầu quyết PL/đội/label của cả ticket; ghi chú ticket mỗi đơn một dòng; một ảnh bằng chứng có cột Mã đơn; vẫn một lần chuyển WF-W1-02. · #2024 (AD-68): bảng kết quả đầu là bước chọn đúng các cột kết luận của từng đơn (không mang cột trung gian), để thẻ kết luận trong chat vừa trần 40 cột và hiện mọi đơn.",
    "after": {
     "definition:rule_table_decision": [
      {
       "definition": "table_lookup",
       "suffix": "conclusion",
-      "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)"
+      "title": "Tra PL + đội + độ ưu tiên theo kết luận từng đơn (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "conclusion_order",
+      "title": "Xếp các đơn theo độ ưu tiên kết luận — đơn đầu quyết PL, đội, label của ticket"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "order_lines",
+      "title": "Viết dòng ghi chú ticket và dòng nguồn ảnh của từng đơn"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Gộp các dòng thành ghi chú ticket (mỗi đơn một dòng) và dòng nguồn của ảnh bằng chứng"
      },
      {
       "definition": "table_evidence_image",
       "suffix": "evidence",
       "title": "Tạo ảnh bằng chứng thanh toán từ dữ liệu của lượt"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết luận từng đơn hàng"
      }
     ]
    }
@@ -462,31 +534,47 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-11.1#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {"jira-requester-read.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Dữ kiện ticket: đã có ảnh/clip lỗi chưa, Monitor, mã phiếu khám; đủ để tra RSA VAC chưa (một lý do dừng)"}]},
+   "note": "Spec ams-inc-11-1-aegis R-12/R-13/R-11 (B 2026-11-14, AD-6/AD-8/AD-11/AD-12): trước mọi lời gọi RSA VAC, đọc ticket (jira-requester-read, aegis jira, L0) bằng thông tin xác thực Jira của chủ nhân viên số (mcp_server_strategies của workflow ghi đè thành skill_owner_secret, như INC-03.1) để biết tên tệp đính kèm, Monitor của ticket và mã phiếu khám. Bước column_derive sau (tất định) ra has_media (đuôi jpg, jpeg, png, heic, webp, mp4, mov, không phân biệt hoa thường — cùng biểu thức INC-08.1), has_monitor, ticket_code, go và stop_reason (thứ tự ảnh/clip → Monitor → mã phiếu khám, một lý do duy nhất) và lookup = [{order_code, ticket_code, monitor_email}] khi go = 1. Chưa đủ thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-11.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0, OQ-13)."
+  },
   "INC-11.1#1": {
    "skill": "Tra RSA VAC: Trạng thái đơn; PTTT; số tiền thanh toán; tổng tiền đơn",
    "tools": {
-    "rsa-vaccine": [
-     "get_order"
+    "vac-order-read": [
+     "getVaccineOrderByTicket"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "after": {"vac-order-read.getVaccineOrderByTicket": [{"definition": "column_derive", "suffix": "order_facts", "title": "Dữ kiện đơn và mã thanh toán của đợt: trạng thái, số tiền, mã thanh toán duy nhất chưa trả xong hoặc mã AMS chọn"}]},
+   "note": "Spec ams-inc-11-1-aegis R-2/R-4/R-5 (B 2026-11-14): aegis vac-order-read.getVaccineOrderByTicket (vac-rsa-be-v2, GET orders/es/{orderCode}?ticketCode=) trả trạng thái đơn, tổng tiền, depositedAmount / remainingAmount phía RSA và orderPayments[] trong một lời gọi, bằng phiên SSO của Monitor ticket (item_actor_sso, ADR-0103; for_each + actor_from nằm ở overlay). Thay hai lời gọi trùng nhau mcp_rsa_get_order trên alias rsa-by-project (không có transport). Bước column_derive ngay sau chọn mã thanh toán của đợt (OQ-3, AD-5): đầu vào payment_code nếu có; không có thì đúng một mã và mã đó chưa trả xong; còn lại degrade liệt kê các mã."
   },
   "INC-11.1#2": {
    "skill": "Tra RSA VAC: isPayment",
    "tools": {
-    "rsa-vaccine": [
-     "get_order"
+    "lc-payment-read": [
+     "getPaymentHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "after": {"lc-payment-read.getPaymentHistory": [{"definition": "column_derive", "suffix": "payment_facts", "title": "Số tiền đợt, số còn lại phía Payment và phía RSA, chênh lệch và cờ vượt / khớp ba trạng thái"}]},
+   "note": "Spec ams-inc-11-1-aegis R-4/R-6 (B 2026-11-14): aegis lc-payment-read.getPaymentHistory (core/es-history của chính Payment Gateway, tool có sẵn của INC-03.1) đọc phía báo Pay_Core.0090x: total (phải thu), totalRealAmount (đã thu), remainingAmount (còn thiếu), isPayment của mã thanh toán đã chọn, bằng phiên SSO của Monitor (for_each + actor_from ở overlay). Bước column_derive sau (tất định) ra các số (số tiền đợt, còn lại phía Payment và phía RSA, chênh lệch, remaining_payment_calc = total − totalRealAmount) và hai cờ ba trạng thái over / rem_match để bảng kết luận chỉ so cột với hằng; số vắng giữ null, không thành 0."
   },
   "INC-11.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "after": {"definition:rule_table_decision": [{"definition": "table_lookup", "suffix": "conclusion", "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)"}]},
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-11-1-aegis R-4/R-7/R-10 (B 2026-11-14): năm kết luận loại trừ nhau theo hai cờ over / rem_match (rule_table_decision), mọi lý do ghi 'tại thời điểm chạy lượt'; sau kết luận tra PL + đội ở bảng ams_w2_conclusions (OQ-10: AMS khai PL, chưa có dòng của INC-11.1) rồi chuyển WF-W1-02 chỉ khi có PL (đầu vào pl hoặc bảng)."
   },
   "INC-14.1#1": {
    "skill": "Tra RSA/mRSA Thuốc: Trạng thái đơn; phương thức thanh toán",
@@ -520,83 +608,266 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-15.1#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"}, {"definition": "column_derive", "suffix": "requester_info", "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — thiếu thì Bước 8 (#2150)"}]},
+   "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. #2150 (template 2.1): bước column_derive thứ hai (tất định) tính từ NỘI DUNG ticket (mô tả + bình luận + tệp đính kèm) bốn cờ có mã đơn / có SĐT / có điểm cần hoàn / có ảnh và requester_ok; thiếu bất kỳ ⇒ kết luận missing_requester_info (Bước 8). Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
+  },
   "INC-15.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
    "tools": {
-    "rsa-pharmacy": [
-     "get_order"
+    "lc-rsa-order-read": [
+     "getOrderHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-2: aegis lc-rsa-order-read.getOrderHistory (lc-rsa-ecom-api, gọi thật 12/11) trả trạng thái đơn, totalVoucher, voucherSerials, timeline, modifiedDate. Bước column_derive ngay sau (tất định) ra các dữ kiện: đơn huỷ ⇔ orderStatus == 2; có dòng thanh toán voucher ⇔ totalVoucher > 0 hoặc voucherSerials không rỗng (đơn huỷ thật trên CI có totalVoucher mà không có voucherSerials); giờ huỷ = mốc timeline có trạng thái huỷ, không có thì modifiedDate ghi rõ 'thời điểm sửa cuối'.",
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện của đơn: đã huỷ chưa, có dòng thanh toán voucher không, thời điểm huỷ, các serial voucher"
+     }
+    ]
+   }
   },
   "INC-15.1#2": {
    "skill": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
    "tools": {
-    "promotion": [
-     "get_voucher_status"
+    "lc-voucher-read": [
+     "getVoucherBySeriesCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status",
-   "definitions": {
-    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-4/R-5: aegis lc-voucher-read.getVoucherBySeriesCode (lc-voucher-integration) tra từng serial của đơn (for_each). Serial không có (404) là dữ liệu {items: [], found: false} ⇒ dòng 'không tìm thấy', không coi là Huỷ. Bước column_derive gom thành bảng (mã voucher, tên, serial, trạng thái, thời gian sử dụng; đơn có voucher mà RSA không trả serial ⇒ một dòng nói rõ), rồi table_evidence_image dựng ảnh bằng chứng từ dữ liệu của lượt thay cho ảnh chụp màn hình (bước 4.3). SĐT khách không đọc ở Promotion: lấy ở #3.",
+   "after": {
+    "lc-voucher-read.getVoucherBySeriesCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "voucher_rows",
+      "title": "Bảng voucher của đơn: mã voucher, tên, serial, trạng thái, thời gian sử dụng"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "voucher_evidence",
+      "title": "Tạo ảnh bằng chứng voucher từ dữ liệu của lượt"
+     }
+    ]
    }
   },
   "INC-15.1#3": {
    "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
    "tools": {
-    "outbound-fsell": [
-     "list_points_history"
+    "lc-rsa-order-customer-read": [
+     "getOrderCustomer"
+    ],
+    "lc-loyalty-point-read": [
+     "getPointTransactionsByPhone"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: list_points_history"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-3/R-6/R-7: SĐT + tên khách của đơn qua aegis lc-rsa-order-customer-read.getOrderCustomer (chỉ khi người chạy không nhập SĐT), rồi lịch sử điểm qua lc-loyalty-point-read.getPointTransactionsByPhone (lc-be-helpdesk-service, tới 1000 dòng mới nhất) thay cho tool Fsell của Outbound. Các bước sau (tất định): table_unnest trải giao dịch thành dòng, column_derive đánh dấu từng dòng (ngày đọc theo định dạng ISO-8601 khai báo, không đoán), column_derive gộp: đã hoàn ⇔ có dòng transactionCode == mã đơn, transactionType 1, transactionSubType 6, transactionPoint > 0 (OQ-2); không có dòng của đơn mà dòng cũ nhất đã đọc còn mới hơn giờ tạo đơn và totalCount lớn hơn số dòng đã đọc ⇒ 'chưa đọc đủ lịch sử điểm', không kết luận 'chưa hoàn'. Draft 4.1 (#2035, R-10): table_sort xếp lịch sử theo ngày giao dịch mới nhất trước, table_row_window giữ mọi dòng của đơn (transactionCode == mã đơn, so chữ) + 5 dòng mới hơn + 5 dòng cũ hơn (thiếu bên nào bù bên kia), đánh dấu cột 'Dòng chính'; không có dòng nào của đơn ⇒ cửa sổ quanh dòng gần giờ huỷ nhất, không đánh dấu. Kết luận vẫn đọc TOÀN BỘ lịch sử đã đọc, không đọc cửa sổ. Ảnh lưới điểm (bước 4.5) dựng sau kết luận (#4) vì phần đầu ảnh ghi kết luận.",
+   "after": {
+    "lc-loyalty-point-read.getPointTransactionsByPhone": [
+     {
+      "definition": "table_unnest",
+      "suffix": "points_ledger",
+      "title": "Trải lịch sử điểm đã đọc thành bảng (mỗi giao dịch một dòng, kèm giờ tạo và giờ huỷ của đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_marks",
+      "title": "Đánh dấu từng giao dịch: của đơn, hoàn điểm voucher, mới hơn giờ tạo đơn, gần thời điểm huỷ"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_rows",
+      "title": "Lịch sử điểm của khách: các dòng của đơn, đã hoàn điểm chưa, đã đọc đủ lịch sử chưa"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "points_sorted",
+      "title": "Xếp lịch sử điểm theo ngày giao dịch, mới nhất trước"
+     },
+     {
+      "definition": "table_row_window",
+      "suffix": "points_window",
+      "title": "Giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); không có dòng nào của đơn thì quanh thời điểm huỷ"
+     }
+    ]
+   }
   },
   "INC-15.1#4": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-8 (OQ-3): kết luận tra PL + người phụ trách ở bảng ams_w2_conclusions (chỉ kết luận 'chưa hoàn' có PL2.2 + assignee — dữ liệu, không nằm trong bước), một bước column_derive viết ghi chú ticket (mỗi bước kiểm một câu + kết luận); mọi nhánh chuyển WF-W1-02 kèm các ảnh bằng chứng của lượt (nhánh Bước 8 không truyền PL / người phụ trách). Draft 4.1 (#2035, R-11): ảnh lưới điểm dựng ngay sau khi tra kết luận — phần đầu ảnh có mã đơn, SĐT, tên khách, câu kết luận và nguồn; các dòng của đơn tô vàng.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "points_evidence",
+      "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng"
+     }
+    ]
+   }
+  },
+  "INC-15.2#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "jira.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, như INC-15.1 #2065)"
+     }
+    ]
+   },
+   "note": "Spec ams-inc-15-2-aegis R-1/R-2 (#2055, B 2026-11-14): như INC-15.1#0 — đọc ticket bằng kết nối Jira của chủ worker (jira, skill_owner_secret) rồi lấy Monitor của ticket; mọi tra cứu aegis lc-* đứng tên Monitor (item_actor_sso). Workbook cần thêm dòng TT 0 của INC-15.2 với đúng chữ ở 'skill' (như INC-15.1#0)."
   },
   "INC-15.2#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
    "tools": {
-    "rsa-pharmacy": [
-     "get_order"
+    "lc-rsa-order-read": [
+     "getOrderHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-2-aegis R-3 (#2055): aegis lc-rsa-order-read.getOrderHistory (như INC-15.1#1). Bước column_derive ngay sau ra: đơn tìm thấy, đơn huỷ ⇔ orderStatus == 2, giờ huỷ (mốc huỷ của timeline, không có thì 'thời điểm sửa cuối'), lý do huỷ. KHÔNG dùng totalVoucher / voucherSerials để loại đơn: dữ liệu thật CI trả 0 / [] cho đơn có voucher đổi điểm.",
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện của đơn: tìm thấy chưa, đã huỷ chưa, thời điểm và lý do huỷ"
+     }
+    ]
+   }
   },
   "INC-15.2#2": {
    "skill": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
    "tools": {
-    "promotion": [
-     "get_voucher_status"
+    "lc-loyalty-exchange-read": [
+     "getLoyaltyExchangesByOrderCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status",
-   "definitions": {
-    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-2-aegis R-4/R-5/R-10 (#2055, Draft 2): trạng thái voucher đổi điểm đọc từ bản ghi đổi điểm CÒN HIỆU LỰC của đơn — aegis lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode (lc-voucher-integration → voucher-core, chỉ bản ghi chưa huỷ; AD-1), chính tra cứu Outbound/OSR mà AMS dùng tay; thay tra Promotion theo SĐT (tool thật chỉ nhận serial; RSA không trả serial của voucher đổi điểm). Các bước sau (tất định): column_derive xếp lớp từng bản ghi theo mã trạng thái là dữ liệu của bước ('đang giữ điểm' [2, 5], 'đã dùng' [1], còn lại 'khác') và đếm (tổng, đang giữ điểm, đã dùng, khác); column_derive dựng bảng cho ảnh (giờ đổi theo múi giờ lượt, ISO-8601 khai báo); table_evidence_image dựng ảnh bằng chứng từ dữ liệu của lượt. Không bản ghi nào ⇒ không ảnh, câu ghi chú nói rõ.",
+   "after": {
+    "lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "exchange_facts",
+      "title": "Xếp lớp từng bản ghi đổi điểm còn hiệu lực (đang giữ điểm / đã dùng / khác, theo mã trạng thái là dữ liệu của bước) và đếm"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "exchange_rows",
+      "title": "Bảng bản ghi đổi điểm cho ảnh: serial, tên phiếu, điểm, mệnh giá, trạng thái, giờ đổi theo múi giờ lượt, lớp"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "exchange_evidence",
+      "title": "Tạo ảnh bằng chứng bản ghi đổi điểm từ dữ liệu của lượt"
+     }
+    ]
    }
   },
   "INC-15.2#3": {
    "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
    "tools": {
-    "outbound-fsell": [
-     "list_points_history"
+    "lc-rsa-order-customer-read": [
+     "getOrderCustomer"
+    ],
+    "lc-loyalty-point-read": [
+     "getPointTransactionsByPhone"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: list_points_history"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-2-aegis R-6 (#2055, OQ-3): bằng chứng PHỤ, không dùng để kết luận — như INC-15.1#3: SĐT + tên khách của đơn (chỉ khi người chạy không nhập SĐT), lịch sử điểm qua lc-loyalty-point-read (tới 1000 dòng mới nhất), trải thành bảng, đánh dấu ngày theo ISO-8601 khai báo, tóm tắt các dòng của đơn, xếp mới nhất trước, giữ dòng của đơn + 5 mới hơn + 5 cũ hơn (không có dòng nào của đơn ⇒ quanh giờ huỷ). Chỉ chạy khi đơn huỷ còn bản ghi đổi điểm; không có SĐT ⇒ bỏ, ghi lý do, kết luận không đổi.",
+   "after": {
+    "lc-loyalty-point-read.getPointTransactionsByPhone": [
+     {
+      "definition": "table_unnest",
+      "suffix": "points_ledger",
+      "title": "Trải lịch sử điểm đã đọc thành bảng (mỗi giao dịch một dòng, kèm giờ tạo và giờ huỷ của đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_marks",
+      "title": "Đánh dấu từng giao dịch: của đơn, hoàn điểm voucher, mới hơn giờ tạo đơn, gần thời điểm huỷ"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_rows",
+      "title": "Lịch sử điểm của khách: các dòng của đơn, đã hoàn điểm chưa, đã đọc đủ lịch sử chưa"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "points_sorted",
+      "title": "Xếp lịch sử điểm theo ngày giao dịch, mới nhất trước"
+     },
+     {
+      "definition": "table_row_window",
+      "suffix": "points_window",
+      "title": "Giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); không có dòng nào của đơn thì quanh thời điểm huỷ"
+     }
+    ]
+   }
   },
   "INC-15.2#4": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-15-2-aegis R-7/R-8 (#2055): bảng luật loại trừ trên bản ghi đổi điểm (còn bản ghi đang giữ điểm ⇒ Bước 5; không còn bản ghi nào ⇒ Bước 8; còn lại ⇒ AMS), PL tra ở bảng ams_w2_conclusions (points_booked ⇒ PL2.2, assignee trống); ảnh lịch sử điểm dựng sau kết luận (phần đầu ghi kết luận); ghi chú ticket mỗi bước một câu; mọi nhánh chuyển WF-W1-02 kèm ảnh của lượt.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "points_evidence",
+      "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng"
+     }
+    ]
+   }
   },
   "INC-20.1#1": {
    "skill": "Báo: Ảnh KH thanh toán thành công",
@@ -659,6 +930,126 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-21.1#0": {
+   "skill": "Đọc ticket Jira: mã shop, mã sản phẩm, loại boom, ảnh lỗi",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-3 (SOP 2.1): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) như INC-08.1#0. Hai bước column_derive ngay sau (tất định): has_media (đuôi jpg, jpeg, png, heic, webp, mp4, mov) và gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in — ô nhập thắng, không có thì regex trên tiêu đề + mô tả theo mẫu là dữ liệu của bước; đếm trường thiếu cho kết luận need_info (8a). Workbook cần thêm dòng INC-21.1 TT 0 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_fields",
+      "title": "Gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu"
+     }
+    ]
+   }
+  },
+  "INC-21.1#1": {
+   "skill": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không",
+   "tools": {
+    "ict-boom-read": [
+     "getBoomStatus"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.1): aegis ict-boom-read.getBoomStatus (ict-be-rsa-v2-service get-boom-data, lý do in Thường, cả 3 nhóm boom), mỗi SKU một lời gọi (for_each, tối đa 10, SKU lỗi không làm hỏng SKU khác). Chỉ đọc: không gọi lệnh in (D-3). Workbook cần thêm dòng INC-21.1 TT 1 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#2": {
+   "skill": "Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng",
+   "tools": {
+    "ict-boom-read": [
+     "getProductBySku"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.2); #2129 (B chốt 2026-11-16): ngành / loại hàng đọc qua tầng be-rsa-v2 — aegis ict-boom-read.getProductBySku (GET /api/v1/sales-consultant/product-redis/{sku}, productSector.uniqueId = ngành, productType.uniqueId = loại; không đọc rootIndustry / rootProductType), mỗi SKU một lời gọi, không gọi thẳng PIM. Trước đây ict-pim-category-read.getProductCategories (#2051) — bỏ khỏi workflow, skill đã publish giữ nguyên. Workbook cần thêm dòng INC-21.1 TT 2 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#3": {
+   "skill": "Tra POS ICT > Xem tồn kho: tồn của SKU theo kho của shop",
+   "tools": {
+    "ict-boom-read": [
+     "getShopStock"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 / R-11 (SOP 4.3, 4.5): aegis ict-boom-read.getShopStock (tồn theo từng kho), mỗi SKU một lời gọi. Hai bước sau (tất định): column_derive dựng một dòng dữ kiện mỗi SKU từ ba lời gọi: column_derive gom kết quả từng SKU (SKU lỗi giữ dòng 'chưa tra được' kèm lý do có kiểu), table_unnest trải thành bảng, column_derive tính dữ kiện (kho cần xét 010 / 060 theo ngành, có tồn = onHand > 0, nhóm boom có / thiếu, giá, CTKM hotsale). Workbook cần thêm dòng INC-21.1 TT 3 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "ict-boom-read.getShopStock": [
+     {
+      "definition": "column_derive",
+      "suffix": "sku_list",
+      "title": "Gom kết quả ba lời gọi của từng SKU; SKU chưa tra được giữ dòng kèm lý do có kiểu"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "sku_rows",
+      "title": "Bảng các SKU của ticket (mỗi SKU một dòng)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "sku_facts",
+      "title": "Dữ kiện từng SKU: kho cần xét (010 / 060 theo ngành), có tồn, nhóm boom có / thiếu, giá, CTKM hotsale"
+     }
+    ]
+   }
+  },
+  "INC-21.1#4": {
+   "skill": "Tra file MasterdataBomGia theo Ngành hàng + Loại hàng",
+   "tools": {},
+   "verdict_pass1": "added",
+   "no_step": true,
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) D-2 (SOP 4.5): không có API masterdata — team report import vào BoomTemplateIndex và be-rsa đọc lại qua get-boom-data, nên templates của #1 đã là kết quả áp masterdata; kết luận 'chưa có trong masterdata' suy từ #1 + #2 ở bảng dữ kiện (#3) và bảng quyết định (#5), không thêm bước. SỬA #2120 (B 2026-11-15, bảng AMS 4.5): suy từ templates bỏ sót cặp chưa định nghĩa (SKU không có trong dữ liệu boom ⇒ sai nhánh Data); nay masterdata là bảng gói ams_boom_masterdata (cặp ngành + loại → nhóm boom đã định nghĩa) tra bằng biểu thức trong s03d (#3), vẫn không thêm bước, không tool; AMS sửa ở «Bảng tra cứu», có hiệu lực sau khi phát hành lại wf_ams_inc_21_1. Workbook cần thêm dòng INC-21.1 TT 4 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-5 / R-6 / R-7 (SOP 4.4, 4.6, 5/6, 8): bảng quyết định tất định (rule_table_decision, luật loại trừ nhau, mỗi SKU đúng một kết luận), tra PL / đội / độ ưu tiên ở bảng ams_w2_conclusions, xếp theo độ ưu tiên (dòng đầu quyết kết luận ticket), viết dòng bằng chứng + câu phản hồi theo nhánh của từng SKU, ảnh bằng chứng từ dữ liệu của lượt, gộp ghi chú ticket, bảng kết quả; chuyển WF-W1-02 (ghi Jira chỉ sau duyệt, D-4). Workbook cần thêm dòng INC-21.1 TT 5 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội + độ ưu tiên theo kết luận từng SKU (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "conclusion_order",
+      "title": "Xếp các SKU theo độ ưu tiên kết luận — dòng đầu quyết kết luận, PL, đội của ticket"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "sku_lines",
+      "title": "Viết dòng bằng chứng và câu phản hồi theo nhánh của từng SKU"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng boom / tồn kho / ngành hàng từ dữ liệu của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Gộp ghi chú ticket (bằng chứng + câu phản hồi) và danh sách ảnh bằng chứng"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả kiểm từng SKU"
+     }
+    ]
+   }
+  },
   "SR-02.1#1": {
    "skill": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
    "tools": {
@@ -667,12 +1058,11 @@
     ],
     "ict-order-read": [
      "getOrderCheckSnapshot",
-     "getOrderByOrderCode",
-     "getEInvoiceByOrderCode"
+     "getOrderByOrderCode"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1) và HĐĐT (ict-order-read.getEInvoiceByOrderCode, TẮT bằng cờ dữ liệu tới khi OQ-6 xong). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật).",
+   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10/R-15/R-16: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1), HĐĐT qua ict-einvoice-read (getEInvoiceByTransCode; lỗi ⇒ getTempEInvoiceByTransCode — đọc thuần, thay ict-order-read.getEInvoiceByOrderCode có tác dụng phụ, 1.3.0). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), mã cần tra thêm (column_derive), các mốc thời gian đọc theo định dạng ISO-8601 khai báo về giờ VN (column_derive ×2), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật). 2.0.0 (spec ams-sr-23-ict-order-checks, #2084): đối chiếu điều kiện CTKM chuyển sang SR-23.2 (wf_ams_sr_23_2) — không còn ict-promotion-read ở đây. 2.1.0 (#2085): HĐĐT chuyển sang SR-23.3 (wf_ams_sr_23_3, «Check log cấp phát hoá đơn điện tử») — không còn ict-einvoice-read, mã cần tra thêm và các mốc thời gian HĐĐT ở đây.",
    "verdict_pass2": "fixed",
    "after": {
     "ict-order-read.getOrderCheckSnapshot": [
@@ -697,9 +1087,7 @@
       "definition": "table_totals",
       "suffix": "payment_totals",
       "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)"
-     }
-    ],
-    "ict-order-read.getEInvoiceByOrderCode": [
+     },
      {
       "definition": "column_derive",
       "suffix": "check_table",
@@ -771,6 +1159,103 @@
    "tools": {},
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+  },
+  "SR-22.3#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "jira.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Dữ kiện ticket: mã đơn (23 chữ số), số / ngày HĐ requester nêu, ticket hỏi người mua hay người thao tác; Monitor của ticket (phiên SSO tra aegis)"
+     }
+    ]
+   },
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-2 (bước 2.1): đọc ticket bằng kết nối Jira của chủ nhân viên số (jira, skill_owner_secret, như INC-15.1#0 sau #2057 — lượt chuyển từ W1-01 không có người chạy). Bước column_derive ngay sau (tất định): mã đơn hợp lệ ⇔ đúng 23 chữ số; số HĐ / ngày HĐ requester nêu đọc bằng regex trên tiêu đề + mô tả; Monitor = người đứng tên mọi lời tra aegis (item_actor_sso, ADR-0103)."
+  },
+  "SR-22.3#1": {
+   "skill": "Tra RSA Thuốc: số đơn, giờ tạo / hoàn tất, mã user thao tác",
+   "tools": {
+    "lc-rsa-order-read": [
+     "getOrderHistory"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline, không có thì giờ xác nhận thu tiền), giờ chốt đơn, mã NV tạo, NV hoàn tất (bước 2), người theo bước (nhãn bước)"
+     }
+    ]
+   },
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-3 (bước 4.1a): dùng lại aegis lc-rsa-order-read.getOrderHistory (lc-rsa-ecom-api). Hoàn tất ⇔ orderStatus 4; giờ hoàn tất = originTime của mốc timeline trạng thái 4, không có thì 'hệ thống không trả giờ hoàn tất' (KHÔNG dùng modifiedDate); commitTime = 'giờ chốt đơn' (AD-8); người tạo và người theo bước chỉ mã."
+  },
+  "SR-22.3#2": {
+   "skill": "Tra RSA Thuốc: thông tin hoá đơn điện tử của đơn",
+   "tools": {
+    "lc-rsa-order-invoice-read": [
+     "getOrderInvoice"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "lc-rsa-order-invoice-read.getOrderInvoice": [
+     {
+      "definition": "column_derive",
+      "suffix": "invoice_facts",
+      "title": "Dữ kiện HĐĐT: HĐ chính thức (hình thức 2 và có số HĐ), mẫu, ký hiệu, số, ngày, trạng thái / tính chất / hình thức theo bảng ams_einvoice_codes, CQT và loại HĐ giữ mã"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "check_table",
+      "title": "Đối chiếu ticket ↔ hệ thống (số HĐ, ngày HĐ requester nêu) và một dòng dữ kiện cho kết luận"
+     },
+     {
+      "definition": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+      "suffix": "get_order_invoice_buyer",
+      "title": "Tra RSA Thuốc: thông tin người mua trên HĐĐT của đơn (bản sửa 2, R-10)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "buyer_facts",
+      "title": "Dữ kiện người mua + form ảnh bằng chứng như popup RSA \"Thông tin xuất hóa đơn\" (R-11); đọc người mua lỗi ⇒ chưa kết luận"
+     }
+    ]
+   },
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-4 (bước 4.1b): aegis lc-rsa-order-invoice-read.getOrderInvoice (mới, MR aegis !216). Không có numBill ⇒ 'chưa đọc được HĐ chính thức', không bao giờ 'chưa cấp' (AD-3); HĐ chính thức ⇔ invoiceFormType 2 và có numBill (AD-5); status / invoiceFormType / nature diễn giải bằng bảng dữ liệu, statusCQT / invoiceType giữ mã (AD-4); so khớp theo mã đơn đã gửi, không theo orderCode trả về (AD-9). Server người mua: xem bản sửa 2. Bản sửa 2 (#2108, AD-12, OQ-7 = có): sau check_table đọc thêm aegis lc-rsa-order-invoice-buyer-read.getOrderInvoiceBuyer (cùng API, chỉ khối người mua, PII cao, không che theo B) bằng phiên SSO của Monitor, rồi một bước column_derive dựng form ảnh bằng chứng đúng thứ tự popup RSA; người mua chỉ lên ảnh, không vào ghi chú ticket (R-14); đọc người mua lỗi ⇒ chưa kết luận (AD-11)."
+  },
+  "SR-22.3#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: form \"Thông tin xuất hóa đơn\" (Trường | Giá trị, thứ tự popup RSA, rồi phần HĐ và phần đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng"
+     }
+    ]
+   },
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-5/R-7: một kết luận trong tập đóng (rule_table_decision), PL ở bảng ams_w2_conclusions (dữ liệu: PL1.1 TADS; người phụ trách để trống ⇒ WF-W1-02 lấy theo ams_assignee_by_pl = DungDV18, OQ-3); mọi nhánh chuyển WF-W1-02 kèm ảnh của lượt, AMS duyệt trước khi ghi."
   },
   "INC-01.1#1": {
    "skill": "Tra Web RSA: Số đơn hàng; trạng thái đơn; phương thức thanh toán; số hình thức thanh toán",
@@ -1048,12 +1533,12 @@
   "INC-02.3#2": {
    "skill": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
    "tools": {
-    "cms": [
-     "get_product_config"
+    "ict-product-read": [
+     "getProductDescription"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+   "note": "Spec ams-inc-02-3-aegis AD-7 / AD-9: đọc UPC trên CMS (isPublished, hai mảng URL ảnh). Không còn bước keyed_reconcile theo sku: CMS khoá theo slug UPC và hai mảng ảnh rỗng ở sản phẩm thật, nên bước 2.2 là column_derive ra 3 điều kiện dữ liệu (sản phẩm có trên web, web có ảnh, CMS đã publish). Draft sửa tay, workbook không tái tạo được bước 2.2 mới."
   },
   "INC-02.3#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -1822,14 +2307,19 @@
     ],
     "confluence": [
      "confluence_get_user_groups",
-     "confluence_list_spaces"
+     "confluence_list_spaces",
+     "confluence_find_user",
+     "confluence_get_user_by_username",
+     "confluence_get_space_permissions",
+     "confluence_get_page_read_restrictions",
+     "confluence_get_page_relevant_view_restrictions"
     ],
     "doc-library": [
      "get_user_access"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4); group Jira đang có lấy từ chính jira_get_user_access (groups[], R-19). jira_get_project_role không dùng ở bước tra (liệt kê mọi người — tối thiểu hoá); chỉ đọc lại SAU khi cấp (SR-10.1#4, R-21). · access-request-chat-self-service R-6/T-8 (B 2026-10-28, OQ-13): group Jira GỢI Ý = group đứng trong các vai trò của project đích — sau jira_list_project_roles: entry_link_ids (mọi vai trừ vai quản trị) → mcp_jira_jira_get_project_role_groups mỗi vai (for_each; hub chỉ giữ actor là group, bỏ người trước khi lưu). jira_get_project_role đầy đủ (liệt kê người) vẫn chỉ ở SR-10.1#4. · access-request-chat-self-service R-20/G3 (owner 2026-10-28): confluence_list_spaces kiểm space được xin có thật — trong quy trình, bằng kết nối đọc của chủ quy trình (không đọc lúc chat bằng PAT người xin).",
+   "note": "Trạng thái đăng nhập lấy từ hệ thống đích; jira_get_issue thừa · aegis (R-4): đọc ĐÚNG tài khoản được yêu cầu trên Jira (jira_get_user_access) / Confluence (confluence_get_user_groups); id vai trò project tra theo tên (jira_list_project_roles, OQ-4); group Jira đang có lấy từ chính jira_get_user_access (groups[], R-19). jira_get_project_role không dùng ở bước tra (liệt kê mọi người — tối thiểu hoá); chỉ đọc lại SAU khi cấp (SR-10.1#4, R-21). · access-request-chat-self-service R-6/T-8 (B 2026-10-28, OQ-13): group Jira GỢI Ý = group đứng trong các vai trò của project đích — sau jira_list_project_roles: entry_link_ids (mọi vai trừ vai quản trị) → mcp_jira_jira_get_project_role_groups mỗi vai (for_each; hub chỉ giữ actor là group, bỏ người trước khi lưu). jira_get_project_role đầy đủ (liệt kê người) vẫn chỉ ở SR-10.1#4. · access-request-chat-self-service R-20/G3 (owner 2026-10-28): confluence_list_spaces kiểm space được xin có thật — trong quy trình, bằng kết nối đọc của chủ quy trình (không đọc lúc chat bằng PAT người xin). · ams-sr10-access-split R-7/R-8: userKey theo username (confluence_get_user_by_username), group đang có quyền xem space (confluence_get_space_permissions) và cảnh báo hạn chế trang trực tiếp/kế thừa (confluence_get_page_read_restrictions, confluence_get_page_relevant_view_restrictions).",
    "after": {
     "jira.jira_list_project_roles": [
      {
@@ -1859,7 +2349,7 @@
      "jira_add_user_to_group"
     ],
     "confluence-admin": [
-     "confluence_add_user_to_group"
+     "confluence_grant_user_space_permissions"
     ],
     "doc-library": [
      "grant_user_access"
@@ -1869,11 +2359,11 @@
      "jira_get_user_access"
     ],
     "confluence": [
-     "confluence_get_user_groups"
+     "confluence_get_space_permissions"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Add group vào space/project; comment kết quả ở bước sau · aegis (R-4, OQ-4, R-19 owner 2026-10-27): Jira cấp theo vai trò project (jira_add_user_to_project_role — từng project) HOẶC theo group (jira_add_user_to_group — rộng, group đã được phân quyền vào nhiều project, vd group DX vào mọi project nội bộ), một trong hai hoặc cả hai trên cùng form; Confluence add group; Tailieu giữ doc-library · R-21 (owner 2026-10-27): sau các bước ghi, đọc lại độc lập bằng tool đọc để xác nhận — vai trò project: jira_get_project_role (actors có mã nhân viên; đọc ĐÚNG vai trò vừa cấp, chỉ sau khi cấp), group Jira: jira_get_user_access (groups chứa group), Confluence: confluence_get_user_groups (items chứa group); Tailieu chưa nối, không đọc lại."
+   "note": "Add group vào space/project; comment kết quả ở bước sau · aegis (R-4, OQ-4, R-19 owner 2026-10-27): Jira cấp theo vai trò project (jira_add_user_to_project_role — từng project) HOẶC theo group (jira_add_user_to_group — rộng, group đã được phân quyền vào nhiều project, vd group DX vào mọi project nội bộ), một trong hai hoặc cả hai trên cùng form; Confluence add group; Tailieu giữ doc-library · R-21 (owner 2026-10-27): sau các bước ghi, đọc lại độc lập bằng tool đọc để xác nhận — vai trò project: jira_get_project_role (actors có mã nhân viên; đọc ĐÚNG vai trò vừa cấp, chỉ sau khi cấp), group Jira: jira_get_user_access (groups chứa group), Confluence: confluence_get_user_groups (items chứa group); Tailieu chưa nối, không đọc lại. · ams-sr10-access-split R-2/R-8 + D-8 (owner 2026-11-17): Confluence KHÔNG còn thêm group (AD-FRT chỉ đọc) — cấp quyền space trực tiếp cho userKey (confluence_grant_user_space_permissions, chỉ space.read, page/blogpost/comment/attachment.create) rồi đọc lại confluence_get_space_permissions lọc subject.type=user + đúng userKey."
   },
   "SR-10.1#5": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
@@ -2548,15 +3038,43 @@
    "verdict_pass1": "added",
    "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
   },
-  "INC-02.3#1": {
-   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+  "INC-02.3#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "jira-requester-read": [
+     "jira_get_issue"
     ]
    },
    "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "note": "Spec ams-inc-02-3-aegis R-7 / AD-1 (như INC-08.1#0): trước khi tra Web/App FPTShop và CMS, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường); chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Bước thứ hai tách link trang sản phẩm hoặc mã SKU khỏi product_ref (AD-8). Workbook cần thêm dòng TT 0 của INC-02.3 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "product_ref",
+      "title": "Tách link trang sản phẩm hoặc mã SKU khỏi Tên/mã sản phẩm của ticket"
+     }
+    ]
+   }
+  },
+  "INC-02.3#1": {
+   "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; giao diện hiển thị trên UI",
+   "tools": {
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductImages",
+     "getProductVariant"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-3-aegis AD-8 / AD-9: API trang chi tiết sản phẩm của team ICT online qua aegis (thay MCP planned get_product_page, giữ cho INC-02.1 / INC-02.2): đổi SKU sang slug (getProductsBySkus, chỉ khi ticket không có link), rồi tên + SKU (getProductVariant) và ảnh hiển thị (getProductImages). Chỉ đọc, dữ liệu sản phẩm công khai."
   },
   "INC-04.1#2": {
    "skill": "Tra Facebook: Comment trên bài viết Facebook",

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS INC-15.2 qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">    <h1>AMS INC-15.2 qua aegis — đơn huỷ nhưng điểm Fsell bị book</h1>
+  <div class="sub">Spec slug <code>ams-inc-15-2-aegis</code> · Issue <code>#2055</code> · Owner B (AMS) · Born 2026-11-14 · Mẫu: <code>ams-inc-15-1-aegis</code> + <code>ams-inc-15-1-monitor-sso</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-14</td><td>Draft 1: khung INC-15.1 1.4.2; kết luận theo <code>statusName</code> serial (Huỷ / Đang book) đọc từ <code>voucherSerials</code> của RSA.</td></tr>
+      <tr><td>2026-11-14</td><td><b>Draft 2</b> (B: "tìm trên Log Center", "làm theo khuyến nghị"). Dữ liệu thật CI bác Draft 1: (1) RSA trả <code>totalVoucher 0</code>, <code>voucherSerials []</code> cho đơn có voucher đổi điểm; (2) serial LCP của đơn bị book và đơn đã trả điểm cùng <code>Unused</code>, lịch sử chỉ <code>Created</code>; (3) sổ điểm không có dòng nào cho việc book. Căn cứ kết luận chuyển sang <b>bản ghi đổi điểm của đơn ở voucher-core</b> (<code>/api/loyalty/history-exchange</code> theo mã đơn — chính tra cứu Outbound/OSR mà AMS dùng tay): bản ghi còn (chưa xoá) ⇒ điểm bị book; bản ghi bị xoá sau <code>loyalty/cancel</code> ⇒ đã trả điểm. Cần <b>một tool aegis mới chỉ đọc</b> (R-10). OQ-1 thay bằng dữ kiện thật.</td></tr>
+      <tr><td>2026-11-15</td><td>#2109: <code>wf_ams_inc_15_2</code> 2.2.0 — guard các bước sổ điểm thử <code>s03b_get_point_transactions_by_phone.items.0.totalCount</code> thay cho cả danh sách <code>items</code> (guard chèn giá trị vào biểu thức; sổ 237 dòng trên CI ⇒ 184836 ký tự &gt; 4000 ⇒ <code>GUARD_UNEVALUABLE</code>, run_464e59f088774923). 2.2.0 &gt; 2.1.0 đã publish tay trên CI. T-2 gỡ: IdP <code>frt-identity-lc</code> của <code>ain-dev</code> xin thêm scope <code>onehub-identity-api</code> (token lc-sso thiếu audience đó ⇒ <code>IAMAPI:00401</code>); gọi qua aegis bằng tài khoản có quyền ⇒ 200, 1 bản ghi <code>status 2</code>.</td></tr>
+      <tr><td>2026-11-15</td><td>Rebase lên <code>ci</code> (SR-22.3, SR-23.x, INC-11.1 đã dùng các số cũ): <code>ams_w2_conclusions</code> 1.10.0, <code>ams_use_case_fields</code> 1.8.0, <code>wf_ams_w1_01</code> 1.33.4, library-lc 1.4.0. Hành vi INC-15.2 không đổi. T-2: chặn bởi team-lc (IAM + quyền Promotion).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><code>wf_ams_inc_15_2</code> (pack <code>ams-w2-order-payment-investigation</code>) trên <code>origin/ci</code> là bản factory <b>1.1.5</b>, mức <code>tested</code>: 3 bước đọc trên server mock, tra Promotion theo SĐT (tool thật chỉ nhận serial), "Đang book" đoán là <code>issued</code> (AM-05), không đọc ticket, không Monitor, không ảnh, không bảng PL, nhánh voucher Huỷ chuyển W1-04 trong khi tiêu đề ghi W1-02.</p>
+    <h3>Mục đích — khác INC-15.1 ở đâu</h3>
+    <table>
+      <tr><th></th><th>INC-15.1 (CI, 1.4.2)</th><th>INC-15.2 (spec này)</th></tr>
+      <tr><td>Tình huống</td><td>Đơn huỷ, <b>điểm không hoàn</b></td><td>Đơn huỷ, <b>điểm bị book</b> — khách đổi điểm lấy voucher và gắn vào đơn; đơn huỷ mà hệ thống không gọi <code>loyalty/cancel</code> nên điểm vẫn bị giữ</td></tr>
+      <tr><td>Căn cứ kết luận</td><td>Sổ điểm: có dòng hoàn điểm của đơn?</td><td><b>Bản ghi đổi điểm của đơn</b> (voucher-core): còn hiệu lực hay đã bị huỷ</td></tr>
+      <tr><td>Voucher / sổ điểm</td><td>Voucher là ảnh bằng chứng</td><td>Bản ghi đổi điểm là ảnh bằng chứng chính; sổ điểm là ảnh phụ (OQ-3)</td></tr>
+    </table>
+    <h3>Template gốc (AMS-Top20, INC-15.2)</h3>
+    <table>
+      <tr><th>Bước</th><th>Thao tác</th><th>Hệ thống</th><th>Kết quả</th></tr>
+      <tr><td>4.1</td><td>Mở đơn: trạng thái huỷ? line thanh toán Voucher? thời gian huỷ</td><td>RSA Thuốc · Đọc</td><td>Sai ⇒ phản hồi Requester</td></tr>
+      <tr><td>4.2</td><td>Promotion: trạng thái voucher đổi điểm Fsell</td><td>Web Promotion · Đọc</td><td>Huỷ ⇒ Bước 8 · Đang book ⇒ Bước 5 gán PL</td></tr>
+      <tr><td>4.3</td><td>Outbound: lịch sử tích/tiêu điểm</td><td>Outbound · Đọc</td><td>Bằng chứng</td></tr>
+    </table>
+
+    <h3>Dữ kiện thật trên CI (Log Center + gọi tool aegis bằng tài khoản Monitor hongvtx, UC-LC-001, 2026-11-14)</h3>
+    <p class="flabel">Luồng đổi điểm (voucher-core, log <code>logs-ci-lc-voucher.core.service-*</code>)</p>
+    <div class="flow">
+      <div class="fnode"><span class="t">loyalty/generate</span><span class="d">điểm → serial <code>LCP_…</code>, mã đơn + mã thanh toán</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">loyalty/active</span><span class="d"></span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">voucher/update-order</span><span class="d">gắn vào đơn</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">voucher/use</span><span class="d">đơn thanh toán</span></div>
+      <div class="farrow">|</div>
+      <div class="fnode bad"><span class="t">loyalty/cancel</span><span class="d">đơn huỷ ⇒ trả điểm; thiếu ⇒ điểm bị book</span></div>
+    </div>
+    <table>
+      <tr><th>Đọc</th><th>Đơn bị book <code>…204044</code> (tự huỷ "offline quá 15 ngày", không có <code>loyalty/cancel</code>)</th><th>Đơn đã trả điểm <code>…640921</code> (có <code>loyalty/cancel</code>)</th></tr>
+      <tr><td>RSA <code>getOrderHistory</code></td><td>Cancelled; <code>totalVoucher 0</code>, <code>voucherSerials []</code>, không dòng thanh toán</td><td>Giống hệt</td></tr>
+      <tr><td><code>getVoucherBySeriesCode</code> (LCP)</td><td>status 2 <code>Unused</code>, lịch sử <code>Created</code> + mã đơn</td><td>Giống hệt</td></tr>
+      <tr><td><code>getPointTransactionsByPhone</code></td><td>Không dòng nào của đơn / mã thanh toán</td><td>Không dòng nào của đơn</td></tr>
+      <tr><td><b>voucher-core <code>history-exchange</code> theo <code>OrderCode</code></b> (log OSR / Outbound)</td><td><b>1 bản ghi</b> <code>LCP_…</code> status 2, <code>isDeleted false</code></td><td>Trước cancel: 1 bản ghi status 2; <b>13 giây sau <code>loyalty/cancel</code>: rỗng</b> (bộ lọc <code>IsDeleted false</code>). Đơn <code>…775188</code> (đã cancel) cũng rỗng.</td></tr>
+    </table>
+    <p>Kết luận dữ kiện: chỉ bản ghi đổi điểm ở voucher-core phân biệt được hai ca. Trạng thái serial voucher-core: 1 Used, 2 Unused, 3 CANCELED, 5 Booked (Booked chỉ thấy ở voucher thường book vào đơn); <code>voucherType</code> 3 = LOYALTY (đổi điểm).</p>
+    <p><b>Phát hiện phụ (ngoài phạm vi, issue riêng):</b> RSA không trả voucher đổi điểm của đơn ⇒ INC-15.1 1.4.2 kết luận <code>no_voucher_line</code> (Bước 8) cho đơn huỷ có voucher đổi điểm.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td>Đầu vào như INC-15.1.</td><td><code>issue_key</code>, <code>order_code</code> bắt buộc; <code>customer_phone</code> tuỳ chọn; <code>pl</code> nâng cao. Đọc ticket bằng kết nối Jira chủ worker (#2057).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Tra cứu aegis bằng phiên SSO của Monitor (#2065).</td><td>4 server lc-* cũ + server mới (R-10) <code>item_actor_sso</code>; không Monitor ⇒ không gọi, <code>degraded</code>. W1 <code>ams_use_case_fields</code> + <code>TADS · INC-15.2 monitor_only</code>, <b>bump <code>wf_ams_w1_01</code></b> (#2066).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>4.1 đọc đơn.</td><td>Huỷ ⇔ <code>orderStatus == 2</code>; giờ huỷ + lý do huỷ. Không tìm thấy / chưa huỷ ⇒ kết luận ngay. <b>Không</b> dùng <code>totalVoucher</code>/<code>voucherSerials</code> để loại đơn (dữ kiện: luôn rỗng với voucher đổi điểm).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>4.2 bản ghi đổi điểm <b>còn hiệu lực</b> của đơn — <b>căn cứ kết luận</b>.</td><td>Tool R-10 theo <code>order_code</code> (chỉ trả bản ghi chưa huỷ). Mỗi bản ghi xếp lớp bằng <b>dữ liệu</b> (tham số bước): <code>booked</code> ⇔ status ∈ {2 Unused, 5 Booked} ∧ không <code>isDeleted</code>; <code>used</code> ⇔ status 1; khác ⇒ <code>other</code>. Không bản ghi nào ⇒ "không còn voucher đổi điểm nào đang giữ điểm của đơn" (chưa từng đổi, hoặc đã huỷ và trả điểm — hai ca cùng Bước 8, không cần tách).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Ảnh bằng chứng đổi điểm.</td><td><code>table_evidence_image</code>: Serial, Tên phiếu, Điểm, Mệnh giá, Trạng thái, Lớp, Thời gian đổi (không ảnh khi 0 bản ghi — AD-3); giờ theo múi giờ lượt; nguồn "voucher-core qua aegis lúc chạy lượt …".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>4.3 sổ điểm làm bằng chứng phụ.</td><td>Như 15.1 (khách của đơn → sổ điểm → cửa sổ ±5 quanh dòng của đơn / quanh giờ huỷ). Chạy khi đơn huỷ + có bản ghi đổi điểm. Không SĐT ⇒ bỏ ảnh, ghi lý do, <b>không đổi kết luận</b>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>Kết luận — bảng luật loại trừ.</td><td>Xem §Design. <code>points_booked</code> ⇒ Bước 5; <code>no_active_exchange</code> / <code>order_not_cancelled</code> ⇒ Bước 8; còn lại ⇒ AMS.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>PL là dữ liệu bảng; mọi nhánh qua W1-02.</td><td><code>ams_w2_conclusions</code> + <code>INC-15.2 · TADS · points_booked · PL2.2</code>, <code>assignee</code> rỗng (#2068). Handoff <code>wf_ams_w1_02</code>: <code>ticket_note</code>, <code>evidence_files</code>, <code>pl</code>, <code>assignee</code>, <code>monitor</code> = mã (#2067). Bỏ nhánh W1-04.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Không phá INC-15.1 / reader khác.</td><td>Golden 15.1 14/14; <code>check_pack_versions</code> rc 0; <code>pack_lint</code> 0 mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Tool aegis mới, chỉ đọc</b>: bản ghi đổi điểm theo mã đơn.</td><td>Repo aegis <code>kong-routes/apis/lc-voucher-integration/</code> (tầng ứng dụng — ADR-020 aegis cấm tool gọi thẳng voucher-core); server <code>lc-loyalty-exchange-read</code>, tool <code>getLoyaltyExchangesByOrderCode</code> → <code>POST /api/voucher/with-price/search-voucher</code> body <code>{orderCode, voucherType "2", searchBy "orderCode", skipCount 0, maxResultCount 20}</code> (dịch vụ gọi tiếp voucher-core <code>history-exchange</code> với <code>IsDeleted false</code>), arg duy nhất <code>orderCode</code>; <code>response.select</code> bỏ SĐT / tên khách. Cấp <code>UC-LC-001</code> (gọi thử bằng nhân viên) + <code>UC-AO-001</code> (runtime AgentOS, như 4 server lc-* của 15.1). AgentOS: skill <code>library-lc</code> + mock fixture + contract. Gọi thật được trên 2 đơn mẫu, phân biệt đúng hai ca.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Harness (G0)</h3>
+    <p><b>Tool</b>: thêm một năng lực đọc qua registry aegis (không đường HTTP riêng), cấp theo use case, <code>item_actor_sso</code> L0. <b>Validation</b>: kết luận bằng <code>rule_table_decision</code> tất định trên dữ kiện đọc được, lớp bản ghi là dữ liệu. <b>Governance</b>: chỉ đọc, PL qua bảng, W1-02 duyệt. <b>Orchestration</b>: DAG WF. <b>Security</b>: select bỏ PII ngay ở aegis. Không code runtime AgentOS.</p>
+
+    <h3>Luồng</h3>
+    <div class="flabel">Đọc (phiên SSO của Monitor)</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">2.1 Ticket</span><span class="d">jira (chủ worker) · Monitor</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">4.1 Đơn</span><span class="d">getOrderHistory → huỷ? giờ + lý do huỷ</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">4.2 Đổi điểm</span><span class="d">getLoyaltyExchangesByOrderCode → lớp từng bản ghi · ảnh</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">4.3 Sổ điểm</span><span class="d">khách → sổ điểm → cửa sổ ±5 · ảnh</span></div>
+    </div>
+    <div class="flabel">Kết luận → W1-02</div>
+    <div class="flow">
+      <div class="fnode bad"><span class="t">Còn bản ghi chưa huỷ</span><span class="d">Bước 5 · PL2.2 · điểm bị book</span></div><div class="farrow">|</div>
+      <div class="fnode good"><span class="t">Mọi bản ghi đã huỷ / không có</span><span class="d">Bước 8 · phản hồi Requester</span></div><div class="farrow">|</div>
+      <div class="fnode"><span class="t">Khác</span><span class="d">AMS kết luận</span></div>
+    </div>
+
+    <h3>Tool aegis mới (R-10)</h3>
+    <table>
+      <tr><th>Mục</th><th>Giá trị</th></tr>
+      <tr><td>Upstream</td><td><code>lc-voucher-integration</code> (tầng ứng dụng, đã có trên aegis cho <code>lc-voucher-read</code>), <code>POST /api/voucher/with-price/search-voucher</code>; dịch vụ gọi tiếp voucher-core <code>/api/loyalty/history-exchange</code> với <code>IsDeleted false</code> (log CI). Không route thẳng voucher-core (ADR-020 aegis, AD-1).</td></tr>
+      <tr><td>Body cố định</td><td><code>{orderCode: &lt;arg&gt;, voucherType "2", searchBy "orderCode", skipCount 0, maxResultCount 20}</code> — mọi caller CI gửi <code>voucherType "2"</code> (nghĩa suy từ log).</td></tr>
+      <tr><td>Output</td><td><code>{items:[{seriesCode,status,statusName,voucherName,itemVoucherCode,orderCode,paymentCode,point,price,discountType,creationTime,fromDate,toDate,usedDate,isDeleted}]}</code>; bỏ phân trang (<code>totalCount</code> luôn 1000) và 6 trường sản phẩm luôn null.</td></tr>
+      <tr><td>PII</td><td>Không SĐT / tên khách trong select; <code>select_check</code> trên 16 response thật: 0 leak, 0 số giống SĐT. Catalyst PII chưa chạy (Catalyst cần đăng nhập) — <code>unverified</code>.</td></tr>
+      <tr><td>Còn mở</td><td>A0 (dịch vụ có kiểm token không) kiểm ở lần gọi đầu sau deliver (T-2).</td></tr>
+    </table>
+
+    <h3>Bước WF 15_2 <b>2.0.0</b> (tenant <code>long_chau</code>, đọc-only, 0 duyệt, 0 ghi)</h3>
+    <table>
+      <tr><th>Step</th><th>Skill</th><th>Template</th><th>Ghi chú</th></tr>
+      <tr><td><code>s00a_jira_get_issue</code> · <code>s00b_ticket_facts</code></td><td><code>mcp_jira_jira_get_issue</code> · <code>column_derive</code></td><td>2.1</td><td>Như 15.1</td></tr>
+      <tr><td><code>s01a_get_order_history</code> · <code>s01b_order_facts</code></td><td>lc-rsa-order-read · <code>column_derive</code></td><td>4.1</td><td><code>order_found</code>, <code>cancelled</code>, giờ huỷ, lý do huỷ (không lọc theo voucher)</td></tr>
+      <tr><td><code>s02a_get_loyalty_exchanges</code> · <code>s02b_exchange_facts</code> · <code>s02c_exchange_rows</code> · <code>s02d_exchange_evidence</code></td><td><b>mới</b> <code>mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code</code> · <code>column_derive</code> ×2 · <code>table_evidence_image</code></td><td>4.2</td><td>Guard: đơn huỷ. <code>s02b</code>: lớp từng bản ghi theo danh sách dữ liệu (AD-3) <code>booked_status</code> / <code>cancelled_status</code> / <code>used_status</code>; tổng <code>n_exchange</code>, <code>n_booked</code>, <code>n_cancelled</code>, <code>n_used</code>, <code>n_other</code></td></tr>
+      <tr><td><code>s03a…s03g</code></td><td>như 15.1</td><td>4.3</td><td>Guard: đơn huỷ ∧ <code>n_exchange ≥ 1</code>; chỉ cho ảnh + câu ghi chú</td></tr>
+      <tr><td><code>s04a_detect</code></td><td><code>rule_table_decision@1.1.0</code></td><td>4.x</td><td>Bảng luật dưới</td></tr>
+      <tr><td><code>s04b_conclusion</code> · <code>s04c_points_evidence</code> · <code>s04d_ticket_text</code> · <code>s04e_handoff</code></td><td>như 15.1</td><td>Bước 5 / 8</td><td><code>cell_text</code> null-safe, <code>monitor_name</code></td></tr>
+    </table>
+
+    <h3>Bảng luật <code>s04a_detect</code> (loại trừ, đúng một khớp)</h3>
+    <table>
+      <tr><th>id</th><th>Điều kiện</th><th>Hướng</th></tr>
+      <tr><td><code>order_not_found</code></td><td>RSA trả rỗng</td><td>AMS kiểm lại mã đơn</td></tr>
+      <tr><td><code>order_not_cancelled</code></td><td>đơn chưa huỷ</td><td>Bước 8</td></tr>
+      <tr><td><code>no_active_exchange</code></td><td>đơn huỷ, 0 bản ghi đổi điểm còn hiệu lực</td><td><b>Bước 8</b> · không còn voucher đổi điểm nào giữ điểm của đơn (chưa đổi, hoặc đã huỷ và trả điểm)</td></tr>
+      <tr><td><code>points_booked</code></td><td><code>n_booked ≥ 1</code></td><td><b>Bước 5</b> · PL theo bảng (điểm bị book — cần trả điểm)</td></tr>
+      
+      <tr><td><code>exchange_other</code></td><td><code>n_booked = 0</code> ∧ còn bản ghi used / khác</td><td>AMS kết luận, câu nêu serial + trạng thái</td></tr>
+    </table>
+
+    <h3>Thay đổi</h3>
+    <table>
+      <tr><th>Repo / file</th><th>Thay đổi</th></tr>
+      <tr><td>aegis <code>kong-routes/apis/lc-voucher-integration/{api,openapi,tools}.yaml</code> + README</td><td>R-10 (MR riêng vào <code>main</code>, B merge)</td></tr>
+      <tr><td><code>packs/library-lc.json</code></td><td>Skill mới cho tool R-10 theo mẫu 4 skill lc-* hiện có; skill cũ giữ nguyên</td></tr>
+      <tr><td><code>tools/mcp_mock/fixtures/lc-loyalty-exchange-read.json</code> (mới) + <code>infra/eks/mcp-mocks.yaml</code></td><td>Mock synthetic theo hình response thật</td></tr>
+      <tr><td><code>docs/specs/_tools/dwf-tool-bindings.json</code>, <code>packs/drafts|authoring|·/ams-w2-…json</code></td><td>15_2 2.0.0; server mới trong <code>mcp_servers</code> + <code>mcp_server_strategies</code>; <code>ams_w2_conclusions</code> 1.10.0; finish</td></tr>
+      <tr><td><code>packs/ams-w1-ticket-coordination.json</code></td><td><code>ams_use_case_fields</code> + dòng INC-15.2; bump <code>wf_ams_w1_01</code></td></tr>
+      <tr><td>golden <code>wf_ams_inc_15_2{,_broken}.jsonl</code>; <code>test_ams_2055_inc152_aegis.py</code> (mới), <code>test_s3_w2_pack.py</code>, <code>test_s1_w1_pack.py</code>, test library</td><td>§Verification</td></tr>
+      <tr><td><code>docs/integrations/mcp-requirements.*</code>, <code>mcp-tool-contracts.html</code>, <code>open-questions-hr-ams.md</code></td><td>Sinh lại; AM-05 đóng bằng dữ kiện Draft 2</td></tr>
+    </table>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li>aegis select ↔ skill output schema ↔ <code>s02b</code>: tên field camelCase, <code>isDeleted</code> boolean, <code>status</code> số; trace đơn <code>…204044</code> E2E.</li>
+      <li><code>s02b</code> tổng ↔ <code>s04a</code> facts: số nguyên ≥ 0, mặc định 0.</li>
+      <li><code>s04e_handoff</code> ↔ W1-02: <code>issue_key, issue_type, project_key, ticket_note, evidence_files[{ref,filename}], pl, assignee, monitor</code>.</li>
+      <li><code>ams_use_case_fields</code> ↔ W1-01 bản mới.</li>
+    </ul>
+
+    <h3>Freshness (G3)</h3>
+    <p>Không thư viện mới. Skill/phiên bản dùng lại đúng 15.1 1.4.2 trên CI; skill mới theo template library-lc hiện hành. voucher-core 6.4.1 theo snapshot Catalyst 2026-11-12 (lịch sử repo aegis) — kiểm lại Catalyst ở T-1, hiện <code>unverified</code>.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1 (stage 1, aegis):</b> lint aegis (ADR-020 điểm 1) chặn route tới service tầng core <code>lc-voucher-core</code>. Tool đặt ở <code>lc-voucher-integration</code> <code>POST /api/voucher/with-price/search-voucher</code> (<code>searchBy orderCode</code>) — chính đường các caller CI dùng để đọc <code>history-exchange</code>. Endpoint luôn hỏi voucher-core với <code>IsDeleted false</code> ⇒ không thấy bản ghi đã huỷ. Hệ quả cho kết luận: <code>no_exchange</code> và <code>points_returned</code> gộp thành <code>no_active_exchange</code> (cùng Bước 8, câu chữ không khẳng định "đã trả điểm"); luật Bước 5 không đổi. Không cần ngoại lệ ADR-020.</li>
+      <li><b>AD-3 (stage 2):</b> bước đổi điểm tách 3: <code>s02b_exchange_facts</code> (lớp + đếm; danh sách <code>booked_status</code> [2,5] / <code>used_status</code> [1] ở dòng đầu vào của bước vì <code>column_derive</code> không nhận params thêm — test chứng minh đổi danh sách đổi lớp) → <code>s02c_exchange_rows</code> → <code>s02d_exchange_evidence</code>. Không ảnh đổi điểm khi 0 bản ghi; cột ảnh "Lớp".</li>
+      <li><b>AD-4 (stage 2):</b> ảnh/cửa sổ sổ điểm chỉ chạy khi sổ có dòng (sổ rỗng làm lượt lỗi — lỗi tiềm ẩn ở 15.1, issue #2072); ca golden g 1 ảnh. <code>outbound-fsell</code> bỏ khỏi server W2 (15_2 là reader duy nhất). Mock thêm …1567–…1569 (ADD-only).</li>
+      <li><b>AD-2 (stage 1, W1):</b> <code>ams_use_case_fields</code> 1.7.0 → 1.8.0 (+ <code>TADS · INC-15.2</code> monitor_only), <code>wf_ams_w1_01</code> 1.33.3 → 1.33.4; pin phiên bản trong <code>test_ams_2054_inc031_followups.py</code> cập nhật.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>R</th><th>Exit gate</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>aegis: <code>lc-voucher-integration</code> + server <code>lc-loyalty-exchange-read</code> (AD-1); Catalyst PII; <code>select_check</code></td><td>R-10</td><td><code>build.py lint</code> + <code>mcp_tool_test.py</code> + <code>mr_lint.py</code> xanh; 0 leak; MR mở (B merge)</td><td>🟡 file + lint + 11/11 test + 0 leak (16 response thật) + scan CLEAN; chờ B cho push/MR</td></tr>
+      <tr><td>T-2</td><td>Sau deliver: Nacos, cấp UC-LC-001, gọi thật 2 đơn mẫu (hongvtx); chốt hành vi <code>IsDeleted</code></td><td>R-10</td><td>HTTP 200 <code>isError false</code>; <code>…204044</code> ⇒ 1 bản ghi (booked), <code>…640921</code> ⇒ rỗng</td><td>✅ 2026-11-15 qua aegis (tài khoản có quyền <code>Promotion_Permission_Coupon_View</code>) sau khi IdP <code>frt-identity-lc</code> xin scope <code>onehub-identity-api</code>; trước đó 403 <code>IAMAPI:00401</code>. Monitor AMS còn thiếu quyền đó (team-lc). Gọi thẳng gateway bằng tài khoản có quyền: <code>…204044</code> ⇒ 1 bản ghi <code>status 2</code> (int), <code>isDeleted false</code>; <code>…640921</code> và đơn lạ ⇒ <code>items []</code> — shape khớp select.</td></tr>
+      <tr><td>T-3</td><td>AgentOS: skill library-lc + mock + contract</td><td>R-10</td><td>test library defs; mock load</td><td>✅ offline: skill <code>mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code@1.0.0</code> (library-lc 1.4.0), mock selftest 78/78, 43 test xanh; EKS Job chặn bởi quyền ECR</td></tr>
+      <tr><td>T-4</td><td>Bindings + draft + authoring 15_2 2.0.0 + bảng + finish</td><td>R-1..R-8</td><td>generator byte-identical; <code>pack_lint</code> 0 mới; <code>check_pack_versions</code> rc 0</td><td>✅ offline (15_2 2.0.0, <code>ams_w2_conclusions</code> 1.10.0, sinh lại byte-identical); rebase lên <code>origin/ci</code> mới đang làm</td></tr>
+      <tr><td>T-5</td><td>W1 <code>ams_use_case_fields</code> + bump W1-01</td><td>R-2</td><td>test W1 pack; gate rc 0</td><td>✅ offline (<code>ams_use_case_fields</code> 1.8.0, W1-01 1.33.4; đỏ còn lại = baseline)</td></tr>
+      <tr><td>T-6</td><td>Golden + test</td><td>R-3..R-9</td><td>golden 15_2 rc 0, broken rc 1; 15_1 14/14; danh sách đỏ ⊆ baseline</td><td>✅ offline: golden 15_2 12 ca strict 1.0, broken rc 1, 15_1 14/14; test mới 9/9</td></tr>
+      <tr><td>T-7</td><td>Review + scan</td><td>—</td><td>0 P0–P1; scan CLEAN</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Sau merge: credential Jira <code>s00a × jira</code>, publish 2.0.0 + W1-01; E2E trên ticket TADS với đơn <code>…204044</code></td><td>tất cả</td><td>lượt CI ra <code>points_booked</code>, W1-02 ghi PL2.2 + ảnh + comment</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ca golden (offline)</th><th>Kết luận</th><th>Ảnh</th><th>Bàn giao</th></tr>
+      <tr><td>a đơn chưa huỷ</td><td>order_not_cancelled</td><td>0</td><td>W1-02, không PL</td></tr>
+      <tr><td>b huỷ, không bản ghi đổi điểm còn hiệu lực (gồm ca đã trả điểm như <code>…640921</code>)</td><td>no_active_exchange</td><td>0</td><td>W1-02, không PL</td></tr>
+      <tr><td>c huỷ, 1 bản ghi Unused chưa xoá (như <code>…204044</code>)</td><td>points_booked</td><td>2</td><td>W1-02 + PL2.2, assignee rỗng</td></tr>
+      
+      <tr><td>e huỷ, 2 bản ghi còn hiệu lực</td><td>points_booked</td><td>2</td><td>W1-02 + PL2.2</td></tr>
+      <tr><td>f huỷ, bản ghi status 1 Used</td><td>exchange_other</td><td>2</td><td>W1-02, không PL</td></tr>
+      <tr><td>g huỷ, bản ghi status 5 Booked (sổ điểm mock rỗng — AD-4)</td><td>points_booked</td><td>1</td><td>W1-02 + PL2.2</td></tr>
+      <tr><td>h không SĐT, booked</td><td>points_booked (bỏ ảnh điểm, lý do)</td><td>1</td><td>W1-02 + PL2.2</td></tr>
+      <tr><td>i không Monitor</td><td>degraded, không gọi</td><td>0</td><td>—</td></tr>
+      <tr><td>SĐT nhập tay, booked</td><td>points_booked (không gọi khách của đơn)</td><td>2</td><td>W1-02 + PL2.2</td></tr>
+      <tr><td>PL nhập tay thắng bảng</td><td>points_booked</td><td>2</td><td>W1-02 + PL nhập tay</td></tr>
+      <tr><td>k đơn không tìm thấy</td><td>order_not_found</td><td>0</td><td>W1-02</td></tr>
+    </table>
+    <p>Broken: ca c kỳ vọng <code>no_active_exchange</code> ⇒ rc 1. Test đỏ khi revert: lớp là tham số; đơn huỷ với <code>totalVoucher 0</code> vẫn tra đổi điểm (chống hồi quy R-3); đúng một luật trên mọi tổ hợp; <code>monitor_name</code>; assignee rỗng.</p>
+    <p><b>So với thực tế (P6):</b> 2 đơn CI thật (<code>…204044</code> booked, <code>…640921</code> trả điểm) qua tool thật ra đúng lớp (T-2) và E2E (T-8).</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất mặc định</th></tr>
+      <tr><td>OQ-1 (AM-05)</td><td><s>statusName "Đang book"?</s> — đóng bằng dữ kiện: "bị book" = bản ghi đổi điểm của đơn huỷ chưa bị huỷ (status 2/5, <code>isDeleted false</code>).</td><td>B xác nhận</td></tr>
+      <tr><td>OQ-2</td><td>PL nhánh <code>points_booked</code></td><td>PL2.2, TADS, assignee rỗng</td></tr>
+      <tr><td>OQ-3</td><td>Giữ sổ điểm (4.3) làm ảnh phụ?</td><td>Giữ (template có bước 4.3); không dùng để kết luận</td></tr>
+      <tr><td>OQ-4</td><td>Nhiều bản ghi lệch trạng thái</td><td>Có ≥1 còn hiệu lực ⇒ Bước 5</td></tr>
+      <tr><td>OQ-5</td><td>Ticket E2E: dùng đơn <code>…204044</code> (CI) + Monitor hongvtx?</td><td>Có — AMS tạo ticket TADS [AI TEST] với mã đơn này</td></tr>
+      <tr><td>OQ-6</td><td>Tên server aegis mới</td><td><code>lc-loyalty-exchange-read</code> (server riêng, cấp có chủ đích)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-15-1-aegis.html</code>, <code>ams-inc-15-1-monitor-sso.html</code>, <code>docs/_handoff/ams-inc-15-1-*</code></li>
+      <li>aegis: <code>kong-routes/apis/lc-voucher-integration/</code>; folder <code>lc-voucher-core</code> cũ (commit <code>6600a96</code>, gỡ ở <code>159098b</code>)</li>
+      <li>Log Center CI: <code>logs-ci-lc-voucher.core.service-*</code>, <code>logs-ci-lc-osr-api-*</code>, <code>logs-ci-lc-voucher.service-*</code>, <code>logs-ci-lc-oms-2.search-*</code></li>
+      <li>ADR-0103 · #2032 #2035 #2047 #2057 #2065–#2069 · #2037</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-14</h3>
+    <p>Senior review (G8) of the uncommitted branch <code>feat/2055-ams-inc-15-2-aegis</code> on <code>origin/ci</code> f6b57976 and of the aegis worktree <code>feat/lc-loyalty-exchange-read</code>. Every changed / untracked file was read; the W2 pack was reviewed on <code>wf_ams_inc_15_2</code> (authoring + finished), <code>ams_w2_conclusions</code>, <code>mcp_servers</code> and <code>_comment</code>, and each shared step was diffed against <code>wf_ams_inc_15_1</code> 1.4.2.</p>
+    <table>
+      <tr><th>T</th><th>Scope</th><th>Evidence</th></tr>
+      <tr><td>T-1</td><td>🟡 files ✅, MR ❌</td><td>The tool lives in <code>apis/lc-voucher-integration/</code> (AD-1), not <code>lc-voucher-core</code>. <code>build.py lint</code> ok (25 API, 103 tool); <code>mcp_tool_test.py</code> 11/11; the select has no phone or customer name; the server is split and read-only, with a <code>readOnly</code> justification. Waiting for B to push and open the MR.</td></tr>
+      <tr><td>T-2</td><td>❌</td><td>Blocked by team-lc: IAM rejects the aegis lc-sso token (403 <code>IAMAPI:00401</code>) and the caller needs <code>Promotion_Permission_Coupon_View</code>. Shape checked on CI directly: <code>status</code> int, <code>creationTime</code> ISO-8601 with offset, unknown order ⇒ <code>items []</code>. A0: this endpoint checks the token.</td></tr>
+      <tr><td>T-3</td><td>✅ offline</td><td>Skill 1.0.0 in library-lc 1.4.0, mock fixture, <code>mcp-mocks.yaml</code>, catalog row and server note are all in place.</td></tr>
+      <tr><td>T-4</td><td>✅ offline</td><td>The finished pack is the draft plus the overlay. <code>finish_w2.py</code> reports "file identical: True" on rerun.</td></tr>
+      <tr><td>T-5</td><td>✅ offline</td><td><code>ams_use_case_fields</code> 1.8.0 gets <code>TADS · INC-15.2</code> monitor_only, and W1-01 moves to 1.33.4. Both follow #2065 / #2066.</td></tr>
+      <tr><td>T-6</td><td>✅ offline</td><td>Golden 12 cases: strict 1.0 rc 0. Broken rc 1. 15.1 rc 0 and its broken file rc 1. The new tests pass 9/9.</td></tr>
+      <tr><td>T-7</td><td>✅ this pass</td><td>0 P0–P1 left open (table below).</td></tr>
+      <tr><td>T-8</td><td>❌</td><td>Runs after merge.</td></tr>
+    </table>
+    <p><b>Boundary trace</b> (mock order <code>…1561</code>):</p>
+    <table>
+      <tr><th>Boundary</th><th>Both sides</th><th>Verdict</th></tr>
+      <tr><td>aegis select ↔ skill <code>output_schema</code></td><td>The 15 select keys match the schema keys in the same order. <code>status</code> is an int (enum <code>StatusVoucherSeriesEnum</code> int32). <code>isDeleted</code> is a bool. <code>discountType</code> is int32 in openapi and int|string in the skill. <code>creationTime</code> is a string. The <code>{items:[…]}</code> wrapper is the same on both sides.</td><td>✅ (real shape unverified until T-2)</td></tr>
+      <tr><td>mock ↔ schema</td><td><code>…1561</code> answers <code>{items:[{status:2, isDeleted:false, creationTime:"2026-11-01T02:06:00Z", …}]}</code>, which matches the schema.</td><td>✅</td></tr>
+      <tr><td>skill ↔ <code>s02b</code></td><td><code>${s02a….items.0.items?}</code> is the for_each item, then <code>items</code>. <code>status</code> 2 is in <code>booked_status</code> [2,5], so the class is booked and <code>n_booked</code> is 1 (an int).</td><td>✅ (golden c)</td></tr>
+      <tr><td><code>s02b</code> ↔ <code>s04a</code></td><td><code>n_* || 0</code> stays an int when <code>s02b</code> is skipped. The rules are exclusive and exhaustive over the reachable rows: <code>test_the_rules_conclude_exactly_once…</code> enumerates every combination.</td><td>✅</td></tr>
+      <tr><td><code>s04e</code> ↔ W1-02 1.15.0 declared inputs</td><td>These fields are all declared by W1-02: <code>issue_key</code>, <code>issue_type</code> (enum), <code>project_key</code>, <code>ticket_note</code>, <code>evidence_files</code> (array {ref, filename}), <code>pl</code>, <code>assignee</code> (null, #2068), <code>monitor</code> (= <code>monitor_name</code>, #2067). They are identical to 15.1 1.4.2.</td><td>✅</td></tr>
+      <tr><td><code>ams_use_case_fields</code> ↔ W1-01</td><td>The row is added and the table version is bumped. W1-01 1.33.4 rebinds the row. <code>check_pack_versions</code> rc 0.</td><td>✅</td></tr>
+    </table>
+    <p><b>Purpose checks:</b></p>
+      <ul>
+        <li><code>points_booked</code> fires only when <code>n_booked ≥ 1</code>, and the table routes it to Bước 5 PL2.2 with an empty assignee.</li>
+        <li>The wording of <code>no_active_exchange</code> and of the exchange sentence never claims the points were returned (test-pinned).</li>
+        <li><code>totalVoucher</code> and <code>voucherSerials</code> appear nowhere in the 15.2 definition (test-pinned).</li>
+        <li>No Monitor ⇒ the lookup list is empty: 0 aegis calls, and the run is degraded (golden i).</li>
+        <li>A skipped ledger leaves the conclusion unchanged (golden h).</li>
+        <li>Nothing INC-15.2-specific sits outside the pack, the golden, the fixtures and the tests.</li>
+      </ul>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Finding</th><th>Fix</th></tr>
+      <tr><td>1</td><td>P2</td><td>P7: <code>docs/_handoff/ams-inc-15-2-aegis-stage-1-aegis-done.md</code> named the internal CI Kong host (2×).</td><td>Patched: masked as <code>&lt;ci-kong-gw&gt;/…</code>.</td></tr>
+      <tr><td>2</td><td>P3</td><td>The step titles of <code>s02a</code> ("Tra Web Promotion…"), <code>s03c</code> (created / cancel-time carry), <code>s03d</code> ("hoàn điểm, mới hơn giờ tạo đơn") and <code>s03e</code> ("đã hoàn điểm chưa, đã đọc đủ") described work that 15.2 does not do. Users see these titles on the run.</td><td>Patched: title overrides in <code>overlay152.py</code>, then authoring and the finished pack regenerated (idempotent) and <code>mcp-tool-contracts.html</code> rebuilt (deterministic).</td></tr>
+      <tr><td>3</td><td>P3</td><td>The reading-rule comment of the mock fixture said "cancelled ⇔ isDeleted ∨ status 3". The step data puts those records in <code>other</code>.</td><td>Patched: the comment now matches the pack.</td></tr>
+      <tr><td>4</td><td>P2</td><td>The spec body drifts from the code. Reported to the orchestrator; this pass edits only the Reviewer Log. <ul><li>§Design "Thay đổi" and T-1 still say <code>lc-voucher-core</code>.</li><li>The step table lists 3 exchange steps (<code>s02a/b/c</code>); the code has 4 (<code>s02a_get_loyalty_exchanges_by_order_code</code>, <code>s02b_exchange_facts</code>, <code>s02c_exchange_rows</code>, <code>s02d_exchange_evidence</code>).</li><li>The R-5 image column "Đã huỷ?" is "Lớp" in the code.</li><li>Verification g shows 2 images; the code produces 1 (AD-4).</li><li>Verification has no rows for the golden cases <code>typed_phone_booked</code> and <code>manual_pl_wins…</code>.</li></ul></td><td>Open: the orchestrator edits §Design, §Tasks and §Verification.</td></tr>
+      <tr><td>5</td><td>P3</td><td>The workbook title of <code>s03a</code> / <code>s03b</code> reads "Tra Outbound: Lịch sử tích/tiêu điểm…" for the order-customer read. 15.1 has the same title.</td><td>Not changed, to stay consistent with 15.1. Fix both together if wanted.</td></tr>
+      <tr><td>6</td><td>info</td><td>A <code>status</code> that arrives as a string ("2") would never match <code>booked_status</code>. The case would then conclude <code>exchange_other</code> and go to AMS: degraded but resolvable, not silent-wrong.</td><td>T-2 confirms the int.</td></tr>
+    </table>
+    <p><b>Gates after the patches</b>, all local, on the worktree:</p>
+    <ul>
+      <li>Golden 15_2: rc 0, strict 1.0. Its broken file: rc 1. Golden 15_1: rc 0. Its broken file: rc 1.</li>
+      <li><code>check_pack_versions --base origin/ci</code> on W2, W1 and library-lc: rc 0. The #2066 warnings for the other readers of <code>ams_w2_conclusions</code> are unchanged.</li>
+      <li><code>pack_lint</code> on every pack: 2 findings, both baseline (ams-log-trace rai, W1 <code>s07c_action</code>).</li>
+      <li>pytest <code>--noconftest -n 8</code> on 16 files: 797 passed, 4 failed, 2 errors. The 4 failures are baseline: <code>test_s1_w1_pack</code> ×3 and the <code>test_s3_w2_pack</code> shop_value drift. The 2 errors need PG.</li>
+      <li><code>test_mcp_tool_contracts_doc</code> is green after the rebuild.</li>
+      <li>ruff: clean.</li>
+      <li><code>secret-scan.sh</code> on every branch file and on the 4 aegis files: CLEAN.</li>
+      <li>aegis <code>build.py lint</code> ok; <code>mcp_tool_test.py</code> 11/11.</li>
+      <li>Not run: the EKS PG Job (ECR permission), and T-2 / T-8.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

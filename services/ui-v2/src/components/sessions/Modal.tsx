@@ -15,6 +15,12 @@ const MSG = defineMessages({
   close: { id: "work.sessions.modal.close", defaultMessage: "Đóng", description: "aria-label nút đóng hộp thoại" },
 });
 
+/**
+ * Các modal đang mở, theo thứ tự mở. Chỉ modal TRÊN CÙNG xử lý Esc/Tab — hộp xem trước mở từ
+ * trong phiếu duyệt (spec run-form-inputs-image-preview R-6) không được để Esc đóng luôn phiếu.
+ */
+const openStack: object[] = [];
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -46,12 +52,15 @@ export function Modal({
 
   useEffect(() => {
     if (!open) return;
+    const token = {};
+    openStack.push(token);
     const panel = panelRef.current;
     const prevActive = document.activeElement as HTMLElement | null;
     const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     focusables()[0]?.focus();
 
     const onKey = (e: KeyboardEvent) => {
+      if (openStack[openStack.length - 1] !== token) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         onCloseRef.current();
@@ -73,6 +82,7 @@ export function Modal({
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
+      openStack.splice(openStack.indexOf(token), 1);
       prevActive?.focus?.();
     };
   }, [open]);

@@ -1372,9 +1372,12 @@ export interface paths {
         };
         /**
          * One report with its timeline and attachments.
-         * @description The reporter (`feedback.submit`, own reports only) or triage
-         *     (`feedback.triage`); a service principal is `403` in phase 1. Someone
-         *     else's report is `404 FEEDBACK_NOT_FOUND` (no existence oracle).
+         * @description The reporter (`feedback.submit`, own reports only), a lead of the reporter's
+         *     domain in the same tenant (`feedback.view_domain`, audited
+         *     `feedback.viewed_by_domain_lead`), a `feedback.view_all` holder (any report,
+         *     same audit) or triage (`feedback.triage`); a service
+         *     principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
+         *     (no existence oracle).
          */
         get: operations["get_feedback"];
         put?: never;
@@ -1432,12 +1435,83 @@ export interface paths {
         put?: never;
         /**
          * Reply on a report (with optional files).
-         * @description The reporter or triage (`feedback.triage`; a service principal is `403` in
-         *     phase 1). Multipart, same file rules as `create_feedback`.
+         * @description Anyone who may open the report with `get_feedback` (R-27): the reporter
+         *     (`actor_kind=reporter`), triage (`feedback.triage`, `team`) or a domain lead /
+         *     `feedback.view_all` holder (`lead`); a service principal is `403` in phase 1;
+         *     any other report is `404`.
+         *     Multipart, same file rules as `create_feedback`.
          *     The reporter replying while `need_info` moves the report back to
          *     `triaging` (a `system` event). A `closed` report ⇒ `409`.
          */
         post: operations["create_feedback_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports of the domains the caller leads (read-only, phase 1c).
+         * @description Requires the `feedback.view_domain` permission (default: every domain lead
+         *     role, derived from the legacy role map); a service principal is `403`; a
+         *     token without a tenant is `403`. Returns the caller's tenant's reports whose
+         *     `reporter_domains` (the reporter's domains frozen at submit) meet the domains
+         *     the caller holds at lead rank. No such domain ⇒ an empty page. Filtering
+         *     happens in SQL before the page limit. A lead may open these reports with
+         *     `get_feedback` and download their files (audited
+         *     `feedback.viewed_by_domain_lead`) and reply on them (`actor_kind=lead`, R-27),
+         *     but never change their status.
+         *     A caller holding `feedback.view_all` (default `ams.lead`, R-24) gets every
+         *     tenant's reports instead (any domain, including none); same reply rule.
+         */
+        get: operations["list_feedback_domain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered reports as an xlsx / csv file, for the AI team (phase 1d).
+         * @description Requires `feedback.triage` (a human; service principals are `403`). Same
+         *     filters as `list_feedback_triage`, newest first, the WHOLE matched set capped
+         *     at 5000 rows: over the cap the request fails with
+         *     `422 FEEDBACK_EXPORT_TOO_LARGE` (`total`, `max_rows` in the body) — never a
+         *     silent truncation. `422 FEEDBACK_INVALID` for a bad `format` / filter value.
+         *     One row per report: code, tenant, created / updated (Asia/Ho_Chi_Minh
+         *     `YYYY-MM-DD HH:MM`), category, severity, status, reporter domains, reporter,
+         *     route, the redacted description, the number of stored files, `jira_key`, the
+         *     report link `<portal>/feedback/{feedback_id}` and one link per active file
+         *     `<portal>/bff/api/feedback/{feedback_id}/attachments/{attachment_id}` (the
+         *     authenticated download route — never a presigned URL, object key or file
+         *     content; `<portal>` = `AGENTOS_PORTAL_PUBLIC_URL`, unset ⇒ site-relative).
+         *     `xlsx` has three sheets: "Báo cáo" (the rows), "Tệp đính kèm" (one line per
+         *     file with a clickable link) and "Tổng hợp" (counts by status,
+         *     category, severity, domain, tenant and ISO week of creation, computed from the
+         *     same rows). Text cells starting with `= + - @`, TAB or CR are prefixed with
+         *     `'`. CSV is UTF-8 with BOM. Headers: `Content-Disposition: attachment;
+         *     filename="feedback-YYYYMMDD.<format>"`, `Cache-Control: no-store`. Audited as
+         *     `feedback.exported` (filters + row count).
+         */
+        get: operations["export_feedback"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4915,6 +4989,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/cross-tenant-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow a person of my department to work in another tenant (no expiry, one-sided).
+         * @description Requires `people.cross_tenant.manage`. The person is re-read from the directory:
+         *     another home tenant or outside the caller's departments ⇒ `403 PEOPLE_SCOPE_FORBIDDEN`;
+         *     the home tenant, the hub `frt` or an unknown tenant ⇒ `422 CROSS_TENANT_GRANT_INVALID`.
+         *     Idempotent: a live grant ⇒ `200` with `notification: null` (no second message).
+         *     The FPT Chat message never blocks the grant; its outcome is returned.
+         */
+        post: operations["grant_cross_tenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/cross-tenant-grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke now — runs waiting for that person there end with "đã bị gỡ quyền".
+         * @description Requires `people.cross_tenant.manage`; the person must still be in the caller's
+         *     departments (`403`). A grant of another home tenant ⇒ `404
+         *     CROSS_TENANT_GRANT_NOT_FOUND`. Also revokes the person's cloned group PATs in the
+         *     target tenant. Already revoked ⇒ `200`, unchanged, `notification: null`.
+         */
+        delete: operations["revoke_cross_tenant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/department-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People of the caller's departments in their home tenant, with their cross-tenant grants.
+         * @description Requires `people.cross_tenant.manage` (domain lead roles + `platform.admin`). A
+         *     department = the prefix of a lead role the caller holds (`ams.lead` → `ams`,
+         *     `finance.tax_lead` → `finance`); a person is listed when their `chain` is the
+         *     caller's home tenant and they hold a role `<department>.*` (admin: every person of
+         *     the home tenant). `503 KEYCLOAK_UNAVAILABLE` when the directory cannot answer.
+         */
+        get: operations["list_department_staff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recordings/{recording_id}/params": {
         parameters: {
             query?: never;
@@ -6653,11 +6800,70 @@ export interface components {
             text: string;
             turn_id: string;
         };
+        CrossTenantGrant: {
+            /** Format: date-time */
+            granted_at: string | null;
+            granted_by: string;
+            id: string;
+            /**
+             * Format: date-time
+             * @description Newest use of this grant (audit `people.cross_tenant.used`, one event per call); null = never used. Filled on the list; null on POST/DELETE responses.
+             */
+            last_used_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+            revoked_by: string | null;
+            /**
+             * @description migration = converted from a self-ticked group PAT (R-13)
+             * @enum {string}
+             */
+            source: "lead" | "migration";
+            /** @enum {string} */
+            status: "active" | "revoked";
+            target_tenant: string;
+        };
+        CrossTenantGrantRequest: {
+            person_sub: string;
+            target_tenant: string;
+        };
+        CrossTenantGrantResult: {
+            grant: components["schemas"]["CrossTenantGrant"];
+            notification: components["schemas"]["CrossTenantNotification"];
+        };
+        /** @description The FPT Chat message outcome (null = no message was attempted — an idempotent repeat). */
+        CrossTenantNotification: {
+            error: string;
+            /** @enum {string} */
+            outcome: "sent" | "failed" | "disabled" | "no_recipients" | "empty_template" | "error" | "ambiguous";
+        } | null;
+        CrossTenantRevokeRequest: {
+            note?: string;
+        };
+        CrossTenantRevokeResult: {
+            grant: components["schemas"]["CrossTenantGrant"];
+            notification: components["schemas"]["CrossTenantNotification"];
+            woken_runs: string[];
+        };
         /**
          * @description L0–L5. L3 and above always require human approval before the effect
          *     leaves the system.
          */
         DelegationLevel: number;
+        DepartmentStaff: {
+            /** @description Departments the caller leads (empty for an admin outside every department). */
+            dept_keys: string[];
+            home_tenant: string;
+            items: components["schemas"]["DepartmentStaffPerson"][];
+            /** @description Active tenants minus home minus the hub. */
+            tenants_selectable: string[];
+        };
+        DepartmentStaffPerson: {
+            email: string;
+            grants: components["schemas"]["CrossTenantGrant"][];
+            name: string;
+            roles_in_scope: string[];
+            username: string;
+        };
         Device: {
             /** @description Capabilities the user approved on this machine. */
             capabilities: components["schemas"]["DeviceCapability"][];
@@ -7312,7 +7518,7 @@ export interface components {
         /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
         FeedbackEvent: {
             /** @enum {string} */
-            actor_kind: "reporter" | "team" | "system";
+            actor_kind: "reporter" | "team" | "system" | "lead";
             /** @description Reply text (redacted); null for non-reply events. */
             body: string | null;
             /** Format: date-time */
@@ -7349,6 +7555,10 @@ export interface components {
                 max_reply: number;
                 max_total_bytes: number;
             };
+            /** @description Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`. */
+            transitions: {
+                [key: string]: components["schemas"]["FeedbackStatus"][];
+            };
         };
         /**
          * @description Chặn công việc / Nghiêm trọng / Nhỏ.
@@ -7358,7 +7568,7 @@ export interface components {
         /** @enum {string} */
         FeedbackStatus: "received" | "triaging" | "need_info" | "in_progress" | "resolved" | "not_a_bug" | "duplicate" | "closed";
         /**
-         * @description A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+         * @description A list row (`list_my_feedback`, `list_feedback_domain`, `list_feedback_triage`): every `Feedback`
          *     property except `context` (up to 64 KiB per report — read it from `get_feedback`).
          */
         FeedbackSummary: {
@@ -10810,7 +11020,11 @@ export interface components {
             server_key: string;
             /** @description Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant. */
             tenant?: string | null;
-            /** @description Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1). */
+            /**
+             * @description Closed (cross-tenant-staff R-13): absent or `[]` only — any other tenant ⇒ `422`.
+             *     The home lead grants work in another tenant (`POST /people/cross-tenant-grants`)
+             *     and the home PAT then serves it.
+             */
             tenants?: string[];
         };
         McpCredentialRevokeResult: {
@@ -10909,8 +11123,6 @@ export interface components {
             tenant_id: string;
             /** @description Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1). */
             tenants: string[];
-            /** @description Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1). */
-            tenants_selectable?: string[];
         };
         McpOwnerSecretServer: {
             /**
@@ -12789,7 +13001,15 @@ export type SchemaCoworkConversationRenamed = components['schemas']['CoworkConve
 export type SchemaCoworkMyWorkItem = components['schemas']['CoworkMyWorkItem'];
 export type SchemaCoworkMyWorkPage = components['schemas']['CoworkMyWorkPage'];
 export type SchemaCoworkTurn = components['schemas']['CoworkTurn'];
+export type SchemaCrossTenantGrant = components['schemas']['CrossTenantGrant'];
+export type SchemaCrossTenantGrantRequest = components['schemas']['CrossTenantGrantRequest'];
+export type SchemaCrossTenantGrantResult = components['schemas']['CrossTenantGrantResult'];
+export type SchemaCrossTenantNotification = components['schemas']['CrossTenantNotification'];
+export type SchemaCrossTenantRevokeRequest = components['schemas']['CrossTenantRevokeRequest'];
+export type SchemaCrossTenantRevokeResult = components['schemas']['CrossTenantRevokeResult'];
 export type SchemaDelegationLevel = components['schemas']['DelegationLevel'];
+export type SchemaDepartmentStaff = components['schemas']['DepartmentStaff'];
+export type SchemaDepartmentStaffPerson = components['schemas']['DepartmentStaffPerson'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
 export type SchemaDeviceEnrollRequest = components['schemas']['DeviceEnrollRequest'];
@@ -15164,6 +15384,68 @@ export interface operations {
                     "application/json": components["schemas"]["KbErrorEnvelope"];
                 };
             };
+        };
+    };
+    list_feedback_domain: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["FeedbackCategory"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                status?: components["schemas"]["FeedbackStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the domain's reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    export_feedback: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["FeedbackCategory"];
+                format?: "xlsx" | "csv";
+                status?: components["schemas"]["FeedbackStatus"];
+                tenant_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The spreadsheet. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
         };
     };
     list_my_feedback: {
@@ -19382,6 +19664,96 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    grant_cross_tenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrossTenantGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Already granted (unchanged). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossTenantGrantResult"];
+                };
+            };
+            /** @description Granted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossTenantGrantResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    revoke_cross_tenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CrossTenantRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossTenantRevokeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    list_department_staff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The department staff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentStaff"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     get_recording_params: {

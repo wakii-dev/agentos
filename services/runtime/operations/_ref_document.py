@@ -49,6 +49,19 @@ logger = logging.getLogger(__name__)
 KIND = "read_ref"
 MAX_FILES_DEFAULT = 10
 MAX_FILES_CEILING = 50
+#: Stable, ASCII cause codes carried at the head of every refusal this module raises about the
+#: FILE itself (#2054). The message is the only thing a ``for_each`` item report keeps
+#: (``report[].error``) and the Vietnamese sentence may change, so a workflow tells "the
+#: image has no readable text / is not an image" (the requester can fix it) from "the OCR
+#: service failed" (a system fault — AMS) by these codes only. ``OCR_SERVICE_FAILED`` marks
+#: every refusal where the file was never judged (vision tier failed / timed out / is not
+#: self-hosted, page image not stored or not delivered); any other failure (object store,
+#: activity timeout) carries no code — a consumer must treat "no file code" as a system fault.
+IMAGE_NO_TEXT = "image_no_text"
+IMAGE_BAD = "image_bad"
+OCR_SERVICE_FAILED = "ocr_service_failed"
+#: ``pdf_ocr.OcrUnavailable.reason`` values that are about the FILE, not the service.
+_FILE_OCR_REASONS = frozenset({"open_failed"})
 _MEDIA = {  # mime → (family, materialize format id)
     "application/pdf": ("pdf", "pdf"),
     "image/png": ("image", "png"),
@@ -98,7 +111,7 @@ def _media(ref: str, mime: str) -> tuple[str, str, str]:
         ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
         media = _EXT.get(ext, "")
     if media not in _MEDIA:
-        raise OperationError("read_ref (document): loại tệp không hỗ trợ "
+        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] loại tệp không hỗ trợ "
                              "(pdf, png, jpeg, docx, html, md)", kind=KIND)
     family, fmt = _MEDIA[media]
     return name, media, (family if family != "image" else f"image:{fmt}")
@@ -107,7 +120,8 @@ def _media(ref: str, mime: str) -> tuple[str, str, str]:
 def _check_magic(body: bytes, fmt: str) -> None:
     signatures = _MAGIC.get(fmt)
     if signatures and not body.startswith(signatures):
-        raise OperationError(f"read_ref (document): nội dung tệp không phải {fmt}", kind=KIND)
+        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] nội dung tệp không phải "
+                             f"{fmt}", kind=KIND)
 
 
 def _image_to_pdf(body: bytes, fmt: str) -> bytes:
@@ -120,7 +134,7 @@ def _image_to_pdf(body: bytes, fmt: str) -> bytes:
         finally:
             image.close()
     except Exception as exc:  # noqa: BLE001 — a broken image is OUR loud error
-        raise OperationError(f"read_ref (document): không mở được ảnh "
+        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] không mở được ảnh "
                              f"({type(exc).__name__})", kind=KIND) from exc
 
 
@@ -128,7 +142,8 @@ def _require_self_hosted_vision() -> None:
     from services.api.config_llm import tier_is_self_hosted  # the ONE classification (GOV2)
 
     if not tier_is_self_hosted("vision"):
-        raise OperationError("read_ref (document): OCR chỉ chạy trên tier vision tự host "
+        raise OperationError(f"read_ref (document): [{OCR_SERVICE_FAILED}:"
+                             "vision_not_self_hosted] OCR chỉ chạy trên tier vision tự host "
                              "(ảnh chứng từ không redact được) — tier vision hiện không "
                              "phải nhà cung cấp tự host", kind=KIND)
 
@@ -178,8 +193,9 @@ def _pdf_pages(body: bytes, name: str, ctx: OpContext, tenant: str) -> list[tupl
             raise OperationError(f"read_ref (document): {exc.page_count} trang cần OCR, "
                                  f"vượt giới hạn {exc.cap}", kind=KIND) from exc
         except pdf_ocr.OcrUnavailable as exc:
-            raise OperationError(f"read_ref (document): OCR không chạy được ({exc.reason})",
-                                 kind=KIND) from exc
+            code = IMAGE_BAD if exc.reason in _FILE_OCR_REASONS else OCR_SERVICE_FAILED
+            raise OperationError(f"read_ref (document): [{code}:{exc.reason}] OCR không chạy "
+                                 f"được ({exc.reason})", kind=KIND) from exc
         ocr = _split_pages(result.markdown)
         workflow_ocr.audit_ocr(ctx.extra.get("store"), tenant_id=tenant,
                                run_id=ctx.extra.get("run_id"), pages=len(thin))
@@ -249,8 +265,8 @@ def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
                           "ocr_pages": [p for p, _t, s in pages if s != "text_layer"]})
     text = "\n".join(blocks)
     if not any(a["end"] > a["start"] for a in anchors) and not ctx.extra.get("trial"):
-        raise OperationError("read_ref (document): không đọc được chữ nào từ tệp đính kèm "
-                             "— cần người kiểm chứng từ", kind=KIND)
+        raise OperationError(f"read_ref (document): [{IMAGE_NO_TEXT}] không đọc được chữ nào "
+                             "từ tệp đính kèm — cần người kiểm chứng từ", kind=KIND)
     logger.info("read_ref document: %d file(s), %d page(s), %d OCR'd", len(described),
                 len(anchors), sum(len(d["ocr_pages"]) for d in described))
     metadata = {"format": "attachments", "attachments": described, "anchors": anchors,
@@ -261,4 +277,5 @@ def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
                          step_id=str(ctx.extra.get("step_id") or KIND))
 
 
-__all__ = ["MAX_FILES_CEILING", "MAX_FILES_DEFAULT", "read_document"]
+__all__ = ["IMAGE_BAD", "IMAGE_NO_TEXT", "MAX_FILES_CEILING", "MAX_FILES_DEFAULT",
+           "OCR_SERVICE_FAILED", "read_document"]

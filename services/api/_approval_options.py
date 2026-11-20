@@ -20,6 +20,9 @@ value is then accepted on its own contract and the trail flags it (``outside_cho
 ``choices_unavailable``). The run's re-check and the write's own read-back stay the real
 validation (a value the system does not know fails there, loudly).
 
+An ``exclude`` on the source (GitLab #2052) is stricter than a suggestion: a value that
+matches it is REFUSED (``excluded_problems``), whether or not the list can be loaded.
+
 Generic for every workflow; knows no use case (rules §3.2).
 """
 from __future__ import annotations
@@ -53,9 +56,9 @@ def _context(store: Any, appr: Mapping[str, Any]) -> tuple[dict, dict]:
 
 
 def _source_of(entry: Mapping[str, Any], spec: Mapping[str, Any]) -> Any:
-    from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY
+    from services.runtime.tools.option_exclusions import options_source
 
-    return entry.get(OPTIONS_FROM_KEY) or spec.get(OPTIONS_FROM_KEY)
+    return options_source(entry, spec)  # the one entry-else-input resolution
 
 
 def refused(fields: dict[str, str]) -> Exception:
@@ -103,7 +106,9 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
 
                 board = {**blackboard(definition, run, store.list_steps(
                     str(run.get("run_id") or "")))[0], **current}
-            suggested = suggested_values(entry, board)
+            from services.runtime.tools.option_exclusions import shown_suggestions
+
+            suggested = shown_suggestions(entry, suggested_values(entry, board), definition)
             if suggested is not None:
                 field["suggested"] = suggested
         fields.append(field)
@@ -133,7 +138,8 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
     from services.runtime.tools.mcp_client_hub import call_tool
     from services.runtime.tools.mcp_options import load_options, owner_usage, parse_source
 
-    source = parse_source(raw, default_server=None)
+    source = parse_source(raw, default_server=None,
+                          definition=owner_of["definition"] if owner_of else None)
     search = raw.get(SEARCH_KEY) if isinstance(raw.get(SEARCH_KEY), str) else ""
     arguments = {**(bound or {}), **({search: query} if (search and query) else {})}
 
@@ -141,7 +147,7 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
 
     async def _call(conn: Any, **kw: Any) -> Any:  # same door, the search argument added
         # + the source's keep_items: the hub minimises the answer before it is stored
-        return await call_tool(conn, **{**kw, "arguments": arguments,
+        return await call_tool(conn, **{**kw, "arguments": kw["arguments"] if source.paging else arguments,
                                         **({"keep_items": keep} if keep is not None else {})})
 
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
@@ -152,6 +158,13 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
                 conn, tenant_id=tenant_id, workflow_id=str(run.get("workflow_id") or ""),
                 run_id=str(run.get("run_id") or ""), definition=owner_of["definition"],
                 approval_step=str(owner_of["approval_step"]), server=source.server)
+        if source.paging is not None:
+            from services.runtime.tools.mcp_options import load_paged_options
+
+            return await load_paged_options(
+                conn, tenant_id=tenant_id, source=source, query=query,
+                arguments=bound, principal_token=token, principal_sub=sub,
+                worker_id=worker_id, call=_call, usage=usage)
         pairs = await load_options(conn, tenant_id=tenant_id, source=source,
                                    principal_token=token, principal_sub=sub,
                                    worker_id=worker_id, call=_call, usage=usage)
@@ -300,8 +313,19 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
                     worker_id=worker, bound=bound, owner_of=owner_of)
         except (OptionsSourceError, McpCallError) as exc:
             pairs, reason = [], f"Không tải được danh sách: {exc}"
+    if isinstance(raw, Mapping) and "exclude_policy" in raw:
+        from services.runtime.tools.mcp_options import excluded, parse_source
+
+        try:
+            policy_source = parse_source(raw, default_server=None, definition=definition)
+            suggested = [c for c in suggested if not excluded(policy_source, c.value)]
+        except OptionsSourceError as exc:
+            suggested, pairs, reason = [], [], str(exc)
+    more = getattr(pairs, "has_more", False)
+    if more:
+        reason = getattr(pairs, "reason", None)
     merged = merge_suggested(suggested, pairs)
-    if suggested:  # the run's own suggestions stand: a failed search is not "no list"
+    if suggested and not more:  # the run's own suggestions stand: a failed search is not "no list"
         reason = None
     elif not merged and reason is None:
         reason = suggest_reason
@@ -310,7 +334,43 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     return {"items": [{"value": c.value, "label": c.label, "hint": c.hint,
                        **({"suggested": mark} if suggested else {})}
                       for c, mark in merged[:limit]],
-            "has_more": len(merged) > limit, "reason": reason}
+            "has_more": more or len(merged) > limit, "reason": reason}
+
+
+def excluded_problems(allowed: Mapping[str, Any],
+                      changes: Mapping[str, tuple[str | None, str]],
+                      definition: Mapping[str, Any] | None = None) -> dict[str, str]:
+    """``{input: reason}`` for each changed input whose new value matches the ``exclude`` of
+    its choices source (GitLab #2052) — the SAME rule ``mcp_options.pick`` applies to the
+    list, so a typed value cannot get round it, and it holds when the list cannot be loaded.
+    A source without ``exclude`` (or a table source) bans nothing. A multi-value input is
+    checked per value. A source that declares ``exclude`` but cannot be parsed is refused
+    with its own message (fail-loud, never a skipped rule)."""
+    from services.runtime.approval_amendments import multi_items
+    from services.runtime.tools.mcp_options import (
+        EXCLUDE_KEY, OptionsSourceError, excluded, parse_source)
+
+    from ._approval_table_options import is_table_source
+
+    out: dict[str, str] = {}
+    for name, (_old, new) in changes.items():
+        if not new or name not in allowed:
+            continue
+        entry, spec = allowed[name]
+        raw = _source_of(entry, spec)
+        if not isinstance(raw, Mapping) or is_table_source(raw) \
+                or (raw.get(EXCLUDE_KEY) is None and "exclude_policy" not in raw):
+            continue
+        try:
+            source = parse_source(raw, default_server=None, definition=definition)
+        except OptionsSourceError as exc:
+            out[name] = f"Không kiểm được danh sách loại trừ của ô này: {exc}"
+            continue
+        hit = next((v for v in multi_items(new) if excluded(source, v)), None)
+        if hit is not None:
+            out[name] = (f"Không được chọn «{hit}»: group quản trị / group hệ thống "
+                         "không cấp qua quy trình này.")
+    return out
 
 
 async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mapping[str, Any],
@@ -328,6 +388,9 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
     if problems:
         raise refused(problems)
     allowed = editable_inputs(definition, step_id)
+    banned = excluded_problems(allowed, changes, definition)  # before any list is fetched
+    if banned:
+        raise refused(banned)
     flags: dict[str, dict[str, bool]] = {}
     for name, (_old, new) in changes.items():
         if not new or name not in allowed:
@@ -351,5 +414,5 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
 
 
 __all__ = ["DEFAULT_LIMIT", "MAX_QUERY_LEN", "SEARCH_KEY", "choices", "editable_fields",
-           "merge_suggested",
+           "excluded_problems", "merge_suggested",
            "refused", "take_amendments", "with_editable_inputs"]

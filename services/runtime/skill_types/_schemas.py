@@ -4,6 +4,22 @@ Stage 1 deliverable D0.1 — Worker Browser Recording (Phase A).
 """
 from __future__ import annotations
 
+#: A ``screenshot`` step's ``name`` (= ``replay.screenshot.NAME_PATTERN``, test-pinned).
+SCREENSHOT_NAME_PATTERN = "^[a-z][a-z0-9-]{0,62}$"
+
+#: One recorded selector (a step's ``selectors`` item; a ``screenshot`` ``mask`` item).
+_SELECTOR_ITEM: dict = {
+    "type": "object",
+    "required": ["strategy", "value"],
+    "properties": {
+        "strategy": {
+            "type": "string",
+            "enum": ["data-testid", "aria-label", "role-name", "text", "css", "xpath"],
+        },
+        "value": {"type": "string"},
+    },
+}
+
 RECORDED_STEP_SCHEMA: dict = {
     "type": "object",
     "required": ["seq", "action"],
@@ -12,22 +28,9 @@ RECORDED_STEP_SCHEMA: dict = {
         "action": {
             "type": "string",
             "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end", "read_text",
-                     "capture_page"],
+                     "capture_page", "screenshot"],
         },
-        "selectors": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "required": ["strategy", "value"],
-                "properties": {
-                    "strategy": {
-                        "type": "string",
-                        "enum": ["data-testid", "aria-label", "role-name", "text", "css", "xpath"],
-                    },
-                    "value": {"type": "string"},
-                },
-            },
-        },
+        "selectors": {"type": "array", "items": _SELECTOR_ITEM},
         "value": {"type": ["string", "null"]},
         "url": {"type": "string"},
         "filename_pattern": {"type": "string"},
@@ -60,10 +63,42 @@ RECORDED_STEP_SCHEMA: dict = {
         # state-changing step: the machine pauses before it
         # (``devices/write_commit_point.is_state_changing``).
         "navigates": {"type": "boolean", "default": False},
+        # ``screenshot`` (spec recording-screenshot-evidence R-1): a PASSIVE step — the
+        # server replay stores a PNG of the page and returns its ``minio://`` ref
+        # (``replay/screenshot.py``). ``name`` = the image's slug (``<name>.png``; unique
+        # per recording, checked on save + replay), ``scope`` = what is captured (absent ⇒
+        # ``full_page``; ``element`` uses ``selectors``), ``mask`` = selectors covered by a
+        # solid block. ``name`` is only constrained on a ``screenshot`` step.
+        "name": {"type": "string"},
+        "scope": {"type": "string", "enum": ["viewport", "full_page", "element"]},
+        "mask": {"type": "array", "items": _SELECTOR_ITEM},
     },
-    "allOf": [{"if": {"properties": {"action": {"const": "read_text"}}, "required": ["action"]},
-               "then": {"required": ["result_field", "selectors"]}}],
+    "allOf": [
+        {"if": {"properties": {"action": {"const": "read_text"}}, "required": ["action"]},
+         "then": {"required": ["result_field", "selectors"]}},
+        {"if": {"properties": {"action": {"const": "screenshot"}}, "required": ["action"]},
+         "then": {"required": ["name"],
+                  "properties": {"name": {"pattern": SCREENSHOT_NAME_PATTERN}}}},
+        {"if": {"properties": {"action": {"const": "screenshot"},
+                               "scope": {"const": "element"}},
+                "required": ["action", "scope"]},
+         "then": {"required": ["selectors"], "properties": {"selectors": {"minItems": 1}}}},
+    ],
 }
+
+
+def duplicate_screenshot_names(steps: list) -> list[str]:
+    """Names used by more than one ``screenshot`` step (R-1: unique per recording — JSON
+    Schema cannot say it, so a save path checks this beside ``RECORDED_STEPS_ARRAY_SCHEMA``)."""
+    seen: set[str] = set()
+    dup: list[str] = []
+    for step in steps or []:
+        if isinstance(step, dict) and step.get("action") == "screenshot":
+            name = step.get("name")
+            if name in seen and name not in dup:
+                dup.append(name)
+            seen.add(name)
+    return dup
 
 RECORDED_STEPS_ARRAY_SCHEMA: dict = {
     "type": "array",

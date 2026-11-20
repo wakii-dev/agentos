@@ -13,8 +13,13 @@
 #   EKS_API_SERVER     https URL of the cluster API (public endpoint)
 #   EKS_CA_B64         base64 of the cluster CA bundle
 #   EKS_DEPLOY_TOKEN   SA token — masked, protected (only protected branches see it)
-# Optional: EKS_DEPLOY_TARGETS (default: all = api ui-v2 worker bff edge-gateway).
+# Optional: EKS_DEPLOY_TARGETS (default: all = api ui-v2 worker bff edge-gateway, rolled out,
+# + mcp-vendor-rest, build + push only — every image prod deploys carries this merge's tag).
 set -euo pipefail
+# A failing `X="$(cmd | cmd)"` under set -e exits with no message (pipeline 59195 died 2 s
+# after the ECR step and said nothing, #2210). Name the line and the command — BASH_COMMAND is
+# the unexpanded source text, so a variable holding a secret is never printed.
+trap 'printf "\033[1;31m ✗\033[0m deploy-eks.sh:%s exited %s: %s\n" "$LINENO" "$?" "$BASH_COMMAND" >&2' ERR
 
 die() { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; exit 1; }
 say() { printf '\033[1;34m ▸\033[0m %s\n' "$*"; }

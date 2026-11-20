@@ -21,6 +21,7 @@ const MSG = defineMessages({
   otherFiles: { id: "feedback.timeline.other-files", defaultMessage: "Tệp đính kèm khác", description: "Nhóm tệp không gắn với sự kiện nào" },
   download: { id: "feedback.timeline.download", defaultMessage: "Tải {name} ({size})", description: "aria-label link tải tệp; {name} = tên tệp, {size} = dung lượng" },
   files: { id: "feedback.timeline.files", defaultMessage: "Tệp đính kèm", description: "aria-label danh sách tệp của một sự kiện" },
+  reporterOther: { id: "feedback.timeline.reporter-other", defaultMessage: "Người báo", description: "Người thực hiện trên dòng thời gian khi người xem KHÔNG phải người báo (lead xem báo cáo của mảng)" },
 });
 
 function eventTitle(event: FeedbackEvent): string {
@@ -53,9 +54,15 @@ function FileLinks({ feedbackId, files }: { feedbackId: string; files: FeedbackA
   );
 }
 
+/**
+ * `viewerIsReporter`: người xem là người báo (mặc định) ⇒ sự kiện của người báo ghi "Bạn"; lead xem báo cáo
+ * của người khác trong mảng (1c, R-21) ⇒ "Người báo".
+ */
 export function FeedbackTimeline({
-  feedbackId, events, attachments,
-}: { feedbackId: string; events: FeedbackEvent[]; attachments: FeedbackAttachment[] }) {
+  feedbackId, events, attachments, viewerIsReporter = true,
+}: { feedbackId: string; events: FeedbackEvent[]; attachments: FeedbackAttachment[]; viewerIsReporter?: boolean }) {
+  const actor = (kind: FeedbackEvent["actor_kind"]): string =>
+    kind === "reporter" && !viewerIsReporter ? t(MSG.reporterOther) : enumLabel(ACTOR_LABELS, kind, "feedback.actor");
   const eventIds = new Set(events.map((e) => e.event_id));
   const loose = attachments.filter((a) => a.event_id === null || !eventIds.has(a.event_id));
   return (
@@ -66,7 +73,7 @@ export function FeedbackTimeline({
           <li key={event.event_id} data-kind={event.kind} className="relative">
             <span className="absolute -left-[1.3rem] top-1.5 h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
             <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-medium text-ink">{enumLabel(ACTOR_LABELS, event.actor_kind, "feedback.actor")}</span>
+              <span className="font-medium text-ink">{actor(event.actor_kind)}</span>
               <span className="text-ink">{eventTitle(event)}</span>
               <time dateTime={event.created_at} className="text-xs text-muted">{fmtDateTime(event.created_at)}</time>
             </div>

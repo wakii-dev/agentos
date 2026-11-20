@@ -134,8 +134,8 @@ def test_a_parquet_list_cell_of_a_table_with_lineage_is_a_list_not_text(fake_s3)
 
 
 def test_an_inline_lineage_table_only_changes_its_array_cells():
-    """A Timestamp in an envelope stays ISO text (the plain records path turns it into {}, a
-    separate defect), so every workflow with lineage keeps its output."""
+    """A Timestamp in an envelope stays ISO text (the plain records path now gives the same
+    text, #1997; NaT is None on both), so every workflow with lineage keeps its output."""
     ts = pd.Timestamp("2026-11-03T03:00:00")
     got = jsonsafe_outputs({"t": _with_lineage(pd.DataFrame(
         [{"n": 1, "ts": ts, "tags": np.array(["a"]), "when": np.array([ts], "datetime64[ns]")}]))})

@@ -17,4 +17,11 @@ class BreakerOpenError(LLMUnavailableError):
     """Circuit breaker is open for this tenant."""
 
 
-__all__ = ["LLMUnavailableError", "BreakerOpenError"]
+class StructuredOutputMissingError(RuntimeError):
+    """A tool call the caller needed came back without it, and the shared recovery found no
+    JSON either (#2306: an anthropic ``auto`` tier — refusal, cut at ``max_tokens``, or a
+    text reply). A ``RuntimeError`` so a per-section caller (``faq_gen``) records it as that
+    section's error instead of publishing an empty result."""
+
+
+__all__ = ["LLMUnavailableError", "BreakerOpenError", "StructuredOutputMissingError"]

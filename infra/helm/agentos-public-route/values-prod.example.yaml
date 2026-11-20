@@ -1,0 +1,13 @@
+# agentos-public-route — PROD example (copy, do not use as-is).
+#
+# Prod (han1a-prod-agentos): DevOps owns the Gateway istio-system/istio-external-gateway
+# (report 2026-11-18), so this chart renders only the route; helm-args.sh binds it through
+# PUBLIC_ROUTE_GATEWAY_REF (spec prod-devops-alignment R-3).
+host: REPLACE-ME-PROD-HOST   # e.g. oshin.frt.vn
+gateway:
+  create: false
+  ref: istio-system/istio-external-gateway
+backends:
+  coworkUpdates:
+    # Feed reads cowork-releases on FCI (spec T-7 / OQ-4); disable if not deployed.
+    enabled: true

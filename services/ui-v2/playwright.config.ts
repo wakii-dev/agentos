@@ -20,9 +20,9 @@ import { hostResolverArgs } from "./e2e/helpers/target";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8088";
 const CI = !!process.env.CI;
-// Through the REAL ingress (rules §5.8): pin the ingress host for Chromium only — the dev EKS
-// public host → the local ingress port-forward (E2E_HOST_RESOLVER_RULES, set by
-// scripts/e2e-local.sh). One resolver: e2e/helpers/target.ts.
+// Through the REAL entry point (rules §5.8). E2E_DIAL=public (default): the public host by real
+// DNS, no args. E2E_DIAL=nginx: pin the public host → the local ingress port-forward for Chromium
+// only (E2E_HOST_RESOLVER_RULES, set by scripts/e2e-local.sh). One resolver: e2e/helpers/target.ts.
 const INGRESS_PIN = hostResolverArgs();
 
 export default defineConfig({
@@ -61,6 +61,13 @@ export default defineConfig({
       // (hr.operator / hr.lead / hr.approver) log in themselves in beforeEach.
       name: "kb-admin",
       testMatch: /kb-(admin-wave-4|quality-wave-2|learning-loop)\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // approval-policy-admin T-6: 2 thẻ Tự duyệt / Nhật ký tự duyệt qua ingress thật.
+    {
+      name: "admin-auto-approval",
+      testMatch: /admin-auto-approval\.spec\.ts/,
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -176,5 +183,9 @@ export default defineConfig({
     // SR-10.1 qua Jira/Confluence của aegis (spec mcp-aegis-jira-confluence R-8a · R-13d): đúng các bước
     // mục SR-10.1 của hướng dẫn kiểm thử; mock aegis trên kind. Tự đăng nhập (2 vai).
     { name: "aegis-access-grant", testMatch: /aegis-access-grant\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+    // HR-07a file import eContract + PPX (spec hr-07a-econtract-import-prep R-1 · R-10 · R-13): 6 tệp lưu
+    // sẵn + tải danh sách ký → chạy → Bị loại / Cảnh báo → 5 file tải được. UI half of lane `hr_07a`
+    // (the Cowork driver scripts/e2e/hr_07a_cowork_e2e.py runs first). Tự đăng nhập (E2E_HR07A_USER).
+    { name: "hr-07a", testMatch: /hr-07a-econtract-import\.spec\.ts/, timeout: 900_000, use: { ...devices["Desktop Chrome"] } },
   ],
 });

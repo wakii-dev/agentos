@@ -21,6 +21,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from services.tests._pack_step_params import effective_step
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 
@@ -58,7 +60,7 @@ def step_of(pack: dict, wf_id: str, role: str, *, table: str | None = None) -> d
 
 def _extracted() -> tuple[str, ...]:
     pack = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
-    step = step_of(pack, "wf_ams_w1_01", "detect")
+    step = effective_step(step_of(pack, "wf_ams_w1_01", "detect"))
     return tuple(f["name"] for f in step["params"]["fields"])
 
 

@@ -48,6 +48,37 @@ export interface FormField {
   /** `"derived"` when the value was computed by code (a date, a count). */
   readonly source?: string;
   readonly note?: string;
+  /**
+   * The saved sample file of a `type: "file"` field (spec run-input-sample-file
+   * AD-4): ids only, no link. The client asks the host to open it; it is never
+   * the field's value. Absent = no sample saved ⇒ no button.
+   */
+  readonly sample?: FormSampleRef;
+}
+
+/** `field.sample` — closed object, all four keys, `version` an integer ≥ 1. */
+export interface FormSampleRef {
+  readonly workflow_id: string;
+  readonly input_name: string;
+  readonly version: number;
+  readonly filename: string;
+}
+
+const SAMPLE_KEYS = ["filename", "input_name", "version", "workflow_id"];
+
+/** `true` when `value` is a well-formed [`FormSampleRef`] (no extra keys). */
+export function isSampleRef(value: unknown): value is FormSampleRef {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  const keys = Object.keys(candidate).sort();
+  return (
+    keys.length === SAMPLE_KEYS.length &&
+    keys.every((k, i) => k === SAMPLE_KEYS[i]) &&
+    typeof candidate.workflow_id === "string" && candidate.workflow_id.length > 0 &&
+    typeof candidate.input_name === "string" && candidate.input_name.length > 0 &&
+    typeof candidate.filename === "string" && candidate.filename.length > 0 &&
+    Number.isInteger(candidate.version) && (candidate.version as number) >= 1
+  );
 }
 
 /** The part of a `form` card this module needs. */
@@ -71,7 +102,10 @@ export function isFormField(value: unknown): value is FormField {
     candidate.name.length > 0 &&
     typeof candidate.label === "string" &&
     typeof candidate.required === "boolean" &&
-    FORM_FIELD_TYPES.includes(candidate.type as FormFieldType)
+    FORM_FIELD_TYPES.includes(candidate.type as FormFieldType) &&
+    // Optional, but present ⇒ well-formed and on a file field, or the card is
+    // skipped (the server's schema is closed; a half sample is never drawn).
+    (candidate.sample === undefined || (candidate.type === "file" && isSampleRef(candidate.sample)))
   );
 }
 

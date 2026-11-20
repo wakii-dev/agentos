@@ -38,20 +38,24 @@ from typing import Any
 
 from ..step_for_each import FOR_EACH_KEY, config_problems, item_var
 from ..refs import PROJECT_SEGMENT
+from ..session_runner_gate import TRIGGER_INPUT_KEY
 from .pack_tables import TABLE_REF_ROOT
 
 #: ``source`` values a usage binds through ``inputs`` (``const`` / unset ⇒ ``params``).
 BINDABLE_SOURCES = ("skill", "user", "upload", "fetch")
 #: Run variables every engine puts on the blackboard (``executor._run``, workflow body).
 #: ``_handoff`` exists only on a handed-off run (activities/handoff.py): read it with ``|| null``.
+#: ``_trigger`` (#2201) is the server-owned door stamp (ticket poll ``kind=ticket``, chat start
+#: ``kind=chat``); a Portal / golden run has none: read it optional (``${_trigger.kind?}``).
 RUN_VARS = ("run_id", "initiator", "chain", "_skip_reasons",  # specs/run_terminal.SKIP_REASONS_VAR
-            "_handoff")
+            "_handoff", TRIGGER_INPUT_KEY)
 #: What an ``mcp_call`` result carries besides the tool's declared outputs (flattened).
 MCP_RESULT_KEYS = ("ok", "output", "idempotency_key", "server", "tool", "latency_ms",
                    "delegation_level", "reused")
 #: The ``for_each`` step result (``step_for_each.collect``).
 FOR_EACH_OUTPUTS = {"items": "array", "report": "array", "count": "number",
-                    "succeeded": "number", "failed": "number", "skipped": "number"}
+                    "succeeded": "number", "failed": "number", "skipped": "number",
+                    "degraded": "number"}
 
 _REF_RE = re.compile(r"\$\{([^}]+)\}")
 _FULL_RE = re.compile(r"^\$\{([^}]+)\}$")
@@ -151,11 +155,11 @@ class _Scope:
                for o in spec.get("outputs") or [] if isinstance(o, dict)}
         if _is_mcp(spec):
             out.update({k: "any" for k in MCP_RESULT_KEYS})
-            from ..tools.mcp_soft_read import ON_ERROR_KEY, TOOL_ERROR_FIELD
+            from ..tools.mcp_soft_read import DEGRADED_KEYS, ON_ERROR_KEY
 
             if any(((op or {}).get("params") or {}).get(ON_ERROR_KEY)
                    for op in spec.get("operations") or []):
-                out[TOOL_ERROR_FIELD] = "any"  # a degraded read ends with it (tools/mcp_soft_read)
+                out.update({k: "any" for k in DEGRADED_KEYS})  # a degraded read (mcp_soft_read)
         return out
 
 

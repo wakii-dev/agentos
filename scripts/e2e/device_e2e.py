@@ -297,18 +297,16 @@ async def scenario_other_person(ctx: dict, report: L.Report) -> None:
                   patched.status_code == 404, f"HTTP {patched.status_code}")
 
     # A credential that is validly signed but names another device must not open
-    # this channel (`channel.rs:193`, before the upgrade).
+    # this channel: the gateway answers 401 before the upgrade
+    # (`channel/mod.rs::authorize` → `app.rs::refusal_response`). Only THAT answer
+    # passes — an unreachable gateway is a FAIL, not a refusal.
     impostor = L.Machine(display_name=f"{L.PREFIX}may-gia-danh")
     impostor.credential = machine.credential          # machine A's credential…
     impostor.device_id = "dev_00000000deadbeef"       # …presented for machine B
     impostor.gateway_url = machine.gateway_url
-    refused = ""
-    try:
-        await impostor.connect()
-    except Exception as exc:  # noqa: BLE001 — any refusal is the pass condition
-        refused = f"{type(exc).__name__}: {exc}"
+    ok, detail = await L.expect_refusal(impostor, L.TOKEN_REFUSAL)
     report.record("O-6 credential của máy A trên device_id khác ⇒ bị chặn trước upgrade",
-                  impostor.socket is None, refused[:90])
+                  ok, detail[:120])
 
 
 # ── O-8: the fleet comes back spread out ─────────────────────────────────────
@@ -494,13 +492,10 @@ async def scenario_revoke(ctx: dict, report: L.Report) -> None:
                   f"{closed_in:.2f}s" if closed_in else "không đóng")
     machine.socket = None
 
-    reconnect_error = ""
-    try:
-        await machine.connect()
-    except Exception as exc:  # noqa: BLE001
-        reconnect_error = f"{type(exc).__name__}: {exc}"
-    report.record("O-1 máy đã thu hồi không nối lại được",
-                  machine.socket is None, reconnect_error[:90])
+    # The gateway's own answer for a revoked machine (403 + X-Edge-Refusal: revoked),
+    # not merely "did not connect" — an unreachable gateway is a FAIL.
+    ok, detail = await L.expect_refusal(machine, L.machine_refusal("revoked"))
+    report.record("O-1 máy đã thu hồi không nối lại được", ok, detail[:120])
 
     run_id = ctx["runs"].start(file_name=FILE_NAME)
     parked = L.wait_for(lambda: L.job_row(run_id) or None,
