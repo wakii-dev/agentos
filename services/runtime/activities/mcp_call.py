@@ -4,11 +4,10 @@ Harness mapping (rules.md §0): **Tool** (the call itself) + **Validation** (bot
 schemas) + **Observability** (``tool_invocations`` is the audit row) + **Governance**
 (the effective delegation level, gated upstream by an ``approval`` ancestor).
 
-This is a GENERIC capability. Nothing in this module knows about any particular
-business process — the step's ``inputs`` name a server key and a tool name, and
-both are rows. A concrete process exists only as DATA under
-``services/runtime/workforce_seed/packs/`` (rules.md §3.2), which is why no
-identifier or string here refers to one.
+This is a GENERIC capability. Nothing in this module knows about any particular business
+process — the step's ``inputs`` name a server key and a tool name, and both are rows. A
+concrete process exists only as DATA under ``services/runtime/workforce_seed/packs/``
+(rules.md §3.2), which is why no identifier or string here refers to one.
 
 Not a new step TYPE: ``EXECUTABLE_STEP_TYPES`` (``specs/step_vocab.py``) is a
 closed set, so a tool call is ``type:"activity"`` + ``activity:"mcp_call"`` like
@@ -32,10 +31,9 @@ THE FIVE STEPS, IN THIS ORDER (ADR-0053 / §2.8)
 5. call through the hub (single HTTP door), validate ``output_schema``, REDACT, then
    write ``finished_at`` + ``response_redacted``.
 
-Steps 1, 2 and 5's validation live in
-:mod:`services.runtime.tools.mcp_client_hub`; this module owns 3, 4 and the
-redaction/audit write, because only the activity knows the run/step identity the
-ledger is keyed on.
+Steps 1, 2 and 5's validation live in :mod:`services.runtime.tools.mcp_client_hub`; this
+module owns 3, 4 and the redaction/audit write, because only the activity knows the run/step
+identity the ledger is keyed on.
 """
 from __future__ import annotations
 
@@ -64,18 +62,18 @@ IDEMPOTENCY_NONE = "none"
 
 class McpCallActivityError(ApplicationError):
     """A resolvable failure of the step. ``reason`` is the hub's bounded category
-    (``policy``/``schema``/``http``/``ssrf``/``timeout``/``auth``/``not_permitted``)
-    so a retry policy and the UI can classify without parsing a message.
-
-    ``non_retryable`` (mcp-external-gateway T-12): Temporal must not run the activity
-    again — an external-zone call already had every retry it may get (reads: the adapter
-    per the vendor profile + the hub; writes: none, AD-T5-1 d)."""
+    (``policy``/``schema``/``http``/``ssrf``/``timeout``/``auth``/``not_permitted``) so a retry
+    policy and the UI classify without parsing a message; ``code`` / ``upstream_code`` (#2302)
+    ride beside it. ``non_retryable`` (mcp-external-gateway T-12): Temporal must not run the
+    activity again — an external-zone call already had every retry it may get (reads: the
+    adapter per the vendor profile + the hub; writes: none, AD-T5-1 d)."""
 
     def __init__(self, message: str, *, reason: str = "http", non_retryable: bool = False,
-                 code: str = "") -> None:  # reason + code ALSO in details: they cross (#2082)
-        self.reason, self.code, kind = reason, code, "McpCallActivityError"
-        super().__init__(message, {"reason": reason, "code": code}, type=kind,
-                         non_retryable=non_retryable)
+                 code: str = "", upstream_code: str = "") -> None:  # details cross (#2082)
+        self.reason, self.code, self.upstream_code = reason, code, upstream_code
+        named = {"upstream_code": upstream_code} if upstream_code else {}  # #2302: else as before
+        super().__init__(message, {"reason": reason, "code": code, **named},
+                         type="McpCallActivityError", non_retryable=non_retryable)
 
 
 def idempotency_key(run_id: str | None, step_id: str | None) -> str:
@@ -419,6 +417,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
             raise McpCallActivityError(str(shown), reason=exc.reason, code=exc.code,
+                                       upstream_code=getattr(exc, "upstream_code", ""),
                                        non_retryable=ext or call_is_final(exc)) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)

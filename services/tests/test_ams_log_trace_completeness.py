@@ -245,14 +245,24 @@ def test_the_saved_table_path_keeps_totals_through_s04s():
     assert got["truncated_sources"] == "nguồn rsa_order còn 258 dòng chưa đọc (đã đọc 3/261)"
 
 
+def _role_tools() -> set[str]:
+    """The ict-log-read tools the log-trace role definitions read (their allowed_targets) — a
+    one-tool source of another use case (ams-inc-12-1-aegis searchPisPartnerCallLogs) is not one."""
+    from services.runtime.workforce_seed import load_pack
+
+    return {t["tool"] for e in load_pack("library-log-center")["skills"]
+            for op in e["spec"]["operations"] for t in op["params"].get("allowed_targets") or []
+            if t["server"] == "ict-log-read"}
+
+
 def test_page_size_stays_inside_the_contract_and_the_expression_ceiling():
     """page_size is data, so its limits are pinned: the tool's maximum, and the ceiling of a
     single expression (s07a holds two loops over the rows at worst)."""
     page = _tables()["log_trace_limits"][0]["page_size"]
     fx = json.loads((ROOT / "tools/mcp_mock/fixtures/ict-log-read.json").read_text("utf-8"))
     for tool in fx["tools"]:
-        if not tool["name"].startswith("search"):  # profile / views take no size (AD-12/14)
-            continue
+        if not tool["name"].startswith("search") or tool["name"] not in _role_tools():
+            continue  # profile / views take no size (AD-12/14); a one-tool source is not log-trace's
         assert tool["input_schema"]["properties"]["size"]["maximum"] >= page
     assert page * SOURCES * 2 <= simpleeval.MAX_COMPREHENSION_LENGTH
 

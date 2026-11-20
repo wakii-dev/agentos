@@ -317,6 +317,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
     assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
                        "ict-order-read", "ict-product-read", "ict-product-search",
+                       "ict-pis-read",  # ams-inc-12-1-aegis AD-3: PIS transaction status
                        # ams-inc-02-3-aegis AD-9: product page + CMS image reads
                        "ict-boom-read", "ict-pim-category-read",
                        "ict-einvoice-read", "ict-promotion-read",

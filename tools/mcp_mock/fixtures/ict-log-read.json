@@ -19,7 +19,8 @@
     "Error-message tools (#1879) live on ict-log-errors since T-4.",
     "ams-log-trace-multi-chain T-4 (AD-3, AD-12, AD-14, AD-9): search*Logs takes the optional scope enum [actions, all] (default all; the mock ignores it — every phrase answers the same rows), output may carry partial (absent normally, AD-15). NEW profile*Logs (size 0, cells {ts,count,writes,failed,reads} + total; the mock answers 5-minute cells whatever interval is asked) and summarize*Views (groups {path,employee_code,count,first_ts,last_ts,max_status}, after cursor absent on the last page, missing_path_count). For every existing phrase the profile/views answers are DERIVED from the same search rows (profile total = search total, extra rows counted as reads in the last cell). search*ErrorLogs moved to ict-log-errors (aegis: its own server). SYNTHETIC.",
     "HEAVY-0001 (RsaOrder only): profile = 24 cells of 5 min from 2026-11-10T01:00Z, total 5000, one dense cell 01:30Z = 1350; search = the 32 write/failed rows (2 × HTTP 500 finish-order); summarize views page 1 = 3 groups (one count 1000) + after 'HEAVY-0001:page-2'; page 2 = override 'HEAVY-0001|HEAVY-0001:page-2' (fixture_by_argument [phrase, after]: the call that passes the cursor back gets page 2; mode heavy_page_2 kept). HEAVY-TIMEOUT-0001: profile 2 cells / 590 rows; search (fixture_by_argument [phrase, from, to], times read in UTC) answers a 504 timeout tool error ONLY for the wide range 2026-11-10T05:00Z..05:10Z, and normally for its two halves (05:00..05:05 = 3 write rows, 05:05..05:10 = 4 write rows, one HTTP 500 finish-order) and for any other range (all 7 rows) — so a bisect can succeed. Mode __timeout__ on every search*Logs forces the 504 for all calls. Employee codes NV-TEST-01xx are placeholders.",
-    "ams-log-trace-multi-chain stage 2b: search*Logs honour scope (AD-14 tier A) AS DATA: fixture_by_argument [phrase, scope, from, to]; '<phrase>|actions' = only the rows with a method outside GET/HEAD/OPTIONS or HTTP >= 400 (total = those rows), '<phrase>' = every row (scope all / absent). HEAVY-TIMEOUT-0001 keys carry the scope: '<phrase>|actions|<from>|<to>'. Reads are what summarize*Views groups. 00000TEST00000009: the REDIS GET record is in no group and no profile cell (aegis drops non-HTTP records in the query, AD-14 C); its REDIS SET rows stay in tier A so the pack's second net (log_record_kinds) is still exercised. HEAVY-TIMEOUT-0001 profile = 140 + 150 rows (reads 137 + 146; views = 2 groups of 200 + 83 so the accounting closes) (one slice 05:00..05:10 of <= 300 rows, which times out, then its halves are read)."
+    "ams-log-trace-multi-chain stage 2b: search*Logs honour scope (AD-14 tier A) AS DATA: fixture_by_argument [phrase, scope, from, to]; '<phrase>|actions' = only the rows with a method outside GET/HEAD/OPTIONS or HTTP >= 400 (total = those rows), '<phrase>' = every row (scope all / absent). HEAVY-TIMEOUT-0001 keys carry the scope: '<phrase>|actions|<from>|<to>'. Reads are what summarize*Views groups. 00000TEST00000009: the REDIS GET record is in no group and no profile cell (aegis drops non-HTTP records in the query, AD-14 C); its REDIS SET rows stay in tier A so the pack's second net (log_record_kinds) is still exercised. HEAVY-TIMEOUT-0001 profile = 140 + 150 rows (reads 137 + 146; views = 2 groups of 200 + 83 so the accounting closes) (one slice 05:00..05:10 of <= 300 rows, which times out, then its halves are read).",
+    "ams-inc-12-1-aegis (AD-13, #2302, ADD-only): searchPisPartnerCallLogs — REST agentos-mcps ict-log-center POST /v1/ict/pis-integration/partner-calls/search behind aegis; the provider calls of one PIS transaction code, hits[{id, ts UTC, kind ∈ controller_request | partner_request | partner_response_type | partner_http | http, partner_client?, path?, method?, status?, response_type?}], size 1–20, never a body / provider URL / header. Keyed on phrase: PIS-MOCK-1210001 / -1210007 / -1210008 / -1210009 / -1230001 / -1230004 = CI shape, the provider answered (controller_request, partner_request, partner_response_type, http 200); PIS-MOCK-1210002 = CI shape, partner_request without partner_response_type (gọi NCC lỗi); -1210003 / -1210008B / -1230002 / -1230003 = PROD shape (partner_http 200 + http 200 only); -1210004 = PROD shape, partner_http 500; -1210013 = PROD shape, partner_http 200 + http 500 (the PIS integration API failed); -1210005 and any other code = no hit. Mode __timeout__ = the tool error (degrade)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-log-read",
@@ -9042,6 +9043,514 @@
         "00000TEST00000023": {
           "groups": [],
           "missing_path_count": 0
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchPisPartnerCallLogs",
+      "description": "Tra log lời gọi nhà cung cấp của một giao dịch PIS (index PIS integration, cố định ở service) theo mã giao dịch trong một khoảng thời gian: mỗi dòng chỉ có id, giờ (UTC), loại dòng, tên lớp client NCC, path API của PIS integration, method, status, tên lớp response — không bao giờ body request / response, URL đối tác hay header. Tối đa 20 dòng, cũ trước. Không có ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mã giao dịch PIS (transactionCode, 4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 20,
+            "description": "Số dòng log tối đa trả về (1–20)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (căn cứ trích dẫn)"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ ghi log, ISO-8601 UTC (Z) — service chuẩn hoá lệch +7 h của PIS integration"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "controller_request",
+                    "partner_request",
+                    "partner_response_type",
+                    "partner_http",
+                    "http",
+                    null
+                  ],
+                  "description": "Loại dòng: controller_request = PIS integration nhận yêu cầu · partner_request = gọi NCC · partner_response_type = NCC trả · partner_http = HTTP tới NCC · http = HTTP của PIS integration"
+                },
+                "partner_client": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên lớp client NCC (vd <Partner>EndpointClient)"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Path API của PIS integration (dòng http)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã HTTP"
+                },
+                "response_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên lớp response của NCC"
+                }
+              }
+            },
+            "description": "Các dòng log của giao dịch, cũ trước mới sau"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng khớp"
+          },
+          "partial": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true khi ES trả kết quả một phần (bình thường không có)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"search timed out\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "PIS-MOCK-1210001": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210001-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1210001-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1210001-03",
+              "ts": "2026-11-18T03:00:03Z",
+              "kind": "partner_response_type",
+              "partner_client": "MockPartnerEndpointClient",
+              "response_type": "MockPartnerResponse"
+            },
+            {
+              "id": "mock-ncc-1210001-04",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 4
+        },
+        "PIS-MOCK-1210002": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210002-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1210002-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1210002-03",
+              "ts": "2026-11-18T03:00:32Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 3
+        },
+        "PIS-MOCK-1210003": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210003-01",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_http",
+              "method": "POST",
+              "status": 200
+            },
+            {
+              "id": "mock-ncc-1210003-02",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 2
+        },
+        "PIS-MOCK-1210004": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210004-01",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_http",
+              "method": "POST",
+              "status": 500
+            },
+            {
+              "id": "mock-ncc-1210004-02",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 2
+        },
+        "PIS-MOCK-1210005": {
+          "hits": [],
+          "total": 0
+        },
+        "PIS-MOCK-1210007": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210007-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1210007-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1210007-03",
+              "ts": "2026-11-18T03:00:03Z",
+              "kind": "partner_response_type",
+              "partner_client": "MockPartnerEndpointClient",
+              "response_type": "MockPartnerResponse"
+            },
+            {
+              "id": "mock-ncc-1210007-04",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 4
+        },
+        "PIS-MOCK-1210008": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210008-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1210008-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1210008-03",
+              "ts": "2026-11-18T03:00:03Z",
+              "kind": "partner_response_type",
+              "partner_client": "MockPartnerEndpointClient",
+              "response_type": "MockPartnerResponse"
+            },
+            {
+              "id": "mock-ncc-1210008-04",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 4
+        },
+        "PIS-MOCK-1210008B": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210008-01",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_http",
+              "method": "POST",
+              "status": 200
+            },
+            {
+              "id": "mock-ncc-1210008-02",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 2
+        },
+        "PIS-MOCK-1210009": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210009-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1210009-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1210009-03",
+              "ts": "2026-11-18T03:00:03Z",
+              "kind": "partner_response_type",
+              "partner_client": "MockPartnerEndpointClient",
+              "response_type": "MockPartnerResponse"
+            },
+            {
+              "id": "mock-ncc-1210009-04",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 4
+        },
+        "PIS-MOCK-1230001": {
+          "hits": [
+            {
+              "id": "mock-ncc-1230001-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1230001-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1230001-03",
+              "ts": "2026-11-18T03:00:03Z",
+              "kind": "partner_response_type",
+              "partner_client": "MockPartnerEndpointClient",
+              "response_type": "MockPartnerResponse"
+            },
+            {
+              "id": "mock-ncc-1230001-04",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 4
+        },
+        "PIS-MOCK-1230002": {
+          "hits": [
+            {
+              "id": "mock-ncc-1230002-01",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_http",
+              "method": "POST",
+              "status": 200
+            },
+            {
+              "id": "mock-ncc-1230002-02",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 2
+        },
+        "PIS-MOCK-1230003": {
+          "hits": [
+            {
+              "id": "mock-ncc-1230003-01",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_http",
+              "method": "POST",
+              "status": 200
+            },
+            {
+              "id": "mock-ncc-1230003-02",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 2
+        },
+        "PIS-MOCK-1230004": {
+          "hits": [
+            {
+              "id": "mock-ncc-1230004-01",
+              "ts": "2026-11-18T03:00:01Z",
+              "kind": "controller_request",
+              "path": "/api/v1/transaction/process",
+              "method": "POST"
+            },
+            {
+              "id": "mock-ncc-1230004-02",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_request",
+              "partner_client": "MockPartnerEndpointClient"
+            },
+            {
+              "id": "mock-ncc-1230004-03",
+              "ts": "2026-11-18T03:00:03Z",
+              "kind": "partner_response_type",
+              "partner_client": "MockPartnerEndpointClient",
+              "response_type": "MockPartnerResponse"
+            },
+            {
+              "id": "mock-ncc-1230004-04",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 200
+            }
+          ],
+          "total": 4
+        },
+        "PIS-MOCK-1210013": {
+          "hits": [
+            {
+              "id": "mock-ncc-1210013-01",
+              "ts": "2026-11-18T03:00:02Z",
+              "kind": "partner_http",
+              "method": "POST",
+              "status": 200
+            },
+            {
+              "id": "mock-ncc-1210013-02",
+              "ts": "2026-11-18T03:00:04Z",
+              "kind": "http",
+              "path": "/api/v1/transaction/process",
+              "method": "POST",
+              "status": 500
+            }
+          ],
+          "total": 2
         }
       },
       "annotations": {

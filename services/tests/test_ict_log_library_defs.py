@@ -54,6 +54,10 @@ HIT_FIELDS = ["id", "index", "ts", "method", "path", "status", "employee_code", 
 FORBIDDEN = ("body", "header", "name", "phone", "email", "address", "customer", "idcard",
              "token", "authorization", "cookie")
 O1, O2, O3, O4, O5 = (f"00000TEST0000000{n}" for n in (1, 2, 3, 4, 5))
+#: ams-inc-12-1-aegis AD-13: the PIS provider-call source is NO log_index_registry row ⇒ not a
+#: role tool (not in mcp_log_search's allowed_targets); its own one-tool definition reads it.
+PPC, PPC_DEF = "searchPisPartnerCallLogs", "mcp_ict_log_read_search_pis_partner_call_logs"
+ONE_TOOL = {PPC}
 
 
 @pytest.fixture(scope="module")
@@ -77,7 +81,8 @@ def _served(kind: str, picks) -> set[tuple[str, str]]:
     for chain in CHAINS:
         server = f"{chain}-log-{kind}"
         doc = json.loads((FIXTURES / f"{server}.json").read_text(encoding="utf-8"))
-        out |= {(server, t["name"]) for t in doc["tools"] if picks(t["name"])}
+        out |= {(server, t["name"]) for t in doc["tools"]
+                if picks(t["name"]) and t["name"] not in ONE_TOOL}
     return out
 
 
@@ -85,7 +90,8 @@ def test_the_pack_ships_one_bound_read_per_role_and_is_auto_loaded():
     pack = load_pack(PACK_ID)
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
-        (sid, "1.0.0") for sid in ROLES]
+        (sid, "1.0.0") for sid in ROLES] + [(PPC_DEF, "1.0.0")]
+    assert pack["pack_version"] == "1.1.0"
     for sid, (kind, picks, args) in ROLES.items():
         e = _entries()[sid]
         (op,) = e["spec"]["operations"]
@@ -100,7 +106,7 @@ def test_the_pack_ships_one_bound_read_per_role_and_is_auto_loaded():
             "published", "required", "L0")
     assert list(_tools()) == [*TOOLS, *(n.replace("search", "profile", 1) for n in TOOLS),
                               *(n.replace("search", "summarize", 1).replace("Logs", "Views")
-                                for n in TOOLS)]
+                                for n in TOOLS), PPC]
     libraries = json.loads(MANIFEST.read_text(encoding="utf-8"))["libraries"]
     assert libraries.count(PACK_ID) == 1 and "library-ict-log" not in libraries
 

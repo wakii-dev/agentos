@@ -27,7 +27,7 @@ from _pack_from_template_build import _level  # noqa: E402
 from _pack_from_template_source import CATALOG  # noqa: E402
 
 from services.tests._dwf_finish_support import (  # noqa: E402
-    omitted_steps, without_notice_gates,
+    omitted_steps, without_block_steps, without_notice_gates,
 )
 
 PACKS = cli.PACK_DIR
@@ -111,7 +111,8 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     included = _included_workflows(stem)
     shipped["workflows"] = [w for w in shipped["workflows"] if w["id"] not in included]
     for w in shipped["workflows"]:  # minus the generated notice approvals (TD-2035)
-        w["definition"]["steps"] = without_notice_gates(w["definition"]["steps"])
+        # and minus an included block (ib_*, not generated; #2302 W3 INC-12.1 ams_ticket_fields)
+        w["definition"]["steps"] = without_block_steps(without_notice_gates(w["definition"]["steps"]))
     draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(shipped)
     omit = omitted_steps(stem)  # the steps the owner dropped ("omit": true)
     draft = {wf: [s for s in steps if s[0] not in omit.get(wf, set())]
