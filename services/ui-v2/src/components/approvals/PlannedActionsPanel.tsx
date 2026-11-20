@@ -5,10 +5,11 @@
  */
 import { Linkify } from "@/components/kb/Linkify";
 import { defineMessages, t } from "@/lib/i18n";
-import { approvalFileSource, plannedActionsOf, previewFilesOf } from "@/lib/approvalPlannedActions";
+import { approvalFileSource, plannedActionsOf, previewFilesOf, readerLinesOf } from "@/lib/approvalPlannedActions";
 import { FilePreviewButton } from "@/components/runs/preview/FilePreviewButton";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import type { Approval } from "@/lib/approvalsApi";
+import type { PlannedAction } from "@/lib/approvalPlannedActions";
 
 const MSG = defineMessages({
   heading: { id: "work.approvals.planned.heading", defaultMessage: "Nếu duyệt, hệ thống sẽ", description: "Tiêu đề khối hành động sau khi duyệt" },
@@ -22,6 +23,7 @@ const MSG = defineMessages({
   item: { id: "work.approvals.planned.item", defaultMessage: "Thực hiện bằng tài khoản của người phụ trách ticket: {name}", description: "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản" },
   service: { id: "work.approvals.planned.service", defaultMessage: "Thực hiện bằng tài khoản dịch vụ", description: "Quyền dùng để ghi" },
   files: { id: "work.approvals.planned.files", defaultMessage: "Tệp sẽ đính kèm", description: "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt" },
+  technical: { id: "work.approvals.planned.technical", defaultMessage: "Chi tiết kỹ thuật", description: "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)" },
   unknown: { id: "work.approvals.planned.unknown", defaultMessage: "Chưa xác định được tài khoản thực hiện", description: "Quyền dùng để ghi" },
 });
 
@@ -32,6 +34,27 @@ const NAMED = new Set(["owner", "runner", "item"]);
 function executorLine(actor: string, name: string): string {
   const msg = ACTOR[actor as keyof typeof ACTOR] ?? MSG.unknown;
   return NAMED.has(actor) && !name ? t(MSG.unknown) : t(msg, { name });
+}
+
+/** Tên công cụ + tham số: gập vào "Chi tiết kỹ thuật" khi việc đã có câu đọc được; chưa có ⇒ hiện thẳng. */
+function technical(a: PlannedAction, collapsed: boolean) {
+  const body = (
+    <>
+      <code className="text-xs">{a.server}.{a.tool}</code>
+      <dl className="text-muted">
+        {Object.entries(a.arguments).map(([k, v]) => (
+          <div key={k} className="break-words"><dt className="inline font-medium">{k}: </dt><dd className="inline" data-i18n="user-content">{v}</dd></div>
+        ))}
+      </dl>
+    </>
+  );
+  if (!collapsed) return body;
+  return (
+    <details className="text-muted" data-testid="planned-technical">
+      <summary className="cursor-pointer text-xs">{t(MSG.technical)}</summary>
+      {body}
+    </details>
+  );
 }
 
 export function PlannedActionsPanel({ approval }: { approval: Approval }) {
@@ -46,14 +69,14 @@ export function PlannedActionsPanel({ approval }: { approval: Approval }) {
       <ul className="flex flex-col gap-3">
         {actions.map((a) => (
           <li key={a.step_id} className="text-sm leading-6 text-ink">
-            <code className="text-xs">{a.server}.{a.tool}</code>
+            {readerLinesOf(a).length > 0 && (
+              <ul className="text-ink" data-testid="planned-lines">
+                {readerLinesOf(a).map((line) => <li key={line} className="break-words" data-i18n="user-content">{line}</li>)}
+              </ul>
+            )}
             {a.ticket && <p data-i18n="user-content">{a.ticket_url ? <Linkify text={a.ticket_url} /> : a.ticket}</p>}
             {a.conditional && <p className="text-muted">{t(MSG.conditional)}</p>}
-            <dl className="text-muted">
-              {Object.entries(a.arguments).map(([k, v]) => (
-                <div key={k} className="break-words"><dt className="inline font-medium">{k}: </dt><dd className="inline" data-i18n="user-content">{v}</dd></div>
-              ))}
-            </dl>
+            {technical(a, readerLinesOf(a).length > 0 && !a.unlabeled)}
             {previewFilesOf(a).length > 0 && (
               <div className="mt-1">
                 <p className="font-medium text-muted">{t(MSG.files)}</p>

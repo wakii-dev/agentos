@@ -101,3 +101,29 @@ describe("PlannedActionsPanel — phiếu đã huỷ vì ca làm kết thúc (#2
     expect(screen.getByTestId("planned-roles").textContent).not.toContain("Hệ thống");
   });
 });
+
+describe("PlannedActionsPanel — chỉ hiện điều người duyệt cần (#2361, ams-use-case-contract R-12)", () => {
+  const LABELED = {
+    step_id: "s06c", server: "jira-write", tool: "jira_update_issue", conditional: false,
+    arguments: { issue_key: "FADS-1", fields: "{'customfield_10530': 1}" }, ticket: "FADS-1", ticket_url: "",
+    actor: "item", actor_name: "a", label: "Ghi trường lên ticket Jira",
+    lines: ["Sẽ ghi lên Jira: PL · Người phụ trách · Hạn · Monitor"],
+  };
+
+  it("hiện câu đọc được; tên công cụ và tham số nằm trong <details> 'Chi tiết kỹ thuật', gập mặc định", () => {
+    render(<PlannedActionsPanel approval={approvalWith([LABELED])} />);
+    expect(screen.getByTestId("planned-lines").textContent).toBe("Sẽ ghi lên Jira: PL · Người phụ trách · Hạn · Monitor");
+    const details = screen.getByTestId("planned-technical") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("jira-write.jira_update_issue");
+    expect(details.textContent).toContain("customfield_10530");
+    expect(screen.getByTestId("planned-lines").textContent).not.toContain("customfield_");
+  });
+
+  it("việc chưa có nhãn (unlabeled) ⇒ giữ hàng kỹ thuật cũ, hiện thẳng, không gập", () => {
+    render(<PlannedActionsPanel approval={approvalWith([{ ...ACTION, actor: "owner", actor_name: "x", unlabeled: true }])} />);
+    expect(screen.queryByTestId("planned-technical")).toBeNull();
+    expect(screen.getByText("jira-admin.add_user_to_group")).toBeTruthy();
+    expect(screen.getByText("ams-dev")).toBeTruthy();
+  });
+});

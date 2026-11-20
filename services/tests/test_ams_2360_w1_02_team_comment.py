@@ -108,7 +108,7 @@ def test_team_comment_is_a_declared_optional_advanced_handoff_only_text_input():
         item = next(i for i in inputs if i["name"] == "team_comment")
         assert (item["type"], item["required"], item["advanced"], item["handoff_only"]) == (
             "string", False, True, True)
-    assert wf["version"] == "1.32.0"
+    assert wf["version"] == "1.33.0"
     check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
                                              "issue_type": "Incident", "pl": "PL1.2",
                                              "team_comment": TEAM_COMMENT})

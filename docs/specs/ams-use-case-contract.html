@@ -86,6 +86,7 @@
       <tr><td>2026-11-19</td><td>Bản nháp đầu, từ đợt rà lại 17 UC (2 Done + 15 Testing) và E2E thật FADS-52329.</td></tr>
       <tr><td>2026-11-19</td><td>B duyệt (<code>approve spec ams-use-case-contract</code>). Rev 2 theo rà thiết kế độc lập Pass 1: K1/K3 dùng lại skill chung có sẵn, K4b thêm giả thuyết degraded-retryable, K2 nêu đổi hành vi, K5 dùng khối tiếp nhận chung, thứ tự task theo cả file library, thêm T-10 version/golden.</td></tr>
       <tr><td>2026-11-19</td><td>B xác nhận Rev 2 (K5 qua khối tiếp nhận chung; K2 mọi route chờ Monitor). T-0 tái hiện xong (#2331): gốc vòng lặp xác nhận (comment của chính chuỗi đổi <code>updated</code> + degraded được giao lại + handoff không item_key). Nghi vấn "2 chuỗi/lượt" đã loại: là 2 ticket clone khác nhau (TADS-67302, TADS-67312).</td></tr>
+      <tr><td>2026-11-20</td><td>R-12 + T-11 (#2361 lát 1, chủ dự án duyệt bố cục): thẻ duyệt chỉ hiện điều người duyệt cần — tiêu đề gọn, “Sẽ ghi lên Jira: …”, chi tiết kỹ thuật gập; W1-02 1.32.0.</td></tr>
     </table>
   </section>
 
@@ -143,6 +144,7 @@
       <tr><td>R-9</td><td><b>Rule chung + phép kiểm tự động</b> cho mọi UC AMS (R1–R10 ở §Design), chạy trong pre-commit/CI dạng ratchet.</td><td>Thêm UC mới vi phạm ⇒ pack check đỏ; vi phạm cũ nằm trong baseline, chỉ được giảm. Rule R8 (so sheet) chỉ chạy tay vì file export nằm ngoài repo.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-10</td><td>Bổ sung phần riêng của từng UC (dữ liệu, nhánh thiếu) — bảng ở §Design.</td><td>E2E <code>[AI TEST]</code> của từng UC đạt cả 2 luồng.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-11</td><td><b>Done của một UC</b> = E2E thật cả 2 luồng trên ticket <code>[AI TEST]</code>, có run_id + ảnh. Sheet chỉ đổi sang Done khi có bằng chứng này.</td><td>Báo cáo nghiệm thu có run_id từng bước J1–J6, C1–C5.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Chữ người dùng thấy trên thẻ duyệt và ảnh bằng chứng chỉ gồm điều họ cần, không thuật ngữ nội bộ: không mã lượt chạy, tên tool/trường/API, thẻ chế độ, số bước; việc sẽ làm viết bằng lời người đọc, phần kỹ thuật gập vào <i>Chi tiết kỹ thuật</i>; thiếu cấu hình hệ thống không lên thẻ (nằm ở nhật ký). Chia 2 lát: thẻ (#2361 lát 1) rồi ảnh + lint (lát 2).</td><td>Thẻ W1-02 FADS-52332 hiện “&lt;KEY&gt; · Gắn PL và chuyển team dự án”, “Sẽ ghi lên Jira: …”, không có <code>customfield_</code>/tên tool ngoài <i>Chi tiết kỹ thuật</i>; test <code>test_approval_planned_labels.py</code> + <code>PlannedActionsPanel.test.tsx</code> đỏ khi gỡ.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -243,6 +245,7 @@
       <tr><td>T-8</td><td>Phần riêng từng UC (R-10) — pack W2/W6, song song theo pack sau T-3</td><td>M</td><td>T-3</td><td>⬜</td></tr>
       <tr><td>T-10</td><td>Mỗi task tự kèm: bump version skill/workflow/pack, cập nhật golden <code>fixtures/workflow_golden/wf_ams_w1_01/02(_broken).jsonl</code>, <code>test_s1_w1_pack.py</code>, <code>test_ams_2275_intake_block.py</code>, test monitor-first (<code>test_ams_w1_inc111_monitor_first</code>, <code>…inc031…</code>, <code>test_ams_w1_monitor_reassign</code>, <code>test_ams_sr10_status_flow</code>, <code>test_ams_2065_inc151_monitor_sso</code>), test routing <code>test_ams_20xx_*</code></td><td>M</td><td>từng task</td><td>⬜</td></tr>
       <tr><td>T-9</td><td>Nghiệm thu E2E 2 luồng toàn bộ UC Done + Testing (R-11)</td><td>M + A</td><td>T-1..T-8</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>#2361 lát 1 — thẻ duyệt (R-12): nhãn người đọc <code>tools/approval_labels.json</code> + <code>describe_action</code> + <code>PlannedActionsPanel</code>; W1-02 1.32.0 (tiêu đề, bỏ dòng trường chưa ghi, gợi ý duyệt); HDSD VN + EN</td><td>M</td><td>T-3</td><td>✅</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>

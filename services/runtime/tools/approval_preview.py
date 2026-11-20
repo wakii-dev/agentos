@@ -6,8 +6,10 @@ per-workflow text. Display only: the gate on what is sent stays ``mcp_egress_gua
 """
 from __future__ import annotations
 
+import functools
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 from ..object_refs import SCHEMES
@@ -48,6 +50,55 @@ def actor_kind(strategy: str | None) -> str:
     auto-approval catalog, spec approval-policy-admin R-9)."""
     return _ACTOR_BY_STRATEGY.get(str(strategy), "unknown")
 
+#: The one source of the reader-facing words of a card row (#2361): see the file's ``_comment``.
+LABELS_PATH = Path(__file__).with_name("approval_labels.json")
+LABEL_KEY, LINES_KEY, UNLABELED_KEY = "label", "lines", "unlabeled"
+
+
+@functools.lru_cache(maxsize=1)
+def _labels() -> dict[str, Any]:
+    return json.loads(LABELS_PATH.read_text("utf-8"))
+
+
+def _field_ids(value: Any) -> list[str]:
+    """The Jira field ids a ``fields`` argument writes (a map, or its JSON text)."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    return [str(k) for k in value] if isinstance(value, dict) else []
+
+
+def _field_labels(value: Any, labels: dict[str, Any]) -> str:
+    ids = set(_field_ids(value))
+    names = [name for fid, name in labels["field_ids"].items() if fid in ids]
+    if ids - set(labels["field_ids"]):
+        names.append(labels["unknown_field"])
+    return " · ".join(names)
+
+
+def _reader_lines(tool: dict[str, Any], arguments: dict[str, Any], shown: dict[str, Any],
+                  labels: dict[str, Any]) -> list[str]:
+    """The sentences of one labeled row, from the RAW arguments (``shown`` = the masked,
+    cut text of each): a line whose argument is absent or empty is left out."""
+    lines = []
+    for line in tool.get(LINES_KEY) or ():
+        arg = line["arg"]
+        if arguments.get(arg) in (None, "", {}, []):
+            continue
+        value = {"text": lambda: str(shown.get(arg, "")),
+                 "field_labels": lambda: _field_labels(arguments[arg], labels),
+                 "const": lambda: ""}[line["as"]]()
+        text = line["text"]
+        when = line.get("when")
+        if when and str(arguments.get(when["arg"]) or "").startswith(when["prefix"]):
+            text = when["text"]
+        if value or line["as"] == "const":
+            lines.append(text.replace("{}", value))
+    return lines
+
+
 def _text(value: Any) -> str:
     text = value if isinstance(value, str) else repr(value)
     text = _OBJECT_REF.sub(REF_MASK, text)
@@ -76,6 +127,12 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
             "actor_name": {"owner": owner, "runner": runner,
                            "item": _item_actor_name(candidate)}.get(actor, ""),
             "ticket": key, "ticket_url": link}
+    tool = _labels()["tools"].get(str(candidate.get("tool")))
+    if tool:
+        row[LABEL_KEY] = tool["label"]
+        row[LINES_KEY] = _reader_lines(tool, arguments, row["arguments"], _labels())
+    else:
+        row[UNLABELED_KEY] = True  # no reader words declared: the raw row stays, visibly
     if strategy == "item_actor_pat" and str(candidate.get("actor") or "").strip():
         # #2156: the raw per-item reference of a PAT-attributed write, read by the decide
         # gate (``_approval_actor_ready``) — the same value ``actor_name`` already shows.

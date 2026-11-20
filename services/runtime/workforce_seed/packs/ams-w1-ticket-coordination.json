@@ -49,7 +49,8 @@
     "#2201 phase 2 (K5, 2026-11-20, spec ams-use-case-contract R-8): W1-01 1.50.0 — a chat turn that is only a ticket key / link starts W1-01 with ticket = {key} (input ticket x-agentos-derive into=key, projects ${tenant.ams_projects}, verified by jira-requester-read.jira_get_issue with the ASKER's PAT; server = generator workflow_inputs.read_servers). s00_run_mode: chat = 1 only when the server-owned _trigger.kind == 'chat' (intent/dispatch.start_run); scanner / Portal / golden ⇒ 0. s06_chat_confirm (approval, guard chat == 1, approver_role ams.approver (Pass 3: SoD TD-0465 — the asker is the run's initiator and may not decide it; the card names the asker)): card ticket → use case + route_reason, missing data, Monitor, 'chạy không?'; s04_approval, s05_jira_add_comment, s07c_action, s07e_fields_handoff, s07f_transition_handoff depend on it. Guard false ⇒ auto-skipped (scanner run unchanged); rejected ⇒ break, nothing written. s04 summary reads s01a when ticket has only a key; s07c item_version already falls back to s01a.updated. Edited in the finished pack like #2154/#2160/#2190 (overlay W1-01 predates these steps).",
     "#2053 (2026-11-19, mentor approve): INC-02.3 joins the auto flow without touching the logic of the standard process. wf_ams_w1_01 1.51.0 appends wf_ams_inc_02_3 to the allowed targets of s07c_action (the list keeps only published workflows; INC-02.3 is declared published in the W4 pack, 1.5.0); ams_use_case_keywords 1.13.0 adds five FADS rows for INC-02.3 from the AMS sheet keywords (lỗi UI / padding / layout 1, hình ảnh sản phẩm 0.5, title 0.25); INC-02.1 / 02.2 have no keyword rows yet and the SR-23.x FADS rows share none of these words. handoff_inputs of s07c_action is NOT widened with product_ref: INC-02.3 reads it from the ticket on handoff (x-agentos-derive.on_handoff), so the 50 other published workflows keep their inputs. Finished pack edited by hand like #2090 / #2259.",
     "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.32.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI).",
-    "#2357 (2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): W1-01 1.52.0 — s07d_fields binds ams_ticket_fields_plan@1.2.0: applies = the ticket has a project_key (was: the use case has a route, #2332), so the Monitor gate (s07e_fields_handoff → W1-02, s07f, s05a) also runs for a ticket that cannot be classified (s07b_route without workflow_id): it gets a Monitor like every other AMS ticket, with blank PL / Epic / Assignee (they follow the use case rows ⇒ none without a route). s07c_action stays skipped for it, and its degrade_when_skipped case «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay» moved to the FIRST place (R-3: every true case is rendered and joined in order — run_terminal._case_reasons — so the run leads with «chưa nhận diện được quy trình… chạy tay» and then says the ticket was handed to W1-02 for a Monitor); a ticket with a route never matches it, so its reasons are unchanged. Ask-back guards (s04 / s05) unchanged: they still need a route (#2154). W2 wf_ams_inc_15_1 and block ams_ticket_intake keep ams_ticket_fields_plan@1.1.0 (chatbot branch always has a route). Edited in the finished pack like #2332/#2333."
+    "#2357 (2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): W1-01 1.52.0 — s07d_fields binds ams_ticket_fields_plan@1.2.0: applies = the ticket has a project_key (was: the use case has a route, #2332), so the Monitor gate (s07e_fields_handoff → W1-02, s07f, s05a) also runs for a ticket that cannot be classified (s07b_route without workflow_id): it gets a Monitor like every other AMS ticket, with blank PL / Epic / Assignee (they follow the use case rows ⇒ none without a route). s07c_action stays skipped for it, and its degrade_when_skipped case «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay» moved to the FIRST place (R-3: every true case is rendered and joined in order — run_terminal._case_reasons — so the run leads with «chưa nhận diện được quy trình… chạy tay» and then says the ticket was handed to W1-02 for a Monitor); a ticket with a route never matches it, so its reasons are unchanged. Ask-back guards (s04 / s05) unchanged: they still need a route (#2154). W2 wf_ams_inc_15_1 and block ams_ticket_intake keep ams_ticket_fields_plan@1.1.0 (chatbot branch always has a route). Edited in the finished pack like #2332/#2333.",
+    "#2361 (2026-11-20, spec ams-use-case-contract R-12): W1-02 1.33.0 — the approval card shows only what the approver needs: title \"<KEY> · Gắn PL và chuyển team dự án\" (no [MODE ASSIGN], no (bước N)); the summary drops the \"Trường chưa ghi lên Jira\" line (skip_note stays in s02e rows_derived for logs) and ends with the hint \"Duyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.\" on s05/s05c/s05t/s05a. The planned-action lines (Sẽ ghi lên Jira: PL · …) come from the shared tools/approval_labels.json, not from this pack."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5353,7 +5354,7 @@
                 },
                 {
                   "as": "card_title",
-                  "expr": "'[' + col['run_mode'] + ' ASSIGN][' + cell_text(col['issue_key']) + '] Gắn trường monitor và chuyển team dự án (bước 5)'"
+                  "expr": "cell_text(col['issue_key']) + ' · Gắn Monitor và chuyển team dự án'"
                 },
                 {
                   "as": "monitor_in",
@@ -5385,7 +5386,7 @@
                 },
                 {
                   "as": "card_title_run",
-                  "expr": "('[' + col['run_mode'] + ' ASSIGN][' + cell_text(col['issue_key']) + '] Gắn PL theo kết luận và chuyển team dự án (bước 5)') if col['conclusion_run'] else col['card_title']"
+                  "expr": "(cell_text(col['issue_key']) + ' · Gắn PL và chuyển team dự án') if col['conclusion_run'] else col['card_title']"
                 },
                 {
                   "as": "reply_run",
@@ -5742,7 +5743,7 @@
                 },
                 {
                   "as": "card_plan_note",
-                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi') + (('\\nTrường chưa ghi lên Jira: ' + col['skip_note']) if cell_text(col['skip_note']) != '' else ''))"
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi'))"
                 }
               ]
             },
@@ -6104,7 +6105,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -6637,7 +6638,7 @@
             "payload": {
               "title": "Kéo ticket ${issue_key} sang 1. Confirm (đã có xác nhận của TBP)",
               "approver_hint": "AMS xác nhận trên AgentOS — chỉ chuyển trạng thái, không ghi trường, không comment; ghi bằng tài khoản Monitor của ticket",
-              "summary": "Ticket ${issue_key} đã có Monitor và vừa có xác nhận đồng ý cấp quyền: AMS xác nhận chuyển ticket sang 1. Confirm.",
+              "summary": "Ticket ${issue_key} đã có Monitor và vừa có xác nhận đồng ý cấp quyền: AMS xác nhận chuyển ticket sang 1. Confirm.\n\nDuyệt để chuyển trạng thái ticket; Từ chối nếu chưa nên chuyển.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -6833,7 +6834,7 @@
             "payload": {
               "title": "Gắn Assignee = Monitor cho ticket ${issue_key}",
               "approver_hint": "AMS xác nhận trên AgentOS — chỉ ghi Assignee, không ghi trường khác, không comment, không chuyển trạng thái; ghi bằng tài khoản Monitor hiện tại của ticket",
-              "summary": "Ticket ${issue_key} đã có Monitor thuộc đội AMS và chưa có Assignee: AMS xác nhận gắn Assignee = Monitor.",
+              "summary": "Ticket ${issue_key} đã có Monitor thuộc đội AMS và chưa có Assignee: AMS xác nhận gắn Assignee = Monitor.\n\nDuyệt để gắn người phụ trách; Từ chối nếu chưa đúng người.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -6996,7 +6997,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS — PL, người phụ trách, hạn xử lý theo kết luận của quy trình kiểm tra; muốn sửa thì Từ chối rồi chạy lại tay; ghi bằng tài khoản Monitor của ticket",
-              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}",
+              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -7519,7 +7520,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.32.0"
+      "version": "1.33.0"
     },
     {
       "data_classes": [

@@ -189,14 +189,13 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.32.0"  # #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
+    assert _wf()["version"] == "1.33.0"  # #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
-    assert s00["card_title_run"] == ("[AUTO ASSIGN][" + KEY + "] Gắn PL theo kết luận và "
-                                     "chuyển team dự án (bước 5)")
+    assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
         s00 = _run_vars(**inputs)["s00_run_inputs"]["rows_derived"][0]
         assert s00["card_title_run"] == s00["card_title"]  # scan / manual title unchanged
-        assert "Gắn trường monitor" in s00["card_title_run"]
+        assert "Gắn Monitor" in s00["card_title_run"]
     row = _steps()["s02g_card_title"]["inputs"]["rows"][0]
     assert row["card_title_base"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
 

@@ -22035,6 +22035,10 @@
     "defaultMessage": "Thực hiện bằng tài khoản dịch vụ",
     "description": "Quyền dùng để ghi"
   },
+  "work.approvals.planned.technical": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
+  },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",
     "description": "Quyền dùng để ghi"
