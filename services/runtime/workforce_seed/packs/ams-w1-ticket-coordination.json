@@ -53,7 +53,9 @@
     "#2361 (2026-11-20, spec ams-use-case-contract R-12): W1-02 1.33.0 — the approval card shows only what the approver needs: title \"<KEY> · Gắn PL và chuyển team dự án\" (no [MODE ASSIGN], no (bước N)); the summary drops the \"Trường chưa ghi lên Jira\" line (skip_note stays in s02e rows_derived for logs) and ends with the hint \"Duyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.\" on s05/s05c/s05t/s05a. The planned-action lines (Sẽ ghi lên Jira: PL · …) come from the shared tools/approval_labels.json, not from this pack.",
     "#2345 (2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): W1-01 1.53.0 — the item_version of every W1-01 hand-off (s07c_action, s07e_fields_handoff, s07f_transition_handoff) is no longer ticket `updated` (it moves on every AgentOS / AMS write: comment, assignee, PL, Monitor, priority — FADS-52361 assignee edit ⇒ run_15bd1eedb7c74c1f s07c reused:false ⇒ duplicate INC-08.1 run_6d1f6d33dfd04b33 + duplicate W1-02 card) but s03v_requester_version.rows_derived.0.version (ams_requester_version@1.0.0): the moment of the last comment / attachment of the REQUESTER, ticket `updated` when the ticket is in a Re-Open status (new table ams_reopen_statuses 1.0.0, one source), `created` before any requester activity. Only the requester (esp. after an ask-back) or a Re-Open re-runs a use case already handed; the engine also dedupes a degraded / partially_failed hand that carries an item_version (handoff_version.retryable_statuses). W1-02 1.33.0 (content = #2361 slice 1, unchanged) is bumped past origin/ci's W1-02 1.32.0 (#2360, other content): one version never ships two definitions (check_pack_versions --base origin/ci). Edited in the finished pack only, like #2332/#2333.",
     "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)",
-    "#2366 (2026-11-20, spec ams-w1-02-aegis R-22 / AD-W2-29 / T-21, B approve 2026-11-20): W1-02 1.35.0 — lane phiếu kết luận chọn theo Monitor TRÊN TICKET, không theo Monitor của lượt. s02h_ticket_state bỏ input run_monitor (không còn đọc ${monitor}); conclusion_lane = conclusion_run and ticket_monitor đúng dạng username (^[A-Za-z0-9._-]{2,64}$) and monitor_in_ams (ticket_monitor = s02a_jira_get_issue.monitor_name, cách W1-01 đọc). Root: FADS-52363 (run_2bc45d9458ef4b81) — lượt chuyển giao từ INC-02.3 không kèm monitor nên conclusion_lane sai dù ticket có Monitor AMS ⇒ phiếu s05_approval; AMS sửa Monitor trên phiếu ⇒ s02h chạy lại ⇒ conclusion_lane đổi ⇒ guard «not conclusion_lane» của chính phiếu sai ⇒ approval_amendments.recheck_problem mở lại phiếu mãi. Nay lane không phụ thuộc Monitor của lượt nên sửa Monitor không đổi lane (s02h vẫn chạy lại vì s00_run_inputs đọc monitor, nhưng ra cùng kết quả). Đánh đổi (AD-W2-29): lượt cha truyền Monitor mà ticket chưa có Monitor ⇒ phiếu s05_approval điền sẵn Monitor (duyệt tay). Hàng actor s05cz đã lấy Monitor đang trên ticket khi lượt không chọn Monitor (#2259). Không logic theo use case. Sửa ở pack thành phẩm như #2226/#2259."
+    "#2366 (2026-11-20, spec ams-w1-02-aegis R-22 / AD-W2-29 / T-21, B approve 2026-11-20): W1-02 1.35.0 — lane phiếu kết luận chọn theo Monitor TRÊN TICKET, không theo Monitor của lượt. s02h_ticket_state bỏ input run_monitor (không còn đọc ${monitor}); conclusion_lane = conclusion_run and ticket_monitor đúng dạng username (^[A-Za-z0-9._-]{2,64}$) and monitor_in_ams (ticket_monitor = s02a_jira_get_issue.monitor_name, cách W1-01 đọc). Root: FADS-52363 (run_2bc45d9458ef4b81) — lượt chuyển giao từ INC-02.3 không kèm monitor nên conclusion_lane sai dù ticket có Monitor AMS ⇒ phiếu s05_approval; AMS sửa Monitor trên phiếu ⇒ s02h chạy lại ⇒ conclusion_lane đổi ⇒ guard «not conclusion_lane» của chính phiếu sai ⇒ approval_amendments.recheck_problem mở lại phiếu mãi. Nay lane không phụ thuộc Monitor của lượt nên sửa Monitor không đổi lane (s02h vẫn chạy lại vì s00_run_inputs đọc monitor, nhưng ra cùng kết quả). Đánh đổi (AD-W2-29): lượt cha truyền Monitor mà ticket chưa có Monitor ⇒ phiếu s05_approval điền sẵn Monitor (duyệt tay). Hàng actor s05cz đã lấy Monitor đang trên ticket khi lượt không chọn Monitor (#2259). Không logic theo use case. Sửa ở pack thành phẩm như #2226/#2259.",
+    "#2371 (2026-11-20, spec ams-use-case-contract R-1b/R-2): thiếu dữ liệu ⇒ W1-02 giữ trạng thái. W1-01 1.53.1 — `confirmed` handed to W1-02 by s07e_fields_handoff and s07f_transition_handoff = new column_derive s08m_confirm_data.confirmed = s08k_confirm_gate.confirmed and s03_evaluator.verdict.blocked == 0 (one source, no per-use-case condition; handoff_inputs resolve paths, not expressions): FADS-52379 (data missing, no Monitor) was handed confirmed:true ⇒ W1-02 moved OPEN → 1. Confirm. W1-02 still sets Monitor + note, no transition. Edited in the finished pack only, like #2345.",
+    "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)"
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4789,8 +4791,41 @@
           },
           {
             "depends_on": [
+              "s08k_confirm_gate",
+              "s03_evaluator"
+            ],
+            "id": "s08m_confirm_data",
+            "inputs": {
+              "rows": [
+                {
+                  "gate": "${s08k_confirm_gate.rows_derived.0.confirmed}",
+                  "blocked": "${s03_evaluator.verdict.blocked}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "confirmed",
+                  "expr": "True if col['gate'] == True and num(col['blocked']) == 0 else False"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.9",
+            "title": "#2371: `confirmed` chuyển sang W1-02 = cổng xác nhận đúng VÀ dữ liệu bắt buộc đủ (blocked == 0); thiếu dữ liệu ⇒ false, W1-02 giữ trạng thái",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s07d_fields",
               "s08k_confirm_gate",
+              "s08m_confirm_data",
+              "s03_evaluator",
               "s06_chat_confirm",
               "s03v_requester_version"
             ],
@@ -4806,7 +4841,7 @@
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
                 "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
                 "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
-                "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}",
+                "confirmed": "${s08m_confirm_data.rows_derived.0.confirmed}",
                 "transition_only": true
               },
               "target_workflow": "wf_ams_w1_02",
@@ -4832,6 +4867,7 @@
             "depends_on": [
               "s07d_fields",
               "s08k_confirm_gate",
+              "s08m_confirm_data",
               "s03_evaluator",
               "s03b_ask_reasons",
               "s06_chat_confirm",
@@ -4854,7 +4890,7 @@
                 "fields_only": true,
                 "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
                 "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
-                "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}",
+                "confirmed": "${s08m_confirm_data.rows_derived.0.confirmed}",
                 "ticket_note": "${s03b_ask_reasons.rows_derived.0.ask_text || ''}",
                 "assign_only": "${s07d_fields.rows_derived.0.assign_only}"
               },
@@ -5116,7 +5152,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.53.0"
+      "version": "1.53.1"
     },
     {
       "data_classes": [

@@ -600,7 +600,7 @@ class GoldenEngine:
 
             params = _resolve_value(step["inputs"], vars_, fail_loud=True)
             target = allowed_target(params, str(params["target_workflow"]), self.tenant or "")
-            return {"run_id": f"child_{run['run_id']}", "target_workflow": target}
+            return {"run_id": f"child_{run['run_id']}", "target_workflow": target, "inputs": params.get("inputs") or {}}  # noqa: E501 — #2371 golden asserts what is handed
         spec = step["config"]["skill_spec"]
         wiring = self.bindings.get(state["compiled"].canonical, {}).get(step["id"])
         if wiring is not None:

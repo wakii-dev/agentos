@@ -90,10 +90,11 @@ MISSING = ("", "")
 
 
 def _gate_vars(use_case: str, facts: tuple[str, str] | None, status: str = "0. OPEN",
-               monitor: str = "") -> dict:
+               monitor: str = "", blocked: int = 0) -> dict:
     """W1-01 blackboard after ``s08k_confirm_gate``; ``facts=None`` ⇒ the s08 steps skipped.
     ``table`` = the pack's rows, as the install binds ``${table.X}`` (#2160: the Open group)."""
     vars_ = {"ticket": {"key": "TADS-1"}, "table": _tables(),
+             "s03_evaluator": {"verdict": {"blocked": blocked}},      # #2371
              "s01a_jira_get_issue": {"status": status, "issuetype": "Incident"},
              "s07a_project_key": {"rows_derived": [{"project_key": "TADS"}]},
              "s07b_route": {"rows_mapped": [_route_row(use_case)]},
@@ -109,6 +110,9 @@ def _gate_vars(use_case: str, facts: tuple[str, str] | None, status: str = "0. O
     step = _steps(W1_01)["s08k_confirm_gate"]
     row = _resolve(step["inputs"]["rows"][0], vars_)
     vars_["s08k_confirm_gate"] = {"rows_derived": [_derive(step, row)]}
+    final = _steps(W1_01)["s08m_confirm_data"]                      # #2371
+    vars_["s08m_confirm_data"] = {"rows_derived": [
+        _derive(final, _resolve(final["inputs"]["rows"][0], vars_))]}
     return vars_
 
 
@@ -147,7 +151,7 @@ def test_the_fields_hand_off_waits_for_the_gate_and_passes_confirmed():
     early = w1["s07e_fields_handoff"]
     assert "s08k_confirm_gate" in early["depends_on"]
     assert early["params"]["handoff_inputs"]["confirmed"] == \
-        "${s08k_confirm_gate.rows_derived.0.confirmed}"
+        "${s08m_confirm_data.rows_derived.0.confirmed}"
     assert set(w1["s08k_confirm_gate"]["depends_on"]) >= {"s08c_confirm_facts"}
     order = list(w1)
     assert order.index("s08c_confirm_facts") < order.index("s08k_confirm_gate") \
@@ -307,3 +311,30 @@ def test_the_versions_moved():
 
     assert ver(_wf(W1_01)["version"]) >= (1, 42, 0)   # #2160: Open group from ams_open_statuses
     assert ver(_wf(W1_02)["version"]) >= (1, 20, 0)
+
+
+@pytest.mark.parametrize("use_case,facts", [("SR-10.1", VALID), ("INC-21.1", None)])
+def test_missing_data_hands_w1_02_confirmed_false_whatever_the_gate_says(use_case, facts):
+    """#2371: confirmed = confirm gate AND data complete (blocked == 0) — ONE expression for
+    every use case; data missing ⇒ W1-02 still sets the Monitor but keeps the status."""
+    w1 = _steps(W1_01)
+    expr = "${s08m_confirm_data.rows_derived.0.confirmed}"
+    for sid in ("s07e_fields_handoff", "s07f_transition_handoff"):
+        assert "s08m_confirm_data" in w1[sid]["depends_on"], sid
+        assert w1[sid]["params"]["handoff_inputs"]["confirmed"] == expr
+    inputs = w1["s07e_fields_handoff"]["params"]["handoff_inputs"]
+    complete = _gate_vars(use_case, facts, monitor="", blocked=0)
+    blocked = _gate_vars(use_case, facts, monitor="", blocked=1)
+    assert _gate(blocked)["confirmed"] is True        # the gate alone cannot see the data
+    assert set(w1["s08m_confirm_data"]["depends_on"]) == {"s08k_confirm_gate", "s03_evaluator"}
+    assert _resolve(inputs, complete)["confirmed"] is True
+    assert _resolve(inputs, blocked)["confirmed"] is False
+    step = w1["s07f_transition_handoff"]
+    with_monitor = _gate_vars("SR-10.1", VALID, monitor="66096", blocked=1)
+    assert _guard(step["guard"], with_monitor) is True
+    assert _resolve(step["params"]["handoff_inputs"], with_monitor)["confirmed"] is False
+
+
+def test_w1_02_handed_confirmed_false_makes_no_transition():
+    """#2371 end of the chain: the W1-02 run that W1-01 hands confirmed=false moves nothing."""
+    assert set(_transitions(_w1_02_vars(confirmed=False)).values()) == {False}
