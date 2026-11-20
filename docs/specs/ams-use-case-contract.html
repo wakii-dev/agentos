@@ -88,6 +88,7 @@
       <tr><td>2026-11-19</td><td>B xác nhận Rev 2 (K5 qua khối tiếp nhận chung; K2 mọi route chờ Monitor). T-0 tái hiện xong (#2331): gốc vòng lặp xác nhận (comment của chính chuỗi đổi <code>updated</code> + degraded được giao lại + handoff không item_key). Nghi vấn "2 chuỗi/lượt" đã loại: là 2 ticket clone khác nhau (TADS-67302, TADS-67312).</td></tr>
       <tr><td>2026-11-20</td><td>R-12 + T-11 (#2361 lát 1, chủ dự án duyệt bố cục): thẻ duyệt chỉ hiện điều người duyệt cần — tiêu đề gọn, “Sẽ ghi lên Jira: …”, chi tiết kỹ thuật gập; W1-02 1.32.0.</td></tr>
       <tr><td>2026-11-20</td><td>R-4 + T-12 (#2345 K4b, chủ dự án duyệt thiết kế): khoá theo ticket — <code>item_version</code> của mọi handoff W1-01 = mốc thay đổi do <b>requester</b> (skill <code>ams_requester_version</code>), không phải Jira <code>updated</code>; Re-Open (bảng <code>ams_reopen_statuses</code>) ⇒ <code>updated</code>; hand degraded/partially_failed có version cũng được dedupe. <code>item_key</code> mặc định cho 35 bước: ngoài phạm vi, tách #2365.</td></tr>
+      <tr><td>2026-11-20</td><td>Follow-up #2361 (chủ dự án quyết định): AMS <b>từ chối</b> phiếu W1-02 trên AgentOS thì <b>không comment</b> lên ticket Jira; vẫn gán người từ chối làm Assignee/Monitor. Bỏ s05r_jira_add_comment / s05kr_jira_add_comment; W1-02 1.34.0.</td></tr>
     </table>
   </section>
 

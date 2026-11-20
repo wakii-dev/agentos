@@ -79,10 +79,10 @@ CARD_OF = {"review": OLD_CARD, "conclusion": CARD, "confirm": CONFIRM_CARD, "ass
 WRITES_OF = {
     "s05z_actor": ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_update_issue",
                    "s07c_jira_transition"),
-    "s05rz_actor": ("s05r_jira_add_comment", "s05r_jira_update_issue"),
+    "s05rz_actor": ("s05r_jira_update_issue",),
     "s05cz_actor": ("s06ka_jira_add_attachment", "s06kb_jira_add_comment",
                     "s06kc_jira_update_issue", "s07kc_jira_transition"),
-    "s05krz_actor": ("s05kr_jira_add_comment", "s05kr_jira_update_issue"),
+    "s05krz_actor": ("s05kr_jira_update_issue",),
     "s05tz_actor": ("s07t3_jira_transition",),
     "s05az_actor": (ASSIGN_WRITE,),
 }
@@ -495,7 +495,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
     steps = _steps()
     needle = "not s00_run_inputs.rows_derived.0.assign_only_run"
     for sid in ("s05_approval", "s05rx_jira_get_issue", "s05ry_monitor_email", "s05rz_actor",
-                "s05r_rejecter", "s05r_jira_add_comment", "s05r_jira_update_issue",
+                "s05r_rejecter", "s05r_jira_update_issue",
                 "s05x_jira_get_issue", "s05y_monitor_email", "s05z_actor",
                 "s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_update_issue",
                 "s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition"):
@@ -506,7 +506,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
 
 def test_versions_and_overlay_follow():
     wf01 = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert (wf01["version"], _wf()["version"]) == ("1.53.0", "1.33.0")  # #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
+    assert (wf01["version"], _wf()["version"]) == ("1.53.0", "1.34.0")  # #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0)
     overlay = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
     assert overlay["version"] == _wf()["version"]
 

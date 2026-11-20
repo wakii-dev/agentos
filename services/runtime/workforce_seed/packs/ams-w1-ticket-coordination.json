@@ -51,7 +51,8 @@
     "#2360 (2026-11-20, issue #2360 phần B, B chốt mẫu comment): W1-02 1.32.0 — input team_comment (string, advanced, handoff_only, không bắt buộc): văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển sang (INC-03.1 / INC-03.2 thành công: lời chào «Dear anh/chị <reporter>», Vấn đề, Mã đơn hàng, Dữ liệu đã kiểm tra và bằng chứng, Việc cần team dự án làm, dòng Voucher khi có). Bước mới s04e_comment_text (column_derive, sau s04_narrative, trước hai phiếu duyệt s05_approval / s05c_conclusion_approval): comment_body = team_comment nguyên văn khi có (không rỗng / không chỉ khoảng trắng), không thì đúng mẫu cũ (tóm tắt của mô hình + khối «Đề xuất của nhân viên số AgentOS» + khối «Tóm tắt kết quả kiểm tra»), mẫu cũ nằm ở inputs.rows.0.old_body nên engine ghép như trước (`||` rơi khi None, chuỗi rỗng giữ nguyên). s06b và s06kb đọc ${s04e_comment_text.rows_derived.0.comment_body} (hai nhánh vẫn cùng params). PL, người phụ trách, Due date, Monitor, label, chuyển trạng thái, phiếu duyệt (hiện các trường sẽ ghi) không đổi; không có team_comment ⇒ comment byte-for-byte như 1.29.1 (W2 khác không ảnh hưởng). Không có logic theo use case: văn bản là dữ liệu do bên chuyển giao dựng. Sửa ở pack thành phẩm như #2226/#2259 (overlay chỉ nâng version + khai input). pack_version W1 giữ 0.1.0 (RAI).",
     "#2357 (2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): W1-01 1.52.0 — s07d_fields binds ams_ticket_fields_plan@1.2.0: applies = the ticket has a project_key (was: the use case has a route, #2332), so the Monitor gate (s07e_fields_handoff → W1-02, s07f, s05a) also runs for a ticket that cannot be classified (s07b_route without workflow_id): it gets a Monitor like every other AMS ticket, with blank PL / Epic / Assignee (they follow the use case rows ⇒ none without a route). s07c_action stays skipped for it, and its degrade_when_skipped case «Chưa nhận diện được quy trình… AMS chọn quy trình và chạy tay» moved to the FIRST place (R-3: every true case is rendered and joined in order — run_terminal._case_reasons — so the run leads with «chưa nhận diện được quy trình… chạy tay» and then says the ticket was handed to W1-02 for a Monitor); a ticket with a route never matches it, so its reasons are unchanged. Ask-back guards (s04 / s05) unchanged: they still need a route (#2154). W2 wf_ams_inc_15_1 and block ams_ticket_intake keep ams_ticket_fields_plan@1.1.0 (chatbot branch always has a route). Edited in the finished pack like #2332/#2333.",
     "#2361 (2026-11-20, spec ams-use-case-contract R-12): W1-02 1.33.0 — the approval card shows only what the approver needs: title \"<KEY> · Gắn PL và chuyển team dự án\" (no [MODE ASSIGN], no (bước N)); the summary drops the \"Trường chưa ghi lên Jira\" line (skip_note stays in s02e rows_derived for logs) and ends with the hint \"Duyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.\" on s05/s05c/s05t/s05a. The planned-action lines (Sẽ ghi lên Jira: PL · …) come from the shared tools/approval_labels.json, not from this pack.",
-    "#2345 (2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): W1-01 1.53.0 — the item_version of every W1-01 hand-off (s07c_action, s07e_fields_handoff, s07f_transition_handoff) is no longer ticket `updated` (it moves on every AgentOS / AMS write: comment, assignee, PL, Monitor, priority — FADS-52361 assignee edit ⇒ run_15bd1eedb7c74c1f s07c reused:false ⇒ duplicate INC-08.1 run_6d1f6d33dfd04b33 + duplicate W1-02 card) but s03v_requester_version.rows_derived.0.version (ams_requester_version@1.0.0): the moment of the last comment / attachment of the REQUESTER, ticket `updated` when the ticket is in a Re-Open status (new table ams_reopen_statuses 1.0.0, one source), `created` before any requester activity. Only the requester (esp. after an ask-back) or a Re-Open re-runs a use case already handed; the engine also dedupes a degraded / partially_failed hand that carries an item_version (handoff_version.retryable_statuses). W1-02 1.33.0 (content = #2361 slice 1, unchanged) is bumped past origin/ci's W1-02 1.32.0 (#2360, other content): one version never ships two definitions (check_pack_versions --base origin/ci). Edited in the finished pack only, like #2332/#2333."
+    "#2345 (2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): W1-01 1.53.0 — the item_version of every W1-01 hand-off (s07c_action, s07e_fields_handoff, s07f_transition_handoff) is no longer ticket `updated` (it moves on every AgentOS / AMS write: comment, assignee, PL, Monitor, priority — FADS-52361 assignee edit ⇒ run_15bd1eedb7c74c1f s07c reused:false ⇒ duplicate INC-08.1 run_6d1f6d33dfd04b33 + duplicate W1-02 card) but s03v_requester_version.rows_derived.0.version (ams_requester_version@1.0.0): the moment of the last comment / attachment of the REQUESTER, ticket `updated` when the ticket is in a Re-Open status (new table ams_reopen_statuses 1.0.0, one source), `created` before any requester activity. Only the requester (esp. after an ask-back) or a Re-Open re-runs a use case already handed; the engine also dedupes a degraded / partially_failed hand that carries an item_version (handoff_version.retryable_statuses). W1-02 1.33.0 (content = #2361 slice 1, unchanged) is bumped past origin/ci's W1-02 1.32.0 (#2360, other content): one version never ships two definitions (check_pack_versions --base origin/ci). Edited in the finished pack only, like #2332/#2333.",
+    "#2361 follow-up: từ chối trên AgentOS không comment lên ticket (B 2026-11-20)"
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6202,7 +6203,6 @@
               "s05ry_monitor_email",
               "s05rz_actor",
               "s05r_rejecter",
-              "s05r_jira_add_comment",
               "s05r_jira_update_issue"
             ]
           },
@@ -6371,7 +6371,6 @@
                 {
                   "who": "${s05_approval.decided_by || ''}",
                   "reason": "${s05_approval.reason_note || ''}",
-                  "reporter_name": "${s02a_jira_get_issue.reporter_name || ''}",
                   "monitors": "${table.ams_monitors}",
                   "edit_fields": "${s02b_jira_get_edit_fields.items}"
                 }
@@ -6391,10 +6390,6 @@
                 {
                   "as": "fields",
                   "expr": "{k: v for k, v in [['assignee', ({'name': col['rejecter_username']} if col['rejecter_username'] else None)], ['customfield_11114', ({'name': col['rejecter_username']} if bool(col['monitor_ok']) else None)]] if v}"
-                },
-                {
-                  "as": "comment_body",
-                  "expr": "(('[~' + cell_text(col['reporter_name']) + '] ') if cell_text(col['reporter_name']) != '' else '') + 'AMS đã từ chối xử lý ticket này trên AgentOS. Lý do: ' + (cell_text(col['reason']) or 'không nêu') + '. Nhờ anh/chị bổ sung/làm rõ nếu cần.' + ('' if col['rejecter_username'] else ' (Chưa gắn Assignee/Monitor: không tìm thấy tài khoản Jira của người từ chối trong danh sách AMS.)')"
                 }
               ]
             },
@@ -6410,31 +6405,6 @@
             "depends_on": [
               "s05r_rejecter",
               "s05rz_actor"
-            ],
-            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run",
-            "id": "s05r_jira_add_comment",
-            "params": {
-              "comment_body": "${s05r_rejecter.rows_derived.0.comment_body}",
-              "issue_key": "${item.key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_add_comment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5r.2",
-            "title": "AMS từ chối thẻ: comment lý do lên ticket (đứng tên Monitor)",
-            "type": "ai_generated",
-            "for_each": {
-              "as": "item",
-              "actor_from": "${item.monitor_email}",
-              "max_items": 1,
-              "on_item_error": "fail",
-              "over": "${s05rz_actor.rows_derived || s04c_actor.rows_derived}"
-            }
-          },
-          {
-            "depends_on": [
-              "s05r_jira_add_comment"
             ],
             "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s05r_rejecter.rows_derived.0.fields",
             "id": "s05r_jira_update_issue",
@@ -7069,7 +7039,6 @@
               "s05kry_monitor_email",
               "s05krz_actor",
               "s05kr_rejecter",
-              "s05kr_jira_add_comment",
               "s05kr_jira_update_issue"
             ]
           },
@@ -7238,7 +7207,6 @@
                 {
                   "who": "${s05c_conclusion_approval.decided_by || ''}",
                   "reason": "${s05c_conclusion_approval.reason_note || ''}",
-                  "reporter_name": "${s02a_jira_get_issue.reporter_name || ''}",
                   "monitors": "${table.ams_monitors}",
                   "edit_fields": "${s02b_jira_get_edit_fields.items}"
                 }
@@ -7258,10 +7226,6 @@
                 {
                   "as": "fields",
                   "expr": "{k: v for k, v in [['assignee', ({'name': col['rejecter_username']} if col['rejecter_username'] else None)], ['customfield_11114', ({'name': col['rejecter_username']} if bool(col['monitor_ok']) else None)]] if v}"
-                },
-                {
-                  "as": "comment_body",
-                  "expr": "(('[~' + cell_text(col['reporter_name']) + '] ') if cell_text(col['reporter_name']) != '' else '') + 'AMS đã từ chối xử lý ticket này trên AgentOS. Lý do: ' + (cell_text(col['reason']) or 'không nêu') + '. Nhờ anh/chị bổ sung/làm rõ nếu cần.' + ('' if col['rejecter_username'] else ' (Chưa gắn Assignee/Monitor: không tìm thấy tài khoản Jira của người từ chối trong danh sách AMS.)')"
                 }
               ]
             },
@@ -7277,31 +7241,6 @@
             "depends_on": [
               "s05kr_rejecter",
               "s05krz_actor"
-            ],
-            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane",
-            "id": "s05kr_jira_add_comment",
-            "params": {
-              "comment_body": "${s05kr_rejecter.rows_derived.0.comment_body}",
-              "issue_key": "${item.key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_write_jira_add_comment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5kr.2",
-            "title": "AMS từ chối phiếu «Gắn PL theo kết luận»: comment lý do lên ticket (đứng tên Monitor)",
-            "type": "ai_generated",
-            "for_each": {
-              "as": "item",
-              "actor_from": "${item.monitor_email}",
-              "max_items": 1,
-              "on_item_error": "fail",
-              "over": "${s05krz_actor.rows_derived || s04c_actor.rows_derived}"
-            }
-          },
-          {
-            "depends_on": [
-              "s05kr_jira_add_comment"
             ],
             "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and s05kr_rejecter.rows_derived.0.fields",
             "id": "s05kr_jira_update_issue",
@@ -7568,7 +7507,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.33.0"
+      "version": "1.34.0"
     },
     {
       "data_classes": [
