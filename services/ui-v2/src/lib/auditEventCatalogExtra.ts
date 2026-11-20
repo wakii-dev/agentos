@@ -8,6 +8,7 @@
  */
 import { defineMessages } from "@/lib/i18n";
 import type { CatalogSeverity } from "@/lib/auditEventCatalog";
+import { TICKET_EVENT_META } from "@/lib/auditEventCatalogTicket";
 
 const M = defineMessages({
   approvalSelfDecided: { id: "admin.audit.event.approval-self-decided", defaultMessage: "Người khởi tự quyết phiếu của mình", description: "Nhãn loại sự kiện nhật ký `approval.self_decided`" },
@@ -47,6 +48,7 @@ const M = defineMessages({
 });
 
 export const EXTRA_EVENT_META = {
+  ...TICKET_EVENT_META,
   "approval.approver_missing": { label: M.approvalApproverMissing, severity: "err" },
   "approval.file_previewed": { label: M.approvalFilePreviewed, severity: "ok" },
   "awaiting_login": { label: M.awaitingLogin, severity: "warn" },

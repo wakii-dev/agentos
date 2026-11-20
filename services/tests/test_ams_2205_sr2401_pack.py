@@ -107,7 +107,13 @@ def test_the_person_conclusions_carry_the_developer_as_data_the_others_carry_nob
 def test_the_golden_has_a_case_per_conclusion_and_runs_offline():
     seen = {_cases()[c]["expect"]["decisions"].get(D) for c in _cases()}
     assert set(CONCLUSIONS) <= seen
-    assert {c["expect"]["decisions"]["run.status"] for c in _cases().values()} == {"succeeded", "degraded"}
+    # #2352 (approvals-rejected-block-failed-runs R-3): a read that failed on a system fault
+    # (aegis 504) still concludes read_failed, but its hand-off to W1-02 is held ⇒ failed
+    assert {c["expect"]["decisions"]["run.status"] for c in _cases().values()} == {
+        "succeeded", "degraded", "failed"}
+    assert {cid for cid, c in _cases().items()
+            if c["expect"]["decisions"]["run.status"] == "failed"} == {
+        "e_read_failed_504_is_not_orphan"}
     assert all(c["expect"]["decisions"]["writes"] == 0 for c in _cases().values())
     for cid in _cases():
         assert _value(cid, "run.status") == _cases()[cid]["expect"]["decisions"]["run.status"]

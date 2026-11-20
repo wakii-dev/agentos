@@ -344,7 +344,9 @@ def build_app(server_key: str) -> Starlette:
                 run_id=(getattr(request, "headers", None) or {}).get(RUN_HEADER_NAME))
         except jsonschema.ValidationError as exc:
             return _tool_error("invalid_arguments", f"Tham số không hợp lệ: {exc.message}")
-        except MockToolError as exc:  # the upstream's own refusal text, no contract code
+        except MockToolError as exc:  # the upstream's own refusal text (+ a declared code)
+            if exc.code:  # the SDK tool-error shape: the hub records this code (#2352)
+                return _tool_error(exc.code, exc.text)
             return CallToolResult(content=[TextContent(type="text", text=exc.text)],
                                   is_error=True)
         except MockFixtureError as exc:

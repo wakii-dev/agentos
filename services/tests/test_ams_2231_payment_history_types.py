@@ -16,8 +16,9 @@ Two faults in a row on one order paid by bank transfer:
    requester was asked for nothing they did wrong. Now a failed read of an order (the for_each
    ``report[j].status`` failed / degraded, or ``items[j]`` None while the order has a payment
    code) makes that order ``lookup_error`` ⇒ ``order_lookup_error`` ⇒ the ticket's
-   ``lookup_error`` stop (a note for the Monitor, run degraded). Generic over the report: no
-   per-order, per-tool or per-error branch.
+   ``lookup_error`` stop. Since #2352 (R-3) that stop is a system fault of the run: its note to
+   the Monitor (W1-04) is held and the run fails (a "Chạy lỗi" row instead of a comment). Generic
+   over the report: no per-order, per-tool or per-error branch.
 
 Offline, no DB: the pack's own expressions run through ``specs.expr_engine`` (as the
 ``column_derive`` op runs them) and the goldens on the shared fake engine.
@@ -355,8 +356,11 @@ def test_the_golden_has_the_two_new_cases(wf):
     assert failed["outputs.s06a_detect.decisions.0.check_id"] == "order_lookup_error"
     assert failed["outputs.s06c_ticket_decision.decisions.0.check_id"] == "lookup_error"
     assert failed["outputs.s06f_ticket_text.rows_derived.0.stop_to_monitor"] == 1
-    assert failed["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
-    assert failed["run.status"] == "degraded"
+    # #2352 (approvals-rejected-block-failed-runs R-3): the history read failed on a system fault
+    # (504) ⇒ the hand-off of the Monitor's note to W1-04 is held, the run fails (no comment)
+    assert failed["outputs.s06j_handoff.target_workflow"] == {"$present": False}
+    assert failed["steps.s06j_handoff.status"] == "failed"
+    assert failed["run.status"] == "failed"
 
 
 def _run(tmp_path, monkeypatch, wf: str, pack: dict) -> set[str]:

@@ -237,6 +237,10 @@ _EXPECTED_DEFAULTS = {
                              "marketing.lead", "ams.lead", "kb.lead"),
     # spec platform-feedback R-24 (B 2026-11-17): AMS lead reads every report, read-only.
     "feedback.view_all": ("ams.lead",),
+    # spec approvals-rejected-block-failed-runs R-6/D-4 (_approval_scope.py): who sees the
+    # decided approvals + failed-run rows of their domain, and who may re-run / resolve one.
+    "approvals.view_domain": ("ams.lead", "ams.auditor"),
+    "approvals.failed_runs.act": ("ams.lead", "ams.operator", "ams.approver"),
     # spec cross-tenant-staff R-1 (_people_permissions.py): the domain leads + admin.
     "people.cross_tenant.manage": ("finance.tax_lead", "hr.lead", "legal.lead",
                                    "ecommerce.lead", "marketing.lead", "ams.lead",

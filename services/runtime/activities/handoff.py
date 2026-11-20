@@ -79,6 +79,26 @@ def _run_row(store: Any, run_id: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def _hold_system_fault(store: Any, run_id: str, tenant_id: str,
+                       payload: dict[str, Any] | None = None) -> None:
+    """Nothing is handed on after a system fault of the PARENT run (``SystemFaultHeld``,
+    non-retryable): a hand-off is the door a failed lookup would otherwise turn into a comment
+    (spec approvals-rejected-block-failed-runs D-2). Both engines pass here. A held hand-off is
+    recorded (target + redacted business inputs, ``run_held_writes``) for the "Chạy lỗi" detail."""
+    from ..run_faults import HELD_CODE, assert_no_system_fault
+    from ..run_held_writes import held_handoff
+    from ..triggers.targets import SpawnRefused
+
+    step = payload or {}
+    with store._conn() as conn:
+        assert_no_system_fault(store, conn, run_id, tenant_id=tenant_id, door="handoff",
+                               refuse=lambda message: SpawnRefused(message, code=HELD_CODE),
+                               held=lambda: held_handoff(
+                                   step_id=step.get("step_id"),
+                                   target_workflow=step.get("target_workflow"),
+                                   inputs=step.get("inputs"), tenant_id=tenant_id))
+
+
 def _utc_text(moment: Any) -> str | None:
     """A run's start as UTC ISO text, the shape log sources write (``…T02:15:04.120000Z``), so a
     target can compare it with a log line's time. Unknown ⇒ ``None``, never a made-up time."""
@@ -290,6 +310,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     parent = _run_row(store, parent_run_id)
     if parent is None:
         raise SpawnRefused(f"không có run cha {parent_run_id!r}", code="HandoffParentNotFound")
+    _hold_system_fault(store, parent_run_id, parent["tenant_id"], payload)
     tenant_id = parent["tenant_id"]
     target_id = tenant_instance(store, allowed_target(payload, target_id, tenant_id),
                                 tenant_id)

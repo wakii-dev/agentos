@@ -216,6 +216,7 @@ def handoff_boundary(monkeypatch):
                             {'inputs': items(), 'steps': []})
     monkeypatch.setattr(handoff, '_run_row', lambda *a: parent)
     monkeypatch.setattr(handoff, 'ancestor_workflows', lambda *a: ['wf_parent'])
+    monkeypatch.setattr(handoff, '_hold_system_fault', lambda *a: None)  # ledger read: PG only
     monkeypatch.setattr(handoff, 'tenant_instance', lambda s, t, tenant: t)
     monkeypatch.setattr(targets, 'load_target', lambda *a: target)
     monkeypatch.setattr(config, 'derive_hosts', lambda *_: HOSTS)
