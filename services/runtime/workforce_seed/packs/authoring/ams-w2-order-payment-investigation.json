@@ -25,7 +25,8 @@
     "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): ams_w2_conclusions 1.25.0 thêm cột epic (rỗng mặc định = W1-02 ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic», không ghi trường Epic). wf_ams_inc_08_1 1.8.0: s03d_order_lines reply_result_line / reply_cause_line (xem phần «Rà K4» cuối dòng), s03e_ticket_text reply_result / reply_cause; s03h_handoff truyền reply_result / reply_cause / epic cho W1-02 (business_keys thêm reply_result / reply_cause: kết luận đổi ⇒ thẻ mới, không giữ phản hồi cũ). W1-02 1.30.0 chuyển tiếp W1-04 phản hồi requester. Rà K4 (P2-1/P2-2): phản hồi requester KHÔNG lấy lý do AMS của s03a — hai cột requester_reply_result / requester_reply_cause của ams_w2_conclusions (câu cho shop, theo kết luận; rỗng mặc định); đơn chưa tra được ⇒ «Đơn <mã>: chưa tra được» + s01b unresolved_reply (bản cho requester của unresolved_reason).",
     "#2335 (K6, R-6): INC-03.1 2.8.1 / INC-03.2 2.7.1 — dòng đầu ghi chú kết quả (s06f_ticket_text) bỏ tiêu đề «Kết quả kiểm tra của nhân viên số AgentOS (RSA … qua aegis):», thay bằng «Kết luận kiểm tra:» (mục AMS yêu cầu bỏ khỏi comment W1-02; nội dung giữ nguyên).",
     "#2335 rà K6 (P1-b): INC-08.1 ghi chú ticket (s03d note_line → s03e ticket_note) chỉ còn «Đơn <mã> — <số tiền đã kiểm>. Kết luận: <câu requester_reply_result>» / «Đơn <mã> — chưa tra được: <unresolved_reply>» — không tên hệ thống (RSA ICT, OMS, isPayment), không PL / người phụ trách, không chỉ dẫn AMS, không số đọc từ ảnh. Chi tiết đối soát cho AMS vẫn ở bảng kết quả (s03g) và ảnh bằng chứng (image_line).",
-    "#2334/#2335 (2026-11-20): patch bumps — ams_w2_conclusions 1.25.0 changed (epic, requester_reply_*); behaviour unchanged (#2066). Version-only: wf_ams_inc_07_1, inc_11_1, inc_14_1, inc_15_1, inc_15_2, inc_21_1, sr_22_1, sr_22_2, sr_22_3, sr_23_1, sr_23_2, sr_23_3, inc_19_1, inc_13_1, sr_13_1, sr_24_1, inc_06_1 (the last ten are fragments); wf_ams_inc_08_1 1.8.1 (#2335 ticket note)."
+    "#2334/#2335 (2026-11-20): patch bumps — ams_w2_conclusions 1.25.0 changed (epic, requester_reply_*); behaviour unchanged (#2066). Version-only: wf_ams_inc_07_1, inc_11_1, inc_14_1, inc_15_1, inc_15_2, inc_21_1, sr_22_1, sr_22_2, sr_22_3, sr_23_1, sr_23_2, sr_23_3, inc_19_1, inc_13_1, sr_13_1, sr_24_1, inc_06_1 (the last ten are fragments); wf_ams_inc_08_1 1.8.1 (#2335 ticket note).",
+    "#2349 (spec ams-use-case-contract R-10, khuôn #2065 / INC-03.1 / INC-14.1; E2E FADS-52332 run_b5e393f5771d440d: s01a_get_order_by_order_code[0] bị aegis từ chối vì ict-order-read token_strategy user chạy trên tài khoản nội bộ của chủ W1-01): wf_ams_inc_08_1 1.9.0 — tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-order-read = item_actor_sso (chỉ INC-08.1; server vẫn user cho SR-02.1 / SR-23.x); s00c_order_codes đọc monitor_email của ticket (s00a), has_monitor, lookup = [{code, monitor_email}] (rỗng khi không có Monitor); s01a for_each over lookup, actor_from ${order.monitor_email}; s01b / s01c guard has_monitor (cùng cổng), các bước sau s01b có degrade «unless» thêm has_monitor != 1 (một lý do duy nhất của s01b, như run_count == 0), degrade «Ticket chưa có Monitor» (0 lời gọi RSA, không kết luận) như INC-14.1. s03h_handoff truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys «monitor» như INC-03.1 s06i / INC-14.1 s03e (AD-8, #2067/#2212): W1-02 bật conclusion_lane (s05c_conclusion_approval)."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -8065,7 +8066,8 @@
                 "typed": "${order_codes?}",
                 "single": "${order_code?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
-                "description": "${s00a_jira_get_issue.description?}"
+                "description": "${s00a_jira_get_issue.description?}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
               }
             ]
           },
@@ -8127,25 +8129,38 @@
               {
                 "as": "codes_phrase",
                 "expr": "'đơn ' + col['codes_text'] if col['count'] > 0 else 'ticket'"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "cell_text(col['monitor_email'])"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if col['monitor_email'] != '' else 0"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'code': c, 'monitor_email': col['monitor_email']} for c in col['run_codes']] if col['has_monitor'] == 1 else []"
               }
             ]
           }
         },
         "s01a_get_order_by_order_code": {
           "params": {
-            "order_code": "${order}"
+            "order_code": "${order.code}"
           },
-          "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán (1.1)",
+          "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán — bằng phiên đăng nhập của Monitor ticket (1.1)",
           "guard": "s00b_media_check.rows_derived.0.has_media",
           "for_each": {
-            "over": "${s00c_order_codes.rows_derived.0.run_codes}",
+            "over": "${s00c_order_codes.rows_derived.0.lookup}",
             "as": "order",
+            "actor_from": "${order.monitor_email}",
             "max_items": 10,
             "on_item_error": "continue"
           }
         },
         "s01b_order_list": {
-          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0",
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor == 1",
           "degrade_when_skipped": {
             "cases": [
               {
@@ -8163,9 +8178,13 @@
               {
                 "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10",
                 "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+              },
+              {
+                "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor != 1",
+                "reason": "Ticket chưa có Monitor — INC-08.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_order_codes.rows_derived.0.codes_phrase}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
               }
             ],
-            "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm hoặc chưa có 1–10 mã đơn. AMS kiểm tra ticket rồi chạy lại."
+            "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm, chưa có 1–10 mã đơn hoặc chưa có Monitor. AMS kiểm tra ticket rồi chạy lại."
           },
           "inputs": {
             "rows": [
@@ -8228,7 +8247,7 @@
             "column": "orders",
             "carry": []
           },
-          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0"
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor == 1"
         },
         "s01d_payments": {
           "inputs": {
@@ -8247,7 +8266,7 @@
               }
             ],
             "reason": "Chưa tra được đơn nào của ticket trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra các mã đơn.",
-            "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0"
+            "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s00c_order_codes.rows_derived.0.has_monitor != 1"
           }
         },
         "s01h_gateway_rows": {
@@ -8267,7 +8286,7 @@
               }
             ],
             "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
-            "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s01b_order_list.rows_derived.0.resolved_count == 0"
+            "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s00c_order_codes.rows_derived.0.has_monitor != 1 or s01b_order_list.rows_derived.0.resolved_count == 0"
           }
         },
         "s01i_oms_rows": {
@@ -9192,6 +9211,7 @@
             "business_keys": [
               "assignee_team",
               "pl",
+              "monitor",
               "reply_cause",
               "reply_result"
             ],
@@ -9210,12 +9230,13 @@
               "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}",
               "epic": "${s03c_conclusion_order.rows_sorted.0.epic?}",
               "reply_result": "${s03e_ticket_text.rows_derived.0.reply_result}",
-              "reply_cause": "${s03e_ticket_text.rows_derived.0.reply_cause}"
+              "reply_cause": "${s03e_ticket_text.rows_derived.0.reply_cause}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}"
             }
           }
         }
       },
-      "version": "1.8.1",
+      "version": "1.9.0",
       "result_steps": [
         {
           "step": "s03g_result",

@@ -1908,6 +1908,9 @@
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso"
+        },
         "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
         "steps": [
           {

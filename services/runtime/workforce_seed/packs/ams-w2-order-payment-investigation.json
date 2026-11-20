@@ -10858,6 +10858,9 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso"
+        },
         "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
         "result_steps": [
           {
@@ -11044,10 +11047,11 @@
             "inputs": {
               "rows": [
                 {
-                  "description": "${s00a_jira_get_issue.description?}",
+                  "typed": "${order_codes?}",
                   "single": "${order_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "typed": "${order_codes?}"
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
                 }
               ]
             },
@@ -11109,6 +11113,18 @@
                 {
                   "as": "codes_phrase",
                   "expr": "'đơn ' + col['codes_text'] if col['count'] > 0 else 'ticket'"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'code': c, 'monitor_email': col['monitor_email']} for c in col['run_codes']] if col['has_monitor'] == 1 else []"
                 }
               ]
             },
@@ -11125,59 +11141,64 @@
               "s00c_order_codes"
             ],
             "for_each": {
+              "over": "${s00c_order_codes.rows_derived.0.lookup}",
               "as": "order",
+              "actor_from": "${order.monitor_email}",
               "max_items": 10,
-              "on_item_error": "continue",
-              "over": "${s00c_order_codes.rows_derived.0.run_codes}"
+              "on_item_error": "continue"
             },
             "guard": "s00b_media_check.rows_derived.0.has_media",
             "id": "s01a_get_order_by_order_code",
             "params": {
-              "order_code": "${order}"
+              "order_code": "${order.code}"
             },
             "skill_ref": {
               "skill_id": "mcp_ict_order_read_get_order_by_order_code",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.1",
-            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán (1.1)",
+            "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán — bằng phiên đăng nhập của Monitor ticket (1.1)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.",
-                  "when": "not s00b_media_check.rows_derived.0.has_media"
+                  "when": "not s00b_media_check.rows_derived.0.has_media",
+                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
                 },
                 {
-                  "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long"
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long",
+                  "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
                 },
                 {
-                  "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long"
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long",
+                  "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
                 },
                 {
-                  "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10"
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10",
+                  "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+                },
+                {
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor != 1",
+                  "reason": "Ticket chưa có Monitor — INC-08.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_order_codes.rows_derived.0.codes_phrase}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
                 }
               ],
-              "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm hoặc chưa có 1–10 mã đơn. AMS kiểm tra ticket rồi chạy lại."
+              "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm, chưa có 1–10 mã đơn hoặc chưa có Monitor. AMS kiểm tra ticket rồi chạy lại."
             },
             "depends_on": [
               "s01a_get_order_by_order_code"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor == 1",
             "id": "s01b_order_list",
             "inputs": {
               "rows": [
                 {
                   "codes": "${s00c_order_codes.rows_derived.0.run_codes}",
                   "items": "${s01a_get_order_by_order_code.items}",
-                  "project": "${project_key}",
                   "report": "${s01a_get_order_by_order_code.report}",
-                  "use_case": "INC-08.1"
+                  "use_case": "INC-08.1",
+                  "project": "${project_key}"
                 }
               ]
             },
@@ -11234,14 +11255,14 @@
             "depends_on": [
               "s01b_order_list"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor == 1",
             "id": "s01c_order_rows",
             "inputs": {
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "carry": [],
-              "column": "orders"
+              "column": "orders",
+              "carry": []
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -11255,12 +11276,12 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "${s01b_order_list.rows_derived.0.unresolved_text}",
-                  "when": "s01b_order_list.rows_derived.0.resolved_count == 0"
+                  "when": "s01b_order_list.rows_derived.0.resolved_count == 0",
+                  "reason": "${s01b_order_list.rows_derived.0.unresolved_text}"
                 }
               ],
               "reason": "Chưa tra được đơn nào của ticket trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra các mã đơn.",
-              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0"
+              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s00c_order_codes.rows_derived.0.has_monitor != 1"
             },
             "depends_on": [
               "s01c_order_rows"
@@ -11271,8 +11292,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "carry": [],
-              "column": "pay_rows"
+              "column": "pay_rows",
+              "carry": []
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -11493,12 +11514,12 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
-                  "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0"
+                  "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0",
+                  "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống."
                 }
               ],
               "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
-              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s01b_order_list.rows_derived.0.resolved_count == 0"
+              "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s00c_order_codes.rows_derived.0.has_monitor != 1 or s01b_order_list.rows_derived.0.resolved_count == 0"
             },
             "depends_on": [
               "s01g_payment_totals"
@@ -11509,8 +11530,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "carry": [],
-              "column": "gw_rows"
+              "column": "gw_rows",
+              "carry": []
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -12436,6 +12457,7 @@
               "business_keys": [
                 "assignee_team",
                 "pl",
+                "monitor",
                 "reply_cause",
                 "reply_result"
               ],
@@ -12447,6 +12469,7 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s03c_conclusion_order.rows_sorted.0.labels?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s03c_conclusion_order.rows_sorted.0.pl}",
                 "project_key": "${project_key}",
                 "reply_cause": "${s03e_ticket_text.rows_derived.0.reply_cause}",
@@ -12499,7 +12522,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.1"
+      "version": "1.9.0"
     },
     {
       "data_classes": [

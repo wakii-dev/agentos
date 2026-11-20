@@ -157,7 +157,7 @@ def test_inc08_concludes_over_every_payment_and_degrades_without_one():
     and a null remainingAmount (0808) never counted as paid; no order / no payment ⇒
     ``degraded`` with the reason, every later step skipped and no conclusion."""
     cases = {cid: c for cid, c in _cases(INC08).items()
-             if cid not in INC08_NO_MEDIA + INC08_ORDERS}
+             if cid not in INC08_NO_MEDIA + INC08_ORDERS + ("no_monitor_degrades",)}
     assert {c["trigger"]["inputs"]["order_code"] for c in cases.values()} == \
         {f"ICT-MOCK-08{n:02d}" for n in range(1, 11)}
     assert all(c["expect"]["decisions"][INC08_CALL] == 1 for c in cases.values())
@@ -345,7 +345,7 @@ def _ticket(*filenames: str) -> dict:
     """The ``jira_get_issue`` answer (jira-requester-read, the aegis Jira contract) of a
     ticket with these attachments."""
     return {"key": "FADS-9202", "summary": "Ticket mẫu", "status": "Open", "comments": [],
-            "links": [], "attachments": [
+            "links": [], "monitor_email": "monitor.mau08@mock.example", "attachments": [
                 {"id": str(i), "filename": name, "mime_type": "application/octet-stream"}
                 for i, name in enumerate(filenames, 1)]}
 
@@ -499,7 +499,7 @@ INC08_ROUTES = {
 }
 INC08_NO_HANDOFF = ("no_order_degrades", "no_payments_degrades",
                     "no_table_row_degrades_with_reason", "every_order_unresolved_degrades",
-                    "eleven_codes_degrade_before_any_rsa_call")
+                    "eleven_codes_degrade_before_any_rsa_call", "no_monitor_degrades")  # #2349
 
 
 def _inc08_handoffs(tmp_path: Path, pack: dict | None = None) -> tuple[int, dict, dict]:
