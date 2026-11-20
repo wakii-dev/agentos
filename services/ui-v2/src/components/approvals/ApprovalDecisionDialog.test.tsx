@@ -65,9 +65,8 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
   it("ô điền sẵn giá trị lượt chạy; chọn từ danh sách server ⇒ gửi CHỈ ô đã đổi", async () => {
     const onDecide = renderDialog(EDITABLE);
     expect((screen.getByLabelText("Project Jira") as HTMLInputElement).value).toBe("TADS");
-    const search = screen.getByLabelText("Group Jira");
-    fireEvent.focus(search);
-    fireEvent.change(search, { target: { value: "longchau" } });
+    fireEvent.click(screen.getByLabelText("Group Jira"));
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "longchau" } });
     // tìm phía server: gõ xong (debounce) mới gọi, với đúng phiếu + ô + chữ đã gõ
     await waitFor(() => expect(approvalAmendmentsApi.options).toHaveBeenCalledWith("ap_9", "jira_group", "longchau", {}));
     fireEvent.click(await screen.findByRole("button", { name: "bo-longchau" }));
@@ -80,7 +79,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
 
   it("chọn group ngoài các ứng viên ⇒ cờ 'Ngoài danh sách đề xuất', vẫn duyệt được (R-11)", async () => {
     const onDecide = renderDialog(EDITABLE);
-    fireEvent.focus(screen.getByLabelText("Group Jira"));
+    fireEvent.click(screen.getByLabelText("Group Jira"));
     fireEvent.click(await screen.findByRole("button", { name: "bo-ketoan-qa" }));
     expect(screen.getByText(t(OFF_SUGGESTED_LABEL))).toBeTruthy();
     fillReason();
@@ -91,14 +90,14 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
 
   it("gõ mà chưa chọn ⇒ Đồng ý KHÔNG gửi, báo lỗi dưới ô + con trỏ về ô; chọn chữ đã gõ ⇒ gửi (T-22)", async () => {
     const onDecide = renderDialog(EDITABLE);
-    const search = screen.getByLabelText("Group Jira");
-    fireEvent.focus(search);
-    fireEvent.change(search, { target: { value: "bo-typed" } });
+    const trigger = screen.getByLabelText("Group Jira");
+    fireEvent.click(trigger);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "bo-typed" } });
     fillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     expect(onDecide).not.toHaveBeenCalled();
     expect(screen.getByText(/Anh chị đã gõ «bo-typed» nhưng chưa chọn/).getAttribute("role")).toBe("alert");
-    expect(document.activeElement).toBe(search);
+    expect(document.activeElement).toBe(trigger);
     fireEvent.click(await screen.findByRole("button", { name: /Dùng giá trị đã gõ: «bo-typed»/ }));
     expect(screen.queryByText(/nhưng chưa chọn/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
@@ -135,7 +134,7 @@ describe("Hộp duyệt — sửa trước khi duyệt (R-10)", () => {
   it("server không nạp được lựa chọn ⇒ câu lỗi trong danh sách, không vỡ hộp", async () => {
     vi.mocked(approvalAmendmentsApi.options).mockRejectedValue(new Error("boom"));
     renderDialog(EDITABLE);
-    fireEvent.focus(screen.getByLabelText("Group Jira"));
+    fireEvent.click(screen.getByLabelText("Group Jira"));
     expect(await screen.findByText(/Không tải được lựa chọn/)).toBeTruthy();
   });
 });

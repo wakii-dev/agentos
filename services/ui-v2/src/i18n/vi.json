@@ -21939,6 +21939,18 @@
     "defaultMessage": "Phiếu duyệt",
     "description": "Tiêu đề trang Phiếu duyệt"
   },
+  "work.approvals.picker.add": {
+    "defaultMessage": "+ Thêm",
+    "description": "Chữ nút mở danh sách của ô nhiều giá trị (thêm một giá trị)"
+  },
+  "work.approvals.picker.choose": {
+    "defaultMessage": "— Chọn —",
+    "description": "Chữ của ô chọn khi chưa chọn giá trị nào"
+  },
+  "work.approvals.picker.group-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tiêu đề nhóm các lựa chọn còn lại (sau nhóm Đề xuất)"
+  },
   "work.approvals.picker.has-more": {
     "defaultMessage": "Còn nữa — gõ thêm để thu hẹp.",
     "description": "Còn nhiều kết quả hơn — gõ thêm để lọc"
@@ -21955,21 +21967,25 @@
     "defaultMessage": "Gõ để tìm…",
     "description": "Placeholder ô tìm lựa chọn"
   },
-  "work.approvals.picker.placeholder-selected": {
-    "defaultMessage": "Đang chọn: {value} — gõ để tìm giá trị khác…",
-    "description": "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn"
-  },
   "work.approvals.picker.results": {
     "defaultMessage": "Kết quả tìm",
     "description": "aria-label danh sách kết quả tìm"
+  },
+  "work.approvals.picker.search-label": {
+    "defaultMessage": "Tìm trong danh sách",
+    "description": "aria-label ô tìm trong khung lựa chọn"
   },
   "work.approvals.picker.searching": {
     "defaultMessage": "Đang tìm…",
     "description": "Spinner khi đang tìm lựa chọn"
   },
+  "work.approvals.picker.selected-mark": {
+    "defaultMessage": "Đang chọn",
+    "description": "Chữ cho trình đọc màn hình ở dấu ✓ của lựa chọn đang chọn"
+  },
   "work.approvals.picker.suggested": {
     "defaultMessage": "Đề xuất",
-    "description": "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)"
+    "description": "Nhãn / tiêu đề nhóm các lựa chọn do quy trình đề xuất"
   },
   "work.approvals.picker.typed-hint": {
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
