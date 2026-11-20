@@ -57,7 +57,7 @@ def _forbidden_in(text: str) -> list[str]:
 
 
 def test_w1_02_is_republished():
-    assert _wf()["version"] == "1.31.0"
+    assert _wf()["version"] == "1.34.0"
 
 
 @pytest.mark.parametrize("sid", COMMENTS)
@@ -169,9 +169,10 @@ def _plan(**row) -> str:
 def test_the_card_plan_note_names_pl_due_and_what_was_not_written():
     assert _plan(pl_all="PL1.2", due_write="2026-11-26") == \
         "\n\nPL: PL1.2 · Hạn xử lý: 2026-11-26"
-    assert _plan(skip_note="chưa có người phụ trách đội ict — không gán Người phụ trách") == (
-        "\n\nPL: chưa có · Hạn xử lý: chưa ghi\nTrường chưa ghi lên Jira: chưa có người phụ "
-        "trách đội ict — không gán Người phụ trách")
+    # #2361 (R-12): what the system could not map is a system matter (skip_note stays in the
+    # run's rows_derived for logs) — the approver's card never carries it.
+    assert _plan(skip_note="chưa có người phụ trách đội ict — không gán Người phụ trách") == \
+        "\n\nPL: chưa có · Hạn xử lý: chưa ghi"
     assert _plan(monitor_only="true", pl_all="PL1.2") == ""
 
 

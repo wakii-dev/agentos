@@ -270,6 +270,8 @@ MODEL: dict[str, dict] = {
     # #2333 (R-2): INC-08.1 by keywords, AMS Monitor; the order code and the image are read
     # by s03r_required from the ticket (table ams_ticket_required_fields), not extracted
     "FADS-9143": {}, "FADS-9144": {}, "FADS-9145": {},
+    # #2345: the ticket lock — the version of the hand-off is the requester's moment
+    "FADS-9146": {}, "FADS-9147": {}, "FADS-9148": {}, "FADS-9149": {},
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -543,7 +545,7 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     # #2141: + s03_evaluator, whose missing-info text travels as ticket_note; #2333: the text
     # is s03b_ask_reasons' (evaluator reasons + the missing table rows)
     assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator",
-                                   "s03b_ask_reasons", "s06_chat_confirm"]  # #2201 K5
+                                   "s03b_ask_reasons", "s06_chat_confirm", "s03v_requester_version"]  # #2201 K5; #2345
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).

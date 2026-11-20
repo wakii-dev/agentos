@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -9,7 +9,8 @@
     "No provenance library_key: the template generator never picks these (no finished pack changes until a workflow binds them). Contract cases: packs/trials/library-ams-intake.json.",
     "1.1.0 (#2332, 2026-11-19, spec ams-use-case-contract R-1, B approve 2026-11-19): ams_ticket_fields_plan@1.1.0 — applies = the use case has a route (cell_text(route) != ''), no longer «has an ams_use_case_fields row»: the Monitor gate (W1-01 s07e_fields_handoff / s07c_action, block ib_fields_handoff) runs for EVERY routed use case. The fields rows (uc_rows / cfg) only supply PL / Epic / assignee = monitor / monitor_only / monitor_ams_required; none ⇒ PL / Epic blank + fields_note (the existing empty branch). Minor, not patch: a behaviour change with unchanged inputs / outputs (infer_bump would say patch; the owner chose minor so the changed gate is visible in the version). 1.0.0 dropped: every pin (W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan, block ams_ticket_intake) moves to 1.1.0.",
     "1.2.0 (#2333, 2026-11-19, spec ams-use-case-contract R-2, orchestrator decision D-B): ams_ticket_required_check@1.1.0 — + source media_attachment = an image OR a clip is attached; the file-name test is the W2 media check's own expression (s00b_media_check of INC-08.1 / INC-21.1, has_media of INC-11.1: jpg, jpeg, png, heic, webp, mp4, mov) taken verbatim, so a clip-only ticket is not asked for an image the use case does not need. 1.0.0 dropped: every pin moved (W1-01 s03r_required, block ib_required → INC-15.1, trial).",
-    "1.2.0 (#2357, 2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): ams_ticket_fields_plan@1.2.0 — applies = the ticket belongs to a project (cell_text(project_key) != ''), no longer «the use case has a route»: W1-01's Monitor gate (s07e_fields_handoff, s07f, s05a, s07c guards) now runs for EVERY AMS ticket, also one that cannot be classified (s07b_route gives no workflow_id), which used to get no Monitor and no owner. PL / Epic / monitor_only / monitor_ams_required / assignee still come from uc_rows (empty without a route) ⇒ blank; fields_note only with a route (without one there is no configuration to report missing). Ticket with a route: output identical to 1.1.0 (pinned by services/tests/test_ams_2357_monitor_gate_no_route.py). Minor, not patch: behaviour change with unchanged inputs / outputs (precedent 1.1.0). 1.1.0 is KEPT: W2 wf_ams_inc_15_1 (ib_fields_plan) and block ams_ticket_intake still pin it (their chatbot branch always has a route); only W1-01 s07d_fields moves to 1.2.0."
+    "1.2.0 (#2357, 2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): ams_ticket_fields_plan@1.2.0 — applies = the ticket belongs to a project (cell_text(project_key) != ''), no longer «the use case has a route»: W1-01's Monitor gate (s07e_fields_handoff, s07f, s05a, s07c guards) now runs for EVERY AMS ticket, also one that cannot be classified (s07b_route gives no workflow_id), which used to get no Monitor and no owner. PL / Epic / monitor_only / monitor_ams_required / assignee still come from uc_rows (empty without a route) ⇒ blank; fields_note only with a route (without one there is no configuration to report missing). Ticket with a route: output identical to 1.1.0 (pinned by services/tests/test_ams_2357_monitor_gate_no_route.py). Minor, not patch: behaviour change with unchanged inputs / outputs (precedent 1.1.0). 1.1.0 is KEPT: W2 wf_ams_inc_15_1 (ib_fields_plan) and block ams_ticket_intake still pin it (their chatbot branch always has a route); only W1-01 s07d_fields moves to 1.2.0.",
+    "1.3.0 (#2345, 2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): + ams_requester_version@1.0.0 (op requester_version) — the item version of a ticket hand-off = the moment of the last change the REQUESTER made (comment / attachment of the reporter, the same rule comment_staleness uses; Re-Open status ⇒ ticket updated; none yet ⇒ ticket created; undeterminable ⇒ updated, FAIL-SAFE). Jira `updated` moves on every AgentOS / AMS write (comment, assignee, PL, Monitor, priority), so a ticket already handed to a use case re-ran on an assignee edit (FADS-52361 run_15bd1eedb7c74c1f ⇒ duplicate INC-08.1). Declares no parameters; W1-01 s03v_requester_version binds it."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -825,6 +826,52 @@
             "id": "missing_in_table_order",
             "kind": "invariant",
             "expect": "missing_list theo đúng thứ tự dòng của bảng; complete = 1 khi và chỉ khi missing_list rỗng; has_rules = 0 ⇒ complete = 1."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_requester_version",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_requester_version",
+        "name": "Mốc thay đổi do requester làm trên ticket AMS (khoá phiên bản chuyển giao)",
+        "skill_type": "transform",
+        "mission": "Từ ticket (comment, đính kèm, reporter, created, updated, status) tính version = thời điểm requester làm thay đổi gần nhất: comment hoặc đính kèm của reporter; ticket đang Re-Open ⇒ updated; chưa có hoạt động ⇒ created; không xác định được ⇒ updated (an toàn: chạy lại còn hơn bỏ lỡ requester). Thay đổi do AgentOS/AMS (comment, assignee, PL, Monitor, priority) không làm version tăng — tất định, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, reporter / reporter_name (username), comments ({author, created}), attachments ({author_name, created}), created, updated, status, reopen_cfg (bảng trạng thái Re-Open: {status})"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "requester_version",
+            "input_ref": "rows",
+            "description": "Chọn mốc requester gần nhất; Re-Open ⇒ updated; chưa có ⇒ created; không rõ ⇒ updated. Thêm cột version và version_reason.",
+            "params": {}
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào; mỗi dòng có version (ISO 8601) và version_reason."
           }
         ],
         "version": 1

@@ -203,7 +203,7 @@ def test_dag_a_failing_reject_step_fails_the_run_not_rejected():
 
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden" / "wf_ams_w1_02.jsonl"
-REJECT_IDS = ["s05r_rejecter", "s05r_jira_add_comment", "s05r_jira_update_issue"]
+REJECT_IDS = ["s05r_rejecter", "s05r_jira_update_issue"]
 #: #2259 (spec ams-w1-02-single-card R-6 / D-3): a rejection first reads the ticket again so its
 #: comment stands as the Monitor the ticket has NOW; those steps run before the reject steps.
 REREAD_IDS = ["s05rx_jira_get_issue", "s05ry_monitor_email", "s05rz_actor"]
@@ -238,7 +238,7 @@ def _mapped_case(tmp_path, decided_by: str, monkeypatch) -> tuple[dict, dict]:
     header = json.loads(lines[0])
     header["golden_config"]["users"]["approver"] = decided_by
     case = next(json.loads(x) for x in lines[1:]
-                if json.loads(x)["id"].startswith("rejected_comments_the_reason"))
+                if json.loads(x)["id"].startswith("rejected_writes_no_comment"))
     case["expect"] = {"decisions": {"run.outcome": "rejected"}, "evidence": [
         {"conclusion": "run.outcome", "tools": ["jira.jira_get_issue"]}]}
     golden = tmp_path / "g.jsonl"
@@ -258,17 +258,29 @@ def test_the_rejecter_maps_to_a_jira_user_through_the_monitor_table(tmp_path, mo
     assert row["rejecter_username"] == "106123"  # label '106123 - ngannn10', case-insensitive
     assert row["fields"] == {"assignee": {"name": "106123"},
                              "customfield_11114": {"name": "106123"}}
-    assert "Chưa gắn" not in row["comment_body"]
-    assert "Lý do: Thiếu bằng chứng xử lý, cần bổ sung." in row["comment_body"]
     assert run["outcome"] == "rejected" and run["status"] == "succeeded"
-    # the comment and the update were written (by the engine's own for_each, as the monitor)
+    # only the update is written (as the monitor); B 2026-11-20: a rejection never comments
     assert run["outputs"]["s05r_jira_update_issue"]["succeeded"] == 1
-    assert run["outputs"]["s05r_jira_add_comment"]["succeeded"] == 1
+    assert "s05r_jira_add_comment" not in run["outputs"]
 
 
-def test_an_unmapped_rejecter_comments_only_and_says_why(tmp_path, monkeypatch):
+def test_an_unmapped_rejecter_changes_no_field_and_writes_nothing(tmp_path, monkeypatch):
     run, row = _mapped_case(tmp_path, "ams.approver", monkeypatch)
     assert row["rejecter_username"] == "" and row["fields"] == {}
-    assert "không tìm thấy tài khoản Jira của người từ chối" in row["comment_body"]
     assert run["outputs"]["s05r_jira_update_issue"]["skipped"] == 1
     assert "s06b_jira_add_comment" not in run["outputs"]  # the ordinary comment never ran
+
+
+# ── B 2026-11-20 (#2361 follow-up): AMS rejecting a W1-02 card never comments on the ticket ──
+
+def test_no_w1_02_reject_path_comments_on_the_ticket():
+    """Red when a reject-path comment step (or the old comment text) is put back."""
+    steps = _w1_02_steps()
+    by_id = {s["id"]: s for s in steps}
+    listed = [sid for s in steps for sid in (s.get("on_reject_steps") or [])]
+    assert listed, "W1-02 declares no reject steps"
+    for sid in listed:
+        step = by_id[sid]
+        tool = (step.get("skill_ref") or {}).get("skill_id", "")
+        assert not tool.endswith("jira_add_comment"), sid
+        assert "đã từ chối xử lý" not in json.dumps(step, ensure_ascii=False), sid

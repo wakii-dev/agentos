@@ -99,7 +99,8 @@
       "#2323 (E2E TADS-67302: «Chưa đọc chắc … (đọc trên ảnh: 6875008; OCR: 6875008)» — the same digits still unverified): INC-03.1 2.7.1 + INC-03.2 2.6.1 — s02d pins document_image_extract@1.1.0. In 1.0.0 the input cross_text is declared source \"skill\", and the interpreter substitutes a ${name} op param only for a source \"user\" non-table input, so the extract op received the literal \"${cross_text}\" instead of the OCR text of the picture and every cross_check field (order_code, order_number, amount) was unverified. 1.1.0 declares cross_text source \"user\" (string), same op-chain; the s02d wiring (inputs.cross_text = ${img.text}) and fields are unchanged. The extract op now refuses an unsubstituted cross_text token (fail-loud, never a silent unverified read). pack_version stays 0.6.0.",
       "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0.",
       "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0.",
-      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
+      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
+      "#2361 slice 2 (spec ams-use-case-contract R-12, owner layout 2026-11-20): INC-08.1 1.10.0 — the evidence image says only what its reader needs: title 'Kết luận: <kết luận> — đã thu X / tổng đơn Y' (s03d title_part per order → s03e image_title; several orders ⇒ 'Đơn A: …; Đơn B: …'), footer 'Nguồn: hệ thống FPTShop · Lấy lúc dd/mm/yyyy hh:mm' (renderer, no seconds / zone / run id / API), 5 columns Mã đơn · Hình thức · Số tiền · Trạng thái · Ngày thu. Decision (a): ONE image for all orders, 'Mã đơn' kept as the first column — INC-08.1's hand-off s03h passes ONE evidence_ref / evidence_filename (W1-02 can take evidence_files, but s03h does not send them yet); one image with 5 columns is the decision for now, one image per order is tech-debt (s03f for_each + s03h passing the list). Paid dates travel as the source's ISO values and the renderer shows them as dd/mm/yyyy hh:mm in the tenant's time, no zone named (no ' UTC' suffix any more). s03a reason texts and the label of oms_gateway_mismatch lose isPayment / RSA / OMS (the label is now in the title). Empty cell '—' for every image (renderer ABSENT). image_line / image_note are gone (nothing reads them). Skill table_evidence_image stays 1.0.0 (the renderer is code). pack_version unchanged."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.7.0",
@@ -8463,7 +8464,7 @@
               },
               {
                 "as": "paid_dates",
-                "expr": "join_text([(regex_extract(x, '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 3) + '/' + regex_extract(x, '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 2) + '/' + regex_extract(x, '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 1) + ' ' + regex_extract(x, '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 4) + ':' + regex_extract(x, '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 5) + (' UTC' if regex_match(x, '(Z|\\\\+00:00)$') else '')) if regex_match(x, '^\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}(:\\\\d{2}(\\\\.\\\\d+)?)?(Z|\\\\+00:00)?$') else x for m in methods for d in map_value('details', m, []) for x in [map_value('createdDate', d)] if x], ', ') if not_null(methods) else None"
+                "expr": "join_text([x for m in methods for d in map_value('details', m, []) for x in [map_value('createdDate', d)] if x], ', ') if not_null(methods) else None"
               },
               {
                 "as": "partner_txn",
@@ -8899,7 +8900,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Chưa tra được — RSA ICT chưa trả được đơn hoặc giao dịch thanh toán của đơn; không tính vào kết luận của ticket (xem lý do ở dòng của đơn)"
+                "reason": "Chưa tra được — hệ thống chưa trả được đơn hoặc giao dịch thanh toán của đơn; không tính vào kết luận của ticket (xem lý do ở dòng của đơn)"
               },
               {
                 "id": "oms_gateway_mismatch",
@@ -8916,7 +8917,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "OMS lệch cổng thanh toán — ghi nhận thanh toán hai bên khác nhau (lệch số tiền hoặc mã chỉ một bên có), chỗ sinh lỗi 'đã được ghi nhận thanh toán'; xem bảng đối chiếu"
+                "reason": "Lệch ghi nhận thanh toán — hai nguồn ghi nhận thanh toán khác nhau (lệch số tiền hoặc mã chỉ một bên có), chỗ sinh lỗi 'đã được ghi nhận thanh toán'; xem bảng đối chiếu"
               },
               {
                 "id": "paid",
@@ -8943,7 +8944,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Đã thu đủ — mọi mã thanh toán của đơn đều isPayment = True, OMS khớp cổng thanh toán"
+                "reason": "Đã thu đủ — mọi mã thanh toán của đơn đều đã thu, các nguồn ghi nhận khớp nhau"
               },
               {
                 "id": "paid",
@@ -8970,7 +8971,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Đã thu đủ — mọi mã thanh toán của đơn đều isPayment = True, có mã chưa có số tiền để đối chiếu OMS với cổng thanh toán (không tính là lệch)"
+                "reason": "Đã thu đủ — mọi mã thanh toán của đơn đều đã thu, có mã chưa có số tiền để đối chiếu giữa các nguồn (không tính là lệch)"
               },
               {
                 "id": "paid",
@@ -8987,7 +8988,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Đã thu đủ — mọi mã thanh toán của đơn đều isPayment = True, chưa đối chiếu OMS với cổng thanh toán (RSA ICT chưa trả ghi nhận OMS)"
+                "reason": "Đã thu đủ — mọi mã thanh toán của đơn đều đã thu, chưa đối chiếu giữa các nguồn (hệ thống chưa trả ghi nhận thứ hai)"
               },
               {
                 "id": "partly_paid",
@@ -9019,7 +9020,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Thu một phần — đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True), OMS khớp cổng thanh toán"
+                "reason": "Thu một phần — đơn có mã đã thu và mã chưa thu, các nguồn ghi nhận khớp nhau"
               },
               {
                 "id": "partly_paid",
@@ -9051,7 +9052,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Thu một phần — đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True), có mã chưa có số tiền để đối chiếu OMS với cổng thanh toán (không tính là lệch)"
+                "reason": "Thu một phần — đơn có mã đã thu và mã chưa thu, có mã chưa có số tiền để đối chiếu giữa các nguồn (không tính là lệch)"
               },
               {
                 "id": "partly_paid",
@@ -9073,7 +9074,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Thu một phần — đơn có mã đã thu (isPayment = True) và mã chưa thu (isPayment chưa bằng True), chưa đối chiếu OMS với cổng thanh toán (RSA ICT chưa trả ghi nhận OMS)"
+                "reason": "Thu một phần — đơn có mã đã thu và mã chưa thu, chưa đối chiếu giữa các nguồn (hệ thống chưa trả ghi nhận thứ hai)"
               },
               {
                 "id": "not_paid",
@@ -9100,7 +9101,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Chưa thu — chưa mã thanh toán nào isPayment = True, OMS khớp cổng thanh toán"
+                "reason": "Chưa thu — chưa mã thanh toán nào đã thu, các nguồn ghi nhận khớp nhau"
               },
               {
                 "id": "not_paid",
@@ -9127,7 +9128,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Chưa thu — chưa mã thanh toán nào isPayment = True, có mã chưa có số tiền để đối chiếu OMS với cổng thanh toán (không tính là lệch)"
+                "reason": "Chưa thu — chưa mã thanh toán nào đã thu, có mã chưa có số tiền để đối chiếu giữa các nguồn (không tính là lệch)"
               },
               {
                 "id": "not_paid",
@@ -9144,7 +9145,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Chưa thu — chưa mã thanh toán nào isPayment = True, chưa đối chiếu OMS với cổng thanh toán (RSA ICT chưa trả ghi nhận OMS)"
+                "reason": "Chưa thu — chưa mã thanh toán nào đã thu, chưa đối chiếu giữa các nguồn (hệ thống chưa trả ghi nhận thứ hai)"
               }
             ]
           }
@@ -9199,8 +9200,12 @@
                 "expr": "('Đơn ' + col['orderCode'] + ' — ' + col['money_text'] + '.' + ((' Kết luận: ' + cell_text(map_value('requester_reply_result', col, ''))) if cell_text(map_value('requester_reply_result', col, '')) != '' else '')) if col['resolved'] == 1 else ('Đơn ' + col['orderCode'] + ' — chưa tra được: ' + cell_text(map_value('unresolved_reply', col, '')))"
               },
               {
-                "as": "image_line",
-                "expr": "'Đơn ' + col['orderCode'] + ' — Kết luận: ' + col['reason'] + '. Số tiền: ' + col['money_text'] + '.' if col['resolved'] == 1 else col['unresolved_reason']"
+                "as": "title_part",
+                "expr": "(regex_extract(col['reason'], '^([^—]+?)\\\\s+—', 1) + ' — đã thu ' + col['paid_display'] + ' / tổng đơn ' + (col['bill_digits'] + ' đ' if not_null(col['total_bill']) else 'chưa có')) if col['resolved'] == 1 else 'chưa tra được'"
+              },
+              {
+                "as": "title_part_order",
+                "expr": "'Đơn ' + col['orderCode'] + ': ' + col['title_part']"
               },
               {
                 "as": "reply_result_line",
@@ -9219,9 +9224,10 @@
             "rows": [
               {
                 "note_lines": "${s03d_order_lines.rows_derived.*.note_line}",
-                "image_lines": "${s03d_order_lines.rows_derived.*.image_line}",
                 "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
-                "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}"
+                "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}",
+                "title_parts": "${s03d_order_lines.rows_derived.*.title_part}",
+                "title_parts_order": "${s03d_order_lines.rows_derived.*.title_part_order}"
               }
             ]
           },
@@ -9233,8 +9239,8 @@
                 "expr": "join_text(col['note_lines'], '\\n')"
               },
               {
-                "as": "image_note",
-                "expr": "join_text(col['image_lines'], ' ')"
+                "as": "image_title",
+                "expr": "'Kết luận: ' + (col['title_parts'][0] if len(col['title_parts']) == 1 else join_text(col['title_parts_order'], '; '))"
               },
               {
                 "as": "reply_result",
@@ -9251,19 +9257,16 @@
           "guard": "s03c_conclusion_order.rows_sorted.0.check_id and (pl or s03c_conclusion_order.rows_sorted.0.conclusion)",
           "inputs": {
             "rows": "${s01e_payment_rows.rows_derived}",
-            "title": "Bằng chứng thanh toán ${s00c_order_codes.rows_derived.0.codes_phrase}",
-            "source_note": "Dữ liệu đọc từ RSA ICT qua API tại thời điểm chạy lượt ${run_id}, không phải ảnh chụp màn hình. ${s03e_ticket_text.rows_derived.0.image_note}",
+            "title": "${s03e_ticket_text.rows_derived.0.image_title}",
+            "source_note": "Nguồn: hệ thống FPTShop",
             "filename": "payment-evidence-${run_id}.png"
           },
           "params": {
             "columns": [
               "Mã đơn",
-              "Mã thanh toán",
-              "Phương thức",
+              "Hình thức",
               "Số tiền",
-              "Đã thu",
-              "Số đã thu",
-              "Còn phải thu",
+              "Trạng thái",
               "Ngày thu"
             ],
             "column_map": [
@@ -9272,11 +9275,7 @@
                 "from": "orderCode"
               },
               {
-                "as": "Mã thanh toán",
-                "from": "paymentCode"
-              },
-              {
-                "as": "Phương thức",
+                "as": "Hình thức",
                 "from": "methods_text"
               },
               {
@@ -9285,18 +9284,8 @@
                 "number": true
               },
               {
-                "as": "Đã thu",
+                "as": "Trạng thái",
                 "from": "paid_text"
-              },
-              {
-                "as": "Số đã thu",
-                "from": "paid_amount",
-                "number": true
-              },
-              {
-                "as": "Còn phải thu",
-                "from": "remainingAmount",
-                "number": true
               },
               {
                 "as": "Ngày thu",
@@ -9382,7 +9371,7 @@
           }
         }
       },
-      "version": "1.9.0",
+      "version": "1.10.0",
       "result_steps": [
         {
           "step": "s03g_result",
@@ -9439,7 +9428,7 @@
               "paid": "Đã thu đủ",
               "partly_paid": "Thu một phần",
               "not_paid": "Chưa thu",
-              "oms_gateway_mismatch": "OMS lệch cổng thanh toán",
+              "oms_gateway_mismatch": "Lệch ghi nhận thanh toán",
               "order_unresolved": "Chưa tra được"
             }
           },

@@ -159,7 +159,8 @@ def test_header_as_records_and_an_absent_value_says_so(source_pdfs):
     params = {**_params(info=[{"label": "Kết luận", "from": "conclusion"}]),
               "header_table": "header"}
     _render(params, blackboard={"header": [{"conclusion": None}]})
-    assert "chưa có" in _text(source_pdfs[-1])
+    assert "Kết luận" in _text(source_pdfs[-1]) and "chưa có" not in _text(source_pdfs[-1])
+    assert "—" in _text(source_pdfs[-1])  # #2361: an absent value is a dash
 
 
 @pytest.mark.parametrize("blackboard, match", [

@@ -616,6 +616,122 @@
           "match": "not inputs declared by the definition"
         }
       ]
+    },
+    {
+      "skill_id": "ams_requester_version",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-201",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "0. OPEN",
+            "comments": [
+              {
+                "author_name": "ams.bot",
+                "created": "2026-11-11T09:00:00.000+0700"
+              },
+              {
+                "author_name": "nv.r",
+                "created": "2026-11-10T10:00:00.000+0700"
+              }
+            ],
+            "attachments": [
+              {
+                "author_name": "nv.r",
+                "created": "2026-11-10T11:00:00.000+0700"
+              }
+            ],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-202",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "0. OPEN",
+            "comments": [
+              {
+                "author_name": "ams.bot",
+                "created": "2026-11-11T09:00:00.000+0700"
+              }
+            ],
+            "attachments": [],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-203",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "8. Re-Open",
+            "comments": [],
+            "attachments": [],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-204",
+            "reporter_name": "nv.r",
+            "created": "2026-11-10T08:00:00.000+0700",
+            "updated": "2026-11-12T09:00:00.000+0700",
+            "status": "0. OPEN",
+            "comments": [],
+            "attachments": [
+              {
+                "created": "2026-11-10T11:00:00.000+0700"
+              }
+            ],
+            "reopen_cfg": [
+              {
+                "status": "8. Re-Open"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "version": "2026-11-10T11:00:00.000+0700",
+            "version_reason": "requester_activity"
+          },
+          {
+            "version": "2026-11-10T08:00:00.000+0700",
+            "version_reason": "created"
+          },
+          {
+            "version": "2026-11-12T09:00:00.000+0700",
+            "version_reason": "reopen"
+          },
+          {
+            "version": "2026-11-12T09:00:00.000+0700",
+            "version_reason": "updated_fallback"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "fields": []
+          },
+          "match": "not inputs declared by the definition"
+        }
+      ]
     }
   ]
 }
