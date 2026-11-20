@@ -1,6 +1,6 @@
 # ADR-0109 — Ngoại lệ G13: build native macOS của RAI Cowork trên agent Jenkins dùng chung
 
-**Status:** Proposed — B to sign
+**Status:** Accepted — B ký 2026-11-20 ("Ký ADR 0109", chat với M)
 **Date:** 2026-11-20
 **Decider:** B (Builder). Spec `docs/specs/cowork-release-pipeline.html` (R-1, §Design 2, T-4) đã được B duyệt ngày 2026-11-20; ADR này ghi lại ngoại lệ G13 mà spec cần. B ký, không phải M.
 **Affected pillars / streams:** Security (khoá và chứng chỉ ký, nơi bí mật được phép tồn tại) · Governance (chỉ pipeline được phát hành, delegation L3) · Orchestration (DAG job Jenkins `cowork-release-ci`)
