@@ -154,7 +154,7 @@ Còn lại (không chặn):
 
 ## Master prompt — làm một UC tới Done
 
-Copy khối dưới, điền phần `<…>` ở mục ĐẦU VÀO, dán vào phiên điều phối (model mạnh nhất). Mỗi pha có cổng và đầu ra; chưa qua cổng thì không sang pha sau.
+Copy khối dưới, điền phần `<…>` ở mục ĐẦU VÀO, dán vào phiên điều phối (model mạnh nhất). Mỗi pha có cổng và đầu ra; chưa qua cổng thì không sang pha sau. Mẫu ĐẦU VÀO điền sẵn kèm bảng kiểm trước khi dán: [ams-uc-input-template.md](ams-uc-input-template.md).
 
 ```markdown
 # VAI TRÒ
