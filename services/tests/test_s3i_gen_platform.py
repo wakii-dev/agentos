@@ -53,9 +53,10 @@ def _compiled(pack: dict, wid: str) -> dict:
 
 
 def test_a_planned_tool_keeps_its_workflow_out_of_published(ctx):
+    # INC-02.2 (Web/App + CMS FPTShop, planned): INC-02.1 moved to aegis (#2321) — no planned tool
     pack = _pack("ams-w4-channel-integration-check")
-    wf = _wf(pack, "wf_ams_inc_02_1")
-    definition = _compiled(pack, "wf_ams_inc_02_1")
+    wf = _wf(pack, "wf_ams_inc_02_2")
+    definition = _compiled(pack, "wf_ams_inc_02_2")
     assert wf["status"] == "tested"
     assert readiness.check_readiness(wf, definition, ctx, "$") == []
     found = readiness.check_readiness({**wf, "status": "published"}, definition, ctx, "$")

@@ -119,11 +119,12 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
                   and not s["inputs"].get("recording_id")]
         assert wf["status"] == ("published" if wf_id in ("wf_ams_inc_09_1", "wf_ams_inc_02_3")
                                 else "tested"), wf_id
-        if wf_id == "wf_ams_inc_02_3":
+        if wf_id in ("wf_ams_inc_02_1", "wf_ams_inc_02_3"):
             # spec ams-inc-02-3-aegis: it reads the aegis servers only (no planned server, no device
             # step). AD-12 kept it 'tested' so that publishing from the pack would not widen the inputs of
             # every published target; AD-22 (#2053, mentor approve) publishes it WITHOUT widening: the
-            # dispatcher does not pass product_ref, 02.3 reads it from the ticket (on_handoff)
+            # dispatcher does not pass product_ref, 02.3 reads it from the ticket (on_handoff).
+            # spec ams-inc-02-1-aegis AD-5: 02.1 reads the aegis servers only and stays 'tested'.
             assert not planned and not device
             continue
         assert bool(planned or device) == (wf["status"] == "tested"), wf_id
@@ -134,8 +135,9 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
 
     pack = _pack()
     assert {s["server_key"] for s in pack["mcp_servers"]} == {
-        "cms", "facebook", "fptshop-web", "ict-product-read", "ict-product-search",
-        "jira-requester-read", "omni", "pos", "promotion", "rsa-by-project", "rsa-ict"}
+        "cms", "facebook", "fptshop-web", "ict-order-read", "ict-payment-read",
+        "ict-product-read", "ict-product-search", "ict-promotion-read",
+        "jira-requester-read", "omni", "pos", "rsa-by-project", "rsa-ict"}
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]

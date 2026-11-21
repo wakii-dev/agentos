@@ -181,8 +181,9 @@ def test_the_workflow_is_read_only_runs_on_aegis_and_needs_no_owner_credential()
     assert used == {"jira-requester-read", "ict-product-search", "ict-product-read"}
     assert {servers[k]["token_strategy"] for k in used} == {"runner_pat", "user"}
     assert {servers[k]["transport"] for k in used} == {"aegis"}
-    assert servers["ict-product-read"]["allow_tools"] == [
-        "getProductDescription", "getProductImages", "getProductVariant"]
+    assert {"getProductDescription", "getProductImages", "getProductVariant"} <= set(
+        servers["ict-product-read"]["allow_tools"]
+    )
     assert servers["ict-product-search"]["allow_tools"] == ["getProductsBySkus"]
     assert all(servers[k]["delegation_level"] == "L0" for k in used)
     # the planned mocks of INC-02.1 / INC-02.2 stay in the pack but this workflow no longer calls them
@@ -204,12 +205,12 @@ def test_the_servers_are_not_planned_so_the_workflow_is_not_held():
 def test_the_other_w4_workflows_do_not_call_the_new_servers_and_kept_their_tools():
     pack = load_pack(PACK_ID)
     for wf in pack["workflows"]:
-        if wf["id"] == WF:
+        if wf["id"] in (WF, "wf_ams_inc_02_1"):
             continue
         text = json.dumps(wf["definition"]["steps"])
         assert "ict-product" not in text and "ict_product" not in text, wf["id"]
-    steps_02_1 = json.dumps(next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_02_1"))
-    assert "mcp_fptshop_web_get_product_page" in steps_02_1
+    steps_02_2 = json.dumps(next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_02_2"))
+    assert "mcp_fptshop_web_get_product_page" in steps_02_2
 
 
 # ── the guards (R-5, R-7) and red-on-revert ───────────────────────────────────────────────────

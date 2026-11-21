@@ -1613,27 +1613,72 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-02.1#0": {
+   "skill": "Đọc ticket Jira: Link/mã sản phẩm, mã CTKM, mã đơn/giao dịch (nếu có), tệp đính kèm",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-02-1-aegis R-1: đọc ticket bằng PAT của người chạy, kiểm bắt buộc ảnh/clip đính kèm và tách link/SKU, mã CTKM, mã đơn/giao dịch. Workbook cần thêm dòng TT 0 của INC-02.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "inputs_extract",
+      "title": "Chuẩn hoá link/SKU sản phẩm, mã CTKM, mã đơn/giao dịch từ đầu vào và ticket"
+     }
+    ]
+   }
+  },
   "INC-02.1#2": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
    "tools": {},
-   "verdict_pass1": "added",
-   "note": "Duyệt trên AgentOS, không gọi MCP"
+   "no_step": true,
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-2: bỏ duyệt thừa trước khi tra — chỉ đọc, xác nhận chuyển giao qua W1-02 / W1-04"
   },
   "INC-02.1#6": {
    "skill": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực",
    "tools": {
-    "promotion": [
-     "get_promotion"
+    "ict-promotion-read": [
+     "getPromotionByCode",
+     "getPromotionRulesByCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_promotion"
+   "note": "Spec ams-inc-02-1-aegis R-4: đọc cấu hình hiện tại và quy tắc CTKM trên Portal Promotion qua aegis"
   },
   "INC-02.1#8": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Spec ams-inc-02-1-aegis R-6/R-7: kết luận tất định, ảnh bằng chứng, ghi chú và chuyển giao",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Chọn cột kết quả gửi W1"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Sinh ảnh bằng chứng kết quả đối chiếu"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_note",
+      "title": "Dựng ghi chú ticket và danh sách tệp bằng chứng"
+     }
+    ]
+   }
   },
   "INC-02.2#2": {
    "skill": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS",
@@ -3101,53 +3146,46 @@
   },
   "INC-02.1#1": {
    "skill": "Tra Web/App FPTShop: Thông tin theo mô tả của Requester",
-   "tools": {
-    "fptshop-web": [
-     "get_product_page"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "tools": {},
+   "no_step": true,
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis: dòng tiêu đề của nhóm Bước 4, không phải thao tác riêng"
   },
   "INC-02.1#3": {
    "skill": "Thực hiện: Sản phẩm, luồng mua theo ticket",
-   "tools": {
-    "fptshop-web": [
-     "reproduce_purchase_flow"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "tools": {},
+   "no_step": true,
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-2 (AD-4): Bước 4.1 tạo đơn trên Web/App là thao tác GHI — không phát lại (writes: 0)"
   },
   "INC-02.1#4": {
    "skill": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductVariant"
     ]
    },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-3: đổi SKU sang slug (getProductsBySkus) và đọc trang sản phẩm (getProductVariant) qua aegis"
   },
   "INC-02.1#5": {
    "skill": "Tra Web/App FPTShop: Danh sách khuyến mãi hiển thị cho sản phẩm",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "ict-product-read": [
+     "getProductPromotions"
     ]
    },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-3: đọc danh sách khuyến mãi hiển thị trên Web/App theo SKU qua aegis"
   },
   "INC-02.1#7": {
    "skill": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
-   "tools": {
-    "fptshop-web": [
-     "get_product_page"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "tools": {"ict-order-read": ["getOrderByOrderCode"], "ict-payment-read": ["getPaymentByTransCode"]},
+   "verdict_pass1": "ok",
+   "note": "Bước 4.2 không phát lại thao tác chọn PTTT; đọc đơn (ict-order-read) và giao dịch cổng thanh toán (ict-payment-read) khi ticket có mã — spec ams-inc-02-1-aegis AD-4, AD-21"
   },
   "INC-02.2#1": {
    "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",

@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ict-product",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the FPTShop product page + CMS image reads served by aegis (spec ams-inc-02-3-aegis AD-9, R-1 / R-2 / R-3): ict-product-read (ict-bff-before-order — variant, images, CMS description by slug) and ict-product-search (ict-fulltext-search-service — SKU to slug).",
@@ -295,6 +295,78 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-product-read.getProductDescription"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_product_read_get_product_promotions",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-product-read",
+      "tools": [
+        "getProductPromotions"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "code",
+          "description": "Mã chương trình khuyến mãi FPTShop (ví dụ KM-MOCK-01)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_product_read_get_product_promotions",
+        "name": "Đọc khuyến mãi hiển thị trên Web/App FPTShop theo mã (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc thông tin khuyến mãi đang hiển thị trên Web/App FPTShop theo mã CTKM (GET /api/bff-before-order/v1/public/promotion/get-promotion-by-code). Không có trên Web/App ⇒ {}. Chỉ đọc — qua aegis (ict-product-read).",
+        "inputs": [
+          {
+            "name": "code",
+            "type": "string",
+            "required": true,
+            "description": "Mã chương trình khuyến mãi FPTShop (ví dụ KM-MOCK-01)"
+          }
+        ],
+        "outputs": [
+          {"name": "promotionCode", "type": "string"},
+          {"name": "promotionName", "type": "string"},
+          {"name": "promotionDisplayName", "type": "string"},
+          {"name": "programType", "type": "string"},
+          {"name": "promotionType", "type": "string"},
+          {"name": "fromDate", "type": "string"},
+          {"name": "toDate", "type": "string"},
+          {"name": "fromHour", "type": "string"},
+          {"name": "toHour", "type": "string"},
+          {"name": "itemCode", "type": "string"},
+          {"name": "itemName", "type": "string"},
+          {"name": "price", "type": "number"},
+          {"name": "discountPrice", "type": "number"},
+          {"name": "finalPrice", "type": "number"},
+          {"name": "status", "type": "integer"},
+          {"name": "channels", "type": "array"},
+          {"name": "totalQuota", "type": "integer"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_product_promotions",
+            "kind": "fetch",
+            "description": "Đọc thông tin khuyến mãi đang hiển thị trên Web/App FPTShop theo mã CTKM (GET /api/bff-before-order/v1/public/promotion/get-promotion-by-code). Chỉ đọc — qua aegis (ict-product-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-product-read",
+              "tool": "getProductPromotions",
+              "idempotency": "none",
+              "arguments": {
+                "code": "${code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-product-read.getProductPromotions"
         }
       }
     }
