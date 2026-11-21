@@ -307,7 +307,7 @@ def test_the_user_text_lint_is_clean():
 def test_versions_and_changelog():
     from services.tests.test_ams_2201_w1_01_chat_confirm import _pack
 
-    assert (_w1_01()["version"], _w1_02()["version"]) == ("1.55.0", "1.37.0")
+    assert (_w1_01()["version"], _w1_02()["version"]) == ("1.56.1", "1.38.0")  # #2394 W1-01 1.56.0; #2393 W1-02 1.38.0
     assert any(c.startswith("#2380") and WITH_MONITOR in c for c in _pack()["_comment"])
     assert json.dumps(_pack()).count(CHAT) > 0
 
