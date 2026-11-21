@@ -183,10 +183,14 @@ def test_a_stock_read_error_stays_lookup_failed_and_the_branches_do_not_change()
 
 # ── D-L1 (s00c half) ────────────────────────────────────────────────────────────
 
-#: the W1 row worker A adds to ams_required_fields (field shop, source text, pattern on fold_text)
-W1_SHOP_ROW = {"use_case": "INC-21.1", "field": "shop", "label": "mã shop (5 số)",
-               "pattern": r"\b(?:ma\s*shop|shop|cua\s*hang)\b[^a-z0-9]{0,12}\d{5}\b|^\s*\d{5}\s",
-               "source": "text", "ask": "thiếu mã shop (5 số)"}
+def _w1_row(field: str) -> dict:
+    """The REAL INC-21.1 row of W1 ams_required_fields (one source — no copy of the pattern)."""
+    w1 = _pack("ams-w1-ticket-coordination.json")
+    table = next(t for t in w1["tables"] if t["name"] == "ams_required_fields")
+    return next(r for r in table["rows"] if r["use_case"] == "INC-21.1" and r["field"] == field)
+
+
+W1_SHOP_ROW = _w1_row("shop")
 SAMPLES = [  # (summary, description, a shop is there)
     ("Không in được boom", "||Mã shop||31438||\n||SKU||99000101||", True),
     ("Không in được boom", "|h3. +_*Mã shop*_+|30807|", True),
@@ -238,10 +242,7 @@ def test_the_leading_title_token_is_the_shop_with_or_without_brackets():
 
 # ── AMS Q1 (2026-11-21): «Loại in bom» is required ─────────────────────────────
 
-#: the W1 row worker A adds (field print_type) — folded text, one source with s00c groups_named
-W1_PRINT_TYPE_ROW = {"use_case": "INC-21.1", "field": "print_type", "label": "loại in bom",
-                     "pattern": r"\bbo{1,2}m\s*gia\b|\bhot\s*-?\s*sale\b|\bcau\s*hinh\b",
-                     "source": "text", "ask": "thiếu loại in bom"}
+W1_PRINT_TYPE_ROW = _w1_row("print_type")
 PRINT_TYPE = "loại in bom (boom giá thường / hotsale / cấu hình)"
 
 
