@@ -26,7 +26,8 @@
     "#2335 (K6, R-6): INC-03.1 2.8.1 / INC-03.2 2.7.1 — dòng đầu ghi chú kết quả (s06f_ticket_text) bỏ tiêu đề «Kết quả kiểm tra của nhân viên số AgentOS (RSA … qua aegis):», thay bằng «Kết luận kiểm tra:» (mục AMS yêu cầu bỏ khỏi comment W1-02; nội dung giữ nguyên).",
     "#2335 rà K6 (P1-b): INC-08.1 ghi chú ticket (s03d note_line → s03e ticket_note) chỉ còn «Đơn <mã> — <số tiền đã kiểm>. Kết luận: <câu requester_reply_result>» / «Đơn <mã> — chưa tra được: <unresolved_reply>» — không tên hệ thống (RSA ICT, OMS, isPayment), không PL / người phụ trách, không chỉ dẫn AMS, không số đọc từ ảnh. Chi tiết đối soát cho AMS vẫn ở bảng kết quả (s03g) và ảnh bằng chứng (image_line).",
     "#2334/#2335 (2026-11-20): patch bumps — ams_w2_conclusions 1.25.0 changed (epic, requester_reply_*); behaviour unchanged (#2066). Version-only: wf_ams_inc_07_1, inc_11_1, inc_14_1, inc_15_1, inc_15_2, inc_21_1, sr_22_1, sr_22_2, sr_22_3, sr_23_1, sr_23_2, sr_23_3, inc_19_1, inc_13_1, sr_13_1, sr_24_1, inc_06_1 (the last ten are fragments); wf_ams_inc_08_1 1.8.1 (#2335 ticket note).",
-    "#2349 (spec ams-use-case-contract R-10, khuôn #2065 / INC-03.1 / INC-14.1; E2E FADS-52332 run_b5e393f5771d440d: s01a_get_order_by_order_code[0] bị aegis từ chối vì ict-order-read token_strategy user chạy trên tài khoản nội bộ của chủ W1-01): wf_ams_inc_08_1 1.9.0 — tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-order-read = item_actor_sso (chỉ INC-08.1; server vẫn user cho SR-02.1 / SR-23.x); s00c_order_codes đọc monitor_email của ticket (s00a), has_monitor, lookup = [{code, monitor_email}] (rỗng khi không có Monitor); s01a for_each over lookup, actor_from ${order.monitor_email}; s01b / s01c guard has_monitor (cùng cổng), các bước sau s01b có degrade «unless» thêm has_monitor != 1 (một lý do duy nhất của s01b, như run_count == 0), degrade «Ticket chưa có Monitor» (0 lời gọi RSA, không kết luận) như INC-14.1. s03h_handoff truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys «monitor» như INC-03.1 s06i / INC-14.1 s03e (AD-8, #2067/#2212): W1-02 bật conclusion_lane (s05c_conclusion_approval)."
+    "#2349 (spec ams-use-case-contract R-10, khuôn #2065 / INC-03.1 / INC-14.1; E2E FADS-52332 run_b5e393f5771d440d: s01a_get_order_by_order_code[0] bị aegis từ chối vì ict-order-read token_strategy user chạy trên tài khoản nội bộ của chủ W1-01): wf_ams_inc_08_1 1.9.0 — tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-order-read = item_actor_sso (chỉ INC-08.1; server vẫn user cho SR-02.1 / SR-23.x); s00c_order_codes đọc monitor_email của ticket (s00a), has_monitor, lookup = [{code, monitor_email}] (rỗng khi không có Monitor); s01a for_each over lookup, actor_from ${order.monitor_email}; s01b / s01c guard has_monitor (cùng cổng), các bước sau s01b có degrade «unless» thêm has_monitor != 1 (một lý do duy nhất của s01b, như run_count == 0), degrade «Ticket chưa có Monitor» (0 lời gọi RSA, không kết luận) như INC-14.1. s03h_handoff truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys «monitor» như INC-03.1 s06i / INC-14.1 s03e (AD-8, #2067/#2212): W1-02 bật conclusion_lane (s05c_conclusion_approval).",
+    "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «POS không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -203,7 +204,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.25.0",
+        "version": "1.26.0",
         "columns": [
           {
             "name": "team",
@@ -416,8 +417,8 @@
             "priority": 1,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_result": "chưa đủ thông tin để kiểm tra.",
+            "requester_reply_cause": "Ticket còn thiếu thông tin cần để kiểm tra boom; nhờ anh/chị bổ sung mã shop, mã sản phẩm, loại in boom và ảnh màn hình In Bom."
           },
           {
             "use_case": "INC-21.1",
@@ -472,8 +473,8 @@
             "priority": 5,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_result": "chưa có định nghĩa in boom cho ngành hàng / loại hàng của sản phẩm.",
+            "requester_reply_cause": "Mẫu boom cần in chưa được định nghĩa cho sản phẩm này; nhờ anh/chị liên hệ ngành hàng log CR để dự án bổ sung định nghĩa in boom cho sản phẩm."
           },
           {
             "use_case": "INC-21.1",
@@ -486,8 +487,8 @@
             "priority": 6,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_result": "không có tồn ở kho cần xét của shop.",
+            "requester_reply_cause": "Sản phẩm không có tồn ở kho cần xét của shop nên màn In Bom không hiện boom; đây là thiết kế của hệ thống."
           },
           {
             "use_case": "INC-21.1",
@@ -500,8 +501,8 @@
             "priority": 7,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_result": "chưa có chương trình khuyến mãi hotsale áp cho shop.",
+            "requester_reply_cause": "Shop chưa có chương trình khuyến mãi hotsale áp cho sản phẩm nên màn In Bom không có boom hotsale; đây là thiết kế của hệ thống."
           },
           {
             "use_case": "INC-21.1",
@@ -514,8 +515,8 @@
             "priority": 8,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_result": "đã có boom trên màn In Bom.",
+            "requester_reply_cause": "Dữ liệu In Bom của shop đã có đủ mẫu boom cần in; nhờ anh/chị chọn lý do in «Thường» (lý do «Thay đổi …» chỉ hiện sản phẩm có thay đổi từ 20:00 hôm trước), đúng loại boom và đúng shop."
           },
           {
             "use_case": "SR-22.3",
@@ -13778,7 +13779,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.5.2",
+      "version": "1.6.0",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -13831,7 +13832,7 @@
                   "/summary",
                   "/description"
                 ],
-                "pattern": "(?i)(?:(?<![^\\W_])(?:m[ãa][ \\t]*shop|shop|c[ửu]a[ \\t]*h[àa]ng)[ \\t|*_+~^:#.\\-]*|^\\s*\\[)(?P<value>[0-9]{5})(?![0-9])"
+                "pattern": "(?i)(?:(?<![^\\W_])(?:m[ãa][ \\t]*shop|shop|c[ửu]a[ \\t]*h[àa]ng)[ \\t|*_+~^:#.\\-]*|^\\s*(?:\\[|(?=[0-9]{5}\\s)))(?P<value>[0-9]{5})(?![0-9])"
               }
             ]
           },
@@ -13918,7 +13919,7 @@
           }
         },
         "s00c_ticket_fields": {
-          "title": "Gom mã shop, các SKU (mã sản phẩm ICT = 8 chữ số; số 8 chữ số bắt đầu bằng mã shop là mã kho, bỏ; tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu",
+          "title": "Gom mã shop, các SKU (mã sản phẩm ICT = 8 chữ số; số 8 chữ số bắt đầu bằng mã shop là mã kho, bỏ; tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu; Monitor của ticket (người đọc RSA ICT)",
           "inputs": {
             "rows": [
               {
@@ -13929,7 +13930,8 @@
                 "skus_typed": "${skus?}",
                 "groups_typed": "${boom_groups?}",
                 "print_typed": "${print_issue?}",
-                "has_media": "${s00b_media_check.rows_derived.0.has_media}"
+                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
               }
             ]
           },
@@ -13938,7 +13940,7 @@
             "derivations": [
               {
                 "as": "shop_pattern",
-                "expr": "'(?i)(?:(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*|^\\\\s*\\\\[)([0-9]{5})(?![0-9])'"
+                "expr": "'(?i)(?:(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*|^\\\\s*(?:\\\\[|(?=[0-9]{5}\\\\s)))([0-9]{5})(?![0-9])'"
               },
               {
                 "as": "sku_pattern",
@@ -14013,16 +14015,28 @@
                 "expr": "(1 if col['print_typed'] == True else 0) if col['print_typed'] in [True, False] else (1 if regex_match(col['text'], col['print_pattern']) else 0)"
               },
               {
+                "as": "monitor_email",
+                "expr": "cell_text(col['monitor_email'])"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if col['monitor_email'] != '' else 0"
+              },
+              {
                 "as": "missing",
-                "expr": "[x for x in ['mã shop' if col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else '', 'nội dung ticket quá dài để đọc mã (nhập mã shop, mã sản phẩm khi chạy)' if col['text_too_long'] and (col['shop'] == '' or col['sku_count'] == 0) else ''] if x != '']"
+                "expr": "[x for x in ['mã shop' if col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if col['groups_named'] == 0 else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else '', 'nội dung ticket quá dài để đọc mã (nhập mã shop, mã sản phẩm khi chạy)' if col['text_too_long'] and (col['shop'] == '' or col['sku_count'] == 0) else ''] if x != '']"
               },
               {
                 "as": "ready",
-                "expr": "1 if len(col['missing']) == 0 else 0"
+                "expr": "1 if len(col['missing']) == 0 and col['has_monitor'] == 1 else 0"
               },
               {
                 "as": "run_skus",
                 "expr": "col['skus'] if col['ready'] == 1 else []"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'sku': c, 'monitor_email': col['monitor_email']} for c in col['run_skus']]"
               },
               {
                 "as": "missing_text",
@@ -14042,43 +14056,46 @@
         "s01_get_boom_status": {
           "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
           "for_each": {
-            "over": "${s00c_ticket_fields.rows_derived.0.run_skus}",
-            "as": "code",
+            "over": "${s00c_ticket_fields.rows_derived.0.lookup}",
+            "as": "item",
             "max_items": 10,
-            "on_item_error": "continue"
+            "on_item_error": "continue",
+            "actor_from": "${item.monitor_email}"
           },
           "params": {
             "shop_code": "${s00c_ticket_fields.rows_derived.0.shop}",
-            "item_code": "${code}"
+            "item_code": "${item.sku}"
           },
-          "title": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không (mỗi SKU một lần)"
+          "title": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không (mỗi SKU một lần) — bằng phiên đăng nhập của Monitor ticket"
         },
         "s02_get_product_by_sku": {
           "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
           "for_each": {
-            "over": "${s00c_ticket_fields.rows_derived.0.run_skus}",
-            "as": "code",
+            "over": "${s00c_ticket_fields.rows_derived.0.lookup}",
+            "as": "item",
             "max_items": 10,
-            "on_item_error": "continue"
+            "on_item_error": "continue",
+            "actor_from": "${item.monitor_email}"
           },
           "params": {
-            "sku": "${code}"
+            "sku": "${item.sku}"
           },
-          "title": "Tra PIM > Quản lý sản phẩm: ngành hàng, loại hàng của SKU (mỗi SKU một lần)"
+          "title": "Tra PIM > Quản lý sản phẩm: ngành hàng, loại hàng của SKU (mỗi SKU một lần) — bằng phiên đăng nhập của Monitor ticket"
         },
         "s03a_get_shop_stock": {
           "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
           "for_each": {
-            "over": "${s00c_ticket_fields.rows_derived.0.run_skus}",
-            "as": "code",
+            "over": "${s00c_ticket_fields.rows_derived.0.lookup}",
+            "as": "item",
             "max_items": 10,
-            "on_item_error": "continue"
+            "on_item_error": "continue",
+            "actor_from": "${item.monitor_email}"
           },
           "params": {
             "shop_code": "${s00c_ticket_fields.rows_derived.0.shop}",
-            "item_code": "${code}"
+            "item_code": "${item.sku}"
           },
-          "title": "Tra POS ICT > Xem tồn kho: tồn của SKU theo từng kho của shop (mỗi SKU một lần)"
+          "title": "Tra POS ICT > Xem tồn kho: tồn của SKU theo từng kho của shop (mỗi SKU một lần) — bằng phiên đăng nhập của Monitor ticket"
         },
         "s03b_sku_list": {
           "inputs": {
@@ -14133,6 +14150,16 @@
                 "expr": "len(col['skus'])"
               }
             ]
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "s00c_ticket_fields.rows_derived.0.has_monitor != 1",
+                "reason": "Ticket chưa có Monitor — INC-21.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_ticket_fields.rows_derived.0.skus_text}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+              }
+            ],
+            "reason": "Chưa tra RSA ICT: ticket chưa có Monitor. AMS gắn Monitor cho ticket rồi chạy lại."
           }
         },
         "s03c_sku_rows": {
@@ -14154,7 +14181,8 @@
               "md_table",
               "md_loaded"
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s03d_sku_facts": {
           "inputs": {
@@ -14405,14 +14433,15 @@
               },
               {
                 "as": "stock_text",
-                "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')')"
+                "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')') if not_null(col['stock_qty']) else ('POS không có bản ghi tồn cho kho ' + col['required_whs'])"
               },
               {
                 "as": "md_table",
                 "expr": "None"
               }
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05a_detect": {
           "inputs": {
@@ -14753,7 +14782,8 @@
                 "severity": "info"
               }
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05b_conclusion": {
           "inputs": {
@@ -14771,7 +14801,8 @@
               "project",
               "conclusion"
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05c_conclusion_order": {
           "inputs": {
@@ -14784,7 +14815,8 @@
                 "order": "asc"
               }
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05d_sku_lines": {
           "inputs": {
@@ -14816,9 +14848,18 @@
               {
                 "as": "reply_line",
                 "expr": "('[' + col['branch'] + '] ' + col['reply']) if col['reply'] != '' and col['check_id'] != 'lookup_failed' else ''"
+              },
+              {
+                "as": "reply_result_line",
+                "expr": "('SKU ' + cell_text(col['sku']) + ': ' + cell_text(map_value('requester_reply_result', col, ''))) if col['check_id'] != 'lookup_failed' and cell_text(map_value('requester_reply_result', col, '')) != '' else ''"
+              },
+              {
+                "as": "reply_cause_line",
+                "expr": "('SKU ' + cell_text(col['sku']) + ': ' + cell_text(map_value('requester_reply_cause', col, ''))) if col['check_id'] != 'lookup_failed' and cell_text(map_value('requester_reply_cause', col, '')) != '' else ''"
               }
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05f_ticket_text": {
           "inputs": {
@@ -14835,7 +14876,9 @@
                 "team_row": "${s05c_conclusion_order.rows_sorted.0.team?}",
                 "pl_in": "${pl?}",
                 "evidence_ref": "${s05e_evidence.report.ref?}",
-                "evidence_filename": "boom-evidence-${run_id}.png"
+                "evidence_filename": "boom-evidence-${run_id}.png",
+                "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
+                "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}"
               }
             ]
           },
@@ -14877,12 +14920,21 @@
               {
                 "as": "evidence_files",
                 "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
+              },
+              {
+                "as": "reply_result",
+                "expr": "join_text([x for x in (col['reply_results'] or []) if cell_text(x) != ''], '\\n')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "join_text([x for x in (col['reply_causes'] or []) if cell_text(x) != ''], '\\n')"
               }
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05e_evidence": {
-          "guard": "s05c_conclusion_order.rows_sorted.0.conclusion and s00c_ticket_fields.rows_derived.0.ready == 1",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1 and s05c_conclusion_order.rows_sorted.0.conclusion and s00c_ticket_fields.rows_derived.0.ready == 1",
           "inputs": {
             "filename": "boom-evidence-${run_id}.png",
             "rows": "${s05d_sku_lines.rows_derived}",
@@ -15005,10 +15057,11 @@
               "check_id",
               "detail"
             ]
-          }
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
         "s05h_handoff": {
-          "guard": "s05c_conclusion_order.rows_sorted.0.conclusion",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1 and s05c_conclusion_order.rows_sorted.0.conclusion",
           "degrade_when_skipped": {
             "cases": [
               {
@@ -15020,7 +15073,8 @@
                 "reason": "Không tra được PL + đội cho kết luận ${s05c_conclusion_order.rows_sorted.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
               }
             ],
-            "reason": "Chưa chuyển WF-W1-02: chưa có kết luận nào tra được PL / đội ở bảng ams_w2_conclusions; AMS kiểm tra lượt rồi chạy lại."
+            "reason": "Chưa chuyển WF-W1-02: chưa có kết luận nào tra được PL / đội ở bảng ams_w2_conclusions; AMS kiểm tra lượt rồi chạy lại.",
+            "unless": "s00c_ticket_fields.rows_derived.0.has_monitor != 1"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
@@ -15033,7 +15087,10 @@
             "target_workflow": "wf_ams_w1_02",
             "business_keys": [
               "assignee_team",
-              "pl"
+              "monitor",
+              "pl",
+              "reply_cause",
+              "reply_result"
             ],
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -15046,7 +15103,10 @@
               "assignee_team": "${s05f_ticket_text.rows_derived.0.handoff_team?}",
               "labels": "${s05c_conclusion_order.rows_sorted.0.labels?}",
               "ticket_note": "${s05f_ticket_text.rows_derived.0.ticket_note}",
-              "evidence_files": "${s05f_ticket_text.rows_derived.0.evidence_files}"
+              "evidence_files": "${s05f_ticket_text.rows_derived.0.evidence_files}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "reply_result": "${s05f_ticket_text.rows_derived.0.reply_result}",
+              "reply_cause": "${s05f_ticket_text.rows_derived.0.reply_cause}"
             }
           }
         }

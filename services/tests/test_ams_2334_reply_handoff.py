@@ -200,13 +200,15 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
         assert {"name": name, "type": "string"} in table["columns"], name
     assert table["rows"] and all(r["epic"] == "" for r in table["rows"])
     filled = {r["conclusion"] for r in table["rows"] if r[REQUESTER[0]] and r[REQUESTER[1]]}
-    assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid"}
-    assert all(r["use_case"] == "INC-08.1" for r in table["rows"] if r[REQUESTER[0]])
+    assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid",
+                      "need_info", "boom_shown", "no_stock", "no_hotsale_promotion",
+                      "no_masterdata"}  # + INC-21.1 (#2395)
+    assert all(r["use_case"] in ("INC-08.1", "INC-21.1") for r in table["rows"] if r[REQUESTER[0]])
     overlay = json.loads((PACKS / "authoring" / W2.name).read_text("utf-8"))
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.25.0"
+    assert extension["version"] == table["version"] == "1.26.0"
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

@@ -83,7 +83,9 @@ def test_every_aegis_lookup_runs_as_the_monitor_and_only_in_inc_15_1():
         # #2171: INC-14.1 2.0.0 reads order + isPayment as the Monitor (test_ams_2171_inc141_aegis)
         "wf_ams_inc_14_1": {"lc-payment-read", "lc-rsa-order-read"},
         # #2349: INC-08.1 1.9.0 reads RSA ICT as the ticket's Monitor (test_ams_2349_inc081_monitor_sso)
-        "wf_ams_inc_08_1": {"ict-order-read"}}
+        "wf_ams_inc_08_1": {"ict-order-read"},
+        # #2395: INC-21.1 1.6.0 reads RSA ICT (In Bom, PIM, tồn kho) as the ticket's Monitor
+        "wf_ams_inc_21_1": {"ict-boom-read"}}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert {servers[k]["token_strategy"] for k in LC} == {"user"}  # INC-08.1, SR-02.1 …
     calls = {sid: s for sid, s in _steps().items() if _server(s)}
