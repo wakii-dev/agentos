@@ -119,6 +119,10 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Deploy xong W1-02 ngừng published 6 phút (#2381) | Bước MCP mới trong pack chưa gắn kết nối ⇒ cổng publish từ chối | Pack thêm bước MCP ⇒ gắn kết nối ngay sau deploy (bước 11); sửa gốc ở #2381 |
 | Pipeline deploy đỏ, api không lên (#2382) | Worker giữ khoá migrate sau khi thử lại vì deadlock | Kiểm pipeline sau mỗi merge; kẹt thì tìm pod giữ khoá (pg\_locks) và xin phép xoá pod |
 | Long Châu thêm phiếu thừa (TADS-67352) | Cấu hình duyệt chỉ đặt cho FPTShop | Mọi cấu hình đặt cho cả hai tenant cùng lúc; mã ticket TADS = Long Châu |
+| Kết luận UC không giao PL/đội vẫn chuyển «1. Confirm» (#2393, INC-21.1) | W1-02 coi mọi kết luận do UC bàn giao là “đã xác nhận” | Kết luận không có PL, đội, người nhận, nhãn ⇒ giữ trạng thái; sửa một lần ở W1-02 cho mọi UC, không theo mã UC |
+| Câu hỏi bổ sung tự khớp mẫu của chính nó (#2394, giống #2331) | Câu hỏi «loại in bom» chứa đúng từ mà mẫu tìm | Câu hỏi bổ sung không được chứa từ khoá của mẫu; test #2333 kiểm cho mọi dòng bảng |
+| Dữ liệu bắt buộc khai ở hai nơi lệch nhau (#2398) | W1 kiểm “có mã shop/loại in” bằng mẫu riêng, UC trích giá trị bằng mẫu khác và không đọc comment | Có/thiếu phải suy ra từ đúng mẫu và đúng văn bản mà UC dùng để lấy giá trị (một nguồn) |
+| Đăng nhập lại xong bàn giao vẫn bị giữ “lỗi hệ thống” (#2396) | Bước đọc ghi sổ mỗi lần chạy một dòng mới; dòng lỗi trước đăng nhập vẫn bị đếm | Lỗi của một bước được xoá khi cùng bước, cùng công cụ chạy lại thành công sau đó; lỗi chưa khỏi vẫn giữ |
 
 ## Cách chạy nhanh mà vẫn đúng
 
