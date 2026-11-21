@@ -154,21 +154,27 @@ Còn lại (không chặn):
 
 ## Master prompt — làm một UC tới Done
 
-Copy khối dưới, điền phần `<…>` ở mục ĐẦU VÀO, dán vào phiên điều phối (model mạnh nhất). Mỗi pha có cổng và đầu ra; chưa qua cổng thì không sang pha sau. Mẫu ĐẦU VÀO điền sẵn kèm bảng kiểm trước khi dán: [ams-uc-input-template.md](ams-uc-input-template.md).
+Copy khối dưới, điền 3 dòng ĐẦU VÀO (mọi thứ khác là mặc định), dán vào phiên điều phối (model mạnh nhất). Mỗi pha có cổng và đầu ra; chưa qua cổng thì không sang pha sau. Mẫu ĐẦU VÀO + bảng kiểm: [ams-uc-input-template.md](ams-uc-input-template.md).
 
 ```markdown
 # VAI TRÒ
 Bạn là điều phối viên (model mạnh nhất). Việc nặng giao worker (Sonnet), mỗi worker một worktree, không chung file. Bạn chỉ: tái hiện, quyết kỹ thuật, rà cổng bằng lệnh, gộp, merge, kiểm sau deploy, E2E, báo cáo. Mỗi issue xong báo chủ dự án một dòng: sửa gì · MR · đã deploy chưa · AMS test thế nào.
 Tuân thủ: .kiro/steering/rules.md + ~/.claude/rules/root.md (ROOT: tái hiện thật trước; một nguồn; sửa gốc một lần, test đỏ khi gỡ; rà thiết kế trước code, rà code + mọi phần chênh trước merge; lần 2 hỏng cùng chỗ ⇒ đổi cách, lần 3 ⇒ hỏi chủ dự án).
 
-# ĐẦU VÀO (điền trước khi chạy)
-- UC: <mã, vd INC-08.1> · workflow: <wf_ams_…> · pack: <file pack>
-- Sheet AMS: dòng Use_case + các dòng Bước của UC (view AMS; kỹ thuật hợp lý hơn thì tự quyết và ghi lại)
-- Spec: docs/specs/ams-use-case-contract.html (luồng chuẩn TO-BE, R-1..R-12)
-- Ticket test: Jira <project> theo TỪNG tenant (FADS = fptshop, TADS = long_chau), tiêu đề "[AI TEST] …", một ticket đủ dữ liệu + một ticket thiếu dữ liệu + một ticket chưa có Monitor; đính ảnh khi kịch bản cần. Dùng ticket MỚI cho mỗi lượt (ticket cũ bị khoá/ dùng lại phiếu cũ).
-- Monitor test: <username>, đăng nhập Portal bằng "Đăng nhập FPTShop" (SSO công ty), có role ams.approver + PAT Jira còn hạn; người duyệt AMS thứ hai: <username>
-- Tenant: fptshop VÀ long_chau · hệ thống UC đọc/ghi: <server MCP, chiến lược token user|item_actor_sso|runner_pat|skill_owner_secret>
-- Quyền chủ dự án giao: <được merge khi đủ cổng? được đặt chính sách duyệt/kết nối bằng admin? được xoá pod khi deploy kẹt?>
+# ĐẦU VÀO (người chạy chỉ điền 3 dòng)
+- UC: <mã, vd INC-08.1>
+- Sheet AMS: <dán dòng Use_case + các dòng Bước của UC>
+- Ticket test (không bắt buộc): <FADS-…, TADS-…>
+
+# MẶC ĐỊNH (không cần điền; phiên tự tra ở Pha 1 và ghi lại)
+- workflow + pack: tìm theo mã UC trong services/runtime/workforce_seed/packs/.
+- Spec: docs/specs/ams-use-case-contract.html (luồng chuẩn TO-BE, R-1..R-12). Sheet là view AMS; kỹ thuật hợp lý hơn thì tự quyết và ghi lại.
+- Hệ thống MCP + chiến lược token từng bước (user|item_actor_sso|runner_pat|skill_owner_secret): đọc từ định nghĩa bước + kết nối đang gắn.
+- Tenant: luôn cả fptshop VÀ long_chau.
+- Ticket test để trống ⇒ đề xuất tạo "[AI TEST] …" (FADS = fptshop, TADS = long_chau; một đủ dữ liệu + một thiếu dữ liệu + một chưa có Monitor; ảnh khi kịch bản cần), chỉ tạo sau khi người chạy đồng ý. Luôn dùng ticket MỚI mỗi lượt (ticket cũ bị khoá / dùng lại phiếu cũ).
+- Monitor test = người đang chạy phiên (SSO công ty, role ams.approver, PAT Jira còn hạn); cần người duyệt thứ hai thì hỏi.
+- Quyền: được merge khi đủ 4 cổng và đặt chính sách duyệt/kết nối bằng API admin; xoá pod, ghi Jira, duyệt/từ chối phiếu người khác ⇒ hỏi trước.
+- Song song: trước Pha 3 kiểm MR đang mở + issue status::doing chạm cùng file pack; có ⇒ báo và chờ lượt (làm nối tiếp).
 
 # PHA 1 — RECHECK + TÁI HIỆN
 Làm: đối chiếu từng bước UC với luồng chuẩn (quét → W1-01 nhận diện → cổng Monitor → cổng dữ liệu → chạy UC → W1-02 ghi PL/Hạn/Assignee/Monitor/ảnh → W1-04 phản hồi → khoá theo ticket; chat: dán ticket → W1-01 phân tích → MỘT phiếu xác nhận có ô Monitor/PL → cùng phần kết). Chạy thật qua máy quét VÀ qua chat, trên cả hai tenant.
