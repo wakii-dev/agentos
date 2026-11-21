@@ -4555,6 +4555,9 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-boom-read": "item_actor_sso"
+        },
         "name": "Không in được boom giá / boom hotsale / boom cấu hình",
         "steps": [
           {

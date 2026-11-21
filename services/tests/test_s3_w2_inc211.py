@@ -61,6 +61,7 @@ FLAGS = ("lookup_ok", "need_info", "stock_ok", "in_boom", "price_def", "missing_
          "undefined_count", "defined_unexplained_count", "missing_hotsale", "print_symptom",
          "md_loaded")
 ALL3 = ("BoomGia", "BoomGia_Hotsale", "BoomCauHinh")
+PRINT_TYPE = "loại in bom (boom giá thường / hotsale / cấu hình)"  # #2395
 
 
 def _pack() -> dict:
@@ -144,7 +145,8 @@ def test_reads_only_the_ticket_and_three_aegis_tools_with_the_runner_token():
     assert not [s for s in _wf(pack)["definition"]["steps"] if s.get("type") == "approval"]
     for sid in ("s01_get_boom_status", "s02_get_product_by_sku", "s03a_get_shop_stock"):
         assert _step(sid)["for_each"] == {
-            "over": "${s00c_ticket_fields.rows_derived.0.run_skus}", "as": "code",
+            "over": "${s00c_ticket_fields.rows_derived.0.lookup}", "as": "item",
+            "actor_from": "${item.monitor_email}",  # #2395: the ticket's Monitor reads
             "max_items": 10, "on_item_error": "continue"}
         assert _step(sid)["guard"] == "s00c_ticket_fields.rows_derived.0.ready == 1"
     # a print / import tool slipped into a server row is caught (D-3)
@@ -180,6 +182,7 @@ def test_without_the_runner_token_fails_loud_before_any_call(server, tool):
 def _fields(text: str, media: bool = True, **typed) -> dict:
     row = {"summary": text, "description": "", "shop_typed": None, "sku_typed": None,
            "skus_typed": None, "groups_typed": None, "print_typed": None, "has_media": media,
+           "monitor_email": "monitor.mau21@mock.example",
            **typed}
     return _derive(_step("s00c_ticket_fields")["params"], row)
 
@@ -207,11 +210,13 @@ def test_ticket_fields_are_read_by_step_data_and_the_run_inputs_win():
 
 
 @pytest.mark.parametrize(("text", "media", "missing"), [
-    ("SKU 99000101", True, ["mã shop"]),
-    ("Shop 99901 không in được boom", True, ["mã sản phẩm (SKU)"]),
-    ("Shop 99901 SKU 99000101", False, ["ảnh/clip màn hình In Bom"]),
-    ("Shop 99901 SKU " + " ".join(f"9900{n:04d}" for n in range(1, 12)), True,
+    ("SKU 99000101 boom giá", True, ["mã shop"]),
+    ("Shop 99901 không in được boom giá", True, ["mã sản phẩm (SKU)"]),
+    ("Shop 99901 SKU 99000101 boom giá", False, ["ảnh/clip màn hình In Bom"]),
+    ("Shop 99901 boom giá SKU " + " ".join(f"9900{n:04d}" for n in range(1, 12)), True,
      ["quá 10 mã sản phẩm một lượt (ticket có 11 mã)"]),
+    # #2395 (AMS Q1 2026-11-21): «Loại in bom» is required
+    ("Shop 99901 SKU 99000101 không in được boom", True, [PRINT_TYPE]),
 ])
 def test_a_missing_field_is_named_and_no_sku_is_read(text, media, missing):
     got = _fields(text, media)
@@ -228,7 +233,7 @@ def test_print_symptom_needs_the_word_in_not_the_tail_of_thong_tin():
 
 
 def test_a_warehouse_code_of_the_shop_is_not_read_as_a_sku():
-    got = _fields("Shop 99901 kho 99901010 không in được boom SKU 99000101")
+    got = _fields("Shop 99901 kho 99901010 không in được boom giá SKU 99000101")
     assert (got["skus"], got["ready"], got["run_skus"]) == (["99000101"], 1, ["99000101"])
     # typed SKUs are taken as typed
     typed = _fields("Shop 99901", skus_typed=["99901010"])
@@ -249,7 +254,7 @@ def test_the_shop_is_read_from_the_jira_table_of_the_fads_template():
     assert (bold["shop"], bold["skus"]) == ("99901", ["99000101"])
     assert _fields("[99901] Không in được boom giá SKU 99000101")["shop"] == "99901"
     # a word after the label still stops it: "shop có tồn 10:36" is no shop code
-    assert _fields("Shop có tồn từ 10:36 SKU 99000101")["missing"] == ["mã shop"]
+    assert _fields("Shop có tồn từ 10:36 SKU 99000101 boom giá")["missing"] == ["mã shop"]
 
 
 #: #2107 (T-8 G1a): FADS writes the shop in every template; h3 = Jira inline markup ``+ _ *``.
@@ -311,7 +316,7 @@ def test_an_image_name_a_link_or_a_brand_word_is_never_a_sku_or_a_shop():
     ticket = {"summary": "Không in được boom", "description": noise + "||SKU|99000101|"}
     assert (step_values(shop, ticket), step_values(sku, ticket)) == ([], ["99000101"])
     got = _fields("Không in được boom", description=noise + "||SKU|99000101|")
-    assert (got["shop"], got["skus"], got["missing"]) == ("", ["99000101"], ["mã shop"])
+    assert (got["shop"], got["skus"], got["missing"]) == ("", ["99000101"], ["mã shop", PRINT_TYPE])
 
 
 # ── R-4 facts ───────────────────────────────────────────────────────────────────
