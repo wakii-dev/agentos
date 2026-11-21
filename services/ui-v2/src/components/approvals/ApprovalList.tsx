@@ -16,7 +16,7 @@ import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/componen
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { TicketScanBlockAction } from "@/components/approvals/TicketScanBlockAction";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
-import { ticketViewOf } from "@/lib/approvalTicketView";
+import { ticketLineOf, ticketViewOf } from "@/lib/approvalTicketView";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { cn, fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
@@ -53,9 +53,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách;
   // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
   const ticket = ticketViewOf(approval);
-  const ticketLine = ticket?.title
-    ? [ticket.priority, ticket.issue_key, ticket.title].filter(Boolean).join(" · ")
-    : null;
+  const ticketLine = ticketLineOf(ticket);
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;

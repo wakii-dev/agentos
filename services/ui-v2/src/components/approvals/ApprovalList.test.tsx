@@ -114,3 +114,24 @@ describe("ApprovalList — chặn quét lại ticket (spec approvals-rejected-bl
     expect(screen.queryByRole("button", { name: /Cho quét lại/ })).toBeNull();
   });
 });
+describe("ApprovalList — dòng ticket khi thiếu tiêu đề / tập (R-3, OQ-2, R-9)", () => {
+  it("thiếu tiêu đề có ưu tiên ⇒ 'ưu tiên · mã'; chỉ mã ⇒ mã", () => {
+    renderList([row({ title: "Phiếu A", ticket_view: { issue_key: "TADS-7", priority: "High" } })]);
+    screen.getByText("High · TADS-7");
+    renderList([row({ title: "Phiếu B", ticket_view: { issue_key: "TADS-8" } })]);
+    screen.getByText("TADS-8");
+  });
+  it("phiếu tập ⇒ 'N ticket: …' cắt ở 3 mã", () => {
+    renderList([row({ title: "Phiếu C", ticket_view: { issue_keys: ["A-1", "B-2", "C-3", "D-4", "E-5"] } })]);
+    screen.getByText("5 ticket: A-1, B-2, C-3 và 2 ticket khác");
+  });
+  it("danh sách không hiện mô tả hay dòng ghi nhận", () => {
+    const { container } = renderList([row({
+      title: "Phiếu D",
+      ticket_view: { issue_key: "TADS-9", title: "Lỗi", description: "MÔ TẢ RIÊNG", captured_at: "2026-11-19T07:05:12+00:00" },
+    })]);
+    expect(container.textContent).not.toContain("MÔ TẢ RIÊNG");
+    expect(container.textContent).not.toContain("ghi nhận lúc");
+    screen.getByText("TADS-9 · Lỗi");
+  });
+});

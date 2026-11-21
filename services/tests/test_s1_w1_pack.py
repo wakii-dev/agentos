@@ -697,7 +697,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
         " and not s00_run_inputs.rows_derived.0.assign_only_run")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
-        "${s02g_card_title.rows_derived.0.card_title}"  # #2145: + ticket summary
+        "${s00_run_inputs.rows_derived.0.card_title_run}"  # #2310: no ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
     assert early["fields_only"] is True
     row = _step(pack, "wf_ams_w1_02", "s02e_transform")["inputs"]["rows"][0]

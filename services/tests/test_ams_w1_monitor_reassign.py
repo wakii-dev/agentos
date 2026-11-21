@@ -453,7 +453,7 @@ def _card_vars(status: str, monitor: str) -> dict:
                                     "monitor_name": monitor or None},
             "s02h_ticket_state": {"rows_derived": [_ticket_state(status, monitor)]},
             "s02e_transform": {"rows_derived": [{"ticket_note_block": ""}]},
-            "s02g_card_title": {"rows_derived": [{"card_title": "[AUTO ASSIGN][TADS-9460]"}]}}
+            "s00_run_inputs": {"rows_derived": [{"card_title_run": "[AUTO ASSIGN] Gắn trường monitor"}]}}
 
 
 @pytest.mark.parametrize("status", ["0. OPEN", "8. Re-Open"])

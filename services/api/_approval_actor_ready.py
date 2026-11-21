@@ -226,14 +226,6 @@ def with_actor_readiness(store: Any, rows: list[dict]) -> list[dict]:
 
 # ── the current acting person (decision time) ────────────────────────────────────────
 
-_TOOL_SERVER_SQL = (
-    "SELECT s.server_key FROM {servers} s JOIN {tools} t "
-    "ON t.tenant_id = s.tenant_id AND t.server_key = s.server_key "
-    "WHERE s.tenant_id = %s AND s.enabled AND t.enabled AND t.tool_name = %s "
-    "AND t.effects = 'read' AND (s.server_key = %s OR s.credential_system = %s) "
-    "ORDER BY (s.server_key = %s) DESC, length(s.server_key), s.server_key LIMIT 1")
-
-
 @dataclass
 class _Decision:
     """What one decision reads once: the run, its definition, who decides, and the answers
@@ -262,23 +254,16 @@ async def _read_field(d: _Decision, write_server: str, tool: str, args: dict[str
     if cache_key in d.answers:
         return d.answers[cache_key]
     from services.runtime.tools.mcp_client_hub import McpCallError
-    from services.runtime.tools.mcp_options import OptionsSourceError, call_read, owner_usage
-    from services.runtime.tools.mcp_person_pat import system_of
-    from services.runtime.tools.mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
+    from services.runtime.tools.mcp_options import (
+        OptionsSourceError, call_read, owner_usage, server_serving_read)
     from services.runtime.workers.membership import worker_of_run
 
     run_id, workflow_id = str(d.run.get("run_id") or ""), str(d.run.get("workflow_id") or "")
     answer: str | None = None
     try:
         with d.store._conn() as conn:  # noqa: SLF001 - runtime store boundary
-            system = system_of(conn, tenant_id=d.tenant_id, server_key=write_server)
-            sql = _TOOL_SERVER_SQL.format(servers=TABLE_SERVERS, tools=TABLE_SERVER_TOOLS)
-            with conn.cursor() as cur:
-                cur.execute(sql, (d.tenant_id, tool, write_server, system, write_server))
-                found = cur.fetchone()
-            if found is None:
-                raise OptionsSourceError(f"không có máy chủ nào có {tool} cho {write_server}.")
-            server = str(dict(found)["server_key"])
+            server = server_serving_read(conn, tenant_id=d.tenant_id,
+                                         write_server=write_server, tool=tool)
             usage = owner_usage(conn, tenant_id=d.tenant_id, workflow_id=workflow_id,
                                 run_id=run_id, definition=d.definition,
                                 approval_step=str(d.appr.get("step_id") or ""), server=server)
