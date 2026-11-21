@@ -7,8 +7,12 @@ system fault). One module for both engines: ``activities.mcp_call`` (every MCP w
 ``activities.handoff.start_handoff`` (the Temporal activity and the dev ``Executor`` share it)
 call the same two functions, so a pack cannot decide on its own to report a tool outage.
 
-Source of truth = the ``tool_invocations`` ledger (one row per MCP call, a retry that
-succeeds overwrites its own failed row, so only the final outcome of a call stays ``failed``).
+Source of truth = the ``tool_invocations`` ledger (one row per MCP call). A WRITE (or external)
+retry re-claims its own row (same run/step key), so only the final outcome stays ``failed``. A
+READ (idempotency ``none``) is keyed ``once:<uuid>`` per attempt, so its re-run is a NEW row and
+the failed one is never overwritten: :func:`system_faults` therefore drops a failed row once the
+SAME tenant + run + step_id + server + tool has a LATER ``succeeded`` row (#2396: a read that
+failed ``session_expired``, then succeeded after the person logged in again).
 A failed attempt Temporal will still repeat (:func:`retry_pending`) is closed WITHOUT
 ``finished_at``: the two doors skip it (``final_only``) until its last attempt writes the time,
 so a read that fails once and then succeeds never holds a write of a parallel branch (review
@@ -161,7 +165,8 @@ def system_faults(store: Any, conn: Any, run_id: str | None, *, tenant_id: str,
     (``idx_tool_invocations_run (tenant_id, run_id)``); it is the run's own tenant.
     ``exclude_step``: a step's OWN earlier attempt is not a fault for the step itself, so a
     transient write failure still gets its Temporal retry. ``final_only`` (the doors): skip an
-    attempt Temporal will still repeat (no ``finished_at``, module docstring)."""
+    attempt Temporal will still repeat (no ``finished_at``, module docstring). A failed row with a
+    later ``succeeded`` row of the same run/step_id/server/tool is not a fault (#2396)."""
     if not run_id:
         return []
     rows = store._fetchall(
@@ -169,6 +174,11 @@ def system_faults(store: Any, conn: Any, run_id: str | None, *, tenant_id: str,
         "SELECT step_id, server_key, tool_name, error_reason, error_code, identity_sub, "
         "finished_at FROM tool_invocations WHERE tenant_id = %s AND run_id = %s "
         "AND status = 'failed' AND NOT degraded AND (finished_at IS NOT NULL OR NOT %s) "
+        "AND NOT EXISTS (SELECT 1 FROM tool_invocations s WHERE s.tenant_id = tool_invocations."
+        "tenant_id AND s.run_id = tool_invocations.run_id AND s.step_id = tool_invocations."
+        "step_id AND s.server_key = tool_invocations.server_key AND s.tool_name = "
+        "tool_invocations.tool_name AND s.status = 'succeeded' AND s.finished_at IS NOT NULL "
+        "AND s.finished_at > COALESCE(tool_invocations.finished_at, tool_invocations.started_at)) "
         "ORDER BY finished_at NULLS LAST, step_id", (tenant_id, run_id, final_only))
     out: list[Fault] = []
     for row in rows or []:
