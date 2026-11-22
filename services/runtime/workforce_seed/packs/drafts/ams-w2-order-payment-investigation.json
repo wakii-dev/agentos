@@ -3,7 +3,7 @@
     "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
     "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
     "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
-    "#2398 P2/P3 (2026-11-22): INC-21.1 1.6.2 — phân nhóm trực tiếp trên key đã fold của s00r, giữ vị trí token; presence chỉ theo dòng W1 print_type. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket."
+    "#2398 P2/P3 (2026-11-22): INC-21.1 1.6.2→1.6.3 — BoomGia giữ lookahead [/,-] trên key đã fold (boom giá / hotsale = nhóm hotsale); phân nhóm trực tiếp trên key đã fold của s00r, giữ vị trí token; presence chỉ theo dòng W1 print_type. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4677,7 +4677,7 @@
                 },
                 {
                   "as": "group_words",
-                  "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', 'cau\\\\s*hinh']]"
+                  "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', 'cau\\\\s*hinh']]"
                 },
                 {
                   "as": "all_groups",
@@ -5034,7 +5034,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.2"
+      "version": "1.6.3"
     },
     {
       "data_classes": [],

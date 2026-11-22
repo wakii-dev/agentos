@@ -127,7 +127,8 @@ def test_shop_extraction_uses_the_w1_pattern_and_normalized_key(text, shop):
 
 @pytest.mark.parametrize("text,present,groups", [
     ("boom già", True, ["BoomGia"]), ("boom giam", False, None),
-    ("boom giá / hotsale", True, ["BoomGia", "BoomGia_Hotsale"]),
+    ("boom giá / hotsale", True, ["BoomGia_Hotsale"]),
+    ("boom giá-hotsale", True, ["BoomGia_Hotsale"]),
     ("boom cấu hình", True, ["BoomCauHinh"]),
     ("boom giá và cấu hình", True, ["BoomGia", "BoomCauHinh"]),
     (unicodedata.normalize("NFD", "boom giá"), True, ["BoomGia"]),
