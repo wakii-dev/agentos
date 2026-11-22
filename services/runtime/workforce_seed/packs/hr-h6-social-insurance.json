@@ -83,7 +83,6 @@
     {
       "allow_tools": [
         "getFirstContractEmployees",
-        "getLongLeaveEmployees",
         "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
         "getResignedEmployees",
@@ -93,6 +92,18 @@
       "delegation_level": "L0",
       "display_name": "Inside — nghỉ việc, thai sản, ký HĐLĐ lần đầu",
       "server_key": "lc-inside-hr",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getLongLeaveEmployees"
+      ],
+      "base_url": "http://mcp-mock-lc-hr-long-leave.agentos.svc.cluster.local:8000/mcp/lc-hr-long-leave",
+      "delegation_level": "L0",
+      "display_name": "Inside — nghỉ ốm / nghỉ không lương trên 14 ngày",
+      "server_key": "lc-hr-long-leave",
       "timeout_s": 30,
       "token_strategy": "user",
       "transport": "aegis"
@@ -4187,7 +4198,7 @@
               "run_year": "${run_year}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_inside_hr_get_long_leave_employees",
+              "skill_id": "mcp_lc_hr_long_leave_get_long_leave_employees",
               "version": "1.0.0"
             },
             "title": "Lấy nhân viên nghỉ ốm / không lương trong tháng từ Inside",
@@ -4828,7 +4839,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ]
 }
