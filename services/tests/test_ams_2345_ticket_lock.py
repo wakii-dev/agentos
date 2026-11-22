@@ -125,11 +125,11 @@ def test_versions_and_the_re_open_table_follow_the_change():
     assert tables["ams_reopen_statuses"]["version"] == "1.0.0"
     assert tables["ams_open_statuses"]["rows"][0] == {"status": "0. OPEN"}   # untouched
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
-    assert lib["pack_version"] == "1.3.0"
+    assert lib["pack_version"] == "1.4.0"
     skill = next(s for s in lib["skills"] if s["skill_id"] == "ams_requester_version")
     assert skill["version"] == "1.0.0" and skill["parameters"] == []
     assert skill["spec"]["operations"][0]["kind"] == "requester_version"
-    assert _w1_01()["version"] == "1.55.0"
+    assert _w1_01()["version"] == "1.56.3"
 
 
 # ── the engine (PG): the lock, end to end ───────────────────────────────────────────────────

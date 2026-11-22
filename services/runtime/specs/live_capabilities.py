@@ -212,6 +212,14 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         activity="prior_run_table",
         allow_empty=True,
     ),
+    LiveCapability(
+        access_method="ticket_agent_comments",
+        label="Lịch sử bình luận đã ghi trên ticket",
+        description="Đọc sổ bình luận Jira thành công của tenant và ticket; UTC giữ mili giây.",
+        params=(LiveParam("issue_key_input", "string", "Đầu vào chứa mã ticket", required=True),),
+        generic_resolvable=True,
+        allow_empty=True,
+    ),
     # ── A portal's own JSON API read with the RUNNER's saved login session (HR-07b
     # G-1, ADR-0108): GET only, same origin as the catalog login_url, cookies of that
     # host only; an expired token is refreshed in the browser pool, else awaiting_login.

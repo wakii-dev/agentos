@@ -46,10 +46,15 @@ CHECK = "ams_ticket_required_check"
 #: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key
 VERSION = {"ams_ticket_fields_plan": "1.2.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
-           "ams_ticket_required_check": "1.1.0"}
+           "ams_ticket_required_check": "1.2.0"}
 #: Older versions the pack still ships because a usage pins them (W2 INC-15.1 ib_fields_plan and
 #: the block ams_ticket_intake: 1.1.0 — their chatbot branch always has a route, #2357 AD-1).
 KEPT = {("ams_ticket_fields_plan", "1.1.0")}
+#: Operation count per skill: one job each (P1.2). #2403: the required check is still ONE job
+#: (has the ticket every required field?), built as a fixed 7-op pipeline: one row per comment,
+#: parse each comment's created as UTC, drop the ones in the AgentOS ledger, group back to one
+#: row per ticket, join to the ticket row, then the original presence check.
+OPS = {CHECK: 7}
 IMG = {"filename": "anh.png", "mime_type": "image/png"}
 ORDER = "99001000000000000001502"
 
@@ -84,12 +89,12 @@ def test_pack_loads_and_every_definition_validates():
     assert {(e["skill_id"], e["version"]) for e in entries
             if (e["skill_id"], e["version"]) in KEPT} == KEPT  # a pinned older version ships
     entries = [e for e in entries if (e["skill_id"], e["version"]) not in KEPT]
-    assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK, "ams_requester_version"])  # #2345
+    assert sorted(e["skill_id"] for e in entries) == sorted([*LIFTED, CHECK, "ams_requester_version", "ticket_agent_comments"])  # #2345
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
             (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]
         assert e["parameters"] == [], e["skill_id"]  # AD-1: logic is fixed in the definition
-        assert len(e["spec"]["operations"]) == 1, e["skill_id"]  # one job each (P1.2)
+        assert len(e["spec"]["operations"]) == OPS.get(e["skill_id"], 1), e["skill_id"]  # one job each (P1.2)
         # no library key: the template generator never picks these by phrase
         assert "provenance" not in e["spec"], e["skill_id"]
 
@@ -150,7 +155,7 @@ INC151 = [
 
 def _ticket(**row) -> dict:
     base = {"use_case": "INC-15.1", "required": INC151, "summary": "", "description": None,
-            "comments": None, "attachments": None,
+            "comments": None, "attachments": None, "agent_comment_times": [],
             "provided": {"order_code": ORDER, "customer_phone": None}}
     return {**base, **row}
 
@@ -286,7 +291,8 @@ def test_sr231_rows_behave_as_s00b_ticket_facts(ticket, goal):
     want = _s00b_missing(ticket, goal)
     out = _run(CHECK, [{"use_case": "SR-23.1", "required": _sr231_rows(),
                         "summary": ticket["summary"], "description": ticket["description"],
-                        "comments": [], "attachments": [], "provided": {"goal": goal}}])[0]
+                        "comments": [], "attachments": [], "provided": {"goal": goal},
+                        "agent_comment_times": []}])[0]
     assert out["has_rules"] == 1
     assert out["missing_list"] == want
     assert out["complete"] == (1 if not want else 0)

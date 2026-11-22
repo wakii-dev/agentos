@@ -65,7 +65,8 @@
     "#2393 (2026-11-21, spec ams-inc-21-1 D-L2 Rev 2, thiết kế duyệt): W1-02 1.38.0 — s00_run_inputs thêm cột uc_unassigned = lượt chuyển giao (handoff_parent) không phải monitor_only/fields_only/assign_only và KHÔNG có PL, đội (assignee_team), Assignee, nhãn; confirmed_run = như cũ AND NOT uc_unassigned (cột được dời xuống sau pl_list) ⇒ kết luận của use case không giao ai thì không chuyển «1. Confirm» (gốc: FADS-52176/52178, run_ad3261cf996a4d45, run_15c83940ac2640e4). Ca chỉ gắn nhãn (INC-13.1 label_payment, INC-04.x label_omni_ict) giữ hành vi cũ. s02e_transform.uc_unassigned_note → thẻ s05_approval/s05h_chat_approval, comment s04e_comment_text và lý do dừng của s07c/s07hc (degrade_when_skipped) nêu «Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.». Phản hồi W1-04 (reply_run) không đổi. Input confirmed ghi chú: PL sửa trên thẻ không đổi trạng thái (chấp nhận có chủ ý). Sau deploy: chính sách tự duyệt s05c bị đánh dấu cũ ⇒ đặt lại (fptshop + long_chau). Sửa ở pack thành phẩm như #2226/#2366.",
     "#2394 (2026-11-21, spec ams-inc-21-1 D-L1 Rev 2/3, Q1 chốt): ams_required_fields 1.1.0 thêm hai dòng INC-21.1 (shop, print_type) và W1-01 1.56.0 để bind lại bảng (#2066): ticket INC-21.1 thiếu mã shop hoặc loại in bom thì W1-01 hỏi lại requester ngay ở bước kiểm dữ liệu bắt buộc thay vì để UC ra need_info. Sửa ở pack thành phẩm như #2333.",
     "#2394 fix (2026-11-21): ams_required_fields 1.1.1 — câu hỏi lại dòng INC-21.1 print_type bỏ các từ mẫu tự khớp (boom giá / hotsale / cấu hình) để lượt quét sau không đọc chính câu hỏi thành câu trả lời (lớp lỗi #2331); W1-01 1.56.1 rebind (#2066).",
-    "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged."
+    "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4537,6 +4538,22 @@
             "depends_on": [
               "s07a_project_key"
             ],
+            "id": "s03r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${ticket.key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_project_key",
+              "s03r_required_agent_comments"
+            ],
             "id": "s03r_required",
             "inputs": {
               "rows": [
@@ -4561,13 +4578,14 @@
                     "customer_phone": "${s02_detect.extraction.data.customer_phone?}",
                     "sku": "${s02_detect.extraction.data.sku?}",
                     "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}"
-                  }
+                  },
+                  "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm ticket đã đủ thông tin bắt buộc của use case (bảng ams_required_fields — một nguồn cho mọi use case)",
@@ -5385,7 +5403,18 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_w1_01"
+        "workflow_id": "wf_ams_w1_01",
+        "result_steps": [
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s03r_required"
+          }
+        ]
       },
       "description": "Tiếp nhận & phân loại ticket (bước 1–3): Đọc ticket mới (tiêu đề, mô tả, đính kèm), Nhận diện use case + từ khoá, Kiểm đủ thông tin đầu vào theo use case, AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất), Hỏi lại requester khi thiếu thông tin, Chuẩn hoá tiêu đề, mô tả ticket, Chuyển sang workflow use case tương ứng, Ticket xin cấp quyền: thiếu xác nhận của người khác người tạo ticket thì hỏi lại như thiếu thông tin. Ảnh chụp email/chat (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh) được tải từng ảnh và đọc chữ (OCR tự host); người đồng ý trong ảnh phải khác người tạo ticket và lời đồng ý phải có trong chữ của chính ảnh đó. Ticket chuyển tiền/QR/ví chưa đẩy đơn (INC-03.1) không đính kèm ảnh nào thì hỏi lại xin ảnh chụp giao dịch như thiếu thông tin, chưa chuyển INC-03.1.",
       "domain": "ams",
@@ -5426,7 +5455,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.56.2"
+      "version": "1.56.3"
     },
     {
       "data_classes": [

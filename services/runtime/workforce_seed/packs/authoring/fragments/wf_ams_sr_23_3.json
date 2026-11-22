@@ -8,7 +8,8 @@
     "1.1.2 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5).",
     "1.1.3 (#2333): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
     "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
-    "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate."
+    "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate.",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
   ],
   "workflow": {
     "data_classes": [
@@ -539,6 +540,15 @@
           "labels": {
             "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
           }
+        },
+        {
+          "step": "s00r_required",
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          }
         }
       ],
       "steps": [
@@ -592,9 +602,26 @@
           "type": "ai_generated"
         },
         {
+          "id": "s00r_required_agent_comments",
+          "type": "ai_generated",
+          "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
           "depends_on": [
             "s00a_jira_get_issue",
             "s00p_chat_inputs"
+          ],
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "inputs": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00p_chat_inputs",
+            "s00r_required_agent_comments"
           ],
           "id": "s00r_required",
           "inputs": {
@@ -609,13 +636,14 @@
                 },
                 "required": "${table.ams_required_fields}",
                 "summary": "${s00a_jira_get_issue.summary?}",
-                "use_case": "SR-23.3"
+                "use_case": "SR-23.3",
+                "agent_comment_times": "${s00r_required_agent_comments.rows}"
               }
             ]
           },
           "skill_ref": {
             "skill_id": "ams_ticket_required_check",
-            "version": "1.1.0"
+            "version": "1.2.0"
           },
           "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-23.3 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
           "type": "ai_generated"
@@ -1875,7 +1903,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.4"
+    "version": "1.1.5"
   },
   "external_tables": [
     "ams_required_fields"

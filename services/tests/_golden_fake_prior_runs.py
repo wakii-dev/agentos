@@ -39,6 +39,11 @@ def fetch_data(engine: Any, run: dict, definition: dict, step_id: str, spec: dic
     for op in _live_ops(spec):
         access, params = validate_live_config(op["params"].get("access_method"),
                                               op["params"].get("params"))
+        if access == 'ticket_agent_comments':
+            from services.tests._golden_fake_agent_comments import fetch_data as comments_data
+
+            out[op['id']] = comments_data(engine, run, step_id, op, inputs)
+            continue
         if access != ACCESS:
             raise AssertionError(f"step {step_id!r}: no offline double for live {access!r}")
         if params.get("max_age_days") is not None:
