@@ -18,6 +18,7 @@ SERVER_NOTES: dict[str, str] = {
     "lc-leave": "qua aegis (server lc-leave), chỉ đọc",
     "lc-leave-request": "qua aegis (server lc-leave-request)",
     "lc-inside-hr": "qua aegis (server lc-inside-hr), chỉ đọc",
+    "lc-hr-long-leave": "qua aegis (server lc-hr-long-leave, nhân viên nghỉ ốm / không lương trên 14 ngày — dữ liệu sức khoẻ, dataClass pii + phi, chỉ cấp cho HR-12f, select allowlist 14 trường), chỉ đọc",
     "lc-hr-profile": "qua aegis (server lc-hr-profile, hồ sơ định danh nhân viên — chỉ cấp cho HR soạn hợp đồng, select allowlist 18 trường), chỉ đọc",
     "ict-order-read": "qua aegis (server ict-order-read, ict-be-rsa-v2-service: đơn, snapshot đối chiếu, HĐĐT), chỉ đọc",
     "lc-rsa-order-read": "qua aegis (server lc-rsa-order-read, lc-rsa-ecom-api: màn chi tiết đơn RSA, không có khách), chỉ đọc",

@@ -1,15 +1,15 @@
 {
   "_comment": [
     "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_12f 'HR-12f - Giảm BHXH nghỉ ốm / không lương' (spec docs/specs/hr-12f-bhxh-decrease-long-leave.html, B duyệt 2026-11-19; GitLab #2344, Jira AIN-1619). Long Châu only, manual run (chat) only.",
-    "Nguồn: aegis lc-inside-hr.getLongLeaveEmployees(month, year) — nhân viên nghỉ ốm dài ngày (ODS) / nghỉ không lương (OKL) trong tháng, 21 trường, L0, chỉ đọc, token của người chạy; 403 FORBIDDEN dừng lượt chạy ở s01, không thành danh sách rỗng. Mọi dòng Inside trả về vào file, không lọc ngưỡng 14 ngày lại, không cộng ODS + OKL (B F-01, F-02). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột Ghi chú = AJ).",
+    "Nguồn: aegis lc-hr-long-leave.getLongLeaveEmployees(month, year) — nhân viên nghỉ ốm dài ngày (ODS) / nghỉ không lương (OKL) trong tháng, 14 trường (response.select của aegis), L0, chỉ đọc, token của người chạy; 403 FORBIDDEN dừng lượt chạy ở s01, không thành danh sách rỗng. Mọi dòng Inside trả về vào file, không lọc ngưỡng 14 ngày lại, không cộng ODS + OKL (B F-01, F-02). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột Ghi chú = AJ).",
     "RANH GIỚI VỚI 12a (spec R-5): s02m/s02j/s02t, s02a, s02b, s03, s04, s06b giống hệt wf_hr_12a (chỉ s02a đọc ${s01_list_long_leave.data} thay cho bước nguồn của 12a) — services/tests/test_hr_bhxh_long_leave_pack.py đỏ khi lệch. Khác 12a: Z = leaveFrom; AA = tháng kỳ chạy (form) MM/yyyy; AB = OF (ODS) / KL (OKL) theo leaveTypeCode; AD = Z; AG và X, Y, AC, AF, AH để trống; F kiểm đủ 12 số (B F-09).",
     "Tháng kỳ chạy vào biểu thức (spec §Design): run_month và run_year là input của lượt chạy (kiểu integer), không phải cột của dòng; s05k gắn khoá hằng khoa_ky = '1', s05r nối bảng một dòng [{khoa_ky: '1', run_month: ${run_month}, run_year: ${run_year}}] (runtime thay ${ref} trong bảng literal) nên mọi dòng có hai cột đó và số dòng giữ nguyên; s05_derive ghép AA = MM/yyyy (tháng đệm số 0). Không thêm op, skill hay tham số engine (cùng đường với 12e).",
     "Thẻ duyệt (spec R-10): s06c đếm dòng có lý do ở AJ bằng rule_check_summary (thư viện); s09 đọc ${s06c_error_count.verdict.by_check.dong_co_loi}, ${run_month}/${run_year}, ${s01_list_long_leave.totalEmployee}.",
-    "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-inside-hr phải giống hệt ở mọi fragment khai chúng (finisher từ chối hai khai báo khác nhau)."
+    "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-hr-long-leave chỉ do fragment này khai (aegis MR !348: server riêng vì dữ liệu sức khoẻ) (finisher từ chối hai khai báo khác nhau)."
   ],
   "workflow": {
     "id": "wf_hr_12f",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12f - Giảm BHXH nghỉ ốm / không lương",
@@ -105,7 +105,7 @@
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
-            "skill_id": "mcp_lc_inside_hr_get_long_leave_employees",
+            "skill_id": "mcp_lc_hr_long_leave_get_long_leave_employees",
             "version": "1.0.0"
           },
           "params": {
@@ -751,20 +751,15 @@
   ],
   "mcp_servers": [
     {
-      "server_key": "lc-inside-hr",
-      "display_name": "Inside — nghỉ việc, thai sản, ký HĐLĐ lần đầu",
-      "base_url": "http://mcp-mock-lc-inside-hr.agentos.svc.cluster.local:8000/mcp/lc-inside-hr",
+      "server_key": "lc-hr-long-leave",
+      "display_name": "Inside — nghỉ ốm / nghỉ không lương trên 14 ngày",
+      "base_url": "http://mcp-mock-lc-hr-long-leave.agentos.svc.cluster.local:8000/mcp/lc-hr-long-leave",
       "transport": "aegis",
       "token_strategy": "user",
       "delegation_level": "L0",
       "timeout_s": 30,
       "allow_tools": [
-        "getFirstContractEmployees",
-        "getLongLeaveEmployees",
-        "getMaternityEndEmployees",
-        "getMaternityLeaveEmployees",
-        "getResignedEmployees",
-        "getSalaryChangeEmployees"
+        "getLongLeaveEmployees"
       ]
     }
   ],
