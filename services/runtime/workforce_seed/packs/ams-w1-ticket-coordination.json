@@ -67,7 +67,8 @@
     "#2394 fix (2026-11-21): ams_required_fields 1.1.1 — câu hỏi lại dòng INC-21.1 print_type bỏ các từ mẫu tự khớp (boom giá / hotsale / cấu hình) để lượt quét sau không đọc chính câu hỏi thành câu trả lời (lớp lỗi #2331); W1-01 1.56.1 rebind (#2066).",
     "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
-    "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — card title drops the ticket summary (step s02g_card_title removed; s05 / s05c / s05h titles come from s00_run_inputs card_title_run; the ticket key stays per #2361 R-12 of ams-use-case-contract; s05t / s05a titles unchanged); ticket_view.description in the 5 ticket_view blocks. W1-03 1.10.5 — s04_approval ticket_view.issue_keys = ${s03_stale.stale.*.key} (aggregate card lists its tickets; title unchanged). Edited in the finished pack only, like #2190; pack_version stays 0.1.0."
+    "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — card title drops the ticket summary (step s02g_card_title removed; s05 / s05c / s05h titles come from s00_run_inputs card_title_run; the ticket key stays per #2361 R-12 of ams-use-case-contract; s05t / s05a titles unchanged); ticket_view.description in the 5 ticket_view blocks. W1-03 1.10.5 — s04_approval ticket_view.issue_keys = ${s03_stale.stale.*.key} (aggregate card lists its tickets; title unchanged). Edited in the finished pack only, like #2190; pack_version stays 0.1.0.",
+    "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3310,6 +3311,22 @@
     {
       "columns": [
         {
+          "name": "label",
+          "type": "string"
+        }
+      ],
+      "description": "Nhãn tracking gắn lên mọi ticket mà W1-02 ghi trường (#2378, tracking giai đoạn đầu AMS): W1-02 s02e_transform gộp nhãn này vào labels_final (cùng nhãn đang có trên ticket và nhãn đầu vào, bỏ rỗng, bỏ trùng, giữ thứ tự) rồi s06c / s06kc ghi lên Jira sau khi phiếu duyệt; nhánh từ chối không ghi. Không có dòng nào (hoặc nhãn rỗng) ⇒ không gắn nhãn tracking. Đổi tên nhãn = sửa dòng, không sửa logic.",
+      "name": "ams_ticket_tracking_labels",
+      "rows": [
+        {
+          "label": "Oshin"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
           "name": "use_case",
           "type": "string"
         },
@@ -5994,6 +6011,8 @@
                   "duedate_override": "${s00_run_inputs.rows_derived.0.duedate_in || ''}",
                   "edit_fields": "${s02b_jira_get_edit_fields.items}",
                   "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
+                  "ticket_labels": "${s02a_jira_get_issue.labels?}",
+                  "tracking_cfg": "${table.ams_ticket_tracking_labels}",
                   "monitor": "${monitor || ''}",
                   "pl": "${s00_run_inputs.rows_derived.0.pl_first || ''}",
                   "priority": "${s02a_jira_get_issue.priority || ''}",
@@ -6131,8 +6150,16 @@
                   "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + (col['note_team'] + ' · ' if bool(col['note_team']) else '') + (col['note_epic'] + ' · ' if bool(col['note_epic']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
                 },
                 {
+                  "as": "tracking_labels",
+                  "expr": "[cell_text(map_value('label', r, '')) for r in (map_value('tracking_cfg', col, []) or []) if r and cell_text(map_value('label', r, ''))]"
+                },
+                {
+                  "as": "labels_final",
+                  "expr": "[k for k in dict([[cell_text(v), 1] for v in ((map_value('ticket_labels', col, []) or []) + (col['labels'] or []) + col['tracking_labels']) if cell_text(v)])]"
+                },
+                {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -8326,7 +8353,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.39.0"
+      "version": "1.40.0"
     },
     {
       "data_classes": [
