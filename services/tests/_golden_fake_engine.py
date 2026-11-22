@@ -177,6 +177,10 @@ class GoldenMocks:
         self.log: list[tuple[str, str]] = []
 
     def state(self, server: str):
+        from services.tests._golden_fake_agent_comments import LEDGER_STORE, Ledger
+
+        if server == LEDGER_STORE:
+            return self.states.setdefault(server, Ledger())
         if server == DATASET_STORE:  # the platform dataset store, not an MCP mock
             return self.states.setdefault(server, DatasetStore(server))
         if server == DEVICE_STORE:  # machine steps (edge_dispatch replays), not an MCP mock

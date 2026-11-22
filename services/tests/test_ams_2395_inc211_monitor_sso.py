@@ -54,7 +54,7 @@ def _row(monitor, text="Shop 99901 boom giá SKU 99000101 99000102", **kw) -> di
 
 
 def test_every_rsa_ict_read_runs_as_the_monitor_and_only_in_inc_21_1():
-    assert _wf()["version"] == "1.6.4"
+    assert _wf()["version"] == "1.6.5"
     strat = {"ict-boom-read": "item_actor_sso"}
     assert _wf()["definition"]["mcp_server_strategies"] == strat
     drafts = _pack(sub="drafts")
@@ -205,18 +205,12 @@ SAMPLES = [  # (summary, description, a shop is there)
 
 def _w1_has(row: dict, summary: str, description: str) -> bool:
     """The real W1 skill (library ams_ticket_required_check) on ONE required row: is it there?"""
-    from services.runtime.operations import derive_column
-    from services.runtime.operations.base import OpContext
-    from services.runtime.specs.expr_engine import ExprEngine
+    from services.tests._ams_required_check import required_check
 
-    lib = _pack("library-ams-intake.json")
-    skill = next(s for s in lib["skills"] if s["skill_id"] == "ams_ticket_required_check")
-    params = next(o["params"] for o in skill["spec"]["operations"] if o["id"] == "derive")
     ticket = {"use_case": "INC-21.1", "required": [row], "summary": summary,
-              "description": description, "comments": [], "attachments": [], "provided": {}}
-    out = asyncio.run(derive_column.execute(params, pd.DataFrame([ticket]),
-                                            OpContext(expr=ExprEngine())))
-    return row["label"] not in (out.iloc[0].to_dict()["missing_list"] or [])
+              "description": description, "comments": [], "attachments": [], "provided": {},
+              "agent_comment_times": []}
+    return row["label"] not in required_check([ticket])[0]["missing_list"]
 
 
 def _w1_has_shop(summary: str, description: str) -> bool:

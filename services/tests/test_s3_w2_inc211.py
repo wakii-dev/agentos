@@ -47,7 +47,7 @@ WF = "wf_ams_inc_21_1"
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden" / f"{WF}.jsonl"
 READS = {("ict-boom-read", "getBoomStatus"), ("ict-boom-read", "getShopStock"),
          ("ict-boom-read", "getProductBySku")}
-STEPS = ("s00a_jira_get_issue", "s00r_required", "s00b_media_check", "s00c_ticket_fields", "s01_get_boom_status",
+STEPS = ("s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00b_media_check", "s00c_ticket_fields", "s01_get_boom_status",
          "s02_get_product_by_sku", "s03a_get_shop_stock", "s03b_sku_list", "s03c_sku_rows",
          "s03d_sku_facts", "s05a_detect", "s05b_conclusion", "s05c_conclusion_order",
          "s05d_sku_lines", "s05e_evidence", "s05f_ticket_text", "s05g_result", "s05h_handoff")
@@ -124,7 +124,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.6.4")
+    assert (wf["status"], wf["version"]) == ("published", "1.6.5")
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",

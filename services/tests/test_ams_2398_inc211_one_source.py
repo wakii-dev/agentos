@@ -58,6 +58,7 @@ def ticket_fields(summary, description="", comments=None, rows=None, **over):
     names = {"shop_typed": "shop_code", "sku_typed": "sku", "skus_typed": "skus",
              "groups_typed": "boom_groups", "print_typed": "print_issue"}
     vars_ = {"s00a_jira_get_issue": ticket,
+             "s00r_required_agent_comments": {"rows": over.pop("agent_comment_times", [])},
              **{names[k]: v for k, v in over.items()}}
     req = _step("s00r_required")
     bound = bind_tables(req["inputs"], {"ams_required_fields": rows if rows is not None else _rows()})
@@ -65,7 +66,9 @@ def ticket_fields(summary, description="", comments=None, rows=None, **over):
     lib = _pack("library-ams-intake.json")
     skill = next(s for s in lib["skills"] if s["skill_id"] == req["skill_ref"]["skill_id"]
                  and s["version"] == req["skill_ref"]["version"])
-    checked = _derive(skill["spec"]["operations"][0]["params"], req_row)
+    from services.tests._ams_required_check import required_check
+
+    checked = required_check([req_row])[0]
     vars_["s00r_required"] = {"rows_derived": [checked]}
     media_step = _step("s00b_media_check")
     media_row = _resolve_value(media_step["inputs"], vars_, fail_loud=True)["rows"][0]

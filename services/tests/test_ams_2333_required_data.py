@@ -81,6 +81,10 @@ def _derive(step: dict, vars_: dict) -> dict:
 
     inputs = bind_tables(step["inputs"], {TABLE: _rows()})
     row = _resolve_value(inputs["rows"][0], vars_)
+    if step.get("id") == "s03r_required":
+        from services.tests._ams_required_check import required_check
+
+        return required_check([row])[0]
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
@@ -108,6 +112,7 @@ def _run(lib, use_case: str, *, extracted: dict | None = None, text: str = "",
     route = _routes().get(use_case, "")
     vars_ = {
         "ticket": {"key": "TADS-1"},
+        "s03r_required_agent_comments": {"rows": []},
         "s01a_jira_get_issue": {"summary": "Ticket mẫu", "description": text,
                                 "comments": comments or [], "attachments": attachments or [],
                                 "monitor_email": "mon@example.com", "reporter_name": "nvmau02"},
@@ -258,11 +263,11 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
         ["missing_fields", "missing_access_confirmation"]  # the TBP confirmation stays (T-7)
     assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
     assert steps["s03r_required"]["skill_ref"] == {"skill_id": "ams_ticket_required_check",
-                                                   "version": "1.1.0"}  # D-B media_attachment
+                                                   "version": "1.2.0"}  # #2403 ledger filter
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required" in steps["s03_evaluator"]["depends_on"]
-    assert _wf()["version"] == "1.56.2"  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.56.3"  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.1.2" and "ask" in [c["name"] for c in table["columns"]]
 
@@ -309,8 +314,8 @@ def test_media_rows_follow_the_use_case_workflows_own_media_check():
     assert {"INC-03.1", "INC-03.2", "INC-07.1", "INC-14.1"} <= image  # sheet: image only
     skill = next(e for e in _load(PACKS / "library-ams-intake.json")["skills"]
                  if e["skill_id"] == "ams_ticket_required_check")
-    assert skill["version"] == "1.1.0"
-    expr = next(d["expr"] for d in skill["spec"]["operations"][0]["params"]["derivations"]
+    assert skill["version"] == "1.2.0"
+    expr = next(d["expr"] for d in skill["spec"]["operations"][-1]["params"]["derivations"]
                 if d["as"] == "has_media")
     w2 = _w2_media_regex()
     pattern = w2[w2.index("'(?i)"):w2.index("$')") + 3]

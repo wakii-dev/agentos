@@ -75,7 +75,8 @@
     "#2333 delta review (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — ONE ticket text: s00b_ticket_facts reads the normalised text / folded key the shared gate s00r_required (ams_ticket_required_check@1.1.0) built from summary + description + comments, its own ticket_raw / ticket_lines / text / key builders are gone (asked_codes / has_promo / asked_no / asked_user now see an answer given in a comment). Chat inputs count as present only after the SAME validity filter as before — moved verbatim into the new step s00p_chat_inputs (input_codes of SR-22.2 / 23.2; the expected_invoice_number / date part of asked_no / asked_date_iso of SR-23.3), whose result feeds the gate's provided and s00b.",
     "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «Hệ thống không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys.",
     "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
-    "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho."
+    "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho.",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -16304,6 +16305,15 @@
                 "refunded": "Đã hoàn điểm"
               }
             }
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "ib_required"
           }
         ],
         "steps": [
@@ -16680,10 +16690,27 @@
             "depends_on": [
               "ib_get_issue"
             ],
+            "id": "ib_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_get_issue",
+              "ib_required_agent_comments"
+            ],
             "id": "ib_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${ib_required_agent_comments.rows}",
                   "attachments": "${ib_get_issue.attachments?}",
                   "comments": "${ib_get_issue.comments?}",
                   "description": "${ib_get_issue.description?}",
@@ -16699,7 +16726,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Tiếp nhận: ticket đã đủ thông tin bắt buộc của INC-15.1 chưa (bảng ams_required_fields)",
             "type": "ai_generated"
@@ -18374,7 +18401,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.3"
+      "version": "1.11.4"
     },
     {
       "data_classes": [
@@ -21315,6 +21342,15 @@
                 "print_config_suspect": "Chuyển be-rsa: nghi cấu hình in"
               }
             }
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
@@ -21336,10 +21372,27 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
             "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -21352,7 +21405,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Kiểm mã shop và loại in bom trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1",
             "type": "ai_generated"
@@ -22791,7 +22844,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.4"
+      "version": "1.6.5"
     },
     {
       "data_classes": [
@@ -26720,6 +26773,15 @@
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
             },
             "step": "s03d_ticket_text"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
@@ -26741,10 +26803,27 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
             "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -26759,7 +26838,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-23.1 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
             "type": "ai_generated"
@@ -27570,7 +27649,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.5"
+      "version": "1.0.6"
     },
     {
       "data_classes": [
@@ -28094,6 +28173,15 @@
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
             },
             "step": "s03d_ticket_text"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
@@ -28151,10 +28239,28 @@
               "s00a_jira_get_issue",
               "s00p_chat_inputs"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00p_chat_inputs",
+              "s00r_required_agent_comments"
+            ],
             "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -28170,7 +28276,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-23.2 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
             "type": "ai_generated"
@@ -29489,7 +29595,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.4"
+      "version": "1.3.5"
     },
     {
       "data_classes": [
@@ -30020,6 +30126,15 @@
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
             },
             "step": "s03d_ticket_text"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
@@ -30077,10 +30192,28 @@
               "s00a_jira_get_issue",
               "s00p_chat_inputs"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00p_chat_inputs",
+              "s00r_required_agent_comments"
+            ],
             "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -30096,7 +30229,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-23.3 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
             "type": "ai_generated"
@@ -31356,7 +31489,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.4"
+      "version": "1.1.5"
     },
     {
       "data_classes": [
@@ -31885,6 +32018,15 @@
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
             },
             "step": "s03d_ticket_text"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
@@ -31958,10 +32100,28 @@
               "s00a_jira_get_issue",
               "s00p_chat_inputs"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00p_chat_inputs",
+              "s00r_required_agent_comments"
+            ],
             "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -31977,7 +32137,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-22.2 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
             "type": "ai_generated"
@@ -33275,7 +33435,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     {
       "data_classes": [
@@ -33784,6 +33944,15 @@
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
             },
             "step": "s03d_ticket_text"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
@@ -33805,10 +33974,27 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
             "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -33823,7 +34009,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-22.1 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
             "type": "ai_generated"
@@ -34649,7 +34835,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     },
     {
       "data_classes": [

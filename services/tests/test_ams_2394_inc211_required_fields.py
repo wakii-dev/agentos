@@ -33,20 +33,18 @@ def _rows() -> list[dict]:
 def _skill_derivations() -> list[dict]:
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
     sk = next(s for s in lib["skills"] if s["skill_id"] == "ams_ticket_required_check")
-    assert sk["version"] == "1.1.0"
-    return sk["spec"]["operations"][0]["params"]["derivations"]
+    assert sk["version"] == "1.2.0"
+    return sk["spec"]["operations"][-1]["params"]["derivations"]
 
 
 def _check(summary: str = "", description: str = "", comments=None, rows=None) -> dict:
-    from services.runtime.specs.expr_engine import evaluate
+    from services.tests._ams_required_check import required_check
 
     col = {"use_case": "INC-21.1", "required": rows if rows is not None else _rows(),
            "summary": summary, "description": description, "comments": comments or [],
            "attachments": [{"filename": "loi.png", "mime_type": "image/png"}],
-           "provided": {"sku": SKU}}
-    for d in _skill_derivations():
-        col[d["as"]] = evaluate(d["expr"], {"col": col})
-    return col
+           "provided": {"sku": SKU}, "agent_comment_times": []}
+    return required_check([col])[0]
 
 
 def _missing(**kw) -> list[str]:
@@ -65,7 +63,7 @@ def test_the_table_carries_both_rows_for_inc_21_1_and_bumped():
     assert all(len(r["pattern"]) <= 200 for r in mine)  # regex_match bound
     pack = _pack()
     assert next(t for t in pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.1.2"
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.56.2"
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.56.3"
 
 
 def test_a_complete_ticket_has_nothing_missing():
@@ -118,7 +116,8 @@ def test_other_use_cases_are_unchanged():
     from services.runtime.specs.expr_engine import evaluate
 
     col = {"use_case": "INC-08.1", "required": _rows(), "summary": "x", "description": "",
-           "comments": [], "attachments": [], "provided": {}}
+           "comments": [], "attachments": [], "provided": {}, "_excluded_indexes": "",
+           "_ledger_unresolved": 0, "_excluded_comments": 0}
     for d in _skill_derivations():
         col[d["as"]] = evaluate(d["expr"], {"col": col})
     assert not {SHOP_LABEL, PRINT_LABEL} & set(col["missing_list"])
