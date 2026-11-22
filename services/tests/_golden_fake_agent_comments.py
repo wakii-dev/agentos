@@ -2,6 +2,8 @@
 
 This double filters SQL-scoped rows in memory; test_ams_2403_agent_comments_pg
 executes the query on PostgreSQL. No prepared timestamp list bypasses the reader.
+The same rows answer the content version's ledger read (``operations._platform_writes``,
+#2375; its 90-day window is not modelled offline — the PG test pins it).
 """
 from __future__ import annotations
 
@@ -30,6 +32,17 @@ class Ledger:
         return {'tenant_id': self.tenant}
 
     def _fetchall(self, c, sql, params):
+        from services.runtime.operations import _platform_writes as pw
+
+        if sql == pw._SQL:   # #2375: what AgentOS wrote, read by requester_version (content)
+            if self.error:
+                raise self.error
+            tenant, tools, keys = params[0], set(params[1]), set(params[2])
+            return [{'tool_name': r['tool_name'],
+                     'issue_key': r['request_redacted'].get('issue_key'),
+                     'response': r.get('response_redacted')} for r in self.rows
+                    if r['tenant_id'] == tenant and r['status'] == 'succeeded'
+                    and r['tool_name'] in tools and r['request_redacted'].get('issue_key') in keys]
         assert sql == cap.FIND_SQL
         assert "tenant_id = %s" in sql
         assert "server_key =" not in sql and "workflow_id =" not in sql

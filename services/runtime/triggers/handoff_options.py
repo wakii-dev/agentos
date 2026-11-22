@@ -12,6 +12,7 @@ OPTION_KEYS: tuple[str, ...] = (
     "single_card", "business_keys",   # #2259: one open card per item
     "allow_reentry",                  # #2373: continuation boundary
     "rerun_on_target_upgrade",        # #2379: a newer target re-runs a finished hand
+    "rerun_limit_per_day",            # #2375: daily cap on automatic re-hands of an item
 )
 
 __all__ = ["OPTION_KEYS"]

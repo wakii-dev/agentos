@@ -13,6 +13,16 @@ write must not reopen the item.
 :func:`reuse_reason` returns why the found hand is reused, or ``None`` when the item may be
 handed again. Every unknown (no version, unparsable, no end time, a live run) reuses — the
 pre-#2190 behaviour, named in the audit.
+
+A content fingerprint (``sha256:…``, #2375 spec ams-ticket-content-version R-4) has no order:
+the same fingerprint reuses (``same_version``), a different one hands again once the old
+chain has ended (still running ⇒ ``live``). A Re-Open ticket carries its ``updated`` after the
+fingerprint (``sha256:<hex>@<moment>``, AD-11): same content ⇒ the moment rule above decides,
+and once the status moves on (``sha256:<hex>`` alone) the same content is reused — the Re-Open
+does not cost a second run. Moment versions keep the rule above.
+``same_version`` is one of :data:`ENDED_REASONS`, so a step with ``rerun_on_target_upgrade``
+(#2379) still runs a fingerprinted ticket again once its use case is published in a newer
+version.
 """
 from __future__ import annotations
 
@@ -33,6 +43,11 @@ ENDED_REASONS = (NO_VERSION, SAME_VERSION, VERSION_UNPARSED, NOT_NEWER)
 #: comments / cards (TADS-67285: 16 rounds). Only a newer version (the requester acted) hands it
 #: again. ``failed`` / ``cancelled`` stay retryable — nothing was concluded.
 CONCLUDED_WITH_VERSION = ("degraded", "partially_failed")
+#: Prefix of a content fingerprint version (``operations.requester_version.HASH_PREFIX``).
+FINGERPRINT_PREFIX = "sha256:"
+#: Joins a fingerprint and the ``updated`` moment of a Re-Open ticket (#2375 AD-11,
+#: ``operations.requester_version.REOPEN_SEPARATOR``); never part of a hex digest.
+REOPEN_SEPARATOR = "@"
 
 _CHAIN_SQL = (
     "WITH RECURSIVE chain(run_id, status, finished_at, depth) AS ("
@@ -42,6 +57,12 @@ _CHAIN_SQL = (
     " JOIN chain c ON r.parent_run_id = c.run_id WHERE c.depth < %s)"
     " SELECT COUNT(*) FILTER (WHERE NOT (status = ANY(%s))) AS open_runs,"
     " MAX(finished_at) AS ended_at FROM chain")
+
+
+def is_fingerprint(item_version: str) -> bool:
+    """``True`` for a content fingerprint version (``sha256:<hex>``, #2375 — the
+    ``requester_version`` op in mode ``content``) rather than a moment."""
+    return str(item_version or "").strip().startswith(FINGERPRINT_PREFIX)
 
 
 def retryable_statuses(item_version: str, retryable: tuple[str, ...]) -> tuple[str, ...]:
@@ -73,14 +94,37 @@ def chain_end(store: Any, run_id: str) -> tuple[int, datetime | None]:
 def reuse_reason(store: Any, found: dict[str, Any], item_version: str) -> str | None:
     """Why the found hand ``found`` (a ``run_spawns`` ⋈ ``runs`` row with ``run_id`` and
     ``item_version``) is reused for ``item_version`` — ``None`` ⇒ hand the item again."""
-    from ..triggers.ticket_query import parse_ts
-
     version = str(item_version or "").strip()
     if not version:
         return NO_VERSION
-    if version == str(found.get("item_version") or "").strip():
+    found_version = str(found.get("item_version") or "").strip()
+    if version == found_version:
         return SAME_VERSION
-    moment = parse_ts(version)
+    if is_fingerprint(version):
+        # #2375 R-4: a content fingerprint has no order — "different" (after the old chain
+        # ended) re-runs; never parsed as a moment. Same content: only the Re-Open moment
+        # it carries (AD-11) may hand again, by the moment rule below.
+        content, reopen_at = split_fingerprint(version)
+        if content == split_fingerprint(found_version)[0]:
+            return _moment_reason(store, found, reopen_at) if reopen_at else SAME_VERSION
+        open_runs, _ = chain_end(store, str(found["run_id"]))
+        return LIVE if open_runs > 0 else None
+    return _moment_reason(store, found, version)
+
+
+def split_fingerprint(item_version: str) -> tuple[str, str]:
+    """``(content part, Re-Open moment or "")`` of a fingerprint version — the
+    ``requester_version`` op writes ``sha256:<hex>@<updated>`` for a Re-Open ticket (#2375
+    AD-11), so the content survives the status change and the next scan does not re-run."""
+    content, _, moment = str(item_version or "").strip().partition(REOPEN_SEPARATOR)
+    return content, moment.strip()
+
+
+def _moment_reason(store: Any, found: dict[str, Any], moment_text: str) -> str | None:
+    """The #2190 rule: hand again only when ``moment_text`` is after the old chain ended."""
+    from ..triggers.ticket_query import parse_ts
+
+    moment = parse_ts(moment_text)
     if moment is None:
         return VERSION_UNPARSED
     open_runs, ended_at = chain_end(store, str(found["run_id"]))
@@ -116,6 +160,7 @@ def target_upgraded(store: Any, existing: dict[str, Any], target_id: str) -> boo
     return ran is not None and now is not None and now > ran
 
 
-__all__ = ["CONCLUDED_WITH_VERSION", "ENDED_REASONS", "LIVE", "NOT_NEWER", "NO_END_TIME", "NO_VERSION", "SAME_VERSION",
-           "TARGET_UPGRADED", "VERSION_UNPARSED", "chain_end", "retryable_statuses", "reuse_reason",
-           "target_upgraded"]
+__all__ = ["CONCLUDED_WITH_VERSION", "ENDED_REASONS", "FINGERPRINT_PREFIX", "LIVE", "NOT_NEWER",
+           "NO_END_TIME", "NO_VERSION", "REOPEN_SEPARATOR", "SAME_VERSION", "TARGET_UPGRADED",
+           "VERSION_UNPARSED", "chain_end", "is_fingerprint", "retryable_statuses",
+           "reuse_reason", "split_fingerprint", "target_upgraded"]

@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.4.0",
+  "pack_version": "1.5.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -11,7 +11,8 @@
     "1.2.0 (#2333, 2026-11-19, spec ams-use-case-contract R-2, orchestrator decision D-B): ams_ticket_required_check@1.1.0 — + source media_attachment = an image OR a clip is attached; the file-name test is the W2 media check's own expression (s00b_media_check of INC-08.1 / INC-21.1, has_media of INC-11.1: jpg, jpeg, png, heic, webp, mp4, mov) taken verbatim, so a clip-only ticket is not asked for an image the use case does not need. 1.0.0 dropped: every pin moved (W1-01 s03r_required, block ib_required → INC-15.1, trial).",
     "1.2.0 (#2357, 2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): ams_ticket_fields_plan@1.2.0 — applies = the ticket belongs to a project (cell_text(project_key) != ''), no longer «the use case has a route»: W1-01's Monitor gate (s07e_fields_handoff, s07f, s05a, s07c guards) now runs for EVERY AMS ticket, also one that cannot be classified (s07b_route gives no workflow_id), which used to get no Monitor and no owner. PL / Epic / monitor_only / monitor_ams_required / assignee still come from uc_rows (empty without a route) ⇒ blank; fields_note only with a route (without one there is no configuration to report missing). Ticket with a route: output identical to 1.1.0 (pinned by services/tests/test_ams_2357_monitor_gate_no_route.py). Minor, not patch: behaviour change with unchanged inputs / outputs (precedent 1.1.0). 1.1.0 is KEPT: W2 wf_ams_inc_15_1 (ib_fields_plan) and block ams_ticket_intake still pin it (their chatbot branch always has a route); only W1-01 s07d_fields moves to 1.2.0.",
     "1.3.0 (#2345, 2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): + ams_requester_version@1.0.0 (op requester_version) — the item version of a ticket hand-off = the moment of the last change the REQUESTER made (comment / attachment of the reporter, the same rule comment_staleness uses; Re-Open status ⇒ ticket updated; none yet ⇒ ticket created; undeterminable ⇒ updated, FAIL-SAFE). Jira `updated` moves on every AgentOS / AMS write (comment, assignee, PL, Monitor, priority), so a ticket already handed to a use case re-ran on an assignee edit (FADS-52361 run_15bd1eedb7c74c1f ⇒ duplicate INC-08.1). Declares no parameters; W1-01 s03v_requester_version binds it.",
-    "#2403: ams_ticket_required_check 1.2.0 — lọc bình luận từ sổ tool_invocations theo UTC, giữ mili giây, báo unresolved và trùng thời điểm; ticket_agent_comments 1.0.0 fetch live, tenant fail-closed, audit."
+    "#2403: ams_ticket_required_check 1.2.0 — lọc bình luận từ sổ tool_invocations theo UTC, giữ mili giây, báo unresolved và trùng thời điểm; ticket_agent_comments 1.0.0 fetch live, tenant fail-closed, audit.",
+    "1.5.0 (#2375, 2026-11-22, spec ams-ticket-content-version R-1 / R-2 / R-3, AD-12): ams_requester_version@1.1.0 — two OPTIONAL usage parameters, mode (requester = the 1.0.0 behaviour, default | content) and evidence_file_pattern. They choose WHICH version rule the op applies, not an op-chain edit, so this definition is the one exception to AD-1 «declare no parameters». mode content = sha256 of summary + description + attachment ids + (id, body) of comments, without what AgentOS wrote (ledger tool_invocations, read through the run's store — fail-closed) and without files matching evidence_file_pattern; Re-Open ⇒ <fingerprint>@<updated> (AD-11). 1.0.0 dropped: its only pin (W1-01 s03v_requester_version) moves to 1.1.0 (W1-01 1.57.0). Contract case (mode requester, no store in a trial): packs/trials/library-ams-intake.json; mode content: services/tests/test_ams_2375_content_version.py (PG)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -953,23 +954,48 @@
     },
     {
       "skill_id": "ams_requester_version",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
-      "parameters": [],
+      "parameters": [
+        {
+          "name": "mode",
+          "description": "Cách tính phiên bản (tùy chọn): requester (mặc định, #2345 — mốc requester làm) | content (#2375 — dấu vân tay nội dung: tiêu đề + mô tả + id đính kèm + comment, trừ phần AgentOS tự ghi; cần sổ tool_invocations của tenant).",
+          "required": false
+        },
+        {
+          "name": "evidence_file_pattern",
+          "description": "Regex tên tệp bằng chứng AgentOS tự đính kèm (tùy chọn, chỉ mode content): tệp khớp không tính vào phiên bản.",
+          "required": false
+        }
+      ],
       "spec": {
         "skill_id": "ams_requester_version",
-        "name": "Mốc thay đổi do requester làm trên ticket AMS (khoá phiên bản chuyển giao)",
+        "name": "Phiên bản ticket AMS cho chuyển giao (mốc requester hoặc dấu vân tay nội dung)",
         "skill_type": "transform",
-        "mission": "Từ ticket (comment, đính kèm, reporter, created, updated, status) tính version = thời điểm requester làm thay đổi gần nhất: comment hoặc đính kèm của reporter; ticket đang Re-Open ⇒ updated; chưa có hoạt động ⇒ created; không xác định được ⇒ updated (an toàn: chạy lại còn hơn bỏ lỡ requester). Thay đổi do AgentOS/AMS (comment, assignee, PL, Monitor, priority) không làm version tăng — tất định, không dùng mô hình.",
+        "mission": "Từ ticket tính version — khoá phiên bản của mọi bước chuyển giao. Mặc định (requester): thời điểm requester làm thay đổi gần nhất (comment hoặc đính kèm của reporter; Re-Open ⇒ updated; chưa có ⇒ created; không xác định ⇒ updated). Chế độ content: sha256 của tiêu đề, mô tả, id đính kèm và (id, nội dung) comment, trừ comment / đính kèm do AgentOS tự ghi (đọc sổ tool_invocations, không đoán theo tên người) và tệp khớp evidence_file_pattern; Re-Open ⇒ dấu vân tay kèm @updated. Assignee / PL / Monitor / priority / status không làm version đổi — tất định, không dùng mô hình.",
         "inputs": [
           {
             "name": "rows",
             "type": "table",
             "source": "skill",
             "required": true,
-            "description": "Một dòng ticket: key, reporter / reporter_name (username), comments ({author, created}), attachments ({author_name, created}), created, updated, status, reopen_cfg (bảng trạng thái Re-Open: {status})"
+            "description": "Một dòng ticket: key, summary, description, reporter / reporter_name (username), comments ({id, author, created, body}), attachments ({id, filename, author_name, created}), created, updated, status, reopen_cfg (bảng trạng thái Re-Open: {status})"
+          },
+          {
+            "name": "mode",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "requester (mặc định) | content"
+          },
+          {
+            "name": "evidence_file_pattern",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Regex tên tệp bằng chứng AgentOS tự đính kèm (mode content)"
           }
         ],
         "outputs": [
@@ -983,15 +1009,18 @@
             "id": "derive",
             "kind": "requester_version",
             "input_ref": "rows",
-            "description": "Chọn mốc requester gần nhất; Re-Open ⇒ updated; chưa có ⇒ created; không rõ ⇒ updated. Thêm cột version và version_reason.",
-            "params": {}
+            "description": "requester: mốc requester gần nhất; Re-Open ⇒ updated; chưa có ⇒ created; không rõ ⇒ updated. content: sha256 nội dung trừ phần AgentOS ghi; Re-Open ⇒ sha256…@updated. Thêm cột version và version_reason.",
+            "params": {
+              "mode": "${mode}",
+              "evidence_file_pattern": "${evidence_file_pattern}"
+            }
           }
         ],
         "acceptance_criteria": [
           {
             "id": "same_rows",
             "kind": "row_count",
-            "expect": "Số dòng ra = số dòng vào; mỗi dòng có version (ISO 8601) và version_reason."
+            "expect": "Số dòng ra = số dòng vào; mỗi dòng có version (ISO 8601, hoặc sha256:… ở mode content) và version_reason."
           }
         ],
         "version": 1

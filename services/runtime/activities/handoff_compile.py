@@ -130,6 +130,13 @@ def _handoff_inputs(params: dict[str, Any], where: str) -> dict[str, Any]:
         if not isinstance(item_version, str):
             raise HandoffStepError(f"{where}: handoff 'item_version' must be a string")
         out["item_version"] = item_version
+    # #2375 R-5: the daily cap on automatic re-hands of a fingerprinted item (handoff_rerun_limit)
+    if "rerun_limit_per_day" in params:
+        limit = params.get("rerun_limit_per_day")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise HandoffStepError(f"{where}: handoff 'rerun_limit_per_day' must be an "
+                                   "integer ≥ 1")
+        out["rerun_limit_per_day"] = limit
     out.update(_single_card_inputs(params, item_key, where))
     # #2373: explicit per-step opt-in to re-enter a workflow already in the chain (once).
     if "allow_reentry" in params:

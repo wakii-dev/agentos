@@ -179,11 +179,13 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
         "not s05a_ask_text.rows_derived.0.posted_before and not "
         "(s07d_fields.rows_derived.0.applies == 1 and "
         "(s07d_fields.rows_derived.0.monitor or '') == '') and "
-        "(s07b_route.rows_mapped.0.workflow_id or '') != ''")  # #2154: no route ⇒ not asked
+        "(s07b_route.rows_mapped.0.workflow_id or '') != '' and "
+        "not s01t_tracking.rows_derived.0.skip")  # #2154: no route ⇒ not asked; #2375 R-7
     # R-23: s07d_fields is an ancestor of the ask-back card so its guard reads only
     # steps decided before the barrier (mcp_gate._decided_before); #2154: so is s07b_route
     assert "s07d_fields" in steps["s04_approval"]["depends_on"]
     assert "s07b_route" in steps["s04_approval"]["depends_on"]
+    assert "s01t_tracking" in steps["s04_approval"]["depends_on"]   # #2375
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
         assert steps[sid]["guard"] == f"(s07b_route.rows_mapped.0.workflow_id or '') == '{W6}'"
     for sid in IMAGE_STEPS:
@@ -215,7 +217,8 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
         "s03_evaluator.verdict.blocked == 0 and "
         "(s07b_route.rows_mapped.0.workflow_id or '') != '' and not "
         "(s07d_fields.rows_derived.0.applies == 1 and "
-        "(s07d_fields.rows_derived.0.monitor or '') == '')")
+        "(s07d_fields.rows_derived.0.monitor or '') == '') and "
+        "not s01t_tracking.rows_derived.0.skip")  # #2375 R-7: a tracked ticket is not handed
     # owner 2026-11-04 (#1831): W1-01 no longer renames the ticket — no update_issue step
     assert "s05_jira_add_comment" in act["depends_on"]
     assert not any("jira_update_issue" in str(s.get("skill_ref")) for s in steps.values())

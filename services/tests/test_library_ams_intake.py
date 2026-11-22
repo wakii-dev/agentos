@@ -46,7 +46,12 @@ CHECK = "ams_ticket_required_check"
 #: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key
 VERSION = {"ams_ticket_fields_plan": "1.2.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
-           "ams_ticket_required_check": "1.2.0"}
+           "ams_ticket_required_check": "1.2.0",
+           # #2375 (AD-12): + optional mode / evidence_file_pattern
+           "ams_requester_version": "1.1.0"}
+#: #2375 AD-12: the one definition whose usage parameters choose the version RULE (mode,
+#: evidence-file pattern) — not an op-chain edit; every other definition declares none (AD-1).
+PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}
 #: Older versions the pack still ships because a usage pins them (W2 INC-15.1 ib_fields_plan and
 #: the block ams_ticket_intake: 1.1.0 — their chatbot branch always has a route, #2357 AD-1).
 KEPT = {("ams_ticket_fields_plan", "1.1.0")}
@@ -93,7 +98,8 @@ def test_pack_loads_and_every_definition_validates():
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
             (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]
-        assert e["parameters"] == [], e["skill_id"]  # AD-1: logic is fixed in the definition
+        assert [p["name"] for p in e["parameters"]] == PARAMETERS.get(e["skill_id"], []), \
+            e["skill_id"]  # AD-1: logic is fixed in the definition (AD-12: one exception)
         assert len(e["spec"]["operations"]) == OPS.get(e["skill_id"], 1), e["skill_id"]  # one job each (P1.2)
         # no library key: the template generator never picks these by phrase
         assert "provenance" not in e["spec"], e["skill_id"]

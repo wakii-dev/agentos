@@ -116,8 +116,27 @@ def record_pack_sync(*, pack: object, outcome: object) -> None:
         return
 
 
+#: Automatic re-hands of an item whose version is a content fingerprint (#2375, spec
+#: ams-ticket-content-version R-5): the content changed, a Re-Open, or refused by the daily cap.
+HANDOFF_RERUN_REASONS: tuple[str, ...] = ("content_changed", "reopen", "limit")
+HANDOFF_RERUN = Counter(
+    "agentos_handoff_rerun_total",
+    "Automatic re-hands of a fingerprinted item by reason (content_changed, reopen, limit)",
+    ["reason"],
+)
+
+
+def record_handoff_rerun(reason: object) -> None:
+    """Count one re-hand (or one refused by the daily cap). Never raises."""
+    try:
+        HANDOFF_RERUN.labels(_enum(reason, HANDOFF_RERUN_REASONS)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 __all__ = [
-    "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "PACK_SYNC", "PACK_SYNC_OUTCOMES",
-    "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS", "TRIGGERS", "record_pack_sync",
-    "record_run", "record_scan_block", "record_suggestion", "run_labels",
+    "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "HANDOFF_RERUN", "HANDOFF_RERUN_REASONS",
+    "PACK_SYNC", "PACK_SYNC_OUTCOMES", "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS",
+    "TRIGGERS", "record_handoff_rerun", "record_pack_sync", "record_run", "record_scan_block",
+    "record_suggestion", "run_labels",
 ]
