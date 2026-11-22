@@ -632,6 +632,10 @@ class GoldenEngine:
             fetched = fetch_data(self, run, state["compiled"].definition, step["id"], spec,
                                  data)
             extra = {**self.extra, "fetch_data": fetched} if fetched else self.extra
+            if "requester_version" in kinds:   # #2375: content mode reads AgentOS's own ledger
+                from services.tests._golden_fake_agent_comments import LEDGER_STORE
+
+                extra = {**extra, "store": self.mocks.state(LEDGER_STORE)}
             return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
