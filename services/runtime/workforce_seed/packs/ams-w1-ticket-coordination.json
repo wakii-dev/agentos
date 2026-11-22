@@ -64,7 +64,8 @@
     "#2321 (2026-11-21, spec ams-inc-02-1-aegis R-13 / AD-14, owner chọn (a)): ams_use_case_fields 1.23.0 + FADS · INC-02.1 (pl / epic / assignee rỗng, monitor_only true: lúc quét chỉ gắn Monitor, PL do AMS chọn trên phiếu W1-02 sau kết luận — #2386); W1-01 1.55.2 (bảng đổi). Từ khoá ams_use_case_keywords + wf_ams_inc_02_1 trong s07c_action.allowed_targets CHƯA thêm: handoff chỉ tới đích published, INC-02.1 còn 'tested' (AD-5) — làm cùng lúc publish INC-02.1 khi aegis deliver getProductPromotions (T-9).",
     "#2393 (2026-11-21, spec ams-inc-21-1 D-L2 Rev 2, thiết kế duyệt): W1-02 1.38.0 — s00_run_inputs thêm cột uc_unassigned = lượt chuyển giao (handoff_parent) không phải monitor_only/fields_only/assign_only và KHÔNG có PL, đội (assignee_team), Assignee, nhãn; confirmed_run = như cũ AND NOT uc_unassigned (cột được dời xuống sau pl_list) ⇒ kết luận của use case không giao ai thì không chuyển «1. Confirm» (gốc: FADS-52176/52178, run_ad3261cf996a4d45, run_15c83940ac2640e4). Ca chỉ gắn nhãn (INC-13.1 label_payment, INC-04.x label_omni_ict) giữ hành vi cũ. s02e_transform.uc_unassigned_note → thẻ s05_approval/s05h_chat_approval, comment s04e_comment_text và lý do dừng của s07c/s07hc (degrade_when_skipped) nêu «Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.». Phản hồi W1-04 (reply_run) không đổi. Input confirmed ghi chú: PL sửa trên thẻ không đổi trạng thái (chấp nhận có chủ ý). Sau deploy: chính sách tự duyệt s05c bị đánh dấu cũ ⇒ đặt lại (fptshop + long_chau). Sửa ở pack thành phẩm như #2226/#2366.",
     "#2394 (2026-11-21, spec ams-inc-21-1 D-L1 Rev 2/3, Q1 chốt): ams_required_fields 1.1.0 thêm hai dòng INC-21.1 (shop, print_type) và W1-01 1.56.0 để bind lại bảng (#2066): ticket INC-21.1 thiếu mã shop hoặc loại in bom thì W1-01 hỏi lại requester ngay ở bước kiểm dữ liệu bắt buộc thay vì để UC ra need_info. Sửa ở pack thành phẩm như #2333.",
-    "#2394 fix (2026-11-21): ams_required_fields 1.1.1 — câu hỏi lại dòng INC-21.1 print_type bỏ các từ mẫu tự khớp (boom giá / hotsale / cấu hình) để lượt quét sau không đọc chính câu hỏi thành câu trả lời (lớp lỗi #2331); W1-01 1.56.1 rebind (#2066)."
+    "#2394 fix (2026-11-21): ams_required_fields 1.1.1 — câu hỏi lại dòng INC-21.1 print_type bỏ các từ mẫu tự khớp (boom giá / hotsale / cấu hình) để lượt quét sau không đọc chính câu hỏi thành câu trả lời (lớp lỗi #2331); W1-01 1.56.1 rebind (#2066).",
+    "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3818,7 +3819,7 @@
           "use_case": "INC-21.1",
           "field": "shop",
           "label": "mã shop (5 số)",
-          "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}\\d{5}\\b|^\\s*\\d{5}\\s+[a-z]",
+          "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}(\\d{5})\\b|^\\s*(\\d{5})\\s+[a-z]",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang lỗi"
         },
@@ -3839,7 +3840,7 @@
           "ask": "thiếu SĐT khách hàng"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.1.2"
     }
   ],
   "worker": {
@@ -5425,7 +5426,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.56.1"
+      "version": "1.56.2"
     },
     {
       "data_classes": [

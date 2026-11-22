@@ -4578,6 +4578,31 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {},
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "INC-21.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.1.0"
+            },
+            "title": "Kiểm mã shop và loại in bom trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
             "id": "s00b_media_check",
             "params": {
               "column_formats": "TODO_AUTHOR",
@@ -4593,19 +4618,166 @@
           },
           {
             "depends_on": [
-              "s00b_media_check"
+              "s00b_media_check",
+              "s00r_required"
             ],
             "id": "s00c_ticket_fields",
+            "inputs": {
+              "rows": [
+                {
+                  "groups_typed": "${boom_groups?}",
+                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "print_typed": "${print_issue?}",
+                  "shop_typed": "${shop_code?}",
+                  "sku_typed": "${sku?}",
+                  "skus_typed": "${skus?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "text": "${s00r_required.rows_derived.0.text}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
+                  "req_present": "${s00r_required.rows_derived.0.present}"
+                }
+              ]
+            },
             "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "shop_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'shop']"
+                },
+                {
+                  "as": "shop_index",
+                  "expr": "col['shop_indices'][0] if len(col['shop_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã shop']"
+                },
+                {
+                  "as": "print_type_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'print_type']"
+                },
+                {
+                  "as": "print_type_index",
+                  "expr": "col['print_type_indices'][0] if len(col['print_type_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng loại in bom']"
+                },
+                {
+                  "as": "shop_ticket",
+                  "expr": "regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 1) or regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 2)"
+                },
+                {
+                  "as": "shop_present",
+                  "expr": "col['req_present'][col['shop_index']] == 1 and regex_match(col['shop_ticket'], '^\\\\d{5}$')"
+                },
+                {
+                  "as": "print_type_present",
+                  "expr": "col['req_present'][col['print_type_index']] == 1"
+                },
+                {
+                  "as": "print_tokens",
+                  "expr": "join_text(regex_findall(col['key'], col['req_rules'][col['print_type_index']]['pattern']), ' ')"
+                },
+                {
+                  "as": "sku_pattern",
+                  "expr": "'(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])'"
+                },
+                {
+                  "as": "group_words",
+                  "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', 'cau\\\\s*hinh']]"
+                },
+                {
+                  "as": "all_groups",
+                  "expr": "['BoomGia', 'BoomGia_Hotsale', 'BoomCauHinh']"
+                },
+                {
+                  "as": "print_pattern",
+                  "expr": "'(?i)(?<![\\\\wÀ-ỹ])(in ra|in)\\\\s*(nhưng\\\\s*)?(không có|không ra|trắng|rỗng)|không ra file'"
+                },
+                {
+                  "as": "max_skus",
+                  "expr": "10"
+                },
+                {
+                  "as": "shop_typed_trimmed",
+                  "expr": "regex_extract(cell_text(col['shop_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "shop",
+                  "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
+                },
+                {
+                  "as": "typed_all",
+                  "expr": "[cell_text(x) for x in (col['skus_typed'] or []) + [col['sku_typed']] if cell_text(x) != '']"
+                },
+                {
+                  "as": "typed_skus",
+                  "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
+                },
+                {
+                  "as": "skus",
+                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['text'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                },
+                {
+                  "as": "sku_count",
+                  "expr": "len(col['skus'])"
+                },
+                {
+                  "as": "groups_asked",
+                  "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['print_tokens'], w[1])]"
+                },
+                {
+                  "as": "groups_wanted",
+                  "expr": "col['groups_asked'] if len(col['groups_asked']) > 0 else col['all_groups']"
+                },
+                {
+                  "as": "groups_named",
+                  "expr": "1 if len(col['groups_asked']) > 0 else 0"
+                },
+                {
+                  "as": "print_symptom",
+                  "expr": "(1 if col['print_typed'] == True else 0) if col['print_typed'] in [True, False] else (1 if regex_match(col['text'], col['print_pattern']) else 0)"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if len(col['missing']) == 0 and col['has_monitor'] == 1 else 0"
+                },
+                {
+                  "as": "run_skus",
+                  "expr": "col['skus'] if col['ready'] == 1 else []"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'sku': c, 'monitor_email': col['monitor_email']} for c in col['run_skus']]"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing'], ', ')"
+                },
+                {
+                  "as": "skus_text",
+                  "expr": "join_text(col['skus'], ', ')"
+                },
+                {
+                  "as": "source",
+                  "expr": "'nhập khi chạy' if len(col['typed_skus']) > 0 else 'đọc từ tiêu đề + mô tả ticket'"
+                }
+              ]
             },
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
-            "title": "Gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu",
+            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
             "type": "ai_generated"
           },
           {
@@ -4865,7 +5037,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.6.1"
     },
     {
       "data_classes": [],
