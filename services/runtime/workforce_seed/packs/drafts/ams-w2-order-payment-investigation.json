@@ -2,7 +2,8 @@
   "_comment": [
     "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
     "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
-    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
+    "#2398 P2/P3 (2026-11-22): INC-21.1 1.6.2 — phân nhóm trực tiếp trên key đã fold của s00r, giữ vị trí token; presence chỉ theo dòng W1 print_type. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4671,10 +4672,6 @@
                   "expr": "col['req_present'][col['print_type_index']] == 1"
                 },
                 {
-                  "as": "print_tokens",
-                  "expr": "join_text(regex_findall(col['key'], col['req_rules'][col['print_type_index']]['pattern']), ' ')"
-                },
-                {
                   "as": "sku_pattern",
                   "expr": "'(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])'"
                 },
@@ -4720,7 +4717,7 @@
                 },
                 {
                   "as": "groups_asked",
-                  "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['print_tokens'], w[1])]"
+                  "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['key'], w[1])]"
                 },
                 {
                   "as": "groups_wanted",
@@ -5037,7 +5034,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.1"
+      "version": "1.6.2"
     },
     {
       "data_classes": [],

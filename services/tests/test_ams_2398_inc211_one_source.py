@@ -127,7 +127,7 @@ def test_shop_extraction_uses_the_w1_pattern_and_normalized_key(text, shop):
 
 @pytest.mark.parametrize("text,present,groups", [
     ("boom già", True, ["BoomGia"]), ("boom giam", False, None),
-    ("boom giá / hotsale", True, ["BoomGia_Hotsale"]),
+    ("boom giá / hotsale", True, ["BoomGia", "BoomGia_Hotsale"]),
     ("boom cấu hình", True, ["BoomCauHinh"]),
     ("boom giá và cấu hình", True, ["BoomGia", "BoomCauHinh"]),
     (unicodedata.normalize("NFD", "boom giá"), True, ["BoomGia"]),
@@ -197,3 +197,18 @@ def test_each_w1_shop_branch_captures_the_code_without_changing_presence(summary
     col = {"key": checked["key"], "pattern": row["pattern"]}
     assert evaluate("regex_extract(col['key'], col['pattern'], 1) or "
                     "regex_extract(col['key'], col['pattern'], 2)", {"col": col}) == "31438"
+
+
+@pytest.mark.parametrize("summary,description,comments,groups", [
+    ("Shop 31438 SKU 99000101 boom giá thường", "Ghi chú: hotsale cũng lỗi", [],
+     ["BoomGia", "BoomGia_Hotsale"]),
+    ("Shop 31438 SKU 99000101 boom giá hotsale", "", [], ["BoomGia_Hotsale"]),
+    ("Shop 31438 SKU 99000101", "Không in được cấu hình", [{"body": "boom giá thường"}],
+     ["BoomGia", "BoomCauHinh"]),
+])
+def test_print_groups_preserve_positions_in_the_folded_ticket_key(
+        summary, description, comments, groups):
+    got = _assert(summary, description, comments, groups=groups)
+    assert got["groups_asked"] == groups
+    assert got["groups_named"] == 1
+    assert got["ready"] == 1
