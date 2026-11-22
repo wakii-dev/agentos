@@ -3,6 +3,7 @@
     "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
     "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
     "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
+    "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
     "#2398 P2/P3 (2026-11-22): INC-21.1 1.6.2→1.6.3 — BoomGia giữ lookahead [/,-] trên key đã fold (boom giá / hotsale = nhóm hotsale); phân nhóm trực tiếp trên key đã fold của s00r, giữ vị trí token; presence chỉ theo dòng W1 print_type. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -4672,8 +4673,16 @@
                   "expr": "col['req_present'][col['print_type_index']] == 1"
                 },
                 {
+                  "as": "sku_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'sku']"
+                },
+                {
+                  "as": "sku_index",
+                  "expr": "col['sku_indices'][0] if len(col['sku_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã sản phẩm']"
+                },
+                {
                   "as": "sku_pattern",
-                  "expr": "'(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])'"
+                  "expr": "col['req_rules'][col['sku_index']]['pattern']"
                 },
                 {
                   "as": "group_words",
@@ -4701,7 +4710,7 @@
                 },
                 {
                   "as": "typed_all",
-                  "expr": "[cell_text(x) for x in (col['skus_typed'] or []) + [col['sku_typed']] if cell_text(x) != '']"
+                  "expr": "[m for x in (col['skus_typed'] or []) + [col['sku_typed']] for m in regex_findall(cell_text(x), col['sku_pattern'])]"
                 },
                 {
                   "as": "typed_skus",
@@ -4709,7 +4718,7 @@
                 },
                 {
                   "as": "skus",
-                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['text'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
                 },
                 {
                   "as": "sku_count",
@@ -5034,7 +5043,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.3"
+      "version": "1.6.4"
     },
     {
       "data_classes": [],
