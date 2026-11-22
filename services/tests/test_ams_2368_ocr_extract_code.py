@@ -10,18 +10,22 @@ was asked needlessly. Root: ``s02e`` used the OCR text only to CONFIRM a value a
 (R-3 cross_check, R-10 system data), never to fill an empty one. Why not caught: every double
 of a transfer without a code (#2266) was a picture whose OCR text prints no code either.
 
-R-14 (data of ``s02e``): ``ocr_extract`` = the fields that may be taken (order_code, kind
-transfer, labels ``order_code_labels``, pattern ``code_pattern``); after a label
-(``label_value``: digits, spaces / line breaks / . / -) every candidate, ``code_strip``
-removed, that is exactly 23 digits; ONE distinct value ⇒ used (evidence source
-``ocr_extract``), 0 or ≥ 2 ⇒ empty as before. A read value (verified or unverified) is never
-replaced. The ticket is never read to fill it. The code then follows the ticket rules
-unchanged (a code on no ticket order ⇒ ``code_mismatch``). ``order_number`` of the detail
-picture is NOT taken: the RSA screen prints it with no label.
+#2383 (R-15, INC-03.1 2.11.0 / INC-03.2 2.10.0) replaced the LABEL half of R-14: the code is
+found by its SHAPE — every run of ≥ 23 digits on one line of the OCR text (``run_long``, spaces
+/ . / - between digits allowed) and every line tail + next line head (``run_tail`` +
+``run_head``), ``code_strip`` removed, exactly 23 digits (``code_pattern``); duplicates merge;
+when some are codes of the ticket (input ``codes`` = s00b ``run_codes``) only those count; ONE
+value ⇒ used (evidence source ``ocr_extract``), 0 or ≥ 2 ⇒ empty as before. The data
+``order_code_labels`` / ``label_value`` are gone; the cases below that read «after a label» were
+updated to the shape rule (the TADS-67352 picture is still taken). A read value (verified or
+unverified) is never replaced. The code then follows the ticket rules unchanged (a code on no
+ticket order ⇒ ``code_mismatch``). ``order_number`` of the detail picture is NOT taken.
 
 The pack's OWN expressions on the overlay AND the finished pack, both workflows, on pictures
 whose fields come from the REAL deterministic checks of the extract op (synthetic values). Each
-rule is also reverted and the case must then fail.
+rule is also reverted and the case must then fail. The #2383 cases (labels «Lời nhắn» /
+«Tin nhắn» / «Diễn giải», a code split over two lines, account number + lettered transaction
+code) are in test_ams_2383_inc03_code_epic_greeting.py.
 """
 from __future__ import annotations
 
@@ -85,19 +89,22 @@ def _patched(step: dict, name: str, old: str, new: str) -> dict:
     return step
 
 
-def _s02e(steps: dict, *files: str, step: dict | None = None) -> dict:
+def _s02e(steps: dict, *files: str, step: dict | None = None, codes=()) -> dict:
+    """``s02e`` on the listed pictures; ``codes`` = the ticket's order codes (s00b run_codes,
+    the step's input ``codes``) — empty by default (no ticket code to prefer)."""
     fields = steps["s02d_image_fields"]["params"]["fields"]
     read = [{"file": f, "text": ocr_text(IMAGES, f)} for f in files]
     ex = [{"extraction": image_extraction(IMAGES, f, fields, r["text"])}
           for f, r in zip(files, read)]
     return _derive(step or steps["s02e_image_rows"], {
-        "read": read, "ex": ex, "not_read": [], "ocr_unread": [], "fetch_failed": []})
+        "read": read, "ex": ex, "not_read": [], "ocr_unread": [], "fetch_failed": [],
+        "codes": list(codes)})
 
 
 def _s04i(steps: dict, *files: str, s02e: dict | None = None) -> dict:
     """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid), no reporter
-    confirmation, wired as the step's own ``inputs`` declare."""
-    rows = _s02e(steps, *files, step=s02e)
+    confirmation, wired as the step's own ``inputs`` declare (s02e gets the ticket code)."""
+    rows = _s02e(steps, *files, step=s02e, codes=[CODE])
     order = {"orderCode": CODE, "found": 1, "not_found": 0, "error_text": "",
              "order_status": "x", "total_bill": 184000, "created_at": "", "payment_code": "P1",
              "order_is_payment": True, "h": None, "serials": [], "total_voucher": 0,
@@ -112,33 +119,37 @@ def _s04i(steps: dict, *files: str, s02e: dict | None = None) -> dict:
     return {"rows": rows, "s04i": got, "fact": got["facts"][0]}
 
 
-# ── the rule is data, reads only the picture's own OCR text ──────────────────
+# ── the rule is data, reads the picture's own OCR text + the ticket codes ────
 
-def test_the_rule_is_data_and_the_step_reads_no_ticket(pack):
+def test_the_rule_is_data_and_reads_only_the_ocr_text_and_the_ticket_codes(pack):
     _wf, steps = pack
     step = steps["s02e_image_rows"]
     data = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
-    assert data["order_code_labels"] == (
-        "['Mã đơn hàng', 'Mã đơn', 'Nội dung chuyển khoản', 'Nội dung']")
+    # #2383 (R-15): no label list any more — the shape rule
+    assert "order_code_labels" not in data and "label_value" not in data
     assert data["ocr_extract"] == ("[{'field': 'order_code', 'kinds': ['transfer'], "
-                                   "'labels': col['order_code_labels'], "
                                    "'pattern': col['code_pattern']}]")
     assert "order_number" not in data["ocr_extract"]      # no label on the detail screen
-    # the step's inputs: the OCR texts and the image reads only — no ticket code, no RSA
-    assert set(step["inputs"]["rows"][0]) == {"read", "ex", "not_read", "ocr_unread",
-                                              "fetch_failed"}
-    assert "s00b" not in data["fields_raw"] and "s03" not in data["fields_raw"]
+    assert data["code_pattern"] == "'(?<![0-9])[0-9]{23}(?![0-9])'"
+    # the step's inputs: the OCR texts, the image reads and the ticket's codes — no RSA read
+    row = step["inputs"]["rows"][0]
+    assert set(row) == {"read", "ex", "not_read", "ocr_unread", "fetch_failed", "codes"}
+    assert row["codes"] == "${s00b_ticket_facts.rows_derived.0.run_codes}"
+    assert "s03" not in data["fields_raw"] and "s04" not in data["fields_raw"]
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_overlay_and_the_finished_pack_carry_the_same_expressions(wf):
-    touched = {"s02e_image_rows": {"order_code_labels", "label_value", "scan_chars",
-                                   "ocr_extract", "fields_read", "fields_raw", "images"},
+    touched = {"s02e_image_rows": {"run_long", "run_tail", "run_head", "scan_chars",
+                                   "ticket_codes", "ocr_extract", "fields_read", "fields_raw",
+                                   "images"},
                "s04i_order_facts": {"usable_all"}}
     for sid, names in touched.items():
         exprs = [{d["as"]: d["expr"] for d in _wf_steps(p, wf)[sid]["params"]["derivations"]
                   if d["as"] in names} for p in (W2, W2_OVERLAY)]
         assert set(exprs[0]) == names and exprs[0] == exprs[1], (wf, sid)
+    inputs = [_wf_steps(p, wf)["s02e_image_rows"]["inputs"] for p in (W2, W2_OVERLAY)]
+    assert inputs[0] == inputs[1]
 
 
 # ── (a) TADS-67352: the code is empty on the image, printed in the OCR ⇒ paid ─
@@ -177,7 +188,7 @@ def test_a_red_when_no_field_may_be_taken_from_the_ocr(pack):
     assert got["fact"]["state"] == "transfer_unconfirmed"
 
 
-# ── (b) 22 / 24 digits after the label ⇒ not taken ───────────────────────────
+# ── (b) 22 / 24 digits ⇒ not taken ───────────────────────────────────────────
 
 @pytest.mark.parametrize("ck", [CK_22, CK_24])
 def test_b_digits_that_are_not_23_are_not_taken(pack, ck):
@@ -189,27 +200,37 @@ def test_b_digits_that_are_not_23_are_not_taken(pack, ck):
 
 
 @pytest.mark.parametrize("ck", [CK_22, CK_24])
-def test_b_red_when_the_pattern_is_not_the_23_digit_one(pack, ck):
+def test_b_red_when_the_shape_is_not_the_23_digit_one(pack, ck):
     _wf, steps = pack
+    # #2383: the run scan (≥ 23 digits) is a gate too, so both rules are loosened
     off = _patched(steps["s02e_image_rows"], "ocr_extract", "'pattern': col['code_pattern']",
                    "'pattern': '^[0-9]{22,24}$'")
+    off = _patched(off, "run_long", "{22,}", "{21,}")
     assert _s02e(steps, ck, step=off)["fields_raw"][0]["extracted"] == ["order_code"]
 
 
-# ── (c) two different 23-digit codes after the labels ⇒ not taken ────────────
+# ── (c) two different 23-digit codes ─────────────────────────────────────────
 
-def test_c_two_different_codes_are_not_taken(pack):
+def test_c_two_different_codes_and_no_ticket_code_are_not_taken(pack):
     _wf, steps = pack
     rows = _s02e(steps, CK_TWO)
     assert rows["fields_raw"][0]["extracted"] == [] and rows["images"][0]["code"] == ""
-    assert _s04i(steps, CK_TWO, DETAIL)["fact"]["state"] == "transfer_unconfirmed"
+
+
+def test_c_of_two_codes_the_one_of_the_ticket_is_taken(pack):
+    # #2383 (R-15): «Nội dung» carries another 23-digit number, «Mã đơn hàng» the ticket's
+    # code ⇒ the ticket's (was: not taken, transfer_unconfirmed under the label rule)
+    _wf, steps = pack
+    got = _s04i(steps, CK_TWO, DETAIL)
+    assert got["rows"]["images"][0]["code"] == CODE
+    assert got["fact"]["state"] == "ok"
 
 
 def test_c_red_when_any_number_of_values_is_accepted(pack):
     _wf, steps = pack
     off = _patched(steps["s02e_image_rows"], "fields_raw", "if len(vs) == 1",
                    "if len(vs) >= 1")
-    # the first label in the text («Nội dung») carries the other code
+    # the first code in the text («Nội dung») is the other one
     assert _s02e(steps, CK_TWO, step=off)["images"][0]["code"] == OTHER
 
 

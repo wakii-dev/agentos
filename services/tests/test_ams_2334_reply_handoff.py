@@ -199,7 +199,12 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string"} in table["columns"], name
-    assert table["rows"] and all(r["epic"] == "" for r in table["rows"])
+    # #2383 (R-16): the epic is data per use case — only the INC-03.1 / INC-03.2 rows carry
+    # TADS-18205 (the #2334 «all empty» assertion was the state before B named it)
+    assert table["rows"] and {(r["use_case"], r["epic"]) for r in table["rows"]
+                              if r["epic"] != ""} == {("INC-03.1", "TADS-18205"),
+                                                      ("INC-03.2", "TADS-18205")}
+    assert sum(1 for r in table["rows"] if r["epic"] == "TADS-18205") == 7
     filled = {r["conclusion"] for r in table["rows"] if r[REQUESTER[0]] and r[REQUESTER[1]]}
     assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid",
                       "need_info", "boom_shown", "no_stock", "no_hotsale_promotion",
@@ -209,7 +214,7 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.26.0"
+    assert extension["version"] == table["version"] == "1.27.0"  # 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

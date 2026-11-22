@@ -68,7 +68,8 @@
     "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
     "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — card title drops the ticket summary (step s02g_card_title removed; s05 / s05c / s05h titles come from s00_run_inputs card_title_run; the ticket key stays per #2361 R-12 of ams-use-case-contract; s05t / s05a titles unchanged); ticket_view.description in the 5 ticket_view blocks. W1-03 1.10.5 — s04_approval ticket_view.issue_keys = ${s03_stale.stale.*.key} (aggregate card lists its tickets; title unchanged). Edited in the finished pack only, like #2190; pack_version stays 0.1.0.",
-    "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version."
+    "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version.",
+    "#2383 phần B (2026-11-20, issue #2383): W1-02 1.41.0 — comment team_comment tag người phụ trách vừa gắn. s04e_comment_text nhận thêm hai ô vào: assignee = ${s02f_assignee_line.rows_derived.0.assignee_written?} (username Jira W1-02 ghi vào fields.assignee.name, cùng giá trị ghi lên ticket) và assignee_placeholder = «{assignee}» (hằng dữ liệu của pack, không phải logic theo use case) + depends_on s02f_assignee_line. Khi team_comment chứa chỗ giữ «{assignee}»: có username hợp lệ (^[A-Za-z0-9._-]{2,64}$) ⇒ thay bằng [~username] (Jira tag); không có (PL nhiều người phụ trách không gắn ai, quy trình không chỉ định) ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước nó, ra «Dear anh/chị,». team_comment không có chỗ giữ, hoặc không có team_comment (comment cũ #2335) ⇒ không đổi. Sửa ở pack thành phẩm như #2360 / #2335; overlay chỉ nâng version."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6373,6 +6374,7 @@
           },
           {
             "depends_on": [
+              "s02f_assignee_line",
               "s04_narrative",
               "s04k_conclusion_narrative"
             ],
@@ -6381,6 +6383,8 @@
             "inputs": {
               "rows": [
                 {
+                  "assignee": "${s02f_assignee_line.rows_derived.0.assignee_written?}",
+                  "assignee_placeholder": "{assignee}",
                   "old_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
                   "team_comment": "${team_comment || ''}",
                   "uc_note": "${s02e_transform.rows_derived.0.uc_unassigned_note || ''}"
@@ -6395,8 +6399,24 @@
                   "expr": "bool(regex_extract(cell_text(col['team_comment'])[:200], '\\\\S', 0))"
                 },
                 {
+                  "as": "ph",
+                  "expr": "cell_text(map_value('assignee_placeholder', col, ''))"
+                },
+                {
+                  "as": "assignee_user",
+                  "expr": "cell_text(map_value('assignee', col, ''))"
+                },
+                {
+                  "as": "assignee_tag",
+                  "expr": "('[~' + col['assignee_user'] + ']') if regex_match(col['assignee_user'], '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "team_text",
+                  "expr": "cell_text(col['team_comment']) if not (bool(col['ph']) and col['ph'] in cell_text(col['team_comment'])) else (text_replace(cell_text(col['team_comment']), col['ph'], col['assignee_tag']) if col['assignee_tag'] else text_replace(text_replace(text_replace(text_replace(cell_text(col['team_comment']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), col['ph'], ''))"
+                },
+                {
                   "as": "comment_body",
-                  "expr": "(cell_text(col['team_comment']) if col['has_team'] else col['old_body']) + cell_text(map_value('uc_note', col, ''))"
+                  "expr": "(col['team_text'] if col['has_team'] else col['old_body']) + cell_text(map_value('uc_note', col, ''))"
                 }
               ]
             },
@@ -6405,7 +6425,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4e",
-            "title": "Nội dung comment lên ticket: văn bản dựng sẵn của quy trình chuyển giao (team_comment) nếu có, không thì tóm tắt + đề xuất như cũ (#2360)",
+            "title": "Nội dung comment lên ticket: văn bản dựng sẵn của quy trình chuyển giao (team_comment) nếu có — chỗ giữ người phụ trách được thay bằng tag người vừa gắn (#2383) —, không thì tóm tắt + đề xuất như cũ (#2360)",
             "type": "ai_generated"
           },
           {
@@ -8353,7 +8373,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.40.0"
+      "version": "1.41.0"
     },
     {
       "data_classes": [
