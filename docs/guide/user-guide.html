@@ -168,7 +168,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout role"><b>Quyền.</b> Đăng nhập qua tài khoản công ty (SSO); quyền truy cập từng màn hình và từng thao tác được kiểm soát bằng vai trò (ví dụ Người duyệt, Trưởng nhóm, Kiểm toán, Quản trị nền tảng) và ma trận <b>Quyền theo vai trò</b> — xem <a href="#roles-matrix">Vai trò &amp; quyền</a>. Không có quyền phù hợp thì nút/màn hình tương ứng sẽ không khả dụng — đây là thiết kế bảo mật, không phải lỗi.</div></section><section id="login" class="feature"><h2>Đăng nhập, điều hướng &amp; cá nhân hoá</h2>
 <p class="meta">Vị trí: <b>Điều hướng chính</b> · Đường dẫn <code>/login</code> · Vai trò: <b>Mọi người dùng</b></p>
-<p class="lead">Đăng nhập an toàn vào AgentOS, di chuyển giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh ngôn ngữ, thông báo ở trang Cài đặt (giao diện sáng/tối đi theo hệ điều hành).</p>
+<p class="lead">Đăng nhập an toàn vào AgentOS, di chuyển giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh ngôn ngữ, giao diện sáng/tối và thông báo ở trang Cài đặt.</p>
 
 <h3>Đăng nhập vào hệ thống</h3>
 <p>Cách đăng nhập chính là <b>tài khoản công ty (SSO)</b> — xem <a href="#login-sso">Đăng nhập bằng tài khoản công ty</a>. Form <b>Tài khoản</b> / <b>Mật khẩu</b> chỉ dành cho <b>tài khoản nội bộ</b> do quản trị AgentOS cấp (tài khoản quản trị, tài khoản kiểm thử); đừng nhập tài khoản công ty vào form này.</p>
@@ -201,6 +201,8 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <ol class="steps">
   <li>Trên điện thoại / màn hình hẹp, menu bên không có nút mở/đóng: các mục chính xếp thành <b>một hàng ngang ở đầu trang</b> — vuốt ngang để xem hết các mục.</li>
   <li>Trên màn hình lớn, quan sát danh sách các mục chính ở cột bên trái.</li>
+  <li id="sidebar-collapse">Muốn rộng chỗ làm việc, bấm nút <b>Thu gọn thanh bên</b> ở góc trái của thanh trên cùng: menu bên thu thành một cột biểu tượng hẹp. Rê chuột vào một biểu tượng, hoặc dùng phím Tab để chuyển tới nó, sẽ hiện tên mục; mục đang xem vẫn được tô đậm. Bấm nút <b>Mở rộng thanh bên</b> (cùng vị trí) để trở lại đầy đủ. Trạng thái được nhớ theo trình duyệt này, nên lần sau mở lại vẫn giữ nguyên. Nút này chỉ có trên màn hình lớn; điện thoại và màn hình hẹp vẫn dùng hàng ngang ở đầu trang như trên.</li>
+  <li>Thanh trên cùng (cao 48px) còn có <b>chuông thông báo</b> và <b>ảnh đại diện</b> ở góc phải; bấm ảnh đại diện để mở <b>menu tài khoản</b> (xem <a href="#logout">Đăng xuất</a>).</li>
   <li>Bấm vào mục bạn muốn mở; mục đang xem sẽ được tô đậm.</li>
   <li>Trên màn hình lớn, menu bên được <b>ghim cố định</b> theo màn hình: khi bạn cuộn trang xuống, menu vẫn hiển thị đầy đủ ở cột bên trái (tự cuộn riêng nếu danh sách dài).</li>
 </ol>
@@ -241,26 +243,31 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 <div class="callout role"><b>Quyền.</b> Ai đăng nhập Portal được thì xem được, không cần quyền riêng. Chưa đăng nhập, hoặc phiên đã hết hạn, thì văn phòng không mở mà chuyển về trang <b>Đăng nhập</b>. Ở chế độ Live, số hiện ra theo đúng quyền của tài khoản bạn trên Portal.</div>
 
-<h3>Giao diện sáng / tối</h3>
-<p>Ứng dụng không có nút bật/tắt sáng–tối. Giao diện <b>tự đi theo cài đặt sáng/tối của hệ điều hành</b> (hoặc trình duyệt) trên máy bạn; muốn đổi, hãy đổi chế độ ở hệ điều hành. <b>Cài đặt</b> chỉ ghi chú điều này, không có công tắc riêng.</p>
+<h3 id="theme">Giao diện sáng / tối</h3>
+<ol class="steps">
+  <li>Mở <b>Cài đặt</b> trong menu bên, tìm thẻ <b>Ngôn ngữ &amp; giao diện</b>.</li>
+  <li>Ở ô chọn <b>Giao diện</b>, chọn <b>Sáng</b>, <b>Tối</b> hoặc <b>Theo hệ thống</b>.</li>
+  <li>Giao diện đổi ngay, không cần tải lại trang. Lựa chọn được lưu theo trình duyệt này; máy hoặc trình duyệt khác vẫn dùng mặc định cho đến khi bạn chọn lại.</li>
+</ol>
+<p>Mặc định là <b>Theo hệ thống</b>: giao diện đi theo chế độ sáng/tối của hệ điều hành (hoặc trình duyệt) và tự đổi khi bạn đổi chế độ ở hệ điều hành. Chọn <b>Sáng</b> hoặc <b>Tối</b> thì giữ cố định, bất kể hệ điều hành.</p>
 
 <h3>Chỉnh cài đặt cá nhân</h3>
 <ol class="steps">
   <li>Bấm mục <b>Cài đặt</b> trong menu bên.</li>
   <li>Trang gồm các thẻ:</li>
   <li><b>Tài khoản</b>: chỉ đọc — Họ tên, Tên đăng nhập, Email và Vai trò của bạn (vai trò hiện bằng tên, ví dụ “Quản trị nền tảng”, “Xuất bản quy trình”; mã vai trò chỉ hiện sau khi bấm <b>Hiện mã</b>).</li>
-  <li><b>Ngôn ngữ &amp; giao diện</b>: chọn <b>Tiếng Việt</b> / <b>English</b>, có hiệu lực ngay và lưu trên trình duyệt này. Thẻ này chỉ ghi chú rằng sáng/tối đi theo hệ điều hành.</li>
+  <li><b>Ngôn ngữ &amp; giao diện</b>: chọn <b>Tiếng Việt</b> / <b>English</b>, có hiệu lực ngay và lưu trên trình duyệt này; và chọn <b>Giao diện</b>: <b>Sáng</b> / <b>Tối</b> / <b>Theo hệ thống</b> (mặc định), cũng có hiệu lực ngay và lưu trên trình duyệt này (xem <a href="#theme">Giao diện sáng / tối</a>).</li>
   <li><b>Thông báo</b>: tick/bỏ tick <b>Thông báo trong ứng dụng</b> và <b>Thông báo qua email</b> (lưu ngay khi bạn tick). <b>FPT Chat</b> chỉ hiển thị trạng thái <b>Đang bật</b>/<b>Đang tắt</b> — do quản trị cấu hình theo chuỗi, bạn không tự bật/tắt.</li>
   <li><b>Bảo mật</b>: mật khẩu, xác thực hai bước (MFA) và danh sách phiên đăng nhập được quản lý ở hệ thống định danh; bấm <b>Mở trang quản lý tài khoản ↗</b> để sang đó (môi trường nào không có trang này sẽ hiện ghi chú thay cho liên kết).</li>
 </ol>
 
-<h3>Đăng xuất</h3>
+<h3 id="logout">Đăng xuất</h3>
 <ol class="steps">
-  <li>Trên máy tính, nhìn xuống <b>chân thanh điều hướng bên trái</b>: phía trên có thẻ tên của bạn, bên dưới là nút <b>Đăng xuất</b> (biểu tượng cửa ra). Nút luôn hiện sẵn, không nằm trong menu nào.</li>
+  <li>Trên máy tính, bấm <b>ảnh đại diện</b> ở góc phải thanh trên cùng để mở <b>Menu tài khoản</b>: menu hiện tên của bạn, dòng <b>Phiên làm việc an toàn</b> và nút <b>Đăng xuất</b>. Thẻ tên và nút <b>Đăng xuất</b> không còn ở chân thanh điều hướng bên trái.</li>
   <li>Bấm <b>Đăng xuất</b>.</li>
   <li>Hệ thống xoá phiên đăng nhập và đưa bạn về <code>/login</code>.</li>
   <li>Nếu bạn đăng nhập bằng SSO, hệ thống đăng xuất luôn khỏi tài khoản công ty; lần vào sau bạn phải đăng nhập SSO lại.</li>
-  <li>Trên điện thoại / màn hình hẹp, nút <b>Đăng xuất</b> nằm ngay dưới thanh điều hướng ở đầu trang (không cần mở menu); thẻ tên chỉ hiện trên máy tính.</li>
+  <li>Trên điện thoại / màn hình hẹp, nút <b>Đăng xuất</b> vẫn nằm ngay dưới thanh điều hướng ở đầu trang (không cần mở menu); thẻ tên chỉ hiện trên máy tính.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Trên máy dùng chung hoặc nơi công cộng, hãy luôn <b>đăng xuất</b> khi xong việc. Thông tin đăng nhập được lưu trong trình duyệt, nên thiết bị không tin cậy có thể bị truy cập lại nếu bạn quên đăng xuất.</div>
 
@@ -269,8 +276,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <tbody>
     <tr><td><b>Nút Đăng nhập</b></td><td>Gửi tài khoản và mật khẩu để xác thực; thành công thì đưa bạn về trang đang mở dở trước đó, nếu không có thì vào <b>Chạy quy trình</b> (<code>/workflows</code>).</td></tr>
     <tr><td><b>Menu bên (Điều hướng chính)</b></td><td>Cột bên trái (máy tính) hoặc hàng ngang ở đầu trang (điện thoại) với các mục chuyển trang; mục đang xem được tô đậm.</td></tr>
-    <tr><td><b>Nút Đăng xuất</b> (chân thanh điều hướng)</td><td>Thoát phiên và về trang đăng nhập; hiện sẵn cả trên máy tính lẫn điện thoại, không cần mở menu. Thẻ tên của bạn nằm ngay phía trên (chỉ trên máy tính).</td></tr>
-    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Tài khoản (chỉ đọc), Ngôn ngữ &amp; giao diện, Thông báo, Bảo mật; người có quyền quản trị còn thấy thẻ Quản trị hệ thống.</td></tr>
+    <tr><td><b>Ảnh đại diện</b> → <b>Menu tài khoản</b></td><td>Trên máy tính: mở menu có tên bạn, dòng <b>Phiên làm việc an toàn</b> và nút <b>Đăng xuất</b> (thoát phiên và về trang đăng nhập). Trên điện thoại, nút <b>Đăng xuất</b> nằm ngay dưới thanh điều hướng ở đầu trang.</td></tr>
+    <tr><td><b>Thu gọn thanh bên</b> / <b>Mở rộng thanh bên</b></td><td>Nút ở góc trái thanh trên cùng (chỉ trên màn hình lớn): thu menu bên thành cột biểu tượng hoặc mở rộng lại; trạng thái được nhớ theo trình duyệt.</td></tr>
+    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Tài khoản (chỉ đọc), Ngôn ngữ &amp; giao diện (gồm Giao diện sáng/tối), Thông báo, Bảo mật; người có quyền quản trị còn thấy thẻ Quản trị hệ thống.</td></tr>
   </tbody>
 </table>
 
@@ -1851,6 +1859,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới.</li>
   <li>Bấm <b>Xem văn bản</b> để mở bản gốc; nút <b>Tải về</b> chỉ hiện khi văn bản được phép tải.</li>
 </ol>
+<h3 id="kb-chat-history">Lịch sử hội thoại: danh sách, tìm kiếm, ẩn/hiện</h3>
+<ol>
+  <li>Cột bên trái liệt kê các hội thoại của bạn. Ô <b>Tìm hội thoại</b> lọc theo tên; bấm một hội thoại để mở lại và hỏi tiếp.</li>
+  <li>Mỗi mục hiện tiêu đề tối đa 2 dòng, phạm vi áp dụng nằm ở một dòng riêng bên dưới, rồi đến thời điểm cập nhật dạng <code>dd/mm/yyyy · hh:mm</code> (giờ của máy, 24 giờ). Rê chuột vào mục để thấy tiêu đề đầy đủ.</li>
+  <li>Cần thêm chỗ cho khung chat? Bấm <b>Ẩn lịch sử hội thoại</b> (nút cạnh nhãn <b>Tìm hội thoại</b>). Cột lịch sử biến mất và khung chat rộng ra.</li>
+  <li>Khi cột đang ẩn, phía trên khung chat có một hàng hai nút: <b>Lịch sử</b> (mở lại cột lịch sử) và <b>Câu hỏi mới</b> (bắt đầu hội thoại mới).</li>
+  <li>Lựa chọn ẩn/hiện được nhớ theo trình duyệt này. Trên màn hình hẹp, cột lịch sử nằm phía trên khung chat; hai nút trên hoạt động như nhau.</li>
+</ol>
 <h3>Khi Tím hỏi lại</h3>
 <p>Câu hỏi khớp nhiều mục quy định thì Tím đưa danh sách mục để anh chị chọn. Nếu không mục nào đúng, bấm lựa chọn cuối <b>"Không phải mấy trường hợp trên — Tím trả lời theo mục sát nhất nha"</b>: Tím trả lời theo mục gần nhất thay vì hỏi lại mãi.</p>
 <h3 id="kb-chat-form">Giao việc qua chat: điền nốt thông tin ngay trong chat</h3>
@@ -2229,11 +2245,11 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ol>
 
 <h3>Ngôn ngữ &amp; giao diện</h3>
-<p class="lead">Đổi ngôn ngữ giao diện.</p>
+<p class="lead">Đổi ngôn ngữ và giao diện sáng/tối.</p>
 <ol class="steps">
   <li>Tìm thẻ <b>Ngôn ngữ &amp; giao diện</b>.</li>
   <li>Mở ô <b>Ngôn ngữ</b> rồi chọn <b>Tiếng Việt</b> hoặc <b>English</b>. Giao diện đổi ngay, không cần tải lại trang; trang đang mở và dữ liệu đang xem vẫn giữ nguyên.</li>
-  <li>Đọc ghi chú bên dưới: giao diện sáng/tối <b>đi theo cài đặt của hệ điều hành</b> — ứng dụng chưa có công tắc chủ đề riêng. Muốn đổi sáng/tối, hãy đổi ở cài đặt của hệ điều hành hoặc trình duyệt.</li>
+  <li>Mở ô <b>Giao diện</b> rồi chọn <b>Sáng</b>, <b>Tối</b> hoặc <b>Theo hệ thống</b> (mặc định: đi theo chế độ sáng/tối của hệ điều hành). Giao diện đổi ngay và được lưu trên trình duyệt này (xem <a href="#theme">Giao diện sáng / tối</a>).</li>
 </ol>
 <div class="callout tip"><b>Chọn ngôn ngữ giao diện.</b> Lựa chọn có hiệu lực ngay và được lưu <b>trên trình duyệt này</b> — máy hoặc trình duyệt khác vẫn dùng ngôn ngữ mặc định (Tiếng Việt) cho tới khi bạn chọn lại. Chữ của ứng dụng (menu, nút, nhãn) và thông báo do máy chủ trả về đổi theo ngôn ngữ đã chọn; còn <b>nội dung</b> như văn bản trong kho, câu trả lời hỏi đáp, tên quy trình hay tên nhân viên số mà người dùng đặt thì giữ nguyên ngôn ngữ gốc.</div>
 
@@ -2269,7 +2285,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <tbody>
     <tr><td><b>Tài khoản</b></td><td>Thẻ chỉ đọc: Họ tên, Tên đăng nhập, Email, Vai trò.</td></tr>
     <tr><td><b>Ngôn ngữ</b></td><td>Chọn Tiếng Việt hoặc English — có hiệu lực ngay, không cần tải lại trang; lưu trên trình duyệt này.</td></tr>
-    <tr><td><b>Ghi chú giao diện sáng/tối</b></td><td>Chỉ là ghi chú: sáng/tối đi theo hệ điều hành, chưa có công tắc chủ đề riêng trong ứng dụng.</td></tr>
+    <tr><td><b>Giao diện</b></td><td>Chọn Sáng, Tối hoặc Theo hệ thống (mặc định) — có hiệu lực ngay, không cần tải lại trang; lưu trên trình duyệt này.</td></tr>
     <tr><td><b>Thông báo trong ứng dụng</b></td><td>Ô đánh dấu — bật/tắt thông báo hiện trong ứng dụng (lưu trên máy chủ).</td></tr>
     <tr><td><b>Thông báo qua email</b></td><td>Ô đánh dấu — bật/tắt thông báo qua email (lưu lựa chọn trên máy chủ).</td></tr>
     <tr><td><b>FPT Chat (kênh của tổ chức)</b></td><td>Khung chỉ đọc, hiển thị Đang bật / Đang tắt (kèm “· chưa cấu hình” nếu bật mà chưa cấu hình) — người dùng không tự bật/tắt.</td></tr>

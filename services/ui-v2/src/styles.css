@@ -3,7 +3,7 @@
 /* ── Semantic design tokens (rules.md §3.7: cấm raw palette, mọi màu qua token) ──
    v2 tự định nghĩa token set (R-9). Tailwind v4 @theme sinh utility:
    bg-bg, bg-card, text-ink, text-muted, border-line, bg-accent, text-accent,
-   bg-status-ok-bg/text-status-ok, ... Dark-mode override bằng prefers-color-scheme. */
+   bg-status-ok-bg/text-status-ok, ... Dark-mode override bằng thuộc tính data-theme của :root. */
 @theme {
   /* Khung nội dung theo bậc độ rộng route (lib/pageWidth.ts): standard = 72rem như max-w-6xl cũ. */
   --container-page: 72rem;
@@ -74,50 +74,59 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
 }
 
-/* Dark mode: override token VALUES (KHÔNG nest @theme trong @media — Tailwind v4
+/* Dark mode: override token VALUES theo thuộc tính <html data-theme="dark"> (KHÔNG nest @theme — Tailwind v4
    utility tham chiếu var(--color-*) nên override :root là đủ). */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #101b31;
-    --color-card: #172641;
-    --color-card-2: #13213a;
-    --color-ink: #eef4fb;
-    --color-muted: #9aabc0;
-    --color-line: #22344c;
-    --color-line-soft: #182b43;
-    --color-accent: #7ea2ff;
-    /* Mực trên nền bg-accent: trắng trên #7ea2ff chỉ 2.47:1 (#1639) → xanh đêm 7.30:1. */
-    --color-accent-ink: #0b1530;
-    --color-sidebar: #111f43;
-    --color-sidebar-2: #11324f;
-    --color-sidebar-ink: #f7faff;
-    --color-sidebar-muted: #aab9d2;
-    --color-sidebar-line: rgba(32, 199, 217, 0.18);
-    --color-sidebar-hover: rgba(255, 255, 255, 0.09);
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #101b31;
+  --color-card: #172641;
+  --color-card-2: #13213a;
+  --color-ink: #eef4fb;
+  --color-muted: #9aabc0;
+  --color-line: #22344c;
+  --color-line-soft: #182b43;
+  --color-accent: #7ea2ff;
+  /* Mực trên nền bg-accent: trắng trên #7ea2ff chỉ 2.47:1 (#1639) → xanh đêm 7.30:1. */
+  --color-accent-ink: #0b1530;
+  --color-sidebar: #111f43;
+  --color-sidebar-2: #11324f;
+  --color-sidebar-ink: #f7faff;
+  --color-sidebar-muted: #aab9d2;
+  --color-sidebar-line: rgba(32, 199, 217, 0.18);
+  --color-sidebar-hover: rgba(255, 255, 255, 0.09);
 
-    --color-status-ok: #30d158;
-    --color-status-ok-bg: rgba(48, 209, 88, 0.16);
-    --color-status-warn: #ff9f0a;
-    --color-status-warn-bg: rgba(255, 159, 10, 0.16);
-    /* #1648: err/info sáng hơn để chữ ≥4.5:1 trên badge rgba đè card (trước #ff453a=3.82, #2997ff=3.92). */
-    --color-status-err: #ff6961;
-    --color-status-err-bg: rgba(255, 69, 58, 0.16);
-    --color-status-info: #4aa8ff;
-    --color-status-info-bg: rgba(41, 151, 255, 0.16);
+  --color-status-ok: #30d158;
+  --color-status-ok-bg: rgba(48, 209, 88, 0.16);
+  --color-status-warn: #ff9f0a;
+  --color-status-warn-bg: rgba(255, 159, 10, 0.16);
+  /* #1648: err/info sáng hơn để chữ ≥4.5:1 trên badge rgba đè card (trước #ff453a=3.82, #2997ff=3.92). */
+  --color-status-err: #ff6961;
+  --color-status-err-bg: rgba(255, 69, 58, 0.16);
+  --color-status-info: #4aa8ff;
+  --color-status-info-bg: rgba(41, 151, 255, 0.16);
 
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5);
-    --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.55), 0 20px 46px rgba(0, 0, 0, 0.6);
-    --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5);
+  --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.55), 0 20px 46px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.6);
 
-    --color-tab-teams: #9fc4eb;
-    --color-tab-teams-bg: rgba(124, 174, 226, 0.16);
-    --color-tab-workflows: #4fd07d;
-    --color-tab-workflows-bg: rgba(48, 209, 88, 0.20);
-    --color-tab-sessions: #ffb057;
-    --color-tab-sessions-bg: rgba(255, 159, 10, 0.20);
-    --color-tab-runs: #8ab9ea;
-    --color-tab-runs-bg: rgba(124, 174, 226, 0.16);
-  }
+  --color-tab-teams: #9fc4eb;
+  --color-tab-teams-bg: rgba(124, 174, 226, 0.16);
+  --color-tab-workflows: #4fd07d;
+  --color-tab-workflows-bg: rgba(48, 209, 88, 0.20);
+  --color-tab-sessions: #ffb057;
+  --color-tab-sessions-bg: rgba(255, 159, 10, 0.20);
+  --color-tab-runs: #8ab9ea;
+  --color-tab-runs-bg: rgba(124, 174, 226, 0.16);
+
+  --glow-ai: 0 8px 28px rgba(0, 0, 0, 0.30);
+  --glow-ai-strong: 0 12px 34px rgba(0, 0, 0, 0.38);
+}
+:root[data-theme="light"] { color-scheme: light; }
+
+/* Biến layout của shell (ngoài @theme: không sinh utility). Xem spec portal-shell-layout. */
+:root {
+  --shell-topbar-h: 3rem;
+  --shell-page-inset: 4.5rem;
 }
 
 html, body, #root { height: 100%; }
@@ -181,7 +190,7 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
 /* Thanh cuộn CHUNG cho mọi vùng cuộn của nội dung (dải tab, bảng cuộn ngang, panel cuộn dọc, hộp thoại)
    — thay thanh mặc định của OS (nền trắng/xám dày, lạc tông trên nền tối, đè đáy; #1677, #1687) bằng
    thanh mảnh, rãnh trong suốt, thumb là `--color-muted` pha trong suốt nên đúng cả light lẫn dark
-   (token đổi theo prefers-color-scheme). Mọi `overflow-x-auto` / `overflow-y-auto` thêm `scrollbar-ui`
+   (token đổi theo data-theme). Mọi `overflow-x-auto` / `overflow-y-auto` thêm `scrollbar-ui`
    (test `scrollbarUtility.test.ts` quét mã để không sót). Sidebar tối giữ .scrollbar-sidebar riêng.
    Cùng cơ chế: ::-webkit-scrollbar cho Chrome/Edge/Safari, `scrollbar-color` chỉ cho Firefox
    (Chrome ≥121 bỏ qua ::-webkit-scrollbar nếu có nó). */
@@ -240,12 +249,6 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
   --gradient-ai-soft: linear-gradient(120deg, rgba(49, 87, 213, 0.13), rgba(32, 199, 217, 0.11));
   --glow-ai: 0 8px 26px rgba(49, 87, 213, 0.20), 0 0 0 1px rgba(32, 199, 217, 0.09);
   --glow-ai-strong: 0 14px 38px rgba(49, 87, 213, 0.27), 0 0 26px rgba(32, 199, 217, 0.17);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --glow-ai: 0 8px 28px rgba(0, 0, 0, 0.30);
-    --glow-ai-strong: 0 12px 34px rgba(0, 0, 0, 0.38);
-  }
 }
 
 .bg-gradient-ai { background-image: var(--gradient-ai); background-size: 180% 180%; }

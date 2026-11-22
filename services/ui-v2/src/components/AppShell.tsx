@@ -1,11 +1,13 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { type ReactNode } from "react";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/format";
 import { activeNavPath, NAV_ITEMS } from "@/lib/nav";
 import { PAGE_WIDTH_CLASS, pageWidthTier } from "@/lib/pageWidth";
+import { SIDEBAR_COLLAPSED_CLASS, SIDEBAR_COLLAPSED_KEY, SIDEBAR_EXPANDED_CLASS } from "@/lib/shellLayout";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { useStoredFlag } from "@/lib/useStoredFlag";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { NoPermission } from "@/components/NoPermission";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -13,13 +15,13 @@ import { FAB_CLEARANCE_CLASS, FeedbackButton } from "@/components/feedback/Feedb
 import { Spinner } from "@/components/ui";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { useDesktopLayout } from "@/components/notifications/useDesktopLayout";
+import { ShellTopbar } from "@/components/shell/ShellTopbar";
+import { SidebarNav } from "@/components/shell/SidebarNav";
+import { USER_MENU_MSG } from "@/components/shell/UserMenu";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   mainNav: { id: "shell.app-shell.main-nav", defaultMessage: "Điều hướng chính", description: "aria-label của thanh điều hướng bên trái" },
-  userFallback: { id: "shell.app-shell.user-fallback", defaultMessage: "Người dùng", description: "Tên hiển thị khi hồ sơ chưa có họ tên/tên đăng nhập" },
-  secureSession: { id: "shell.app-shell.secure-session", defaultMessage: "Phiên làm việc an toàn", description: "Dòng phụ dưới tên người dùng ở chân sidebar" },
-  logout: { id: "shell.app-shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất ở chân sidebar" },
 });
 
 /**
@@ -53,8 +55,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const items = NAV_ITEMS.filter((item) => !item.capability || can(item.capability));
   const activeTo = activeNavPath(pathname, items);
   const widthTier = pageWidthTier(pathname);
-  // Chuông thông báo: MỘT bản mỗi tab — thanh mảnh trên <main> (desktop) hoặc hàng logo (mobile).
+  // Chuông thông báo: MỘT bản mỗi tab — thanh trên <main> (desktop) hoặc hàng logo (mobile).
   const desktop = useDesktopLayout();
+  // Thu gọn chỉ có nghĩa từ `lg`: dưới đó cờ đã lưu bị bỏ qua (không dựa vào CSS ẩn).
+  const [collapsed, setCollapsed] = useStoredFlag(SIDEBAR_COLLAPSED_KEY, false);
+  const compact = desktop && collapsed;
   // Cùng fail-open với nav: chỉ chặn khi server ĐÃ trả `capabilities` chắc chắn.
   // Đang tải ⇒ chưa render màn (không bắn API để rồi 403), cũng không vội báo thiếu quyền.
   const gate = requiredCapability(pathname);
@@ -73,80 +78,50 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className="bg-sidebar-gradient border-b border-sidebar-line px-4 py-3 text-sidebar-ink shadow-[8px_0_30px_rgba(15,35,75,0.10)] lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r lg:p-5">
-        <div className="flex items-center gap-3 px-1 lg:mb-8">
+      <aside
+        id="app-sidebar"
+        className={cn(
+          "bg-sidebar-gradient border-b border-sidebar-line px-4 py-3 text-sidebar-ink shadow-[8px_0_30px_rgba(15,35,75,0.10)] transition-[width] duration-200 motion-reduce:transition-none lg:sticky lg:top-0 lg:flex lg:h-screen lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r lg:p-5",
+          compact ? SIDEBAR_COLLAPSED_CLASS : SIDEBAR_EXPANDED_CLASS,
+        )}
+      >
+        <div className={cn("flex items-center gap-3 px-1 lg:mb-8", compact && "lg:justify-center lg:px-0")}>
           <div
             className="bg-gradient-ai glow-ai grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-on-ai"
             aria-hidden="true"
             // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- logo monogram, not copy
           >A</div>
-          <div>
-            {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- product brand name, same in every language */}
-            <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOS</div>
-          </div>
+          {!compact && (
+            <div>
+              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx -- product brand name, same in every language */}
+              <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOS</div>
+            </div>
+          )}
           {!desktop && <div className="ml-auto"><NotificationCenter /></div>}
         </div>
-        {/* Desktop: chỉ cuộn dọc; nav lấn 12px vào lề phải của aside để thanh cuộn nằm
-            sát mép, `pr-2` chừa chỗ cho hiệu ứng hover dịch phải. */}
-        <nav className="scrollbar-sidebar mt-3 flex gap-1 overflow-x-auto lg:-mr-3 lg:mt-0 lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-2" aria-label={t(MSG.mainNav)}>
-          {items.map(({ to, message, icon: Icon, fullPage }) => {
-            // Mục đang mở do `activeNavPath` quyết định (tiền tố khớp DÀI NHẤT),
-            // KHÔNG do `NavLink` tự khớp tiền tố: `/workflows/new` nằm trong
-            // `/workflows` nên mặc định của NavLink làm hai mục cùng sáng và cùng
-            // mang `aria-current="page"` (test `AppShell.nav.test.tsx` ghim).
-            const isActive = to === activeTo;
-            const className = cn(
-              "relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-200",
-              isActive
-                ? "bg-gradient-ai text-on-ai glow-ai"
-                : "text-sidebar-muted hover:translate-x-0.5 hover:bg-sidebar-hover hover:text-sidebar-ink hover:shadow-[0_0_22px_rgba(32,199,217,0.08)]",
-            );
-            if (fullPage) {
-              // App riêng cùng origin (Văn phòng số, spec living-enterprise R-33), không phải route của router:
-              // rules P4 — rời portal sang app khác bằng thẻ <a> thường (tải cả trang), không `<Link>`.
-              return (
-                <a key={to} href={to} className={className}>
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {t(message)}
-                </a>
-              );
-            }
-            return (
-              <Link
-                key={to}
-                to={to}
-                aria-current={isActive ? "page" : undefined}
-                className={className}
-              >
-                {isActive && (
-                  <span className="absolute left-0 top-1/2 hidden h-5 w-1 -translate-y-1/2 rounded-r-full bg-on-ai/80 lg:block" aria-hidden="true" />
-                )}
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {t(message)}
-              </Link>
-            );
-          })}
-        </nav>
-        {/* Footer tài khoản: nút Đăng xuất luôn hiện (mobile + desktop, #1638); thẻ tên người dùng chỉ ở desktop cho sidebar gọn. */}
-        <div className="mt-3 border-t border-sidebar-line pt-3 lg:mt-4 lg:pt-4">
-          <div className="mb-3 hidden items-center gap-2 rounded-xl bg-sidebar-hover px-3 py-2.5 lg:flex">
-            <ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />
-            <div><div className="text-sm font-medium text-sidebar-ink" data-i18n={user?.name || user?.username ? "user-content" : undefined}>{user?.name || user?.username || t(MSG.userFallback)}</div><div className="text-xs text-sidebar-muted">{t(MSG.secureSession)}</div></div>
+        <SidebarNav items={items} activeTo={activeTo} compact={compact} ariaLabel={t(MSG.mainNav)} />
+        {/* Mobile: chỉ nút Đăng xuất, luôn hiện (#1638). Desktop: Đăng xuất nằm trong menu avatar của thanh trên. */}
+        {!desktop && (
+          <div className="mt-3 border-t border-sidebar-line pt-3">
+            <button
+              onClick={onLogout}
+              className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-sidebar-muted transition hover:bg-sidebar-hover hover:text-sidebar-ink"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              {t(USER_MENU_MSG.logout)}
+            </button>
           </div>
-          <button
-            onClick={onLogout}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm lg:mt-2 text-sidebar-muted transition hover:bg-sidebar-hover hover:text-sidebar-ink"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            {t(MSG.logout)}
-          </button>
-        </div>
+        )}
       </aside>
       <div className="min-w-0 lg:flex lg:flex-1 lg:flex-col">
         {desktop && (
-          <div className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-end border-b border-line bg-card px-10">
-            <NotificationCenter />
-          </div>
+          <ShellTopbar
+            collapsed={collapsed}
+            onToggle={() => setCollapsed(!collapsed)}
+            userName={user?.name || user?.username || t(USER_MENU_MSG.userFallback)}
+            hasUserName={Boolean(user?.name || user?.username)}
+            onLogout={onLogout}
+          />
         )}
         <main className={cn("min-w-0 flex-1 scrollbar-ui overflow-y-auto px-4 pt-7 sm:px-7 lg:px-10 lg:pt-9", FAB_CLEARANCE_CLASS)}>
           <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>

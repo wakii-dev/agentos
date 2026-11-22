@@ -2,7 +2,7 @@
  * Test trang Cài đặt cá nhân.
  *
  * Điều quan trọng nhất ở đây là **không bày tính năng không có**: không có công
- * tắc MFA/SSO/chủ đề giả, FPT Chat chỉ đọc, và `teams`/`zalo` vẫn được gửi
+ * tắc MFA/SSO giả (ô Giao diện là công tắc thật, ThemeSetting), FPT Chat chỉ đọc, và `teams`/`zalo` vẫn được gửi
  * `false` để giữ đúng contract 4 boolean của backend.
  *
  * LƯU Ý MÔI TRƯỜNG: jsdom của repo này **không** cung cấp `localStorage` (đã
@@ -173,6 +173,16 @@ describe("SettingsPage", () => {
     invalidate.mockRestore();
   });
 
+  it("thẻ Ngôn ngữ & giao diện chứa ô Giao diện (select) cạnh ô Ngôn ngữ; không còn câu chưa có công tắc chủ đề riêng", async () => {
+    renderWithClient();
+    const theme = (await screen.findByLabelText("Giao diện")) as HTMLSelectElement;
+    expect(theme.tagName).toBe("SELECT");
+    const card = screen.getByRole("heading", { name: "Ngôn ngữ & giao diện" }).parentElement as HTMLElement;
+    expect(card.contains(theme)).toBe(true);
+    expect(card.contains(screen.getByLabelText("Ngôn ngữ"))).toBe(true);
+    expect(screen.queryByText(/chưa có công tắc chủ đề riêng/)).toBeNull();
+    expect(screen.queryByText(/đi theo cài đặt của hệ điều hành/)).toBeNull();
+  });
   it("bảo mật: dẫn tới trang tài khoản thật của Keycloak, không bày công tắc MFA giả", async () => {
     renderWithClient();
     const link = await screen.findByRole("link", { name: /Mở trang quản lý tài khoản/ });

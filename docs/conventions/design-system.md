@@ -84,9 +84,9 @@ Khi thêm/sửa token → sửa **cả hai file** cùng lúc.
 
 | Attribute | Values | Storage |
 |-----------|--------|---------|
-| `[data-theme]` on `<html>` | `"light"` \| `"dark"` | `localStorage('aops.theme')` |
+| `[data-theme]` on `<html>` | `"light"` \| `"dark"` (always resolved, never `"system"`) | `localStorage('agentos-v3.theme')` ∈ `light` \| `dark`; absent = match system |
 
-Fallback: OS preference via `prefers-color-scheme`.
+Absent key = follow the OS (`prefers-color-scheme`). JS resolves "system" to `light`/`dark` and listens for changes, so CSS keeps ONE `:root[data-theme="dark"]` token block. `public/theme-init.js` sets the attribute in `<head>` before the bundle; `src/lib/theme.ts` keeps it in sync. See ADR-0110 (`docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md`).
 
 ### 3.2 Multi-Tenant Branding
 

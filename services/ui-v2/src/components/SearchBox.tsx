@@ -4,7 +4,7 @@
  * đang gõ, tự debounce (`useDebouncedCommit`) trước khi đẩy lên URL/API và đồng bộ ngược khi giá trị đổi
  * từ ngoài. Xoá bằng ✕ trả focus về ô nhập (nút ✕ biến mất khi ô rỗng, focus không được rơi về body).
  */
-import { useId, useRef } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { TextInput } from "@/components/ui";
 import { defineMessages, t } from "@/lib/i18n";
@@ -13,7 +13,7 @@ const MSG = defineMessages({
   clear: { id: "shell.search-box.clear", defaultMessage: "Xoá nội dung tìm kiếm", description: "aria-label/tooltip nút xoá ô tìm kiếm" },
 });
 
-export function SearchBox({ label, value, onChange, placeholder, className, hideLabel }: {
+export function SearchBox({ label, value, onChange, placeholder, className, hideLabel, labelAction }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
@@ -21,12 +21,21 @@ export function SearchBox({ label, value, onChange, placeholder, className, hide
   className?: string;
   /** Nhãn chỉ cho trình đọc màn hình (vd. ô nằm trong thanh công cụ đã có ngữ cảnh). */
   hideLabel?: boolean;
+  /** Nút phụ cùng hàng với nhãn (đẩy sang phải). Không truyền ⇒ hành vi cũ. */
+  labelAction?: ReactNode;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div role="search" className={className}>
-      <label htmlFor={id} className={hideLabel ? "sr-only" : "text-xs font-medium text-ink"}>{label}</label>
+      {labelAction ? (
+        <div className="flex items-center justify-between">
+          <label htmlFor={id} className={hideLabel ? "sr-only" : "text-xs font-medium text-ink"}>{label}</label>
+          {labelAction}
+        </div>
+      ) : (
+        <label htmlFor={id} className={hideLabel ? "sr-only" : "text-xs font-medium text-ink"}>{label}</label>
+      )}
       <div className="relative mt-1">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
