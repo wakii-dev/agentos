@@ -72,7 +72,9 @@
     "#2333 (2026-11-19, spec ams-use-case-contract R-2, B approve 2026-11-19): ams_ticket_required_fields 1.7.0 — one source of required ticket data for every use case: + column `ask` (the question back to the requester; empty ⇒ `label`), + rows for the W1-01 1.48.0 s03_evaluator presence rules (verbatim, ask = the old reason) and for the sheet «Thông tin đầu vào cần có trên ticket» of the Done + Testing use cases (deterministic fields only: order-code pattern of the use case's own WF, image attachment, 8-digit SKU, customer phone). W1-01 1.49.0 reads it BY NAME (s03r_required). No W2 step changed; workflows already bound to 1.6.0 keep it (TD-1976). D-B: wf_ams_inc_15_1 1.11.2 — ib_required (block ams_ticket_intake) pins ams_ticket_required_check@1.1.0 (+ source media_attachment; INC-15.1 rows unchanged); INC-08.1 / INC-11.1 / INC-21.1 image rows → media_attachment «ảnh/clip lỗi đính kèm». [Superseded by the option-iii line below: the content shipped as W1 table ams_required_fields 1.0.0; this pack no longer declares ams_ticket_required_fields.]",
     "#2333 (2026-11-19, spec ams-use-case-contract R-2, orchestrator decision option iii): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read. Readers moved to ${table.ams_required_fields}: wf_ams_inc_15_1 1.11.2→1.11.2, wf_ams_sr_22_1 1.0.2→1.0.3, wf_ams_sr_22_2 1.1.0→1.1.1, wf_ams_sr_23_1 1.0.3→1.0.4, wf_ams_sr_23_2 1.3.2→1.3.3, wf_ams_sr_23_3 1.1.2→1.1.3 (rows of their own use case unchanged; INC-15.1 1.11.2 already new on this branch).",
     "#2333 review P1 (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — Bước 4.1 completeness is evaluated by the SAME skill as W1-01 (new step s00r_required = ams_ticket_required_check@1.1.0 on the ticket summary + description + comments; chat inputs via `provided`); s00b_ticket_facts keeps its outputs (missing / complete, the promo-code note, the order code, asked codes) but no longer re-evaluates the rows (its `computed` is gone). Versions unchanged (already bumped on this branch, #2333).",
-    "#2333 delta review (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — ONE ticket text: s00b_ticket_facts reads the normalised text / folded key the shared gate s00r_required (ams_ticket_required_check@1.1.0) built from summary + description + comments, its own ticket_raw / ticket_lines / text / key builders are gone (asked_codes / has_promo / asked_no / asked_user now see an answer given in a comment). Chat inputs count as present only after the SAME validity filter as before — moved verbatim into the new step s00p_chat_inputs (input_codes of SR-22.2 / 23.2; the expected_invoice_number / date part of asked_no / asked_date_iso of SR-23.3), whose result feeds the gate's provided and s00b."
+    "#2333 delta review (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — ONE ticket text: s00b_ticket_facts reads the normalised text / folded key the shared gate s00r_required (ams_ticket_required_check@1.1.0) built from summary + description + comments, its own ticket_raw / ticket_lines / text / key builders are gone (asked_codes / has_promo / asked_no / asked_user now see an answer given in a comment). Chat inputs count as present only after the SAME validity filter as before — moved verbatim into the new step s00p_chat_inputs (input_codes of SR-22.2 / 23.2; the expected_invoice_number / date part of asked_no / asked_date_iso of SR-23.3), whose result feeds the gate's provided and s00b.",
+    "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «Hệ thống không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys.",
+    "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -21333,6 +21335,31 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {},
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "INC-21.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.1.0"
+            },
+            "title": "Kiểm mã shop và loại in bom trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
             "id": "s00b_media_check",
             "inputs": {
               "rows": [
@@ -21360,21 +21387,24 @@
           },
           {
             "depends_on": [
-              "s00b_media_check"
+              "s00b_media_check",
+              "s00r_required"
             ],
             "id": "s00c_ticket_fields",
             "inputs": {
               "rows": [
                 {
-                  "description": "${s00a_jira_get_issue.description?}",
                   "groups_typed": "${boom_groups?}",
                   "has_media": "${s00b_media_check.rows_derived.0.has_media}",
                   "print_typed": "${print_issue?}",
                   "shop_typed": "${shop_code?}",
                   "sku_typed": "${sku?}",
                   "skus_typed": "${skus?}",
-                  "summary": "${s00a_jira_get_issue.summary?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "text": "${s00r_required.rows_derived.0.text}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
+                  "req_present": "${s00r_required.rows_derived.0.present}"
                 }
               ]
             },
@@ -21382,8 +21412,32 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "shop_pattern",
-                  "expr": "'(?i)(?:(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*|^\\\\s*(?:\\\\[|(?=[0-9]{5}\\\\s)))([0-9]{5})(?![0-9])'"
+                  "as": "shop_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'shop']"
+                },
+                {
+                  "as": "shop_index",
+                  "expr": "col['shop_indices'][0] if len(col['shop_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã shop']"
+                },
+                {
+                  "as": "print_type_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'print_type']"
+                },
+                {
+                  "as": "print_type_index",
+                  "expr": "col['print_type_indices'][0] if len(col['print_type_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng loại in bom']"
+                },
+                {
+                  "as": "shop_ticket",
+                  "expr": "regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 1) or regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 2)"
+                },
+                {
+                  "as": "shop_present",
+                  "expr": "col['req_present'][col['shop_index']] == 1 and regex_match(col['shop_ticket'], '^\\\\d{5}$')"
+                },
+                {
+                  "as": "print_type_present",
+                  "expr": "col['req_present'][col['print_type_index']] == 1"
                 },
                 {
                   "as": "sku_pattern",
@@ -21391,7 +21445,7 @@
                 },
                 {
                   "as": "group_words",
-                  "expr": "[['BoomGia', '(?i)bo{1,2}m\\\\s*gi[áa](?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', '(?i)hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', '(?i)c[ấa]u\\\\s*h[ìi]nh']]"
+                  "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', 'cau\\\\s*hinh']]"
                 },
                 {
                   "as": "all_groups",
@@ -21406,24 +21460,12 @@
                   "expr": "10"
                 },
                 {
-                  "as": "max_text_chars",
-                  "expr": "10000"
-                },
-                {
-                  "as": "ticket_text",
-                  "expr": "cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
-                },
-                {
-                  "as": "text_too_long",
-                  "expr": "len(col['ticket_text']) > col['max_text_chars']"
-                },
-                {
-                  "as": "text",
-                  "expr": "'' if col['text_too_long'] else col['ticket_text']"
+                  "as": "shop_typed_trimmed",
+                  "expr": "regex_extract(cell_text(col['shop_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
                 },
                 {
                   "as": "shop",
-                  "expr": "cell_text(col['shop_typed']) or (regex_extract(col['text'], col['shop_pattern'], 1) or '')"
+                  "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
                 },
                 {
                   "as": "typed_all",
@@ -21443,7 +21485,7 @@
                 },
                 {
                   "as": "groups_asked",
-                  "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['text'], w[1])]"
+                  "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['key'], w[1])]"
                 },
                 {
                   "as": "groups_wanted",
@@ -21467,7 +21509,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "[x for x in ['mã shop' if col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if col['groups_named'] == 0 else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else '', 'nội dung ticket quá dài để đọc mã (nhập mã shop, mã sản phẩm khi chạy)' if col['text_too_long'] and (col['shop'] == '' or col['sku_count'] == 0) else ''] if x != '']"
+                  "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
                 },
                 {
                   "as": "ready",
@@ -21500,7 +21542,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
-            "title": "Gom mã shop, các SKU (mã sản phẩm ICT = 8 chữ số; số 8 chữ số bắt đầu bằng mã shop là mã kho, bỏ; tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu; Monitor của ticket (người đọc RSA ICT)",
+            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
             "type": "ai_generated"
           },
           {
@@ -21940,7 +21982,7 @@
                 },
                 {
                   "as": "stock_text",
-                  "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')') if not_null(col['stock_qty']) else ('POS không có bản ghi tồn cho kho ' + col['required_whs'])"
+                  "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')') if not_null(col['stock_qty']) else ('Hệ thống không có bản ghi tồn cho kho ' + col['required_whs'])"
                 },
                 {
                   "as": "md_table",
@@ -22740,7 +22782,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.6.3"
     },
     {
       "data_classes": [

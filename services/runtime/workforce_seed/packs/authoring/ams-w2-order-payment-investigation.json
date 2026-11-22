@@ -27,7 +27,8 @@
     "#2335 rà K6 (P1-b): INC-08.1 ghi chú ticket (s03d note_line → s03e ticket_note) chỉ còn «Đơn <mã> — <số tiền đã kiểm>. Kết luận: <câu requester_reply_result>» / «Đơn <mã> — chưa tra được: <unresolved_reply>» — không tên hệ thống (RSA ICT, OMS, isPayment), không PL / người phụ trách, không chỉ dẫn AMS, không số đọc từ ảnh. Chi tiết đối soát cho AMS vẫn ở bảng kết quả (s03g) và ảnh bằng chứng (image_line).",
     "#2334/#2335 (2026-11-20): patch bumps — ams_w2_conclusions 1.25.0 changed (epic, requester_reply_*); behaviour unchanged (#2066). Version-only: wf_ams_inc_07_1, inc_11_1, inc_14_1, inc_15_1, inc_15_2, inc_21_1, sr_22_1, sr_22_2, sr_22_3, sr_23_1, sr_23_2, sr_23_3, inc_19_1, inc_13_1, sr_13_1, sr_24_1, inc_06_1 (the last ten are fragments); wf_ams_inc_08_1 1.8.1 (#2335 ticket note).",
     "#2349 (spec ams-use-case-contract R-10, khuôn #2065 / INC-03.1 / INC-14.1; E2E FADS-52332 run_b5e393f5771d440d: s01a_get_order_by_order_code[0] bị aegis từ chối vì ict-order-read token_strategy user chạy trên tài khoản nội bộ của chủ W1-01): wf_ams_inc_08_1 1.9.0 — tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-order-read = item_actor_sso (chỉ INC-08.1; server vẫn user cho SR-02.1 / SR-23.x); s00c_order_codes đọc monitor_email của ticket (s00a), has_monitor, lookup = [{code, monitor_email}] (rỗng khi không có Monitor); s01a for_each over lookup, actor_from ${order.monitor_email}; s01b / s01c guard has_monitor (cùng cổng), các bước sau s01b có degrade «unless» thêm has_monitor != 1 (một lý do duy nhất của s01b, như run_count == 0), degrade «Ticket chưa có Monitor» (0 lời gọi RSA, không kết luận) như INC-14.1. s03h_handoff truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys «monitor» như INC-03.1 s06i / INC-14.1 s03e (AD-8, #2067/#2212): W1-02 bật conclusion_lane (s05c_conclusion_approval).",
-    "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «POS không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys."
+    "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «Hệ thống không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys.",
+    "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -103,7 +104,9 @@
       "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
       "#2361 slice 2 (spec ams-use-case-contract R-12, owner layout 2026-11-20): INC-08.1 1.10.0 — the evidence image says only what its reader needs: title 'Kết luận: <kết luận> — đã thu X / tổng đơn Y' (s03d title_part per order → s03e image_title; several orders ⇒ 'Đơn A: …; Đơn B: …'), footer 'Nguồn: hệ thống FPTShop · Lấy lúc dd/mm/yyyy hh:mm' (renderer, no seconds / zone / run id / API), 5 columns Mã đơn · Hình thức · Số tiền · Trạng thái · Ngày thu. Decision (a): ONE image for all orders, 'Mã đơn' kept as the first column — INC-08.1's hand-off s03h passes ONE evidence_ref / evidence_filename (W1-02 can take evidence_files, but s03h does not send them yet); one image with 5 columns is the decision for now, one image per order is tech-debt (s03f for_each + s03h passing the list). Paid dates travel as the source's ISO values and the renderer shows them as dd/mm/yyyy hh:mm in the tenant's time, no zone named (no ' UTC' suffix any more). s03a reason texts and the label of oms_gateway_mismatch lose isPayment / RSA / OMS (the label is now in the title). Empty cell '—' for every image (renderer ABSENT). image_line / image_note are gone (nothing reads them). Skill table_evidence_image stays 1.0.0 (the renderer is code). pack_version unchanged.",
       "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0.",
-      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
+      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
+      "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «Hệ thống không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys.",
+      "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.7.0",
@@ -13779,7 +13782,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.6.0",
+      "version": "1.6.3",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -13919,19 +13922,21 @@
           }
         },
         "s00c_ticket_fields": {
-          "title": "Gom mã shop, các SKU (mã sản phẩm ICT = 8 chữ số; số 8 chữ số bắt đầu bằng mã shop là mã kho, bỏ; tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu; Monitor của ticket (người đọc RSA ICT)",
+          "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
           "inputs": {
             "rows": [
               {
-                "summary": "${s00a_jira_get_issue.summary?}",
-                "description": "${s00a_jira_get_issue.description?}",
+                "groups_typed": "${boom_groups?}",
+                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "print_typed": "${print_issue?}",
                 "shop_typed": "${shop_code?}",
                 "sku_typed": "${sku?}",
                 "skus_typed": "${skus?}",
-                "groups_typed": "${boom_groups?}",
-                "print_typed": "${print_issue?}",
-                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "key": "${s00r_required.rows_derived.0.key}",
+                "text": "${s00r_required.rows_derived.0.text}",
+                "req_rules": "${s00r_required.rows_derived.0.rules}",
+                "req_present": "${s00r_required.rows_derived.0.present}"
               }
             ]
           },
@@ -13939,8 +13944,32 @@
             "column_formats": {},
             "derivations": [
               {
-                "as": "shop_pattern",
-                "expr": "'(?i)(?:(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*|^\\\\s*(?:\\\\[|(?=[0-9]{5}\\\\s)))([0-9]{5})(?![0-9])'"
+                "as": "shop_indices",
+                "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'shop']"
+              },
+              {
+                "as": "shop_index",
+                "expr": "col['shop_indices'][0] if len(col['shop_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã shop']"
+              },
+              {
+                "as": "print_type_indices",
+                "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'print_type']"
+              },
+              {
+                "as": "print_type_index",
+                "expr": "col['print_type_indices'][0] if len(col['print_type_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng loại in bom']"
+              },
+              {
+                "as": "shop_ticket",
+                "expr": "regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 1) or regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 2)"
+              },
+              {
+                "as": "shop_present",
+                "expr": "col['req_present'][col['shop_index']] == 1 and regex_match(col['shop_ticket'], '^\\\\d{5}$')"
+              },
+              {
+                "as": "print_type_present",
+                "expr": "col['req_present'][col['print_type_index']] == 1"
               },
               {
                 "as": "sku_pattern",
@@ -13948,7 +13977,7 @@
               },
               {
                 "as": "group_words",
-                "expr": "[['BoomGia', '(?i)bo{1,2}m\\\\s*gi[áa](?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', '(?i)hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', '(?i)c[ấa]u\\\\s*h[ìi]nh']]"
+                "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', 'cau\\\\s*hinh']]"
               },
               {
                 "as": "all_groups",
@@ -13963,24 +13992,12 @@
                 "expr": "10"
               },
               {
-                "as": "max_text_chars",
-                "expr": "10000"
-              },
-              {
-                "as": "ticket_text",
-                "expr": "cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
-              },
-              {
-                "as": "text_too_long",
-                "expr": "len(col['ticket_text']) > col['max_text_chars']"
-              },
-              {
-                "as": "text",
-                "expr": "'' if col['text_too_long'] else col['ticket_text']"
+                "as": "shop_typed_trimmed",
+                "expr": "regex_extract(cell_text(col['shop_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
               },
               {
                 "as": "shop",
-                "expr": "cell_text(col['shop_typed']) or (regex_extract(col['text'], col['shop_pattern'], 1) or '')"
+                "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
               },
               {
                 "as": "typed_all",
@@ -14000,7 +14017,7 @@
               },
               {
                 "as": "groups_asked",
-                "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['text'], w[1])]"
+                "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['key'], w[1])]"
               },
               {
                 "as": "groups_wanted",
@@ -14024,7 +14041,7 @@
               },
               {
                 "as": "missing",
-                "expr": "[x for x in ['mã shop' if col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if col['groups_named'] == 0 else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else '', 'nội dung ticket quá dài để đọc mã (nhập mã shop, mã sản phẩm khi chạy)' if col['text_too_long'] and (col['shop'] == '' or col['sku_count'] == 0) else ''] if x != '']"
+                "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
               },
               {
                 "as": "ready",
@@ -14433,7 +14450,7 @@
               },
               {
                 "as": "stock_text",
-                "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')') if not_null(col['stock_qty']) else ('POS không có bản ghi tồn cho kho ' + col['required_whs'])"
+                "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')') if not_null(col['stock_qty']) else ('Hệ thống không có bản ghi tồn cho kho ' + col['required_whs'])"
               },
               {
                 "as": "md_table",
@@ -15109,6 +15126,26 @@
               "reply_cause": "${s05f_ticket_text.rows_derived.0.reply_cause}"
             }
           }
+        },
+        "s00r_required": {
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "provided": {},
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "INC-21.1"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.1.0"
+          },
+          "title": "Kiểm mã shop và loại in bom trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1"
         }
       },
       "result_steps": [

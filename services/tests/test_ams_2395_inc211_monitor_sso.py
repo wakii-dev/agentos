@@ -5,7 +5,7 @@
   ``user``); no Monitor ⇒ degraded with «Ticket chưa có Monitor», 0 reads, 0 hand-off, not
   need_info;
   the hand-off to W1-02 names the Monitor.
-* D-L5: ``getShopStock`` answers 200 without a record for the warehouse ⇒ «POS không có bản ghi tồn
+* D-L5: ``getShopStock`` answers 200 without a record for the warehouse ⇒ «Hệ thống không có bản ghi tồn
   cho kho <kho>» (was «không (chưa có)»); a read error stays ``lookup_failed``.
 * D-L1 (s00c half): a leading 5-digit title token (with or without brackets) is the shop. Parity:
   the W1 row INC-21.1 «Mã shop» (worker A adds it to W1; hard-coded here) says «có shop» ⟺ s00c
@@ -54,7 +54,7 @@ def _row(monitor, text="Shop 99901 boom giá SKU 99000101 99000102", **kw) -> di
 
 
 def test_every_rsa_ict_read_runs_as_the_monitor_and_only_in_inc_21_1():
-    assert _wf()["version"] == "1.6.0"
+    assert _wf()["version"] == "1.6.3"
     strat = {"ict-boom-read": "item_actor_sso"}
     assert _wf()["definition"]["mcp_server_strategies"] == strat
     drafts = _pack(sub="drafts")
@@ -165,7 +165,7 @@ def test_stock_with_no_record_for_the_warehouse_says_so_instead_of_chua_co():
     for stock in ({"inventories": []}, {"inventories": [{"whsCode": "99901999", "onHand": 3}]}):
         got = _facts(stock=stock, pim={**USED["pim"], "industryCode": "02"})
         assert got["stock_ok"] == 0 and got["lookup_ok"] == 1, stock
-        assert got["stock_text"] == "POS không có bản ghi tồn cho kho 99901010", stock
+        assert got["stock_text"] == "Hệ thống không có bản ghi tồn cho kho 99901010", stock
         assert "chưa có" not in got["stock_text"]
     zero = _facts(stock={"inventories": [{"whsCode": "99901060", "onHand": 0, "qtyAvailable": 0}]})
     assert zero["stock_text"].startswith("không (")  # a record with 0 stays «không (0)»
@@ -265,7 +265,7 @@ def test_an_unnamed_print_type_asks_the_requester_instead_of_judging_every_group
     assert (named["missing"], named["groups_wanted"], named["ready"]) == (
         [], ["BoomGia_Hotsale"], 1)
     typed = _fields("Shop 99901 SKU 99000101 in lỗi", groups_typed=["BoomGia"])
-    assert (typed["missing"], typed["ready"]) == ([], 1)
+    assert (typed["missing"], typed["ready"]) == ([PRINT_TYPE], 0)
 
 
 # ── AMS Q2 / Q3 (2026-11-21): requester replies of the non-PL branches ────────────
