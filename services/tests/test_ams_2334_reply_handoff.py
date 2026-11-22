@@ -165,7 +165,8 @@ def _s02e(epic: str, editable: bool = True, monitor_only: str = "") -> dict:
            "chain_option": None, "monitor_ok": False, "monitor": "",
            "ef": {"customfield_10101": {"id": "customfield_10101"}} if editable else {}}
     for d in _steps()["s02e_transform"]["params"]["derivations"]:
-        if d["as"] in ("epic_ok", "note_epic", "epic_card_note", "fields"):
+        if d["as"] in ("epic_ok", "note_epic", "epic_card_note", "tracking_labels", "labels_final",
+                       "fields"):
             col[d["as"]] = evaluate(d["expr"], {"col": col})
     return col
 

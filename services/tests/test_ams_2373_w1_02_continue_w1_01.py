@@ -109,5 +109,5 @@ def test_no_other_w1_02_step_reenters():
 def test_version_and_changelog():
     from services.tests.test_ams_w1_02_conclusion_approval import _pack
 
-    assert _wf()["version"] == "1.39.0"  # #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.40.0"  # #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
     assert any(c.startswith("#2373") and "s09_continue_w1_01" in c for c in _pack()["_comment"])
