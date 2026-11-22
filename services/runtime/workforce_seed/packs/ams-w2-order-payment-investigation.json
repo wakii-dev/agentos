@@ -65,6 +65,7 @@
     "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0. Edited in the finished pack like #2260.",
     "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0. Edited in the finished pack like #2260.",
     "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0. Edited in the finished pack like #2260.",
+    "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.38.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
     "#2297 (2026-11-19, spec ams-inc-15-1-aegis, B approve 2026-11-19, stage 1 of the multi-order change): wf_ams_inc_15_1 1.11.0 — (D1) the order code is no longer a required input: new step s00n_order_codes reads the typed order_code (one or MORE codes, comma / space / newline, shape of the old input pattern; a non-empty typed value wins) else every distinct 20-25 digit code in summary + description + comments of the ticket (regex_findall, \\\\b[0-9]{20,25}\\\\b), cap 5 with an explicit scope_note naming the dropped codes; a ticket segment over 10000 chars is skipped and said. s00c_requester_info treats 'mã đơn hàng' as given iff s00n found at least one code (ib_required still reads the typed value; s00c re-derives missing_list / requester_ok / the sentence), none ⇒ missing_requester_info naming 'mã đơn hàng'. Until the per-order loop lands the lookups use the FIRST code (s00b lookup, every ${order_code} became ${s00n_order_codes.rows_derived.0.first_code}) and the ticket note says so when there are several. (D3) conclusions that only comment and upload no evidence image — missing_requester_info, order_not_found, order_not_cancelled, no_voucher_line — go to s04f_handoff (WF-W1-04, keep_status true, item_key ${issue_key}:reply; result / cause / requester_action from s04d is_reply + reply_*), s04e_handoff (WF-W1-02) keeps the ones with PL / images (refunded, history_incomplete, not_refunded, no_phone). Edited in the finished pack like #2260.",
     "#2297 D2 (2026-11-19, spec ams-inc-15-1-aegis, stage 2 of the multi-order change; library table_row_window 1.1.0 + table_evidence_image 1.2.0): wf_ams_inc_15_1 stays 1.11.0 (one bump for the whole #2297 change, unreleased) — every extracted order code is looked up (cap 5): per-order facts (s01b_order_list / s01b_order_facts), voucher rows + ONE image per order (s02b/s02c), per-order customer phone + ledger (s03a / s03b_ledger_items / s03b / s03c_orders), one merged ledger (s03c_points_ledger) marked per row (s03d: own_code, gap = seconds to the order's cancel time, order_newer_key), windowed per order with table_row_window group_by order_code (s03g: match on own_code, nearest = the row with the smallest gap), per-order STT (s03h), one fact row per order (s04a_facts) → s04a_detect / s04b conclusions per order, ONE points image per order (s04c), s04d_order_text (per-order block + reply lines) and s04d_ticket_text (ONE merged note listing every order, ticket-level route, WORST WINS: any order with PL / evidence images ⇒ s04e W1-02 with every image; only when every order is comment-only ⇒ s04f W1-04, reply lists each order). The 'only the first code was checked' note of D1 is gone; the cap note stays. Edited in the finished pack like #2260.",
     "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
@@ -654,7 +655,7 @@
         {
           "assignee": null,
           "conclusion": "paid",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.2",
@@ -668,7 +669,7 @@
         {
           "assignee": null,
           "conclusion": "not_paid",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
@@ -682,7 +683,7 @@
         {
           "assignee": null,
           "conclusion": "mixed",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
@@ -696,7 +697,7 @@
         {
           "assignee": null,
           "conclusion": "paid_voucher_used",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.2",
@@ -710,7 +711,7 @@
         {
           "assignee": null,
           "conclusion": "not_paid",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
@@ -724,7 +725,7 @@
         {
           "assignee": null,
           "conclusion": "paid_voucher_unused",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
@@ -738,7 +739,7 @@
         {
           "assignee": null,
           "conclusion": "mixed",
-          "epic": "",
+          "epic": "TADS-18205",
           "in_masterdata": true,
           "labels": [],
           "pl": "PL1.1",
@@ -1374,7 +1375,7 @@
           "use_case": "INC-06.1"
         }
       ],
-      "version": "1.26.0"
+      "version": "1.27.0"
     },
     {
       "columns": [
@@ -4333,6 +4334,7 @@
             "inputs": {
               "rows": [
                 {
+                  "codes": "${s00b_ticket_facts.rows_derived.0.run_codes}",
                   "ex": "${s02d_image_fields.items?}",
                   "fetch_failed": "${s02c_image_text.rows_derived.0.fetch_failed?}",
                   "not_read": "${s00b_ticket_facts.rows_derived.0.image_not_read}",
@@ -4413,20 +4415,28 @@
                   "expr": "2"
                 },
                 {
-                  "as": "order_code_labels",
-                  "expr": "['Mã đơn hàng', 'Mã đơn', 'Nội dung chuyển khoản', 'Nội dung']"
+                  "as": "run_long",
+                  "expr": "'(?<![0-9])[0-9](?:[ \\\\t.\\\\-]*[0-9]){22,}'"
                 },
                 {
-                  "as": "label_value",
-                  "expr": "'\\\\s*[:#]?\\\\s*[0-9][0-9\\\\s.\\\\-]*'"
+                  "as": "run_tail",
+                  "expr": "'[0-9][0-9 \\\\t.\\\\-]*$'"
+                },
+                {
+                  "as": "run_head",
+                  "expr": "'^[0-9][0-9 \\\\t.\\\\-]*'"
                 },
                 {
                   "as": "scan_chars",
                   "expr": "10000"
                 },
                 {
+                  "as": "ticket_codes",
+                  "expr": "[cell_text(c) for c in (map_value('codes', col, None) or [])]"
+                },
+                {
                   "as": "ocr_extract",
-                  "expr": "[{'field': 'order_code', 'kinds': ['transfer'], 'labels': col['order_code_labels'], 'pattern': col['code_pattern']}]"
+                  "expr": "[{'field': 'order_code', 'kinds': ['transfer'], 'pattern': col['code_pattern']}]"
                 },
                 {
                   "as": "fields_read",
@@ -4434,7 +4444,7 @@
                 },
                 {
                   "as": "fields_raw",
-                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_read'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ms in [regex_findall(fold_text(f['text'])[:col['scan_chars']], '(?:' + fold_text(join_text(rl['labels'], '|')) + ')' + col['label_value'])] for cs in [[c for m in ms for c in [join_text([ch for ch in regex_extract(m, '[0-9][0-9\\\\s.\\\\-]*')[:200] if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for vs in [[v for k, v in enumerate(cs) if v not in cs[:k]]] if len(vs) == 1]]]"
+                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_read'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ls in [split_text(f['text'][:col['scan_chars']], '\\n')] for rs in [[r for ln in ls for r in regex_findall(ln, col['run_long'])] + [t + ' ' + h for a, b in zip(ls, ls[1:]) for t in [regex_extract(a, col['run_tail'])] for h in [regex_extract(b, col['run_head'])] if t != '' and h != '']] for cs in [[c for r in rs if len(r) <= 200 for c in [join_text([ch for ch in r if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for us in [[v for k, v in enumerate(cs) if v not in cs[:k]]] for ts in [[v for v in us if v in col['ticket_codes']]] for vs in [ts if len(ts) > 0 else us] if len(vs) == 1]]]"
                 },
                 {
                   "as": "low",
@@ -5942,11 +5952,15 @@
                 },
                 {
                   "as": "voucher_line",
-                  "expr": "('*Voucher:* ' + join_text([cell_text(map_value('serial', v, '')) + ': ' + map_value(cell_text(map_value('state', v, '')), col['voucher_states'], 'chưa tra được') for v in (map_value('vouchers', col, None) or [])], '; ')) if len(map_value('vouchers', col, None) or []) > 0 else ''"
+                  "expr": "('- Voucher: ' + join_text([cell_text(map_value('serial', v, '')) + ': ' + map_value(cell_text(map_value('state', v, '')), col['voucher_states'], 'chưa tra được') for v in (map_value('vouchers', col, None) or [])], '; ')) if len(map_value('vouchers', col, None) or []) > 0 else ''"
+                },
+                {
+                  "as": "team_text",
+                  "expr": "{'greeting': 'Dear anh/chị {assignee}, nhờ anh/chị kiểm tra giúp em trường hợp này', 'channel': 'Web NT Long Châu', 'symptom': 'đơn thanh toán online (TTOL) đã thành công, RSA đã map tiền vào đơn nhưng đơn chưa đẩy sang shop.', 'attached': 'Em đã đính kèm ảnh kiểm tra thanh toán trong ticket.', 'thanks': 'Em cảm ơn.'}"
                 },
                 {
                   "as": "team_comment",
-                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ', dưới đây là tóm tắt yêu cầu của ticket dành cho team dự án:\\n\\n*Vấn đề:* Đơn hàng thanh toán trực tuyến (TTOL) thành công, hệ thống RSA đã ghi nhận map tiền vào đơn nhưng chưa đẩy đơn sang shop.\\n*Mã đơn hàng:* ' + cell_text(map_value('codes_text', col, '')) + (('\\n' + col['voucher_line']) if col['voucher_line'] != '' else '') + '\\n*Dữ liệu đã kiểm tra và bằng chứng:* Đã ghi nhận thanh toán và được đính kèm bằng chứng trên ticket\\n*Việc cần team dự án làm:* Kiểm tra nguyên nhân và xử lý tình trạng đơn hàng đã map tiền nhưng không đẩy được sang shop.') if cell_text(col['decision']) in col['team_ids'] else ''"
+                  "expr": "join_text([col['team_text']['greeting'], '- Kênh bán hàng: ' + col['team_text']['channel'], '- Mã đơn hàng: ' + cell_text(map_value('codes_text', col, '')), col['voucher_line'], '- Hiện tượng: ' + col['team_text']['symptom'], '- ' + col['team_text']['attached'], col['team_text']['thanks']], '\\n') if cell_text(col['decision']) in col['team_ids'] else ''"
                 }
               ]
             },
@@ -6091,6 +6105,7 @@
               ],
               "handoff_inputs": {
                 "assignee_team": "${s06d_conclusion.rows_mapped.0.team?}",
+                "epic": "${s06d_conclusion.rows_mapped.0.epic?}",
                 "evidence_filename": "payment-check-${run_id}.png",
                 "evidence_ref": "${s06g_evidence.report.ref}",
                 "issue_key": "${issue_key}",
@@ -6195,7 +6210,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.10.0"
+      "version": "2.11.0"
     },
     {
       "data_classes": [
@@ -7197,6 +7212,7 @@
             "inputs": {
               "rows": [
                 {
+                  "codes": "${s00b_ticket_facts.rows_derived.0.run_codes}",
                   "ex": "${s02d_image_fields.items?}",
                   "fetch_failed": "${s02c_image_text.rows_derived.0.fetch_failed?}",
                   "not_read": "${s00b_ticket_facts.rows_derived.0.image_not_read}",
@@ -7277,20 +7293,28 @@
                   "expr": "2"
                 },
                 {
-                  "as": "order_code_labels",
-                  "expr": "['Mã đơn hàng', 'Mã đơn', 'Nội dung chuyển khoản', 'Nội dung']"
+                  "as": "run_long",
+                  "expr": "'(?<![0-9])[0-9](?:[ \\\\t.\\\\-]*[0-9]){22,}'"
                 },
                 {
-                  "as": "label_value",
-                  "expr": "'\\\\s*[:#]?\\\\s*[0-9][0-9\\\\s.\\\\-]*'"
+                  "as": "run_tail",
+                  "expr": "'[0-9][0-9 \\\\t.\\\\-]*$'"
+                },
+                {
+                  "as": "run_head",
+                  "expr": "'^[0-9][0-9 \\\\t.\\\\-]*'"
                 },
                 {
                   "as": "scan_chars",
                   "expr": "10000"
                 },
                 {
+                  "as": "ticket_codes",
+                  "expr": "[cell_text(c) for c in (map_value('codes', col, None) or [])]"
+                },
+                {
                   "as": "ocr_extract",
-                  "expr": "[{'field': 'order_code', 'kinds': ['transfer'], 'labels': col['order_code_labels'], 'pattern': col['code_pattern']}]"
+                  "expr": "[{'field': 'order_code', 'kinds': ['transfer'], 'pattern': col['code_pattern']}]"
                 },
                 {
                   "as": "fields_read",
@@ -7298,7 +7322,7 @@
                 },
                 {
                   "as": "fields_raw",
-                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_read'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ms in [regex_findall(fold_text(f['text'])[:col['scan_chars']], '(?:' + fold_text(join_text(rl['labels'], '|')) + ')' + col['label_value'])] for cs in [[c for m in ms for c in [join_text([ch for ch in regex_extract(m, '[0-9][0-9\\\\s.\\\\-]*')[:200] if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for vs in [[v for k, v in enumerate(cs) if v not in cs[:k]]] if len(vs) == 1]]]"
+                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_read'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ls in [split_text(f['text'][:col['scan_chars']], '\\n')] for rs in [[r for ln in ls for r in regex_findall(ln, col['run_long'])] + [t + ' ' + h for a, b in zip(ls, ls[1:]) for t in [regex_extract(a, col['run_tail'])] for h in [regex_extract(b, col['run_head'])] if t != '' and h != '']] for cs in [[c for r in rs if len(r) <= 200 for c in [join_text([ch for ch in r if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for us in [[v for k, v in enumerate(cs) if v not in cs[:k]]] for ts in [[v for v in us if v in col['ticket_codes']]] for vs in [ts if len(ts) > 0 else us] if len(vs) == 1]]]"
                 },
                 {
                   "as": "low",
@@ -9089,11 +9113,15 @@
                 },
                 {
                   "as": "voucher_line",
-                  "expr": "('*Voucher:* ' + join_text([cell_text(map_value('serial', v, '')) + ': ' + map_value(cell_text(map_value('state', v, '')), col['voucher_states'], 'chưa tra được') for v in (map_value('vouchers', col, None) or [])], '; ')) if len(map_value('vouchers', col, None) or []) > 0 else ''"
+                  "expr": "('- Voucher: ' + join_text([cell_text(map_value('serial', v, '')) + ': ' + map_value(cell_text(map_value('state', v, '')), col['voucher_states'], 'chưa tra được') for v in (map_value('vouchers', col, None) or [])], '; ')) if len(map_value('vouchers', col, None) or []) > 0 else ''"
+                },
+                {
+                  "as": "team_text",
+                  "expr": "{'greeting': 'Dear anh/chị {assignee}, nhờ anh/chị kiểm tra giúp em trường hợp này', 'channel': 'Web NT Long Châu', 'symptom': 'đơn thanh toán online (TTOL) đã thành công, RSA đã map tiền vào đơn nhưng đơn chưa đẩy sang shop.', 'attached': 'Em đã đính kèm ảnh kiểm tra thanh toán trong ticket.', 'thanks': 'Em cảm ơn.'}"
                 },
                 {
                   "as": "team_comment",
-                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ', dưới đây là tóm tắt yêu cầu của ticket dành cho team dự án:\\n\\n*Vấn đề:* Đơn hàng thanh toán trực tuyến (TTOL) thành công, hệ thống RSA đã ghi nhận map tiền vào đơn nhưng chưa đẩy đơn sang shop.\\n*Mã đơn hàng:* ' + cell_text(map_value('codes_text', col, '')) + (('\\n' + col['voucher_line']) if col['voucher_line'] != '' else '') + '\\n*Dữ liệu đã kiểm tra và bằng chứng:* Đã ghi nhận thanh toán và được đính kèm bằng chứng trên ticket\\n*Việc cần team dự án làm:* Kiểm tra nguyên nhân và xử lý tình trạng đơn hàng đã map tiền nhưng không đẩy được sang shop.') if cell_text(col['decision']) in col['team_ids'] else ''"
+                  "expr": "join_text([col['team_text']['greeting'], '- Kênh bán hàng: ' + col['team_text']['channel'], '- Mã đơn hàng: ' + cell_text(map_value('codes_text', col, '')), col['voucher_line'], '- Hiện tượng: ' + col['team_text']['symptom'], '- ' + col['team_text']['attached'], col['team_text']['thanks']], '\\n') if cell_text(col['decision']) in col['team_ids'] else ''"
                 }
               ]
             },
@@ -9245,6 +9273,7 @@
               ],
               "handoff_inputs": {
                 "assignee_team": "${s06d_conclusion.rows_mapped.0.team?}",
+                "epic": "${s06d_conclusion.rows_mapped.0.epic?}",
                 "evidence_filename": "payment-check-${run_id}.png",
                 "evidence_ref": "${s06g_evidence.report.ref}",
                 "issue_key": "${issue_key}",
@@ -9341,7 +9370,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.9.0"
+      "version": "2.10.0"
     },
     {
       "data_classes": [
