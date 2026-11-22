@@ -22451,6 +22451,34 @@
     "defaultMessage": "Cho quét lại ticket {key}",
     "description": "Tiêu đề hộp Cho quét lại và aria-label nút; {key} = mã ticket"
   },
+  "work.approvals.ticket-set.summary": {
+    "defaultMessage": "{count, plural, other {{count} ticket}}: {keys}",
+    "description": "Tóm tắt tập ticket của phiếu gom nhiều ticket (≤3 mã); {count} = số ticket, {keys} = các mã cách nhau dấu phẩy"
+  },
+  "work.approvals.ticket-set.summary-more": {
+    "defaultMessage": "{count, plural, other {{count} ticket}}: {keys} và {more} ticket khác",
+    "description": "Tóm tắt tập ticket khi hơn 3 mã; {keys} = 3 mã đầu, {more} = số ticket còn lại"
+  },
+  "work.approvals.ticket-view.captured": {
+    "defaultMessage": "Dữ liệu ticket ghi nhận lúc {time}",
+    "description": "Thời điểm hệ thống ghi nhận dữ liệu ticket vào phiếu; {time} = dd/mm/yyyy · hh:mm giờ địa phương"
+  },
+  "work.approvals.ticket-view.captured-hint": {
+    "defaultMessage": "Bản chụp lúc tạo phiếu, có thể đã đổi trên Jira",
+    "description": "Chú thích: dữ liệu ticket là bản chụp, Jira có thể đã đổi"
+  },
+  "work.approvals.ticket-view.description": {
+    "defaultMessage": "Mô tả",
+    "description": "Nhãn mô tả ticket Jira (bản chụp lúc tạo phiếu)"
+  },
+  "work.approvals.ticket-view.description-less": {
+    "defaultMessage": "Thu gọn",
+    "description": "Nút thu gọn mô tả ticket đang mở rộng"
+  },
+  "work.approvals.ticket-view.description-more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút mở rộng mô tả ticket đang bị thu gọn"
+  },
   "work.approvals.ticket-view.empty": {
     "defaultMessage": "chưa có",
     "description": "Giá trị ticket chưa có"
@@ -22474,6 +22502,10 @@
   "work.approvals.ticket-view.reporter": {
     "defaultMessage": "Người tạo",
     "description": "Nhãn người tạo ticket"
+  },
+  "work.approvals.ticket-view.set-label": {
+    "defaultMessage": "Các ticket",
+    "description": "Nhãn dòng tóm tắt tập ticket của phiếu gom nhiều ticket"
   },
   "work.approvals.ticket-view.status": {
     "defaultMessage": "Trạng thái",

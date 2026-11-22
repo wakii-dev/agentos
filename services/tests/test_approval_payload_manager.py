@@ -95,3 +95,19 @@ def test_a_run_without_identity_is_not_guessed(run):
     out = _call(FakeStore(run))
     assert "manager" not in out
     assert out["summary"] == "Đơn xin nghỉ phép"
+
+
+def test_the_ticket_card_is_added_after_the_manager_and_keeps_it(monkeypatch):
+    """Ticket enrichment (``approval_ticket``) sits next to ``manager``: both survive."""
+    seen = {}
+
+    async def _enrich(store, run_id, payload, *, step=None, step_id=None, **kw):
+        seen.update(step_id=step_id, had_manager="manager" in payload)
+        return {**payload, "title": "Cấp quyền"}
+
+    monkeypatch.setattr("services.runtime.approval_ticket.enrich_card", _enrich)
+    given = {"manager": {"username": "someone.else", "source": "keycloak"}}
+    out = asyncio.run(mod.approval_payload(
+        FakeStore(_run_row()), "run_1", given, summary="s", step_id="s_ok"))
+    assert seen == {"step_id": "s_ok", "had_manager": True}
+    assert out["title"] == "Cấp quyền" and out["manager"]["username"] == "someone.else"

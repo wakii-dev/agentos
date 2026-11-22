@@ -456,6 +456,7 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
     approval guard; re-open the card with the reason until it passes or is rejected.
     Returns the final ``(approval_id, decision)`` (same loop as the Temporal body)."""
     from .bus import bus
+    from .approval_card_enrich import enrich_card_for
     from .executor_governance import evaluate_and_maybe_auto_approve
     from .specs.text_render import resolve_display
 
@@ -477,8 +478,8 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
         problem = recheck_problem(step.guard, ctx.vars, executor._guard_verdict, changed)
         if problem is None:
             return approval_id, decision
-        payload = {**resolve_display(step.payload, ctx.vars, executor._resolve_value),
-                   PROBLEM_KEY: problem}
+        payload = await enrich_card_for(executor, wf, step, ctx, {  # keeps title/ticket_view
+            **resolve_display(step.payload, ctx.vars, executor._resolve_value), PROBLEM_KEY: problem})
         # amount_expr dropped: a re-opened card is never policy-auto-approved (a human
         # must see the reason), quorum still applies.
         _auto, approval_id, _eff = evaluate_and_maybe_auto_approve(

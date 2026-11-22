@@ -68,6 +68,21 @@ APPROVAL_ASSIGNEE_TOTAL = Counter(
     "Per-ticket approver (approver_from) resolutions at approval creation",
     ["outcome"],
 )
+#: ams-approval-card-ticket-info R-8 / AD-18: where a new AMS approval's ``ticket_view`` came
+#: from — ``source`` = ``declared`` | ``step_output`` | ``run_card`` | ``jira_read`` |
+#: ``key_only``; ``workflow`` = the run's workflow_id (domain-gated, missing ⇒ ``unknown``).
+APPROVAL_TICKET_VIEW_TOTAL = Counter(
+    "agentos_approval_ticket_view_total",
+    "Source of the ticket_view put on a new approval card, by workflow",
+    ["source", "workflow"],
+)
+#: Why the fresh Jira read (source 4) gave nothing — ``reason`` = ``no_server`` |
+#: ``not_owner_server`` | ``no_usage`` | ``auth`` | ``timeout`` | ``error``.
+APPROVAL_TICKET_READ_FAILED_TOTAL = Counter(
+    "agentos_approval_ticket_read_failed_total",
+    "Fresh Jira reads for an approval card that did not return the ticket, by reason",
+    ["reason", "workflow"],
+)
 #: cross-tenant-staff R-8: a person's call in another tenant through a lead grant —
 #: ``kind`` = ``pat`` | ``session``; ``outcome`` = ``used`` | ``refused`` | ``revoked``.
 CROSS_TENANT_STAFF_USE_TOTAL = Counter(

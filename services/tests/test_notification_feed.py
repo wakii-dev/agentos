@@ -395,3 +395,21 @@ def test_migration_runs_twice(pg_store):
             (["user_notification_reads", "user_notification_cursor"],))
     assert {r["table_name"] for r in rows} == {"user_notification_reads",
                                               "user_notification_cursor"}
+
+
+def test_the_card_title_never_reaches_the_notification_item():
+    """R-7: the feed's text is the stable ``title_key`` + ``params`` only; two approvals of
+    one run/step with different ``payload.title`` / ``ticket_view`` give identical items."""
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    base = {"run_id": "run_1", "step_id": "s_ok", "status": "pending", "created_at": now}
+    a = {**base, "approval_id": "ap_a", "payload": {
+        "title": "Cấp quyền A", "ticket_view": {"issue_key": "AMS-1", "title": "A"}}}
+    b = {**base, "approval_id": "ap_b", "payload": {
+        "title": "Cấp quyền B", "ticket_view": {"issue_key": "AMS-2", "title": "B"}}}
+    meta = {"run_1": {"workflow_name": "Cấp quyền Jira"}}
+    ia, ib = (feed.approval_items([r], meta, now - timedelta(hours=1))[0] for r in (a, b))
+    assert ia["title_key"] == ib["title_key"] == "notifications.approval_new"
+    assert ia["params"] == ib["params"] == {"workflow_name": "Cấp quyền Jira", "step": "s_ok"}
+    assert "Cấp quyền A" not in repr(ia) and "AMS-2" not in repr(ib)

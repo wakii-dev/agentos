@@ -17,19 +17,18 @@ so such rows never vanish silently. Generic for every workflow; knows no use cas
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Any, Iterable, Mapping, Sequence
 
 from fastapi import Query
 
+from services.runtime.approval_ticket import ISSUE_KEY_RE  # a Jira key; project = part before "-"
+
 #: In ``priority`` / ``project``: "the approval has no value" (mixable with real values).
 NONE_TOKEN = "__none__"
 #: Longest ``ticket`` search text accepted (longer ⇒ 422).
 MAX_TICKET_LEN = 100
-#: A Jira issue key; its project is the part before the first ``-``.
-_ISSUE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]*-[0-9]+")
 
 
 @dataclass(frozen=True)
@@ -67,6 +66,15 @@ def _ticket_view(row: Mapping[str, Any]) -> Mapping[str, Any]:
     return view if isinstance(view, Mapping) else {}
 
 
+def _issue_keys_of(view: Mapping[str, Any]) -> list[str]:
+    """``ticket_view.issue_keys`` (a batch approval's ticket set): only a list is read, and
+    only its non-blank strings; any other type yields nothing."""
+    keys = view.get("issue_keys")
+    if not isinstance(keys, list):
+        return []
+    return [k for k in map(_text, keys) if k is not None]
+
+
 def priority_of(row: Mapping[str, Any]) -> str | None:
     return _text(_ticket_view(row).get("priority"))
 
@@ -75,7 +83,7 @@ def project_of(row: Mapping[str, Any]) -> str | None:
     """Upper-cased prefix of ``ticket_view.issue_key``; ``None`` when the key is absent or
     not shaped like ``ABC-123``."""
     key = _text(_ticket_view(row).get("issue_key"))
-    if key is None or _ISSUE_KEY.fullmatch(key) is None:
+    if key is None or ISSUE_KEY_RE.fullmatch(key) is None:
         return None
     return key.partition("-")[0].upper()
 
@@ -123,8 +131,9 @@ def approval_matches(row: Mapping[str, Any], params: FilterParams) -> bool:
             return False
     if params.ticket:
         view = _ticket_view(row)
-        if not any(params.ticket in (_text(view.get(k)) or "").casefold()
-                   for k in ("issue_key", "title")):
+        haystack = [_text(view.get(k)) or "" for k in ("issue_key", "title")]
+        haystack.extend(_issue_keys_of(view))
+        if not any(params.ticket in h.casefold() for h in haystack):
             return False
     return True
 

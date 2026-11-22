@@ -273,3 +273,19 @@ def get_keycloak_idp_aliases() -> list[dict[str, str]]:
     if len(aliases) != len(set(aliases)):
         raise ValueError("AGENTOS_KEYCLOAK_IDP_ALIASES has a duplicate alias")
     return out
+
+
+def get_approval_ticket_domains() -> tuple[str, ...]:
+    """Workflow ``definition.domain`` values whose approval cards get the shared ticket info
+    (``AGENTOS_APPROVAL_TICKET_DOMAINS``, comma-separated, default ``ams``; spec
+    ams-approval-card-ticket-info AD-2). Compared case-insensitively; empty = none."""
+    raw = os.environ.get("AGENTOS_APPROVAL_TICKET_DOMAINS", "ams")
+    return tuple(d for d in (p.strip().lower() for p in raw.split(",")) if d)
+
+
+def get_approval_ticket_read_enabled() -> bool:
+    """Kill-switch for the fresh Jira read behind an approval card
+    (``AGENTOS_APPROVAL_TICKET_READ``, default on; ``0``/``false``/``off``/``no`` = off).
+    Sources 1-3 and 5 of ``approval_ticket.enrich_card`` keep working when off."""
+    raw = os.environ.get("AGENTOS_APPROVAL_TICKET_READ", "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}

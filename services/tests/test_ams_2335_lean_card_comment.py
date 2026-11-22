@@ -57,7 +57,7 @@ def _forbidden_in(text: str) -> list[str]:
 
 
 def test_w1_02_is_republished():
-    assert _wf()["version"] == "1.38.0"  # #2366: W1-02 1.35.0 (lane by ticket Monitor)
+    assert _wf()["version"] == "1.39.0"  # #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
 
 
 @pytest.mark.parametrize("sid", COMMENTS)

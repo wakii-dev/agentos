@@ -2,7 +2,8 @@
   "_comment": [
     "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack.",
     "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng.",
-    "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input."
+    "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input.",
+    "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — version only in this overlay (it holds no step titles, no ticket_view, no s02g_card_title). W1-02 1.39.0: card title drops the ticket summary (s02g_card_title removed; titles from s00 card_title_run, key kept per #2361 R-12); ticket_view.description; W1-03 1.10.5 issue_keys — all edited in the finished pack like #2190; this overlay's W1-03 version (1.10.0) was already behind the pack and is left as is."
   ],
   "pack": {
     "_comment": [
@@ -2015,7 +2016,7 @@
         }
       },
       "status": "published",
-      "version": "1.38.0"
+      "version": "1.39.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
