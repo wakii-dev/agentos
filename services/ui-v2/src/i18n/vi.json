@@ -7895,6 +7895,10 @@
     "defaultMessage": "Hội thoại của bạn",
     "description": "aria-label danh sách hội thoại"
   },
+  "kb.conversation-list.hide": {
+    "defaultMessage": "Ẩn lịch sử hội thoại",
+    "description": "aria-label/tooltip nút ẩn cột lịch sử"
+  },
   "kb.conversation-list.load-error": {
     "defaultMessage": "Không tải được lịch sử hội thoại.",
     "description": "Lỗi tải trang đầu — khác với danh sách rỗng"
@@ -11538,6 +11542,14 @@
   "kb.gate-log-tab.subject-faq": {
     "defaultMessage": "FAQ",
     "description": "Loại đối tượng nhật ký `faq`"
+  },
+  "kb.history-toggle.history": {
+    "defaultMessage": "Lịch sử",
+    "description": "Nút mở lại cột lịch sử hội thoại"
+  },
+  "kb.history-toggle.new": {
+    "defaultMessage": "Câu hỏi mới",
+    "description": "Nút tạo hội thoại mới khi cột lịch sử ẩn"
   },
   "kb.intent-connection-guide.lead": {
     "defaultMessage": "Em đọc thông tin bằng mã truy cập cá nhân (PAT) của chính anh chị, nên cần anh chị đăng ký một lần ở «Kết nối của tôi».",
@@ -16615,10 +16627,6 @@
     "defaultMessage": "Tiếng Việt",
     "description": "Tên lựa chọn tiếng Việt trong ô ngôn ngữ"
   },
-  "settings.locale.theme-note": {
-    "defaultMessage": "Giao diện sáng/tối đi theo cài đặt của hệ điều hành — chưa có công tắc chủ đề riêng trong ứng dụng.",
-    "description": "Ghi chú: chủ đề sáng/tối đi theo hệ điều hành"
-  },
   "settings.locale.title": {
     "defaultMessage": "Ngôn ngữ & giao diện",
     "description": "Tiêu đề thẻ ngôn ngữ và giao diện"
@@ -16699,9 +16707,25 @@
     "defaultMessage": "Bảo mật",
     "description": "Tiêu đề thẻ bảo mật"
   },
+  "settings.theme.label": {
+    "defaultMessage": "Giao diện",
+    "description": "Nhãn ô chọn giao diện sáng/tối"
+  },
+  "settings.theme.option-dark": {
+    "defaultMessage": "Tối",
+    "description": "Lựa chọn giao diện tối"
+  },
+  "settings.theme.option-light": {
+    "defaultMessage": "Sáng",
+    "description": "Lựa chọn giao diện sáng"
+  },
+  "settings.theme.option-system": {
+    "defaultMessage": "Theo hệ thống",
+    "description": "Lựa chọn giao diện theo cài đặt hệ điều hành"
+  },
   "shell.app-shell.logout": {
     "defaultMessage": "Đăng xuất",
-    "description": "Nút đăng xuất ở chân sidebar"
+    "description": "Nút đăng xuất (menu tài khoản desktop, chân sidebar mobile)"
   },
   "shell.app-shell.main-nav": {
     "defaultMessage": "Điều hướng chính",
@@ -16709,7 +16733,7 @@
   },
   "shell.app-shell.secure-session": {
     "defaultMessage": "Phiên làm việc an toàn",
-    "description": "Dòng phụ dưới tên người dùng ở chân sidebar"
+    "description": "Dòng phụ dưới tên người dùng trong menu tài khoản"
   },
   "shell.app-shell.user-fallback": {
     "defaultMessage": "Người dùng",
@@ -17079,6 +17103,14 @@
     "defaultMessage": "Xoá nội dung tìm kiếm",
     "description": "aria-label/tooltip nút xoá ô tìm kiếm"
   },
+  "shell.topbar.collapse-sidebar": {
+    "defaultMessage": "Thu gọn thanh bên",
+    "description": "Nút thu gọn sidebar trên thanh trên cùng"
+  },
+  "shell.topbar.expand-sidebar": {
+    "defaultMessage": "Mở rộng thanh bên",
+    "description": "Nút mở rộng sidebar trên thanh trên cùng"
+  },
   "shell.ui.loading": {
     "defaultMessage": "Đang tải…",
     "description": "Chữ mặc định của Spinner khi không truyền label"
@@ -17086,6 +17118,10 @@
   "shell.ui.required": {
     "defaultMessage": "(bắt buộc)",
     "description": "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc"
+  },
+  "shell.user-menu.account": {
+    "defaultMessage": "Menu tài khoản",
+    "description": "Tên truy cập của nút avatar và hộp thoại menu tài khoản"
   },
   "teach.activate-panel.activate": {
     "defaultMessage": "Kích hoạt quy trình",

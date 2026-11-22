@@ -17,6 +17,7 @@ const LONG_TITLE =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   vi.mocked(kbApi.listConversations).mockResolvedValue({
     conversations: [{
       id: "kbc_long", title: LONG_TITLE, scope_id: null, status: "active",
@@ -45,9 +46,12 @@ describe("Hỏi đáp quy định — bố cục mobile (#1637)", () => {
     const title = await screen.findByText(LONG_TITLE);
     const aside = title.closest("aside") as HTMLElement;
     const grid = aside.parentElement as HTMLElement;
+    expect(grid.className).toContain("lg:grid-cols-[16rem_minmax(0,1fr)]");
     expect(grid.className).toContain("grid-cols-[minmax(0,1fr)]");
     expect(aside.className).toContain("min-w-0");
-    expect(title.className).toContain("truncate");
+    expect(title.className).toContain("line-clamp-2");
+    expect(title.className).toContain("break-words");
+    expect(title.className).not.toContain("truncate");
     expect(title.parentElement?.className).toContain("min-w-0");
     expect(title.closest("li")?.className).toContain("min-w-0");
   });
