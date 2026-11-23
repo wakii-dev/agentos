@@ -5,7 +5,8 @@
     "Quyết định chủ 2026-11-07: worker wk_hr_h9 và wf_hr_16 chạy ở delegation L0 (mọi bước chỉ đọc, file tải về cho người). Ghi ở spec §Design Autonomous Decisions và RAI draft docs/_handoff/hr-16-work-assignment-decision-rai-draft.json.",
     "Nguồn: aegis lc-inside-hr.getCoreEmployeesByShopChange(date) (L0, token_strategy user như HR-12). Server lc-inside-hr khai allow_tools chỉ tool này; writers._seed_servers gộp (union) allow_tools với pack h6 nên tool của HR-12 không mất.",
     "Mapping (sheet Cửa hàng, Chức danh) và mẫu .docx là input lưu sẵn (stored: true, AD-2). Lịch 07:00 hằng ngày là mặc định; nếu token_strategy user không chạy được không người (T-10 kiểm) thì bỏ trigger schedule, giữ chat (AD-4).",
-    "Báo cáo tổng hợp cho đội GPP (#1949, B duyệt 2026-11-09): một file Report_QDPC.xlsx mỗi lượt, cùng tập dòng với QĐPC (sau s13_order). Tên file cố định vì table_report_file chỉ nhận filename hằng; ngày 0 dòng không tạo file (guard của s15_report)."
+    "Báo cáo tổng hợp cho đội GPP (#1949, B duyệt 2026-11-09): một file Report_QDPC.xlsx mỗi lượt, cùng tập dòng với QĐPC (sau s13_order). Tên file cố định vì table_report_file chỉ nhận filename hằng; ngày 0 dòng không tạo file (guard của s15_report).",
+    "Gộp một nhân sự nhiều mã chức danh (#2343, B duyệt 2026-11-19): s12b_merge gom theo shopCode + employeeCode; chức vụ / công việc khác nhau xuống dòng trong ô, giống nhau chỉ giữ một. Đứng trước s13_order nên file QĐPC và báo cáo GPP cùng một tập dòng."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -31,7 +32,7 @@
     }
   ],
   "pack_id": "hr-h9-work-assignment-decision",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [],
@@ -42,7 +43,7 @@
     "org_unit": "hr-operations",
     "owner_sub": "khoipd",
     "status": "active",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "visibility": "tenant",
     "worker_id": "wk_hr_h9",
     "workplace": "cluster"
@@ -1251,9 +1252,103 @@
             "depends_on": [
               "s12_keep"
             ],
-            "id": "s13_order",
+            "id": "s12b_merge",
             "inputs": {
               "rows": "${s12_keep.unmatched}"
+            },
+            "params": {
+              "group_by": [
+                "shopCode",
+                "employeeCode"
+              ],
+              "sort_groups": false,
+              "aggregations": [
+                {
+                  "as": "regionName",
+                  "field": "regionName",
+                  "func": "first"
+                },
+                {
+                  "as": "shopName",
+                  "field": "shopName",
+                  "func": "first"
+                },
+                {
+                  "as": "hasChange",
+                  "field": "hasChange",
+                  "func": "first"
+                },
+                {
+                  "as": "ngay_file",
+                  "field": "ngay_file",
+                  "func": "first"
+                },
+                {
+                  "as": "nam",
+                  "field": "nam",
+                  "func": "first"
+                },
+                {
+                  "as": "ngay",
+                  "field": "ngay",
+                  "func": "first"
+                },
+                {
+                  "as": "thang",
+                  "field": "thang",
+                  "func": "first"
+                },
+                {
+                  "as": "hieu_luc",
+                  "field": "hieu_luc",
+                  "func": "first"
+                },
+                {
+                  "as": "ten_dia_diem",
+                  "field": "ten_dia_diem",
+                  "func": "first"
+                },
+                {
+                  "as": "dia_chi",
+                  "field": "dia_chi",
+                  "func": "first"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "ho_ten",
+                  "func": "first"
+                },
+                {
+                  "as": "chuc_vu",
+                  "field": "chuc_vu",
+                  "func": "join_unique"
+                },
+                {
+                  "as": "cong_viec",
+                  "field": "cong_viec",
+                  "func": "join_unique"
+                },
+                {
+                  "as": "thu_tu",
+                  "field": "thu_tu",
+                  "func": "min"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_group_summary",
+              "version": "1.1.0"
+            },
+            "title": "Gộp một nhân sự nhiều mã chức danh thành một dòng (chức vụ / công việc khác nhau xuống dòng trong ô)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s12b_merge"
+            ],
+            "id": "s13_order",
+            "inputs": {
+              "rows": "${s12b_merge.summary}"
             },
             "params": {
               "by": [
@@ -1460,7 +1555,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

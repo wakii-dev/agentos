@@ -14,7 +14,7 @@
 * R-7 / R-9 / OQ-3 — early W1-02 hand-off only on MANUAL + Open + Monitor not AMS (real
   ``ams_ticket_fields_plan`` over the real W1 tables); its inputs ⊆ W1-02's declared inputs,
   ``item_key`` distinct from every other hand-off to W1-02 / W1-04.
-* T-2 / R-2 / R-6 — ``ams_ticket_required_fields`` 1.6.0 (+ ``source``, + INC-15.1 rows)
+* T-2 / R-2 / R-6 — ``ams_ticket_required_fields`` 1.6.0 (+ ``source``, + INC-15.1 rows; #2333: W1 ``ams_required_fields``)
   through ``ams_ticket_required_check`` + the new thin ``s00c`` gives the SAME answer as the
   replaced 1.8.1 ``s00c`` (frozen below) on its 13 cases; the 15.1 golden stays green.
 * AD-2 — the W1 tables the block binds are declared by the W1 pack only.
@@ -45,11 +45,11 @@ W1_FILE, W2_FILE = "ams-w1-ticket-coordination.json", "ams-w2-order-payment-inve
 BLOCK = PACKS / "authoring" / "blocks" / "ams_ticket_intake.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_inc_15_1.jsonl"
 WF, USE_CASE = "wf_ams_inc_15_1", "INC-15.1"
-TABLE = "ams_ticket_required_fields"
+TABLE = "ams_required_fields"  # #2333: renamed, owned by W1 (was W2 ams_ticket_required_fields)
 if str(ROOT / "scripts") not in sys.path:  # _pack_from_template_blocks (the finisher's rule)
     sys.path.insert(0, str(ROOT / "scripts"))
 IB = ["ib_run", "ib_get_issue", "ib_detect", "ib_route", "ib_route_lookup",
-      "ib_use_case_check", "ib_use_case_approval", "ib_required", "ib_fields_plan",
+      "ib_use_case_check", "ib_use_case_approval", "ib_required_agent_comments", "ib_required", "ib_fields_plan",
       "ib_fields_handoff", "ib_gate"]
 MANUAL_ONLY = {"ib_detect", "ib_route", "ib_route_lookup", "ib_use_case_check",
                "ib_use_case_approval", "ib_fields_plan", "ib_fields_handoff"}
@@ -136,26 +136,28 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.10.1" and "ticket_content" in wf["data_classes"]
+    assert wf["version"] == "1.11.5" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     ids = [s["id"] for s in wf["definition"]["steps"]]
-    assert ids[:3] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts"]
-    assert ids[3:3 + len(IB)] == IB and ids[3 + len(IB)] == "s00c_requester_info"
+    assert ids[:4] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes",
+                       "s00b_ticket_facts"]                       # #2297: s00n before s00b
+    assert ids[4:4 + len(IB)] == IB and ids[4 + len(IB)] == "s00c_requester_info"
     steps = _steps()
-    assert steps["s00c_requester_info"]["depends_on"] == ["s00b_ticket_facts", "ib_gate"]
+    assert steps["s00c_requester_info"]["depends_on"] == ["s00b_ticket_facts", "s00n_order_codes",
+                                                          "ib_gate"]
     assert steps["s01a_get_order_history"]["depends_on"] == ["s00c_requester_info"]
     # the shipped steps ARE the finisher's output for the overlay entry (no hand edit)
     overlay = _load(PACKS / "authoring" / W2_FILE)["workflows"][WF]
     entries = overlay["include_blocks"]
     assert entries == [{"block": "ams_ticket_intake", "before": "s00c_requester_info",
                         "params": {"use_case": USE_CASE, "workflow_id": WF,
-                                   "provided": {"order_code": "${order_code}",
+                                   "provided": {"order_code": "${order_code?}",
                                                 "customer_phone": "${customer_phone?}"}}}]
     pack = _w2()
     host = _wf(pack)
     host["definition"]["steps"] = [s for s in host["definition"]["steps"]
                                    if not s["id"].startswith("ib_")]
     nxt = next(s for s in host["definition"]["steps"] if s["id"] == "s00c_requester_info")
-    nxt["depends_on"] = ["s00b_ticket_facts"]
+    nxt["depends_on"] = ["s00b_ticket_facts", "s00n_order_codes"]
     BLOCKS.insert_blocks(pack, host, entries, "test")
     assert host["definition"]["steps"] == _wf(_w2())["definition"]["steps"]
 
@@ -192,7 +194,7 @@ def _walk(parent: str | None, *, matched: int, plan: dict | None = None) -> dict
 def test_an_auto_run_only_reads_checks_and_gates():
     got = _walk("run_parent_1", matched=0, plan={"applies": 1, "status_open": True,
                                                  "monitor_in_ams": False})
-    assert {s for s, v in got.items() if v == "ran"} == {"ib_run", "ib_get_issue", "ib_required",
+    assert {s for s, v in got.items() if v == "ran"} == {"ib_run", "ib_get_issue", "ib_required_agent_comments", "ib_required",
                                                         "ib_gate"}
     assert all(got[s] == "skipped" for s in MANUAL_ONLY)   # no card even with mismatch data
 
@@ -227,7 +229,7 @@ def test_the_early_fields_hand_off_only_for_an_open_ticket_without_an_ams_monito
         parent, status, monitor, hands):
     ams = _table(_w1(), "ams_monitors")["rows"][0]["username"]
     plan = _plan(status, ams if monitor == "AMS" else monitor)
-    assert plan["applies"] == 1                  # INC-15.1 has an ams_use_case_fields row
+    assert plan["applies"] == 1                  # INC-15.1 has a route (#2332: not its fields row)
     assert (_walk(parent, matched=1, plan=plan)["ib_fields_handoff"] == "ran") is hands
 
 
@@ -295,8 +297,9 @@ def test_every_table_the_block_binds_is_declared_once():
     w1 = {t["name"] for t in _w1()["tables"]}
     w2 = {t["name"] for t in _w2()["tables"]}
     assert refs == W1_TABLES | {TABLE} == set(block["external_tables"])
-    assert W1_TABLES <= w1 and not W1_TABLES & w2      # bound by name, never copied
-    assert TABLE in w2 and TABLE not in w1
+    # #2333: the required-data table is W1's too (a name belongs to one pack; W1 installs first)
+    assert W1_TABLES | {TABLE} <= w1 and not (W1_TABLES | {TABLE}) & w2  # bound by name only
+    assert "ams_ticket_required_fields" not in w1 | w2   # the old W2 name is declared nowhere
 
 
 # ── T-2 / R-2 / R-6: the table rows replace s00c's regexes, same answer ──────────────────
@@ -340,15 +343,19 @@ def _new_s00c(case: dict, order: str) -> dict:
     """ib_required (library skill on the shipped table) → ib_gate → the new s00c."""
     steps = _steps()
     checked = _skill("ams_ticket_required_check", [{
-        "use_case": USE_CASE, "required": _table(_w2(), TABLE)["rows"], "summary": "",
+        "agent_comment_times": [], "use_case": USE_CASE, "required": _table(_w1(), TABLE)["rows"], "summary": "",
         "description": case.get("description"), "comments": case.get("comments"),
         "attachments": case.get("attachments"),
         "provided": {"order_code": case.get("order_code", order),
                      "customer_phone": case.get("customer_phone")}}])[0]
     gate = _derive(steps["ib_gate"], {k: checked[k] for k in (
         "complete", "missing_list", "missing_text", "missing_sentence")})
-    return _derive(steps["s00c_requester_info"], {k: gate[k] for k in (
-        "complete", "missing_list", "missing_text", "missing_sentence")})
+    # #2297: s00c also reads how many order codes s00n found (typed or on the ticket); these
+    # 13 cases carry a code only as the typed one, so that is the count
+    typed = case.get("order_code", order)
+    return _derive(steps["s00c_requester_info"], {
+        **{k: gate[k] for k in ("missing_list", "missing_text", "missing_sentence")},
+        "n_codes": 1 if typed else 0})
 
 
 def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
@@ -365,15 +372,19 @@ def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
 
 
 def test_the_table_carries_source_and_the_inc151_rows():
-    table = _table(_w2(), TABLE)
-    assert table["version"] == "1.6.0" and "#2275" in table["description"]
+    table = _table(_w1(), TABLE)
+    # #2333: 1.7.0 — + column ask (W1-01 s03b_ask_reasons; the skill does not read it)
+    assert table["version"] == "1.0.0" and "#2275" in table["description"]  # #2333: = W2 1.7.0
     assert [c["name"] for c in table["columns"]] == ["use_case", "field", "label", "pattern",
-                                                     "source"]
+                                                     "source", "ask"]
     mine = [r for r in table["rows"] if r["use_case"] == USE_CASE]
     assert [(r["field"], r["label"], r["source"]) for r in mine] == [
         ("order_code", "mã đơn hàng", "text"), ("customer_phone", "SĐT khách hàng", "text"),
         ("points", "điểm cần hoàn", "text"), ("image", "ảnh đính kèm", "image_attachment")]
-    assert all(r["source"] == "text" for r in table["rows"] if r["use_case"] != USE_CASE)
+    # #2333: the image rows of other use cases (INC-03.x, INC-07.1 …) use the same source; the
+    # «ảnh/clip» rows of INC-08.1 / 11.1 / 21.1 use media_attachment (skill 1.1.0, D-B)
+    assert all(r["source"] in ("text", "image_attachment", "media_attachment")
+               for r in table["rows"])
     for r in mine:
         assert r["pattern"] == r["pattern"].lower() and not re.search(r"[^\x00-\x7f]",
                                                                       r["pattern"])  # folded
@@ -427,7 +438,7 @@ def test_the_three_intake_paths_on_the_fake_engine(tmp_path):
                   "steps.ib_use_case_approval.status": "skipped",
                   "steps.ib_fields_handoff.status": "succeeded",
                   "outputs.ib_fields_handoff.target_workflow": "wf_ams_w1_02",
-                  "outputs.s04e_handoff.target_workflow": "wf_ams_w1_02",
+                  "outputs.s04f_handoff.target_workflow": "wf_ams_w1_04",   # #2297: comment-only
                   "outputs.s04a_detect.decisions.0.check_id": "order_not_cancelled"}),
         _case("mismatch_rejected_stops", description=BOOKED, status="0. OPEN",
               approvals=[{"as_user": "approver", "decision": "rejected",
@@ -443,7 +454,7 @@ def test_the_three_intake_paths_on_the_fake_engine(tmp_path):
                   "run.status": "succeeded",
                   "steps.ib_fields_handoff.status": "skipped",
                   "calls.lc-rsa-order-read.getOrderHistory": 1,
-                  "outputs.s04e_handoff.target_workflow": "wf_ams_w1_02"}),
+                  "outputs.s04f_handoff.target_workflow": "wf_ams_w1_04"}),    # #2297
     ]
     code, scores, engine = _golden_run(tmp_path, _write_golden(tmp_path, cases))
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
@@ -461,7 +472,7 @@ def test_red_when_the_block_no_longer_gates_s00c(tmp_path):
 
     pack = install_view()
     _steps_of = {s["id"]: s for s in _wf(pack)["definition"]["steps"]}
-    _steps_of["s00c_requester_info"]["inputs"]["rows"][0]["complete"] = "0"
+    _steps_of["s00c_requester_info"]["inputs"]["rows"][0]["missing_list"] = ["x"]  # #2297: s00c reads the list
     code, scores, _ = run_golden(GOLDEN, tmp_path / "out", compile_workflows(pack, "long_chau"),
                                  tenant="long_chau", model=intake_model)
     red = {c["id"] for c in scores["cases"] if not c["strict"]}

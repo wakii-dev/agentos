@@ -1,0 +1,327 @@
+{
+  "server_key": "lc-shipment-read",
+  "display_name": "Long Châu — vận đơn phía shipment",
+  "_comment": [
+    "aegis lc-shipment-read (aegis MR !347 MERGED 19/11/2026, duyệt có điều kiện aegis #350; agentos #2025 INC-06.1): ONE tool on lc-rsa-ecom-api, auth lc-sso-user tenant lc. getShipmentBooking(planningId) = GET /api/v1/shipment/booking?planningId= (pass-through of shipment-execution-api /api/searchbookingdetail, reads Elasticsearch) → the first booking of the planning + count (allowlist of the aegis response.select, keys in its order; every field optional and nullable). No booking ⇒ {count: 0} (PLAN-MOCK-0605).",
+    "SYNTHETIC: plannings PLAN-MOCK-06xx belong to orders 99001…06xx of a non-existent mock shop (lc-rsa-order-read). Cut at aegis: sender* / receiver* (name, phone, address, coordinates), driverInfo, packages, fee, COD, payment codes, note."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-shipment-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getShipmentBooking",
+      "description": "Đọc vận đơn mà hệ thống shipment đang giữ cho một planningId (lấy ở lc-rsa-order-read getOrderHistory, shipment.planningId): count (0 = shipment không có vận đơn), rồi vận đơn đầu tiên: statusCode (created, confirmed, picking, inDelivered, delivered, inReturn, return, canceled), statusName, enumStatus, statusLasttime, carrierName, carrierCode, deliveryId, deliveryOrderCode, orderCode, planningId, timeline. Shipment cập nhật DB trước rồi mới ghi chỉ mục tìm kiếm mà API này đọc: câu trả lời có thể cũ hơn trạng thái thật. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "planningId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "planningId": {
+            "type": "string",
+            "description": "Mã kế hoạch giao (GUID)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Số vận đơn của planningId (0 = shipment không có vận đơn)"
+          },
+          "planningId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã kế hoạch giao"
+          },
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn RSA"
+          },
+          "deliveryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn phía hãng"
+          },
+          "deliveryOrderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã vận đơn"
+          },
+          "carrierName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hãng vận chuyển"
+          },
+          "carrierCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã hãng (số)"
+          },
+          "statusCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã trạng thái shipment: created, confirmed, picking, inDelivered, delivered, inReturn, return, canceled"
+          },
+          "statusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái"
+          },
+          "enumStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "1 created, 2 confirmed, 3 picking, 4 canceled, 5 inDelivered, 6 delivered, 7 inReturn, 8 return; -1 mã khác"
+          },
+          "statusLasttime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ đổi trạng thái gần nhất"
+          },
+          "timeline": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các mốc trạng thái vận đơn",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "statusCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái"
+                },
+                "statusName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên trạng thái"
+                },
+                "enumStatus": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã số trạng thái"
+                },
+                "statusDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ"
+                },
+                "subStatusName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Trạng thái phụ"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "count": 1,
+          "planningId": "PLAN-MOCK-DEFAULT",
+          "orderCode": "99001000000000000000600",
+          "deliveryId": "DLV-MOCK-0600",
+          "deliveryOrderCode": "VD-MOCK-0600",
+          "carrierName": "Long Châu Delivery",
+          "carrierCode": 9,
+          "statusCode": "delivered",
+          "statusName": "Đã giao hàng",
+          "enumStatus": 6,
+          "statusLasttime": "2026-11-18T08:05:00Z",
+          "timeline": [
+            {
+              "statusCode": "confirmed",
+              "statusName": "Đã xác nhận",
+              "enumStatus": 2,
+              "statusDate": "2026-11-18T07:00:00Z",
+              "subStatusName": null
+            },
+            {
+              "statusCode": "delivered",
+              "statusName": "Đã giao hàng",
+              "enumStatus": 6,
+              "statusDate": "2026-11-18T08:05:00Z",
+              "subStatusName": null
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "planningId",
+      "fixture_overrides": {
+        "PLAN-MOCK-0601": {
+          "count": 1,
+          "planningId": "PLAN-MOCK-0601",
+          "orderCode": "99001000000000000000601",
+          "deliveryId": "DLV-MOCK-0601",
+          "deliveryOrderCode": "VD-MOCK-0601",
+          "carrierName": "Long Châu Delivery",
+          "carrierCode": 9,
+          "statusCode": "delivered",
+          "statusName": "Đã giao hàng",
+          "enumStatus": 6,
+          "statusLasttime": "2026-11-18T08:05:00Z",
+          "timeline": [
+            {
+              "statusCode": "confirmed",
+              "statusName": "Đã xác nhận",
+              "enumStatus": 2,
+              "statusDate": "2026-11-18T07:00:00Z",
+              "subStatusName": null
+            },
+            {
+              "statusCode": "delivered",
+              "statusName": "Đã giao hàng",
+              "enumStatus": 6,
+              "statusDate": "2026-11-18T08:05:00Z",
+              "subStatusName": null
+            }
+          ]
+        },
+        "PLAN-MOCK-0602": {
+          "count": 1,
+          "planningId": "PLAN-MOCK-0602",
+          "orderCode": "99001000000000000000602",
+          "deliveryId": "DLV-MOCK-0602",
+          "deliveryOrderCode": "VD-MOCK-0602",
+          "carrierName": "Long Châu Delivery",
+          "carrierCode": 9,
+          "statusCode": "delivered",
+          "statusName": "Đã giao hàng",
+          "enumStatus": 6,
+          "statusLasttime": "2026-11-18T08:05:00Z",
+          "timeline": [
+            {
+              "statusCode": "confirmed",
+              "statusName": "Đã xác nhận",
+              "enumStatus": 2,
+              "statusDate": "2026-11-18T07:00:00Z",
+              "subStatusName": null
+            },
+            {
+              "statusCode": "delivered",
+              "statusName": "Đã giao hàng",
+              "enumStatus": 6,
+              "statusDate": "2026-11-18T08:05:00Z",
+              "subStatusName": null
+            }
+          ]
+        },
+        "PLAN-MOCK-0603": {
+          "count": 1,
+          "planningId": "PLAN-MOCK-0603",
+          "orderCode": "99001000000000000000603",
+          "deliveryId": "DLV-MOCK-0603",
+          "deliveryOrderCode": "VD-MOCK-0603",
+          "carrierName": "Long Châu Delivery",
+          "carrierCode": 9,
+          "statusCode": "inDelivered",
+          "statusName": "Đang giao hàng",
+          "enumStatus": 5,
+          "statusLasttime": "2026-11-18T08:05:00Z",
+          "timeline": [
+            {
+              "statusCode": "confirmed",
+              "statusName": "Đã xác nhận",
+              "enumStatus": 2,
+              "statusDate": "2026-11-18T07:00:00Z",
+              "subStatusName": null
+            },
+            {
+              "statusCode": "inDelivered",
+              "statusName": "Đang giao hàng",
+              "enumStatus": 5,
+              "statusDate": "2026-11-18T08:05:00Z",
+              "subStatusName": null
+            }
+          ]
+        },
+        "PLAN-MOCK-0607": {
+          "count": 1,
+          "planningId": "PLAN-MOCK-0607",
+          "orderCode": "99001000000000000000607",
+          "deliveryId": "DLV-MOCK-0607",
+          "deliveryOrderCode": "VD-MOCK-0607",
+          "carrierName": "Long Châu Delivery",
+          "carrierCode": 9,
+          "statusCode": "inDelivered",
+          "statusName": "Đang giao hàng",
+          "enumStatus": 5,
+          "statusLasttime": "2026-11-18T08:05:00Z",
+          "timeline": [
+            {
+              "statusCode": "confirmed",
+              "statusName": "Đã xác nhận",
+              "enumStatus": 2,
+              "statusDate": "2026-11-18T07:00:00Z",
+              "subStatusName": null
+            },
+            {
+              "statusCode": "inDelivered",
+              "statusName": "Đang giao hàng",
+              "enumStatus": 5,
+              "statusDate": "2026-11-18T08:05:00Z",
+              "subStatusName": null
+            }
+          ]
+        },
+        "PLAN-MOCK-0605": {
+          "count": 0
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

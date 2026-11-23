@@ -8,8 +8,11 @@
  */
 import { defineMessages } from "@/lib/i18n";
 import type { CatalogSeverity } from "@/lib/auditEventCatalog";
+import { TICKET_EVENT_META } from "@/lib/auditEventCatalogTicket";
 
 const M = defineMessages({
+  approvalSelfDecided: { id: "admin.audit.event.approval-self-decided", defaultMessage: "Người khởi tự quyết phiếu của mình", description: "Nhãn loại sự kiện nhật ký `approval.self_decided`" },
+  adminApprovalSelfDecisionSet: { id: "admin.audit.event.admin-approval-self-decision-set", defaultMessage: "Đặt cho người khởi tự quyết phiếu", description: "Nhãn loại sự kiện nhật ký `admin.approval_self_decision.set`" },
   approvalStepPolicyChanged: { id: "admin.audit.event.approval-step-policy-changed", defaultMessage: "Đổi chế độ tự duyệt của bước", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.changed` (#2285)" },
   approvalStepPolicyNeedsReview: { id: "admin.audit.event.approval-step-policy-needs-review", defaultMessage: "Luật tự duyệt cần xem lại", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.needs_review` (#2285)" },
   approvalStepPolicyNeedsAttention: { id: "admin.audit.event.approval-step-policy-needs-attention", defaultMessage: "Luật tự duyệt cần chú ý", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.needs_attention` (#2285)" },
@@ -44,7 +47,7 @@ const M = defineMessages({
   feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
 });
 
-export const EXTRA_EVENT_META = {
+const EXTRA_OWN_META = {
   "approval.approver_missing": { label: M.approvalApproverMissing, severity: "err" },
   "approval.file_previewed": { label: M.approvalFilePreviewed, severity: "ok" },
   "awaiting_login": { label: M.awaitingLogin, severity: "warn" },
@@ -74,5 +77,10 @@ export const EXTRA_EVENT_META = {
   "approval.step_policy.needs_review": { label: M.approvalStepPolicyNeedsReview, severity: "warn" },
   "approval.step_policy.needs_attention": { label: M.approvalStepPolicyNeedsAttention, severity: "warn" },
   "approval.step_policy.skipped": { label: M.approvalStepPolicySkipped, severity: "warn" },
+  "approval.self_decided": { label: M.approvalSelfDecided, severity: "warn" },
+  "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
+
+// #2352: the ticket labels are typed by their own messages, so they merge after the check.
+export const EXTRA_EVENT_META = { ...EXTRA_OWN_META, ...TICKET_EVENT_META };

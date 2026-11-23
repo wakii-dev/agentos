@@ -127,6 +127,54 @@ export type ChatCard =
       }[];
       confirm_label: string;
       cancel_label: string;
+      edit_form?: {
+        card: "form";
+        form_id: string;
+        turn_id: string;
+        plan_hash: string;
+        title: string;
+        submit_label: string;
+        fields: {
+          name: string;
+          type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
+          label: string;
+          required: boolean;
+          value: string | number | boolean | null;
+          source?: "derived" | "user" | "default";
+          note?: string | null;
+          min?: number | null;
+          max?: number | null;
+          max_length?: number | null;
+          values?: string[];
+          value_hints?: (string | null)[];
+          sample?: {
+            workflow_id: string;
+            input_name: string;
+            version: number;
+            filename: string;
+          };
+        }[];
+        advanced: {
+          name: string;
+          type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean" | "file";
+          label: string;
+          required: boolean;
+          value: string | number | boolean | null;
+          source?: "derived" | "user" | "default";
+          note?: string | null;
+          min?: number | null;
+          max?: number | null;
+          max_length?: number | null;
+          values?: string[];
+          value_hints?: (string | null)[];
+          sample?: {
+            workflow_id: string;
+            input_name: string;
+            version: number;
+            filename: string;
+          };
+        }[];
+      };
     }
   | {
       card: "run_status";
@@ -147,6 +195,8 @@ export type ChatCard =
       step_id: string | null;
       status_text: string;
       degraded_reason: string | null;
+      wait_kind?: "session" | "connection";
+      wait_for?: string;
       artifacts: string[];
     }
   | {
@@ -3535,6 +3585,10 @@ export interface WorkerPackV2 {
   mcp_servers?: WorkerPackV2McpServer[];
   manager_overrides?: WorkerPackManagerOverride[];
   /**
+   * spec hr-07b-econtract-signing-reminder R-21: the web portals the workflows sign in to; the installer writes each into the tenant's portal_catalog (pack_portals).
+   */
+  portals?: WorkerPackPortal[];
+  /**
    * @minItems 1
    */
   workflows: [WorkerPackWorkflow, ...WorkerPackWorkflow[]];
@@ -3614,6 +3668,28 @@ export interface WorkerPackV2McpServer {
     | [WorkerPackCredentialHeader, WorkerPackCredentialHeader]
     | [WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader]
     | [WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader, WorkerPackCredentialHeader];
+}
+/**
+ * A portal_catalog row the pack owns (spec hr-07b R-21 / AD-16). The installer updates an existing row only on the same host; checks mirrored by workforce_seed/pack_portals.check_portals.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackPortal".
+ */
+export interface WorkerPackPortal {
+  /**
+   * Catalog slug (pack_portals.SLUG_PATTERN).
+   */
+  source_system: string;
+  display_name: string;
+  /**
+   * https URL with a host: the probe target of the portal's sessions.
+   */
+  login_url: string;
+  /**
+   * Regex over the URL that means signed in (validate_success_pattern).
+   */
+  success_pattern: string;
+  entities?: string[];
 }
 /**
  * One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.

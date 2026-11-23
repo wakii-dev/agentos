@@ -80,7 +80,9 @@ CODE_WORKFLOW_TEMPLATES: tuple[str, ...] = (
     "làm quy trình {code} cho ticket",
 )
 CODE_STATUS_TEMPLATES: tuple[str, ...] = ("{code} chạy tới đâu rồi", "{code} xong chưa")
-CODE_RE = re.compile(r"^\s*([A-Za-z]{2,6}-\d+(?:\.\d+)*)(?=\s|$|[-–:])")
+#: ``INC-15.1`` / ``SR-24.01`` / ``WF-W1-01`` (one optional letters+digits block in the middle,
+#: spec ams-workflow-name-prefix D-5). Also read by ``grounding.strip_code``.
+CODE_RE = re.compile(r"^\s*([A-Za-z]{2,6}(?:-[A-Za-z]{1,4}\d+)?-\d+(?:\.\d+)*)(?=\s|$|[-–:])")
 #: Bare labels no workflow can produce. Classes, not transcripts.
 PLATFORM_PACK: dict[str, tuple[str, ...]] = {
     "teach": (

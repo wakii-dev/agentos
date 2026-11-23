@@ -387,7 +387,7 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
     if "digest" in config:
         from .notify_digest import run_digest
         return await run_digest(ctx, store=store, run=run, config=config, channel=channel,
-                                items=kwargs.get("items"))
+                                items=kwargs.get("items"), on_failure=on_failure)
     tenant_id = str(run.get("tenant_id") or "")
     ledger = {**keys, "tenant_id": tenant_id, "channel": channel}
     tokens = notify_targets.parse_tokens(config.get("recipients"))  # bad token ⇒ permanent

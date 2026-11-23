@@ -102,7 +102,7 @@ def test_reap_stale_runs_fails_orphaned_and_spares_fresh(pg_store):
 
     reaped = pg_store.reap_stale_runs(stale_seconds=4 * 3600)
 
-    assert reaped == 1
+    assert reaped == [stale]
     assert pg_store.get_run(stale)["status"] == "failed"
     # The fresh (recently started) run is NEVER reaped.
     assert pg_store.get_run(fresh)["status"] != "failed"
@@ -112,7 +112,7 @@ def test_reap_stale_runs_is_idempotent(pg_store):
     wf = _seed_workflow(pg_store, "wf_reaptest_idem")
     rid = pg_store.create_run(wf, "1.0.0", {"chain": "fptshop"}, "/tmp", "finance.lead")
     _backdate(pg_store, rid, hours=9)
-    assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == 1
+    assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == [rid]
     # Already terminal → a second pass reaps nothing (and never clobbers).
-    assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == 0
+    assert pg_store.reap_stale_runs(stale_seconds=4 * 3600) == []
     assert pg_store.get_run(rid)["status"] == "failed"

@@ -11,6 +11,7 @@ import { enumLabel, enumTitle } from "@/lib/enumLabel";
 import { fmtDateTime } from "@/lib/format";
 import type { DraftListItem } from "@/lib/types";
 import { defineMessages, t } from "@/lib/i18n";
+import { SHELL_PAGE_HEIGHT_CLASS } from "@/lib/shellLayout";
 
 const MSG = defineMessages({
   eyebrow: { id: "teach.team-create-page.eyebrow", defaultMessage: "Quản lý quy trình", description: "Dòng chữ nhỏ phía trên tiêu đề trang danh sách quy trình" },
@@ -117,7 +118,7 @@ export function TeamCreatePage() {
   const visibleItems = needle ? listItems.filter((d) => (d.name ?? "").toLocaleLowerCase().includes(needle)) : listItems;
 
   return (
-    <div className="flex flex-col lg:h-[calc(100dvh-4.5rem)] lg:overflow-hidden">
+    <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden`}>
       <div className="shrink-0">
         <section className="relative mb-6 overflow-hidden rounded-3xl border border-accent/20 bg-card px-6 py-6 shadow-[var(--shadow-card)] sm:px-8">
         <div className="pointer-events-none absolute -right-12 -top-20 h-48 w-48 rounded-full bg-domain-operations/15 blur-3xl" aria-hidden="true" />

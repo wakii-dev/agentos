@@ -25,7 +25,8 @@ its own small block:
   ``knowledge/sheet_relabel`` can re-label an already-ingested row
   (:func:`parse_row_block` → :func:`row_key`) and provably land on the label
   ingest would have produced.
-* The header row is the first row with ≥ 2 non-empty cells; a sheet with no
+* The header row is chosen by :func:`_header_index` (short non-date non-numeric
+  cells, data below; else the first row with ≥ 2 non-empty cells); a sheet with no
   such row (free text in column A) is rendered as paragraphs, one per row.
 * Values are read with ``data_only=True`` (cached formula results, never the
   formula text). Empty cells are skipped; no value is invented or reformatted
@@ -231,9 +232,54 @@ def _rows(ws: Any) -> Iterable[list[str]]:
             yield cells
 
 
+#: A header cell is a short column label. A cell longer than this is a sentence
+#: (a policy clause, a title), so the row holding it is prose, not the header.
+HEADER_CELL_MAX_CHARS = 60
+
+#: Cells a column label never is: a ``dd/mm/yyyy`` date or a pure number. Local on
+#: purpose — ``faq_gate`` drags migrations/ACL imports into the ingest path.
+_HEADER_DATE = re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")
+_HEADER_NUMBER = re.compile(r"^[+-]?\d+(?:[.,\s]\d+)*$")
+
+
+def _is_header_candidate(row: list[str], nxt: list[str] | None) -> bool:
+    filled = [i for i, c in enumerate(row) if c]
+    if len(filled) < 2:
+        return False
+    if nxt is None:
+        return False
+    for i in filled:
+        cell = row[i]
+        if len(cell) > HEADER_CELL_MAX_CHARS:
+            return False
+        if _HEADER_DATE.match(cell) or _HEADER_NUMBER.match(cell):
+            # A numeric label (a year column) is a real header only when the data
+            # under it is numeric too; a number/date beside a text row ("Thời gian
+            # áp dụng | 01/07/2022") is a statement, not a header.
+            below = nxt[i] if i < len(nxt) else ""
+            if not (_HEADER_DATE.match(below) or _HEADER_NUMBER.match(below)):
+                return False
+    return any(i < len(nxt) and nxt[i] for i in filled)
+
+
+def _header_index(rows: list[list[str]]) -> int | None:
+    """Index of the real header row, or ``None`` when no row has ≥ 2 filled cells.
+
+    The first row that is a plausible header: ≥ 2 non-empty cells, none longer than
+    :data:`HEADER_CELL_MAX_CHARS`, none a date or a pure number, and the next row
+    has a value under one of its columns. Title / "effective date" / policy rows
+    fail this and stay paragraphs. No row qualifying falls back to the first row
+    with ≥ 2 non-empty cells (the former rule).
+    """
+    for i, row in enumerate(rows):
+        if _is_header_candidate(row, rows[i + 1] if i + 1 < len(rows) else None):
+            return i
+    return next((i for i, r in enumerate(rows) if sum(1 for c in r if c) >= 2), None)
+
+
 def _render_sheet(name: str, rows: list[list[str]]) -> list[str]:
     out = [f"## {name}"]
-    header_idx = next((i for i, r in enumerate(rows) if sum(1 for c in r if c) >= 2), None)
+    header_idx = _header_index(rows)
     if header_idx is None:
         out.extend(" ".join(c for c in r if c) for r in rows)
         return out

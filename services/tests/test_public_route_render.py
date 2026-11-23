@@ -132,7 +132,7 @@ def test_every_forwarding_route_has_no_overall_timeout(dev_docs: list[dict]) -> 
 def test_deny_routes_precede_the_first_catch_all(dev_docs: list[dict]) -> None:
     http = _vs(dev_docs)["spec"]["http"]
     kinds = ["deny" if "directResponse" in r else "route" for r in http]
-    assert kinds[:3] == ["deny"] * 3 and "deny" not in kinds[3:]
+    assert kinds[:4] == ["deny"] * 4 and "deny" not in kinds[4:]
     last = http[-1]
     assert last["match"] == [{"uri": {"prefix": "/"}}] and last["name"] == "ui-v2"
 
@@ -180,3 +180,30 @@ def test_missing_required_value_fails_loud(args: tuple[str, ...]) -> None:
     )
     assert res.returncode != 0
     assert "is required" in res.stderr
+
+
+#: The headers every public response carries (#2327 H-8). CSP is report-only (it blocks nothing
+#: until it is measured against the real pages); HSTS belongs to Cloudflare, where TLS ends.
+SECURITY_HEADERS = {"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy",
+                    "Permissions-Policy", "Content-Security-Policy-Report-Only"}
+
+
+@pytest.mark.parametrize("values", ["values-dev-eks.yaml", "values-prod-eks.yaml"])
+def test_every_route_sets_the_same_security_headers(values: str) -> None:
+    """Deny routes included: no path of the host answers without the headers. Removing the
+    helper from one route (or the map from values) turns this red."""
+    args = ["-f", str(CHART / values)]
+    if values == "values-prod-eks.yaml":
+        args += ["--set", "gateway.ref=istio-system/istio-external-gateway"]
+    http = _vs(_render(*args))["spec"]["http"]
+    sets = []
+    for r in http:
+        got = ((r.get("headers") or {}).get("response") or {}).get("set") or {}
+        assert set(got) == SECURITY_HEADERS, (r["name"], sorted(got))
+        sets.append(got)
+    assert all(s == sets[0] for s in sets), "one header set for every route"
+    h = sets[0]
+    assert h["X-Content-Type-Options"] == "nosniff"
+    assert h["X-Frame-Options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in h["Content-Security-Policy-Report-Only"]
+    assert not {k.lower() for k in h} & {"content-security-policy", "strict-transport-security"}

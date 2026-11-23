@@ -27,7 +27,7 @@ from _pack_from_template_build import _level  # noqa: E402
 from _pack_from_template_source import CATALOG  # noqa: E402
 
 from services.tests._dwf_finish_support import (  # noqa: E402
-    omitted_steps, without_notice_gates,
+    omitted_steps, without_block_steps, without_notice_gates,
 )
 
 PACKS = cli.PACK_DIR
@@ -111,7 +111,8 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     included = _included_workflows(stem)
     shipped["workflows"] = [w for w in shipped["workflows"] if w["id"] not in included]
     for w in shipped["workflows"]:  # minus the generated notice approvals (TD-2035)
-        w["definition"]["steps"] = without_notice_gates(w["definition"]["steps"])
+        # and minus an included block (ib_*, not generated; #2302 W3 INC-12.1 ams_ticket_fields)
+        w["definition"]["steps"] = without_block_steps(without_notice_gates(w["definition"]["steps"]))
     draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(shipped)
     omit = omitted_steps(stem)  # the steps the owner dropped ("omit": true)
     draft = {wf: [s for s in steps if s[0] not in omit.get(wf, set())]
@@ -213,10 +214,11 @@ def test_an_authored_name_renames_the_workflow_and_its_definition(library):
     """#2057: the list reads wf.name, the run page definition.name — one authored value
     sets both (as HR-12a's 'HR-12a - …'); blank text is refused."""
     overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
-    overlay["workflows"].setdefault("wf_ams_w1_04", {})["name"] = "W1-04 - Synthetic"
+    overlay["workflows"].setdefault("wf_ams_w1_04", {})["name"] = "Synthetic"
     wf = next(w for w in _finish(PILOTS[0], overlay, library)["workflows"]
               if w["id"] == "wf_ams_w1_04")
-    assert wf["name"] == wf["definition"]["name"] == "W1-04 - Synthetic"
+    # #2367: the W1 overlay sets pack.name_code_prefix, so the code heads the authored name
+    assert wf["name"] == wf["definition"]["name"] == "WF-W1-04 - Synthetic"
     overlay["workflows"]["wf_ams_w1_04"]["name"] = " "
     with pytest.raises(fin.FinishError, match="name: must be non-empty text"):
         _finish(PILOTS[0], overlay, library)
@@ -362,7 +364,8 @@ def _h6_overlay() -> dict:
 
 def test_the_shipped_h6_includes_fragments_the_draft_does_not_have():
     included = _included_workflows(H6)
-    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e"}
+    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e",
+                        "wf_hr_12f"}
     draft_ids = {w["id"] for w in _load(cli.DRAFT_DIR / f"{H6}.json")["workflows"]}
     assert not included & draft_ids
     assert included <= {w["id"] for w in _load(PACKS / f"{H6}.json")["workflows"]}
@@ -515,6 +518,32 @@ def test_a_fragment_is_refused_loud(library, tmp_path, mutate, match):
     overlay["include_workflows"] = ["frag_a"]
     with pytest.raises(fin.FinishError, match=match):
         _finish_with(overlay, library, tmp_path)
+
+
+def test_a_fragment_binds_another_pack_s_table_only_through_external_tables(library, tmp_path):
+    """#2333: a fragment reading a table another pack owns (W2 SR-22/23 → W1's
+    ams_required_fields) lists it in ``external_tables`` — the SAME rule as a block's
+    (``_pack_from_template_blocks``): not declared and not listed ⇒ refused; listed ⇒ bound by
+    name, not copied into the pack; the key never lands on the finished workflow."""
+    frag = _fragment()
+    frag.pop("tables")
+    overlay = _h6_overlay()
+    overlay["include_workflows"] = ["frag_a"]
+    for listed in (None, ["another_table"]):
+        if listed is not None:
+            frag["external_tables"] = listed
+        _write(tmp_path, frag_a=frag)
+        with pytest.raises(fin.FinishError, match=r"binds table\(s\) \['fragment_codes'\]"):
+            _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    frag["external_tables"] = ["fragment_codes"]
+    _write(tmp_path, frag_a=frag)
+    pack = _finish_with(copy.deepcopy(overlay), library, tmp_path)
+    assert "fragment_codes" not in [t["name"] for t in pack["tables"]]
+    assert pack["workflows"][1] == frag["workflow"] and "external_tables" not in pack["workflows"][1]
+    frag["external_tables"] = ["fragment_codes", "fragment_codes"]
+    _write(tmp_path, frag_a=frag)
+    with pytest.raises(fin.FinishError, match="distinct non-empty names"):
+        _finish_with(copy.deepcopy(overlay), library, tmp_path)
 
 
 def test_a_fragment_replaces_a_draft_workflow_only_when_the_overlay_held_it_back(

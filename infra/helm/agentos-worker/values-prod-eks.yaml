@@ -20,9 +20,12 @@ tolerations:
     effect: NoSchedule
 
 # Sizing for 500 users (devops-prod-requirements §9): worker 2 (HPA 2–5), browser pool 1.
+# #2322 (measured on prod 2026-11-19): bursts of 100–670m/pod every ~3 min (ticket poll +
+# presidio NER) read as 70–80% of the old 250m request and scaled to 5 each time. CPU request
+# 500m (B: "tăng cpu"); memory stays 2Gi (peak 1047Mi + ~625Mi pandas spike ≈ 1.67Gi).
 resources:
   requests:
-    cpu: 250m
+    cpu: 500m
     memory: 2Gi
   limits:
     cpu: "2"
@@ -31,6 +34,12 @@ hpa:
   enabled: true
   minReplicas: 2
   maxReplicas: 5
+  behavior:
+    # Prod deviates from the base "scaleUp default (fast)": the longest periodic burst is 38 s,
+    # so a 120 s window ignores it while a real ingest (minutes) still scales, ≤ 2 min late.
+    # scaleDown is merged from values.yaml (600 s, 1 pod / 300 s).
+    scaleUp:
+      stabilizationWindowSeconds: 120
 pdb:
   enabled: true
 dbPool:
@@ -67,7 +76,7 @@ externalSecrets:
   # ONE secret /agentos/prod/agentos-worker, nested JSON {"<path>": {"<property>": …}}.
   keyPrefix: /agentos/prod
   bundle: agentos-worker
-  anthropicApiKey: false   # every LLM tier on the H100 (B 2026-11-18)
+  anthropicApiKey: true   # FAQ tier only (ADR-0084, B 2026-11-19, #2306)
   # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
   # read flat, outside the bundle.
   pathOverrides:
@@ -129,9 +138,9 @@ env:
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
   LLM_DECISION_ENABLED: "true"
   LLM_DECISION_TOP_LOGPROBS: "20"
-  LLM_PROVIDER_FAQ: "openai_compat"
-  LLM_MODEL_FAQ: "google/gemma-4-26B-A4B-it"
-  LLM_EXTRA_BODY_FAQ: '{"reasoning_effort":"none"}'
+  LLM_PROVIDER_FAQ: "anthropic"
+  LLM_MODEL_FAQ: "claude-opus-5-5"
+  LLM_TOOL_CHOICE_FAQ: "auto"   # Opus 5.5 refuses forced tool_choice (400); gateway sends auto
   AGENTOS_RERANK_BACKEND: "tei"
   AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
   AGENTOS_RERANK_TIMEOUT_S: "2.0"
@@ -142,7 +151,7 @@ env:
   AGENTOS_FPTCHAT_TIMEOUT_S: "10"
   AGENTOS_FPTCHAT_MAX_RETRIES: "3"
   AGENTOS_LOG_CENTER_ENABLED: "true"
-  AGENTOS_LOG_CENTER_URL: "https://log-ingest.ict.frt.vn"
+  AGENTOS_LOG_CENTER_URL: "https://han-log-ingest.ict.frt.vn"
   AGENTOS_DOC_LIMIT_DOCX_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_MD_BYTES: "26214400"

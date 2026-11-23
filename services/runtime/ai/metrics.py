@@ -263,3 +263,10 @@ RUN_FORM_OPTIONS = Counter(  # owner: api/_run_form_options (run-form-options-da
     "of a form that declares no source (no_source)",
     ["outcome"],
 )
+# #2327 H-28: the Presidio/spaCy build at process start. ``outcome`` ∈ ready | unavailable
+# (latched by ``_engine``) | error (an unexpected fault — the lazy path still retries).
+NER_PREWARM = Counter(  # owner: ai/redactor_ner
+    "agentos_ner_prewarm_total",
+    "NER engine builds at process start (api lifespan, worker prewarm), by outcome",
+    ["outcome"],
+)

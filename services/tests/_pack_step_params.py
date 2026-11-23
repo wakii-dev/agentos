@@ -32,7 +32,7 @@ def _library() -> dict[tuple[str, str], dict]:
 def effective_step(step: dict) -> dict:
     """``step`` with ``params`` = the op params of its bound library definition after
     ``apply_params``. Fail loud: an unknown ``skill_ref`` or a definition whose spec has
-    not exactly one parametrised op (no single "the step's params") raises."""
+    multiple ops carries ``resolved_spec`` instead of pretending to have single params."""
     if not isinstance(step, dict) or "skill_ref" not in step or "params" in step:
         return step
     from services.runtime.workforce_seed.skill_library import apply_params
@@ -46,8 +46,7 @@ def effective_step(step: dict) -> dict:
     ops = [op for op in spec.get("operations") or []
            if isinstance(op, dict) and isinstance(op.get("params"), dict)]
     if len(ops) != 1:
-        raise ValueError(f"step {step.get('id')!r}: {key[0]}@{key[1]} has {len(ops)} "
-                         "parametrised operations — no single effective params")
+        return {**step, "resolved_spec": copy.deepcopy(spec)}
     return {**step, "params": copy.deepcopy(ops[0]["params"])}
 
 

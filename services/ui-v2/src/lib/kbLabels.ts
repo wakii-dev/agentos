@@ -68,6 +68,9 @@ export const SCOPE_BANNER = {
  */
 export const INTENT_CARD = {
   get openRun(): string { return t(KBL.intentOpenRun); },
+  get sessionWait(): string { return t(KBL.intentSessionWait); },
+  get edit(): string { return t(KBL.intentEdit); },
+  get editBack(): string { return t(KBL.intentEditBack); },
   get clarifyGroup(): string { return t(KBL.intentClarifyGroup); },
   steps: (done: number, total: number) => (total ? t(KBL.intentSteps, { done, total }) : ""),
 };

@@ -1,44 +1,51 @@
 /**
  * Ô chọn có tìm cho một ô sửa được của phiếu duyệt (spec access-request-chat-self-service
- * R-6/R-10): lựa chọn do server nạp từ hệ thống gốc bằng PAT của người duyệt
- * (`approvalAmendmentsApi.options`), không có danh sách chép tay ở FE. Giá trị quy trình đề xuất
- * (`suggested: true`) đứng đầu, có nhãn "Đề xuất" (R-11). Cùng khuôn với
- * `components/kb/DocumentPicker.tsx` (combobox + listbox, gõ xong mới gọi API).
+ * R-6/R-10; hình dạng dropdown: spec approval-picker-dropdown R-1..R-4, R-9): lựa chọn do
+ * server nạp từ hệ thống gốc bằng PAT của người duyệt (`approvalAmendmentsApi.options`),
+ * không có danh sách chép tay ở FE. Khi đóng là một nút hiện NGƯỜI ĐANG CHỌN (tên đậm, mã
+ * nhỏ, nhãn nguồn, mũi tên ▾); mở ra là khung có ô tìm (`ApprovalOptionList`). Mẫu bàn phím:
+ * WAI-ARIA APG "select-only combobox" (focus ở ô tìm, `aria-activedescendant`).
  *
  * Danh sách chỉ là ĐỀ XUẤT (R-11, T-22): chữ đã gõ mà không trùng giá trị nào có một dòng
  * "Dùng giá trị đã gõ" — kể cả khi danh sách rỗng hay không nạp được. Chữ gõ mà chưa chọn
- * được báo lên nơi gọi (`onTermChange`) để hộp duyệt không âm thầm bỏ nó.
+ * được báo lên nơi gọi (`onTermChange`) để hộp duyệt không âm thầm bỏ nó (đóng khung KHÔNG
+ * xoá chữ đó).
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { defineMessages, t } from "@/lib/i18n";
 import { useDebouncedValue } from "@/lib/kbDebounce";
-import { formatApiError } from "@/lib/teachErrors";
-import { USE_TYPED_LABEL, approvalAmendmentsApi, type ApprovalOption } from "@/lib/approvalAmendments";
+import { OFF_SUGGESTED_LABEL, approvalAmendmentsApi, type ApprovalOption } from "@/lib/approvalAmendments";
 import { cn } from "@/lib/format";
-import { Badge, Spinner, TextInput } from "@/components/ui";
+import { Badge } from "@/components/ui";
+import {
+  ApprovalOptionList, LIST_MSG, buildEntries, optionDomId, type ListEntry,
+} from "@/components/approvals/ApprovalOptionList";
 
 const MSG = defineMessages({
-  placeholderSelected: { id: "work.approvals.picker.placeholder-selected", defaultMessage: "Đang chọn: {value} — gõ để tìm giá trị khác…", description: "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn" },
-  placeholder: { id: "work.approvals.picker.placeholder", defaultMessage: "Gõ để tìm…", description: "Placeholder ô tìm lựa chọn" },
-  results: { id: "work.approvals.picker.results", defaultMessage: "Kết quả tìm", description: "aria-label danh sách kết quả tìm" },
-  searching: { id: "work.approvals.picker.searching", defaultMessage: "Đang tìm…", description: "Spinner khi đang tìm lựa chọn" },
-  loadError: { id: "work.approvals.picker.load-error", defaultMessage: "Không tải được lựa chọn — kiểm tra kết nối cá nhân của bạn rồi thử lại.", description: "Lỗi khi nạp lựa chọn từ server" },
-  noMatch: { id: "work.approvals.picker.no-match", defaultMessage: "Không có lựa chọn nào khớp.", description: "Không có lựa chọn khớp chữ đã gõ" },
-  typedHint: { id: "work.approvals.picker.typed-hint", defaultMessage: "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.", description: "Ghi chú dưới dòng Dùng giá trị đã gõ" },
-  suggestedTag: { id: "work.approvals.picker.suggested", defaultMessage: "Đề xuất", description: "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)" },
-  hasMore: { id: "work.approvals.picker.has-more", defaultMessage: "Còn nữa — gõ thêm để thu hẹp.", description: "Còn nhiều kết quả hơn — gõ thêm để lọc" },
+  choose: { id: "work.approvals.picker.choose", defaultMessage: "— Chọn —", description: "Chữ của ô chọn khi chưa chọn giá trị nào" },
+  add: { id: "work.approvals.picker.add", defaultMessage: "+ Thêm", description: "Chữ nút mở danh sách của ô nhiều giá trị (thêm một giá trị)" },
 });
 
 export function ApprovalOptionPicker({
-  approvalId, inputName, inputId, value, values, disabled, describedBy, invalid, onPick, onTermChange,
+  approvalId, inputName, inputId, value, valueLabel, tag, selectedValues, mode = "single",
+  values, disabled, describedBy, invalid, onPick, onTermChange,
 }: {
   approvalId: string;
   inputName: string;
-  /** `id` của ô gõ tìm — `<label htmlFor>` của nơi gọi trỏ vào đây. */
+  /** `id` của nút ô chọn — `<label htmlFor>` của nơi gọi trỏ vào đây. */
   inputId: string;
+  /** Giá trị đang chọn ("" = chưa chọn; ô `add` luôn để rỗng). */
   value: string;
+  /** Tên của `value` khi biết (`labels`); vắng ⇒ chỉ hiện mã. Không bao giờ đoán. */
+  valueLabel?: string | null;
+  /** Nhãn nguồn của giá trị đang chọn: quy trình đề xuất / nằm ngoài đề xuất (R-2). */
+  tag?: "suggested" | "off" | null;
+  /** Các giá trị được đánh dấu ✓ trong danh sách (mặc định `[value]`; ô `add` = các giá trị đã thêm). */
+  selectedValues?: string[];
+  /** `single` = chọn một giá trị; `add` = nút "+ Thêm" của ô nhiều giá trị (R-6). */
+  mode?: "single" | "add";
   /** Các ô đang sửa trên phiếu — danh sách phụ thuộc ô khác đọc theo đó (#1831). */
   values?: Record<string, string>;
   disabled?: boolean;
@@ -48,9 +55,14 @@ export function ApprovalOptionPicker({
   /** Chữ đang gõ trong ô tìm (rỗng sau khi chọn) — chữ chưa chọn không được mất âm thầm. */
   onTermChange?: (term: string) => void;
 }) {
-  const listId = `${useId()}-list`;
+  const uid = useId();
+  const listId = `${uid}-list`;
+  const searchId = `${uid}-search`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const q = useDebouncedValue(term.trim());
 
   const results = useQuery({
@@ -59,108 +71,124 @@ export function ApprovalOptionPicker({
     enabled: open,
     retry: false,
   });
-  const rows = results.data?.items ?? [];
-  const reason = typeof results.data?.reason === "string" ? results.data.reason.trim() : "";
+  const rows = useMemo(() => results.data?.items ?? [], [results.data]);
   const typed = term.trim();
-  const offerTyped = typed !== "" && !rows.some((option) => option.value === typed);
+  const entries = useMemo(() => buildEntries(rows, typed), [rows, typed]);
+  const selectedKey = (selectedValues ?? (value ? [value] : [])).join("\n");
+  const selected = useMemo(() => (selectedKey ? selectedKey.split("\n") : []), [selectedKey]);
+  const hasSuggested = rows.some((option) => option.suggested === true);
+  const activeIndex = Math.min(active, Math.max(entries.length - 1, 0));
+
+  // Mở / có kết quả mới ⇒ nổi bật giá trị đang chọn (nếu có trong danh sách), không thì dòng đầu.
+  useEffect(() => {
+    if (!open) return;
+    const at = entries.findIndex((e) => e.kind === "option" && selected.includes(e.option.value));
+    setActive(Math.max(at, 0));
+  }, [open, entries, selected]);
+
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (open && entries.length > 0) {
+      document.getElementById(optionDomId(listId, activeIndex))?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [open, entries.length, activeIndex, listId]);
 
   function changeTerm(next: string) {
     setTerm(next);
     onTermChange?.(next);
   }
 
-  const hasSuggested = rows.some((option) => option.suggested === true);
+  function close(returnFocus: boolean) {
+    setOpen(false);
+    if (returnFocus) triggerRef.current?.focus();
+  }
 
-  function pick(option: ApprovalOption) {
+  function pick(entry: ListEntry) {
+    const { option } = entry;
     // có đề xuất mà chọn giá trị khác ⇒ `suggested: false` để nơi gọi gắn cờ (R-11)
     onPick(hasSuggested ? { ...option, suggested: option.suggested === true } : option);
     changeTerm("");
-    setOpen(false);
+    close(true);
   }
 
+  function onSearchKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive(Math.min(activeIndex + 1, entries.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive(Math.max(activeIndex - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (entries[activeIndex]) pick(entries[activeIndex]);
+    } else if (e.key === "Escape") {
+      e.stopPropagation(); // đóng danh sách, không đóng cả hộp duyệt
+      close(true);
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  }
+
+  const adding = mode === "add";
   return (
-    // Focus rời khỏi cả ô tìm lẫn danh sách (bấm ra ngoài, Tab đi) ⇒ đóng danh sách (#1968).
+    // Focus rời khỏi cả nút lẫn khung (bấm ra ngoài, Tab đi) ⇒ đóng danh sách (#1968).
     <div className="relative" onBlur={(e) => {
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
     }}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-        aria-hidden="true" />
-      <TextInput
+      <button
+        ref={triggerRef}
         id={inputId}
-        className="w-full pl-9"
+        type="button"
         role="combobox"
+        aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && entries.length > 0 ? optionDomId(listId, activeIndex) : undefined}
         aria-describedby={describedBy}
         aria-invalid={invalid ? true : undefined}
-        autoComplete="off"
         disabled={disabled}
-        value={term}
-        placeholder={value ? t(MSG.placeholderSelected, { value }) : t(MSG.placeholder)}
-        onFocus={() => setOpen(true)}
-        onChange={(e) => {
-          changeTerm(e.target.value);
-          setOpen(true);
-        }}
+        // Safari / Firefox (macOS) do not focus a button on click: without this the search box
+        // would blur first (closing the list) and the click would then reopen it
+        onMouseDown={(e) => { if (open) e.preventDefault(); }}
+        onClick={() => setOpen((v) => !v)}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && open) {
-            e.stopPropagation(); // đóng danh sách, không đóng cả hộp duyệt
-            setOpen(false);
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
           }
         }}
-      />
+        className={cn(
+          "flex w-full items-center gap-2 rounded-xl border bg-card-2 px-3 py-2 text-left text-sm text-ink transition duration-200",
+          "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60",
+          open ? "border-accent" : "border-line",
+        )}>
+        <span className="min-w-0 flex-1 truncate">
+          {adding ? <span className="text-muted">{t(MSG.add)}</span> : value ? (
+            <>
+              <span className="font-semibold" data-i18n="user-content">{valueLabel ?? value}</span>
+              {valueLabel && <span className="ml-2 text-xs text-muted" data-i18n="user-content">{value}</span>}
+            </>
+          ) : <span className="text-muted">{t(MSG.choose)}</span>}
+        </span>
+        {!adding && value && tag === "suggested" && (
+          <Badge className="bg-status-ok-bg text-status-ok">{t(LIST_MSG.suggestedTag)}</Badge>
+        )}
+        {!adding && value && tag === "off" && (
+          <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>
+        )}
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted transition", open && "rotate-180")} aria-hidden="true" />
+      </button>
       {open && (
-        <ul id={listId} role="listbox" aria-label={t(MSG.results)}
-          className="absolute z-20 mt-1 max-h-64 w-full scrollbar-ui overflow-auto rounded-xl border border-line bg-card p-1 shadow-[var(--shadow-card)]">
-          {results.isLoading && <li className="px-3 py-2"><Spinner label={t(MSG.searching)} /></li>}
-          {results.isError && (
-            <li className="px-3 py-2 text-xs text-status-err" role="alert">
-              {formatApiError(results.error, t(MSG.loadError))}
-            </li>
-          )}
-          {results.isSuccess && rows.length === 0 && (reason ? (
-            // Server trả 200 + `reason` khi không nạp được nguồn (vd thiếu PAT) — nêu lý do,
-            // KHÔNG giả làm "không khớp".
-            <li className="px-3 py-2 text-xs text-status-warn" role="status" aria-live="polite" data-i18n="user-content">
-              {reason}
-            </li>
-          ) : (
-            <li className="px-3 py-2 text-xs text-muted">{t(MSG.noMatch)}</li>
-          ))}
-          {rows.map((option) => (
-            <li key={option.value} role="option" aria-selected={option.value === value}>
-              <button type="button" onClick={() => pick(option)}
-                className={cn(
-                  "w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition",
-                  "hover:bg-card-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                )}>
-                <span className="flex items-center gap-2">
-                  <span className="truncate font-medium" data-i18n="user-content">{option.label}</span>
-                  {option.suggested && (
-                    <Badge className="bg-status-ok-bg text-status-ok">{t(MSG.suggestedTag)}</Badge>
-                  )}
-                </span>
-                {option.label !== option.value && <span className="block text-xs text-muted">{option.value}</span>}
-              </button>
-            </li>
-          ))}
-          {offerTyped && (
-            <li role="option" aria-selected={false}>
-              <button type="button" onClick={() => pick({ value: typed, label: typed })}
-                className={cn(
-                  "w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition",
-                  "hover:bg-card-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                )}>
-                <span className="block truncate font-medium">{t(USE_TYPED_LABEL)}: «{typed}»</span>
-                <span className="block text-xs text-muted">{t(MSG.typedHint)}</span>
-              </button>
-            </li>
-          )}
-          {results.data?.has_more && (
-            <li className="px-3 py-2 text-xs text-muted">{t(MSG.hasMore)}</li>
-          )}
-        </ul>
+        // giữ focus ở ô tìm khi bấm vào dòng (một số trình duyệt không focus nút khi click)
+        <div onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== "INPUT") e.preventDefault(); }}>
+          <ApprovalOptionList listId={listId} searchId={searchId} term={term} entries={entries}
+            activeIndex={activeIndex} selectedValues={selected} query={results}
+            onTermChange={changeTerm} onKeyDown={onSearchKey} onActive={setActive} onPick={pick}
+            searchRef={searchRef} />
+        </div>
       )}
     </div>
   );

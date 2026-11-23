@@ -1,0 +1,43 @@
+{
+  "_comment": [
+    "pack_lint ticket_note (#2335, R-6): what a use case's ticket_note hand-off may not write into the project-team comment. Case-insensitive Python regex. Ratchet: scripts/.ticket-note-baseline.tsv."
+  ],
+  "forbidden": [
+    {
+      "label": "chuyển PL",
+      "pattern": "chuyển\\s+pl"
+    },
+    {
+      "label": "người phụ trách",
+      "pattern": "người\\s+phụ\\s+trách"
+    },
+    {
+      "label": "AMS + việc",
+      "pattern": "\\bams\\s+[^\\W\\d_]"
+    },
+    {
+      "label": "aegis",
+      "pattern": "\\baegis\\b"
+    },
+    {
+      "label": "isPayment",
+      "pattern": "ispayment"
+    },
+    {
+      "label": "đọc từ ảnh",
+      "pattern": "trên\\s+ảnh|đọc\\s+từ\\s+ảnh|xem\\s+ảnh"
+    },
+    {
+      "label": "RSA",
+      "pattern": "\\brsa\\b"
+    },
+    {
+      "label": "OMS",
+      "pattern": "\\boms\\b"
+    },
+    {
+      "label": "tiêu đề kết quả kiểm tra",
+      "pattern": "tóm\\s+tắt\\s+kết\\s+quả\\s+kiểm\\s+tra|kết\\s+quả\\s+kiểm\\s+tra\\s+(của|từ)\\s+(nhân\\s+viên\\s+số\\s+)?agentos"
+    }
+  ]
+}

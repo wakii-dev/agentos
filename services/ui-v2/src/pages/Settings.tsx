@@ -12,8 +12,8 @@
  *   • Bảo mật: MFA/SSO/phiên thiết bị sống ở Keycloak và nền tảng không có API
  *     cho chúng ⇒ dẫn người dùng tới trang tự quản tài khoản thật thay vì bày
  *     các công tắc giả.
- *   • Giao diện sáng/tối đi theo cài đặt hệ điều hành (ui-v2 chưa có công tắc
- *     chủ đề riêng) — nói rõ, không dựng một select không có tác dụng.
+ *   • Giao diện sáng/tối: ô chọn Sáng / Tối / Theo hệ thống (`ThemeSetting`, lib/theme)
+ *     nằm cạnh ô Ngôn ngữ trong thẻ "Ngôn ngữ & giao diện".
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -25,6 +25,7 @@ import { Badge, Button, Card, ErrorNote, Field, PageHeader, Spinner } from "@/co
 import { CheckboxField, SavedNote, SelectInput } from "@/components/admin/adminUi";
 import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { ThemeSetting } from "@/components/settings/ThemeSetting";
 import { RoleCodeToggle, RoleNames } from "@/components/admin/RoleName";
 
 const MSG = defineMessages({
@@ -45,7 +46,6 @@ const MSG = defineMessages({
   langLoadError: { id: "settings.locale.load-error", defaultMessage: "Không tải được bộ chữ của ngôn ngữ này. Thử lại sau.", description: "Lỗi khi nạp bộ chữ ngôn ngữ thất bại (mạng)" },
   optVi: { id: "settings.locale.option-vi", defaultMessage: "Tiếng Việt", description: "Tên lựa chọn tiếng Việt trong ô ngôn ngữ" },
   optEn: { id: "settings.locale.option-en", defaultMessage: "English", description: "Tên lựa chọn tiếng Anh trong ô ngôn ngữ" },
-  theme: { id: "settings.locale.theme-note", defaultMessage: "Giao diện sáng/tối đi theo cài đặt của hệ điều hành — chưa có công tắc chủ đề riêng trong ứng dụng.", description: "Ghi chú: chủ đề sáng/tối đi theo hệ điều hành" },
   notify: { id: "settings.notify.title", defaultMessage: "Thông báo", description: "Tiêu đề thẻ thông báo" },
   loadingNotify: { id: "settings.notify.loading", defaultMessage: "Đang tải tuỳ chọn thông báo…", description: "Spinner khi tải kênh thông báo" },
   notifyError: { id: "settings.notify.load-error", defaultMessage: "Không tải được tuỳ chọn thông báo.", description: "Lỗi tải kênh thông báo" },
@@ -167,9 +167,7 @@ export function SettingsPage() {
               <option value="en">{t(MSG.optEn)}</option>
             </SelectInput>
           </Field>
-          <p className="text-sm text-muted">
-            {t(MSG.theme)}
-          </p>
+          <ThemeSetting />
         </Card>
 
         <Card className="flex flex-col gap-3">

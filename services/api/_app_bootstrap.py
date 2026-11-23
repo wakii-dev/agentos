@@ -31,6 +31,7 @@ from .config import (
     get_require_temporal,
     get_signal_reconciler_interval_seconds,
 )
+from ..runtime import run_failure_alert
 from ..runtime.store_boot import boot_step
 
 logger = logging.getLogger("agentos.api")
@@ -318,12 +319,11 @@ async def signal_reconciler_loop() -> None:
     while True:
         try:
             await asyncio.sleep(interval)
-            # Backstop reaper: fail runs stuck NON-terminal way past any real duration
-            # (orphaned by a worker/Postgres crash) so they never sit 'running' forever
-            # and are findable as 'done'. Pure DB op — runs regardless of Temporal mode.
-            # Best-effort: a reap error must not kill the loop.
+            # Backstop reaper (pure DB op, any Temporal mode; an error never kills the loop):
+            # fail orphaned NON-terminal runs; their G-8 failure alerts go to a background thread.
             try:
-                _app_mod._store.reap_stale_runs(stale_seconds=_STALE_RUN_REAP_SECONDS)
+                run_failure_alert.alert_reaped(
+                    _app_mod._store.reap_stale_runs(stale_seconds=_STALE_RUN_REAP_SECONDS))
             except Exception as exc:  # noqa: BLE001 — reaper is a backstop, never fatal
                 logger.warning("stale-run reaper failed: %s", exc)
             # Gate on prod-durable mode: in dev (no required Temporal) the

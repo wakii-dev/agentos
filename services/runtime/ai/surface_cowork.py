@@ -475,10 +475,22 @@ def park_confirmation(
         principal_sub=str(getattr(principal, "username", "")),
         title=f"Xác nhận: {name}", worker_id=context.get("worker_id"),
         workflow_id=context.get("workflow_id"))
-    card = cards.confirm_from_plan(
-        plan, definition=context.get("definition") or {},
-        title=f"Xác nhận {name.lower()}")
+    definition = context.get("definition") or {}
+    card = cards.confirm_from_plan(plan, definition=definition, title=f"Xác nhận {name.lower()}",
+                                   edit_form=_edit_form_of(plan, definition, name, tenant_id))
     return task_id, card
+
+
+def _edit_form_of(plan: Any, definition: Mapping[str, Any], name: str,
+                  tenant_id: str) -> dict[str, Any] | None:
+    """The "Sửa" form of a plain workflow run; a tool / sheet plan has none (not its inputs)."""
+    from services.runtime.ai.chat_card_form import edit_form
+    from services.runtime.ai.mcp_chat_plan import is_tool_plan
+    from services.runtime.intent.slots import tenant_today
+
+    if getattr(plan, "kind", "") != "run_workflow" or is_tool_plan(plan.kind, plan.target):
+        return None
+    return edit_form(definition, plan, title=name, today=tenant_today(tenant_id))
 
 
 __all__ = [

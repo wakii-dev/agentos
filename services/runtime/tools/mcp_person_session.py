@@ -128,6 +128,14 @@ def is_session_wait(source: str | None) -> bool:
         (WAIT_SOURCE + _APPROVER_PART, WAIT_SOURCE + _ACTOR_PART))
 
 
+def session_wait_actor(source: str | None) -> str | None:
+    """The per-item acting person a session wait parks on (``:actor:<person>``, #2418) — the
+    one who must sign in again, often NOT the person reading the chat (a chosen Monitor)."""
+    text = str(source or "")
+    prefix = WAIT_SOURCE + _ACTOR_PART
+    return (text[len(prefix):].strip() or None) if text.startswith(prefix) else None
+
+
 def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
                 token: str) -> bool:
     """Write ``token`` into the slot ``wait``'s parked step reads, as that step reads it

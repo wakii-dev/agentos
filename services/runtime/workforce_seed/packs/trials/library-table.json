@@ -1,7 +1,9 @@
 {
   "_comment": [
     "Contract cases of library-table (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
-    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
+    "ams-inc-15-1-aegis #2297: table_row_window@1.1.0 — group_by windows each order's rows apart (A: a2 with 1 above, B: b3 with 1 above).",
+    "hr-16-work-assignment-decision #2343: table_group_summary@1.1.0 — join_unique merges one person's duplicate titles (same text once, different text on a new line); sort_groups=false keeps shop order of first appearance."
   ],
   "cases": [
     {
@@ -1961,6 +1963,81 @@
       ]
     },
     {
+      "skill_id": "table_row_window",
+      "version": "1.1.0",
+      "params": {
+        "match_column": "code",
+        "before": 1,
+        "after": 0,
+        "flag_column": "main",
+        "group_by": "ord"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ord": "A",
+            "code": "a1"
+          },
+          {
+            "ord": "A",
+            "code": "a2"
+          },
+          {
+            "ord": "B",
+            "code": "b1"
+          },
+          {
+            "ord": "A",
+            "code": "a3"
+          },
+          {
+            "ord": "B",
+            "code": "b2"
+          },
+          {
+            "ord": "B",
+            "code": "b3"
+          }
+        ],
+        "match_value": "a2,b3",
+        "nearest_value": ""
+      },
+      "expect": {
+        "rows_window": [
+          {
+            "ord": "A",
+            "code": "a1",
+            "main": ""
+          },
+          {
+            "ord": "A",
+            "code": "a2",
+            "main": "x"
+          },
+          {
+            "ord": "B",
+            "code": "b2",
+            "main": ""
+          },
+          {
+            "ord": "B",
+            "code": "b3",
+            "main": "x"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "match_column": "code",
+            "before": "two",
+            "after": 0
+          },
+          "match": "rules/0/before"
+        }
+      ]
+    },
+    {
       "skill_id": "plan_time_slices",
       "version": "1.0.0",
       "params": {
@@ -2049,6 +2126,73 @@
           "match": "interval_seconds"
         }
       ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.1.0",
+      "params": {
+        "group_by": [
+          "shopCode",
+          "employeeCode"
+        ],
+        "sort_groups": false,
+        "aggregations": [
+          {
+            "field": "chuc_vu",
+            "func": "join_unique",
+            "as": "chuc_vu"
+          },
+          {
+            "field": "cong_viec",
+            "func": "join_unique",
+            "as": "cong_viec"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "shopCode": "B",
+            "employeeCode": "2",
+            "chuc_vu": "Dược sĩ",
+            "cong_viec": "Kho"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc",
+            "cong_viec": "Khám"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc",
+            "cong_viec": "Khám"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Điều dưỡng",
+            "cong_viec": "Tiêm"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "shopCode": "B",
+            "employeeCode": "2",
+            "chuc_vu": "Dược sĩ",
+            "cong_viec": "Kho"
+          },
+          {
+            "shopCode": "A",
+            "employeeCode": "1",
+            "chuc_vu": "Nhân sự khám sàng lọc\nĐiều dưỡng",
+            "cong_viec": "Khám\nTiêm"
+          }
+        ]
+      }
     }
   ]
 }

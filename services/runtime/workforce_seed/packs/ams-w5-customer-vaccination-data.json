@@ -527,7 +527,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
+        "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
         "steps": [
           {
             "depends_on": [],
@@ -751,7 +751,7 @@
           "xoá lịch sử mũi tiêm của KH"
         ]
       },
-      "name": "Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
+      "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1",
       "status": "published",
       "triggers": [
@@ -759,7 +759,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -1188,7 +1188,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng",
+        "name": "SR-01.2 - Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng",
         "steps": [
           {
             "depends_on": [],
@@ -1389,7 +1389,7 @@
           "khoá tài khoản IAM của nhân viên nghỉ việc"
         ]
       },
-      "name": "Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng",
+      "name": "SR-01.2 - Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2",
       "status": "published",
       "triggers": [
@@ -1397,7 +1397,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -1826,7 +1826,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
+        "name": "SR-04.1 - Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
         "steps": [
           {
             "approver_role": "ams.approver",
@@ -1960,7 +1960,7 @@
           "kiểm tra tin nhắn ZNS nhắc lịch hẹn"
         ]
       },
-      "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
+      "name": "SR-04.1 - Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàng",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.1",
       "status": "published",
       "triggers": [
@@ -1968,7 +1968,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -2397,7 +2397,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình",
+        "name": "SR-04.2 - Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình",
         "steps": [
           {
             "approver_role": "ams.approver",
@@ -2531,7 +2531,7 @@
           "phân quyền IAM cho user mới"
         ]
       },
-      "name": "Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình",
+      "name": "SR-04.2 - Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2",
       "status": "published",
       "triggers": [
@@ -2539,7 +2539,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -2968,7 +2968,7 @@
             "type": "string"
           }
         ],
-        "name": "Lỗi đẩy mũi tiêm lên cổng báo lỗi \"Lỗi đẩy tiêm TCQG\"",
+        "name": "SR-11.1 - Lỗi đẩy mũi tiêm lên cổng báo lỗi \"Lỗi đẩy tiêm TCQG\"",
         "steps": [
           {
             "depends_on": [],
@@ -3068,7 +3068,7 @@
           "xuất data chuỗi Vaccine theo template excel"
         ]
       },
-      "name": "Lỗi đẩy mũi tiêm lên cổng báo lỗi \"Lỗi đẩy tiêm TCQG\"",
+      "name": "SR-11.1 - Lỗi đẩy mũi tiêm lên cổng báo lỗi \"Lỗi đẩy tiêm TCQG\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-11.1",
       "status": "published",
       "triggers": [
@@ -3076,7 +3076,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -3505,7 +3505,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ kiểm tra thông tin KH",
+        "name": "SR-14.1 - Hỗ trợ kiểm tra thông tin KH",
         "steps": [
           {
             "depends_on": [],
@@ -3620,7 +3620,7 @@
           "đơn hàng Long Châu thiếu phiếu thu"
         ]
       },
-      "name": "Hỗ trợ kiểm tra thông tin KH",
+      "name": "SR-14.1 - Hỗ trợ kiểm tra thông tin KH",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1",
       "status": "published",
       "triggers": [
@@ -3628,7 +3628,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     {
       "data_classes": [
@@ -4058,7 +4058,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ kiểm tra thông tin ZNS/SMS",
+        "name": "SR-15.1 - Hỗ trợ kiểm tra thông tin ZNS/SMS",
         "steps": [
           {
             "approver_role": "ams.approver",
@@ -4213,7 +4213,7 @@
           "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả"
         ]
       },
-      "name": "Hỗ trợ kiểm tra thông tin ZNS/SMS",
+      "name": "SR-15.1 - Hỗ trợ kiểm tra thông tin ZNS/SMS",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-15.1",
       "status": "published",
       "triggers": [
@@ -4221,7 +4221,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -4649,7 +4649,7 @@
             "type": "string"
           }
         ],
-        "name": "Cập nhật Account tiêm chủng quốc gia",
+        "name": "SR-16.1 - Cập nhật Account tiêm chủng quốc gia",
         "steps": [
           {
             "depends_on": [],
@@ -4749,7 +4749,7 @@
           "kiểm tra lịch hẹn tiêm của KH"
         ]
       },
-      "name": "Cập nhật Account tiêm chủng quốc gia",
+      "name": "SR-16.1 - Cập nhật Account tiêm chủng quốc gia",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1",
       "status": "published",
       "triggers": [
@@ -4757,7 +4757,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -5186,7 +5186,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ cập nhật mũi tiêm – Cập nhật thông tin",
+        "name": "SR-18.1 - Hỗ trợ cập nhật mũi tiêm – Cập nhật thông tin",
         "steps": [
           {
             "depends_on": [],
@@ -5286,7 +5286,7 @@
           "kiểm tra lịch hẹn tiêm của KH"
         ]
       },
-      "name": "Hỗ trợ cập nhật mũi tiêm – Cập nhật thông tin",
+      "name": "SR-18.1 - Hỗ trợ cập nhật mũi tiêm – Cập nhật thông tin",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1",
       "status": "published",
       "triggers": [
@@ -5294,7 +5294,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -5723,7 +5723,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm",
+        "name": "SR-18.2 - Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm",
         "steps": [
           {
             "depends_on": [],
@@ -5823,7 +5823,7 @@
           "lỗi đẩy tiêm TCQG"
         ]
       },
-      "name": "Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm",
+      "name": "SR-18.2 - Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.2",
       "status": "published",
       "triggers": [
@@ -5831,7 +5831,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -6260,7 +6260,7 @@
             "type": "string"
           }
         ],
-        "name": "Đồng bộ mũi tiêm lên Cổng TCQG báo lỗi \"Yêu cầu không hợp lệ\"",
+        "name": "SR-19.1 - Đồng bộ mũi tiêm lên Cổng TCQG báo lỗi \"Yêu cầu không hợp lệ\"",
         "steps": [
           {
             "depends_on": [],
@@ -6375,7 +6375,7 @@
           "xoá lịch sử mũi tiêm của KH"
         ]
       },
-      "name": "Đồng bộ mũi tiêm lên Cổng TCQG báo lỗi \"Yêu cầu không hợp lệ\"",
+      "name": "SR-19.1 - Đồng bộ mũi tiêm lên Cổng TCQG báo lỗi \"Yêu cầu không hợp lệ\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-19.1",
       "status": "published",
       "triggers": [
@@ -6383,7 +6383,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.1.6"
     }
   ]
 }

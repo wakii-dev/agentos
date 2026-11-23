@@ -242,6 +242,62 @@ class Row(BaseModel):
     value: str
 
 
+class Card6(StrEnum):
+    form = 'form'
+
+
+class Field1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: Type
+    label: str
+    required: bool
+    value: str | float | bool | None
+    source: Source | None = None
+    note: str | None = None
+    min: float | None = None
+    max: float | None = None
+    max_length: int | None = None
+    values: list[str] | None = None
+    value_hints: list[str | None] | None = None
+    sample: Sample | None = None
+
+
+class AdvancedItem1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: Type
+    label: str
+    required: bool
+    value: str | float | bool | None
+    source: Source | None = None
+    note: str | None = None
+    min: float | None = None
+    max: float | None = None
+    max_length: int | None = None
+    values: list[str] | None = None
+    value_hints: list[str | None] | None = None
+    sample: Sample | None = None
+
+
+class EditForm(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card6
+    form_id: str
+    turn_id: str
+    plan_hash: str
+    title: str
+    submit_label: str
+    fields: list[Field1]
+    advanced: list[AdvancedItem1]
+
+
 class ChatCard6(BaseModel):
     """
     A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
@@ -259,9 +315,10 @@ class ChatCard6(BaseModel):
     rows: list[Row]
     confirm_label: str
     cancel_label: str
+    edit_form: EditForm | None = None
 
 
-class Card6(StrEnum):
+class Card7(StrEnum):
     run_status = 'run_status'
 
 
@@ -277,6 +334,11 @@ class Phase(StrEnum):
     cancelled = 'cancelled'
 
 
+class WaitKind(StrEnum):
+    session = 'session'
+    connection = 'connection'
+
+
 class ChatCard7(BaseModel):
     """
     A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
@@ -285,7 +347,7 @@ class ChatCard7(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card6
+    card: Card7
     run_id: str
     workflow_id: str
     phase: Phase
@@ -294,10 +356,12 @@ class ChatCard7(BaseModel):
     step_id: str | None
     status_text: str
     degraded_reason: str | None
+    wait_kind: WaitKind | None = None
+    wait_for: str | None = None
     artifacts: list[str]
 
 
-class Card7(StrEnum):
+class Card8(StrEnum):
     approval = 'approval'
 
 
@@ -321,7 +385,7 @@ class ChatCard8(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card7
+    card: Card8
     approval_id: str
     run_id: str
     state: State
@@ -336,7 +400,7 @@ class ChatCard8(BaseModel):
     blocked_reason: str | None = None
 
 
-class Card8(StrEnum):
+class Card9(StrEnum):
     held = 'held'
 
 
@@ -354,12 +418,12 @@ class ChatCard9(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card8
+    card: Card9
     reason: Reason1
     text: str
 
 
-class Card9(StrEnum):
+class Card10(StrEnum):
     run_result = 'run_result'
 
 
@@ -459,7 +523,7 @@ class ChatCard10(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card9
+    card: Card10
     run_id: str
     numbers: Numbers
     narrative: str | None
@@ -473,7 +537,7 @@ class ChatCard10(BaseModel):
     results: Annotated[list[Result] | None, Field(max_length=8)] = None
 
 
-class Card10(StrEnum):
+class Card11(StrEnum):
     work_plan = 'work_plan'
 
 
@@ -546,7 +610,7 @@ class ChatCard11(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card10
+    card: Card11
     plan_id: str
     file: File
     steps: Annotated[list[Step], Field(min_length=1)]
@@ -554,7 +618,7 @@ class ChatCard11(BaseModel):
     plan_hash: str | None = None
 
 
-class Card11(StrEnum):
+class Card12(StrEnum):
     sheet_preview = 'sheet_preview'
 
 
@@ -583,7 +647,7 @@ class ChatCard12(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card11
+    card: Card12
     attachment_id: str
     filename: str
     sheet: str | None
@@ -594,7 +658,7 @@ class ChatCard12(BaseModel):
     sample_rows: Annotated[list[list[str]], Field(max_length=5)]
 
 
-class Card12(StrEnum):
+class Card13(StrEnum):
     permission_request = 'permission_request'
 
 
@@ -616,7 +680,7 @@ class ChatCard13(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card12
+    card: Card13
     request_id: str
     level: Level
     origin: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
@@ -624,7 +688,7 @@ class ChatCard13(BaseModel):
     reason: str
 
 
-class Card13(StrEnum):
+class Card14(StrEnum):
     error_recovery = 'error_recovery'
 
 
@@ -652,7 +716,7 @@ class ChatCard14(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    card: Card13
+    card: Card14
     run_id: str | None = None
     title: str
     reason_text: str
@@ -783,7 +847,7 @@ class EdgeJobDownloadDir(RootModel[str]):
     """
 
 
-class Field1(BaseModel):
+class Field2(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
@@ -812,7 +876,7 @@ class EdgeJobFormSummary(BaseModel):
     `scheme://host[:port]` of the form.
     """
     page_url: str | None = None
-    fields: Annotated[list[Field1], Field(max_length=100)]
+    fields: Annotated[list[Field2], Field(max_length=100)]
 
 
 class EdgeJobId(RootModel[str]):
@@ -1393,7 +1457,7 @@ class Default(RootModel[str]):
     """
 
 
-class Field2(StrEnum):
+class Field3(StrEnum):
     """
     Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
     """
@@ -1410,7 +1474,7 @@ class RecordingParamBind(BaseModel):
     """
     `seq` of the recorded step (stable within one recording version; a new version re-validates every bind).
     """
-    field: Field2
+    field: Field3
     """
     Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
     """
@@ -2950,7 +3014,7 @@ class WorkerPackMcpTool(BaseModel):
     """
 
 
-class Type2(StrEnum):
+class Type4(StrEnum):
     approval = 'approval'
     governance_gate = 'governance_gate'
     noop = 'noop'
@@ -2966,8 +3030,36 @@ class WorkerPackOtherStep(BaseModel):
         extra='allow',
     )
     id: WorkerPackId
-    type: Type2
+    type: Type4
     depends_on: list[WorkerPackId] | None = None
+
+
+class Entity(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class WorkerPackPortal(BaseModel):
+    """
+    A portal_catalog row the pack owns (spec hr-07b R-21 / AD-16). The installer updates an existing row only on the same host; checks mirrored by workforce_seed/pack_portals.check_portals.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source_system: Annotated[str, Field(pattern='^[a-z0-9]+(_[a-z0-9]+)*$')]
+    """
+    Catalog slug (pack_portals.SLUG_PATTERN).
+    """
+    display_name: Annotated[str, Field(min_length=1)]
+    login_url: Annotated[str, Field(pattern='^https://[^/?#\\s]+([/?#]\\S*)?$')]
+    """
+    https URL with a host: the probe target of the portal's sessions.
+    """
+    success_pattern: Annotated[str, Field(min_length=1)]
+    """
+    Regex over the URL that means signed in (validate_success_pattern).
+    """
+    entities: list[Entity] | None = None
 
 
 class WorkerPackSemver(RootModel[str]):
@@ -3078,7 +3170,7 @@ class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
     root: Annotated[WorkerPackSkillUsageStep | WorkerPackOtherStep, Field(title='WorkerPackStep')]
 
 
-class Type3(StrEnum):
+class Type5(StrEnum):
     """
     array = a list of short texts (e.g. Jira labels)
     """
@@ -3095,7 +3187,7 @@ class Column2(BaseModel):
         extra='forbid',
     )
     name: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
-    type: Type3
+    type: Type5
     """
     array = a list of short texts (e.g. Jira labels)
     """
@@ -4825,6 +4917,10 @@ class WorkerPackV2(BaseModel):
     worker: WorkerPackWorker
     mcp_servers: list[WorkerPackV2McpServer] | None = None
     manager_overrides: list[WorkerPackManagerOverride] | None = None
+    portals: list[WorkerPackPortal] | None = None
+    """
+    spec hr-07b-econtract-signing-reminder R-21: the web portals the workflows sign in to; the installer writes each into the tenant's portal_catalog (pack_portals).
+    """
     workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
     tables: list[WorkerPackTable] | None = None
     intent_labels: list[IntentLabel] | None = None

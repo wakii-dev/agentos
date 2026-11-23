@@ -16,8 +16,9 @@ Two faults in a row on one order paid by bank transfer:
    requester was asked for nothing they did wrong. Now a failed read of an order (the for_each
    ``report[j].status`` failed / degraded, or ``items[j]`` None while the order has a payment
    code) makes that order ``lookup_error`` ⇒ ``order_lookup_error`` ⇒ the ticket's
-   ``lookup_error`` stop (a note for the Monitor, run degraded). Generic over the report: no
-   per-order, per-tool or per-error branch.
+   ``lookup_error`` stop. Since #2352 (R-3) that stop is a system fault of the run: its note to
+   the Monitor (W1-04) is held and the run fails (a "Chạy lỗi" row instead of a comment). Generic
+   over the report: no per-order, per-tool or per-error branch.
 
 Offline, no DB: the pack's own expressions run through ``specs.expr_engine`` (as the
 ``column_derive`` op runs them) and the goldens on the shared fake engine.
@@ -176,11 +177,11 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.6.0", "wf_ams_inc_03_2": "2.5.0",  # #2304; #2266; #2259
-            "wf_ams_inc_11_1": "2.0.3", "wf_ams_inc_14_1": "2.0.3"}  # #2259; 14.1: #2239
+    want = {"wf_ams_inc_03_1": "2.13.0", "wf_ams_inc_03_2": "2.12.0",  # #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259
+            "wf_ams_inc_11_1": "2.0.5", "wf_ams_inc_14_1": "2.0.6"}  # #2367 (code in name); 14.1 2.0.5: voucher_code (#2414); #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         assert "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18" in path.read_text(
             encoding="utf-8"), path.name
@@ -195,7 +196,7 @@ def _picture(ref: str = "FT-1") -> dict:
 
 
 #: #2266 (R-24 / R-26): the order's detail image — its last 7 digits, the same amount
-DETAIL = {"order_suffix": LC1[-7:], "amount": "410.000 đ"}
+DETAIL = {"order_number": LC1[-7:], "amount": "410.000 đ"}
 
 
 def _order(**kw) -> dict:
@@ -215,12 +216,14 @@ def _chain(wf: str, hist, report, *, order: dict | None = None, pay: bool = True
            steps: dict | None = None) -> dict:
     """s02e → s04b → s04i on ONE ticket order with the pack's own expressions; ``hist`` /
     ``report`` = what s04a's for_each answers (``items`` / ``report``). #2304 (R-30): each
-    picture carries its screen text, the kind is read from it."""
+    picture carries its screen text, the kind is read from it. #2305: the kind is the read
+    ``doc_type`` (document-image-read R-5)."""
     steps = steps or _steps(W2, wf)
     s02e = _derive(steps["s02e_image_rows"], {
         "read": [{"file": "p0.png", "text": transfer_screen(_picture())},
                  {"file": "d0.png", "text": detail_screen(DETAIL)}],
-        "ex": [{"extraction": {"data": _picture()}}, {"extraction": {"data": DETAIL}}],
+        "ex": [{"extraction": {"data": {"doc_type": "transfer", **_picture()}}},
+               {"extraction": {"data": {"doc_type": "order_detail", **DETAIL}}}],
         "not_read": [], "ocr_unread": [], "fetch_failed": []})
     pay_items = [{"code": PC1, "orderCode": LC1, "monitor_email": "m@mock.example"}] if pay else []
     s04b = _derive(steps["s04b_match_sides"], {
@@ -353,8 +356,11 @@ def test_the_golden_has_the_two_new_cases(wf):
     assert failed["outputs.s06a_detect.decisions.0.check_id"] == "order_lookup_error"
     assert failed["outputs.s06c_ticket_decision.decisions.0.check_id"] == "lookup_error"
     assert failed["outputs.s06f_ticket_text.rows_derived.0.stop_to_monitor"] == 1
-    assert failed["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
-    assert failed["run.status"] == "degraded"
+    # #2352 (approvals-rejected-block-failed-runs R-3): the history read failed on a system fault
+    # (504) ⇒ the hand-off of the Monitor's note to W1-04 is held, the run fails (no comment)
+    assert failed["outputs.s06j_handoff.target_workflow"] == {"$present": False}
+    assert failed["steps.s06j_handoff.status"] == "failed"
+    assert failed["run.status"] == "failed"
 
 
 def _run(tmp_path, monkeypatch, wf: str, pack: dict) -> set[str]:

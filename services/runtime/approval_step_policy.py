@@ -47,7 +47,8 @@ CONFIRM_OWN_PAT_REQUIRED = "confirm_own_pat_required"
 BAD_FALLBACK = "bad_fallback"
 
 _COLS = ("id, tenant_id, flow_key, step_id, mode, fallback, step_fingerprint, uses_own_pat, "
-         "set_by, set_at, setter_departments, status, status_reason, status_at, superseded_at")
+         "set_by, set_at, setter_departments, status, status_reason, status_at, superseded_at, "
+         "initiator_may_decide")
 
 
 class PolicyError(ValueError):
@@ -139,10 +140,13 @@ def live_policies(conn, *, tenant_ids: Iterable[str]) -> list[dict]:
 
 def set_policies(conn, *, tenants: Iterable[str], flow_key: str, step_id: str, mode: str,
                  fallback: str | None, fingerprints: dict[str, str], uses_own_pat: bool,
-                 by: str, departments: Iterable[str] = ()) -> list[dict]:
+                 by: str, departments: Iterable[str] = (),
+                 initiator_may_decide: bool | None = None) -> list[dict]:
     """R-8: set the same mode for every tenant in ONE transaction — supersede the live row,
     insert the new one. Any failure rolls back every tenant and re-raises. Returns the new
-    rows, each with ``previous_mode`` (``None`` when there was no live row)."""
+    rows, each with ``previous_mode`` (``None`` when there was no live row) and
+    ``previous_initiator_may_decide``. ``initiator_may_decide=None`` keeps the live row's value
+    (a mode change never silently turns the separation-of-duties exception on or off)."""
     check_mode(mode, fallback)
     tenant_list = list(dict.fromkeys(str(t) for t in tenants if str(t).strip()))
     if not tenant_list:
@@ -158,22 +162,80 @@ def set_policies(conn, *, tenants: Iterable[str], flow_key: str, step_id: str, m
                 cur.execute(
                     f"UPDATE {TABLE} SET status = 'superseded', superseded_at = now() "
                     "WHERE tenant_id = %s AND flow_key = %s AND step_id = %s "
-                    "AND status <> 'superseded' RETURNING mode", (tenant, flow_key, step_id))
+                    "AND status <> 'superseded' RETURNING mode, initiator_may_decide",
+                    (tenant, flow_key, step_id))
                 prev = cur.fetchone()
+                prev_flag = bool(dict(prev)["initiator_may_decide"]) if prev else False
+                flag = prev_flag if initiator_may_decide is None else bool(initiator_may_decide)
                 cur.execute(
                     f"INSERT INTO {TABLE} (tenant_id, flow_key, step_id, mode, fallback, "
-                    "step_fingerprint, uses_own_pat, set_by, setter_departments) VALUES "
-                    f"(%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING {_COLS}",
+                    "step_fingerprint, uses_own_pat, set_by, setter_departments, "
+                    "initiator_may_decide) VALUES "
+                    f"(%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s) RETURNING {_COLS}",
                     (tenant, flow_key, step_id, mode, fallback, fingerprints[tenant],
-                     bool(uses_own_pat), by, deps))
+                     bool(uses_own_pat), by, deps, flag))
                 row = dict(cur.fetchone())
                 row["previous_mode"] = dict(prev)["mode"] if prev else None
+                row["previous_initiator_may_decide"] = prev_flag
                 out.append(row)
     except Exception:
         conn.rollback()
         raise
     conn.commit()
     return out
+
+
+# ── separation-of-duties exception (#2364, ADR-0109) ─────────────────────────
+
+
+#: Audit events: the admin's setting (``admin.*``) and an initiator deciding their own request.
+EVENT_SELF_DECISION_SET = "admin.approval_self_decision.set"
+EVENT_SELF_DECIDED = "approval.self_decided"
+
+
+def initiator_may_decide(conn, *, tenant_id: str, workflow_id: str, definition: dict | None,
+                         step_id: str) -> bool:
+    """THE one reading of the exception: may the run's initiator decide approvals of
+    ``step_id``? True only for a live ``active`` policy with the flag on whose step is
+    unchanged since the admin saved it (fingerprint) — any doubt ⇒ False (separation of
+    duties as ever). The role of the step is NOT checked here: ``decide`` still requires it."""
+    if not (tenant_id and workflow_id and step_id):
+        return False
+    row = current_policy(conn, tenant_id=tenant_id,
+                         flow_key=flow_key_of(workflow_id, definition), step_id=step_id)
+    return bool(row and row.get("initiator_may_decide") is True and row["status"] == ACTIVE
+                and step_fingerprint(definition, step_id) == row["step_fingerprint"])
+
+
+def approval_self_decision(store: Any, appr: dict | None) -> bool:
+    """:func:`initiator_may_decide` for an ``approvals`` row (its run's tenant / definition)."""
+    from .tools.mcp_external_call import run_definition
+
+    run_id = str((appr or {}).get("run_id") or "")
+    run = store.get_run(run_id) if run_id else None
+    if not run:
+        return False
+    try:
+        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+            definition, _ = run_definition(conn, run_id)
+            return initiator_may_decide(
+                conn, tenant_id=str(run.get("tenant_id") or ""),
+                workflow_id=str(run.get("workflow_id") or ""), definition=definition,
+                step_id=str((appr or {}).get("step_id") or ""))
+    except Exception:  # noqa: BLE001 - fail closed: separation of duties stays (logged)
+        logger.warning("self-decision policy unreadable (run=%s): SoD kept", run_id,
+                       exc_info=True)
+        return False
+
+
+def audit_self_decided(store: Any, appr: dict, username: str, status: str) -> None:
+    """The initiator decided their own request (they are the run's initiator, so only the
+    step's policy could have let them in): one ``approval.self_decided`` line."""
+    initiator = str((store.get_run(str(appr.get("run_id") or "")) or {}).get("initiator") or "")
+    if initiator.strip() and initiator.strip() == username.strip():
+        store.audit(run_id=appr.get("run_id"), event_type=EVENT_SELF_DECIDED, actor=username,
+                    payload={"approval_id": appr.get("approval_id"),
+                             "step_id": appr.get("step_id"), "status": status})
 
 
 def mark_status(conn, *, tenant_id: str, policy_id: int, status: str, reason: str) -> None:
@@ -346,8 +408,10 @@ def rule_for_run(store: Any, run_id: str, step_id: str, *,
 
 __all__ = [
     "ACTIVE", "AUTO", "AUTO_MODE_KEY", "BAD_FALLBACK", "CONFIRM_OWN_PAT_REQUIRED",
-    "FALLBACKS", "FALLBACK_AUTO", "INHERIT_PARENT", "MODES", "NEEDS_ATTENTION",
-    "NEEDS_REVIEW", "POLICY_PREFIX", "PolicyError", "REQUIRE", "SUPERSEDED", "admin_refusal",
-    "check_mode", "current_policy", "flow_key_of", "gated_writes", "live_policies",
-    "mark_status", "rule_for_run", "set_policies", "step_fingerprint", "uses_admin_pat",
+    "EVENT_SELF_DECIDED", "EVENT_SELF_DECISION_SET", "FALLBACKS", "FALLBACK_AUTO",
+    "INHERIT_PARENT", "MODES", "NEEDS_ATTENTION", "NEEDS_REVIEW", "POLICY_PREFIX",
+    "PolicyError", "REQUIRE", "SUPERSEDED", "admin_refusal", "approval_self_decision",
+    "audit_self_decided", "check_mode", "current_policy", "flow_key_of", "gated_writes",
+    "initiator_may_decide", "live_policies", "mark_status", "rule_for_run", "set_policies",
+    "step_fingerprint", "uses_admin_pat",
 ]

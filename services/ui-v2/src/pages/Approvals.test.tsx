@@ -8,12 +8,19 @@ import { EMPTY_FILTERS, type ApprovalFacets, type ApprovalFilters } from "@/lib/
 import { deviceWriteApi } from "@/lib/deviceWriteApi";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
+import { failedRunsApi, type FailedRunItem } from "@/lib/failedRunsApi";
 import type { RunDetail } from "@/lib/types";
 
 // Giữ nguyên nhãn + bộ bóc lỗi thật (muốn test CẢ chúng); chỉ chặn phần mạng.
 vi.mock("@/lib/approvalsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalsApi")>();
-  return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn(), facets: vi.fn() } };
+  return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn(), facets: vi.fn(), releaseScanBlock: vi.fn() } };
+});
+
+// Tab "Chạy lỗi" (spec approvals-rejected-block-failed-runs): giữ hằng khoá query, chỉ chặn phần mạng.
+vi.mock("@/lib/failedRunsApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/failedRunsApi")>();
+  return { ...actual, failedRunsApi: { list: vi.fn(), detail: vi.fn(), rerun: vi.fn(), resolve: vi.fn() } };
 });
 
 // Tên quy trình cho tiêu đề dự phòng (phiếu không có title/summary) — chỉ chặn mạng.
@@ -81,6 +88,7 @@ async function openAndFillReason() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(failedRunsApi.list).mockResolvedValue([]);
   vi.mocked(approvalsApi.list).mockResolvedValue([PENDING]);
   vi.mocked(approvalsApi.facets).mockResolvedValue(FACETS);
   vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "approved", terminal: true });
@@ -97,7 +105,7 @@ describe("ApprovalsPage — danh sách", () => {
   it("mặc định mở tab Chờ duyệt và chỉ xin đúng trạng thái đó", async () => {
     renderPage();
     await screen.findByText("Duyệt bảng đối soát tháng 9");
-    expect(approvalsApi.list).toHaveBeenCalledWith("pending", EMPTY_FILTERS);
+    expect(approvalsApi.list).toHaveBeenCalledWith("pending", EMPTY_FILTERS, "newest");
     expect(screen.getByRole("tab", { name: /Chờ duyệt/ }).getAttribute("aria-selected")).toBe("true");
   });
 
@@ -130,7 +138,7 @@ describe("ApprovalsPage — danh sách", () => {
     renderPage();
     await screen.findByText("Duyệt bảng đối soát tháng 9");
     fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
-    await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith(undefined, EMPTY_FILTERS));
+    await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith(undefined, EMPTY_FILTERS, "newest"));
   });
 
   it("không có phiếu ⇒ nói rõ, không để màn trống", async () => {
@@ -453,20 +461,21 @@ describe("ApprovalsPage — bộ lọc + tìm kiếm (spec approvals-filter)", (
     fireEvent.change(box, { target: { value: "tads-1" } });
     fireEvent.change(box, { target: { value: "tads-12" } });
     await waitFor(() =>
-      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, q: "tads-12" }));
+      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, q: "tads-12" }, "newest"));
     expect(filteredCalls((f) => f.q !== "")).toHaveLength(1);
   });
 
-  it("facets theo tab; chọn một option ⇒ đúng 1 lần gọi list kèm bộ lọc và popover KHÔNG bị đóng/dựng lại", async () => {
+  it("facets theo tab; chọn một option ⇒ đúng 1 lần gọi list kèm bộ lọc và menu KHÔNG bị đóng/dựng lại", async () => {
     renderPage();
     await waitFor(() => expect(approvalsApi.facets).toHaveBeenCalledWith("pending"));
-    fireEvent.click(await screen.findByRole("button", { name: /^Bộ lọc/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Bộ lọc phiếu duyệt" });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "High" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Priority" }));
+    const dialog = await screen.findByRole("dialog", { name: "Priority" });
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: "High" }));
     await waitFor(() =>
-      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, priority: ["High"] }));
+      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, priority: ["High"] }, "newest"));
     expect(filteredCalls((f) => f.priority.length > 0)).toHaveLength(1);
-    expect(screen.getByRole("dialog", { name: "Bộ lọc phiếu duyệt" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Priority" })).toBe(dialog);
+    expect(screen.queryByRole("button", { name: /^(Áp dụng|Xong)$/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
     await waitFor(() => expect(approvalsApi.facets).toHaveBeenCalledWith(undefined));
@@ -483,7 +492,7 @@ describe("ApprovalsPage — bộ lọc + tìm kiếm (spec approvals-filter)", (
   it("đọc tab + bộ lọc từ URL (?tab=approved&priority=High) và gọi list đúng tham số (R-9)", async () => {
     renderPage("/approvals?tab=approved&priority=High");
     await waitFor(() =>
-      expect(approvalsApi.list).toHaveBeenCalledWith("approved", { ...EMPTY_FILTERS, priority: ["High"] }));
+      expect(approvalsApi.list).toHaveBeenCalledWith("approved", { ...EMPTY_FILTERS, priority: ["High"] }, "newest"));
     expect(screen.getByRole("tab", { name: "Đã duyệt" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("button", { name: "Gỡ bộ lọc Priority: High" })).toBeTruthy();
     expect(approvalsApi.facets).toHaveBeenCalledWith("approved");
@@ -494,18 +503,20 @@ describe("ApprovalsPage — bộ lọc + tìm kiếm (spec approvals-filter)", (
     await screen.findByText("Duyệt bảng đối soát tháng 9");
     fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
     await waitFor(() =>
-      expect(approvalsApi.list).toHaveBeenCalledWith(undefined, { ...EMPTY_FILTERS, priority: ["High"] }));
+      expect(approvalsApi.list).toHaveBeenCalledWith(undefined, { ...EMPTY_FILTERS, priority: ["High"] }, "newest"));
     expect(screen.getByRole("button", { name: "Gỡ bộ lọc Priority: High" })).toBeTruthy();
   });
 
-  it("lọc ra 0 phiếu ⇒ empty state riêng, 'Xoá bộ lọc' trả lại danh sách (R-8)", async () => {
+  it("lọc ra 0 phiếu ⇒ empty state riêng + '0 phiếu', chỉ MỘT nút 'Xoá lọc' (ở thanh) trả lại danh sách (R-8)", async () => {
     vi.mocked(approvalsApi.list).mockImplementation(async (_status, filters) =>
       filters?.priority.length ? [] : [PENDING]);
     renderPage("/approvals?priority=High");
     expect(await screen.findByText("Không có phiếu nào khớp bộ lọc.")).toBeTruthy();
     expect(screen.queryByText("Không có phiếu nào đang chờ bạn duyệt.")).toBeNull();
+    expect(screen.getByText("0 phiếu")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Xoá (bộ )?lọc/ })).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Xoá bộ lọc" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá lọc" }));
     expect(await screen.findByText("Duyệt bảng đối soát tháng 9")).toBeTruthy();
     expect(screen.queryByText("Không có phiếu nào khớp bộ lọc.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Gỡ bộ lọc Priority: High" })).toBeNull();
@@ -517,6 +528,58 @@ describe("ApprovalsPage — bộ lọc + tìm kiếm (spec approvals-filter)", (
     await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith("pending")); // chỉ lần đếm badge
     expect(filteredCalls()).toHaveLength(0);
     expect(screen.queryByText("Không có phiếu nào khớp bộ lọc.")).toBeNull();
+    expect(screen.getByRole("status", { name: "" }).textContent).toBe(""); // dòng đếm có sẵn nhưng không hiện số
+  });
+
+  it("dòng 'N phiếu' = số phiếu của tab sau lọc; vùng live có sẵn trong DOM từ đầu; badge không đổi", async () => {
+    vi.mocked(approvalsApi.list).mockImplementation(async (_status, filters) =>
+      filters ? [PENDING, SECOND] : [PENDING, SECOND, { ...SECOND, approval_id: "ap_3" }]);
+    renderPage();
+    expect(screen.getAllByRole("status").length).toBeGreaterThan(0); // trước khi có dữ liệu
+    expect(await screen.findByText("2 phiếu")).toBeTruthy();
+    expect((await screen.findByTestId("approvals-pending-count")).textContent).toBe("3");
+  });
+
+  it("đổi Sắp xếp ⇒ đúng 1 lần gọi list(…, 'oldest'), URL có sort=oldest; về Mới nhất ⇒ bỏ khỏi URL; badge không gửi sort", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    fireEvent.click(screen.getByRole("button", { name: "Sắp xếp: Mới nhất" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Cũ nhất" }));
+    await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith("pending", EMPTY_FILTERS, "oldest"));
+    expect(vi.mocked(approvalsApi.list).mock.calls.filter(([, , s]) => s === "oldest")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Sắp xếp: Cũ nhất" })).toBeTruthy();
+    // lần đếm badge không truyền filters/sort (ChatApprovalCard dùng chung khoá này)
+    expect(approvalsApi.list).toHaveBeenCalledWith("pending");
+    fireEvent.click(screen.getByRole("radio", { name: "Mới nhất" }));
+    expect(await screen.findByRole("button", { name: "Sắp xếp: Mới nhất" })).toBeTruthy();
+  });
+
+  it("?sort=oldest được đọc từ URL; Xoá lọc và đổi tab KHÔNG đặt lại Sắp xếp", async () => {
+    renderPage("/approvals?priority=High&sort=oldest");
+    await waitFor(() =>
+      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, priority: ["High"] }, "oldest"));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá lọc" }));
+    await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith("pending", EMPTY_FILTERS, "oldest"));
+    fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
+    await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith(undefined, EMPTY_FILTERS, "oldest"));
+  });
+
+  it("gỡ một chip ⇒ chỉ giá trị đó mất, lọc khác + sort giữ, đúng 1 lần gọi list mới", async () => {
+    renderPage("/approvals?priority=High,Low&sort=oldest");
+    await waitFor(() =>
+      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, priority: ["High", "Low"] }, "oldest"));
+    fireEvent.click(screen.getByRole("button", { name: "Gỡ bộ lọc Priority: High" }));
+    await waitFor(() =>
+      expect(approvalsApi.list).toHaveBeenCalledWith("pending", { ...EMPTY_FILTERS, priority: ["Low"] }, "oldest"));
+    expect(filteredCalls((f) => f.priority.length === 1)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Gỡ bộ lọc Priority: High" })).toBeNull();
+  });
+
+  it("hàng chip đứng giữa thanh lọc và dòng 'N phiếu'", async () => {
+    renderPage("/approvals?priority=High");
+    const chips = await screen.findByRole("list", { name: "Bộ lọc đang áp dụng" });
+    const count = await screen.findByText("1 phiếu");
+    expect(chips.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -537,5 +600,52 @@ describe("ApprovalsPage — deep-link ?id= từ thông báo (spec portal-notific
     renderPage("/approvals?id=ap_missing");
     await screen.findByText("Duyệt bảng đối soát tháng 9");
     expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+  });
+});
+
+const FAILED: FailedRunItem = {
+  id: 7, item_key: "TADS-67321", ticket_url: "https://jira.example/browse/TADS-67321",
+  workflow_id: "wf_ams_inc_03_1", workflow_name: "Đơn hàng TTOL thành công không đẩy thẳng shop (INC-03.1)",
+  run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
+  summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
+  can_act: true, created_at: "2026-11-20T09:12:00Z",
+};
+
+describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-failed-runs R-4)", () => {
+  it("tab Chạy lỗi đứng sau Tất cả và hiện số dòng đang mở", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED, { ...FAILED, id: 8, item_key: "TADS-2" }]);
+    renderPage();
+    const tabs = (await screen.findAllByRole("tab")).map((el) => el.textContent ?? "");
+    expect(tabs.findIndex((x) => x.startsWith("Chạy lỗi"))).toBe(tabs.findIndex((x) => x === "Tất cả") + 1);
+    expect((await screen.findByTestId("approvals-failed-count")).textContent).toBe("2");
+  });
+
+  it("danh sách rỗng ⇒ không có viên đếm", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    await waitFor(() => expect(failedRunsApi.list).toHaveBeenCalled());
+    expect(screen.queryByTestId("approvals-failed-count")).toBeNull();
+  });
+
+  it("?tab=failed mở tab, hiện dòng lỗi, ẩn thanh lọc và KHÔNG gọi list/facets của phiếu", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED]);
+    renderPage("/approvals?tab=failed");
+    expect(await screen.findByText("TADS-67321")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Chạy lỗi/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Priority" })).toBeNull();
+    expect(approvalsApi.list).not.toHaveBeenCalledWith("failed", expect.anything());
+    expect(approvalsApi.facets).not.toHaveBeenCalledWith("failed");
+    expect(screen.queryByText("Duyệt bảng đối soát tháng 9")).toBeNull();
+  });
+
+  it("bấm tab Chạy lỗi rồi quay lại Chờ duyệt: thanh lọc và danh sách phiếu trở lại", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    fireEvent.click(screen.getByRole("tab", { name: /Chạy lỗi/ }));
+    expect(await screen.findByText("Không có lượt chạy lỗi nào cần xử lý.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Priority" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Chờ duyệt/ }));
+    expect(await screen.findByText("Duyệt bảng đối soát tháng 9")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Priority" })).toBeTruthy();
   });
 });

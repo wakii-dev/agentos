@@ -68,7 +68,7 @@ PILOT_ROWS = {
     "INC-15.1#3": "mcp_outbound_fsell_list_points_history",
     "INC-15.2#3": "mcp_outbound_fsell_list_points_history",
     "SR-02.1#1.2": "mcp_rsa_list_user_actions",                                    # W2
-    "INC-02.1#6": "mcp_promotion_get_promotion", "INC-04.1#1": "mcp_omni_search_comments",
+    "INC-04.1#1": "mcp_omni_search_comments",
     "INC-04.2#1": "mcp_omni_search_comments", "INC-09.1#5.2": "mcp_rsa_check_return",
     "INC-18.1#2.1": "mcp_pos_get_order",                                           # W4
     "SR-01.1#4.1": "mcp_rsa_update_customer", "SR-01.1#4.2": "mcp_rsa_update_customer",

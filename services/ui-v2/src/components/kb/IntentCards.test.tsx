@@ -138,6 +138,27 @@ describe("Thẻ form + giữ lại + kết nối (access-request-chat-self-servi
     expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
   });
 
+  it("awaiting_login do phiên hết hạn (wait_kind=session) ⇒ chữ phiên, KHÔNG thẻ đăng ký kết nối (#2374)", () => {
+    renderCards([{ ...AWAITING_LOGIN, wait_kind: "session" }]);
+    expect(screen.getByText(/Phiên đăng nhập đã hết hạn/)).toBeTruthy();
+    expect(screen.queryByText(CONNECTION_GUIDE.title)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Mở Kết nối của tôi/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Xem lượt chạy/ })).toBeTruthy();
+  });
+
+  it("chờ phiên của Monitor (wait_for) ⇒ chữ server nêu đúng người, KHÔNG thẻ đăng ký kết nối (#2418)", () => {
+    renderCards([{ ...AWAITING_LOGIN, wait_kind: "session", wait_for: "ngannn10",
+      status_text: "Đang chờ ngannn10 đăng nhập lại Portal — phiên đăng nhập của người đứng tên tra cứu (ngannn10) đã hết hạn." }]);
+    expect(screen.getByText(/Đang chờ ngannn10 đăng nhập lại Portal/)).toBeTruthy();
+    expect(screen.queryByText(/Phiên đăng nhập đã hết hạn — anh chị/)).toBeNull();
+    expect(screen.queryByText(CONNECTION_GUIDE.title)).toBeNull();
+  });
+
+  it("wait_kind=connection ⇒ vẫn thẻ hướng dẫn (hành vi cũ)", () => {
+    renderCards([{ ...AWAITING_LOGIN, wait_kind: "connection" }]);
+    expect(screen.getByText(CONNECTION_GUIDE.title)).toBeTruthy();
+  });
+
   it("link next_steps tới /my-connections ⇒ thẻ hướng dẫn thay vì chip trơn", () => {
     renderCards([{ card: "next_steps", turn_id: null, options: [
       { id: "/my-connections", label: "Kết nối của tôi", kind: "link" },
@@ -193,5 +214,49 @@ describe("Tin về lượt chạy (access-request-chat-self-service R-8/R-12)", 
   it("khoá chống trùng theo chip, ≤ 128 ký tự", () => {
     expect(recheckIdempotencyKey("recheck:run_1")).toBe("kb-recheck:run_1");
     expect(recheckIdempotencyKey(`recheck:${"a".repeat(119)}`).length).toBe(128);
+  });
+});
+
+describe("Thẻ xác nhận chạy — nút Sửa (spec ams-inc-15-1-aegis)", () => {
+  // ô điền sẵn từ kế hoạch đang chờ ⇒ gửi được ngay (không phải gõ lại)
+  const PREFILLED = {
+    ...(formFixture as KbFormCard),
+    fields: [{ ...(formFixture as KbFormCard).fields[0], value: "nguyenvana", source: "user" as const }],
+  };
+  const WITH_EDIT: KbConfirmCard = { ...CONFIRM, edit_form: PREFILLED };
+
+  it("không có `edit_form` ⇒ không có nút Sửa", () => {
+    renderCards([CONFIRM], vi.fn(), vi.fn(), { onConfirm: vi.fn() });
+    expect(screen.queryByRole("button", { name: /^Sửa/ })).toBeNull();
+  });
+
+  it("Sửa mở form điền sẵn; gửi ⇒ `onSubmitForm`, không gọi `onConfirm`", () => {
+    const onConfirm = vi.fn();
+    const onSubmitForm = vi.fn();
+    renderCards([WITH_EDIT], vi.fn(), onSubmitForm, { onConfirm });
+    fireEvent.click(screen.getByRole("button", { name: /^Sửa/ }));
+    expect(screen.queryByRole("button", { name: /Đồng ý/ })).toBeNull(); // thẻ đã đổi thành form
+    const form = document.querySelector('[data-card="form"]') as HTMLFormElement;
+    expect(form.getAttribute("data-form-id")).toBe(WITH_EDIT.edit_form!.form_id);
+    expect((screen.getByLabelText(/Tên đăng nhập/) as HTMLInputElement).value).toBe("nguyenvana");
+    fireEvent.submit(form);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onSubmitForm).toHaveBeenCalledTimes(1);
+    expect(onSubmitForm.mock.calls[0][1]).toEqual({
+      of_turn: PREFILLED.turn_id, form_id: PREFILLED.form_id,
+      values: { username: "nguyenvana" },
+    });
+  });
+
+  it("Quay lại ⇒ về thẻ xác nhận cũ, nút Đồng ý còn nguyên", () => {
+    renderCards([WITH_EDIT], vi.fn(), vi.fn(), { onConfirm: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: /^Sửa/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại thẻ xác nhận" }));
+    expect(screen.getByRole("button", { name: /Đồng ý/ })).toBeTruthy();
+  });
+
+  it("thiếu `onConfirm` ⇒ nút Sửa bị khoá như Đồng ý/Thôi", () => {
+    renderCards([WITH_EDIT]);
+    expect((screen.getByRole("button", { name: /^Sửa/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -23,7 +23,7 @@ Fail-closed: a gate that cannot answer gives a read-only card, and the transcrip
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .auth import Principal
 
@@ -33,6 +33,7 @@ _GONE = "Phiếu này không còn hiệu lực."
 _UNKNOWN = "Em chưa kiểm được quyền của anh chị với phiếu này, anh chị thử tải lại trang."
 _SIGNED = "Anh chị đã ký phiếu này, phiếu đang chờ thêm người duyệt."
 _AWAITING_APPROVAL = "awaiting_approval"
+_AWAITING_LOGIN = "awaiting_login"
 #: ``kb_run_message.write``: the verdict of a message the output guard refused.
 HELD_VERDICT = "abstained"
 
@@ -67,6 +68,25 @@ def _approval_card(card: Mapping[str, Any], principal: Principal, store: Any) ->
     return approval_for_viewer(live, can_decide=refusal is None, blocked_reason=refusal)
 
 
+def asker_may_decide(store: Any, principal: Principal) -> Callable[[Mapping[str, Any]], bool]:
+    """``chat_run_chain.walk``'s ``may_decide`` for ``principal`` (#2372): the run's pending
+    approval passes the decide route's own gates (``decide_refusal``). Fail-closed."""
+    from services.runtime.ai.chat_run_chain import pending_approval
+
+    from .routes_approvals import decide_refusal
+
+    def check(run: Mapping[str, Any]) -> bool:
+        try:
+            row = pending_approval(store, str(run.get("run_id") or ""))
+            return bool(row) and decide_refusal(store, str(row["approval_id"]), principal) is None
+        except Exception:  # noqa: BLE001 — unknown ⇒ not shown
+            logger.warning("run %s: borrowed approval gate failed", run.get("run_id"),
+                           exc_info=True)
+            return False
+
+    return check
+
+
 def viewer_cards(cards: Iterable[Mapping[str, Any]], principal: Principal, *,
                  store: Any) -> list[dict[str, Any]]:
     """``cards`` with every ``approval`` card answered for ``principal``; the rest as is."""
@@ -83,12 +103,32 @@ def _live_status(card: dict[str, Any], store: Any) -> dict[str, Any]:
         logger.warning("run %s: live status not read", card.get("run_id"), exc_info=True)
         return card
     phase = str((run or {}).get("status") or "")
-    if not phase or phase == card.get("phase"):
+    if not phase:
+        return card
+    wait_kind = wait_for = None
+    if phase == _AWAITING_LOGIN:  # #2418: why it waits / who must sign in — or the PAT guide shows
+        wait_kind, wait_for = _login_wait(str(card["run_id"]), store)
+    if phase == card.get("phase") and (phase != _AWAITING_LOGIN or (
+            card.get("wait_kind") == wait_kind and card.get("wait_for") == wait_for)):
         return card
     return run_status(run_id=str(card["run_id"]), workflow_id=str(card.get("workflow_id") or ""),
                       phase=phase, step_index=int(card.get("step_index") or 0),
                       steps_total=int(card.get("steps_total") or 0),
-                      step_id=card.get("step_id"), status_text=rejected_text(run or {}))
+                      step_id=card.get("step_id"), wait_kind=wait_kind, wait_for=wait_for,
+                      # the wait text is run_status's own (session / another person's session)
+                      status_text="" if wait_kind else rejected_text(run or {}))
+
+
+def _login_wait(run_id: str, store: Any) -> tuple[str | None, str | None]:
+    """``session_resume.login_wait`` — the same rule the live relay uses (#2374 / #2418).
+    Unknown ⇒ ``(None, None)``: the generic card, never a raise into the transcript."""
+    from services.runtime.session_resume import login_wait
+
+    try:
+        return login_wait(store, run_id)
+    except Exception:  # noqa: BLE001
+        logger.warning("run %s: login wait not read", run_id, exc_info=True)
+        return None, None
 
 
 def _with_parked_approval(cards: list[dict[str, Any]], run_id: str, principal: Principal,

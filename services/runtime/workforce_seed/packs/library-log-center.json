@@ -1,12 +1,13 @@
 {
   "pack_id": "library-log-center",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for reading a Log Center through aegis, for EVERY chain (spec ams-log-trace-multi-chain R-5 / R-6 / R-7, AD-4 / AD-7, T-2): ONE definition per tool ROLE — search (tier A rows), profile (counts per time cell), views (grouped reads), errors (message of a failed request) — not one per log source. The server and the tool come from the run's data (a log_index_registry row) as ONE ${…} each, bound only inside the allowed_targets list declared here (tools/mcp_targets, McpTargetNotAllowed at run time); adding a chain or a source = a registry row + an aegis server/tool + its pair in this list, no workflow step.",
     "Servers: <chain>-log-read (search / profile / views) and <chain>-log-errors (errors), chain ∈ ict (FPTShop), lc (Long Châu), vac (Vaccine); tool contracts = tools/mcp_mock/fixtures/<server>.json (aegis wire). Each chain's servers carry their own credential_system (the pack's mcp_servers), so a chain's key never reaches another chain's Log Center (R-3).",
     "Read only (L0), credential required (the ES key the admin binds per server), on_tool_error degrade on every role: a missing key, a server the tenant has not enabled, a timeout or a 5xx ends the call with tool_error and the run names the source it could not read (R-8) — and a usage that only degrades does not block publish on a missing key (tools/mcp_soft_read), so a tenant is never asked for another chain's key.",
     "Replaces library-ict-log (retired in stage 2b: its 8 per-source definitions had no other user, and its 4 error definitions named ict-log-read while aegis serves the error tools on ict-log-errors). Contract test: services/tests/test_ict_log_library_defs.py.",
+    "1.1.0 (spec ams-inc-12-1-aegis T-4, AD-13, #2302): ONE one-tool definition @1.0.0 APPENDED, the four role definitions untouched — mcp_ict_log_read_search_pis_partner_call_logs (mcp_server ict-log-read, tool searchPisPartnerCallLogs: the provider calls of one PIS transaction code, hits[{id, ts (UTC), kind ∈ controller_request | partner_request | partner_response_type | partner_http | http, partner_client, path, method, status, response_type}], total — never a body, a provider URL or a header). Named after the tool, not the use case (P1.2); the PIS integration index is no log_index_registry row, so it joins no role definition's allowed_targets. Read L0, credential required (log-center-ict key), on_tool_error degrade («chưa đọc được log», the run goes on).",
     "Deployment ho_shared fptshop + long_chau like every library pack."
   ],
   "deployment": {
@@ -650,6 +651,106 @@
         ],
         "acceptance_criteria": [],
         "version": 1
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_pis_partner_call_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchPisPartnerCallLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mã giao dịch PIS (transactionCode, 4–40 ký tự chữ, số, '-', '_')",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa mỗi lần gọi (1–20)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_pis_partner_call_logs",
+        "name": "Tra log lời gọi nhà cung cấp của giao dịch PIS ICT (Log Center, aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra log lời gọi nhà cung cấp (NCC) của một giao dịch PIS trong khoảng from–to (aegis ict-log-read, tool searchPisPartnerCallLogs; REST agentos-mcps ict-log-center, query cố định, index PIS integration): mỗi dòng chỉ có id, giờ (ts, UTC), loại dòng kind (controller_request = PIS integration nhận yêu cầu · partner_request = gọi NCC · partner_response_type = NCC trả · partner_http = HTTP tới NCC · http = HTTP của PIS integration), tên lớp client NCC, path API của PIS integration, method, status, tên lớp response; tối đa 20 dòng, cũ trước mới sau; không bao giờ body request / response, URL đối tác, header (key phần mềm, PIN, serial, SĐT). Không có dòng nào ⇒ hits rỗng. Chỉ đọc; khoá đọc ES của chuỗi ICT; tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt vẫn tiếp tục và nêu «chưa đọc được log» (on_tool_error degrade).",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mã giao dịch PIS (transactionCode, 4–40 ký tự chữ, số, '-', '_')"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": true,
+            "description": "Số dòng log tối đa mỗi lần gọi (1–20)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_pis_partner_call_logs",
+            "kind": "fetch",
+            "description": "Tra log lời gọi nhà cung cấp (NCC) của một giao dịch PIS trong khoảng from–to (aegis ict-log-read, tool searchPisPartnerCallLogs; REST agentos-mcps ict-log-center, query cố định, index PIS integration): mỗi dòng chỉ có id, giờ (ts, UTC), loại dòng kind (controller_request = PIS integration nhận yêu cầu · partner_request = gọi NCC · partner_response_type = NCC trả · partner_http = HTTP tới NCC · http = HTTP của PIS integration), tên lớp client NCC, path API của PIS integration, method, status, tên lớp response; tối đa 20 dòng, cũ trước mới sau; không bao giờ body request / response, URL đối tác, header (key phần mềm, PIN, serial, SĐT). Không có dòng nào ⇒ hits rỗng. Chỉ đọc; khoá đọc ES của chuỗi ICT; tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt vẫn tiếp tục và nêu «chưa đọc được log» (on_tool_error degrade).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchPisPartnerCallLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchPisPartnerCallLogs"
+        }
       }
     }
   ]

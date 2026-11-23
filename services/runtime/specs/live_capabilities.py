@@ -22,6 +22,7 @@ Pure data + dict transforms (no I/O) — safe to import anywhere.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,10 +43,11 @@ class FetchConfigError(ValueError):
 class LiveParam:
     """One configurable argument of a live capability — drives a FE form field.
 
-    ``type`` is one of ``string`` | ``number`` | ``date`` | ``boolean`` | ``array``.
-    For ``array`` params, ``item_fields`` declares the per-item sub-form (a repeatable
-    row of scalar fields), so a list-of-objects input (e.g. price ``targets``) stays
-    fully declarative."""
+    ``type`` is one of ``string`` | ``number`` | ``date`` | ``boolean`` | ``array`` |
+    ``object``. For ``array`` params, ``item_fields`` declares the per-item sub-form (a
+    repeatable row of scalar fields), so a list-of-objects input (e.g. price ``targets``)
+    stays fully declarative. ``object`` is a free-form JSON object kept as-is (HR-07b
+    AD-6: a portal API ``query`` whose values may be nested objects/lists)."""
 
     name: str
     type: str
@@ -211,6 +213,56 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         allow_empty=True,
     ),
     LiveCapability(
+        access_method="ticket_agent_comments",
+        label="Lịch sử bình luận đã ghi trên ticket",
+        description="Đọc sổ bình luận Jira thành công của tenant và ticket; UTC giữ mili giây.",
+        params=(LiveParam("issue_key_input", "string", "Đầu vào chứa mã ticket", required=True),),
+        generic_resolvable=True,
+        allow_empty=True,
+    ),
+    # ── A portal's own JSON API read with the RUNNER's saved login session (HR-07b
+    # G-1, ADR-0108): GET only, same origin as the catalog login_url, cookies of that
+    # host only; an expired token is refreshed in the browser pool, else awaiting_login.
+    # "Nothing to remind" is an empty list, so zero rows is a valid answer (allow_empty).
+    LiveCapability(
+        access_method="portal_session_api",
+        label="Cổng web qua phiên đăng nhập",
+        description=(
+            "Đọc danh sách từ API của một cổng web bằng phiên đăng nhập đã lưu của "
+            "chính người chạy (chỉ GET, đúng địa chỉ của cổng). Phiên hết hạn ⇒ tự làm "
+            "mới; không làm mới được ⇒ chờ người chạy đăng nhập lại. Có thể gọi theo "
+            "từng dòng của một bảng đầu vào."
+        ),
+        params=(
+            LiveParam("portal", "string", "Cổng trong danh mục (mã hệ thống)",
+                      required=True, placeholder="VD: econtract_fpt_com"),
+            LiveParam("path", "string", "Đường dẫn API trên cổng", required=True,
+                      placeholder="/app/services/..."),
+            LiveParam("query", "object", "Tham số truy vấn (giá trị lấy từ phiên: "
+                      "{{session.claim.<đường>}})"),
+            LiveParam("rows_path", "string", "Đường tới danh sách dòng trong JSON "
+                      "(dấu . = cả thân JSON là danh sách)", required=True,
+                      placeholder="VD: content hoặc ."),
+            LiveParam("token_cookie", "string", "Cookie chứa token đăng nhập (JWT)",
+                      required=True, placeholder="VD: access_token"),
+            LiveParam("refresh_url", "string", "Trang mở để làm mới phiên (cùng cổng)",
+                      required=True, placeholder="https://.../app/"),
+            LiveParam("page_size", "number", "Số dòng mỗi trang (mặc định 50)"),
+            LiveParam("max_pages", "number", "Số trang tối đa (mặc định 20)"),
+            LiveParam("max_rows", "number", "Số dòng tối đa (mặc định 1000)"),
+            # R-22: one GET per row of an input table, ``{column}`` slots in ``path``.
+            LiveParam("each_input", "string", "Gọi theo từng dòng của bảng đầu vào này "
+                      "(đường dẫn dùng {cột} của dòng)", placeholder="VD: rows"),
+            LiveParam("max_items", "number", "Số dòng tối đa khi gọi theo từng dòng "
+                      "(mặc định 50, tối đa 200)"),
+        ),
+        needs_session=True,
+        session_role="fetch.portal_api",
+        generic_resolvable=True,
+        activity="portal_session_api",
+        allow_empty=True,
+    ),
+    LiveCapability(
         access_method="fetch_einvoice_sources",
         label="Cổng hoá đơn điện tử — tra cứu MTT",
         description=(
@@ -259,6 +311,14 @@ def _coerce_scalar(value: Any, ptype: str, path: str) -> Any:
     if ptype == "boolean":
         if not isinstance(value, bool):
             raise FetchConfigError(f"tham số {path} phải là true/false")
+        return value
+    if ptype == "object":
+        if not isinstance(value, dict):
+            raise FetchConfigError(f"tham số {path} phải là đối tượng")
+        try:  # the op config is stored as JSON — refuse what cannot round-trip
+            json.dumps(value)
+        except (TypeError, ValueError) as exc:
+            raise FetchConfigError(f"tham số {path} phải là JSON hợp lệ") from exc
         return value
     raise FetchConfigError(f"tham số {path}: kiểu không hỗ trợ {ptype!r}")
 

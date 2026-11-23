@@ -496,6 +496,279 @@
         },
         "cancel_label": {
           "type": "string"
+        },
+        "edit_form": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "card": {
+              "type": "string",
+              "enum": [
+                "form"
+              ]
+            },
+            "form_id": {
+              "type": "string"
+            },
+            "turn_id": {
+              "type": "string"
+            },
+            "plan_hash": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "submit_label": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number",
+                      "integer",
+                      "date",
+                      "datetime",
+                      "enum",
+                      "boolean",
+                      "file"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "derived",
+                      "user",
+                      "default"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max_length": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "value_hints": {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "sample": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "workflow_id": {
+                        "type": "string"
+                      },
+                      "input_name": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "filename": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "workflow_id",
+                      "input_name",
+                      "version",
+                      "filename"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "label",
+                  "required",
+                  "value"
+                ]
+              }
+            },
+            "advanced": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number",
+                      "integer",
+                      "date",
+                      "datetime",
+                      "enum",
+                      "boolean",
+                      "file"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "derived",
+                      "user",
+                      "default"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max_length": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "value_hints": {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "sample": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "workflow_id": {
+                        "type": "string"
+                      },
+                      "input_name": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "filename": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "workflow_id",
+                      "input_name",
+                      "version",
+                      "filename"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "label",
+                  "required",
+                  "value"
+                ]
+              }
+            }
+          },
+          "required": [
+            "card",
+            "form_id",
+            "turn_id",
+            "plan_hash",
+            "title",
+            "submit_label",
+            "fields",
+            "advanced"
+          ]
         }
       },
       "required": [
@@ -562,6 +835,16 @@
             "string",
             "null"
           ]
+        },
+        "wait_kind": {
+          "type": "string",
+          "enum": [
+            "session",
+            "connection"
+          ]
+        },
+        "wait_for": {
+          "type": "string"
         },
         "artifacts": {
           "type": "array",

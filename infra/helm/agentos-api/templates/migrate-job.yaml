@@ -51,6 +51,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       restartPolicy: Never
+      # No API token (#2327 H-19). The hook keeps the `default` ServiceAccount: it runs before
+      # the release's own ServiceAccount exists on the upgrade that introduces it.
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

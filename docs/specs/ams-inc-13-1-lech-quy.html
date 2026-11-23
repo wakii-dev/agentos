@@ -70,6 +70,8 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-23</td><td><b>#2429: comment bỏ dòng «Kết luận»</b> (vận hành TADS-67460: chỉ cần team Payment kiểm tra lệch quỹ). <code>wf_ams_inc_13_1</code> 2.1.1: câu cuối của comment là việc nhờ đội — Đủ thông tin: «Nhờ team Payment kiểm tra lệch quỹ.»; Dữ liệu mail chưa khớp: «Dữ liệu mail chưa khớp: … Nhờ team Payment kiểm tra lệch quỹ và vì sao mail gửi AMS bị thiếu.»; Thiếu thông tin: «Ticket thiếu hoặc sai dòng: … — nhờ Monitor … sửa mô tả ticket …». Không đổi PL / Epic / label / người phụ trách (W1-02 vẫn ghi).</td></tr>
+      <tr><td>2026-11-23</td><td><b>#2416: PL + Epic tự gắn</b> (vận hành test luồng tay TADS-67484, kb-chat kbc_ac25093ce0f9: phiếu WF-W1-02 không có PL, không có Epic). Đổi AD-3: <code>ams_w2_conclusions</code> 1.29.0 — TADS · INC-13.1 <code>ready</code> / <code>data_mismatch</code> ⇒ <code>pl</code> PL1.1 (team Payment, như INC-14.1 / INC-19.1; AMS đã gõ tay PL1.1 trên TADS-67484) + <code>epic</code> TADS-1079 «1.3.AMS. Lệch quỹ»; <code>missing_fields</code> (trả Monitor) ⇒ epic TADS-1079, không PL. <code>wf_ams_inc_13_1</code> 2.1.0: <code>s01d_handoff</code> truyền <code>epic</code> của dòng kết luận (khuôn INC-03.x #2383). Golden: PL1.1 ở 5 ca TADS đủ / dữ liệu sai, Epic ở 8 ca TADS. Lưu ý: TADS-1079 đang ở trạng thái 9. CLOSED.</td></tr>
       <tr><td>2026-11-19</td><td>Bản nháp đầu, theo trả lời của AMS 18/11 (21:18–21:23) và 19/11 (09:04). <b>Duyệt</b>: chiennd22 «đủ rồi á, dựng SPEC và làm đi» (19/11) — phạm vi: đọc ticket, kiểm 5 thông tin, chuyển dự án / trả AMS; đặt ở W2; Monitor do người chạy chọn. T-1…T-4 xong cùng ngày.</td></tr>
     </table>
   </section>

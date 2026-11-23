@@ -4,9 +4,9 @@ WF-W1-04 1.10.0; specs ams-inc-03-1-aegis R-24…R-29 + AD-21, ams-inc-03-2-aegi
 
 1. ``s00b``: the order code is read in the ticket DESCRIPTION only (a comment is no source);
    ``confirmed_codes`` = the 23-digit codes in the REPORTER's comments, at any time.
-2. ``s02e``: transfer / order_detail by the deterministic rule on the OCR text (#2304 R-30
-   moved the kind and the suffix length to ``test_ams_2304_image_kind_rule.py``); a picture
-   that is not clear enough asks for a clearer one (never "không đọc được").
+2. ``s02e``: transfer / order_detail by the ``doc_type`` read on the image (#2305, the reading
+   rules live in ``test_ams_2304_image_kind_rule.py``); a LOW picture asks for a clearer one
+   (never "không đọc được"), a clear one whose key field was not read goes to the Monitor.
 3. ``s04i``: per order a transfer (its 23-digit code, or confirmed by the reporter — a
    confirmation only counts for the order whose code it names) and a detail image (last 7
    digits); the two amounts within ``tolerance``; RSA keeps R-7. ``problems`` lists every
@@ -26,7 +26,12 @@ import copy
 
 import pytest
 
-from services.tests._w2_inc031_doubles import OTHER_SCREEN, detail_screen, transfer_screen
+from services.tests._w2_inc031_doubles import (
+    BLANK_SCREEN,
+    OTHER_SCREEN,
+    detail_screen,
+    transfer_screen,
+)
 from services.tests.test_ams_2158_inc03_unviewable_order_code import (
     W1,
     W2,
@@ -100,7 +105,7 @@ def test_the_description_rule_is_red_when_comments_are_read_again(wf):
 # ── 2. s02e: unclear pictures (the kind + the suffix: test_ams_2304_image_kind_rule.py) ──
 
 def _rows(wf: str, *pics: tuple[str, dict], step: dict | None = None) -> dict:
-    """``s02e_image_rows`` on pictures given as (OCR text, extracted fields)."""
+    """``s02e_image_rows`` on pictures given as (OCR text, fields read on the image)."""
     files = [f"p{k}.png" for k in range(len(pics))]
     return _derive(step or _steps(W2, wf)["s02e_image_rows"], {
         "read": [{"file": f, "text": t} for f, (t, _d) in zip(files, pics)],
@@ -109,27 +114,36 @@ def _rows(wf: str, *pics: tuple[str, dict], step: dict | None = None) -> dict:
 
 
 def _transfer(**data) -> tuple[str, dict]:
-    return transfer_screen(data), data
+    """#2305 (document-image-read R-5): the kind is the ``doc_type`` read on the image."""
+    return transfer_screen(data), {"doc_type": "transfer", **data}
 
 
-def _detail(suffix, amount="700.000 đ") -> tuple[str, dict]:
-    data = {"order_suffix": suffix, "amount": amount}
-    return detail_screen(data), data
+def _detail(number, amount="700.000 đ") -> tuple[str, dict]:
+    data = {"order_number": number, "amount": amount}
+    return detail_screen(data), {"doc_type": "order_detail", **data}
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_each_kind_counts_once_and_unclear_pictures_are_asked_again(wf):
-    got = _rows(wf, _transfer(amount="700.000 đ"), _detail("4321007"), (OTHER_SCREEN, {}),
-                _transfer(amount=""), _detail("4321007", amount=""))
+def test_each_kind_counts_once_and_low_or_unconfirmed_pictures_are_split(wf):
+    got = _rows(wf, _transfer(amount="700.000 đ"), _detail("4321007"),
+                (OTHER_SCREEN, {"doc_type": "other"}), _transfer(amount=""),
+                _detail("4321007", amount=""), (BLANK_SCREEN, {}))
     assert [i["file"] for i in got["usable"]] == ["p0.png"]
     assert [i["file"] for i in got["details"]] == ["p1.png"]
-    # #2304 (R-30): a picture matching no pattern is unclear (asked again), no «other» list
-    assert "others_text" not in got and got["unusable_count"] == 3
-    assert [u["kind"] for u in got["unusable"]] == ["unclear", "transfer", "order_detail"]
+    # #2305 (R-6): another screen is not counted (never asked); #2415 (R-9) names it with its
+    # reason (``others``) instead of dropping it in silence — still not unusable, not asked.
+    # #2354 (document-image-read R-9): a picture of the right kind whose needed field was NOT
+    # READ is asked again of the reporter naming that field; only a disagreeing read goes to
+    # the Monitor
+    assert [o["file"] for o in got["others"]] == ["p2.png"] and got["others_count"] == 1
+    assert got["unusable_count"] == 3
+    assert [(u["file"], u["kind"]) for u in got["unusable"]] == [
+        ("p5.png", ""), ("p3.png", "transfer"), ("p4.png", "order_detail")]
+    assert got["unconfirmed"] == []
     assert "không đọc được" not in got["unusable_text"]
-    assert got["unusable_text"] == ("gửi lại ảnh p2.png rõ nét hơn (JPG/PNG, dưới 3 MB); "
-                                    "gửi lại ảnh p3.png rõ nét hơn (JPG/PNG, dưới 3 MB); "
-                                    "gửi lại ảnh p4.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
+    assert got["unusable_text"] == (
+        "gửi lại ảnh p5.png rõ nét hơn (JPG/PNG, dưới 3 MB); gửi lại ảnh p3.png thấy rõ số "
+        "tiền; gửi lại ảnh p4.png thấy rõ số tiền")
 
 
 # ── 3. s04i: three pieces of evidence per order ──────────────────────────────────────
@@ -250,19 +264,20 @@ def test_the_confirmation_is_red_when_it_is_no_longer_read(wf):
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_reporter_is_greeted_once_and_each_order_has_its_line(wf):
-    lines = [f"Đơn {A}: Thiếu ảnh chi tiết đơn hàng.",
-             f"Đơn {B}: Ảnh chuyển khoản b.png chưa có mã đơn hàng."]
+    # #2415 (R-10): «Đơn X:» on its own line, one «+» line per problem, one ask sentence
+    lines = [f"Đơn {A}:\n+Thiếu ảnh chi tiết đơn hàng",
+             f"Đơn {B}:\n+Ảnh chuyển khoản b.png chưa có mã đơn hàng"]
     asks = ["gửi ảnh chi tiết đơn hàng trên hệ thống", "gửi ảnh chuyển khoản có mã đơn"]
     got = _ticket_text(wf, "needs_requester", requester_lines=lines + [""], asks=asks,
                        codes_phrase=f"đơn {A}, {B}",
                        unusable_text="gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
     assert got["reply_greeting"] == "Dear anh/chị [~nv.mau],"
     assert got["reply_result"] == f"Chưa xác nhận được thanh toán của đơn {A}, {B}."
-    assert got["reply_cause"] == ("Còn thiếu hoặc lệch bằng chứng của từng đơn:\n- "
-                                  + lines[0] + "\n- " + lines[1])
+    assert got["reply_cause"] == ("Còn thiếu hoặc lệch bằng chứng của từng đơn:\n"
+                                  + lines[0] + "\n" + lines[1])
     assert got["reply_action"] == (
-        "Nhờ anh/chị gửi ảnh chi tiết đơn hàng trên hệ thống; gửi ảnh chuyển khoản có mã đơn.\n"
-        "Nhờ anh/chị gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB).")
+        "Nhờ anh/chị gửi ảnh chi tiết đơn hàng trên hệ thống và gửi ảnh chuyển khoản có mã đơn "
+        "và gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB).")
     assert "[~" not in got["reply_action"] and "không đọc được" not in got["reply_action"]
 
 
@@ -295,7 +310,7 @@ def test_w1_04_the_greeting_is_the_first_line_of_the_reply():
     got = _reply("  Dear anh/chị [~nv.mau],  ")
     assert got["ready"] == 1
     assert got["reply_text"] == ("Dear anh/chị [~nv.mau],\nKết quả: Chưa xác nhận được thanh "
-                                 "toán.\nNguyên nhân: Còn thiếu ảnh chi tiết đơn.\nNhờ anh/chị "
+                                 "toán.\nNguyên nhân: Còn thiếu ảnh chi tiết đơn.\n\nNhờ anh/chị "
                                  "gửi ảnh.")
 
 

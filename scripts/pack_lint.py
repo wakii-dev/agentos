@@ -23,7 +23,12 @@ Checks (code → spec Design item):
   T-9: a workflow calling an external-zone tool declares data_purpose + data_classes; the
   internal gateway values (``--gateway-values``) register no external-zone server —
   ``_pack_lint_zone``) · display_label (an MCP server's display_name is a short end-user
-  label with no catalog note — ``_pack_lint_labels``, #1661)
+  label with no catalog note — ``_pack_lint_labels``, #1661) · ticket_note (a use case's
+  ``ticket_note`` hand-off writes no routing / support-team instruction / image value / system name;
+  ratchet ``scripts/.ticket-note-baseline.tsv`` — ``_pack_lint_ticket_note``, #2335) · user_text (an
+  approval card's title / summary and an evidence image's title / footer / columns show no run id,
+  system / field / tool name or zone name; ratchet ``scripts/.user-text-baseline.tsv`` —
+  ``_pack_lint_user_text``, #2361)
 
 Usage:
     python scripts/pack_lint.py services/runtime/workforce_seed/packs/hr-leave-request.json
@@ -60,6 +65,8 @@ from _pack_lint_follow_up import check_follow_ups  # noqa: E402
 from _pack_lint_labels import check_display_labels  # noqa: E402
 from _pack_lint_readiness import check_readiness  # noqa: E402
 from _pack_lint_sensitive import check_sensitive_attributes  # noqa: E402
+from _pack_lint_ticket_note import check_ticket_notes  # noqa: E402
+from _pack_lint_user_text import check_user_text  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
     check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
     check_intent, check_rai, check_rule_tables, check_tables, check_tool_levels, check_tools,
@@ -71,7 +78,7 @@ from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
 
 _DOCUMENT_CHECKS = (check_schema, check_loader, check_tenants, check_secrets, check_todo,
                     check_library_ids, check_human_only, check_conditions,
-                    check_display_labels)
+                    check_display_labels, check_ticket_notes, check_user_text)
 
 
 def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:

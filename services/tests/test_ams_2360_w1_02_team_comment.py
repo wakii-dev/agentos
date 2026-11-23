@@ -1,0 +1,239 @@
+"""#2360 phần B — W1-02 ``team_comment``: the comment a hand-off passes is posted verbatim.
+
+INC-03.1 / INC-03.2 (W2) build the whole comment for the project team (greeting, *Vấn đề*, *Mã đơn
+hàng*, *Dữ liệu đã kiểm tra và bằng chứng*, *Việc cần team dự án làm*, one *Voucher* line when there is
+one) and hand it to W1-02 as the optional input ``team_comment``. W1-02 1.32.0:
+
+* ``s04e_comment_text`` (column_derive, after both drafts, before both cards) = ``team_comment``
+  when it has a non-blank character, else the comment of #2335 (the drafted summary, from
+  ``s04k_conclusion_narrative`` or ``s04_narrative``, + the ticket_note block; no «Đề xuất của nhân
+  viên số AgentOS» line any more), kept as ``inputs.rows.0.old_body``;
+* ``s06b`` / ``s06kb`` post that one column; PL, assignee, due date, Monitor, labels and the
+  transition (``s06c`` / ``s07*``) are untouched, so the card still shows the fields it will write.
+
+Offline on the W1 golden engine (``test_s1_w1_02_pic_evidence``'s helpers), no DB. Red when reverted:
+every test reads ``s04e_comment_text`` or the ``team_comment`` input, both added by #2360.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from services.tests import test_s1_w1_02_pic_evidence as pic
+from services.tests.test_s1_w1_pack import NOTE_HEAD, PACK_PATH, TENANT, _pack
+
+STEP = "s04e_comment_text"
+CASE = "team_comment_replaces_the_whole_comment"
+OVERLAY = PACK_PATH.parent / "authoring" / PACK_PATH.name
+TEAM_COMMENT = (
+    "Dear anh/chị Nguyễn Văn Mẫu, dưới đây là tóm tắt yêu cầu của ticket dành cho team dự án:\n\n"
+    "*Vấn đề:* Đơn hàng thanh toán trực tuyến (TTOL) thành công, hệ thống RSA đã ghi nhận map tiền "
+    "vào đơn nhưng chưa đẩy đơn sang shop.\n"
+    "*Mã đơn hàng:* ICT-MOCK-0801, ICT-MOCK-0802\n"
+    "*Dữ liệu đã kiểm tra và bằng chứng:* Đã ghi nhận thanh toán và được đính kèm bằng chứng trên "
+    "ticket\n"
+    "*Việc cần team dự án làm:* Kiểm tra nguyên nhân và xử lý tình trạng đơn hàng đã map tiền nhưng "
+    "không đẩy được sang shop.")
+VOUCHER_LINE = "\n*Voucher:* VC-MOCK-0001: đã sử dụng"
+#: the lines the old comment carried (W1-02 ≤ 1.30.0); none may reach a team comment
+OLD_BLOCKS = ("Đề xuất của nhân viên số AgentOS", "Tóm tắt kết quả kiểm tra", "Người phụ trách:",
+              "Trường chưa ghi lên Jira")
+#: the comment of #2335 (W1-02 1.31.0), literal: the drafted summary of the run's lane, then the
+#: ticket_note block. This is ``s04e_comment_text.inputs.rows.0.old_body``.
+OLD_BODY = ("${s04k_conclusion_narrative.text || s04_narrative.text || ''}"
+            "${s02e_transform.rows_derived.0.ticket_note_block || ''}")
+DRAFTS = ("s04_narrative", "s04k_conclusion_narrative")
+COMMENT_STEPS = ("s06b_jira_add_comment", "s06kb_jira_add_comment")
+CARDS = ("s05_approval", "s05c_conclusion_approval")
+GOLDEN_FIELDS = {"duedate": "2026-10-29", "labels": ["Data_Bravo", "Oshin"],
+                 "assignee": {"name": "TrungTM7"}, "customfield_10530": [{"id": "31002"}]}
+
+
+@pytest.fixture(scope="module")
+def definitions():
+    from services.tests._golden_fake_engine import compile_workflows
+
+    return compile_workflows(_pack(), TENANT)
+
+
+def _wf() -> dict:
+    return next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
+
+
+def _steps() -> dict[str, dict]:
+    return {s["id"]: s for s in _wf()["definition"]["steps"]}
+
+
+def _derive(row: dict) -> dict:
+    """The step's derivations in order on one row, like ``column_derive`` does."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    col = dict(row)
+    for d in _steps()[STEP]["params"]["derivations"]:
+        col[d["as"]] = evaluate(d["expr"], {"col": col})
+    return col
+
+
+def _comment(writes: list[tuple[str, dict]]) -> str:
+    return pic._sent(writes, "jira_add_comment")["comment_body"]
+
+
+def _writes_and_summary(definitions, tmp_path, monkeypatch, case: str, **kw):
+    """``(writes, summary)``: the Jira writes of one W1-02 golden case and the text the drafting
+    double returned for it (exactly one of the two drafts runs on a run that writes the comment)."""
+    seen: list[str] = []
+    real = pic.base._model
+
+    def model(vars_, step, spec):
+        out = real(vars_, step, spec)
+        if step["id"] in DRAFTS:
+            seen.append(out["text"])
+        return out
+
+    monkeypatch.setattr(pic.base, "_model", model)
+    writes = pic._w1_02_writes(definitions, tmp_path, monkeypatch, case, **kw)
+    assert len(seen) == 1 and seen[0].strip(), seen
+    return writes, seen[0]
+
+
+# ── the input ────────────────────────────────────────────────────────────────
+
+def test_team_comment_is_a_declared_optional_advanced_handoff_only_text_input():
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    wf = _wf()
+    for inputs in (wf["definition"]["inputs"],
+                   json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["inputs"]):
+        item = next(i for i in inputs if i["name"] == "team_comment")
+        assert (item["type"], item["required"], item["advanced"], item["handoff_only"]) == (
+            "string", False, True, True)
+    assert wf["version"] == "1.42.0"  # #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
+    check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
+                                             "issue_type": "Incident", "pl": "PL1.2",
+                                             "team_comment": TEAM_COMMENT})
+
+
+# ── the one place the comment text is chosen ────────────────────────────────
+
+def test_both_comment_steps_post_the_one_derived_text_and_both_cards_wait_for_it():
+    steps = _steps()
+    for sid in COMMENT_STEPS:
+        assert steps[sid]["params"]["comment_body"] == f"${{{STEP}.rows_derived.0.comment_body}}"
+    for sid in CARDS:  # the card previews the comment, so the text exists before it
+        assert STEP in steps[sid]["depends_on"], sid
+    step = steps[STEP]
+    assert step["depends_on"] == ["s02f_assignee_line", "s04_narrative",
+                                  "s04k_conclusion_narrative"]  # #2383: + the assignee line
+    assert step["inputs"]["rows"][0]["old_body"] == OLD_BODY  # the comment of #2335, unchanged
+    assert "Đề xuất của nhân viên số AgentOS" not in json.dumps(step, ensure_ascii=False)
+    assert step["inputs"]["rows"][0]["team_comment"] == "${team_comment || ''}"
+
+
+@pytest.mark.parametrize(("ready", "fields_only"), [(True, False), (False, False),
+                                                    (True, True), (False, True)])
+def test_the_text_step_runs_in_the_lanes_where_a_draft_runs(ready, fields_only):
+    """Same lane as the model summary: it runs when (and only when) one of the two drafts does, so
+    the card and the comment never wait for a text that is never built."""
+    from services.tests.test_ams_w1_02_conclusion_approval import _guard
+
+    steps = _steps()
+    vars_ = {"s00_run_inputs": {"rows_derived": [{"reply_ready": ready,
+                                                  "fields_only_run": fields_only}]}}
+    ran = {sid: bool(_guard(steps[sid]["guard"], vars_)) for sid in (*DRAFTS, STEP)}
+    assert ran[STEP] is (ran["s04_narrative"] or ran["s04k_conclusion_narrative"])
+    assert ran[STEP] is (not fields_only)
+
+
+def test_the_text_step_holds_no_use_case_code():
+    import re
+
+    assert re.search(r"\b(?:INC|SR)-\d", json.dumps(_steps()[STEP], ensure_ascii=False)) is None
+
+
+@pytest.mark.parametrize(("given", "team"), [
+    (None, False), ("", False), (" \n ", False), ("\t", False),
+    ("x", True), (TEAM_COMMENT, True), ("  " + TEAM_COMMENT + "\n", True)])
+def test_a_blank_team_comment_is_no_team_comment_anything_else_is_posted_as_is(given, team):
+    got = _derive({"old_body": "cũ", "team_comment": given})
+    assert got["has_team"] is team
+    assert got["comment_body"] == (given if team else "cũ")
+
+
+def test_a_long_team_comment_is_not_dropped_by_the_regex_bound():
+    """``regex_extract`` returns '' past 10 000 characters; the blank check reads only the head, so a
+    long (valid) text must not fall back to the old comment silently."""
+    long_text = TEAM_COMMENT + "\n" + ("Dòng bổ sung. " * 1500)
+    assert len(long_text) > 10_000
+    got = _derive({"old_body": "cũ", "team_comment": long_text})
+    assert got["has_team"] is True and got["comment_body"] == long_text
+
+
+# ── the run (golden engine) ──────────────────────────────────────────────────
+
+def test_a_team_comment_is_the_whole_comment_and_every_field_is_still_written(
+        definitions, tmp_path, monkeypatch):
+    writes = pic._w1_02_writes(definitions, tmp_path, monkeypatch, CASE)
+    body = _comment(writes)
+    assert body == TEAM_COMMENT
+    assert not [b for b in OLD_BLOCKS if b in body]
+    assert [t for t, _ in writes] == list(pic.W1_02_WRITES[1:])  # comment, fields, transition
+    assert pic._sent(writes, "jira_update_issue")["fields"] == GOLDEN_FIELDS  # PL + SM + due date
+
+
+def test_a_voucher_line_of_the_hand_off_stays_in_the_comment(definitions, tmp_path, monkeypatch):
+    text = TEAM_COMMENT + VOUCHER_LINE
+    writes = pic._w1_02_writes(
+        definitions, tmp_path, monkeypatch, CASE, inputs={"team_comment": text},
+        expect={f"outputs.{STEP}.rows_derived.0.comment_body": text})
+    assert _comment(writes) == text and _comment(writes).endswith("VC-MOCK-0001: đã sử dụng")
+
+
+def test_a_ticket_note_does_not_enter_a_team_comment(definitions, tmp_path, monkeypatch):
+    writes = pic._w1_02_writes(definitions, tmp_path, monkeypatch, CASE,
+                               inputs={"ticket_note": "Ghi chú kiểm tra (mẫu)"})
+    assert _comment(writes) == TEAM_COMMENT and "Ghi chú kiểm tra" not in str(writes)
+
+
+@pytest.mark.parametrize("given", [None, "", " \n "])
+def test_no_team_comment_writes_the_old_comment_unchanged(definitions, tmp_path, monkeypatch, given):
+    """A hand-off that passes none (every other use case, a run by hand): the comment is the
+    drafted summary alone, exactly as W1-02 1.31.0 (#2335) wrote it: no proposal line."""
+    writes, summary = _writes_and_summary(
+        definitions, tmp_path, monkeypatch, "no_team_no_evidence_stays_as_before",
+        inputs={"team_comment": given}, expect={"run.status": "succeeded"})
+    assert _comment(writes) == summary
+    assert not [b for b in OLD_BLOCKS if b in _comment(writes)]
+    assert [t for t, _ in writes] == list(pic.W1_02_WRITES[1:])
+
+
+def test_the_ticket_note_block_is_still_appended_without_a_team_comment(
+        definitions, tmp_path, monkeypatch):
+    """#2335: the note follows the drafted summary after a blank line, no heading."""
+    note = "Đã thu: 1.250.000 · Còn thiếu: 0\nKết luận: đã thu đủ (mẫu)."
+    writes, summary = _writes_and_summary(
+        definitions, tmp_path, monkeypatch, "ticket_note_appended_to_comment",
+        inputs={"ticket_note": f"\n {note} \n"},
+        expect={"outputs.s02e_transform.rows_derived.0.ticket_note_block": NOTE_HEAD + note})
+    assert _comment(writes) == summary + NOTE_HEAD + note
+    assert not [b for b in OLD_BLOCKS if b in _comment(writes)]
+
+
+# ── the card (what the Monitor decides on) ───────────────────────────────────
+
+def test_the_approval_card_shows_the_team_comment_and_the_fields_it_will_write(definitions):
+    """``egress_candidates`` of the review card: the comment as it will be posted and the field
+    write with PL and the person — the PL / SM line the old comment carried is on the field write."""
+    from services.runtime.executor import _resolve_value
+    from services.runtime.tools.mcp_egress_bindings import egress_candidates
+
+    steps = next(c for n, c in definitions.items() if "wf_ams_w1_02" in n).definition["steps"]
+    fields = {"duedate": "2026-11-05", "customfield_10530": [{"id": "31017"}],
+              "assignee": {"name": "VanLTB8"}}
+    vars_ = {"issue_key": "FADS-1", "s02e_transform": {"rows_derived": [{"fields": fields}]},
+             "s04e_comment_text": {"rows_derived": [{"comment_body": TEAM_COMMENT}]},
+             "s04c_actor": {"rows_derived": [{"key": "FADS-1", "monitor_email": "m@example.com"}]},
+             "s04d_evidence_items": {"skipped": True}}
+    got = {c["step_id"]: c for c in egress_candidates(steps, "s05_approval", vars_, _resolve_value)}
+    assert got["s06b_jira_add_comment[0]"]["arguments"]["comment_body"] == TEAM_COMMENT
+    assert got["s06c_jira_update_issue[0]"]["arguments"]["fields"] == fields

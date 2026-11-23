@@ -1,0 +1,243 @@
+"""The "Chạy lỗi" row of an auto run — opened, superseded and closed by what the run did
+(spec approvals-rejected-block-failed-runs D-3, R-5).
+
+Harness (rules.md §0): **Observability** — a run the ticket trigger started (directly or through
+a ``handoff`` chain) that ends on a platform fault is not a business answer: it leaves one visible
+row per (tenant, ticket, trigger) that a person can see, re-run or close, and its lifetime is
+measurable (``created_at`` → ``closed_at``).
+
+Called from ``run_waits.after_run_finished`` — the tail of ``Store.set_run_status``, the ONE run
+status writer of both engines — after the terminal status committed. It never raises (R-7): a
+fault here is logged and counted (``agentos_auto_run_failures_total{event="error"}``), the run
+status stands.
+
+Lifecycle written here (T-4 owns the two buttons):
+
+* the run FAILED (``failed`` / ``partially_failed``) or the ledger holds a system fault
+  (:func:`run_faults.system_faults`, also on a ``degraded`` / ``cancelled`` run) → any ``open`` row
+  of the same key becomes ``superseded`` and a new ``open`` row is written (one transaction, the
+  key locked); a run that failed with no fault of its own keeps the open row of a run it handed
+  to (that row names the step / tool / hint);
+* the run SUCCEEDED with no system fault → the ``open`` row of the same key AND the same workflow,
+  and the ``rerun_requested`` row this run was started for, become ``resolved_rerun``
+  ("Chạy lại thành công");
+* anything else (``cancelled`` / ``degraded`` without a fault) changes nothing.
+
+The summary is a CODE (``summary_code`` = the first fault's ``code``, else its ``reason``; a run
+that failed without a tool fault = ``run_failed``): the screen composes the sentence from its own
+label table, upstream text is never copied. The hint (``pat`` / ``sso`` + system + person) comes
+from the SAME first fault, so the row says one thing.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from prometheus_client import Counter
+
+from .run_faults import Fault, system_faults
+from .run_lineage import TicketRoot, ticket_root
+
+logger = logging.getLogger("agentos.runtime.auto_run_failure")
+
+FAILED_STATUSES = ("failed", "partially_failed")
+RUN_FAILED = "run_failed"
+SYSTEM_ACTOR = "system:auto_run_failure"
+RESOLVED_NOTE = "Chạy lại thành công"
+SUPERSEDED_NOTE = "Lượt sau lỗi nữa"
+#: Closed label set of ``agentos_auto_run_failures_total{event}`` (T-4 counts the two buttons).
+EVENTS = ("opened", "superseded", "resolved_rerun", "resolved_manual", "rerun_requested",
+          "error")
+AUTO_RUN_FAILURES = Counter("agentos_auto_run_failures_total",
+                            "Failed auto-run rows by lifecycle event", ["event"])
+
+
+@dataclass(frozen=True)
+class MonitorSource:
+    """Where a ticket's Monitor is read from: the OUTPUT CONTRACT of the skill that reads the
+    ticket (not a step name, not a use case) — D-4 / OQ-1."""
+
+    skill_id: str       # ``tool_invocations.skill_id`` of the ticket-read call
+    key_param: str      # the request argument holding the ticket key
+    email_field: str    # output fields of that skill
+    name_field: str
+
+
+#: Trigger tickets come from Jira only today; a second ticket source turns this into trigger
+#: data (an issue is opened then, not now — spec §Autonomous Decisions).
+TICKET_MONITOR_SOURCE = MonitorSource(
+    skill_id="mcp_jira_jira_get_issue", key_param="issue_key",
+    email_field="monitor_email", name_field="monitor_name")
+
+
+def count(event: str, n: int = 1) -> None:
+    """Count ``n`` lifecycle events (``event`` ∈ :data:`EVENTS`, else a programming error)."""
+    if event not in EVENTS:
+        raise ValueError(f"unknown auto_run_failures event {event!r}")
+    if n:
+        AUTO_RUN_FAILURES.labels(event).inc(n)
+
+
+def _field(data: Any, name: str) -> str | None:
+    """A non-empty string field of a step output, at the top level or under ``output``
+    (the activity result flattens ``output`` beside its envelope)."""
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            return None
+    for scope in (data, data.get("output") if isinstance(data, dict) else None):
+        value = scope.get(name) if isinstance(scope, dict) else None
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def monitor_of(store: Any, conn: Any, root: TicketRoot) -> tuple[str | None, str | None]:
+    """``(monitor_email, monitor_name)`` the ROOT run read from the ticket, from the record of a
+    step that already ran — the tool is never called again (it may be what is broken).
+
+    ``run_steps.skill_id`` / ``inputs_json`` of that step are NULL on the dev DB, so the step is
+    found through the ledger (``tool_invocations``: the ticket-read skill, succeeded, argument =
+    this ticket) and its output read from ``run_steps (run_id, step_id)``. Not found / blank ⇒
+    ``(None, None)``: the row is then seen by admin and domain lead/auditor only (fail-closed)."""
+    src = TICKET_MONITOR_SOURCE
+    hit = store._fetchone(
+        conn,
+        "SELECT step_id FROM tool_invocations WHERE tenant_id = %s AND run_id = %s "
+        "AND skill_id = %s AND status = 'succeeded' AND request_redacted ->> %s = %s "
+        "ORDER BY finished_at LIMIT 1", (root.tenant_id, root.root_run_id, src.skill_id,
+                                         src.key_param, root.item_key))
+    if not hit:
+        return None, None
+    step = store._fetchone(
+        conn, "SELECT outputs_json FROM run_steps WHERE run_id = %s AND step_id = %s",
+        (root.root_run_id, hit["step_id"]))
+    data = (step or {}).get("outputs_json")
+    return _field(data, src.email_field), _field(data, src.name_field)
+
+
+def run_domain(store: Any, run_id: str, workflow_domain: Any = "") -> str:
+    """The domain of a run's process, lower-case (``""`` = unknown) — the ONE rule a failed-run
+    row and a decided approval are scoped by (``_approval_scope.domains_of_runs``, D-4):
+    ``workflows.domain`` when set, else the ``domain`` the run's PINNED definition declares
+    (``definition_for_activity``: the run's version, else the live row). A definition that cannot
+    be read leaves the domain unknown and logs (fail-closed: admin + Monitor still see the row)."""
+    declared: Any = workflow_domain
+    if not str(declared or "").strip():
+        try:
+            from .workflow_versions.runtime_load import definition_for_activity
+
+            run = store.get_run(run_id) or {}
+            defn = definition_for_activity(store, str(run.get("workflow_id") or ""),
+                                           run_id=run_id)[0] if run else {}
+            declared = (defn or {}).get("domain")
+        except Exception as exc:  # noqa: BLE001 - one unreadable definition hides one row
+            logger.warning("domain of run %s unknown: %s", run_id, type(exc).__name__)
+            return ""
+    return declared.strip().lower() if isinstance(declared, str) else ""
+
+
+#: Serialises every write of one (tenant, ticket, trigger) key (review P2-5): two runs of the same
+#: ticket finishing at once would otherwise both supersede nothing and the second INSERT would hit
+#: ``uq_auto_run_failures_open`` and roll its row back. Held to the end of the transaction.
+_KEY_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))"
+
+#: Is an OPEN row of the key a run BELOW ``run_id`` in its handoff chain (review P2-3)? Walks
+#: ``runs.parent_run_id`` up from each open row's run (bounded, like ``run_lineage``).
+_DESCENDANT_OPEN_SQL = (
+    "WITH RECURSIVE up (run_id, parent_run_id, depth) AS ("
+    " SELECT r.run_id, r.parent_run_id, 0 FROM auto_run_failures f"
+    " JOIN runs r ON r.run_id = f.run_id WHERE f.tenant_id = %s AND f.item_key = %s"
+    " AND f.source_ref = %s AND f.status = 'open'"
+    " UNION ALL SELECT r.run_id, r.parent_run_id, up.depth + 1 FROM runs r"
+    " JOIN up ON r.run_id = up.parent_run_id WHERE up.depth < 32)"
+    " SELECT 1 AS found FROM up WHERE up.run_id = %s AND up.depth > 0 LIMIT 1")
+
+
+def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
+          run: dict[str, Any], faults: list[Fault]) -> list[str]:
+    """Supersede the open row of this ticket + trigger, write the new one.
+
+    A run that failed with NO fault of its own (``run_failed``) while a run it handed to already
+    holds the open row (the child's precise step / tool / hint) keeps that row: the parent only
+    failed because the child did, and its row would say less (review P2-3)."""
+    first = faults[0] if faults else None
+    key = (root.tenant_id, root.item_key, root.source_ref)
+    if first is None and store._fetchone(conn, _DESCENDANT_OPEN_SQL, (*key, run_id)):
+        return []
+    hint = first.hint_code if first else None
+    email, name = monitor_of(store, conn, root)
+    now = store._now()
+    old = store._fetchall(
+        conn, "UPDATE auto_run_failures SET status = 'superseded', closed_at = %s, "
+              "closed_by = %s, close_note = %s WHERE tenant_id = %s AND item_key = %s "
+              "AND source_ref = %s AND status = 'open' RETURNING id",
+        (now, SYSTEM_ACTOR, SUPERSEDED_NOTE, *key))
+    store._exec(
+        conn,
+        "INSERT INTO auto_run_failures (tenant_id, item_key, source_ref, root_run_id, run_id, "
+        "workflow_id, domain, run_status, summary_code, summary_step, summary_tool, faults, "
+        "monitor_email, monitor_name, hint_code, hint_system, hint_person, created_at) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (*key, root.root_run_id, run_id, run["workflow_id"], run["domain"], run_status,
+         (first.code or first.reason) if first else RUN_FAILED,
+         first.step if first else None, first.tool if first else None,
+         store._json([f.as_dict() for f in faults]), email, name, hint,
+         first.server if hint else None, first.identity_sub if hint else None, now))
+    return ["superseded"] * len(old) + ["opened"]
+
+
+def _resolve(store: Any, conn: Any, root: TicketRoot, run_id: str,
+             run: dict[str, Any]) -> list[str]:
+    """A clean success: close this workflow's open row of the ticket + the row waiting on this
+    very run (a "Chạy lại" that went through)."""
+    rows = store._fetchall(
+        conn,
+        "UPDATE auto_run_failures SET status = 'resolved_rerun', closed_at = %s, closed_by = %s, "
+        "close_note = %s WHERE (tenant_id = %s AND item_key = %s AND source_ref = %s "
+        "AND workflow_id = %s AND status = 'open') "
+        "OR (tenant_id = %s AND status = 'rerun_requested' AND rerun_run_id = %s) RETURNING id",
+        (store._now(), SYSTEM_ACTOR, RESOLVED_NOTE, root.tenant_id, root.item_key,
+         root.source_ref, run["workflow_id"], root.tenant_id, run_id))
+    return ["resolved_rerun"] * len(rows)
+
+
+def _apply(store: Any, conn: Any, run_id: str, run_status: str) -> list[str]:
+    root = ticket_root(store, conn, run_id)
+    if root is None:                      # a run no ticket started: nothing to show
+        return []
+    run = store._fetchone(
+        conn, "SELECT r.workflow_id, COALESCE(w.domain, '') AS domain FROM runs r "
+              "JOIN workflows w ON w.id = r.workflow_id WHERE r.run_id = %s", (run_id,))
+    if run is None:
+        return []
+    run = {**dict(run), "domain": run_domain(store, run_id, run["domain"])}  # P3-1: pinned
+    store._exec(conn, _KEY_LOCK_SQL,
+                ("\x1f".join((root.tenant_id, root.item_key, root.source_ref)),))
+    faults = system_faults(store, conn, run_id, tenant_id=root.tenant_id)
+    if run_status in FAILED_STATUSES or faults:
+        return _open(store, conn, root, run_id, run_status, run, faults)
+    if run_status == "succeeded":
+        return _resolve(store, conn, root, run_id, run)
+    return []
+
+
+def on_run_finished(store: Any, run_id: str, run_status: str) -> None:
+    """Keep the failed-run row of ``run_id``'s ticket in step with how the run ended. Never
+    raises (R-7); the events are counted after the transaction committed."""
+    try:
+        with store._conn() as conn:
+            events = _apply(store, conn, run_id, run_status)
+    except Exception as exc:  # noqa: BLE001 - R-7: never undoes the run status
+        logger.warning("failed-run row of run %s (%s) not updated: %s", run_id, run_status, exc)
+        count("error")
+        return
+    for event in events:
+        count(event)
+
+
+__all__ = ["AUTO_RUN_FAILURES", "EVENTS", "FAILED_STATUSES", "MonitorSource", "RUN_FAILED",
+           "TICKET_MONITOR_SOURCE", "count", "monitor_of", "on_run_finished", "run_domain"]

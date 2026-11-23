@@ -216,9 +216,21 @@ def status_or_run(label: str, text: str, allowed: Any) -> str:
     return f"status:{named}" if named else "status"
 
 
+def strip_code(name: str) -> str:
+    """``name`` without its leading use-case code (``examples.CODE_RE``) and separator."""
+    from .examples import CODE_RE
+
+    m = CODE_RE.match(name or "")
+    return (name or "")[m.end():].lstrip(" -–:") if m else (name or "")
+
+
 def near_duplicate(a: str, b: str) -> bool:
-    """``True`` when names ``a`` and ``b`` share most of the shorter one's words."""
-    ta, tb = tokens(a), tokens(b)
+    """``True`` when names ``a`` and ``b`` share most of the shorter one's words.
+
+    The leading use-case code is not a word of the work ("INC-03.1" splits into
+    ``inc``/``03``/``1``), so it is dropped first (spec ams-workflow-name-prefix D-5);
+    :func:`overlaps` / :func:`separates` keep it — a turn that SAYS the code names one."""
+    ta, tb = tokens(strip_code(a)), tokens(strip_code(b))
     shared = ta & tb
     if len(shared) < MIN_OVERLAP or not ta or not tb:
         return False

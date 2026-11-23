@@ -64,6 +64,16 @@ describe("approvalsApi — đường dẫn & method khớp backend", () => {
     expect(lastCall()[0]).toBe(`${BASE}/approvals?status=pending`);
   });
 
+  it("list: sort chỉ vào querystring khi truyền (badge / ChatApprovalCard không gửi sort)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse([]));
+
+    await approvalsApi.list("approved", undefined, "oldest");
+    expect(lastCall()[0]).toBe(`${BASE}/approvals?status=approved&sort=oldest`);
+
+    await approvalsApi.list("pending");
+    expect(lastCall()[0]).not.toContain("sort=");
+  });
+
   it("decide: POST /approvals/{id}/decide với ghi chú snake_case, không nhóm lý do (ADR-0104)", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ approval_id: "ap_1", status: "approved", terminal: true }));
     await approvalsApi.decide("ap_1", {
@@ -99,6 +109,24 @@ describe("approvalsApi — đường dẫn & method khớp backend", () => {
     expect(url).toBe(`${BASE}/tasks/t_1/complete`);
     expect(init.method).toBe("POST");
     expect(init.body).toBe(JSON.stringify({ response_data: { otp: "123456" } }));
+  });
+});
+
+describe("approvalsApi.releaseScanBlock — «Cho quét lại» (spec approvals-rejected-block-failed-runs R-2)", () => {
+  it("POST /approvals/{id}/scan-block/release; có ghi chú ⇒ gửi {note} đã trim", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ status: "released", released_by: "lead", released_at: "2026-11-20T10:00:00Z" }));
+    await expect(approvalsApi.releaseScanBlock("ap 1", "  đã kiểm tra  ")).resolves.toMatchObject({ status: "released" });
+    const [url, init] = lastCall();
+    expect(url).toBe(`${BASE}/approvals/ap%201/scan-block/release`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ note: "đã kiểm tra" });
+  });
+
+  it("không ghi chú hoặc chỉ khoảng trắng ⇒ thân {} (không gửi note rỗng)", async () => {
+    await approvalsApi.releaseScanBlock("ap_1");
+    expect(JSON.parse(String(lastCall()[1].body))).toEqual({});
+    await approvalsApi.releaseScanBlock("ap_1", "   ");
+    expect(JSON.parse(String(lastCall()[1].body))).toEqual({});
   });
 });
 

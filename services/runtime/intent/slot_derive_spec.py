@@ -20,7 +20,9 @@ The contract is DATA on a workflow ``definition.inputs`` item (code knows no use
                      "pattern": "(?P<value>…)",         # optional: read the value(s) IN the text
                      "verify": false}],                 # true: value must be IN take
       "from_slot": {"slot": "<input>",                  # optional (R-21)
-                    "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-"}}
+                    "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-"},
+      "into": "<field>",                                # optional: an OBJECT input (#2201)
+      "projects": "FADS, TADS"}                         # optional, with ``into`` only
 
 * ``from_url`` — the link must be ``http(s)`` on a host the tenant allows
   (:func:`.config.derive_hosts`). Each ``path`` template is matched from the start of
@@ -45,6 +47,14 @@ The contract is DATA on a workflow ``definition.inputs`` item (code knows no use
   source; ``from_url`` is then optional. A step's placeholders come from ONE source (link
   parts or ``{slot.x}`` + ``{value}``); one tier only — a source that is itself read
   from an input is refused (grammar + seed check: :mod:`.slot_derive_spec`).
+* ``into`` (#2201, spec ams-use-case-contract R-8) — the input is an OBJECT and the value
+  is its field ``<field>``: read from ``given[<input>][<field>]`` (a turn's context, e.g.
+  a pasted ticket key) or from a link (``from_url``, required with ``into``), checked by
+  the link steps (``{value}``; a ``verify`` read as the requester), and set as
+  ``{<field>: value}`` (:mod:`.slot_derive_into`). A read that fails leaves the input
+  asked with the reason. ``projects`` (comma/space separated ``[A-Z][A-Z0-9_]*``
+  prefixes; an install-time ``${tenant.<name>}`` is bound per instance before a turn)
+  names the key prefixes a BARE value typed in chat may carry (:mod:`.ticket_ref`).
 """
 from __future__ import annotations
 
@@ -94,6 +104,8 @@ class Derive:
     slot_steps: tuple[ToolStep, ...] = ()
     on_handoff: bool = False
     decoder: str = ""
+    into: str = ""  # #2201: the object input's field the value is (``""`` = a scalar input)
+    projects: tuple[str, ...] = ()  # #2201: key prefixes a bare value may carry
 
     @property
     def sources(self) -> tuple[str, ...]:
@@ -275,8 +287,48 @@ def parse(raw: Any) -> Derive:
     if url is None and from_slot is None and not slot_steps:
         raise DeriveSpecError(f"{DERIVE_KEY} không khai cách lấy giá trị nào "
                               "(from_url, from_slot hoặc {slot.<ô>}).")
+    into, projects = _into(raw, url is not None, from_slot is not None or bool(slot_steps),
+                           link_steps)
     return Derive(hosts, tuple(rx for rx, _ in compiled), query, tuple(link_steps),
-                  from_slot, tuple(slot_steps), raw.get("on_handoff", False), decoder)
+                  from_slot, tuple(slot_steps), raw.get("on_handoff", False), decoder,
+                  into, projects)
+
+
+_PROJECT = re.compile(r"[A-Z][A-Z0-9_]*")
+
+
+def verify_steps(steps: Sequence[ToolStep]) -> list[ToolStep]:
+    """The steps that run on ``{value}`` ALONE (every placeholder is ``{value}``), in order —
+    what checks a value given without a link (``into``, #2201)."""
+    return [s for s in steps if _placeholders(s) <= {"value"}]
+
+
+def _into(raw: Mapping[str, Any], has_url: bool, slot_based_: bool,
+          link_steps: Sequence[ToolStep]) -> tuple[str, tuple[str, ...]]:
+    """``(into, projects)`` (#2201): ``into`` names a field of an OBJECT input, read from a
+    link only (one tier: never from another input) and CHECKED on the system — at least one
+    ``verify`` step whose args name only ``{value}`` (a value given by the turn's context is
+    never kept unread); ``projects`` goes with ``into``."""
+    into, projects = raw.get("into", ""), raw.get("projects")
+    if not isinstance(into, str) or (into and not re.fullmatch(_NAME, into)):
+        raise DeriveSpecError(f"{DERIVE_KEY}.into phải là tên một trường.")
+    if into and (not has_url or slot_based_):
+        raise DeriveSpecError(f"{DERIVE_KEY}.into chỉ đi với from_url (không from_slot).")
+    if into and not any(s.verify and "value" in _placeholders(s)
+                        for s in verify_steps(link_steps)):
+        raise DeriveSpecError(f"{DERIVE_KEY}.into cần một bước from_tool verify chỉ dùng "
+                              "{value}.")
+    if projects is None:
+        return into, ()
+    if not into or not isinstance(projects, str) or not projects.strip():
+        raise DeriveSpecError(f"{DERIVE_KEY}.projects là chuỗi tiền tố, đi kèm into.")
+    from services.runtime.workforce_seed.pack_v2 import TENANT_REF  # install-time ref
+
+    tokens = [t for t in re.split(r"[\s,]+", TENANT_REF.sub("", projects)) if t]
+    bad = [t for t in tokens if not _PROJECT.fullmatch(t)]
+    if bad:
+        raise DeriveSpecError(f"{DERIVE_KEY}.projects có tiền tố sai: {', '.join(bad)}.")
+    return into, tuple(dict.fromkeys(tokens))
 
 
 # ── the reason a person reads when a value could not be read (wording, R-21 review) ──
@@ -393,7 +445,7 @@ __all__ = ["DERIVE_KEY", "FAULT_REFUSED", "FAULT_TRANSIENT", "READ_ACCOUNT", "RE
            "DeriveSpecError", "FromSlot", "NO_VALUE", "ToolStep", "ask_reason",
            "check_slot_sources", "failure_kind", "not_derived", "note_fault", "parse", "read_fault",
            "slot_based",
-           "step_values", "taken"]
+           "step_values", "taken", "verify_steps"]
 
 
 def decode_url(parts: Any, derive: Derive, bound: dict[str, str]) -> dict[str, str] | None:

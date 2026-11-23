@@ -53,9 +53,10 @@ def _compiled(pack: dict, wid: str) -> dict:
 
 
 def test_a_planned_tool_keeps_its_workflow_out_of_published(ctx):
+    # INC-02.2 (Web/App + CMS FPTShop, planned): INC-02.1 moved to aegis (#2321) — no planned tool
     pack = _pack("ams-w4-channel-integration-check")
-    wf = _wf(pack, "wf_ams_inc_02_1")
-    definition = _compiled(pack, "wf_ams_inc_02_1")
+    wf = _wf(pack, "wf_ams_inc_02_2")
+    definition = _compiled(pack, "wf_ams_inc_02_2")
     assert wf["status"] == "tested"
     assert readiness.check_readiness(wf, definition, ctx, "$") == []
     found = readiness.check_readiness({**wf, "status": "published"}, definition, ctx, "$")
@@ -71,14 +72,29 @@ def test_an_external_platform_says_it_waits_for_the_external_gateway(ctx):
     assert "mcp-external-gateway" in found[0].message
 
 
+#: The NVC-portal machine step INC-06.1 1.0.3 carried in W4 (#2025 moved INC-06.1 to W2 without it):
+#: kept here as the one shape of a required, unbound recording step.
+_DEVICE_STEP = {"activity": "edge_dispatch", "id": "s99_device", "type": "activity",
+                "inputs": {"kind": "replay_web", "run_id": "${run_id}", "step_id": "s99_device"},
+                "outputs": ["object_key", "sha256", "bytes"],
+                "recording": {"channel": "carrier-portals", "effect": "read", "required": True,
+                              "system": "Portal của từng NVC",
+                              "reason": "Cần bản ghi thao tác từ một phiên thật của người dùng"},
+                "retry_policy": {"initial_interval_s": 60, "max_attempts": 0, "max_interval_s": 900},
+                "title": "Đối chiếu trạng thái trên portal NVC (bước máy)"}
+
+
 def test_an_unbound_recording_keeps_its_workflow_out_of_published(ctx):
-    pack = _pack("ams-w4-channel-integration-check")
-    definition = _compiled(pack, "wf_ams_inc_06_1")
-    wf = {**_wf(pack, "wf_ams_inc_06_1"), "status": "published"}
-    assert [f.check for f in readiness.check_readiness(wf, definition, ctx, "$")] == ["recording"]
+    pack = copy.deepcopy(_pack("ams-w4-channel-integration-check"))
+    wf = _wf(pack, "wf_ams_inc_18_1")
+    steps = wf["definition"]["steps"]
+    steps.append({**copy.deepcopy(_DEVICE_STEP), "depends_on": [steps[-1]["id"]]})
+    definition = _compiled(pack, "wf_ams_inc_18_1")
+    published = {**wf, "status": "published"}
+    assert [f.check for f in readiness.check_readiness(published, definition, ctx, "$")] == ["recording"]
     bound = copy.deepcopy(definition)
-    next(s for s in bound["steps"] if s["id"] == "s03a_device")["inputs"]["recording_id"] = "rec_x"
-    assert readiness.check_readiness(wf, bound, ctx, "$") == []
+    next(s for s in bound["steps"] if s["id"] == "s99_device")["inputs"]["recording_id"] = "rec_x"
+    assert readiness.check_readiness(published, bound, ctx, "$") == []
 
 
 class _Cur:

@@ -3,9 +3,14 @@
 #
 # Steps (in this order; the first failure stops the run):
 #   1 preflight   scripts/deploy/preflight.sh (context = prod cluster, ns, CRD, store, storage,
-#                 istio, images). Images reach the prod ECR BEFORE this script, by the relay
-#                 (scripts/data/relay_import.py --images on the prod jump, spec
+#                 istio, images, ECR scan). Images reach the prod ECR BEFORE this script, by the
+#                 relay (scripts/data/relay_import.py --images on the prod jump, spec
 #                 prod-data-relay) — prod never reads the dev ECR; preflight checks them.
+#                 Before it, the image pin (#2327 H-12): unless PROD_IMAGE_DIGESTS is given,
+#                 `crane digest` of every app image at IMAGE_TAG (lib/helm-args.sh
+#                 helm_args_resolve_digests), read ONCE; preflight scans those digests and every
+#                 helm call below renders <image>:<tag>@<digest>, so a re-pushed tag cannot
+#                 change what runs.
 #   2 eso-apply   for every chart with templates/externalsecret.yaml: render it with the SAME
 #                 argv as the helm upgrade (lib/helm-args.sh helm_command template + --show-only),
 #                 stamp the Helm ownership label/annotations (app.kubernetes.io/managed-by=Helm,
@@ -101,6 +106,13 @@ if [ "$MODE" = plan ]; then
   echo "# deploy-prod plan — context $PROD_KUBE_CONTEXT, tag $IMAGE_TAG (no cluster/registry/helm call made)"
   helm_args_notes
   echo "STEP 1 preflight"
+  if [ -n "${PROD_IMAGE_DIGESTS:-}" ]; then
+    echo "  pin: PROD_IMAGE_DIGESTS as given ($PROD_IMAGE_DIGESTS)"
+  else
+    for img in $(helm_args_images); do
+      echo "  pin: crane digest $PROD_ECR_PREFIX/$img:$IMAGE_TAG → PROD_IMAGE_DIGESTS ($img=<digest>)"
+    done
+  fi
   echo "  run: scripts/deploy/preflight.sh"
   echo "STEP 2 eso-apply"
   plan_prereq() {                          # <label> <chart> <template> <file stem>
@@ -125,13 +137,20 @@ if [ "$MODE" = plan ]; then
 fi
 
 # ---- --apply -------------------------------------------------------------------------------
-command -v kubectl >/dev/null 2>&1 || die "kubectl not on PATH"
-command -v helm >/dev/null 2>&1 || die "helm not on PATH"
+prod_context_guard >/dev/null || exit 1   # first: a refused context runs nothing else
+prod_require_tools --crane
 mkdir -p "$RUN_DIR/eso"
 say "run dir: $RUN_DIR"
 helm_args_notes | tee "$RUN_DIR/notes.log"
 
 say "STEP 1 preflight"
+# Pin first, so preflight scans the very digests every helm call below renders (#2327 H-12).
+if [ -z "${PROD_IMAGE_DIGESTS:-}" ]; then
+  helm_args_resolve_digests || die "image pin failed — nothing was applied"
+fi
+# shellcheck disable=SC2086  # the chart list is a word list by design
+helm_args_check $HELM_ARGS_CHARTS || die "image pin incomplete (see above) — nothing was applied"
+say "images pinned: $PROD_IMAGE_DIGESTS" | tee "$RUN_DIR/image-pin.log"
 "$ROOT/scripts/deploy/preflight.sh" 2>&1 | tee "$RUN_DIR/preflight.log"
 
 say "STEP 2 eso-apply"

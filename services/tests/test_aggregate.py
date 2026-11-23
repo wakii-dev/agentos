@@ -332,3 +332,20 @@ async def test_interpreter_runs_aggregate_end_to_end():
     assert out["total"].tolist() == [20.0, 60.0]
     # Primary declared output maps to the terminal op.
     assert res.outputs["summary"]["total"].tolist() == [20.0, 60.0]
+
+
+# ── join_unique + sort_groups (hr-16-work-assignment-decision R-22, #2343) ────
+
+def test_join_unique_keeps_distinct_values_in_first_seen_order_one_per_line():
+    frame = pd.DataFrame({"k": ["a", "a", "a", "b"],
+                          "v": ["Điều dưỡng", "Dược sĩ", "Điều dưỡng", None]})
+    out = _run({"group_by": ["k"],
+                "aggregations": [{"field": "v", "func": "join_unique", "as": "all"}]}, frame)
+    assert out["all"].tolist() == ["Điều dưỡng\nDược sĩ", ""]  # blanks skipped, never "None"
+
+
+def test_sort_groups_false_keeps_groups_in_first_seen_order():
+    frame = pd.DataFrame({"k": ["b", "a", "b"], "n": [1, 2, 3]})
+    params = {"group_by": ["k"], "aggregations": [{"field": "n", "func": "sum", "as": "t"}]}
+    assert _run(params, frame)["k"].tolist() == ["a", "b"]  # default: sorted keys
+    assert _run({**params, "sort_groups": False}, frame)["k"].tolist() == ["b", "a"]

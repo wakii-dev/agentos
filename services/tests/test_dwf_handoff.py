@@ -106,14 +106,101 @@ def test_handing_off_to_a_workflow_already_in_the_chain_fails(store, tmp_path):
     _refused(lambda: _handoff(store, child, a), "HandoffLoop")          # A → B → A
 
 
-def test_depth_is_capped_at_three(store, tmp_path):
-    wfs = [_wf(store, f"wf_ho_d{i}") for i in range(5)]
-    r0 = _run(store, wfs[0], tmp_path)
-    r1 = _run(store, wfs[1], tmp_path, parent=r0)
-    r2 = _run(store, wfs[2], tmp_path, parent=r1)
-    assert _handoff(store, r2, wfs[3])["run_id"]                        # depth 3: allowed
-    r3 = _run(store, wfs[3], tmp_path, parent=r2)
-    _refused(lambda: _handoff(store, r3, wfs[4]), "HandoffDepthExceeded")
+def _chain(store, tmp_path, n: int, prefix: str = "wf_ho_d") -> list[str]:
+    """``n`` runs, each the child of the previous one, workflows ``prefix0..``."""
+    runs: list[str] = []
+    for i in range(n):
+        runs.append(_run(store, _wf(store, f"{prefix}{i}"), tmp_path,
+                         parent=runs[-1] if runs else None))
+    return runs
+
+
+def test_depth_is_capped_at_the_segment_constant(store, tmp_path):
+    """The per-segment cap is ``handoff.MAX_DEPTH`` (3): a chain of 3 runs may hand on, 4 may not."""
+    from services.runtime.activities.handoff import MAX_DEPTH
+
+    assert MAX_DEPTH == 3
+    runs = _chain(store, tmp_path, MAX_DEPTH + 1)
+    _wf(store, "wf_ho_next")
+    assert _handoff(store, runs[MAX_DEPTH - 1], "wf_ho_next")["run_id"]
+    _refused(lambda: _handoff(store, runs[MAX_DEPTH], "wf_ho_next"), "HandoffDepthExceeded")
+
+
+def _hop(store, parent_run: str, target: str, tmp_path, **kw) -> str:
+    """Hand ``parent_run`` → ``target`` and return the minted child run id."""
+    return _handoff(store, parent_run, target, **kw)["run_id"]
+
+
+def test_reentry_is_a_continuation_boundary(store, tmp_path):
+    """#2373: W1-01 → W1-02 →(allow_reentry) W1-01' → UC → W1-02' → W1-04 is one valid chain
+    (5 hands). Red when reverted: without the boundary the loop check refuses W1-01' and W1-02'."""
+    from services.runtime.activities.handoff import MAX_CHAIN_DEPTH
+
+    w01, w02, uc, w04 = (_wf(store, w) for w in ("wf_ho_w01", "wf_ho_w02", "wf_ho_uc", "wf_ho_w04"))
+    r = _run(store, w01, tmp_path)
+    r = _hop(store, r, w02, tmp_path)
+    r = _hop(store, r, w01, tmp_path, allow_reentry=True)       # boundary
+    r = _hop(store, r, uc, tmp_path)
+    r = _hop(store, r, w02, tmp_path)                           # W1-02 again: new segment
+    r = _hop(store, r, w04, tmp_path)
+    assert MAX_CHAIN_DEPTH == 6
+    from services.runtime.activities.handoff import _inputs_of
+
+    with store._conn() as conn:
+        rows = store._fetchall(conn, "SELECT inputs_json FROM runs")
+    stamps = [(_inputs_of(x["inputs_json"]).get("_handoff") or {}).get("reentry") for x in rows]
+    assert stamps.count(True) == 1                              # only the boundary child
+
+
+def test_inside_the_new_segment_loops_and_depth_still_refuse(store, tmp_path):
+    w01, w02, uc = (_wf(store, w) for w in ("wf_ho_w01", "wf_ho_w02", "wf_ho_uc"))
+    r = _hop(store, _run(store, w01, tmp_path), w02, tmp_path)
+    cont = _hop(store, r, w01, tmp_path, allow_reentry=True)    # W1-01' roots the segment
+    _refused(lambda: _handoff(store, cont, w01), "HandoffLoop")
+    mid = _hop(store, cont, uc, tmp_path)                       # segment [UC, W1-01']
+    _refused(lambda: _handoff(store, mid, w01), "HandoffLoop")  # UC → W1-01 again
+    _refused(lambda: _handoff(store, mid, uc), "HandoffLoop")
+    last = _hop(store, mid, w02, tmp_path)                      # segment of 3: last hand allowed
+    assert _hop(store, last, _wf(store, "wf_ho_w04"), tmp_path)
+    deep = _hop(store, last, _wf(store, "wf_ho_x"), tmp_path, item_key="x")   # but not a 4th run in the segment
+    _refused(lambda: _handoff(store, deep, _wf(store, "wf_ho_y")), "HandoffDepthExceeded")
+
+
+def test_a_second_boundary_in_one_chain_is_a_loop(store, tmp_path):
+    w01, w02, uc = (_wf(store, w) for w in ("wf_ho_w01", "wf_ho_w02", "wf_ho_uc"))
+    r = _hop(store, _run(store, w01, tmp_path), w02, tmp_path)
+    cont = _hop(store, r, w01, tmp_path, allow_reentry=True)
+    again = _hop(store, _hop(store, cont, uc, tmp_path), w02, tmp_path)
+    _refused(lambda: _handoff(store, again, w01, allow_reentry=True), "HandoffLoop")
+    _refused(lambda: _handoff(store, cont, uc, allow_reentry=True), "HandoffLoop")
+
+
+def test_without_the_flag_nothing_changes(store, tmp_path):
+    w01, w02 = _wf(store, "wf_ho_w01"), _wf(store, "wf_ho_w02")
+    r = _hop(store, _run(store, w01, tmp_path), w02, tmp_path)
+    _refused(lambda: _handoff(store, r, w01), "HandoffLoop")
+    _refused(lambda: _handoff(store, r, w01, allow_reentry=False), "HandoffLoop")
+
+
+def test_a_non_boolean_allow_reentry_is_refused(store, tmp_path):
+    a = _wf(store, "wf_ho_a")
+    root = _run(store, a, tmp_path)
+    child = _run(store, _wf(store, "wf_ho_b"), tmp_path, parent=root)
+    _refused(lambda: _handoff(store, child, a, allow_reentry="yes"), "HandoffInputInvalid")
+
+
+def test_allow_reentry_travels_in_the_step_payload():
+    """Red when reverted: ``handoff_payload`` drops the flag ⇒ the engine never sees it."""
+    from services.runtime.activities.handoff_compile import compile_handoff_step
+    from services.runtime.triggers.workflows import handoff_payload
+
+    step = {"id": "s", "type": "handoff",
+            "inputs": {"target_workflow": "wf_ho_a", "inputs": {}, "allow_reentry": True}}
+    compiled = compile_handoff_step(step)
+    assert compiled["inputs"]["allow_reentry"] is True
+    assert handoff_payload(compiled, compiled["inputs"], run_id="r")["allow_reentry"] is True
+    plain = {"id": "s", "type": "handoff", "inputs": {"target_workflow": "wf_ho_a"}}
+    assert "allow_reentry" not in handoff_payload(plain, plain["inputs"], run_id="r")
 
 
 def test_handoff_is_idempotent_per_run_step_item(store, tmp_path):
@@ -573,3 +660,137 @@ def test_the_payload_and_the_compiled_step_carry_item_version_only_when_named():
     with pytest.raises(HandoffStepError):
         compile_handoff_step({"id": "h", "type": "handoff",
                               "inputs": {"target_workflow": "wf_b", "item_version": 1}})
+
+
+# ── #2379: the target went up a version since the run that would be reused ───────────────────
+# Opt-in per step: ``rerun_on_target_upgrade`` (W1-01's use-case hand only). No flag ⇒ #2345 as ever.
+
+RERUN = {"rerun_on_target_upgrade": True}
+
+
+def _publish(store, wf: str, version: str) -> None:
+    with store._conn() as conn:
+        store._exec(conn, "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, "
+                          "definition_json, definition_hash, changelog, published_by) "
+                          "VALUES (%s,%s,%s,%s,%s::jsonb,%s,'t',%s)",
+                    (f"wfv_{wf}_{version}", wf, TENANT, version, json.dumps(TARGET_DEF),
+                     f"h{version}", ACTOR))
+
+
+def _upgrade_setup(store, tmp_path, status="succeeded", **kw):
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    _publish(store, "wf_ho_b", "2.9.0")
+    first = _versioned(store, tmp_path, BEFORE, **kw)
+    if status:
+        _finish(store, first["run_id"], status=status)
+    return first
+
+
+OLDER = "2026-11-17T09:00:00.000+0700"       # before BEFORE: reuse_reason would be ``not_newer``
+
+
+@pytest.mark.parametrize(("status", "version"), [
+    ("succeeded", BEFORE), ("succeeded", OLDER), ("succeeded", None),   # same_version / not_newer / no_version
+    ("degraded", BEFORE), ("degraded", OLDER)])
+def test_a_finished_hand_of_an_older_target_version_runs_again(store, tmp_path, status, version):
+    """Red without ``handoff_version.target_upgraded``: TADS-67352 reused the 2.9.0 conclusion
+    (``not_newer``) after 2.10.0 fixed it."""
+    first = _upgrade_setup(store, tmp_path, status, **RERUN)
+    _publish(store, "wf_ho_b", "2.10.0")            # numeric order: 2.10.0 > 2.9.0
+    again = _versioned(store, tmp_path, version, **RERUN)
+    assert again["run_id"] != first["run_id"] and again["reused"] is False
+    assert again["reuse_reason"] == "target_upgraded"
+    assert _audits(store, "run.handoff")[-1]["reuse_reason"] == "target_upgraded"
+    with store._conn() as conn:
+        ran = store._fetchone(conn, "SELECT workflow_version FROM runs WHERE run_id=%s",
+                              (again["run_id"],))
+    assert ran["workflow_version"] == "2.10.0"
+
+
+@pytest.mark.parametrize("kw", [{}, {"rerun_on_target_upgrade": False}])
+def test_without_the_flag_the_ticket_lock_is_unchanged(store, tmp_path, kw):
+    first = _upgrade_setup(store, tmp_path)
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, OLDER, **kw)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "not_newer"
+
+
+def test_the_same_published_version_keeps_the_ticket_lock(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    for version, reason in ((BEFORE, "same_version"), (OLDER, "not_newer")):
+        again = _versioned(store, tmp_path, version, **RERUN)
+        assert again["run_id"] == first["run_id"] and again["reused"] is True
+        assert again["reuse_reason"] == reason
+
+
+def test_a_live_hand_of_an_older_target_version_is_still_reused(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, status=None, **RERUN)     # still running
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, AFTER, **RERUN)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "live"
+
+
+def test_a_finished_hand_whose_descendant_still_runs_is_not_duplicated(store, tmp_path):
+    """The use case ended but its W1-02 / W1-04 child runs: ``live`` — no second chain."""
+    _wf(store, "wf_ho_c")
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    child = _run(store, "wf_ho_c", tmp_path, parent=first["run_id"])
+    _publish(store, "wf_ho_b", "2.10.0")
+    for version, reason in ((BEFORE, "same_version"), (OLDER, "live"), (AFTER, "live")):
+        again = _versioned(store, tmp_path, version, **RERUN)   # reused, whatever the reason
+        assert again["run_id"] == first["run_id"] and again["reuse_reason"] == reason
+    _finish(store, child)                            # the chain ended: now it runs again
+    assert _versioned(store, tmp_path, OLDER, **RERUN)["reuse_reason"] == "target_upgraded"
+
+
+@pytest.mark.parametrize("ran", ["not a version", ""])
+def test_a_run_without_a_readable_version_is_reused(store, tmp_path, ran):
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    _publish(store, "wf_ho_b", "2.10.0")
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET workflow_version=%s WHERE run_id=%s",
+                    (ran, first["run_id"]))
+    again = _versioned(store, tmp_path, OLDER, **RERUN)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "not_newer"
+
+
+def test_a_rejected_hand_is_still_reused_on_an_upgrade(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, status=None, **RERUN)
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded', outcome='rejected', "
+                          "finished_at=%s::timestamptz WHERE run_id=%s", (T_END, first["run_id"]))
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, AFTER, **RERUN)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "rejected_same_inputs"
+
+
+def test_a_newer_requester_activity_still_hands_it_again_without_an_upgrade(store, tmp_path):
+    first = _upgrade_setup(store, tmp_path, **RERUN)
+    again = _versioned(store, tmp_path, AFTER, **RERUN)
+    assert again["run_id"] != first["run_id"] and "reuse_reason" not in again
+
+
+SINGLE = {"single_card": True, "business_keys": ["ticket"], **RERUN}
+
+
+def test_a_single_card_target_runs_again_only_once_its_card_is_finished(store, tmp_path):
+    """A finished card has nothing open to close; a card still open (running) is never replaced."""
+    first = _upgrade_setup(store, tmp_path, status=None, **SINGLE)     # card / run still open
+    _publish(store, "wf_ho_b", "2.10.0")
+    again = _versioned(store, tmp_path, OLDER, **SINGLE)
+    assert again["run_id"] == first["run_id"] and again["reuse_reason"] == "single_card_running"
+    _finish(store, first["run_id"])
+    fresh = _versioned(store, tmp_path, OLDER, **SINGLE)
+    assert fresh["run_id"] != first["run_id"] and fresh["reuse_reason"] == "target_upgraded"
+    with store._conn() as conn:
+        open_runs = store._fetchall(conn, "SELECT run_id FROM runs WHERE workflow_id='wf_ho_b' "
+                                          "AND status='running'")
+    assert [r["run_id"] for r in open_runs] == [fresh["run_id"]]
+
+
+def test_a_non_boolean_rerun_flag_fails_loud(store, tmp_path):
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    _refused(lambda: _handoff(store, parent, "wf_ho_b", item_key="K",
+                              rerun_on_target_upgrade="yes"), "HandoffInputInvalid")

@@ -69,6 +69,7 @@ RETURN_WF = "wf_hr_12d"  # HR-12d, fourth fragment (spec hr-12d)
 RETURN_TOOL = "getMaternityEndEmployees"  # HR-12d, same server (aegis a435a8a6)
 SALARY_WF = "wf_hr_12e"  # HR-12e, fifth fragment (spec hr-12e)
 SALARY_TOOL = "getSalaryChangeEmployees"  # HR-12e, same server (aegis working tree 2026-11-05)
+LONG_LEAVE_WF = "wf_hr_12f"  # HR-12f, sixth fragment (spec hr-12f)
 TENANTS = ("fptshop", "long_chau")  # the H6 pack's deployment
 WF_TENANTS = ("long_chau",)  # HR-12a / HR-12b / the old WF-HR-12 (consolidation R-3)
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
@@ -155,9 +156,10 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs() and "hr-bhxh-decrease" not in available_packs()
     assert not (PACKS / "hr-bhxh-decrease.json").exists()
-    assert pack["schema"] == 2 and pack["pack_version"] == "1.4.0"  # + HR-12e (new tool)
+    assert pack["schema"] == 2 and pack["pack_version"] == "1.5.0"  # + HR-12f (new tool)
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
-    assert overlay["include_workflows"] == [WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF]
+    assert overlay["include_workflows"] == [WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF,
+                                           LONG_LEAVE_WF]
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert _wf(pack) == fragment["workflow"]  # verbatim: the finish adds nothing
     assert fragment["tenants"] == list(WF_TENANTS)
@@ -170,11 +172,12 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     assert pack["deployment"]["tenants"] == list(TENANTS)
     assert pack["deployment"]["workflow_tenants"] == {
         WF: list(WF_TENANTS), "wf_hr_12b": list(WF_TENANTS),
-        INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS), SALARY_WF: list(WF_TENANTS)}
+        INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS), SALARY_WF: list(WF_TENANTS),
+        LONG_LEAVE_WF: list(WF_TENANTS)}
     assert [w["id"] for w in pack["workflows"]] == [
-        "wf_hr_08", WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF]
+        "wf_hr_08", WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF, LONG_LEAVE_WF]
     assert "workflow:wf_hr_12" not in pack["intent_labels"]
-    for wf_id in (WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF):
+    for wf_id in (WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF, LONG_LEAVE_WF):
         assert pack_v2.workflow_scope(pack, wf_id) == list(WF_TENANTS), wf_id
     assert pack_v2.workflow_scope(pack, "wf_hr_08") == list(TENANTS)
 
@@ -240,6 +243,7 @@ def test_one_read_tool_and_nothing_is_submitted():
         "base_url": f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
     effects = {t["name"]: t["effects"] for t in load_fixture(AEGIS)["tools"]}
     # the mock also serves HR-16's getCoreEmployeesByShopChange; this pack does not allow it
+    # (HR-12f's getLongLeaveEmployees is on aegis lc-hr-long-leave, spec hr-12f, GitLab #2401)
     # (HR-07a's getEmployeeProfilesByCodes is on aegis lc-hr-profile, spec hr-07a AD-27)
     assert effects == dict.fromkeys(
         (AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,

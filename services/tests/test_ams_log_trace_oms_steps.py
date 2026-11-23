@@ -13,7 +13,8 @@ actions came from rsa_ecom / payment_gateway, whose logs carry no employee code,
     run succeeds and every row names the reason; a chain without a step table, a run that stops before the journal and a
     payment-code-only run never call OMS and say why;
   * an evidence PNG of the main actions is built in the run; in live mode it is attached to the
-    ticket AFTER the approval and BEFORE the comment, which names the file.
+    ticket AFTER the approval and BEFORE the comment, which names the file; a failed attachment
+    is a system fault (#2352): the comment is held, kept as a held write with its full text.
 """
 from __future__ import annotations
 
@@ -306,9 +307,10 @@ def test_result_tables_fit_the_chat_card():
 
 
 def _live(tmp_path, monkeypatch, *, fail_attach: bool = False,
-          order: str = ONLINE_ORDER) -> list[tuple[str, dict]]:
-    """The Jira writes of the CI-shape order in LIVE mode, approved; ``fail_attach`` = the
-    attachment tool answers an error (SR-23.1 bước 4.2 "sai" ⇒ Bước 8)."""
+          order: str = ONLINE_ORDER) -> tuple[list[tuple[str, dict]], object]:
+    """The Jira writes of the CI-shape order in LIVE mode, approved, and the engine; ``fail_attach``
+    = the attachment tool answers an error (SR-23.1 bước 4.2 "sai" ⇒ Bước 8). A failed attachment
+    is a SYSTEM fault of the run (#2352, OQ-4 = A): the comment is held, the run ends ``failed``."""
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.tests import _golden_fake_engine as fe
 
@@ -320,8 +322,9 @@ def _live(tmp_path, monkeypatch, *, fail_attach: bool = False,
     case["approvals"] = [{"as_user": "approver", "decision": "approved",
                           "step_id": "s08a_comment_approval"}]
     status = case["expect"]["decisions"].get("run.status", "succeeded")  # 0003: degraded log
-    case["expect"]["decisions"] = {"run.status": status, "writes_before_approval": 0,
-                                   "calls.jira-write.jira_add_comment": 1}
+    case["expect"]["decisions"] = {"run.status": "failed" if fail_attach else status,
+                                   "writes_before_approval": 0,
+                                   "calls.jira-write.jira_add_comment": 0 if fail_attach else 1}
     config = json.loads(lines[0])  # the attachment server is counted like the other writes
     config["golden_config"]["mock_servers"]["jira-files-write"] = (
         "http://mcp-mock-jira-files-write.agentos.svc.cluster.local:8000")
@@ -339,15 +342,17 @@ def _live(tmp_path, monkeypatch, *, fail_attach: bool = False,
         return real(self, server, tool, arguments, **kw)
 
     monkeypatch.setattr(fe.GoldenMocks, "run", spy)
-    code, scores, _ = run_golden(golden, tmp_path / "out",
-                                 compile_workflows(pack, TENANT, deploy_env="ci"), tenant=TENANT)
+    code, scores, engine = run_golden(golden, tmp_path / "out",
+                                      compile_workflows(pack, TENANT, deploy_env="ci"),
+                                      tenant=TENANT)
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
-    return sent
+    return sent, engine
 
 
 def test_live_mode_attaches_the_evidence_after_approval_then_comments(tmp_path, monkeypatch):
-    sent = _live(tmp_path, monkeypatch)
+    sent, engine = _live(tmp_path, monkeypatch)
     assert [t for t, _ in sent] == ["jira_add_attachment", "jira_add_comment"]
+    assert engine.faults.held == []                      # nothing held on a clean run
     attach, comment = sent[0][1], sent[1][1]
     assert attach["issue_key"] == "FADS-9001" and attach["mime"] == "image/png"
     assert re.fullmatch(r"log-trace-.+\.png", attach["filename"])
@@ -356,11 +361,22 @@ def test_live_mode_attaches_the_evidence_after_approval_then_comments(tmp_path, 
         comment["comment_body"])
 
 
-def test_a_failed_attachment_still_comments_and_says_it_is_not_attached(tmp_path, monkeypatch):
-    """Matrix ICT-23.1-12 / sheet B4.2 "sai" → Bước 8: the requester still gets the result."""
-    sent = _live(tmp_path, monkeypatch, fail_attach=True)
-    assert [t for t, _ in sent] == ["jira_add_attachment", "jira_add_comment"]
-    body = sent[1][1]["comment_body"]
+def test_a_failed_attachment_holds_the_comment_and_keeps_its_text_for_ams(tmp_path, monkeypatch):
+    """#2352 (OQ-4 = A): the attachment write failing is a system fault, so the comment that
+    would follow is NOT sent and the run ends ``failed`` (``calls.jira-write.jira_add_comment`` =
+    0, asserted by the golden in ``_live``). The comment is kept, word for word (redacted), as a
+    held write: the "Chạy lỗi" detail shows it so AMS can paste it on the ticket by hand —
+    including the line saying the image is not attached."""
+    sent, engine = _live(tmp_path, monkeypatch, fail_attach=True)
+    assert [t for t, _ in sent] == ["jira_add_attachment"]
+    (run,) = engine.runs.values()
+    assert run["status"] == "failed" and "SystemFaultHeld" in run["error"], run["error"]
+    (held,) = engine.faults.held
+    assert (held["kind"], held["step_id"], held["server_key"], held["tool_name"]) == (
+        "mcp_write", "s08b_jira_add_comment", "jira-write", "jira_add_comment")
+    assert held["run_id"] == run["run_id"] and held["payload_truncated"] is False
+    body = held["payload_redacted"]["comment_body"]
+    assert held["payload_redacted"]["issue_key"] == "FADS-9001"
     assert "Chưa xác nhận được việc đính kèm ảnh bằng chứng log-trace-" in body
     assert "(đã đính kèm trên ticket)" not in body
 
@@ -374,7 +390,7 @@ def test_the_attachment_waits_for_the_approval_and_the_comment_waits_for_it():
     assert comment["depends_on"] == ["s08a_comment_approval", "s08d_attach_note"]
     assert steps["s08d_attach_note"]["depends_on"] == ["s08c_jira_add_attachment"]
     assert attach["params"]["file_ref"] == "${s07e_evidence.report.ref}"
-    assert attach["for_each"]["on_item_error"] == "continue"  # a failed attach still comments
+    assert attach["for_each"]["on_item_error"] == "continue"  # the note step still says why
     # the approver sees what will be written: the image exists before the approval asks
     approval = steps["s08a_comment_approval"]
     assert {"s07d_evidence_head", "s07e_evidence"} <= set(approval["depends_on"])

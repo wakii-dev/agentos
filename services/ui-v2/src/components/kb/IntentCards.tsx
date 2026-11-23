@@ -5,7 +5,7 @@
  * `chat_card` (cùng hợp đồng với Cowork), FE chỉ vẽ. Thẻ lạ bị bỏ qua — chữ của
  * lượt (`done.reply`) vẫn hiện, lượt không vỡ.
  *
- * - `confirm`    → "Đồng ý"/"Thôi" ⇒ `onConfirm`: hook gọi `POST /kb/chat/confirm` với
+ * - `confirm`    → "Sửa" (khi thẻ có `edit_form`) mở form điền sẵn ⇒ `onSubmitForm`; "Đồng ý"/"Thôi" ⇒ `onConfirm`: hook gọi `POST /kb/chat/confirm` với
  *                  `follow: true` và theo dõi lượt chạy NGAY trong hội thoại (R-8/R-12).
  * - `run_status` → trạng thái + link `/runs/:id`.
  * - `approval`   → phiếu duyệt lượt chạy đang chờ (tin về lượt chạy, R-8); người có quyền
@@ -21,8 +21,9 @@
  * - Chờ kết nối cá nhân (R-17): `run_status` ở `awaiting_login`, hoặc link `next_steps`
  *   tới "Kết nối của tôi" ⇒ thẻ hướng dẫn 3 bước.
  */
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ExternalLink, PlayCircle } from "lucide-react";
+import { ExternalLink, Pencil, PlayCircle } from "lucide-react";
 import { INTENT_CARD, runPhaseCls } from "@/lib/kbLabels";
 import type {
   KbChatCard, KbChatForm, KbConfirmCard, KbIntentClarifyCard, KbNextStepOption, KbNextStepsCard,
@@ -57,10 +58,15 @@ export function confirmIdempotencyKey(card: KbConfirmCard): string {
 
 export function RunStatusView({ card }: { card: KbRunStatusCard }) {
   const steps = INTENT_CARD.steps(card.step_index, card.steps_total);
+  // #2374: phiên đăng nhập hết hạn (không phải thiếu kết nối) ⇒ chữ riêng, không thẻ đăng ký PAT.
+  const sessionWait = card.phase === "awaiting_login" && card.wait_kind === "session";
+  // #2418: chờ phiên của NGƯỜI KHÁC (Monitor đứng tên tra cứu) ⇒ chữ server nêu đúng người phải đăng nhập.
   const status = (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm text-ink"
       data-card="run_status">
-      <Badge wrap className={runPhaseCls(card.phase)}>{card.status_text}</Badge>
+      <Badge wrap className={runPhaseCls(card.phase)}>
+        {sessionWait && !card.wait_for ? INTENT_CARD.sessionWait : card.status_text}
+      </Badge>
       {steps && <span className="text-xs text-muted">{steps}</span>}
       {card.degraded_reason && <span className="text-xs text-muted" data-i18n="user-content">{card.degraded_reason}</span>}
       <Link to={`/runs/${encodeURIComponent(card.run_id)}`}
@@ -70,13 +76,30 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
     </div>
   );
   // R-17: lượt chạy chờ người xin đăng ký kết nối cá nhân ⇒ nói rõ phải làm gì.
-  if (card.phase !== "awaiting_login") return status;
+  if (card.phase !== "awaiting_login" || sessionWait) return status;
   return <div className="flex flex-col gap-2">{status}<IntentConnectionGuide /></div>;
 }
 
-function ConfirmView({ card, onConfirm, disabled }: {
-  card: KbConfirmCard; onConfirm?: IntentCardsProps["onConfirm"]; disabled?: boolean;
+function ConfirmView({ card, onConfirm, onSubmitForm, disabled }: {
+  card: KbConfirmCard; onConfirm?: IntentCardsProps["onConfirm"];
+  onSubmitForm?: IntentCardsProps["onSubmitForm"]; disabled?: boolean;
 }) {
+  // "Sửa": thẻ đổi thành form điền sẵn (cùng `IntentFormCard` của thẻ thiếu ô); gửi ⇒ lượt chat
+  // kế lập kế hoạch lại và trả thẻ xác nhận MỚI — thẻ cũ không còn nút nào (đã được thay).
+  const [editing, setEditing] = useState(false);
+  const [sent, setSent] = useState(false);
+  if (editing && card.edit_form && onSubmitForm) {
+    return (
+      <div className="flex flex-col gap-2" data-card="confirm-edit">
+        <IntentFormCard card={card.edit_form} disabled={disabled}
+          onSubmit={(title, form) => { setSent(true); onSubmitForm(title, form); }} />
+        {!sent && (
+          <Button type="button" variant="ghost" className="self-start"
+            onClick={() => setEditing(false)}>{INTENT_CARD.editBack}</Button>
+        )}
+      </div>
+    );
+  }
   // Bấm ⇒ hook thay lượt này bằng lượt theo dõi lượt chạy (thẻ `run_status` cập nhật
   // trực tiếp rồi tin kết quả); lỗi trước khi chạy ⇒ hook trả lại thẻ này để bấm lại.
   const busy = !onConfirm || !!disabled;
@@ -103,6 +126,13 @@ function ConfirmView({ card, onConfirm, disabled }: {
           onClick={() => onConfirm?.(card, "cancel")}>
           {card.cancel_label}
         </Button>
+        {card.edit_form && onSubmitForm && (
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(true)}
+            aria-label={`${INTENT_CARD.edit}: ${card.title}`}>
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            {INTENT_CARD.edit}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -183,7 +213,8 @@ export function IntentCards({
         const key = `${card.card}-${index}`;
         switch (card.card) {
           case "confirm":
-            return <ConfirmView key={key} card={card} onConfirm={onConfirm} disabled={disabled} />;
+            return <ConfirmView key={key} card={card} onConfirm={onConfirm} onSubmitForm={onSubmitForm}
+                disabled={disabled} />;
           case "run_status":
             return <RunStatusView key={key} card={card} />;
           case "approval":

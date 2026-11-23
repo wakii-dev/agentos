@@ -137,6 +137,10 @@ resources:
 
 # The image ships no writable state (dist/ + node_modules only), so the root
 # filesystem is mounted read-only and all capabilities are dropped.
+# Seconds the pod keeps serving after it is marked Terminating, so the gateway drops the
+# endpoint first (#2327 H-17). Below terminationGracePeriodSeconds.
+preStopSleepSeconds: 5
+
 securityContext:
   runAsNonRoot: true
   runAsUser: 1000

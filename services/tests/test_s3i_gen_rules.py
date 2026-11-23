@@ -204,7 +204,7 @@ def test_a_no_api_portal_read_becomes_a_machine_step_with_no_recording(library):
 
 
 def test_fptshop_web_and_facebook_rows_bind_to_planned_mcp_tools(library):
-    rows = [_row("INC-02.1#1", "fetch", "Web/App FPTShop"),
+    rows = [_row("INC-02.2#1", "fetch", "Web/App FPTShop"),  # INC-02.1#1 is no_step since #2321
             _row("INC-04.1#2", "fetch", "Facebook")]
     pack, _ = _build(rows, library)
     refs = [s["skill_ref"]["skill_id"] for w in pack["workflows"]

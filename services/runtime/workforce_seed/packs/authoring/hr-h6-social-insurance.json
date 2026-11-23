@@ -7,29 +7,32 @@
     "2026-11-03 (spec hr-12c-bhxh-increase-new-contract, B duyệt 2026-11-03; #1784): HR-12c wf_hr_bhxh_increase_new_contract (tăng BHXH do ký HĐLĐ lần đầu, nguồn aegis lc-inside-hr.getFirstContractEmployees) joins as a third fragment, long_chau only; pack_version 1.2.0. OQ-14: 'báo tăng BHXH' belongs to HR-12c — wf_hr_12 drops its increase-only example and lists the HR-12c phrasing as a negative example (intent only; its definition is unchanged).",
     "2026-11-03 (spec hr-12d-bhxh-increase-maternity-return, B duyệt 2026-11-03; #1785): HR-12d wf_hr_bhxh_increase_maternity_return (tăng BHXH do nghỉ thai sản đi làm lại, nguồn aegis lc-inside-hr.getMaternityEndEmployees) joins as a fourth fragment, long_chau only; shares every step with HR-12c except the source and s05x_variant; pack_version 1.3.0. wf_hr_12 lists the HR-12d phrasing as one more negative example (intent only).",
     "2026-11-04 (spec hr-bhxh-worker-consolidation R-13, B 2026-11-04; #1814): the generic wf_hr_12 'Nghiệp vụ tăng/ giảm BHXH' is no longer deployed (deploy:false; it stays in the draft, which the workbook generates) and the four HR-12 fragments take the ids wf_hr_12a (was wf_hr_bhxh_decrease), wf_hr_12b (wf_hr_bhxh_decrease_maternity), wf_hr_12c (wf_hr_bhxh_increase_new_contract), wf_hr_12d (wf_hr_bhxh_increase_maternity_return); pack_version stays 1.3.0 (fewer workflows, no new tool or level: A's signature of 1.3.0 still covers it). The old instances (wf_hr_12.long_chau and the four old ids) are archived by the pack sync (pack_retire R-8b); their run history stays on those rows and the stored templates (keyed by instance id) are saved again once by HR on each new id. The 2026-10-30 .. 2026-11-03 entries above name the workflows as they were at the time.",
-    "2026-11-05 (spec hr-12e-bhxh-salary-adjustment, B duyệt 2026-11-05; #1843): HR-12e wf_hr_12e (điều chỉnh lương BHXH, phương án DC, nguồn aegis lc-inside-hr.getSalaryChangeEmployees theo ngày chạy) joins as a fifth fragment, long_chau only, manual run (chat) only; its mapping and lookup steps are HR-12a's verbatim; the run date reaches the expressions through a one-row table input (no engine change); pack_version 1.4.0 (a new tool on lc-inside-hr: A signs again)."
+    "2026-11-05 (spec hr-12e-bhxh-salary-adjustment, B duyệt 2026-11-05; #1843): HR-12e wf_hr_12e (điều chỉnh lương BHXH, phương án DC, nguồn aegis lc-inside-hr.getSalaryChangeEmployees theo ngày chạy) joins as a fifth fragment, long_chau only, manual run (chat) only; its mapping and lookup steps are HR-12a's verbatim; the run date reaches the expressions through a one-row table input (no engine change); pack_version 1.4.0 (a new tool on lc-inside-hr: A signs again).",
+    "2026-11-19 (spec hr-12f-bhxh-decrease-long-leave, B duyệt 2026-11-19; #2344): HR-12f wf_hr_12f (giảm BHXH nghỉ ốm dài ngày / nghỉ không lương trên 14 ngày, phương án OF / KL, nguồn aegis lc-inside-hr.getLongLeaveEmployees theo tháng và năm) joins as a sixth fragment, long_chau only, manual run (chat) only; its mapping and lookup steps are HR-12a's verbatim; the run month and year reach the expressions through a one-row table input (no engine change); pack_version 1.5.0 (a new tool on lc-inside-hr: A signs again).",
+    "2026-11-22 (spec hr-12f-bhxh-decrease-long-leave, GitLab #2401; aegis MR !348): getLongLeaveEmployees moved from aegis server lc-inside-hr to its own server lc-hr-long-leave (health data, dataClass [pii, phi]; response.select keeps the 14 fields HR-12f reads). HR-12f 1.0.1 declares that server (its own mcp_servers block) and calls it through the library skill mcp_lc_hr_long_leave_get_long_leave_employees@1.0.0 (the old skill id left the pack, never used by another workflow); HR-12a..12e lose getLongLeaveEmployees from their allow_tools. Same tool, level L0, same data classes and same output columns, so pack_version stays 1.5.0 (the A signature of 2026-11-19 covers it)."
   ],
   "include_workflows": [
     "wf_hr_12a",
     "wf_hr_12b",
     "wf_hr_12c",
     "wf_hr_12d",
-    "wf_hr_12e"
+    "wf_hr_12e",
+    "wf_hr_12f"
   ],
   "pack": {
     "_comment": [
       "H6 'QHLĐ – BHXH' — FINISHED pack = drafts/hr-h6-social-insurance.json + authoring/hr-h6-social-insurance.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); the HR-12a/12b/12c/12d/12e fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản, điều chỉnh lương) on long_chau only (B 2026-11-03); the generic WF-HR-12 is held since 2026-11-04 (deploy:false). All request 'published' (seed lands 'tested' until the owner binds credentials).",
-      "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12a/b/c/d/e on the filled D02-LT file + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
+      "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); the HR-12a/12b/12c/12d/12e/12f fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản / nghỉ ốm hoặc không lương, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản, điều chỉnh lương) on long_chau only (B 2026-11-03); the generic WF-HR-12 is held since 2026-11-04 (deploy:false). All request 'published' (seed lands 'tested' until the owner binds credentials).",
+      "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12a/b/c/d/e/f on the filled D02-LT file + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
       "Personal / health data (chứng từ ốm đau, thai sản): minimal fields only (họ tên, loại chế độ, từ ngày, đến ngày); the chứng từ text reaches the model only through the ONE extract op (redaction fail-closed, verbatim-quote grounding); a required field below 0.95 ⇒ a person (review.route = human). Real documents only after the DPIA (OQ-7). Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18).",
       "S2c: the SSC ticket trigger is tenant-scoped — search_tickets' company_code (tool contract x-agentos-tenant-scope) = ${tenant.ssc_company} (FPTSHOP / LONGCHAU, synthetic stand-ins for the real SSC codes, OQ-H6-2): each instance polls only its own company's BHXH tickets. Leave type: the document label is mapped to the Inside code through the pack table hr_leave_type_codes and COMPARED (an unmapped label ⇒ no comparison, a person). CBNV is messaged directly on Long Chill (s06b, L2), HR stays CC'd (s06a)."
     ],
-    "pack_version": "1.4.0",
+    "pack_version": "1.5.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd",
       "display_name": "An Xử Lý BHXH",
-      "description": "Kiểm chứng từ chế độ BHXH; tăng/giảm BHXH; lập file D02-LT giảm BHXH (nghỉ việc, nghỉ thai sản) và tăng BHXH (ký HĐLĐ lần đầu, đi làm lại sau thai sản), điều chỉnh lương BHXH để HR duyệt và tự nộp",
+      "description": "Kiểm chứng từ chế độ BHXH; tăng/giảm BHXH; lập file D02-LT giảm BHXH (nghỉ việc, nghỉ thai sản) và tăng BHXH (ký HĐLĐ lần đầu, đi làm lại sau thai sản), giảm BHXH nghỉ ốm / không lương, điều chỉnh lương BHXH để HR duyệt và tự nộp",
       "org_unit": "hr-operations"
     },
     "tenant_params": {

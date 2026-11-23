@@ -1,20 +1,27 @@
 """Offline doubles for the INC-03.1 golden (spec ams-inc-03-1-aegis, wf 2.1.0): the OCR and
-the grounded extractor have no stand-in in the fake engine. Used by test_s3_w2_golden."""
+the image read have no stand-in in the fake engine. Used by test_s3_w2_golden."""
 from __future__ import annotations
 
-#: spec ams-inc-03-1-aegis (wf 2.0.0): the OCR (``read_ref`` document mode) and the grounded
-#: extractor (op ``extract``) have no offline stand-in in the fake engine, so the test supplies
-#: both, keyed by the golden's image FILE NAME (synthetic); an unlisted file is unreadable (no
-#: text: an image too blurred to read). A file without ``order_code`` is an image that prints
-#: no order code (#2158: never an error).
+#: spec ams-inc-03-1-aegis (wf 2.0.0): the OCR (``read_ref`` document mode) and the field read
+#: (op ``extract``) have no offline stand-in in the fake engine, so the test supplies both,
+#: keyed by the golden's image FILE NAME (synthetic); an unlisted file is unreadable (no text:
+#: an image too blurred to read). A file without ``order_code`` is an image that prints no
+#: order code (#2158: never an error).
 #:
-#: #2304 (R-30 / AD-22): the OCR double returns the TEXT of the screen in the layout the real
-#: screens have (the E2E tickets TADS-67272…67274, synthetic values): ``screen`` = ``transfer``
-#: (a bank / wallet «Chi Tiết Giao Dịch» screen), ``detail`` (the RSA Ecom «Chi tiết đơn hàng»
-#: screen: the order number first, «Giao hàng», «Kho», «Tổng cộng»), ``blank`` (the OCR reads
-#: only «Trống») or ``other``. ``screen`` only picks the layout — it is no field: the workflow
-#: classifies the picture from the text (s02e). The extractor double answers only values that
-#: pass the real grounding (``grounding.verify_span``) on that text; an unverified one is null.
+#: #2304: the OCR double returns the TEXT of the screen in the layout the real screens have
+#: (the E2E tickets TADS-67272…67274, synthetic values): ``screen`` = ``transfer`` (a bank /
+#: wallet «Chi Tiết Giao Dịch» screen), ``detail`` (the RSA Ecom «Chi tiết đơn hàng» screen:
+#: the order number first, «Giao hàng», «Kho», «Tổng cộng»), ``blank`` (the OCR reads only
+#: «Trống …») or ``other``.
+#:
+#: #2305 (spec document-image-read R-1…R-5): s02d reads each picture ON THE IMAGE (skill
+#: document_image_extract). The values of an entry are what the VISION read answers on that
+#: picture; ``doc_type`` follows ``screen`` (``doc_type`` overrides it), ``ocr`` overrides what
+#: the OCR text shows (a misread), ``size`` is the pixel size (default a desktop screenshot).
+#: The double never decides: its raw answer goes through the REAL deterministic checks of the
+#: extract op (``extraction_contract.validate_field_config`` +
+#: ``extraction_validation.validate_extraction_result`` with ``cross_text`` = the OCR text of
+#: the same picture, as the step wires it).
 #: The 23-digit codes are the mock's aliases of the LC-MOCK orders (tools/mcp_mock/fixtures/
 #: lc-rsa-order-read.json): …0330 = LC-MOCK-0300 · …0331 = 0301 · …0334 = 0304 · …0335 = 0305 ·
 #: …0336 = 0306.
@@ -22,7 +29,12 @@ INC031 = "wf_ams_inc_03_1"
 C0300, C0301, C0304 = ("99001000000000000000330", "99001000000000000000331",
                        "99001000000000000000334")
 C0305, C0306 = "99001000000000000000335", "99001000000000000000336"
-INC031_IMAGES: dict[str, dict[str, str | None]] = {
+#: the pixel size of a listed picture that names none (a desktop screenshot, TADS-67272)
+DEFAULT_SIZE = (1919, 916)
+#: the kind the vision read answers for each screen layout (``blank``: nothing to see)
+SCREEN_DOC_TYPE = {"transfer": "transfer", "detail": "order_detail", "other": "other",
+                   "blank": None}
+INC031_IMAGES: dict[str, dict] = {
     "ck-thanh-cong-0301.png": {"screen": "transfer", "amount": "400.000 đ",
                                "paid_at": "10:04 04/11/2026",
                                "transaction_ref": "TF-MOCK-0301-2"},
@@ -102,45 +114,81 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
                                 "transaction_ref": "FT-MOCK-0307-1"},
     # #2266 (R-26) / #2304 (R-31): the RSA Ecom «Chi tiết đơn hàng» screens — the order number
     # at the head of the screen (6–9 digits that END the order code) and «Tổng cộng»
-    "chi-tiet-don-0330.png": {"screen": "detail", "order_suffix": "0000330",
+    "chi-tiet-don-0330.png": {"screen": "detail", "order_number": "0000330",
                               "amount": "700.000 đ"},
-    "chi-tiet-don-0331.png": {"screen": "detail", "order_suffix": "0000331",
+    "chi-tiet-don-0331.png": {"screen": "detail", "order_number": "0000331",
                               "amount": "700.000 đ"},
-    "chi-tiet-lech-tien-0331.png": {"screen": "detail", "order_suffix": "0000331",
+    "chi-tiet-lech-tien-0331.png": {"screen": "detail", "order_number": "0000331",
                                     "amount": "410.000 đ"},
-    "chi-tiet-don-0334.png": {"screen": "detail", "order_suffix": "0000334",
+    "chi-tiet-don-0334.png": {"screen": "detail", "order_number": "0000334",
                               "amount": "198.000 đ"},
-    "chi-tiet-don-0335.png": {"screen": "detail", "order_suffix": "0000335",
+    "chi-tiet-don-0335.png": {"screen": "detail", "order_number": "0000335",
                               "amount": "184.000 đ"},
-    "chi-tiet-don-0336.png": {"screen": "detail", "order_suffix": "0000336",
+    "chi-tiet-don-0336.png": {"screen": "detail", "order_number": "0000336",
                               "amount": "537.000 đ"},
-    "chi-tiet-lech-5000-0330.png": {"screen": "detail", "order_suffix": "000 0330",
+    "chi-tiet-lech-5000-0330.png": {"screen": "detail", "order_number": "000 0330",
                                     "amount": "705.000 đ"},   # 5.000 đ off: still ok
-    "chi-tiet-sai-so-0330.png": {"screen": "detail", "order_suffix": "0000999",
+    "chi-tiet-sai-so-0330.png": {"screen": "detail", "order_number": "0000999",
                                  "amount": "700.000 đ"},      # ends no ticket order code
-    "chi-tiet-5-so-0330.png": {"screen": "detail", "order_suffix": "00330",
-                               "amount": "700.000 đ"},        # #2304: 5 digits < suffix_min
-    "anh-khac-0330.png": {"screen": "other"},     # #2304: no pattern ⇒ unclear (was «other»)
-    # #2304 — the three E2E tickets (TADS-67272 / 67273 / 67274, synthetic values): the
-    # transfer screen prints the order code split over two lines (14 + 9 digits); its code is
-    # a transaction of LC-MOCK-0305, so only the detail picture decides these cases
+    # #2305: 5 digits read the same on the image and by the OCR — a sure read that is no
+    # order number (6–9 digits, R-31(2)) ⇒ the detail number matches no code
+    "chi-tiet-5-so-0330.png": {"screen": "detail", "order_number": "00330",
+                               "amount": "700.000 đ"},
+    "anh-khac-0330.png": {"screen": "other"},     # #2305: another screen ⇒ not counted
+    # the E2E tickets (synthetic values): the transfer screen prints the order code split over
+    # two lines (14 + 9 digits); its code is a transaction of LC-MOCK-0305, so the detail
+    # picture decides these cases
     "e2e-ck-0305.png": {"screen": "transfer", "order_code": "99001000000000 000000335",
                         "content": "9900100000000 0000000335", "amount": "184.000đ",
                         "paid_at": "12:23 - 27/10/2026", "transaction_ref": "EW-MOCK-0305-1"},
-    # 67272: the order number has 8 digits and ends no ticket code, «Tổng cộng» differs
-    "e2e-chi-tiet-8-so-0305.png": {"screen": "detail", "order_suffix": "51730264",
+    # TADS-67272: the order number has 8 digits and ends no ticket code, «Tổng cộng» differs
+    "e2e-chi-tiet-8-so-0305.png": {"screen": "detail", "order_number": "51730264",
                                    "amount": "245,000 đ"},
-    # 67274: the OCR misreads the order number as «000033đ» (a digit lost, «đ» added)
-    "e2e-chi-tiet-doc-nham-0305.png": {"screen": "detail", "order_suffix": "000033đ",
-                                       "amount": "184,000 đ", "status": "Hoàn tất cọc"},
-    # 67273: the second picture reads only «Trống»
-    "e2e-trong-0305.png": {"screen": "blank"},
+    # TADS-67274: the image read says 0000335, the OCR text says «000033đ» (a digit lost, «đ»
+    # added) ⇒ the two reads disagree ⇒ the Monitor looks at the picture
+    "e2e-chi-tiet-doc-nham-0305.png": {"screen": "detail", "order_number": "0000335",
+                                       "amount": "184,000 đ", "status": "Hoàn tất cọc",
+                                       "ocr": {"order_number": "000033đ"}},
+    # #2360 (document-image-read R-10): the image read 0000335 IS the end of the ticket code
+    # …0335, so e2e-chi-tiet-doc-nham-0305.png is confirmed by the system and the order is paid.
+    # A misread that ends NO ticket code (0000353) with the OCR disagreeing still goes to the
+    # Monitor (golden e2e_detail_number_read_twice_differs_goes_to_the_monitor)
+    "e2e-chi-tiet-doc-nham-khac-0305.png": {"screen": "detail", "order_number": "0000353",
+                                            "amount": "184,000 đ", "status": "Hoàn tất cọc",
+                                            "ocr": {"order_number": "000035đ"}},
+    # TADS-67274 when the OCR reads the number right ⇒ both reads agree ⇒ the order concludes
+    "e2e-chi-tiet-0305.png": {"screen": "detail", "order_number": "0000335",
+                              "amount": "184,000 đ", "status": "Hoàn tất cọc"},
+    # #2368 (document-image-read R-14, TADS-67352 shape): the image read leaves the order code
+    # EMPTY while the OCR text prints it after «Nội dung» (13 + 10 digits) and «Mã đơn hàng»
+    # (14 + 9 digits) — both the same 23 digits ⇒ s02e takes it from that text
+    "e2e-ck-ma-trong-0305.png": {"screen": "transfer", "amount": "184.000đ",
+                                 "paid_at": "12:23 - 27/10/2026",
+                                 "transaction_ref": "EW-MOCK-0305-1",
+                                 "ocr": {"order_code": "99001000000000 000000335",
+                                         "content": "9900100000000 0000000335"}},
+    # TADS-67273: a shrunk picture (480 × 229 px) the OCR reads as «Trống (…)»
+    "e2e-trong-0305.png": {"screen": "blank", "size": (480, 229)},
+    # #2420 (TADS-67492 shape): a 1,57 MB photo aegis answers shrunk to JPEG (max_px 1600,
+    # max_bytes 300000) — the same screens as ck-ma-don-0330.png / chi-tiet-don-0330.png, read
+    # at the shrunk size (long edge 1600 ≥ 800: still not «small»)
+    "ck-ma-don-lon-0330.jpg": {"screen": "transfer", "order_code": C0300,
+                               "amount": "700.000 đ", "paid_at": "09:04 04/11/2026",
+                               "transaction_ref": "TF-MOCK-0300-1", "size": (1600, 764)},
+    "chi-tiet-don-lon-0330.jpg": {"screen": "detail", "order_number": "0000330",
+                                  "amount": "700.000 đ", "size": (1600, 900)},
 }
+
+
+def _seen_by_ocr(f: dict) -> dict:
+    """The entry as the OCR text shows it: the vision values, overridden by ``ocr``."""
+    return {**f, **(f.get("ocr") or {})}
 
 
 def transfer_screen(f: dict) -> str:
     """The OCR text of a bank / wallet «Chi Tiết Giao Dịch» screen (layout of the E2E ticket
     TADS-67272's transfer, synthetic shop / bank names)."""
+    f = _seen_by_ocr(f)
     return ("12:31 Chi Tiết Giao Dịch THANH TOÁN NHÀ THUỐC MẪU "
             f"-{f.get('amount') or ''} Trạng thái: Thành công "
             f"Thời gian: {f.get('paid_at') or ''} Quá trình giao dịch "
@@ -154,14 +202,16 @@ def transfer_screen(f: dict) -> str:
 def detail_screen(f: dict) -> str:
     """The OCR text of the RSA Ecom «Chi tiết đơn hàng» screen (layout of the E2E tickets
     TADS-67272 / 67274): the order number first, beside the order status."""
-    return (f"| {f.get('order_suffix') or ''} | {f.get('status') or 'Đang xử lý (đã đẩy đơn)'} "
+    f = _seen_by_ocr(f)
+    return (f"| {f.get('order_number') or ''} | {f.get('status') or 'Đang xử lý (đã đẩy đơn)'} "
             "| Giao hàng: Đã xác nhận | Đặt hàng thành công 17/11/2026 11:04:45 AM | "
             "Tên sản phẩm | Số lượng | Đơn giá | Thành tiền | Kho | Dự án | "
             f"Tổng cộng | {f.get('amount') or ''} | Tổng tiền ban đầu | {f.get('amount') or ''} "
             "| Kênh bán hàng | Web NT Mẫu | Phương thức thanh toán | Ví Mẫu")
 
 
-BLANK_SCREEN = "Trống"
+#: TADS-67273: what the OCR answered on the shrunk picture
+BLANK_SCREEN = "Trống (không có nội dung…)"
 OTHER_SCREEN = "Ảnh chụp màn hình khác (mẫu)"
 
 
@@ -169,8 +219,8 @@ def _inc031_ocr_text(name: str) -> str | None:
     return ocr_text(INC031_IMAGES, name)
 
 
-def ocr_text(images: dict[str, dict[str, str | None]], name: str) -> str | None:
-    """The text the vision tier reads on one listed image (shared by the INC-03.x doubles)."""
+def ocr_text(images: dict[str, dict], name: str) -> str | None:
+    """The text the OCR reads on one listed image (shared by the INC-03.x doubles)."""
     f = images.get(name)
     if f is None:
         return None
@@ -182,27 +232,52 @@ def ocr_text(images: dict[str, dict[str, str | None]], name: str) -> str | None:
     return BLANK_SCREEN if screen == "blank" else OTHER_SCREEN
 
 
-def grounded_fields(images: dict[str, dict[str, str | None]], vars_: dict, spec: dict) -> dict:
-    """The grounded extractor of ``s02d_image_fields`` for one image: each declared field's
-    value of that image, kept only when the REAL grounding (``grounding.verify_span``, the
-    span quoted from the image's OCR text) verifies it — an unverified value is null, as the
-    ``extract`` op demotes it (#2304 AD-22: a label such as ``image_kind`` never passes)."""
-    from services.runtime.ai.eval.grounding import verify_span
+def vision_answer(images: dict[str, dict], name: str, fields: list[dict]) -> dict:
+    """The RAW answer of the vision read (the model's tool input) on one picture: the declared
+    fields' values of that entry, no quote (an image has no text to quote)."""
+    f = images.get(name) or {}
+    doc_type = f.get("doc_type", SCREEN_DOC_TYPE.get(f.get("screen")))
+    data = {fd["name"]: (doc_type if fd["name"] == "doc_type" else f.get(fd["name"]))
+            for fd in fields}
+    return {"data": data, "evidence": {n: {"source_span": None} for n in data}}
 
-    op = next(o for o in spec["operations"] if o["kind"] == "extract")
-    fields = op["params"]["fields"]
-    names = [f["name"] for f in fields]
-    assert "image_kind" not in names, names     # #2304: the kind is a rule on the text (s02e)
-    img = vars_.get("img") or {}
-    got = images.get(str(img.get("file")), {})
-    text = str(img.get("text") or "")
-    data = {}
-    for f in fields:
-        value = got.get(f["name"])
-        ok = value is not None and verify_span(text, value, {"quote": value},
-                                               f.get("type", "string"))["status"] == "verified"
-        data[f["name"]] = value if ok else None
-    return {"extraction": {"data": data}}
+
+def image_extraction(images: dict[str, dict], name: str, fields: list, cross_text) -> dict:
+    """What the ``extract`` op returns for one picture (spec document-image-read R-1…R-4): the
+    vision answer through the REAL deterministic checks — the field contract, then
+    ``validate_extraction_result`` with ``cross_text`` (enum ∈ options, a ``cross_check``
+    field found in the OCR text, the rest grounded in it) — plus the pixel size."""
+    from services.api.config import settings
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+    from services.runtime.ai.extraction_contract import validate_field_config
+    from services.runtime.operations.extract import _restore_and_derive_provenance
+
+    clean = validate_field_config(fields, limits=settings)
+    source = cross_text or ""
+    out = validate_extraction_result(source, vision_answer(images, name, clean), clean,
+                                     cross_text=cross_text, image_input=True)
+    width, height = (images.get(name) or {}).get("size", DEFAULT_SIZE)
+    out = {**out, "image": {"width": width, "height": height}}
+    return _restore_and_derive_provenance(out, redactor=None, token_map=None, source_text=source)
+
+
+def image_model(images: dict[str, dict]):
+    """The model double of ``s02d_image_fields`` (one picture per item, skill
+    document_image_extract): it reads the step's OWN wiring — the image ref names the picture,
+    ``cross_text`` must be the OCR text of that same picture — and answers through
+    :func:`image_extraction`."""
+    def _model(vars_: dict, step: dict, spec: dict) -> dict:
+        from services.runtime.executor import _resolve_value
+
+        op = next(o for o in spec["operations"] if o["kind"] == "extract")
+        assert str(step["id"]).startswith("s02d_image_fields"), step["id"]
+        wired = _resolve_value(step["inputs"], vars_, fail_loud=True)
+        name = str(wired["image"]["ref"]).rsplit("/", 1)[-1]
+        assert " ".join(str(wired["cross_text"]).split()) == " ".join(
+            (ocr_text(images, name) or "").split()), (name, wired["cross_text"])
+        return {"extraction": image_extraction(images, name, op["params"]["fields"],
+                                               wired["cross_text"])}
+    return _model
 
 
 #: #2054 (4b): an image whose OCR SERVICE fails (vision tier model_failed) — synthetic name.
@@ -233,13 +308,10 @@ def _inc031_read_document(data, params, ctx) -> dict:
 
 
 def _inc031_model(vars_: dict, step: dict, spec: dict) -> dict:
-    """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
-    fields of that image (six since #2304: the kind is no field), each through the real
-    grounding (:func:`grounded_fields`); a field the image does not carry is None."""
+    """The image read of ``s02d_image_fields`` on the INC-03.1 pictures."""
     kinds = {op["kind"] for op in spec["operations"]}
-    assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
-        step["id"], sorted(kinds))
-    return grounded_fields(INC031_IMAGES, vars_, spec)
+    assert "extract" in kinds, (step["id"], sorted(kinds))
+    return image_model(INC031_IMAGES)(vars_, step, spec)
 
 
 def intake_model(vars_: dict, step: dict, spec: dict) -> dict:

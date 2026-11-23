@@ -25,6 +25,12 @@ export interface KbConfirmCard {
   rows: KbConfirmRow[];
   confirm_label: string;
   cancel_label: string;
+  /**
+   * Nút "Sửa": các ô nhập của quy trình điền sẵn giá trị của kế hoạch đang chờ (cùng thẻ
+   * `form` — gửi đi qua `onSubmitForm`, server lập kế hoạch lại và trả thẻ xác nhận MỚI).
+   * Vắng ⇒ thẻ không có nút Sửa. Chỉ để hiển thị; xác nhận không tin giá trị phía client.
+   */
+  edit_form?: KbFormCard;
 }
 
 export type KbRunPhase =
@@ -41,6 +47,10 @@ export interface KbRunStatusCard {
   step_id: string | null;
   status_text: string;
   degraded_reason: string | null;
+  /** Vì sao `awaiting_login` đang chờ: `session` = phiên đăng nhập hết hạn; `connection`/vắng = cần đăng ký kết nối. */
+  wait_kind?: "session" | "connection";
+  /** #2418: người phải đăng nhập lại khi lượt chờ phiên của người khác (Monitor đứng tên tra cứu). */
+  wait_for?: string;
   artifacts: string[];
 }
 

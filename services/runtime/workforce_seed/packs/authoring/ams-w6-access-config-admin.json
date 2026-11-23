@@ -98,7 +98,8 @@
         "transport": "aegis",
         "base_url": "http://mcp-mock-dsms-shop-write.agentos.svc.cluster.local:8000/mcp/dsms-shop-write"
       }
-    }
+    },
+    "name_code_prefix": true
   },
   "workflows": {
     "wf_ams_inc_17_1": {
@@ -176,7 +177,7 @@
           }
         }
       },
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     "wf_ams_inc_17_2": {
       "status": "published",
@@ -256,7 +257,7 @@
           }
         }
       },
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     "wf_ams_sr_05_1": {
       "status": "published",
@@ -451,7 +452,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.1",
       "tenants": [
         "long_chau"
       ]
@@ -547,7 +548,7 @@
           }
         }
       },
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     "wf_ams_sr_10_1": {
       "status": "published",
@@ -1083,7 +1084,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "version": "1.26.1",
+      "version": "1.26.2",
       "steps": {
         "s00_requested_systems": {
           "inputs": {
@@ -1292,7 +1293,7 @@
           }
         }
       },
-      "version": "1.2.6",
+      "version": "1.2.7",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_17_1": {
@@ -1420,7 +1421,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.1",
       "tenants": [
         "long_chau"
       ]

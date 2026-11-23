@@ -37,11 +37,22 @@ Why it exists
   ``mcp_wire.TOOL_ERROR_REASONS``), so the hub's person-PAT rule
   (``mcp_person_pat.refused_by_system``) tells "the system did not accept this PAT" (a
   wait: register it again) from "this PAT has no permission" (final, R-11 b).
+* **Content refused / busy (#2420).** Upstream 422 reads as ``invalid_arguments`` (business,
+  final) and 503 as ``upstream_unavailable`` (system, retried by the activity) —
+  :data:`CALL_STATUS_REASONS`; the message text is unchanged.
+* **The system's business code (#2302 F-101).** A refusal whose upstream body names an error
+  code — ``{"code": …}`` or the ABP envelope ``{"error": {"code": …}}`` — of the bounded
+  shape ``workflow_step_policy.UPSTREAM_CODE_RE`` (e.g. PIS ``PISCoreAPI:00404`` "no
+  transaction") keeps THAT code on ``McpCallError.upstream_code`` (:func:`upstream_code`), so
+  a step can still read it after the hub replaces the message with a neutral sentence
+  (``mcp_item_actor_sso``, #2082). Nothing else of the body (message, details,
+  validationErrors) is kept there; a code of any other shape is dropped.
 
 Pure (no I/O); the offline golden engine applies the same :func:`absent_output`.
 """
 from __future__ import annotations
 
+import json
 import re
 from typing import Any, Callable
 
@@ -61,6 +72,16 @@ _STATUS_RE = re.compile(r"^\s*call failed, status:\s*(\d{3})\b")
 #: ``(reason, contract code)``.
 STATUS_REASONS: dict[int, tuple[str, str]] = {401: ("auth", "upstream_unauthorized"),
                                               403: ("not_permitted", "upstream_forbidden")}
+
+#: Upstream statuses about the CALL itself that carry a bounded class (#2420, aegis#311): a 422
+#: is the system's final "cannot process this content" (e.g. jira-files ``image_not_shrinkable``
+#: / ``image_unreadable`` / ``image_too_many_pixels``) ⇒ ``invalid_arguments`` — a business answer
+#: (``run_faults``), never repeated (``mcp_args_check.call_is_final``); a 503 is the system's
+#: "unavailable for now" (jira-files ``image_busy``) ⇒ ``upstream_unavailable`` — a system fault,
+#: the reason stays ``http`` so the activity's own retries apply as before. A step reads the code
+#: (``for_each`` ``report[].code``), never the text. Any other status keeps the generic path.
+CALL_STATUS_REASONS: dict[int, tuple[str, str]] = {422: ("schema", "invalid_arguments"),
+                                                   503: ("http", "upstream_unavailable")}
 
 #: The path an aegis server is served at under the base (``/mcp/<aegis key>``).
 MCP_PATH = "/mcp/"
@@ -125,6 +146,28 @@ def upstream_status(result: dict[str, Any]) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def upstream_code(text: str) -> str:
+    """The upstream business error code of an aegis error text (``call failed, status: <n>,
+    response: <body>``): the body's ``code`` or ``error.code`` when it is a whole match of
+    ``UPSTREAM_CODE_RE``, else ``""`` (no body, not JSON, no code, or any other shape)."""
+    from ..workflow_step_policy import UPSTREAM_CODE_RE
+
+    head, sep, body = text.partition("response:")
+    if not sep or not _STATUS_RE.match(head):
+        return ""
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(body.strip())
+    except ValueError:
+        return ""
+    if not isinstance(parsed, dict):
+        return ""
+    nested = parsed.get("error")
+    for code in (parsed.get("code"), nested.get("code") if isinstance(nested, dict) else None):
+        if isinstance(code, str) and UPSTREAM_CODE_RE.fullmatch(code):
+            return code
+    return ""
+
+
 def _is_array(prop: Any) -> bool:
     kind = prop.get("type") if isinstance(prop, dict) else None
     return kind == "array" or (isinstance(kind, list) and "array" in kind)
@@ -169,7 +212,7 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
                     is_write: bool) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
     """The hub's reading of an aegis tool error (``mcp_wire.tool_output(tool_error=…)``):
     a READ's declared absent status ⇒ the absent answer; 401/403 ⇒ the credential reasons;
-    anything else ⇒ ``None`` (the generic tool-error path)."""
+    422/503 ⇒ :data:`CALL_STATUS_REASONS`; anything else ⇒ ``None`` (the generic path)."""
     from .mcp_client_hub import McpCallError
 
     def hook(result: dict[str, Any]) -> dict[str, Any] | None:
@@ -179,16 +222,17 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
         absent = None if is_write else absent_output(output_schema, status)
         if absent is not None:
             return absent
-        refusal = STATUS_REASONS.get(status)
+        refusal = STATUS_REASONS.get(status) or CALL_STATUS_REASONS.get(status)
         if refusal:
-            detail = (_texts(result) or [""])[0][:300]
-            raise McpCallError(f"{qualified} báo lỗi: {detail}", reason=refusal[0],
-                               code=refusal[1])
+            text = (_texts(result) or [""])[0]
+            raise McpCallError(f"{qualified} báo lỗi: {text[:300]}", reason=refusal[0],
+                               code=refusal[1], upstream_code=upstream_code(text))
         return None
 
     return hook
 
 
-__all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "PRESENCE_KEY", "STATUS_REASONS", "absent_output",
+__all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "CALL_STATUS_REASONS", "PRESENCE_KEY",
+           "STATUS_REASONS", "absent_output",
            "aegis_endpoint", "declared_aegis_server", "presence_view", "tool_error_hook",
-           "upstream_status"]
+           "upstream_code", "upstream_status"]

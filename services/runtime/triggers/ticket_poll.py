@@ -16,7 +16,9 @@ and ONE Temporal Schedule (``ticket_schedule.arm_ticket_trigger``) that fires
    (``trigger:<trigger_id>``, ``pack_triggers.usage_id``) — never a step's binding.
    The trigger must be declared in the target's definition; its binding is part of
    the readiness gate (step 2), so an unbound trigger refuses before any call;
-5. each ticket → ``spawn.mint_spawned_run`` under ``spawn_key("ticket", tenant,
+5. a ticket with an ACTIVE scan block (a person rejected an approval of its earlier run,
+   ``ticket_scan_block``) is skipped — counted ``skipped_rejected``, listed in the audit;
+   every other ticket → ``spawn.mint_spawned_run`` under ``spawn_key("ticket", tenant,
    trigger, key, version)`` ⇒ two polls of the same batch give one run per ticket;
 6. the watermark advances to the newest version ONLY after every ticket of the
    batch has its ledger row.
@@ -39,6 +41,7 @@ from .targets import (SpawnRefused, application_error, assert_target_runnable,
                       check_declared_inputs, load_target)
 from .ticket_query import (build_poll_arguments, next_watermark, parse_ts, split_items,
                            summary_prefix_matcher)
+from .ticket_scan_block import blocked_keys
 
 logger = logging.getLogger("agentos.runtime.triggers.ticket_poll")
 
@@ -192,7 +195,7 @@ def _advance(store: Any, cursor: dict[str, Any], watermark: str | None) -> None:
 
 async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> dict:
     """The activity body, store-injectable for tests. Raises :class:`SpawnRefused`."""
-    from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
+    from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, TRIGGER_INPUT_KEY
 
     cursor = _cursor(store, tenant_id, key)
     if cursor is None or cursor["status"] != "active":
@@ -220,7 +223,16 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
     wanted = summary_prefix_matcher(get_ticket_poll_summary_prefixes())
     kept = items if wanted is None else [it for it in items if wanted(it.item)]
     held: list[dict[str, Any]] = []
+    # R-1: a ticket whose approval a person rejected is not scanned again until released.
+    # ONE batched read, NOT guarded: an unreadable table fails the poll (activity retry),
+    # it never reads as "not blocked" (R-7). The watermark still moves past these tickets.
+    blocked = blocked_keys(store, tenant_id, [it.key for it in kept])
+    skipped_rejected = [it.key for it in kept if it.key in blocked]
     for it in kept:
+        if it.key in blocked:
+            record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,
+                       outcome="skipped_rejected")
+            continue
         # R-8: a run for this ticket still open ⇒ a newer VERSION waits (no second run);
         # it spawns on a later poll once that run is terminal (the ticket's next update).
         open_run = open_spawned_run(store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key,
@@ -242,7 +254,7 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
             item_version=it.version, workflow_id=target.id,
             inputs={**ticket_inputs, "chain": tenant_id,
                     RUN_ACTOR_INPUT_KEY: target.owner_sub,
-                    "_trigger": {"kind": ORIGIN, "trigger_key": key}},
+                    TRIGGER_INPUT_KEY: {"kind": ORIGIN, "trigger_key": key}},
             initiator=INITIATOR, workspace=workspace)
         if spawned.created:
             record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,
@@ -263,7 +275,7 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
         payload={"trigger_key": key, "workflow_id": target.id, "seen": len(items),
                  "skipped_no_key": len(no_key), "skipped_no_key_items": no_key,
                  "skipped_by_prefix": len(items) - len(kept),
-                 "held_open_run": held,
+                 "held_open_run": held, "skipped_rejected": skipped_rejected,
                  "to_dispatch": len(batch), "watermark": watermark, "saturated": saturated,
                  "server": cursor["server_key"], "tool": cursor["tool_name"],
                  "requester": target.owner_sub,

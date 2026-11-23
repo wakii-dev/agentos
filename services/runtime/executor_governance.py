@@ -318,6 +318,10 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
     except Exception as exc:
         logger.warning('Approval narrative failed: %s', exc)
 
+    from .approval_card_enrich import enrich_card_for
+
+    payload = await enrich_card_for(executor, wf, step, ctx, payload)  # title + ticket_view
+
     # Governance-policy enforcement (shared with Temporal via the same evaluate):
     # resolve amount_expr → evaluate policy → auto-approve below threshold, or
     # create with required_approvers/escalated and wait for a TERMINAL decision.

@@ -57,7 +57,7 @@ from typing import Any
 
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
-from .mcp_arg_validate import validate_schema as _validate  # both directions (T-2c)
+from .mcp_arg_validate import drop_undeclared, validate_schema as _validate  # T-2c · #2348
 from .mcp_args_check import _reject_blank_required, checked_arguments  # noqa: F401
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
@@ -106,14 +106,14 @@ class McpCallError(Exception):
     Carries a Vietnamese message because it surfaces as the step's honest error in
     the shift record and in Cowork — never a bare 500.
 
-    ``retryable`` is the server's own verdict that the SAME call may be repeated
-    (``_meta["io.agentos/error"].retryable``, TD-0647); it defaults to ``False`` so a
-    failure without that verdict is never repeated by :func:`_dial`.
+    ``retryable``: the server's own verdict that the SAME call may be repeated (TD-0647; default
+    ``False``: never repeated by :func:`_dial`). ``upstream_code``: the system's business error
+    code, bounded (``workflow_step_policy.UPSTREAM_CODE_RE``, #2302) — never its message.
     """
 
     def __init__(self, message: str, *, reason: str = "http", retryable: bool = False,
-                 code: str = "", gateway_reason: str = "") -> None:
-        self.reason, self.retryable = reason, retryable
+                 code: str = "", gateway_reason: str = "", upstream_code: str = "") -> None:
+        self.reason, self.retryable, self.upstream_code = reason, retryable, upstream_code
         self.code = code  #: the tool contract's error code, when the server sent one
         self.gateway_reason = gateway_reason  #: a gateway 4xx's own sanitized reason (#1806)
         super().__init__(message)
@@ -448,8 +448,8 @@ async def call_tool(
                 raise
             raise masked from None
         if policy.output_schema:
-            from .mcp_wire import contract_view
-            output = contract_view(output, policy.output_schema)  # R-4: name → value map
+            from .mcp_wire import contract_view  # R-4; #2348: a read drops undeclared
+            output = drop_undeclared(contract_view(output, policy.output_schema), policy)
             _validate(output, policy.output_schema, what="Kết quả trả về")
         output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
         if redact_items:  # NER: off the event loop

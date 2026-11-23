@@ -95,8 +95,9 @@ def test_w1_04_every_jira_write_runs_as_the_tickets_monitor():
     )
 
     wf = _wf(W1, W1_04)
-    assert wf["version"] == "1.10.1"  # 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
-    assert wf["definition"]["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
+    assert wf["version"] == "1.12.0"  # 1.12.0: #2415 blank line before requester_action; 1.11.0: #2302 evidence_files; 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
+    assert wf["definition"]["mcp_server_strategies"] == {  # #2302: + the evidence attach (W1-02 too)
+        "jira-write": "item_actor_pat", "jira-files-write": "item_actor_pat"}
     steps = _steps(W1, W1_04)
     writers = {sid for sid, s in steps.items()
                if (s.get("skill_ref") or {}).get("skill_id", "").startswith("mcp_jira_write_")}
@@ -315,7 +316,7 @@ def test_w1_02_transition_only_shows_only_the_confirm_card():
     from services.runtime import approval_auto_rules as rules
 
     wf = _wf(W1, W1_02)
-    assert wf["version"] == "1.29.0"  # #2284: Due date → Thursday after the Wednesday train; #2241; #2226 s05c conclusion card; #2192; #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135
+    assert wf["version"] == "1.42.0"  # #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.38.0 (card title without ticket summary; s02g_card_title removed); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2241; #2226 s05c conclusion card; #2192; #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135; #2310: W1-02 1.39.0
     steps = _steps(W1, W1_02)
     card = steps["s05t_confirm_approval"]
     assert card["type"] == "approval" and "editable_inputs" not in card

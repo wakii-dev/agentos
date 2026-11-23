@@ -212,7 +212,8 @@ def test_the_conclusion_row_and_the_hand_off_to_w1_02():
     assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0 added this row; 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert [r for r in table["rows"] if r["use_case"] == "INC-15.2"] == [{
         "use_case": "INC-15.2", "project": "TADS", "conclusion": "points_booked", "pl": "PL2.2",
-        "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": ""}]
+        "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
+        "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]  # #2334 columns
     hand = _steps()["s04e_handoff"]
     assert hand["params"]["target_workflow"] == "wf_ams_w1_02"
     assert hand["params"]["handoff_inputs"] == {
@@ -226,9 +227,9 @@ def test_the_conclusion_row_and_the_hand_off_to_w1_02():
 
 
 @pytest.mark.parametrize(("pl_in", "pl"), [(None, "PL2.2"), ("PL2.1", "PL2.1")])
-def test_an_empty_assignee_keeps_the_conclusion_line(pl_in, pl):
-    """#2068: the table's assignee is "" ⇒ no assignee handed over, and the note still has
-    its conclusion line (cell_text null-safe)."""
+def test_an_empty_assignee_hands_over_the_pl_without_a_conclusion_line(pl_in, pl):
+    """#2068: the table's assignee is "" ⇒ no assignee handed over; the PL still goes to
+    the handoff, but the ticket note carries no conclusion line (BU expect, cell_text null-safe)."""
     note = _derive("s04d_ticket_text", {
         "issue_key": "TADS-1", "issue_type": "Incident", "order_code": "X",
         "check_id": "points_booked", "reason": "Bước 5: điểm bị book", "pl_row": "PL2.2",
@@ -237,7 +238,7 @@ def test_an_empty_assignee_keeps_the_conclusion_line(pl_in, pl):
         "points_ref": None, "exchange_filename": "exchange-evidence-r.png",
         "points_filename": "points-evidence-r.png"})
     assert note["handoff_pl"] == pl and note["handoff_assignee"] is None
-    assert note["ticket_note"].endswith(f"Kết luận: Bước 5: điểm bị book. Chuyển PL {pl}.")
+    assert "Kết luận" not in note["ticket_note"] and "Chuyển PL" not in note["ticket_note"]
     assert note["evidence_files"] == [{"ref": "minio://a", "filename": "exchange-evidence-r.png"}]
 
 

@@ -6,6 +6,23 @@ image:
 service:
   type: ClusterIP
   port: 80
+# Port nginx listens on inside the pod (ui-v2-nginx.conf `listen`; non-root cannot bind 80).
+containerPort: 8080
+# Image user nginx (uid/gid 101) on a read-only root; /tmp is an emptyDir (#2327 H-1).
+securityContext:
+  pod:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  container:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+# Seconds the pod keeps serving after it is marked Terminating (#2327 H-17).
+preStopSleepSeconds: 5
 ingress:
   enabled: true
   className: nginx

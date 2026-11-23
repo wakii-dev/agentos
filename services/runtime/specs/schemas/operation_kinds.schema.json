@@ -131,7 +131,7 @@
         {
           "if": { "properties": { "type": { "const": "window" } } },
           "then": {
-            "description": "Rows around the rows a row filter matches (operations/_window_rows.py), input order kept (sort first): the same conditions[]+match or predicate as keep_rows; before rows above the first matched row, after rows below the last, everything between kept; fill_other_side tops up a short side from the other; flag_column = flag_value (default \"x\") on matched rows, \"\" elsewhere; row_number_column = 1-based position before the cut. No match: on_no_match none (no rows, default) | all | nearest (same window around the row whose nearest_column is closest to nearest_value, not flagged). Negative counts, an existing new-column name or an absent nearest_column fail closed at run time.",
+            "description": "Rows around the rows a row filter matches (operations/_window_rows.py), input order kept (sort first): the same conditions[]+match or predicate as keep_rows; before rows above the first matched row, after rows below the last, everything between kept; fill_other_side tops up a short side from the other; flag_column = flag_value (default \"x\") on matched rows, \"\" elsewhere; row_number_column = 1-based position before the cut. group_by = a column: the window is computed per value of it (groups in first-appearance order, group column kept). No match: on_no_match none (no rows, default) | all | nearest (same window around the row whose nearest_column is closest to nearest_value, not flagged). Negative counts, an existing new-column name or an absent nearest_column fail closed at run time.",
             "allOf": [{ "$ref": "#/$defs/rowFilterRule" }],
             "required": ["before", "after"],
             "properties": {
@@ -143,7 +143,8 @@
               "row_number_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
               "on_no_match": { "anyOf": [{ "enum": ["none", "all", "nearest"] }, { "const": "" }, { "type": "null" }] },
               "nearest_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
-              "nearest_value": {}
+              "nearest_value": {},
+              "group_by": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] }
             }
           }
         },
@@ -356,6 +357,7 @@
       "required": ["group_by", "aggregations"],
       "properties": {
         "group_by": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "sort_groups": { "type": "boolean", "default": true, "description": "false = groups stay in first-seen order instead of sorted by key" },
         "aggregations": {
           "type": "array",
           "minItems": 1,
@@ -364,7 +366,7 @@
             "required": ["field", "func", "as"],
             "properties": {
               "field": { "$ref": "#/$defs/fieldName" },
-              "func": { "type": "string", "enum": ["sum", "count", "mean", "min", "max", "nunique", "first", "last"] },
+              "func": { "type": "string", "enum": ["sum", "count", "mean", "min", "max", "nunique", "first", "last", "join_unique"] },
               "as": { "$ref": "#/$defs/fieldName" }
             },
             "additionalProperties": false
@@ -474,7 +476,9 @@
               "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
               "filename": { "type": "string" },
               "split_by": { "type": "string", "minLength": 1, "description": "download only: one file per distinct value of this table column, in first-seen order (`operations/report.py`, cap REPORT_SPLIT_MAX_FILES = 500). `filename` must hold a `{column}` placeholder, filled per group with the value reduced to a safe base name." },
-              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table." },
+              "max_groups": { "type": "integer", "minimum": 1, "maximum": 500, "description": "with split_by (#2297): at most this many files; more groups ⇒ no file and `split.over_cap` = true on the report output, never a silent cut. Ignored while split_by is unset." },
+              "header_key": { "type": "string", "minLength": 1, "description": "png with split_by (#2297): the `header_table` column that holds the group value — each file reads the ONE header row of its group (none / several ⇒ fail loud)." },
+              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table; with split_by a `{column}` is filled with the group's value (title and source_note)." },
               "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
               "info": {
                 "type": "array",
@@ -741,7 +745,10 @@
         "item_key": { "type": "string", "description": "Distinguishes several handoffs of ONE step in one run (e.g. `${ticket.key}`); default ''." },
         "item_version": { "type": "string", "description": "#2190: the item's version, an ISO-8601 moment (e.g. `${ticket.updated}`); optional. A live / succeeded hand of the same item_key is reused unless this version is after the moment that hand's whole chain ended (`activities/handoff_version.py`); absent ⇒ reuse as before." },
         "single_card": { "type": "boolean", "description": "#2259: one open card per (tenant, target, item_key) — a pending hand with the same `business_keys` is pushed to the top, a different one is cancelled and replaced; a finished hand is reused only when the business keys agree and the item was not updated after its chain ended (`activities/handoff_single_card.py`). Needs `item_key`." },
-        "business_keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "#2259: names of the target inputs compared by `single_card` (absent ⇒ every business input; when present, at least one non-blank name — the same rule as `handoff_compile.business_keys_problem`)." }
+        "rerun_on_target_upgrade": { "type": "boolean", "description": "#2379: start a fresh run when the hand that would be reused (chain ended) ran an OLDER version of the target than the one published now; live hands, rejected proposals and open single_card cards are still reused. Absent / false ⇒ the #2345 ticket lock as before." },
+        "allow_reentry": { "type": "boolean", "description": "#2373: this step is a continuation boundary — the run it mints roots a new hand-off segment (loop / depth checks count back only to the nearest boundary). At most one boundary per chain (a second is HandoffLoop). Absent/false ⇒ any target already in the chain is a HandoffLoop." },
+        "business_keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "#2259: names of the target inputs compared by `single_card` (absent ⇒ every business input; when present, at least one non-blank name — the same rule as `handoff_compile.business_keys_problem`)." },
+        "rerun_limit_per_day": { "type": "integer", "minimum": 1, "description": "#2375 (ams-ticket-content-version R-5): at most this many automatic hands of one item_key to the target per day (Asia/Ho_Chi_Minh) when item_version is a content fingerprint (`sha256:`); more ⇒ refused `rerun_limit`. Absent ⇒ 10 for a fingerprint version, no limit otherwise; a parent run started by a person is never limited; a `single_card` step and a `rerun_on_target_upgrade` re-run are not limited (`activities/handoff_rerun_limit.py`)." }
       },
       "if": { "properties": { "target_workflow": { "pattern": "^\\$\\{" } }, "required": ["target_workflow"] },
       "then": { "required": ["allowed_targets"] },
@@ -811,6 +818,15 @@
       },
       "additionalProperties": false
     },
+    "params_requester_version": {
+      "type": "object",
+      "description": "#2345 (ams-use-case-contract R-4): mốc thay đổi do requester làm trên ticket (comment/đính kèm của reporter; trạng thái Re-Open ⇒ updated; chưa có ⇒ created) — khoá phiên bản của workflow_handoff. #2375 (ams-ticket-content-version R-1/R-2): mode=content ⇒ phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, trừ phần AgentOS tự ghi (sổ tool_invocations; tệp khớp evidence_file_pattern); Re-Open ⇒ băm kèm @updated (AD-11) (operations/requester_version.py).",
+      "properties": {
+        "mode": { "type": "string", "enum": ["requester", "content"], "default": "requester", "description": "requester (mặc định, #2345) | content (#2375: dấu vân tay nội dung)." },
+        "evidence_file_pattern": { "type": "string", "description": "Regex (tìm ở bất kỳ đâu trong tên tệp) nhận tệp bằng chứng AgentOS tự đính kèm — tệp khớp không tính vào phiên bản (chỉ mode=content)." }
+      },
+      "additionalProperties": false
+    },
     "params_plan_time_slices": {
       "type": "object",
       "description": "ams-log-trace-multi-chain T-9: các ô thời gian {ts, count} → các lát {from, to, expected, dense} để gọi fan-out; gộp ô liền nhau ≤ target, ô rỗng bỏ, ô đặc tách riêng, vượt max_slices ⇒ lỗi (operations/plan_time_slices.py).",
@@ -855,11 +871,19 @@
             "properties": {
               "name": { "type": "string", "pattern": "^[^\\W\\s][\\w]*$", "maxLength": 128 },
               "label": { "type": "string", "minLength": 1, "description": "Original user-facing field name; name is its canonical slug JSON key." },
-              "type": { "type": "string", "enum": ["string", "number", "integer", "boolean", "date"] },
-              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." }
+              "type": { "type": "string", "enum": ["string", "number", "integer", "boolean", "date", "enum", "code"], "description": "enum: one label out of options (checked by membership, not by quote); code: an identifier compared without spaces / line breaks / '.' / '-' (spec document-image-read R-2)." },
+              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." },
+              "options": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Allowed labels of an enum field (required there, refused on any other type — extraction_contract.validate_field_config)." },
+              "cross_check": { "type": "boolean", "description": "Double read (spec document-image-read R-3): the value is verified only when it is in params.cross_text, an independent read of the same document; a mismatch is unverified (reason cross_check) with the value kept in evidence.read_value." }
             },
+            "if": { "properties": { "type": { "const": "enum" } }, "required": ["type"] },
+            "then": { "required": ["options"] },
             "additionalProperties": false
           }
+        },
+        "cross_text": {
+          "description": "The independent read (OCR text) of the same document the cross_check fields are verified against: text or a DocumentEnvelope; absent ⇒ every cross_check field is unverified.",
+          "oneOf": [{ "type": "string" }, { "type": "object" }, { "type": "null" }]
         },
         "review": {
           "type": "object",
@@ -879,7 +903,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup", "plan_time_slices"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -924,6 +948,7 @@
         { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
         { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
         { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
+        { "if": { "properties": { "kind": { "const": "requester_version" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_requester_version" } } } },
         { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
         { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } }
       ],

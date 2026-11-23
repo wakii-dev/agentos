@@ -48,8 +48,8 @@ NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",
              '"message":"Không tìm thấy nhân viên."}')
 #: What each synthetic employee changes from the shared defaults (one golden case each).
 #: currentContract (default "0018") = the type code of the CURRENT contract, a synthetic value
-#: per row; since hr-07a v12 (AD-32, OQ-T26) aegis still answers it but no workflow step reads
-#: it (the HR list carries the contract to SIGN). v12 adds 23 (0006 + HD24T_PLBN, JD-MOCK-02
+#: per row; hr-07a 1.7.0 (AD-36) reads it again: the contract to SIGN must fit it (BU table),
+#: so every golden row's value fits its row (18: 0005 → signs 0007; 20: 0012 → any). v12 adds 23 (0006 + HD24T_PLBN, JD-MOCK-02
 #: level 3.2M, like 22) and 24 (0012: a code outside the 7); 1.4.0 (AD-33) adds 25 (a new hire
 #: signing 0005 + HD12T with no contract yet: Inside has no current contract / end date).
 CHANGES = {
@@ -75,9 +75,9 @@ CHANGES = {
     16: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0005"},
     17: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
          "fptLevel": "32M", "currentContract": "0005"},
-    18: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0008"},
+    18: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0005"},
     19: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0005"},
-    20: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0006"},
+    20: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0012"},
     21: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": None},
     22: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
          "fptLevel": "3.2M", "currentContract": "0006"},

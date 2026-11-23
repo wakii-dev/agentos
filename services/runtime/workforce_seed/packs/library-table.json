@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.26.0",
+  "pack_version": "1.28.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -28,7 +28,9 @@
     "1.23.0 (spec ams-inc-08-1-aegis AD-54, T-27): table_unnest@1.0.0 — \"Trải danh sách thành dòng\": ONE transform op, rule explode (operations/_explode_rows.py). One row per element of the list column the usage names, rows and elements in order; carry = the columns copied onto each row (unset = every other column); object elements spread their keys into columns (a key equal to a carried column ⇒ stop, rename first); an empty / null list drops the row unless keep_empty; a cell that is not a list ⇒ stop. Deterministic, no model. Contract case: packs/trials/library-table.json. T-28 (AD-53…AD-57): library_key \"transform:trải danh sách thành dòng\" so a reviewed binding's `after` can place it (the generator only resolves keyed definitions); table_sort@1.0.1 (key \"transform:sắp xếp bảng theo khoá\") and table_group_summary@1.0.1 (key \"transform:tổng hợp bảng theo nhóm\") = 1.0.0 + that key only, same op and contract (1.0.0 unchanged, immutable; contract cases copied).",
     "1.24.0 (spec ams-inc-15-1-aegis Draft 4.1 R-10, T-13, #2035): table_row_window@1.0.0 — \"Giữ các dòng quanh dòng khớp\": ONE transform op, rule window (operations/_window_rows.py). Rows stay in input order (sort first, e.g. table_sort@1.0.1); matched = rows whose match_column equals one of match_value (a run-bound input, like table_evidence_image's title — it can name a run input or an earlier step's value; nearest_value too — both REQUIRED because the interpreter substitutes a run-bound input only when it is bound; nearest_value may be bound to \"\" when on_no_match is not nearest) as TEXT (condition op `in`: one value or several separated by , / ; — never a numeric compare, so a 23-digit code cannot match a near one); keeps `before` rows above the first match and `after` rows below the last, every row between; fill_other_side tops a short side up from the other; flag_column = flag_value (default \"x\") on matched rows; row_number_column = 1-based position before the cut. No match: on_no_match none (0 rows, default) | all | nearest (the same window around the row whose nearest_column is closest to nearest_value, not flagged). Deterministic, no model; bad counts / existing column names / no comparable cell ⇒ stop. library_key \"transform:giữ dòng quanh dòng khớp\" so a reviewed binding's `after` can place it. Contract case: packs/trials/library-table.json.",
     "1.25.0 (spec ams-log-trace-multi-chain T-9 / R-19, AD-13): plan_time_slices@1.0.0 — \"Cắt khoảng thời gian thành lát theo mật độ\": ONE op plan_time_slices (operations/plan_time_slices.py). Time cells {ts, count} → slices {from, to, expected, dense, slice_index}: contiguous cells merge up to target, an empty cell is never a slice, one cell over target is its own dense slice, more than max_slices ⇒ stop (never truncated). partition_by / carry let one table hold several sources. Deterministic, no model, no library key. Contract case: packs/trials/library-table.json.",
-    "1.26.0 (spec ams-w1-03-stale-comment-remind R-9 / OQ-7b, #2106): comment_staleness@1.5.0 — the 1.4.1 contract (same inputs/outputs, so a compatible minor) with the 1.3.0 params (skip_awaiting_requester stays off: its two optional inputs are not read) + the op param remind_once_per_day: true. A reminder does not reset the 24h clock, so a still-silent ticket was picked again on every scan (up to 10 per day); with the rule a ticket that already carries this workflow's own reminder dated today (the run clock's day in its zone) is dropped until the next day. The fast test cadence lifts the rule. 1.1.0–1.4.1 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json."
+    "1.26.0 (spec ams-w1-03-stale-comment-remind R-9 / OQ-7b, #2106): comment_staleness@1.5.0 — the 1.4.1 contract (same inputs/outputs, so a compatible minor) with the 1.3.0 params (skip_awaiting_requester stays off: its two optional inputs are not read) + the op param remind_once_per_day: true. A reminder does not reset the 24h clock, so a still-silent ticket was picked again on every scan (up to 10 per day); with the rule a ticket that already carries this workflow's own reminder dated today (the run clock's day in its zone) is dropped until the next day. The fast test cadence lifts the rule. 1.1.0–1.4.1 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json.",
+    "1.27.0 (spec ams-inc-15-1-aegis, #2297): table_row_window@1.1.0 — 1.0.0 + the OPTIONAL usage parameter `group_by` (rule group_by of operations/_window_rows.py): the window is computed per value of that column (match, before/after, fill_other_side, on_no_match / nearest all inside the group), groups in first-appearance order, group column kept, row_number_column still whole-table; unset ⇒ one window, same output as 1.0.0. Same library key (minor bump: only an optional input added); 1.0.0 unchanged. Contract case: packs/trials/library-table.json.",
+    "1.28.0 (spec hr-16-work-assignment-decision R-22, #2343): table_group_summary@1.1.0 — 1.0.1 + aggregation func join_unique (distinct non-blank values of the group, first-seen order, joined by a newline) + the OPTIONAL usage parameter `sort_groups` (false keeps groups in first-seen order instead of sorting by key; unset ⇒ same output as 1.0.1). Same library key (minor bump: only an optional input and a func added); 1.0.0 / 1.0.1 unchanged. Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2515,6 +2517,97 @@
       }
     },
     {
+      "skill_id": "table_group_summary",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "group_by",
+          "description": "Cột nhóm: mỗi tổ hợp giá trị cho một dòng kết quả",
+          "required": true
+        },
+        {
+          "name": "aggregations",
+          "description": "Các phép tính trong từng nhóm: {field, func (sum | count | mean | min | max | nunique | first | last | join_unique), as} — first / last / sum / count bỏ ô trống — join_unique nối các giá trị khác nhau của nhóm, mỗi giá trị một dòng (xuống dòng trong ô), giữ thứ tự xuất hiện đầu",
+          "required": true
+        },
+        {
+          "name": "sort_groups",
+          "description": "false = các nhóm giữ thứ tự xuất hiện đầu thay vì sắp theo khoá nhóm (mặc định true)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "table_group_summary",
+        "name": "Tổng hợp theo nhóm",
+        "skill_type": "transform",
+        "mission": "Gom các dòng của bảng theo cột nhóm lượt dùng khai và tính các phép tổng hợp cố định trong từng nhóm (đếm, tổng, giá trị đầu…) thành một dòng mỗi nhóm — tất định, không dùng mô hình; cột không có ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần tổng hợp"
+          },
+          {
+            "name": "group_by",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột nhóm (do lượt dùng khai)"
+          },
+          {
+            "name": "aggregations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các phép tính: {field, func (… | join_unique), as} (do lượt dùng khai)"
+          },
+          {
+            "name": "sort_groups",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "false = giữ thứ tự nhóm xuất hiện đầu (do lượt dùng khai)",
+            "default": true
+          }
+        ],
+        "outputs": [
+          {
+            "name": "summary",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "group_rows",
+            "kind": "aggregate",
+            "input_ref": "rows",
+            "description": "Mỗi giá trị của cột nhóm một dòng; cột không có ⇒ dừng, không đoán.",
+            "params": {
+              "group_by": "${group_by}",
+              "aggregations": "${aggregations}",
+              "sort_groups": "${sort_groups}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row_per_group",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng một dòng cho mỗi tổ hợp giá trị của cột nhóm, gồm cột nhóm và các cột tổng hợp khai báo."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:tổng hợp bảng theo nhóm"
+        }
+      }
+    },
+    {
       "skill_id": "table_unnest",
       "version": "1.0.0",
       "status": "published",
@@ -2810,6 +2903,233 @@
             "id": "window_around_matches",
             "kind": "invariant",
             "expect": "Bảng ra là một đoạn liên tục của bảng vào (thứ tự giữ nguyên): từ before dòng trên dòng khớp đầu tới after dòng dưới dòng khớp cuối (bù phía kia khi chọn), các dòng khớp được đánh dấu; không khớp thì theo on_no_match."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:giữ dòng quanh dòng khớp"
+        }
+      }
+    },
+    {
+      "skill_id": "table_row_window",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "match_column",
+          "description": "Cột so khớp",
+          "required": true
+        },
+        {
+          "name": "before",
+          "description": "Số dòng giữ phía trên dòng khớp đầu tiên",
+          "required": true
+        },
+        {
+          "name": "after",
+          "description": "Số dòng giữ phía dưới dòng khớp cuối cùng",
+          "required": true
+        },
+        {
+          "name": "fill_other_side",
+          "description": "Tuỳ chọn: một phía thiếu dòng thì lấy bù ở phía kia — mặc định không",
+          "required": false,
+          "default": false
+        },
+        {
+          "name": "flag_column",
+          "description": "Tuỳ chọn: tên cột mới đánh dấu các dòng khớp (bỏ trống = không thêm)",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "flag_value",
+          "description": "Tuỳ chọn: giá trị đánh dấu dòng khớp (bỏ trống = \"x\")",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "row_number_column",
+          "description": "Tuỳ chọn: tên cột mới ghi số thứ tự của dòng trong cả bảng, đánh trước khi cắt (bỏ trống = không thêm)",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "on_no_match",
+          "description": "Tuỳ chọn: không dòng nào khớp thì none (không giữ dòng nào, mặc định) | all (giữ cả bảng) | nearest (cửa sổ quanh dòng gần giá trị mốc nhất, không đánh dấu)",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "nearest_column",
+          "description": "Tuỳ chọn: cột so với giá trị mốc khi on_no_match = nearest (số hoặc thời điểm)",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "group_by",
+          "description": "Tuỳ chọn: cột nhóm — cửa sổ tính riêng cho từng giá trị của cột (nhóm theo thứ tự xuất hiện đầu tiên, cột nhóm được giữ). Bỏ trống = một cửa sổ cho cả bảng",
+          "required": false,
+          "default": ""
+        }
+      ],
+      "spec": {
+        "skill_id": "table_row_window",
+        "name": "Giữ các dòng quanh dòng khớp",
+        "skill_type": "transform",
+        "mission": "Giữ các dòng của bảng nằm trong cửa sổ quanh các dòng khớp (giá trị của một cột bằng giá trị lượt dùng khai, so nguyên văn dạng chữ): vài dòng phía trên dòng khớp đầu, vài dòng phía dưới dòng khớp cuối, mọi dòng ở giữa; tuỳ chọn bù phía thiếu, đánh dấu dòng khớp, đánh số thứ tự dòng trong cả bảng; không dòng nào khớp thì không giữ, giữ cả bảng, hoặc lấy cửa sổ quanh dòng gần giá trị mốc nhất. Giữ thứ tự dòng của bảng vào (sắp xếp trước). Tất định, không dùng mô hình; số dòng không hợp lệ, tên cột mới trùng cột có sẵn hoặc không có ô nào so được với mốc ⇒ dừng, không đoán. Bản 1.1.0: tuỳ chọn group_by — cửa sổ tính riêng cho từng giá trị của cột nhóm (khớp, before/after, bù phía thiếu, không-khớp đều trong nhóm), các nhóm theo thứ tự xuất hiện đầu tiên; số thứ tự dòng vẫn tính trên cả bảng; bỏ trống = như 1.0.0.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng đã sắp xếp theo thứ tự cần giữ"
+          },
+          {
+            "name": "match_column",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột so khớp (do lượt dùng khai)"
+          },
+          {
+            "name": "match_value",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Giá trị khớp, so nguyên văn dạng chữ (lượt dùng nối từ đầu vào hoặc bước trước của quy trình)"
+          },
+          {
+            "name": "before",
+            "type": "integer",
+            "source": "const",
+            "required": true,
+            "description": "Số dòng phía trên dòng khớp đầu tiên"
+          },
+          {
+            "name": "after",
+            "type": "integer",
+            "source": "const",
+            "required": true,
+            "description": "Số dòng phía dưới dòng khớp cuối cùng"
+          },
+          {
+            "name": "fill_other_side",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Phía thiếu dòng lấy bù ở phía kia",
+            "default": false
+          },
+          {
+            "name": "flag_column",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột mới đánh dấu dòng khớp",
+            "default": ""
+          },
+          {
+            "name": "flag_value",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Giá trị đánh dấu dòng khớp (trống = x)",
+            "default": ""
+          },
+          {
+            "name": "row_number_column",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột mới ghi số thứ tự dòng trong cả bảng",
+            "default": ""
+          },
+          {
+            "name": "on_no_match",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Không dòng nào khớp: none | all | nearest",
+            "default": ""
+          },
+          {
+            "name": "nearest_column",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột so với giá trị mốc (on_no_match = nearest)",
+            "default": ""
+          },
+          {
+            "name": "group_by",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột nhóm: cửa sổ tính riêng cho từng giá trị (bỏ trống = cả bảng)",
+            "default": ""
+          },
+          {
+            "name": "nearest_value",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Giá trị mốc: số hoặc thời điểm, khi on_no_match = nearest; để trống khi không dùng (lượt dùng nối từ đầu vào hoặc bước trước của quy trình)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_window",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "window_rows",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Cửa sổ dòng quanh các dòng khớp (so chữ), thứ tự dòng giữ nguyên; tham số sai ⇒ dừng. Có group_by ⇒ mỗi giá trị của cột nhóm một cửa sổ riêng.",
+            "params": {
+              "rules": [
+                {
+                  "type": "window",
+                  "conditions": [
+                    {
+                      "column": "${match_column}",
+                      "op": "in",
+                      "value": "${match_value}"
+                    }
+                  ],
+                  "match": "all",
+                  "before": "${before}",
+                  "after": "${after}",
+                  "fill_other_side": "${fill_other_side}",
+                  "flag_column": "${flag_column}",
+                  "flag_value": "${flag_value}",
+                  "row_number_column": "${row_number_column}",
+                  "on_no_match": "${on_no_match}",
+                  "nearest_column": "${nearest_column}",
+                  "nearest_value": "${nearest_value}",
+                  "group_by": "${group_by}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "window_around_matches",
+            "kind": "invariant",
+            "expect": "Bảng ra là một đoạn liên tục của bảng vào (thứ tự giữ nguyên): từ before dòng trên dòng khớp đầu tới after dòng dưới dòng khớp cuối (bù phía kia khi chọn), các dòng khớp được đánh dấu; không khớp thì theo on_no_match."
+          },
+          {
+            "id": "window_per_group",
+            "kind": "invariant",
+            "expect": "Có group_by: mỗi giá trị của cột nhóm có cửa sổ riêng (khớp, before/after, bù phía thiếu, không-khớp tính trong nhóm); nhóm theo thứ tự xuất hiện đầu tiên, dòng trong nhóm giữ thứ tự bảng vào, cột nhóm được giữ; cột nhóm không có ⇒ dừng; bỏ trống ⇒ kết quả như 1.0.0."
           }
         ],
         "version": 1,

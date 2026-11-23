@@ -96,7 +96,7 @@ def test_the_workflow_is_hr_12d_of_the_bhxh_worker_long_chau_only_chat_only():
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12d-bhxh-increase-maternity-return.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
-    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.4.0"
+    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.5.0"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
 
@@ -165,7 +165,7 @@ def test_the_lc_inside_hr_server_is_declared_identically_by_every_fragment():
     """The finisher refuses two different declarations of one server (fragment rule)."""
     blocks = [json.loads((PACKS / "authoring" / "fragments" / f"{w}.json").read_text("utf-8"))
               ["mcp_servers"] for w in (WF_A, "wf_hr_12b", WF_C, WF, "wf_hr_12e")]
-    assert blocks[0] == blocks[1] == blocks[2] == blocks[3] == blocks[4]
+    assert all(b == blocks[0] for b in blocks)
     assert {"getResignedEmployees", "getMaternityLeaveEmployees", "getFirstContractEmployees",
             TOOL, "getSalaryChangeEmployees"} == set(blocks[3][0]["allow_tools"])
 

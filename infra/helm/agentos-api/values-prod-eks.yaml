@@ -35,10 +35,14 @@ minio:
     enabled: false
 
 # Sizing for 500 users (devops-prod-requirements §9): 2 replicas, HPA 2–4.
+# #2322 (measured on prod 2026-11-19): a warm pod (presidio + spaCy loaded on the first chat
+# turn) holds 930–970Mi and Python never returns it, so the 384Mi request pinned the memory
+# HPA at 149–195% (stuck at max 4). Request = warm size; memory target 90% (1152Mi) sits above
+# the 1040Mi peak, so the HPA follows CPU. CPU kept: peak 337m < 500m, 0 throttled periods.
 resources:
   requests:
     cpu: 500m
-    memory: 384Mi
+    memory: 1280Mi
   limits:
     cpu: 1500m
     memory: 3Gi
@@ -47,7 +51,7 @@ hpa:
   minReplicas: 2
   maxReplicas: 4
   targetCPUUtilization: 70
-  targetMemoryUtilization: 80
+  targetMemoryUtilization: 90
 pdb:
   enabled: true
 # §4.1 P7: api 30 connections per pod (max_connections 300 sized for it).
@@ -69,7 +73,7 @@ externalSecrets:
   # ONE secret /agentos/prod/agentos-api, nested JSON {"<path>": {"<property>": …}}.
   keyPrefix: /agentos/prod
   bundle: agentos-api
-  anthropicApiKey: false   # every LLM tier on the H100 (B 2026-11-18)
+  anthropicApiKey: true   # FAQ tier only (ADR-0084, B 2026-11-19, #2306)
   # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
   # read flat, outside the bundle.
   pathOverrides:
@@ -101,7 +105,7 @@ env:
   AGENTOS_KEYCLOAK_IDP_ALIASES: '[{"alias":"frt-identity","label":"FPTShop"},{"alias":"frt-identity-lc","label":"Long Châu"}]'
   # ── LLM tiers (ADR-0057/0084): same models as CI on the shared company H100 (CTO 11.1).
   #    LLM_BASE_URL_<TIER> + AGENTOS_RERANK_BASE_URL: helm-args.sh from PROD_LLM_BASE_URL.
-  #    FAQ tier too: prod uses no Anthropic (B 2026-11-18) — externalSecrets.anthropicApiKey=false.
+  #    Except FAQ: Anthropic claude-opus-5-5 for tenants in kb.faq.faq_tier_tenants (ADR-0084, #2306).
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_MODEL_LIGHT: "google/gemma-4-26B-A4B-it"
   LLM_EXTRA_BODY_LIGHT: '{"reasoning_effort":"none"}'
@@ -126,9 +130,9 @@ env:
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
   LLM_DECISION_ENABLED: "true"
   LLM_DECISION_TOP_LOGPROBS: "20"
-  LLM_PROVIDER_FAQ: "openai_compat"
-  LLM_MODEL_FAQ: "google/gemma-4-26B-A4B-it"
-  LLM_EXTRA_BODY_FAQ: '{"reasoning_effort":"none"}'
+  LLM_PROVIDER_FAQ: "anthropic"
+  LLM_MODEL_FAQ: "claude-opus-5-5"
+  LLM_TOOL_CHOICE_FAQ: "auto"   # Opus 5.5 refuses forced tool_choice (400); gateway sends auto
   # Rerank: the H100 bge-reranker-v2-m3 via the TEI adapter (base URL = server root, TD-2313).
   AGENTOS_RERANK_BACKEND: "tei"
   AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
@@ -140,7 +144,7 @@ env:
   AGENTOS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
   # Company Log Center (auth: ExternalSecret). Index: helm-args.sh (OQ-4).
   AGENTOS_LOG_CENTER_ENABLED: "true"
-  AGENTOS_LOG_CENTER_URL: "https://log-ingest.ict.frt.vn"
+  AGENTOS_LOG_CENTER_URL: "https://han-log-ingest.ict.frt.vn"
   # Limits/tunables CI runs with (dev EKS parity audit #1999).
   AGENTOS_DOC_LIMIT_DOCX_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"

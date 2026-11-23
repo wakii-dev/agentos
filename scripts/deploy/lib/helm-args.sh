@@ -28,7 +28,7 @@
 #   PROD_LOG_CENTER_INDEX_PREFIX   Log Center index prefix: <prefix>-{api,worker}-{yyyy.MM.dd}
 #   PROD_EGRESS_LLM / _OIDC / _S3 / _HTTPS / _MCP   egress allow-lists "CIDR:PORT[,CIDR:PORT…]"
 #                          (N7): LLM→api+worker, OIDC→api+worker+bff+mcp-gateway, S3→api+worker,
-#                          HTTPS (Anthropic/FPT Chat/Log Center/Jira, CIDR or proxy)→api+worker,
+#                          HTTPS (FPT Chat/Log Center/Jira; Anthropic via DevOps egress)→api+worker,
 #                          MCP backends→worker+mcp-gateway. IPv4 CIDRs only, never a /0.
 #                          _S3 / _HTTPS / _MCP also take the literal `none`: nothing of that
 #                          group is reached by IP (prod: FCI S3 and public HTTPS go through the
@@ -40,6 +40,12 @@
 #   PUBLIC_ROUTE_GATEWAY_REF  <namespace>/<name> of the Gateway DevOps owns (prod:
 #                          istio-system/istio-external-gateway); the public route binds to it
 #   TRUST_PROXY_HOPS       optional 0..99 — trusted proxies in front of api + BFF
+#   PROD_IMAGE_DIGESTS     optional — "<image>=sha256:<64 hex>[,…]" for every app image of the
+#                          run (helm_args_images). Set ⇒ each app image renders as
+#                          <prefix>/<image>:<IMAGE_TAG>@<digest>: the kubelet pulls exactly that
+#                          digest, the tag stays readable (#2327 H-12). Unset ⇒ pinned by tag
+#                          (render gate / --plan); deploy-prod.sh --apply always resolves it
+#                          (helm_args_resolve_digests, crane digest) before helm runs.
 #   PROD_CHARTS            optional — the charts of this run, space/comma separated, each one of
 #                          the full list below; deploy order is always the full list's. Unset ⇒
 #                          every chart. (Wave 1 leaves the two MCP gateways out.)
@@ -51,6 +57,10 @@
 #   helm_args_notes             one line per optional input left out (tracing off, `none` egress,
 #                               charts not in this run) — printed by render-helm and the plan
 #   helm_args_check <chart…>    validate the env those charts need; all errors to stderr
+#   helm_args_images [chart…]   app images (repository names under PROD_ECR_PREFIX) those
+#                               charts run (default: HELM_ARGS_CHARTS), one per line, deduplicated
+#   helm_args_resolve_digests   crane digest of every app image of the run → export
+#                               PROD_IMAGE_DIGESTS; returns 1 naming an unreadable image
 #   helm_args <chart>           fill the array HELM_ARGS (-n, -f, --set…) for that chart
 #   helm_command <template|upgrade> <chart>   fill HELM_CMD = the full argv after `helm`
 
@@ -91,6 +101,87 @@ _HA_CIDR_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$'
 _HA_PORT_RE='^[0-9]{1,5}$'
 # Egress groups that may be the literal `none` (see the env contract).
 _HA_EGRESS_NONE_OK=" PROD_EGRESS_S3 PROD_EGRESS_HTTPS PROD_EGRESS_MCP "
+_HA_DIGEST_RE='^sha256:[0-9a-f]{64}$'
+
+# _ha_chart_images <chart> — the app images (repository names under PROD_ECR_PREFIX) a chart
+# runs, i.e. the ones helm_args gives IMAGE_TAG. Mirrored registries (agentgateway) are not ours.
+_ha_chart_images() {
+  case "$1" in
+    agentos-api|agentos-worker|agentos-bff|agentos-edge-gateway|agentos-ui-v2) echo "$1" ;;
+    agentos-mcp-external-gateway) echo agentos-mcp-vendor-rest ;;
+  esac
+}
+
+helm_args_images() {
+  local c i seen=" "
+  [ "$#" -gt 0 ] || set -- $HELM_ARGS_CHARTS
+  for c in "$@"; do
+    for i in $(_ha_chart_images "$c"); do
+      case "$seen" in *" $i "*) continue ;; esac
+      seen="$seen$i "; echo "$i"
+    done
+  done
+}
+
+# _ha_digest_of <image> — its digest from PROD_IMAGE_DIGESTS ("" when absent).
+_ha_digest_of() {
+  local item
+  for item in $(printf '%s' "${PROD_IMAGE_DIGESTS:-}" | tr ',' ' '); do
+    [ "${item%%=*}" != "$1" ] || { printf '%s' "${item#*=}"; return 0; }
+  done
+}
+
+# _ha_image_tag <image> — the value helm_args sets as image.tag: IMAGE_TAG, + @digest when pinned.
+_ha_image_tag() {
+  local d
+  d="$(_ha_digest_of "$1")"
+  printf '%s%s' "$IMAGE_TAG" "${d:+@$d}"
+}
+
+# _ha_check_digests <chart…> — PROD_IMAGE_DIGESTS (when set) is well formed and pins every app
+# image of those charts. A half-pinned run would pull some images by a mutable tag.
+_ha_check_digests() {
+  [ -n "${PROD_IMAGE_DIGESTS:-}" ] || return 0
+  local item rc=0 img known
+  known=" $(for c in $HELM_ARGS_ALL_CHARTS; do _ha_chart_images "$c"; done | tr '\n' ' ') "
+  for item in $(printf '%s' "$PROD_IMAGE_DIGESTS" | tr ',' ' '); do
+    case "$known" in *" ${item%%=*} "*) ;; *)
+      echo "PROD_IMAGE_DIGESTS: '${item%%=*}' is not an app image (one of:$known)" >&2; rc=1; continue ;; esac
+    [[ "${item#*=}" =~ $_HA_DIGEST_RE ]] || {
+      echo "PROD_IMAGE_DIGESTS: '$item' is not <image>=sha256:<64 hex>" >&2; rc=1; }
+  done
+  for img in $(helm_args_images "$@"); do
+    [ -n "$(_ha_digest_of "$img")" ] || { echo "PROD_IMAGE_DIGESTS: no digest for $img" >&2; rc=1; }
+  done
+  return "$rc"
+}
+
+# helm_args_resolve_digests — `crane digest <prefix>/<image>:<IMAGE_TAG>` for every app image of
+# the run (read-only registry call), then export PROD_IMAGE_DIGESTS. The digest is read ONCE and
+# then used by every helm call of the run, so the images cannot change between charts.
+helm_args_resolve_digests() {
+  local img d out=""
+  _ha_check_one PROD_ECR_PREFIX && _ha_check_one IMAGE_TAG || return 1
+  command -v "${HELM_ARGS_CRANE:-crane}" >/dev/null 2>&1 \
+    || { echo "crane not on PATH — cannot pin the images by digest" >&2; return 1; }
+  for img in $(helm_args_images); do
+    d="$("${HELM_ARGS_CRANE:-crane}" digest "$PROD_ECR_PREFIX/$img:$IMAGE_TAG" 2>/dev/null || true)"
+    [[ "$d" =~ $_HA_DIGEST_RE ]] \
+      || { echo "cannot read the digest of $PROD_ECR_PREFIX/$img:$IMAGE_TAG (crane auth login?)" >&2; return 1; }
+    out="$out${out:+,}$img=$d"
+  done
+  export PROD_IMAGE_DIGESTS="$out"
+}
+
+# _ha_log_center_charts <chart…> — those of the charts whose prod overlay turns Log Center on.
+_ha_log_center_charts() {
+  local c out=""
+  for c in "$@"; do
+    grep -Eq '^[[:space:]]+AGENTOS_LOG_CENTER_ENABLED:[[:space:]]*"?true"?[[:space:]]*$' \
+      "$HELM_ARGS_ROOT/infra/helm/$c/values-prod-eks.yaml" 2>/dev/null && out="$out${out:+ }$c"
+  done
+  echo "$out"
+}
 
 # _ha_select_charts — narrow HELM_ARGS_CHARTS to PROD_CHARTS (deploy order kept). Returns 1,
 # naming the entry, on a chart that is not in HELM_ARGS_ALL_CHARTS or on an empty selection.
@@ -123,6 +214,8 @@ helm_args_notes() {
     case " $HELM_ARGS_CHARTS " in *" $c "*) ;; *) echo "NOTE chart $c is not in this run (PROD_CHARTS)" ;; esac
   done
   [ -n "${PROD_OTEL_ENDPOINT:-}" ] || echo "NOTE PROD_OTEL_ENDPOINT unset — tracing off (nothing is exported)"
+  [ -n "${PROD_IMAGE_DIGESTS:-}" ] || [ -z "$(helm_args_images)" ] \
+    || echo "NOTE PROD_IMAGE_DIGESTS unset — images pinned by tag here; deploy-prod.sh --apply pins them by digest"
   for var in $_HA_EGRESS_NONE_OK; do
     [ "${!var:-}" != none ] || echo "NOTE $var=none — no CIDR rule for this group (reached through the mesh egress gateway, or not used yet)"
   done
@@ -199,6 +292,15 @@ helm_args_check() {
     _ha_check_one "$name" || rc=1
   done
   _ha_check_one PROD_OTEL_ENDPOINT || rc=1
+  _ha_check_digests "$@" || rc=1
+  # #2320: `none` = no CIDR rule for the HTTPS group, so the NetworkPolicy drops the Log Center
+  # ingest of a chart that ships logs there — every log line would vanish without an error.
+  local lc
+  lc="$(_ha_log_center_charts "$@")"
+  if [ "${PROD_EGRESS_HTTPS:-}" = none ] && [ -n "$lc" ]; then
+    echo "PROD_EGRESS_HTTPS=none but Log Center is on for: $lc (values-prod-eks.yaml AGENTOS_LOG_CENTER_ENABLED) — the NetworkPolicy would drop every log line; list the Log Center CIDR:443" >&2
+    rc=1
+  fi
   if [ -n "${TRUST_PROXY_HOPS:-}" ] && ! [[ "$TRUST_PROXY_HOPS" =~ ^[0-9]{1,2}$ ]]; then
     echo "TRUST_PROXY_HOPS must be an integer 0..99" >&2; rc=1
   fi
@@ -221,7 +323,7 @@ helm_args() {
   case "$chart" in
     agentos-api|agentos-worker|agentos-bff|agentos-edge-gateway|agentos-ui-v2)
       HELM_ARGS+=(--set-string "image.repository=$PROD_ECR_PREFIX/${chart}"
-        --set-string "image.tag=$IMAGE_TAG") ;;
+        --set-string "image.tag=$(_ha_image_tag "$chart")") ;;
   esac
   case "$chart" in
     agentos-api|agentos-worker)
@@ -263,7 +365,7 @@ helm_args() {
       egress="$(_ha_egress_json PROD_EGRESS_LLM PROD_EGRESS_OIDC PROD_EGRESS_S3 PROD_EGRESS_HTTPS PROD_EGRESS_MCP)" || return 1
       HELM_ARGS+=(
         --set-string "browserWorker.image.repository=$PROD_ECR_PREFIX/agentos-worker"
-        --set-string "browserWorker.image.tag=$IMAGE_TAG"
+        --set-string "browserWorker.image.tag=$(_ha_image_tag agentos-worker)"
         --set-json "networkPolicy.egressCidrs=$egress") ;;
     agentos-bff)
       egress="$(_ha_egress_json PROD_EGRESS_OIDC)" || return 1
@@ -296,7 +398,7 @@ helm_args() {
         HELM_ARGS+=(-f "$PROD_MCP_EXTERNAL_GATEWAY_VALUES"
           --set-string "image.agentgateway.repository=$PROD_ECR_PREFIX/agentgateway"
           --set-string "adapter.image.repository=$PROD_ECR_PREFIX/agentos-mcp-vendor-rest"
-          --set-string "adapter.image.tag=$IMAGE_TAG"
+          --set-string "adapter.image.tag=$(_ha_image_tag agentos-mcp-vendor-rest)"
           --set-file "gatewayJwks=$PROD_OIDC_JWKS_FILE")
       fi ;;
     agentos-public-route)

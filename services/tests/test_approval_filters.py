@@ -10,6 +10,12 @@ Two levels:
   NARROWS what the caller may see (``_only_assigned``, tenant, cross-tenant merge), and
   facets never name a value of an approval the caller cannot see.
 
+Who may see a DECIDED approval follows R-6 of ``approvals-rejected-block-failed-runs``
+(admin, a holder of ``approvals.view_domain`` who leads / audits the run's domain, or the
+person who decided it), so the route tests list as ``VIEWER`` — an AMS auditor who also
+holds ``finance.approver`` for the pending cards — and the row that "must stay hidden" is a
+decided approval of another domain, visible to its own decider.
+
 Red when reverted:
   * priority / project / ticket / created / decided_by group dropped from ``approval_matches``
                                                          → test_*_group_* and test_route_*
@@ -41,7 +47,7 @@ from services.api._approval_filters import (
     project_of,
 )
 from services.api.app import app
-from services.api.auth import Principal, make_dev_token
+from services.api.auth import SEED_USERS, Principal, make_dev_token
 from services.api.errors import AppException
 
 # ── pure: the rows ─────────────────────────────────────────────────────────────
@@ -130,6 +136,35 @@ def test_ticket_search_is_a_case_insensitive_substring_of_key_or_title():
     assert _ids(ROWS, ticket="odd") == ["a5"]  # a malformed key's title is still searchable
     assert _ids(ROWS, ticket="  vpn ") == ["a2"]  # trimmed
     assert _ids(ROWS, ticket="zzz") == []
+
+
+def _batch_row(approval_id: str, **view) -> dict:
+    return {"approval_id": approval_id, "payload": {"ticket_view": view}}
+
+
+def test_ticket_search_matches_any_key_in_issue_keys():
+    rows = [_batch_row("b1", issue_keys=["TADS-11", " TADS-12 ", ""], title="AUTO REMIND"),
+            _batch_row("b2", issue_keys=["FADS-7"])]
+    assert _ids(rows, ticket="tads-12") == ["b1"]
+    assert _ids(rows, ticket="fads") == ["b2"]
+    assert _ids(rows, ticket="tads-99") == []  # a key outside the set
+    assert _ids(rows, ticket="remind") == ["b1"]  # title still searched
+
+
+def test_issue_keys_does_not_change_single_ticket_search():
+    assert _ids(ROWS, ticket="tads-12") == ["a2", "a4"]
+
+
+@pytest.mark.parametrize("bad", ["TADS-12", {"k": "TADS-12"}, 12, None, [12, None, ["TADS-12"]]])
+def test_issue_keys_of_the_wrong_type_is_ignored(bad):
+    assert _ids([_batch_row("w", issue_keys=bad)], ticket="tads-12") == []
+
+
+def test_description_and_captured_at_are_not_searched():
+    row = _batch_row("d", issue_key="TADS-1", description="needs the vpnword token",
+                     captured_at="2026-11-10T09:00:00+00:00")
+    assert _ids([row], ticket="vpnword") == []
+    assert _ids([row], ticket="2026-11") == []
 
 
 def test_ticket_search_is_plain_text_not_a_pattern():
@@ -285,8 +320,12 @@ def test_facets_over_nothing_is_empty():
 
 TENANT = "fptshop"
 OTHER_TENANT = "long_chau"
-APPROVER = "finance.approver"
+APPROVER = "finance.approver"  # the ``approver_role`` the seeded cards name
 ASSIGNEE = "finance.lead"
+VIEWER = "approvals.viewer"  # sees the pending cards by role, the decided ones by domain
+VIEWER_ROLES = [APPROVER, "ams.auditor"]
+DECIDER = "hidden.decider"  # decided the one approval the VIEWER may not see
+VIEWER_DOMAIN, OTHER_DOMAIN = "ams", "finance"
 
 
 def _bearer(username: str) -> dict[str, str]:
@@ -296,15 +335,21 @@ def _bearer(username: str) -> dict[str, str]:
 @pytest.fixture
 def client(monkeypatch, pg_store) -> TestClient:
     monkeypatch.setattr(app_module, "_store", pg_store)
+    for name, roles in ((VIEWER, VIEWER_ROLES), (DECIDER, [])):
+        monkeypatch.setitem(SEED_USERS, name, {
+            "password": "demo", "email": f"{name}@local", "name": name, "roles": list(roles),
+            "groups": list(roles), "chain": TENANT})
     return TestClient(app, raise_server_exceptions=False)
 
 
 def _approval(store, tenant: str, view: dict | None, *, created: str, assigned_sub=None,
-              decided_by: str | None = None, status: str = "approved") -> str:
+              decided_by: str | None = None, status: str = "approved",
+              domain: str = VIEWER_DOMAIN) -> str:
+    workflow_id = f"wf_{domain}"
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                       "ON CONFLICT (id) DO NOTHING", ("wf_x", "n", "published"))
-    run_id = store.create_run("wf_x", "1", {"chain": tenant}, workspace="/tmp/ws",
+        store._exec(c, "INSERT INTO workflows (id, name, status, domain) VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT (id) DO NOTHING", (workflow_id, "n", "published", domain))
+    run_id = store.create_run(workflow_id, "1", {"chain": tenant}, workspace="/tmp/ws",
                               initiator="seed")
     payload = {"summary": "x", **({"ticket_view": view} if view is not None else {})}
     approval_id = store.create_approval(run_id, "s1", APPROVER, payload,
@@ -319,15 +364,16 @@ def _approval(store, tenant: str, view: dict | None, *, created: str, assigned_s
 
 @pytest.fixture
 def seeded(pg_store) -> dict[str, str]:
-    """Newest first: rej_none > med_done > lo_fads > hidden > hi_tads. ``hidden`` is stamped
-    for ``finance.lead`` alone, so ``finance.approver`` must never see it."""
+    """Newest first: rej_none > med_done > lo_fads > hidden > hi_tads. ``hidden`` is a decided
+    approval of another domain (``OTHER_DOMAIN``): ``VIEWER`` must never see it, its decider
+    does. ``assigned_sub`` is stamped too, but only PENDING cards follow it."""
     s = pg_store
     return {
         "hi_tads": _approval(s, TENANT, {"issue_key": "TADS-1", "title": "Reset password",
                                          "priority": "High"}, created="2026-11-01T10:00:00+00:00"),
         "hidden": _approval(s, TENANT, {"issue_key": "HID-2", "title": "Hidden ticket",
                                         "priority": "Blocker"}, created="2026-11-03T10:00:00+00:00",
-                            assigned_sub=ASSIGNEE, decided_by="hidden.decider"),
+                            assigned_sub=ASSIGNEE, decided_by=DECIDER, domain=OTHER_DOMAIN),
         "lo_fads": _approval(s, TENANT, {"issue_key": "FADS-9", "title": "Invoice export",
                                          "priority": "Low"}, created="2026-11-05T10:00:00+00:00"),
         "med_done": _approval(s, TENANT, {"issue_key": "TADS-50", "title": "Quota",
@@ -338,11 +384,11 @@ def seeded(pg_store) -> dict[str, str]:
     }
 
 
-def _get(client, path: str, params=None, user: str = APPROVER):
+def _get(client, path: str, params=None, user: str = VIEWER):
     return client.get(path, params=params, headers=_bearer(user))
 
 
-def _list(client, params=None, user: str = APPROVER) -> list[str]:
+def _list(client, params=None, user: str = VIEWER) -> list[str]:
     r = _get(client, "/approvals", params, user)
     assert r.status_code == 200, r.text
     return [a["approval_id"] for a in r.json()]
@@ -354,10 +400,9 @@ def _expect(seeded, *names: str) -> list[str]:
 
 def test_route_without_filter_returns_the_rows_of_the_pre_filter_pipeline(
         client, pg_store, seeded):
-    approver = Principal(username=APPROVER, email="", name="", roles=[APPROVER], groups=[],
-                         tenant_id=TENANT)
-    before = routes_approvals._only_assigned(
-        pg_store.list_approvals(status=None, tenant_id=TENANT), approver)
+    viewer = Principal(username=VIEWER, email="", name="", roles=VIEWER_ROLES, groups=[],
+                       tenant_id=TENANT)
+    before = routes_approvals._visible_rows(pg_store, viewer, None)
     got = _list(client)
     assert got == [r["approval_id"] for r in before]
     assert got == _expect(seeded, "rej_none", "med_done", "lo_fads", "hi_tads")
@@ -415,14 +460,14 @@ def test_route_groups_and_together_and_combine_with_status(client, seeded):
 
 
 def test_route_filter_never_widens_what_the_caller_may_see(client, seeded):
-    """``hidden`` matches every filter below and is stamped for ``finance.lead`` alone."""
+    """``hidden`` matches every filter below and is a decided approval of another domain."""
     for params in ({"ticket": "hidden"}, {"priority": "Blocker"}, {"project": "HID"},
                    {"decided_by": "hidden.decider"}, {"created_from": "2026-11-03T00:00:00Z"}):
         assert seeded["hidden"] not in _list(client, params), params
     assert _list(client, {"ticket": "hidden"}) == []
-    # the named assignee does see it, and the same filter finds it
-    assert _list(client, {"ticket": "hidden"}, user=ASSIGNEE) == _expect(seeded, "hidden")
-    assert seeded["hidden"] in _list(client, user=ASSIGNEE)
+    # its decider does see it, and the same filter finds it
+    assert _list(client, {"ticket": "hidden"}, user=DECIDER) == _expect(seeded, "hidden")
+    assert seeded["hidden"] in _list(client, user=DECIDER)
 
 
 def test_route_filter_applies_to_cross_tenant_rows_too(client, pg_store, seeded, monkeypatch):
@@ -463,7 +508,7 @@ def test_route_invalid_filter_is_a_422_problem_not_an_ignored_filter(
     assert r.headers["content-type"].startswith("application/problem+json")
 
 
-def _facets(client, params=None, user: str = APPROVER) -> dict:
+def _facets(client, params=None, user: str = VIEWER) -> dict:
     r = _get(client, "/approvals/facets", params, user)
     assert r.status_code == 200, r.text
     return r.json()
@@ -490,8 +535,8 @@ def test_route_facets_do_not_leak_values_of_approvals_the_caller_cannot_see(
     seen = _facets(client)
     leaked = {"HID", "Blocker", "hidden.decider", "LCP", "Critical", "lc.person"}
     assert not leaked & {*seen["priorities"], *seen["projects"], *seen["deciders"]}
-    # the assignee sees the hidden row's values, an admin sees every tenant's
-    mine = _facets(client, user=ASSIGNEE)
+    # the decider sees the hidden row's values, an admin sees every tenant's
+    mine = _facets(client, user=DECIDER)
     assert {"HID"} <= set(mine["projects"]) and "Blocker" in mine["priorities"]
     assert "hidden.decider" in mine["deciders"] and "LCP" not in mine["projects"]
     everything = _facets(client, user="admin.platform")

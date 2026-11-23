@@ -78,11 +78,19 @@ def test_the_w3_pack_ships_the_generated_table_and_a_lookup_before_each_hand_bac
     pack = load_pack(W3)
     table = next(t for t in pack["tables"] if t["name"] == "ams_w3_conclusions")
     assert {c["name"]: c["type"] for c in table["columns"]}["labels"] == "array"
+    # #2302 (spec ams-inc-12-1-aegis): ams_w3_conclusions 1.1.0 extends the generated rows with
+    # the authored INC-12.1 / INC-12.3 conclusions (ICT5, PIS not found, no match)
     assert {r["use_case"] for r in table["rows"]} == {"INC-01.1", "INC-05.1", "INC-13.1",
-                                                       "INC-16.1", "INC-16.2"}
-    concluded = {r["use_case"] for r in table["rows"]}
+                                                       "INC-16.1", "INC-16.2", "INC-12.1",
+                                                       "INC-12.3"}
+    concluded = {r["use_case"] for r in table["rows"]} - {"INC-12.1", "INC-12.3"}
     for wf in pack["workflows"]:
         steps = wf["definition"]["steps"]
+        if wf["id"] == "wf_ams_inc_12_1":  # 2.0.0: lookup by the authored rows, then W1-02
+            by = {s["id"]: s for s in steps}
+            assert by["s06b_conclusion"]["inputs"]["reference"] == "${table.ams_w3_conclusions}"
+            assert {"pl", "labels"} <= set(by["s06g_handoff"]["params"]["handoff_inputs"])
+            continue
         at = next(i for i, s in enumerate(steps) if s["id"].endswith("_handoff"))
         if wf["source_ref"].rsplit(":", 1)[-1] not in concluded:
             # S4: INC-12.1 / INC-19.1 — the template names no conclusion, so no table row

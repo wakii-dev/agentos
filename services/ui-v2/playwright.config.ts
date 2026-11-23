@@ -96,7 +96,7 @@ export default defineConfig({
     {
       // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
       name: "parity",
-      testMatch: /parity\.spec\.ts/,
+      testMatch: /(parity|shell-layout)\.spec\.ts/,
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },

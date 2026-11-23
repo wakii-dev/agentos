@@ -6,6 +6,7 @@ module counts how the run ENDED, once, at the terminal status write of the
 door stamped on the run row — the one place every door writes:
 
 =====================  ==========
+inputs ``_trigger``    its ``kind`` (``ticket`` / ``chat``; server-owned, #2201)
 ``runs.initiator``     trigger
 =====================  ==========
 ``ticket_poll``        ticket
@@ -36,17 +37,29 @@ TERMINAL_STATUSES: tuple[str, ...] = ("succeeded", "failed", "cancelled", "degra
 _BY_INITIATOR = {"ticket_poll": "ticket", "handoff": "handoff", "scheduler": "schedule"}
 
 
+#: ``_trigger.kind`` values that name a door (bounded metric label).
+_TRIGGER_KINDS = frozenset({"ticket", "chat", "handoff", "schedule", "manual"})
+
+
 def run_trigger(initiator: Any, inputs: Any) -> str:
-    """Which door started the run (see the module table)."""
-    door = _BY_INITIATOR.get(str(initiator or ""))
-    if door:
-        return door
+    """Which door started the run (see the module table): the server-owned ``_trigger``
+    stamp first (one source), then the initiator, then the ``plan_hash`` of an older row."""
+    from ..session_runner_gate import TRIGGER_INPUT_KEY
+
     if isinstance(inputs, str):
         try:
             inputs = json.loads(inputs)
         except ValueError:
             inputs = {}
-    return "chat" if isinstance(inputs, dict) and inputs.get("plan_hash") else "manual"
+    inputs = inputs if isinstance(inputs, dict) else {}
+    stamp = inputs.get(TRIGGER_INPUT_KEY)
+    kind = stamp.get("kind") if isinstance(stamp, dict) else None
+    if kind in _TRIGGER_KINDS:
+        return str(kind)
+    door = _BY_INITIATOR.get(str(initiator or ""))
+    if door:
+        return door
+    return "chat" if inputs.get("plan_hash") else "manual"
 
 
 def _run(store: Any, run_id: str) -> dict | None:

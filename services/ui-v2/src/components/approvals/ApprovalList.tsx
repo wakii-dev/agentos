@@ -14,8 +14,9 @@ import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { TicketScanBlockAction } from "@/components/approvals/TicketScanBlockAction";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
-import { ticketViewOf } from "@/lib/approvalTicketView";
+import { ticketLineOf, ticketViewOf } from "@/lib/approvalTicketView";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { cn, fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
@@ -52,9 +53,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách;
   // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
   const ticket = ticketViewOf(approval);
-  const ticketLine = ticket?.title
-    ? [ticket.priority, ticket.issue_key, ticket.title].filter(Boolean).join(" · ")
-    : null;
+  const ticketLine = ticketLineOf(ticket);
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
@@ -137,6 +136,12 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           </Link>
         </div>
       </div>
+      {/* Chặn quét lại của ticket (spec approvals-rejected-block-failed-runs R-2) — ngoài <button> mở phiếu. */}
+      {approval.scan_block && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
+          <TicketScanBlockAction approval={approval} />
+        </div>
+      )}
     </li>
   );
 }

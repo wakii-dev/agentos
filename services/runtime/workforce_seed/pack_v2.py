@@ -134,9 +134,14 @@ def _check_triggers(wf_id: str, triggers: Any) -> None:
 def _check_schedule_inputs(wf_id: str, inputs: Any) -> None:
     """A relative-date input of a schedule (``relative_date``, resolved at each firing)
     parses and names a format the resolver renders — an unknown one would silently
-    fall back to an ISO day at fire time (S2c: ``yyyy-MM`` periods)."""
+    fall back to an ISO day at fire time (S2c: ``yyyy-MM`` periods). ``skip_if_manual_success``
+    (R-18, ``schedule_skip``) takes only its known values — a typo must not silently run."""
     from ..relative_date import is_known_format, is_relative_descriptor, resolve_relative
+    from ..schedule_skip import SKIP_KEY, SKIP_VALUES
 
+    if isinstance(inputs, dict) and SKIP_KEY in inputs and inputs[SKIP_KEY] not in SKIP_VALUES:
+        raise PackShapeError(f"workflow {wf_id!r}: schedule input {SKIP_KEY!r} must be one "
+                             f"of {SKIP_VALUES}, got {inputs[SKIP_KEY]!r}")
     for name, value in (inputs or {}).items() if isinstance(inputs, dict) else ():
         if not is_relative_descriptor(value):
             continue

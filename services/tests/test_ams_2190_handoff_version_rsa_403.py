@@ -34,7 +34,7 @@ from services.tests.test_ams_2158_inc03_unviewable_order_code import (
 from services.tests.test_s3_w2_pack import _fires
 
 LIBRARY = PACKS / "library-workflow.json"
-VERSION_EXPR = "${ticket.updated || s01a_jira_get_issue.updated || ''}"
+VERSION_EXPR = "${s03v_requester_version.rows_derived.0.version || ticket.updated || s01a_jira_get_issue.updated || ''}"
 NOT_FOUND_TEXT = "không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)"
 
 
@@ -79,11 +79,15 @@ def _w1_01() -> dict:
 def test_w1_01_hands_the_use_case_the_tickets_version():
     wf = _w1_01()
     act = next(s for s in wf["definition"]["steps"] if s["id"] == "s07c_action")
-    assert act["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.2.0"}
+    assert act["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.6.0"}   # #2379; #2375 cap
+    assert act["params"]["rerun_on_target_upgrade"] is True   # only the use-case hand opts in
+    others = [x["id"] for x in wf["definition"]["steps"]
+              if x["id"] != "s07c_action" and "rerun_on_target_upgrade" in (x.get("params") or {})]
+    assert others == []
     assert act["params"]["item_key"] == "${ticket.key}"
     assert act["params"]["item_version"] == VERSION_EXPR
     assert {"wf_ams_inc_03_1", "wf_ams_inc_03_2"} <= set(act["params"]["allowed_targets"])
-    assert wf["version"] == "1.46.1"  # #2293 route INC-13.1; #2275 intake steps bind library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen (fields 1.16.0); #2259 (s07e/s07f single_card); #2253 1.44.2 (INC-20.1 merged); #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
+    assert wf["version"] == "1.60.0"  # #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413 (route@1.1.0, fields_plan@1.3.0, keywords 1.15.0); #2367 (code in name); #2414 INC-06.1 fields row; #2375 content version + tracking stop + daily cap; #2394 INC-21.1 shop + print_type rows (rebind); #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0 (Monitor gate by route), then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 intake steps bind library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen (fields 1.16.0); #2259 (s07e/s07f single_card); #2253 1.44.2 (INC-20.1 merged); #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
 
 
 @pytest.mark.parametrize(("vars_", "want"), [
@@ -116,13 +120,15 @@ def test_rsa_403_is_order_not_found_and_asks_the_requester(wf):
     assert (fact["state"], fact["problem_ask"]) == ("not_found", "kiểm tra lại mã đơn")
     line = _derive(steps["s06e_order_lines"], {
         **fact, "check_id": "order_not_found", "is_payment": "chưa có", "voucher_text": None})
-    assert line["requester_line"] == f"Đơn LC-1: {NOT_FOUND_TEXT}."
+    # #2415 (R-10): «Đơn X:» on its own line, the problem on a «+» line (capitalised, no stop)
+    assert line["requester_line"] == "Đơn LC-1:\n+Không tìm thấy đơn trên RSA Long Châu (đơn " \
+        "không tồn tại hoặc khách đã ẩn đơn)"
     assert (line["requester_field"], line["requester_ask"]) == ("mã đơn", "kiểm tra lại mã đơn")
     text = _ticket_text(wf, "needs_requester", has_monitor=1,
                         requester_lines=[line["requester_line"]], asks=[line["requester_ask"]])
     assert text["stop_to_monitor"] == 0
     assert text["reply_cause"] == (
-        f"Còn thiếu hoặc lệch bằng chứng của từng đơn:\n- Đơn LC-1: {NOT_FOUND_TEXT}.")
+        "Còn thiếu hoặc lệch bằng chứng của từng đơn:\n" + line["requester_line"])
     # #2266 (R-29): the reporter is greeted once ("Dear anh/chị [~…],"), the ask is untagged
     assert text["reply_greeting"] == "Dear anh/chị [~nv.mau],"
     assert text["reply_action"] == "Nhờ anh/chị kiểm tra lại mã đơn."
@@ -154,11 +160,11 @@ def test_no_unviewable_branch_is_left_in_either_pack(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.6.0", "2.5.0")  # #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.13.0", "2.12.0")  # #2420 (aegis image shrink, 422 asks again); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.6.0", "2.5.0")  # #2304; #2266; #2259; #2253; #2252
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.6.0"  # OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.13.0", "2.12.0")  # #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259; #2253; #2252
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
     assert _load(W1)["pack_version"] == "0.1.0"
     w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"
     for path in (W1, W2, W2_OVERLAY, LIBRARY, w1_overlay):

@@ -17,7 +17,9 @@ platform's own pieces wherever they exist offline:
   argument validation, fixture modes, counters, write ledger), the answer checked against
   the contract's ``output_schema`` by the hub's own gate (``mcp_client_hub._validate``) —
   a fixture record the hub would refuse fails the run here too (GitLab #1810);
-* ``handoff``: ``activities.handoff.allowed_target``; ``notify_send``: recorded — a refused
+* ``handoff``: ``activities.handoff.allowed_target``; a failed ``mcp_call`` is written to a fake
+  ledger (``_golden_fake_faults``) and, as on the platform, an MCP write / a handoff is HELD
+  (``run_faults.assert_no_system_fault``) once the run has a system fault (#2352); ``notify_send``: recorded — a refused
   send (the test's ``notify`` double) follows the step's ``config.on_failure`` with the
   activity's own rule 12 (``report`` ⇒ a ``failed`` receipt, the run goes on; else the step
   fails ``NOTIFY_SEND_FAILED``);
@@ -53,6 +55,9 @@ from services.tests._golden_fake_datasets import ACTIVITIES as DATASET_ACTIVITIE
 from services.tests._golden_fake_datasets import DATASET_STORE, DatasetStore
 from services.tests._golden_fake_device import ACTIVITY as DEVICE_ACTIVITY
 from services.tests._golden_fake_device import DEVICE_STORE, DeviceStore
+from services.tests._golden_fake_faults import (  # noqa: F401 - the PG helpers live there now
+    HEADERS, MAINTAINER, SYNTHETIC_PAT, FaultLedger, bind_owner_credentials, install_libraries,
+    publish, seed_cli, set_header_names, workflow_row)
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -172,6 +177,10 @@ class GoldenMocks:
         self.log: list[tuple[str, str]] = []
 
     def state(self, server: str):
+        from services.tests._golden_fake_agent_comments import LEDGER_STORE, Ledger
+
+        if server == LEDGER_STORE:
+            return self.states.setdefault(server, Ledger())
         if server == DATASET_STORE:  # the platform dataset store, not an MCP mock
             return self.states.setdefault(server, DatasetStore(server))
         if server == DEVICE_STORE:  # machine steps (edge_dispatch replays), not an MCP mock
@@ -206,7 +215,7 @@ class GoldenMocks:
         then validated against ``output_schema`` as the hub does (``_validate``, #1810)."""
         from services.runtime.tools.mcp_aegis_result import tool_error_hook
         from services.runtime.tools.mcp_arg_format import render_arguments
-        from services.runtime.tools.mcp_client_hub import McpCallError, _validate
+        from services.runtime.tools.mcp_client_hub import _validate
         from services.runtime.tools.mcp_wire import contract_view, hub_view
         from tools.mcp_mock import MockToolError, load_fixture, run_call
 
@@ -216,13 +225,15 @@ class GoldenMocks:
         try:
             out = run_call(self.state(server), server, tool, arguments,
                            idempotency_key=key, tenant=tenant, run_id=run_id).output
-        except MockToolError as exc:
+        except MockToolError as exc:  # read as the hub reads the server's isError result
+            from services.runtime.tools.mcp_wire import ERROR_META_KEY, tool_output
+
             result = {"isError": True, "content": [{"type": "text", "text": exc.text}]}
-            absent = tool_error_hook(qualified=f"{server}.{tool}", output_schema=schema,
-                                     is_write=entry.get("effects") == "write")(result)
-            if absent is None:
-                raise McpCallError(f"{server}.{tool} báo lỗi: {exc.text[:300]}") from None
-            return absent
+            if exc.code:  # a declared contract code travels in _meta (tools/mcp_mock/server.py)
+                result["_meta"] = {ERROR_META_KEY: {"code": exc.code, "retryable": False}}
+            return tool_output(result, qualified=f"{server}.{tool}", tool_error=tool_error_hook(
+                qualified=f"{server}.{tool}", output_schema=schema,
+                is_write=entry.get("effects") == "write"))
         seen = hub_view(out)
         if seen is None:
             return out
@@ -258,6 +269,7 @@ class GoldenEngine:
         self.runs: dict[str, dict[str, Any]] = {}
         self.uploads: dict[str, bytes] = {}  # D-5: what the upload door stored
         self.notified: list[dict] = []
+        self.faults = FaultLedger(tenant)  # failed MCP calls per run → the hold doors (#2352)
         self._state: dict[str, dict[str, Any]] = {}
         #: resolved inputs per (run, step) — the ``run_steps.inputs_json`` a reuse matches on
         self.step_inputs: dict[tuple[str, str], dict] = {}
@@ -581,9 +593,11 @@ class GoldenEngine:
             from services.runtime.tools.mcp_soft_read import degraded_output, degrades
 
             try:
-                answer = self.mocks.run(inputs["server"], inputs["tool"], args,
-                                        key=f"{run['run_id']}:{step['id']}" if write else None,
-                                        tenant=self.tenant, run_id=run["run_id"])
+                answer = self.faults.call(
+                    run["run_id"], step["id"], inputs, lambda: self.mocks.run(
+                        inputs["server"], inputs["tool"], args,
+                        key=f"{run['run_id']}:{step['id']}" if write else None,
+                        tenant=self.tenant, run_id=run["run_id"]), arguments=args)
             except McpCallError as exc:  # the activity's own rule (activities/mcp_call)
                 if degrades(inputs):
                     return degraded_output(exc.reason)
@@ -599,8 +613,9 @@ class GoldenEngine:
             from services.runtime.activities.handoff import allowed_target
 
             params = _resolve_value(step["inputs"], vars_, fail_loud=True)
+            self.faults.hold_handoff(run["run_id"], step["id"], params)  # D-2, #2352
             target = allowed_target(params, str(params["target_workflow"]), self.tenant or "")
-            return {"run_id": f"child_{run['run_id']}", "target_workflow": target}
+            return {"run_id": f"child_{run['run_id']}", "target_workflow": target, "inputs": params.get("inputs") or {}}  # noqa: E501 — #2371 golden asserts what is handed
         spec = step["config"]["skill_spec"]
         wiring = self.bindings.get(state["compiled"].canonical, {}).get(step["id"])
         if wiring is not None:
@@ -617,6 +632,10 @@ class GoldenEngine:
             fetched = fetch_data(self, run, state["compiled"].definition, step["id"], spec,
                                  data)
             extra = {**self.extra, "fetch_data": fetched} if fetched else self.extra
+            if "requester_version" in kinds:   # #2375: content mode reads AgentOS's own ledger
+                from services.tests._golden_fake_agent_comments import LEDGER_STORE
+
+                extra = {**extra, "store": self.mocks.state(LEDGER_STORE)}
             return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
@@ -716,85 +735,3 @@ def run_and_score(golden: Path, out: Path, pack_file: str, *, tenant: str,
     code, scores, _ = run_golden(golden, out, workflows, tenant=tenant, **engine_kw)
     return code, scores
 
-
-# ── PG helpers: install the libraries, bind the owner's credentials, publish ─────
-
-MAINTAINER = "maint.sub-s1"
-SYNTHETIC_PAT = "pat-s1-w6w7-test-0000"  # test value for the in-memory vault double
-HEADERS = {"X-Upstream-Token": "secret"}  # header NAME → template; admin-door config
-
-
-def seed_cli(argv: list[str]) -> int:
-    """``scripts/seed_worker_pack.py`` main, in-process (its ``Store()`` is the test's)."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "seed_worker_pack_cli_s1", ROOT / "scripts" / "seed_worker_pack.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.main(argv)
-
-
-def install_libraries(packs: tuple[str, ...]) -> None:
-    """Seed CLI install → maintainer CLI contract trial → seed CLI maintainer publish."""
-    from services.runtime.skills.maintainer_cli import main as maintainer_cli
-
-    for pack_id in packs:
-        assert seed_cli(["--pack", pack_id, "--owner-sub", MAINTAINER]) == 0, pack_id
-    for pack_id in packs:
-        assert maintainer_cli(["trial", "--pack", pack_id, "--maintainer-sub",
-                               MAINTAINER]) == 0, pack_id
-    for pack_id in packs:
-        assert seed_cli(["--pack", pack_id, "--maintainer-sub", MAINTAINER]) == 0, pack_id
-
-
-def set_header_names(conn, tenant: str, servers: list[str]) -> None:
-    """What the admin server door does before an owner can register (header NAMES only)."""
-    with conn.cursor() as cur:
-        cur.execute("UPDATE mcp_servers SET credential_headers = %s::jsonb "
-                    "WHERE tenant_id = %s AND server_key = ANY(%s)",
-                    (json.dumps(HEADERS), tenant, servers))
-    conn.commit()
-
-
-def workflow_row(conn, workflow_id: str) -> dict:
-    with conn.cursor() as cur:
-        cur.execute("SELECT w.status, w.tenant_id, v.definition_json AS version_def, "
-                    "w.definition_json FROM workflows w LEFT JOIN workflow_versions v "
-                    "ON v.id = w.current_version_id WHERE w.id = %s", (workflow_id,))
-        return dict(cur.fetchone())
-
-
-def bind_owner_credentials(conn, vault, *, tenant: str, workflow_id: str, owner: str) -> int:
-    """One owner credential per server, bound to every MCP usage of the workflow on a server
-    that takes a PAT — a usage on a ``user`` server (the runner's own token, e.g. INC-15.1's
-    aegis reads, #2057) has nothing to bind and ``register_credential`` would refuse it."""
-    from datetime import datetime, timedelta, timezone
-
-    from services.runtime.tools import mcp_credentials as mc
-    from services.runtime.tools.mcp_credentials_resolve import definition_usages, pat_server_keys
-
-    row = workflow_row(conn, workflow_id)
-    takes_pat = pat_server_keys(conn, tenant)
-    usages = [u for u in definition_usages(row["version_def"] or row["definition_json"])
-              if u["server_key"] in takes_pat]
-    creds: dict[str, str] = {}
-    for usage in usages:
-        server = usage["server_key"]
-        if server not in creds:
-            creds[server] = mc.register_credential(
-                conn, vault, tenant_id=tenant, owner_sub=owner, server_key=server,
-                secret=SYNTHETIC_PAT, expires_at=datetime.now(timezone.utc) + timedelta(days=30),
-                consent_text_version="consent-v1", actor=owner)["id"]
-        mc.bind_credential(conn, vault, tenant_id=tenant, workflow_id=workflow_id,
-                           usage_id=usage["usage_id"], server_key=server,
-                           credential_id=creds[server], actor=owner)
-    return len(usages)
-
-
-def publish(conn, workflow_id: str, tenant: str, owner: str) -> None:
-    from services.runtime.workflow_versions import set_published
-
-    with conn.cursor() as cur:
-        set_published(cur, workflow_id, tenant_id=tenant, actor=owner, source="test")
-    conn.commit()

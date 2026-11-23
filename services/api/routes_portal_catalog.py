@@ -1,9 +1,10 @@
-"""Portal catalog + runtime session-read — non-interactive session-system routes.
+"""Portal catalog — non-interactive session-system routes.
 
 Split out of routes_sessions.py (code-health 400-LOC guardrail). Holds the portal
-catalog CRUD (R-04) and the service-principal runtime session-read endpoint
-(R-03/R-09) — neither is part of a user's interactive session lifecycle. Shared
-helpers (_get_store/_get_vault/_vault_tenant) are imported from routes_sessions.
+catalog CRUD (R-04), which is not part of a user's interactive session lifecycle.
+Shared helpers (_get_store/_get_vault/_vault_tenant) are imported from routes_sessions.
+The service-principal runtime session read (R-03/R-09) and write-back (HR-07b R-4) live
+in ``routes_runtime_sessions`` (AD-9); the read is re-exported here for old importers.
 """
 from __future__ import annotations
 
@@ -11,15 +12,17 @@ import hashlib
 import re
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from .auth import Principal, current_principal, require_permission, require_service_principal
+from .auth import Principal, current_principal, require_permission
 from .config import settings
 from .errors import canonical_errors, workflow_problem
+from .routes_runtime_sessions import runtime_read_session  # noqa: F401 — re-export (AD-9)
 from .routes_sessions import _get_store, _get_vault, _vault_tenant
 from ..runtime.session_probe_policy import InvalidSessionPolicy, validate_success_pattern
 from ..runtime.session_vault_catalog import PortalConflict, normalize_source_system
+from ..runtime.session_vault_catalog import canonical_portal_host as _canonical_host
 
 router = APIRouter(tags=["sessions"])
 
@@ -39,20 +42,7 @@ class PortalBody(BaseModel):
     entities: list[str] | None = None
 
 
-# ── host canonicalization + slug derivation (spec R-4/R-8) ──────────────────
-
-def _canonical_host(login_url: str) -> str:
-    """Canonical host used for BOTH dedup and slug derivation. Lowercased, leading
-    dots stripped, and the ``www.`` prefix ONLY removed (every other subdomain is a
-    distinct portal — ``hcm.x.vn`` ≠ ``x.vn``). Empty when the URL has no host."""
-    try:
-        host = (urlparse(login_url.strip()).hostname or "").lower().strip(".")
-    except (ValueError, AttributeError):
-        host = ""
-    if host.startswith("www."):
-        host = host[4:]
-    return host
-
+# ── slug derivation (spec R-8); host canonicalization: canonical_portal_host ──
 
 def _derive_slug(host: str, *, taken: dict[str, str]) -> str:
     """Derive a collision-safe ``source_system`` slug from a canonical host (spec R-8).
@@ -316,85 +306,3 @@ async def delete_portal_catalog(
     _get_store().audit(actor=p.username, event_type="portal_catalog.delete",
                        payload={"source_system": source_system})
     return {"ok": True}
-
-
-# ── Runtime session read (R-03/R-09) — service principal only ───────────────
-
-class RuntimeSessionReadBody(BaseModel):
-    worker_id: str
-    #: WHO the run acts for (initiator / schedule creator). BYOT O-5 gate is the vault.
-    on_behalf_of: str | None = None
-
-
-@router.post("/runtime/sessions/{session_key}/storage-state")
-async def runtime_read_session(
-    session_key: str, body: RuntimeSessionReadBody,
-    p: Principal = Depends(require_service_principal),
-) -> dict:
-    """Return a bound session's storage_state to the worker runtime.
-
-    Auth (per-chain service principal, Stage 3I): a runtime token from
-    ``agentos-runtime-<chain>`` only. Three gates, all enforced:
-      1. TENANT — the token's ``chain`` claim must match the session's tenant
-         (``vault.get`` denies cross-tenant; a chain-less token is rejected here).
-      2. BINDING — the session must be bound to the requested ``worker_id``.
-      3. RUNNER (BYOT O-5) — for a person's login session, ``on_behalf_of`` must be
-         that person: the binding is global to a fetch worker, so 1+2 alone would
-         let person B's run replay person A's portal session.
-
-    Note: the runtime clients carry a ``chain`` claim but no per-worker
-    (``worker_id``) claim, so the body ``worker_id`` is trusted and the
-    session↔worker binding + tenant scope are the authority. The
-    ``p.worker_id``-vs-body guard below is defense-in-depth for a future
-    per-worker-scoped token.
-    """
-    worker_id = (body.worker_id or "").strip()
-    if not worker_id:
-        raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"worker_id": "required"}})
-    # If the token is scoped to a specific worker, the body cannot widen it.
-    if p.worker_id and p.worker_id != worker_id:
-        raise HTTPException(403, {"error": "SESSION_FORBIDDEN",
-                                  "message": "token worker_id does not match requested worker_id"})
-    # Stage 3I: the runtime token must be tenant-scoped (per-chain service client
-    # carrying a `chain` claim). Reject a tenant-less runtime token so a global
-    # fetch worker cannot be used to read a session outside the token's chain.
-    if not p.tenant_id:
-        raise HTTPException(403, {"error": "SESSION_FORBIDDEN",
-                                  "message": "runtime token has no chain/tenant claim"})
-    vault = _get_vault()
-    try:
-        blob = vault.get(
-            session_key, actor=p.username, roles=p.roles,
-            task_id=worker_id, action="read",
-            caller_kind="service", caller_worker_id=worker_id,
-            tenant_id=p.tenant_id,
-            on_behalf_of=(body.on_behalf_of or "").strip() or None,
-        )
-    except PermissionError as exc:
-        from services.runtime.session_runner_gate import awaiting_login_detail
-        from services.runtime.session_vault import RUNNER_NOT_OWNER_REASON
-
-        if str(exc) == RUNNER_NOT_OWNER_REASON:
-            # BYOT O-5: do NOT fall back to the bound session — report the refusal
-            # with the code + portal the person must log in to, so the run surfaces
-            # a resolvable "awaiting_login" step instead of acting as someone else.
-            raise HTTPException(403, awaiting_login_detail(
-                vault, session_key, p.tenant_id, str(exc)))
-        raise HTTPException(403, {"error": "SESSION_FORBIDDEN", "message": str(exc)})
-    if not blob:
-        raise HTTPException(404, {"error": "SESSION_NOT_FOUND"})
-    from services.runtime.session_vault import decode_session_blob
-    payload = decode_session_blob(blob)
-    if not payload:  # blob was non-empty (checked above) → corrupt
-        raise HTTPException(500, {"error": "SESSION_CORRUPT"})
-    src = payload.get("storage_state") if isinstance(payload.get("storage_state"), dict) else payload
-    cookies = src.get("cookies") if isinstance(src.get("cookies"), list) else []
-    origins = src.get("origins") if isinstance(src.get("origins"), list) else []
-    # `storage_state` — clean {cookies,origins} for browser replay (new workers).
-    # `session` — full decrypted payload (cookies + jwt + sessionStorage) for the
-    # tax-reconciliation clients (CqtClient/BI/e-invoice) that need more than
-    # cookies. Both go only to the authenticated service principal.
-    return {
-        "storage_state": {"cookies": cookies, "origins": origins},
-        "session": payload,
-    }

@@ -362,6 +362,15 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # report (all domains, all tenants) — no reply, status or export. Editable on /admin/rbac.
     Permission("feedback.view_all", ("ams.lead",),
                "Xem mọi báo lỗi / góp ý (chỉ xem)"),
+    # ── Phiếu đã quyết + lượt chạy lỗi (spec approvals-rejected-block-failed-runs R-6/D-4) ──
+    # view_domain: read the decided approvals + failed-run rows of the domains the caller leads
+    # or audits (rank from authz_evaluator.principal_pairs, domain of the run's process).
+    # act: re-run / mark handled a failed-run row the caller can see (admin always may).
+    # Neither is admin-class; both editable on /admin/rbac.
+    Permission("approvals.view_domain", ("ams.lead", "ams.auditor"),
+               "Xem phiếu đã quyết và lượt chạy lỗi của mảng mình"),
+    Permission("approvals.failed_runs.act", ("ams.lead", "ams.operator", "ams.approver"),
+               "Chạy lại / đánh dấu đã xử lý lượt chạy lỗi của ticket"),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.

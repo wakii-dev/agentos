@@ -694,7 +694,7 @@ def test_lc_inside_hr_mock_publishes_the_real_tools_list():
     real = [{**t, "inputSchema": {**t["inputSchema"], "additionalProperties": False}}
             for t in LC_INSIDE_HR_TOOLS_LIST]
     wire = {t["name"]: t for t in mcp_mock.wire_tools("lc-inside-hr")}
-    assert [wire[t["name"]] for t in real] == real  # + 12d / 12e tools, pinned in their tests
+    assert [wire[t["name"]] for t in real] == real  # + 12d / 12e / 12f tools, pinned in their tests
     assert set(wire) - {t["name"] for t in real} == {"getMaternityEndEmployees", "getSalaryChangeEmployees", "getCoreEmployeesByShopChange"}
 
 
