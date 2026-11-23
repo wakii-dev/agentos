@@ -282,7 +282,6 @@ def _confirmed_grounded_text(
 
 
 from services.runtime.ai._intake_cluster_projection import (  # noqa: E402 — size budget (TD-0368)
-    _project_cluster,
     _project_clusters,
 )
 

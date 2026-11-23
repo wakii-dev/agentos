@@ -45,6 +45,14 @@ const M = defineMessages({
   // spec platform-feedback 1c/1d (R-21, R-22) — lead mảng xem báo cáo; team AI xuất Excel/CSV.
   feedbackViewedByDomainLead: { id: "admin.audit.event.feedback-viewed-by-domain-lead", defaultMessage: "Lead mảng xem báo lỗi & góp ý của người cùng mảng", description: "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình" },
   feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
+  // Loại sự kiện BE ghi nhưng thiếu nhãn (phát hiện khi chạy RUN_CI, #2436).
+  mcpFileOutbound: { id: "admin.audit.event.mcp-file-outbound", defaultMessage: "Gửi tệp sang hệ thống ngoài", description: "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài" },
+  notifyRunFailedAlert: { id: "admin.audit.event.notify-run-failed-alert", defaultMessage: "Báo chủ ca làm khi ca chạy theo lịch thất bại", description: "Nhãn loại sự kiện nhật ký `notify.run_failed_alert` (run_failure_alert.py): báo qua FPT Chat cho chủ ca làm một lần khi ca do lịch khởi chạy kết thúc lỗi" },
+  packCatalogReseed: { id: "admin.audit.event.pack-catalog-reseed", defaultMessage: "Cập nhật khai báo công cụ của gói theo hợp đồng nền tảng", description: "Nhãn loại sự kiện nhật ký `pack.catalog.reseed` (workforce_seed/pack_tools.py): dòng công cụ được seed từ hợp đồng được ghi lại theo hợp đồng hiện tại" },
+  scheduleSkipped: { id: "admin.audit.event.schedule-skipped", defaultMessage: "Bỏ qua lần chạy theo lịch", description: "Nhãn loại sự kiện nhật ký `schedule.skipped` (schedule_skip.py): lịch không khởi chạy vì trong ngày đã có ca chạy tay thành công" },
+  sessionRefreshed: { id: "admin.audit.event.session-refreshed", defaultMessage: "Làm mới phiên đăng nhập", description: "Nhãn loại sự kiện nhật ký `session.refreshed` (routes_runtime_sessions.py): máy chạy ghi lại phiên đăng nhập đã làm mới" },
+  sessionApiRead: { id: "admin.audit.event.session-api-read", defaultMessage: "Đọc dữ liệu cổng bằng phiên đăng nhập của người chạy", description: "Nhãn loại sự kiện nhật ký `session_api.read` (activities/portal_session_api.py): đọc API JSON của cổng bằng phiên đăng nhập của chính người chạy" },
+  workflowPriorTableReused: { id: "admin.audit.event.workflow-prior-table-reused", defaultMessage: "Dùng lại bảng kết quả của ca làm trước", description: "Nhãn loại sự kiện nhật ký `workflow.prior_table_reused` (activities/prior_run_table.py): dùng bảng kết quả của ca trước cùng quy trình, cùng mã tra cứu" },
 });
 
 const EXTRA_OWN_META = {
@@ -80,6 +88,13 @@ const EXTRA_OWN_META = {
   "approval.self_decided": { label: M.approvalSelfDecided, severity: "warn" },
   "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
+  "mcp.file.outbound": { label: M.mcpFileOutbound, severity: "ok" },
+  "notify.run_failed_alert": { label: M.notifyRunFailedAlert, severity: "warn" },
+  "pack.catalog.reseed": { label: M.packCatalogReseed, severity: "ok" },
+  "schedule.skipped": { label: M.scheduleSkipped, severity: "warn" },
+  "session.refreshed": { label: M.sessionRefreshed, severity: "ok" },
+  "session_api.read": { label: M.sessionApiRead, severity: "ok" },
+  "workflow.prior_table_reused": { label: M.workflowPriorTableReused, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
 
 // #2352: the ticket labels are typed by their own messages, so they merge after the check.

@@ -27,7 +27,7 @@ PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF = "wf_ams_inc_07_1"
-O = "99001000000000000001"
+ORG_ID = "99001000000000000001"
 STEPS = {
     "s00a_jira_get_issue": ("mcp_jira_jira_get_issue", "1.0.3"),
     "s00m_monitor_email": ("mcp_jira_jira_get_user_access", "1.0.2"),  # #2177 monitor chosen (#2218 pattern)
@@ -100,10 +100,10 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
 def test_the_order_codes_are_read_in_turn_from_the_field_and_the_ticket():
     facts = _derive("s00b_ticket_facts", {
-        "order_code": f"{O}561, {O}564", "order_codes_in": None, "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
-        "description": f"Các đơn: {O}562; {O}564 (trùng). Đơn {O}5650 sai độ dài. Voucher lcp_mock1 lỗi",
+        "order_code": f"{ORG_ID}561, {ORG_ID}564", "order_codes_in": None, "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
+        "description": f"Các đơn: {ORG_ID}562; {ORG_ID}564 (trùng). Đơn {ORG_ID}5650 sai độ dài. Voucher lcp_mock1 lỗi",
         "max_orders": 2})
-    assert facts["order_codes"] == [f"{O}561", f"{O}564"]  # first-seen order, capped by data
+    assert facts["order_codes"] == [f"{ORG_ID}561", f"{ORG_ID}564"]  # first-seen order, capped by data
     assert facts["n_dropped"] == 1  # …562 is past the cap; the 24-digit token is not a code
     assert facts["voucher_codes"] == ["LCP_MOCK1"]
     assert facts["lookup"] == [{"order_code": c, "monitor_email": "m@mock.example"} for c in facts["order_codes"]]
@@ -280,9 +280,9 @@ def test_several_orders_come_from_the_list_field_the_single_field_and_the_ticket
     assert ins["order_codes"]["type"] == "array" and ins["order_codes"]["required"] is False
     assert ins["order_codes"]["items"]["pattern"] == ins["order_code"]["pattern"]
     facts = _derive("s00b_ticket_facts", {
-        "order_code": f"{O}564", "order_codes_in": [f"{O}561", f"{O}564"], "summary": "Ticket mẫu",
-        "description": f"Đơn {O}562", "monitor_email": "m@mock.example", "max_orders": 10})
-    assert facts["order_codes"] == [f"{O}564", f"{O}561", f"{O}562"]
+        "order_code": f"{ORG_ID}564", "order_codes_in": [f"{ORG_ID}561", f"{ORG_ID}564"], "summary": "Ticket mẫu",
+        "description": f"Đơn {ORG_ID}562", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert facts["order_codes"] == [f"{ORG_ID}564", f"{ORG_ID}561", f"{ORG_ID}562"]
     empty = _derive("s00b_ticket_facts", {"order_code": None, "order_codes_in": None, "summary": "",
-                                         "description": f"{O}565", "monitor_email": "m@mock.example", "max_orders": 10})
-    assert empty["order_codes"] == [f"{O}565"]
+                                         "description": f"{ORG_ID}565", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert empty["order_codes"] == [f"{ORG_ID}565"]

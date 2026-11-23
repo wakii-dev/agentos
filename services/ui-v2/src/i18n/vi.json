@@ -883,6 +883,10 @@
     "defaultMessage": "Nạp tệp từ hệ thống ngoài",
     "description": "Nhãn loại sự kiện nhật ký `mcp.file.ingested`"
   },
+  "admin.audit.event.mcp-file-outbound": {
+    "defaultMessage": "Gửi tệp sang hệ thống ngoài",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài"
+  },
   "admin.audit.event.notify-recipient-added": {
     "defaultMessage": "Thêm người nhận thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.recipient.added`"
@@ -890,6 +894,10 @@
   "admin.audit.event.notify-recipient-removed": {
     "defaultMessage": "Bớt người nhận thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.recipient.removed`"
+  },
+  "admin.audit.event.notify-run-failed-alert": {
+    "defaultMessage": "Báo chủ ca làm khi ca chạy theo lịch thất bại",
+    "description": "Nhãn loại sự kiện nhật ký `notify.run_failed_alert` (run_failure_alert.py): báo qua FPT Chat cho chủ ca làm một lần khi ca do lịch khởi chạy kết thúc lỗi"
   },
   "admin.audit.event.notify-send-duplicate": {
     "defaultMessage": "Bỏ thông báo trùng",
@@ -910,6 +918,10 @@
   "admin.audit.event.notify-send-skipped": {
     "defaultMessage": "Bỏ qua gửi thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.send.skipped`"
+  },
+  "admin.audit.event.pack-catalog-reseed": {
+    "defaultMessage": "Cập nhật khai báo công cụ của gói theo hợp đồng nền tảng",
+    "description": "Nhãn loại sự kiện nhật ký `pack.catalog.reseed` (workforce_seed/pack_tools.py): dòng công cụ được seed từ hợp đồng được ghi lại theo hợp đồng hiện tại"
   },
   "admin.audit.event.pack-failed": {
     "defaultMessage": "Đồng bộ gói nhân viên số không thành công",
@@ -1143,6 +1155,10 @@
     "defaultMessage": "Xóa lịch chạy",
     "description": "Nhãn loại sự kiện nhật ký `schedule.deleted`"
   },
+  "admin.audit.event.schedule-skipped": {
+    "defaultMessage": "Bỏ qua lần chạy theo lịch",
+    "description": "Nhãn loại sự kiện nhật ký `schedule.skipped` (schedule_skip.py): lịch không khởi chạy vì trong ngày đã có ca chạy tay thành công"
+  },
   "admin.audit.event.schedule-updated": {
     "defaultMessage": "Sửa lịch chạy",
     "description": "Nhãn loại sự kiện nhật ký `schedule.updated`"
@@ -1154,6 +1170,10 @@
   "admin.audit.event.service-grant-revoked": {
     "defaultMessage": "Thu hồi quyền dùng dịch vụ",
     "description": "Nhãn loại sự kiện nhật ký `service_grant.revoked`"
+  },
+  "admin.audit.event.session-api-read": {
+    "defaultMessage": "Đọc dữ liệu cổng bằng phiên đăng nhập của người chạy",
+    "description": "Nhãn loại sự kiện nhật ký `session_api.read` (activities/portal_session_api.py): đọc API JSON của cổng bằng phiên đăng nhập của chính người chạy"
   },
   "admin.audit.event.session-bindings-inherited": {
     "defaultMessage": "Phiên mới thừa hưởng liên kết của phiên cũ",
@@ -1178,6 +1198,10 @@
   "admin.audit.event.session-owner-transferred": {
     "defaultMessage": "Chuyển chủ phiên đăng nhập",
     "description": "Nhãn loại sự kiện nhật ký `session.owner_transferred`"
+  },
+  "admin.audit.event.session-refreshed": {
+    "defaultMessage": "Làm mới phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.refreshed` (routes_runtime_sessions.py): máy chạy ghi lại phiên đăng nhập đã làm mới"
   },
   "admin.audit.event.session-remediation-applied": {
     "defaultMessage": "Đã sửa liên kết phiên đăng nhập",
@@ -1414,6 +1438,10 @@
   "admin.audit.event.workflow-ocr": {
     "defaultMessage": "Đọc ảnh (OCR) trong quy trình",
     "description": "Nhãn loại sự kiện nhật ký `workflow.ocr`"
+  },
+  "admin.audit.event.workflow-prior-table-reused": {
+    "defaultMessage": "Dùng lại bảng kết quả của ca làm trước",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.prior_table_reused` (activities/prior_run_table.py): dùng bảng kết quả của ca trước cùng quy trình, cùng mã tra cứu"
   },
   "admin.audit.event.workflow-publish-refused": {
     "defaultMessage": "Từ chối phát hành quy trình",
@@ -17058,6 +17086,10 @@
   "shell.role.marketing-analyst": {
     "defaultMessage": "Phân tích Marketing",
     "description": "Vai trò marketing.analyst"
+  },
+  "shell.role.marketing-approver": {
+    "defaultMessage": "Người duyệt Marketing",
+    "description": "Vai trò marketing.approver (duyệt phiếu Marketing không phải đăng bài, MKT-03 #2209)"
   },
   "shell.role.marketing-editor": {
     "defaultMessage": "Biên tập Marketing",

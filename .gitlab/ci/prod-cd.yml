@@ -1,0 +1,304 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# CD prod AgentOS v3 (EKS han1a-prod-agentos).
+# RBAC: infra/eks/prod-ci-deployer.yaml (DevOps). Biến CI, công tắc, rollback: header file này + MR mô tả.
+#
+# Nạp bằng `include: - local: .gitlab/ci/prod-cd.yml` trong .gitlab-ci.yml, kèm rule workflow
+# đầu tiên (push `main` protected + PROD_CD_ENABLED ⇒ RUN_CI=true). Hợp đồng assurance
+# (scripts/ci/assurance_ci.py) kiểm file này fail-closed: không khoá toàn cục (workflow /
+# variables / stages / default…), không định nghĩa lại job hay template của .gitlab-ci.yml,
+# extends chỉ trong file này, và MỌI rule đều chứa đủ 4 điều kiện của PROD_CD_CONDITION.
+# Tên job là `prod-*` (không phải `prod:*`): parser của hợp đồng chỉ nhận khoá [A-Za-z0-9_.-].
+#
+# Luồng (push `main` = MR `ci` → `main` vừa merge):
+#   cổng chất lượng (job RUN_CI của .gitlab-ci.yml) + prod-secret-scan
+#   prod-build (build lại từ commit main, push ECR prod — D5 = P2) → prod-images-ready (digest +
+#   chờ scan) → prod-render / prod-preflight → prod-plan (--plan + dry-run=server diff)
+#   → [duyệt tay] prod-deploy → prod-smoke-soak · prod-rollback (tay).
+# Logic shell nằm trong scripts/ci/prod-*.sh; job chỉ gọi script. scripts/deploy/*.sh dùng nguyên.
+#
+# Công tắc (biến CI/CD project, protected, scope All — rules cần đọc được):
+#   PROD_CD_ENABLED=true        → tạo pipeline main + job prod tới prod-plan (dry-run).
+#   PROD_CD_APPLY_ENABLED=true  → thêm prod-deploy / prod-smoke-soak / prod-rollback.
+# Không đặt = push main không tạo pipeline (y hệt trước khi có file này).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Rule dùng chung: chỉ push vào main protected, và chỉ khi công tắc CD bật.
+.prod-on-main:
+  rules:
+    - if: '$PROD_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+
+# Job trên runner deploy prod (VM hiện có, shell executor, Protected, limit 1 — D1). Shell executor
+# bỏ qua `image:`; công cụ có sẵn trên VM. scripts/ci/prod-env.sh dựng env contract, kubeconfig
+# (PROD_NEEDS_KUBE) và đăng nhập ECR prod (PROD_ECR_LOGIN); file nhạy cảm trong .prod-work.
+.prod-runner:
+  extends: .prod-on-main
+  tags: [agentos-prod-deploy]
+  interruptible: false
+  variables:
+    GIT_DEPTH: "1"
+    PROD_CD_CLUSTER_NAME: han1a-prod-agentos
+    PROD_CD_KUBE_CONTEXT: agentos-prod-ci
+    # Đợt 1: không có agentos-mcp-gateway / agentos-mcp-external-gateway ⇒ không chạm ns
+    # agentos-external, không cần image agentos-mcp-vendor-rest. Ghi đè PROD_CHARTS của env file.
+    PROD_CD_CHARTS: "agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-public-route"
+    PROD_NEEDS_KUBE: "1"
+    PROD_ECR_LOGIN: none
+  before_script:
+    - . scripts/ci/prod-env.sh
+  after_script:
+    - rm -rf "$CI_PROJECT_DIR/.prod-work"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CỔNG CHẤT LƯỢNG bổ sung. Các job khác của cổng có sẵn trong .gitlab-ci.yml, được tạo vì workflow
+# đặt RUN_CI=true. Không tag: runner docker nhận job không tag, như các job test hiện có.
+# ─────────────────────────────────────────────────────────────────────────────
+prod-secret-scan:
+  stage: test
+  extends: .prod-on-main
+  image: python:3.12-bookworm
+  needs: []
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    # Toàn bộ file tracked (chế độ CI của scripts/secret-scan.sh). BLOCK ⇒ exit 1.
+    - NO_COLOR=1 bash scripts/secret-scan.sh --all
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BUILD (D5 = P2): build lại image của lần chạy từ commit main này, push thẳng ECR prod, tag
+# prod-<sha12>. Chạy song song với cổng (chỉ chờ secret-scan): image chưa qua cổng có thể nằm
+# trong ECR prod nhưng không bao giờ được deploy (prod-plan needs mọi cổng).
+# resource_group riêng: không chặn rollback (agentos-prod) trong lúc build dài; hai build cùng
+# commit (retry) không chạy chồng.
+# ─────────────────────────────────────────────────────────────────────────────
+prod-build:
+  stage: deploy
+  extends: .prod-runner
+  needs:
+    - { job: prod-secret-scan, artifacts: false }
+  environment:
+    name: production
+    action: prepare
+  resource_group: agentos-prod-build
+  timeout: 120m                  # edge-gateway (Rust, cargo build --release) là phần lâu nhất
+  retry:                         # chỉ lỗi hạ tầng runner; build lại an toàn (tag đã push ⇒ dùng lại digest)
+    max: 1
+    when: [runner_system_failure]
+  variables:
+    PROD_NEEDS_KUBE: "0"         # build không cần cluster
+    PROD_ECR_LOGIN: docker
+  script:
+    - bash scripts/ci/prod-build.sh
+  artifacts:
+    reports:
+      dotenv: release.env
+    paths: [release.env]
+    expire_in: 90 days
+
+# Digest vừa push có trong ECR prod + scan-on-push đã có kết quả (chờ tối đa 15′), 0 CRITICAL.
+prod-images-ready:
+  stage: deploy
+  extends: .prod-runner
+  needs: [prod-build]
+  environment:
+    name: production
+    action: prepare
+  timeout: 30m
+  variables:
+    PROD_NEEDS_KUBE: "0"
+    PROD_ECR_LOGIN: crane
+    PROD_SCAN_WAIT_MINUTES: "15"
+  script:
+    - bash scripts/ci/prod-images-ready.sh
+
+# G4: render chart của lần chạy bằng đúng helm-args.sh + quét default không an toàn + bảng
+# secret (chỉ tên). Không chạm cluster.
+prod-render:
+  stage: deploy
+  extends: .prod-runner
+  needs: [prod-build]
+  environment:
+    name: production
+    action: prepare
+  variables:
+    PROD_NEEDS_KUBE: "0"
+  script:
+    - scripts/deploy/render-helm.sh --output "$CI_PROJECT_DIR/prod-artifacts/rendered" 2>&1 | tee "$CI_PROJECT_DIR/prod-artifacts/render.log"
+  artifacts:
+    when: always
+    access: developer            # manifest có host/CIDR nội bộ; group là public-projects
+    paths: [prod-artifacts/]
+    expire_in: 30 days
+
+# Preflight chỉ-đọc trên cluster prod; quét CRITICAL theo đúng digest sẽ deploy.
+# CÒN MỞ: Role DevOps (infra/eks/prod-ci-deployer.yaml)
+# không có quyền cho 5 check của preflight.sh — CRD ESO (:121), SecretStore (:145), StorageClass
+# (:155), pod istio-system (:167), Gateway istio-system (:192) — và preflight.sh không có cờ skip
+# (chỉ --skip-images). Job này (và deploy-prod.sh --apply, :154) FAIL tới khi DevOps cấp quyền tối
+# thiểu hoặc TechLead thêm cờ skip ở MR riêng. Cố ý KHÔNG allow_failure: cổng đỏ không được coi là xanh.
+prod-preflight:
+  stage: deploy
+  extends: .prod-runner
+  needs: [prod-build, prod-images-ready]
+  environment:
+    name: production
+    action: prepare
+  variables:
+    PROD_ECR_LOGIN: crane
+  script:
+    - scripts/deploy/preflight.sh 2>&1 | tee "$CI_PROJECT_DIR/prod-artifacts/preflight.log"
+  artifacts:
+    when: always
+    access: developer
+    paths: [prod-artifacts/]
+    expire_in: 30 days
+
+# --plan + helm history + dry-run=server diff + có migration mới không (scripts/ci/prod-plan.sh).
+# Điểm hội tụ của CỔNG CHẤT LƯỢNG: needs liệt kê tên từng job, KHÔNG optional — job vắng mặt
+# làm pipeline lỗi khi tạo, không bao giờ bị coi là xanh. Mọi job dưới đây có rule RUN_CI=true
+# nên luôn được tạo trên pipeline này (bff/rust/contracts/error-contract: rule đầu là RUN_CI).
+# Cố ý KHÔNG có trong needs (không phải sót):
+#   pages, keycloak-provision — job deploy/manual của nhánh mặc định, không phải cổng chất lượng;
+#   perf-gate, chaos-weekly, redteam-24x7 — chỉ tạo khi pipeline schedule, không có ở đây;
+#   close-merged-issues, deploy-eks — chỉ push `ci`;
+#   cowork-tauri-checks (hiện chỉ có trên `ci`, chưa có trên main) — app desktop, không thuộc chart
+#   prod; khi job này về main vẫn để ngoài (Jenkins cowork-release-ci kiểm sau merge).
+prod-plan:
+  stage: deploy
+  extends: .prod-runner
+  needs:
+    - { job: assurance-bootstrap, artifacts: false }
+    - { job: phase4-postgres-contract, artifacts: false }
+    - { job: fresh-db-migrate-pg, artifacts: false }
+    - { job: temporal-cancel-e2e, artifacts: false }
+    - { job: runtime-proof, artifacts: false }
+    - { job: fe-checks, artifacts: false }
+    - { job: bff-checks, artifacts: false }
+    - { job: rust-checks, artifacts: false }
+    - { job: contracts-check, artifacts: false }
+    - { job: be-checks, artifacts: false }
+    - { job: error-contract-check, artifacts: false }
+    - { job: assurance-selftest, artifacts: false }
+    - { job: conformance-gate, artifacts: false }
+    - { job: proto-drift-check, artifacts: false }
+    - { job: security-test, artifacts: false }
+    - { job: domain-pack-check, artifacts: false }
+    - { job: mcps-template-tests, artifacts: false }
+    - { job: prod-secret-scan, artifacts: false }
+    - { job: prod-build, artifacts: true }
+    - { job: prod-render, artifacts: false }
+    - { job: prod-preflight, artifacts: false }
+  environment:
+    name: production
+    action: prepare
+  variables:
+    GIT_DEPTH: "0"               # cần lịch sử để so migration giữa bản đang chạy và bản mới
+  script:
+    - bash scripts/ci/prod-plan.sh
+  artifacts:
+    when: always
+    access: developer
+    paths: [prod-artifacts/]
+    reports:
+      dotenv: prod-artifacts/plan.env
+    expire_in: 90 days
+
+# ─────────────────────────────────────────────────────────────────────────────
+# APPLY — chỉ khi PROD_CD_APPLY_ENABLED=true. Cổng duyệt (D4): when: manual + protected
+# environment `production`. Không --atomic (deploy-prod.sh: migration chỉ tiến).
+# ─────────────────────────────────────────────────────────────────────────────
+prod-deploy:
+  stage: deploy
+  extends: .prod-runner
+  rules:
+    - if: '$PROD_CD_ENABLED == "true" && $PROD_CD_APPLY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false       # pipeline "blocked" tới khi được duyệt
+  needs:
+    - { job: prod-build, artifacts: true }
+    - { job: prod-plan, artifacts: true }
+  environment:
+    name: production
+    action: start
+    url: https://oshin.frt.vn
+  resource_group: agentos-prod
+  timeout: 90m
+  variables:
+    PROD_ECR_LOGIN: crane        # deploy-prod.sh --apply chạy lại preflight (crane digest + scan)
+    PROD_BACKUP_ACK: ""          # người duyệt nhập = CI_PIPELINE_ID khi plan báo migration ≠ no
+  script:
+    - |
+      if [ "${PLAN_MIGRATIONS_CHANGED:-unknown}" != "no" ] && [ "${PROD_BACKUP_ACK:-}" != "$CI_PIPELINE_ID" ]; then
+        echo "✗ Bản này có (hoặc không xác định được) migration mới: ${PLAN_MIGRATIONS_CHANGED:-unknown}."
+        echo "  Migration chỉ tiến. Nhờ DevOps chụp base backup CNPG trước, rồi chạy lại job với PROD_BACKUP_ACK=$CI_PIPELINE_ID."
+        exit 1
+      fi
+      # pin digest (PROD_IMAGE_DIGESTS) → preflight → ESO → helm upgrade tuần tự → smoke
+      RUN_DIR="$CI_PROJECT_DIR/prod-artifacts/run" scripts/deploy/deploy-prod.sh --apply
+  artifacts:
+    when: always
+    access: developer
+    paths: [prod-artifacts/]
+    expire_in: 90 days
+
+# Smoke lần 2 sau 30 phút soak. Đỏ ⇒ người trực quyết định rollback.
+prod-smoke-soak:
+  stage: deploy
+  extends: .prod-runner
+  rules:
+    - if: '$PROD_CD_ENABLED == "true" && $PROD_CD_APPLY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: delayed
+      start_in: 30 minutes
+  needs:
+    - { job: prod-deploy, artifacts: false }
+  environment:
+    name: production
+    action: verify
+  script:
+    - scripts/deploy/smoke-prod.sh 2>&1 | tee "$CI_PROJECT_DIR/prod-artifacts/smoke-soak.log"
+  artifacts:
+    when: always
+    access: developer
+    paths: [prod-artifacts/]
+    expire_in: 90 days
+
+# Rollback tay. needs prod-plan (không needs prod-deploy) để vẫn bấm được khi deploy FAIL.
+# Bắt buộc ROLLBACK_CONFIRM=<CI_PIPELINE_ID>. Không đụng schema DB (rollback-prod.sh):
+# image cũ không chạy được trên schema mới ⇒ PITR theo runbook.
+# Bắt buộc ROLLBACK_RELEASES (liệt kê tay, rỗng ⇒ FAIL): deploy-prod.sh upgrade tuần tự và dừng ở
+# release lỗi, release phía sau chưa được đụng tới. Rollback "mọi release" khi đó sẽ hạ release
+# chưa upgrade về revision CŨ HƠN bản đang chạy. Chọn release theo helm-history.txt của prod-plan
+# (release có revision mới của pipeline này). Chọn tay thay vì tự dò tag: đơn giản, không đoán
+# agentos-public-route (không có image), người bấm thấy rõ mình rollback gì.
+prod-rollback:
+  stage: deploy
+  extends: .prod-runner
+  rules:
+    - if: '$PROD_CD_ENABLED == "true" && $PROD_CD_APPLY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true        # không chặn pipeline
+  needs:
+    - { job: prod-plan, artifacts: false }
+  environment:
+    name: production
+    action: start
+  resource_group: agentos-prod
+  timeout: 60m
+  variables:
+    ROLLBACK_CONFIRM: ""         # = CI_PIPELINE_ID
+    ROLLBACK_RELEASES: ""        # BẮT BUỘC: release cần rollback, cách nhau dấu cách (xem helm-history.txt)
+    ROLLBACK_REVISION: ""        # chỉ dùng khi ROLLBACK_RELEASES có đúng 1 release
+  script:
+    - |
+      [ "${ROLLBACK_CONFIRM:-}" = "$CI_PIPELINE_ID" ] || { echo "✗ đặt ROLLBACK_CONFIRM=$CI_PIPELINE_ID để xác nhận rollback"; exit 1; }
+      [ -n "${ROLLBACK_RELEASES// /}" ] || { echo "✗ đặt ROLLBACK_RELEASES=<release …> — chỉ các release pipeline này đã upgrade (helm-history.txt của prod-plan). Không rollback mặc định mọi release."; exit 1; }
+      args=()
+      for r in $ROLLBACK_RELEASES; do args+=(--release "$r"); done
+      [ -z "$ROLLBACK_REVISION" ] || args+=(--revision "$ROLLBACK_REVISION")
+      scripts/deploy/rollback-prod.sh --plan ${args[@]+"${args[@]}"} | tee "$CI_PROJECT_DIR/prod-artifacts/rollback-plan.txt"
+      scripts/deploy/rollback-prod.sh --apply ${args[@]+"${args[@]}"} 2>&1 | tee "$CI_PROJECT_DIR/prod-artifacts/rollback.log"
+      scripts/deploy/smoke-prod.sh 2>&1 | tee "$CI_PROJECT_DIR/prod-artifacts/smoke-after-rollback.log"
+  artifacts:
+    when: always
+    access: developer
+    paths: [prod-artifacts/]
+    expire_in: 90 days

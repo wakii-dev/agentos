@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,6 +18,14 @@ SPEC = importlib.util.spec_from_file_location("assurance_ci", MODULE_PATH)
 assert SPEC and SPEC.loader
 assurance_ci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(assurance_ci)
+
+PROD_INCLUDE_PATH = ROOT / ".gitlab" / "ci" / "prod-cd.yml"
+PROD_INCLUDE_BLOCK = "include:\n  - local: .gitlab/ci/prod-cd.yml\n"
+PROD_CONDITION = (
+    '$PROD_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && '
+    '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+)
+PROD_WORKFLOW_RULE = f"    - if: '{PROD_CONDITION}'\n      variables:\n        RUN_CI: \"true\"\n"
 
 
 class CiRealizationTests(unittest.TestCase):
@@ -102,8 +111,15 @@ class CiRealizationTests(unittest.TestCase):
         with self.assertRaisesRegex(assurance_ci.CiRealizationError, "exact RUN_CI"):
             self.validate(widened)
 
+    def legacy_text(self) -> str:
+        """The file without the prod CD include + workflow rule (the shapes before prod CD)."""
+        legacy = self.ci_text.replace(PROD_INCLUDE_BLOCK, "", 1).replace(PROD_WORKFLOW_RULE, "", 1)
+        self.assertNotIn("\ninclude:\n", legacy)
+        self.assertNotIn(PROD_CONDITION, legacy)
+        return legacy
+
     def test_workflow_without_post_merge_exception_stays_valid(self) -> None:
-        narrowed = self.ci_text.replace(self.POST_MERGE_RULE, "", 1)
+        narrowed = self.legacy_text().replace(self.POST_MERGE_RULE, "", 1)
         self.assertNotEqual(narrowed, self.ci_text)
         self.assertTrue(self.validate(narrowed)["ok"])
 
@@ -112,7 +128,9 @@ class CiRealizationTests(unittest.TestCase):
         mutated = self.ci_text + "\nstray-job:\n  stage: test\n  script:\n    - echo hi\n"
         with self.assertRaisesRegex(assurance_ci.CiRealizationError, r"without rules: \['stray-job'\]"):
             self.validate(mutated)
-        narrowed = mutated.replace(self.POST_MERGE_RULE, "", 1)
+        narrowed = (self.legacy_text() + "\nstray-job:\n  stage: test\n  script:\n    - echo hi\n").replace(
+            self.POST_MERGE_RULE, "", 1
+        )
         self.assertTrue(self.validate(narrowed)["ok"])  # RUN_CI alone still gates it
 
     def test_inherited_allow_failure_cannot_create_false_green(self) -> None:
@@ -193,7 +211,8 @@ class CiRealizationTests(unittest.TestCase):
         self.validate(mutated)
 
     def test_unresolved_ci_include_is_rejected(self) -> None:
-        mutated = "include:\n  - local: other.yml\n" + self.ci_text
+        mutated = self.ci_text.replace(PROD_INCLUDE_BLOCK, "include:\n  - local: other.yml\n", 1)
+        self.assertNotEqual(mutated, self.ci_text)
         with self.assertRaisesRegex(
             assurance_ci.CiRealizationError, "includes are unsupported"
         ):
@@ -241,6 +260,119 @@ class CiRealizationTests(unittest.TestCase):
                 assurance_ci.CiRealizationError, "exact bootstrap contract"
             ):
                 self.validate(mutated)
+
+
+class ProdCdIncludeTests(unittest.TestCase):
+    """The ONE owner-approved widening (prod CD): exactly one include + one workflow shape."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.manifest = assurance_ci.load_manifest(MANIFEST_PATH)
+        cls.ci_text = CI_PATH.read_text(encoding="utf-8")
+        cls.include = PROD_INCLUDE_PATH.read_text(encoding="utf-8")
+
+    def validate(self, text: str | None = None, include: str | None = None) -> dict:
+        return assurance_ci.validate_ci_realization(
+            self.manifest, text or self.ci_text, include_text=include
+        )
+
+    def reject(self, pattern: str, text: str | None = None, include: str | None = None) -> None:
+        with self.assertRaisesRegex(assurance_ci.CiRealizationError, pattern):
+            self.validate(text, include)
+
+    def mutate_include(self, old: str, new: str) -> str:
+        mutated = self.include.replace(old, new, 1)
+        self.assertNotEqual(mutated, self.include, f"inert mutation: {old!r}")
+        return mutated
+
+    def test_real_include_and_workflow_pass(self) -> None:
+        self.assertIn(PROD_INCLUDE_BLOCK, self.ci_text)
+        self.assertIn(PROD_WORKFLOW_RULE, self.ci_text)
+        self.assertTrue(self.validate()["ok"])  # include read from the repository
+        self.assertTrue(self.validate(include=self.include)["ok"])  # include given as text
+
+    def test_both_legacy_workflow_shapes_still_pass(self) -> None:
+        legacy = self.ci_text.replace(PROD_INCLUDE_BLOCK, "", 1).replace(PROD_WORKFLOW_RULE, "", 1)
+        post_merge = "    - if: '$CI_PIPELINE_SOURCE == \"push\" && $CI_COMMIT_BRANCH == \"ci\"'\n"
+        opt_in_only = legacy.replace(post_merge, "", 1)
+        self.assertNotEqual(opt_in_only, legacy)
+        for label, text in (("opt-in + post-merge", legacy), ("opt-in only", opt_in_only)):
+            with self.subTest(label=label):
+                self.assertTrue(self.validate(text)["ok"])
+
+    def test_other_or_extra_include_fails(self) -> None:
+        other = self.ci_text.replace("- local: .gitlab/ci/prod-cd.yml\n", "- local: .gitlab/ci/x.yml\n", 1)
+        extra = self.ci_text.replace(PROD_INCLUDE_BLOCK, PROD_INCLUDE_BLOCK + "  - local: x.yml\n", 1)
+        remote = self.ci_text.replace(
+            "  - local: .gitlab/ci/prod-cd.yml\n", "  - remote: https://example.invalid/x.yml\n", 1
+        )
+        for label, text in (("other", other), ("extra", extra), ("remote", remote)):
+            with self.subTest(label=label):
+                self.assertNotEqual(text, self.ci_text)
+                self.reject("includes are unsupported", text)
+
+    def test_include_and_prod_rule_come_together(self) -> None:
+        self.reject("come together", self.ci_text.replace(PROD_WORKFLOW_RULE, "", 1))
+        self.reject("come together", self.ci_text.replace(PROD_INCLUDE_BLOCK, "", 1))
+
+    def test_prod_workflow_rule_off_by_one_character_fails(self) -> None:
+        for old, new in (
+            ('$CI_COMMIT_BRANCH == "main"', '$CI_COMMIT_BRANCH == "mainx"'),
+            ('RUN_CI: "true"', 'RUN_CI: "True"'),
+            ('$CI_COMMIT_REF_PROTECTED == "true"', '$CI_COMMIT_REF_PROTECTED == "trUe"'),
+            (" && $CI_PIPELINE_SOURCE", " || $CI_PIPELINE_SOURCE"),
+        ):
+            with self.subTest(old=old):
+                rule = PROD_WORKFLOW_RULE.replace(old, new, 1)
+                self.assertNotEqual(rule, PROD_WORKFLOW_RULE)
+                self.reject("exact RUN_CI", self.ci_text.replace(PROD_WORKFLOW_RULE, rule, 1))
+
+    def test_include_job_without_rules_fails(self) -> None:
+        stray = self.include + "\nprod-stray:\n  stage: deploy\n  script:\n    - echo hi\n"
+        self.reject("prod-stray: job without rules", include=stray)
+
+    def test_include_rule_missing_a_condition_fails(self) -> None:
+        for old, new in (
+            (' && $CI_COMMIT_REF_PROTECTED == "true"\'\n\n', "'\n\n"),  # .prod-on-main
+            ('$PROD_CD_ENABLED == "true" && $PROD_CD_APPLY', "$PROD_CD_APPLY"),  # prod-deploy
+            ('$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF', '$CI_COMMIT_BRANCH == "ci" && $CI_COMMIT_REF'),
+            ('$PROD_CD_ENABLED == "true" && $CI_PIPELINE', '$PROD_CD_ENABLED == "true" || $CI_PIPELINE'),
+        ):
+            with self.subTest(old=old):
+                self.reject("every rule must require", include=self.mutate_include(old, new))
+
+    def test_include_rule_without_if_fails(self) -> None:
+        mutated = self.mutate_include(
+            "      when: manual\n      allow_failure: true ",
+            "      when: manual\n    - when: always\n      allow_failure: true ",
+        )
+        self.reject("every rule must require", include=mutated)
+
+    def test_include_global_keys_fail(self) -> None:
+        for key in ("workflow", "variables", "stages", "default", "include", "before_script"):
+            with self.subTest(key=key):
+                self.reject(f"global {key} is forbidden", include=self.include + f"\n{key}:\n  x: y\n")
+
+    def test_include_may_not_override_gitlab_ci_keys(self) -> None:
+        for name in ("fe-checks", ".assurance-required", "deploy-eks", ".pg-test", "assurance-bootstrap"):
+            with self.subTest(name=name):
+                body = f"\n{name}:\n  extends: .prod-on-main\n  script:\n    - echo x\n"
+                self.reject("may not define or override", include=self.include + body)
+
+    def test_include_extends_outside_itself_fails(self) -> None:
+        body = "\nprod-x:\n  extends: .assurance-required\n  script:\n    - echo x\n"
+        self.reject("extends .assurance-required outside", include=self.include + body)
+
+    def test_include_reference_tag_fails(self) -> None:
+        mutated = self.mutate_include("  rules:\n    - if:", "  rules:\n    - !reference [.x, rules]\n    - if:")
+        self.reject("!reference is forbidden", include=mutated)
+
+    def test_missing_include_file_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as empty:
+            with self.assertRaisesRegex(assurance_ci.CiRealizationError, "cannot read CI include"):
+                assurance_ci.validate_ci_realization(
+                    self.manifest, self.ci_text, include_root=Path(empty)
+                )
 
 
 if __name__ == "__main__":
