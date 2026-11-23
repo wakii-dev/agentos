@@ -249,4 +249,4 @@ def test_confirmed_input_documents_the_card_edit_caveat():
               if w["id"] == "wf_ams_w1_02")
     inp = next(i for i in wf["definition"]["inputs"] if i["name"] == "confirmed")
     assert "#2393" in inp["note"] and "PL sửa trên thẻ" in inp["note"]
-    assert wf["version"] == "1.42.0"  # #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
+    assert wf["version"] == "1.43.1"  # #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
