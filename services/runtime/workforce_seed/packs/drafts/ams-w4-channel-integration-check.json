@@ -42,15 +42,6 @@
   "mcp_servers": [
     {
       "allow_tools": [
-        "get_product_config"
-      ],
-      "delegation_level": "L0",
-      "display_name": "CMS FPTShop",
-      "server_key": "cms",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "get_post_comments"
       ],
       "delegation_level": "L0",
@@ -60,18 +51,10 @@
     },
     {
       "allow_tools": [
-        "get_product_page"
-      ],
-      "delegation_level": "L0",
-      "display_name": "Web/App FPTShop",
-      "server_key": "fptshop-web",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "getOrderByOrderCode"
       ],
       "delegation_level": "L0",
+      "display_name": "FPTShop — đọc đơn hàng và thanh toán",
       "server_key": "ict-order-read",
       "token_strategy": "skill_owner_secret"
     },
@@ -80,11 +63,25 @@
         "getPaymentByTransCode"
       ],
       "delegation_level": "L0",
+      "display_name": "FPTShop — tra giao dịch thanh toán",
       "server_key": "ict-payment-read",
       "token_strategy": "skill_owner_secret"
     },
     {
       "allow_tools": [
+        "getSkuBySku",
+        "getSkusByProductId",
+        "getSpecTemplate",
+        "getUpcByUpc"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — PIM portal: chi tiết SKU / UPC, danh sách SKU, khung thông số",
+      "server_key": "ict-pim-portal-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getProductAttributes",
         "getProductDescription",
         "getProductImages",
         "getProductPromotions",
@@ -112,6 +109,15 @@
       "delegation_level": "L0",
       "display_name": "FPTShop — cấu hình chương trình khuyến mãi",
       "server_key": "ict-promotion-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_get_attachment"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Jira — tệp đính kèm",
+      "server_key": "jira-files",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -667,28 +673,256 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_product_page",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "product_ref": "TODO_AUTHOR"
+              "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_fptshop_web_get_product_page",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1",
-            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#0.1",
+            "title": "Đọc ticket Jira: link / SKU / UPC sản phẩm, thông số nêu hoặc mô tả lỗi, kênh web / app, ảnh đính kèm, Monitor (0.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_product_page"
+              "s00a_jira_get_issue"
             ],
-            "id": "s02a_get_product_config",
+            "id": "s00b_media_check",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#0.2",
+            "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov), ảnh đọc được, Monitor",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_media_check"
+            ],
+            "id": "s00c_inputs",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#0.3",
+            "title": "Cổng đầu vào: link / SKU / UPC, thông số nêu hoặc mô tả lỗi, kênh web / app (nhập / W1-01 thắng chữ ticket)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_inputs"
+            ],
+            "id": "s00d_get_upc_only",
+            "params": {
+              "upc": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pim_portal_read_get_upc_by_upc",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#0.4",
+            "title": "Ticket chỉ có UPC: đọc UPC trên PIM portal (bằng Monitor)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00d_get_upc_only"
+            ],
+            "id": "s00e_get_upc_skus",
+            "params": {
+              "product_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pim_portal_read_get_skus_by_product_id",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#0.5",
+            "title": "Ticket chỉ có UPC: danh sách SKU con của UPC trên PIM portal (bằng Monitor)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00e_get_upc_skus"
+            ],
+            "id": "s00f_target",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#0.6",
+            "title": "SKU của lượt (nhập / ticket, hoặc SKU duy nhất của UPC), mục tra mang Monitor",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00f_target"
+            ],
+            "id": "s01a_get_products_by_skus",
             "params": {
               "sku": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_cms_get_product_config",
+              "skill_id": "mcp_ict_product_search_get_products_by_skus",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.1",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI (1.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_get_products_by_skus"
+            ],
+            "id": "s01b_get_product_variant",
+            "params": {
+              "slug": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_product_read_get_product_variant",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.2",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI (1.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_get_product_variant"
+            ],
+            "id": "s01c_fe_target",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.3",
+            "title": "SKU đối chiếu và slug gửi trang thông số (kèm ?sku=), sản phẩm có trên web",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_fe_target"
+            ],
+            "id": "s01d_get_product_attributes",
+            "params": {
+              "slug": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_product_read_get_product_attributes",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.4",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI (1.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_get_product_attributes"
+            ],
+            "id": "s01e_jira_get_attachment",
+            "params": {
+              "attachment_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.5",
+            "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI (1.5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_jira_get_attachment"
+            ],
+            "id": "s01f_image_ocr",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.6",
+            "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01f_image_ocr"
+            ],
+            "id": "s01g_image_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.7",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh tải lỗi / OCR lỗi / không chữ nêu riêng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_image_text"
+            ],
+            "id": "s01h_image_fields",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.8",
+            "title": "Đọc trên từng ảnh (vision tự host, đối chiếu chữ OCR): loại màn, tên sản phẩm, các cặp tên thông số / giá trị",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01h_image_fields"
+            ],
+            "id": "s01i_image_specs",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.9",
+            "title": "Thông số đọc được trên ảnh App (chỉ màn chi tiết sản phẩm), ảnh mờ / lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01i_image_specs"
+            ],
+            "id": "s02a_get_sku_by_sku",
+            "params": {
+              "sku": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pim_portal_read_get_sku_by_sku",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.1",
@@ -697,16 +931,14 @@
           },
           {
             "depends_on": [
-              "s02a_get_product_config"
+              "s02a_get_sku_by_sku"
             ],
-            "id": "s02b_compare",
+            "id": "s02b_get_upc_by_upc",
             "params": {
-              "compare_fields": "TODO_AUTHOR",
-              "keys": "TODO_AUTHOR",
-              "tolerance": "TODO_AUTHOR"
+              "upc": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "keyed_reconcile",
+              "skill_id": "mcp_ict_pim_portal_read_get_upc_by_upc",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.2",
@@ -715,7 +947,60 @@
           },
           {
             "depends_on": [
-              "s02b_compare"
+              "s02b_get_upc_by_upc"
+            ],
+            "id": "s02c_pim_scope",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.3",
+            "title": "Danh mục cấp 1 / 2 của UPC ⇒ các bước khung thông số cần đọc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_pim_scope"
+            ],
+            "id": "s02d_get_spec_template",
+            "params": {
+              "category_unique_id": "TODO_AUTHOR",
+              "step_id": "TODO_AUTHOR",
+              "sub_category_unique_id": "TODO_AUTHOR",
+              "type": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pim_portal_read_get_spec_template",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.4",
+            "title": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS (2.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_get_spec_template"
+            ],
+            "id": "s02e_spec_compare",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#2.5",
+            "title": "So thông số PIM ↔ trang web / ảnh App theo propertyName: trạng thái từng thông số, dữ kiện cấp ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_spec_compare"
             ],
             "id": "s03a_detect",
             "params": {
@@ -733,45 +1018,87 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "id": "s03b_handoff",
+            "id": "s03b_result",
             "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "pl"
-              ],
-              "handoff_inputs": "TODO_AUTHOR",
-              "item_key": "${issue_key}:conclusion",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
+              "columns": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "title": "Bảng so thông số gửi W1 (tên, nhóm, PIM, web, ảnh, trạng thái)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03b_handoff"
+              "s03b_result"
             ],
-            "id": "s03c_handoff",
+            "id": "s03c_evidence",
             "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.3",
+            "title": "Sinh ảnh bằng chứng từ dữ liệu so thông số của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_evidence"
+            ],
+            "id": "s03d_ticket_note",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.4",
+            "title": "Ghi chú ticket, câu phản hồi requester / Monitor (kết quả, nguyên nhân, việc cần làm)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_ticket_note"
+            ],
+            "id": "s03e_reply_handoff",
+            "params": {
+              "allowed_targets": "TODO_AUTHOR",
               "handoff_inputs": "TODO_AUTHOR",
-              "target_workflow": "wf_ams_w1_04"
+              "target_workflow": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.6.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.5",
+            "title": "Bước 8 / thiếu thông tin / lỗi tra: chuyển WF-W1-04 phản hồi requester hoặc Monitor, giữ nguyên trạng thái ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_reply_handoff"
+            ],
+            "id": "s03f_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.6.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.6",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.6)",
             "type": "ai_generated"
           }
         ],

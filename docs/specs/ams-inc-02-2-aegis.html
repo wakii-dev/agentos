@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-02.2 đọc chi tiết sản phẩm Web/App FPTShop và cấu hình CMS qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-02.2 đọc chi tiết sản phẩm Web/App FPTShop và cấu hình CMS qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-02-2-aegis</code> · Owner B · Born 2026-11-21 · Issue GitLab <code>#2389</code> · Nối tiếp <code>ams-inc-02-3-aegis</code> (#2053) &amp; <code>ams-inc-02-1-aegis</code> (#2321)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-21</td><td>Bản nháp 1. Khảo sát nguồn (pack W4 trên <code>origin/ci</code> ed7e57da, aegis <code>origin/main</code> 9a7ab290, code <code>ict-bff-online-service</code> qua RAI). Thiết kế theo quy chuẩn luồng E2E AMS ngay từ đầu (khuôn INC-02.1 1.2.0). OQ-1..OQ-6 mở.</td></tr>
+      <tr><td>2026-11-21</td><td>Bản nháp 2 — ghi câu trả lời owner OQ-1..OQ-6 và kết quả khảo sát (chỉ đọc). (1) OQ-1: đo trang mẫu dạng <code>&lt;danh mục&gt;/&lt;slug&gt;?sku=&lt;SKU&gt;</code>, trang SSR lấy thông số từ <code>GET …/bff-before-order/v1/public/product/attribute?slug=</code> (slug kèm <code>?sku=</code> mới ra đúng biến thể) — R-3, AD-14. (2) OQ-2: CMS FPTShop là hệ quản trị riêng (Strapi <code>cms-core-service</code>); CMS giữ <b>mẫu</b> thông số theo loại hàng (<code>cms-api-service</code> <code>template-attribute</code>), <b>giá trị</b> theo SKU ở PIM (<code>be-pim-product-v2</code> <code>GET /v1/products/attributes/:sku</code>) — R-4, AD-15. (3) OQ-3: luật kết luận viết lại thành so thông số BE (PIM + mẫu CMS) ↔ FE (trang web) — R-5, bảng kết luận mới. (4) OQ-4: đầu vào bắt buộc đầy đủ (link/SKU + ảnh + thông số hoặc mô tả bug), bảng đầu vào — R-1. (5) OQ-5: từ khoá đề xuất từ 40 ticket FADS thực tế — AD-16. (6) OQ-6: kênh App đọc qua OCR ảnh requester (chuỗi OCR của INC-03.1 / INC-12.1) — R-14, AD-17. OQ mới OQ-7..OQ-11 (OQ-9 owner chốt cùng ngày: đọc CMS bằng Monitor, chỉ GET — AD-18). Chưa duyệt; chưa code.</td></tr>
+      <tr><td>2026-11-23</td><td>Bản nháp 3 — owner trả lời OQ-7, OQ-8, OQ-11. (1) OQ-7: chỉ WEB + PIM, <b>bỏ hẳn nguồn CMS</b> (<code>cms-api-service</code> / <code>template-attribute</code>), không mở tool CMS; bỏ trạng thái <code>not_in_template</code> (chỉ dựa vào mẫu CMS). (2) OQ-8: nguồn BE chính thức = <b>PIM portal</b> (màn quản trị PIM, trang Chi tiết UPC — tab Danh sách SKU / Thông tin chung / Thông số kỹ thuật), dịch vụ <code>dx-ict-projects/ict-pim/pim-portal</code>, đọc bằng Monitor qua aegis, chỉ GET (AD-15, AD-18); <code>be-pim-product-v2 /v1/products/attributes/:sku</code> chỉ còn là phương án dự phòng. (3) OQ-11: (a) so phần đọc được, phần còn lại <code>unchecked</code>. Mở OQ-12 (route GET chi tiết UPC + thông số của PIM portal, cần xác nhận). Chưa duyệt; chưa code.</td></tr>
+      <tr><td>2026-11-23</td><td>Bản nháp 4 — OQ-12: owner gửi request thật trên PIM portal CI. (1) Mẫu thông số <code>GET /api/attribute/template?type=UPC&amp;stepId=&amp;categoryUniqueId=&amp;subCategoryUniqueId=&amp;upc=</code> xác nhận trong code (<code>pim-portal</code> <code>AttributeController.cs</code>); step 1 = thông tin chung + màu / dung lượng, step 2 = thông số kỹ thuật (3 component, 142 thông số, mọi <code>defaultValue</code> rỗng ⇒ template là <b>khung</b>, không chứa giá trị). (2) So khung step 2 với FE (<code>product/attribute</code> của BFF) theo <code>propertyName</code>: tên nhóm trùng, 116/118 thông số FE có trong khung (2 còn lại: <code>rom</code> ở step 1, <code>WarrantyMonth</code>). (3) Route chi tiết UPC theo mã (nơi có giá trị) vẫn chưa định vị trong code ⇒ OQ-13 hẹp: nhờ owner gửi response của request chi tiết UPC. Thiết kế bước BE: chi tiết UPC → template step 2 → giá trị theo SKU, so FE theo <code>propertyName</code> (R-4, AD-19). Chưa duyệt; chưa code.</td></tr>
+      <tr><td>2026-11-23</td><td>Bản nháp 5 — OQ-13: owner gửi request chi tiết UPC thật trên PIM portal CI: <code>GET /api/product/upc/get-by-upc/{upc}</code> (Bearer token người dùng; xác nhận trong code <code>pim-portal</code> <code>ProductController.cs</code> <code>GetByUPCAsync</code>). Response có <code>productId</code>, <code>categories[]</code> (level 1 / 2 ⇒ <code>categoryUniqueId</code> / <code>subCategoryUniqueId</code> của template), <code>attributeValues[]</code> (<code>productUnitId</code> 0 = cấp UPC). Mẫu owner gửi chỉ có giá trị cấp UPC loại hành chính (màu, thuế, đóng gói, xuất xứ, model, kích thước, trọng lượng) — không thấy thông số kỹ thuật ⇒ thông số kỹ thuật có thể ở cấp SKU: đọc <code>GET /api/product/sku/{id}</code> (<code>ProductUnitController.cs</code>, quyền <code>PIM_SKU_View</code>), cần xác nhận bằng response SKU (OQ-14). Thiết kế BE: get-by-upc → template step 2 → <code>sku/filter</code> → <code>sku/{id}</code>; route aegis 4 GET; allowlist cắt tài khoản nhân viên (AD-20). Chưa duyệt; chưa code.</td></tr>
+      <tr><td>2026-11-23</td><td>Bản nháp 6 — owner chọn OQ-10 = (a): giữ 3 dòng từ khoá AD-16, không luật loại trừ, không gộp SR. Còn chờ OQ-14 (response SKU) và duyệt.</td></tr>
+      <tr><td>2026-11-23</td><td>Bản nháp 7 — OQ-14: owner gửi request thật trang Chi tiết SKU (PIM portal CI): <code>GET /api/product/sku/get-by-sku?sku=</code>. <b>Xác nhận thông số kỹ thuật nằm ở cấp SKU</b> (mẫu 99 giá trị: CPU, RAM / ROM, màn hình, camera, pin, hệ điều hành, mạng, chất liệu…). Thiết kế BE chốt: <code>get-by-sku</code> thay <code>sku/{id}</code> (bỏ <code>sku/{id}</code>; <code>sku/filter</code> chỉ khi ticket chỉ có UPC), <code>get-by-upc</code> cho categories + giá trị cấp UPC (SKU thắng), template <code>type=SKU</code> cho nhãn / nhóm. So theo <b>tập giá trị</b> với thuộc tính nhiều dòng cùng <code>propertyName</code>; giá trị = <code>value</code> + đơn vị (<code>name</code> khi <code>unit</code> ≠ null); chỉ so <code>propertyName</code> có trên FE (bỏ thuộc tính nội bộ: thuế, kích thước hộp, đặt trước…). Luật mã SKU hàng mới / máy cũ (AD-21). Golden thêm case nhiều giá trị, đơn vị, máy cũ. Không còn OQ chặn.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> INC-02.2 (Incident, project FADS): Web/App FPTShop — trang chi tiết sản phẩm thiếu / sai thông tin. Đầu vào theo sheet "Use case" của workbook AMS-Top20-v02: tên/mã sản phẩm, ảnh chụp trang sản phẩm. Kết quả: Bước 8 phản hồi Requester (CMS khớp UI), Bước 5 gán PL (khác), PL chưa nêu. Chỉ đọc; delegation "đề xuất, AMS xác nhận".</p>
+    <p><b>Các bước người dùng (sheet "Bước", đủ 2 dòng).</b></p>
+    <table>
+      <tr><th>TT</th><th>Bước</th><th>Thao tác v01</th><th>Hệ thống</th><th>Đọc/Ghi</th><th>Rẽ nhánh</th></tr>
+      <tr><td>1</td><td>4.1</td><td>Vào Web FPTShop, tìm sản phẩm (tên / mã), xem thông tin chi tiết hiển thị trên UI có đúng như Requester mô tả không. Bằng chứng: ảnh chụp trang sản phẩm.</td><td>Web/App FPTShop</td><td>Đọc</td><td>—</td></tr>
+      <tr><td>2</td><td>4.2</td><td>Vào CMS FPTShop, tìm sản phẩm, xem các thông tin chi tiết đang cấu hình thế nào. <i>(Owner 2026-11-23: nguồn BE là PIM portal — trang Chi tiết UPC, tab Thông số kỹ thuật.)</i></td><td>CMS → PIM portal</td><td>Đọc</td><td>Khớp 4.1 ⇒ Bước 8 phản hồi Requester; khác ⇒ Bước 5 gán PL (PL chưa nêu)</td></tr>
+    </table>
+    <p><b>Hiện trạng (đọc code 2026-11-21, <code>origin/ci</code> ed7e57da).</b> <code>wf_ams_inc_02_2</code> <b>1.0.3</b>, <code>status: tested</code>, trong <code>services/runtime/workforce_seed/packs/ams-w4-channel-integration-check.json</code> — sinh từ workbook, gọi 2 server mock không có thật: <code>fptshop-web.get_product_page</code> và <code>cms.get_product_config</code> (chỉ workflow này dùng; <code>library-fptshop-web.json</code>, <code>library-cms.json</code>). <code>s02b_compare</code> là <code>keyed_reconcile</code> với <code>compare_fields: []</code>; <code>s03b_handoff</code> gửi <code>pl = ${pl || check_id}</code>, <code>business_keys: ["pl"]</code>; <code>s03c_handoff</code> W1-04 chỉ có <code>issue_key</code>. Không cổng ticket, không đọc bằng Monitor, không ảnh bằng chứng / <code>ticket_note</code>. Input <code>product_ref</code> <code>required: true</code> nhưng W1-01 chỉ chuyển <code>sku</code>. Golden 1 case synthetic.</p>
+    <p><b>W1 trên <code>origin/ci</code>.</b> <code>ams_use_case_routes</code> 1.12.0 có <code>INC-02.2 → wf_ams_inc_02_2</code>; chưa có dòng <code>ams_use_case_keywords</code> (1.14.0; bảng chỉ có cột <code>use_case</code>, <code>all_of</code>, <code>weight</code>, <code>project</code> — không có luật loại trừ), <code>ams_use_case_fields</code> (1.23.0), <code>ams_required_fields</code>; <code>wf_ams_inc_02_2</code> không có trong <code>s07c_action.allowed_targets</code> của <code>wf_ams_w1_01</code> 1.55.2. W1-02 1.37.0, W1-04 1.11.0.</p>
+
+    <h3>Khảo sát nguồn (bản nháp 2, chỉ đọc)</h3>
+    <p><b>FE — trang web (OQ-1).</b> Đo ngày 2026-11-21 bằng GET công khai (không đăng nhập) trang mẫu owner đưa (<code>/dien-thoai/&lt;slug&gt;?sku=&lt;SKU&gt;</code>): trang là Next.js render phía server (route nội bộ <code>new-product/[...slugs]</code>), thông số nằm sẵn trong dữ liệu RSC của HTML (nhóm <code>groupName</code> + <code>propertyName</code> / <code>displayName</code> / <code>displayValue</code>), nghĩa là server của trang gọi BFF <code>ict-bff-before-order</code> — trình duyệt không thấy lời gọi. Gọi thẳng các route công khai của BFF (header <code>order-channel: 1</code>, không token) đều trả 200:</p>
+    <table>
+      <tr><th>Route BFF (tiền tố <code>/api/bff-before-order/v1/public</code>)</th><th>Trả gì (đo trên trang mẫu)</th><th>Trên aegis?</th></tr>
+      <tr><td><code>GET /product/attribute?slug=</code></td><td><code>data.image.skuCode</code>, <code>productType</code>, <code>brand</code>, <code>industry</code> + <code>data.attributeItem[]</code>: 17 nhóm (<code>groupName</code>), 118 thuộc tính, mỗi thuộc tính <code>propertyName</code>, <code>displayName</code>, <code>value</code>, <code>normalizedValue[{value, displayValue}]</code>. <b>slug phải kèm <code>?sku=</code> (mã hoá URL)</b> mới ra đúng biến thể (không kèm ⇒ SKU mặc định; truyền <code>&amp;sku=</code> riêng bị bỏ qua)</td><td><b>Chưa</b></td></tr>
+      <tr><td><code>GET /product?slug=</code></td><td>UPC, tên, SEO, danh mục (<code>isPublished</code>), <code>discontinued</code></td><td>Chưa (không cần)</td></tr>
+      <tr><td><code>GET /product/attribute-highlight?slug=</code></td><td>Thông số nổi bật của loại hàng + câu hỏi / mô tả HTML</td><td>Chưa (không cần)</td></tr>
+      <tr><td><code>GET /product/variant</code>, <code>/product/images</code>, <code>/product/description</code></td><td>như aegis <code>ict-product-read</code> (description thật có thêm mô tả HTML, aegis cắt)</td><td>Có (<code>getProductVariant</code>, <code>getProductImages</code>, <code>getProductDescription</code>)</td></tr>
+    </table>
+    <p>PII: không (dữ liệu catalog công khai: mã, tên, thông số, URL ảnh). Ngoài ra <code>ict-product-search.getProductsBySkus</code> (aegis, có) đổi SKU → slug.</p>
+
+    <p><b>BE — PIM portal (OQ-2 / OQ-7 / OQ-8, RAI chuỗi ICT, đọc code). Owner 2026-11-23 bỏ nguồn CMS; nguồn BE là màn quản trị PIM (môi trường CI), trang Chi tiết UPC.</b> Mô hình: <b>UPC</b> = sản phẩm cha, <b>SKU</b> = biến thể (con). Trang gọi qua gateway PIM portal (tên logic <code>pim-portal-gateway</code>, không ghi host): (1) chi tiết UPC theo mã <code>GET /api/product/upc/get-by-upc/{upc}</code> (trang <code>/product/upc/detail/&lt;upc&gt;?productId=&lt;id&gt;</code>; owner gửi request thật 2026-11-23); (1b) chi tiết SKU <code>GET /api/product/sku/get-by-sku?sku=&lt;sku&gt;</code> (trang <code>/product/sku/detail/&lt;sku&gt;</code>; owner gửi request thật 2026-11-23 — <b>thông số kỹ thuật ở đây</b>), trang SKU gọi kèm <code>get-by-upc</code> và <code>template?type=SKU&amp;stepId=1..6</code>; (2) <code>GET /api/product/sku/filter?productId=&lt;id&gt;&amp;skipCount=0&amp;maxResultCount=10</code> (danh sách SKU của UPC, owner thấy 200); (3) <code>GET /api/attribute/template?type=UPC&amp;stepId=&lt;1|2&gt;&amp;categoryUniqueId=&lt;ngành&gt;&amp;subCategoryUniqueId=&lt;loại hàng&gt;&amp;upc=&lt;UPC&gt;</code> (khung thông số theo bước của form PIM; owner gửi request thật 2026-11-23).</p>
+    <table>
+      <tr><th>Hệ thống</th><th>Repo (RAI)</th><th>Giữ gì cho thông số</th><th>API đọc</th><th>Auth / aegis</th></tr>
+      <tr><td>PIM portal (nguồn BE chính thức)</td><td><code>dx-ict-projects/ict-pim/pim-portal</code> (gitlab:911, <code>FRTTMO.ICT.ProductPortalAPI</code>): <code>src/FRTTMO.ICT.ProductPortalAPI.HttpApi/ProductController.cs</code> (<code>[Route("api/product")]</code>, UPC), <code>ProductUnitController.cs</code> (<code>[Authorize] [Route("api/product")]</code>, SKU; <code>sku/filter</code> với <code>Dtos/SKU/SkuFilterRequestDto.cs</code>), <code>Dtos/UPC/UpcSkuDto.cs</code> (UPC + <code>skus[]</code>: id, Name, SKU, UPC, IsActive, ProductId, Type, người / thời điểm tạo-sửa)</td><td>UPC (thông tin chung + thông số kỹ thuật cấp UPC), SKU con (thông số biến thể)</td><td>GET: <code>sku/filter</code> (xác nhận trong code + ảnh owner); <code>GET api/attribute/template</code> (<code>AttributeController.cs</code>, <code>[AllowAnonymous]</code>, tham số <code>type, stepId, categoryUniqueId, subCategoryUniqueId, upc</code>, trả <code>List&lt;ComponentAttributeResponse&gt;</code>) — xác nhận trong code + request owner; chi tiết UPC <code>GET upc/get-by-upc/{upc}</code> (<code>GetByUPCAsync</code>, request thật owner gửi); chi tiết SKU <code>GET sku/get-by-sku?sku=</code> (request thật owner gửi; cùng <code>ProductUnitController</code> với <code>sku/{id}</code> quyền <code>PIM_SKU_View</code>): <code>attributeValues[]</code> cấp SKU (<code>productUnitId</code> = id SKU, <code>productId</code> = 0) chứa thông số kỹ thuật. Cùng controller có <b>nhiều route ghi</b> (POST <code>upc</code>, PUT <code>upc/confirm</code>, <code>upc/reject</code>, <code>upc/cancel-pending</code>, và POST <code>upc/fix-wrong</code> / <code>upc/check-wrong</code> gắn <code>[AllowAnonymous]</code>)</td><td>Portal kiểm quyền theo người dùng (<code>[Authorize]</code>, <code>AuthorizePermissionCommon</code>, <code>AuthorizeCategoriesCommon</code>) ⇒ đọc bằng Monitor (AMS có quyền portal). Chưa có trên aegis ⇒ route aegis mới, <b>chỉ các operation GET liệt kê</b> (AD-18). PII: người tạo / sửa (tài khoản nhân viên) ⇒ cắt khỏi allowlist</td></tr>
+      <tr><td><s>CMS FPTShop / CMS API</s></td><td><code>fpt-shop-revamp/cms-core-service</code>, <code>fpt-shop-revamp/cms-api-service</code></td><td>Mẫu thông số theo loại hàng</td><td>—</td><td><b>Bỏ</b> (owner OQ-7, 2026-11-23): không mở tool CMS, không so mẫu CMS</td></tr>
+      <tr><td>PIM dịch vụ đọc (dự phòng)</td><td><code>dx-ict-projects/ict-biz-processor/be-pim-product-v2</code> (gitlab:870), <code>product-rsaa.controller.ts</code></td><td>Giá trị thuộc tính từng SKU (dịch vụ phục vụ RSA / BFF)</td><td><code>GET /v1/products/attributes/:sku</code>, <code>GET /v1/products/detail/:sku</code></td><td>Đã đăng ký trên aegis (<code>ict-pim-product-v2-node</code>, <code>lc-sso-user</code>) nhưng chỉ mở <code>getProductCategories</code>. Không chọn làm nguồn chính (AD-15); dùng nếu OQ-12 = không route được portal</td></tr>
+    </table>
+    <p><b>Kết luận khảo sát.</b> "So BE ↔ FE" = so <b>thông số kỹ thuật trên PIM portal</b> (UPC cha + SKU con, đúng màn AMS xem) với <b>thông số trang web trả</b> (BFF <code>product/attribute</code>). Chọn PIM portal (không chọn <code>be-pim-product-v2</code>) vì: (1) owner chỉ định đúng màn quản trị AMS dùng ở Bước 4.2; (2) portal là nơi nhập liệu (nguồn gốc), còn <code>be-pim-product-v2</code> là dịch vụ phân phối phía sau — nếu lệch đồng bộ thì so với dịch vụ phân phối sẽ che mất lỗi; (3) portal kiểm quyền theo người dùng nên đọc bằng Monitor đúng quy chuẩn §3. Rủi ro: portal có route ghi, kể cả route không kiểm quyền ⇒ aegis chỉ mở đúng các GET liệt kê + test âm (AD-18). Không bịa endpoint: route chi tiết UPC / mẫu thông số lấy từ ảnh owner, xác nhận ở OQ-12 trước T-2.</p>
+
+    <h3>So với use case đã ship cùng chain ICT</h3>
+    <table>
+      <tr><th>Use case</th><th>Dùng lại</th><th>Khác ở INC-02.2</th></tr>
+      <tr><td>INC-02.3 1.5.1 (published, #2053)</td><td>Tách link (slug / <code>?sku=</code>) / SKU, <code>getProductsBySkus → getProductVariant</code>, kênh web</td><td>INC-02.3 chưa theo quy chuẩn E2E; INC-02.2 so thông số, không so ảnh</td></tr>
+      <tr><td>INC-02.1 1.2.0 (tested, #2321)</td><td>Khuôn quy chuẩn: <code>s00a</code> <code>skill_owner_secret</code>, <code>mcp_server_strategies</code>, bảng luật có dòng cổng / lỗi, W1-02 §4.2 PL rỗng (#2386), W1-04 greeting / <code>keep_status</code></td><td>Không Promotion / đơn / thanh toán</td></tr>
+      <tr><td>INC-03.1 2.10.0 / INC-12.1 2.0.0</td><td>Chuỗi OCR ảnh ticket: <code>mcp_jira_files_jira_get_attachment</code> 1.0.0 → <code>document_text_extract</code> 1.0.0 → <code>column_derive</code> → <code>document_image_extract</code> 1.1.0 → <code>column_derive</code>; <code>jira-files</code> = <code>skill_owner_secret</code></td><td>Trường trích là cặp (tên thông số, giá trị) trên màn chi tiết sản phẩm App/Web</td></tr>
+    </table>
+    <p><b>Không tái hiện thao tác người dùng.</b> Cả hai bước là đọc; workflow đọc API mà trang web và PIM portal dùng (không bấm nút ghi trên portal), không mở trình duyệt, không chụp màn hình. Ảnh bằng chứng sinh từ dữ liệu đã đọc. <code>writes: 0</code>.</p>
+    <p><b>Harness (G0).</b> Context (cổng ticket, link / SKU / thông số nêu, ảnh) · Tool (aegis <code>ict-product-search</code>, <code>ict-product-read</code>, PIM portal, <code>jira-requester-read</code>, <code>jira-files</code>; OCR qua tier vision tự host) · Validation (so thông số tất định trong <code>column_derive</code>, kết luận <code>rule_table_decision</code> — luật là dữ liệu; chữ OCR / vision chỉ là dữ liệu, kết luận không dựa vào câu tự do của model) · Security (allowlist <code>response.select</code> ở aegis, không PII, xoá chữ ticket khỏi output) · Governance (L0, đọc bằng Monitor, ghi Jira chỉ qua W1-02 / W1-04 sau duyệt).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Cổng đầu vào <code>s00a_jira_get_issue</code> (<code>skill_owner_secret</code>) → <code>s00b_media_check</code> → <code>s00c_inputs</code>. <b>Đầu vào bắt buộc đầy đủ (OQ-4)</b>, bảng §Design "Đầu vào": (1) link trang sản phẩm hoặc SKU; (2) ít nhất 1 ảnh (jpg/jpeg/png/heic/webp) hoặc clip (mp4/mov); (3) thông số cụ thể (tên thông số khớp bảng tên thông số) <b>hoặc</b> mô tả bug chi tiết sản phẩm (regex bug, dữ liệu). Input <code>product_ref</code> / <code>sku</code> (W1-01) thắng chữ ticket. Thiếu bất kỳ ⇒ 0 lời gọi tool nghiệp vụ, đúng 1 thẻ W1-04 hỏi requester, mỗi mục thiếu một câu (<code>need_media</code> khi chỉ thiếu ảnh, <code>need_input</code> khi thiếu (1) hoặc (3), kèm câu ảnh nếu thiếu cả ảnh). Xoá chữ ticket + tác giả tệp khỏi output.</td><td>Golden: thiếu link/SKU, thiếu ảnh, chỉ pdf, thiếu thông số lẫn mô tả bug, thiếu hai mục (2 câu), mã gõ thắng, ticket không đọc được ⇒ <code>ticket_unreadable</code>; <code>$present: false</code> cho chữ ticket.</td><td>Must</td></tr>
+      <tr><td>R-2</td><td>Bỏ hẳn 2 mock <code>fptshop-web</code> / <code>cms</code>; mọi đọc qua aegis.</td><td>Không bước nào gọi hai server đó; <code>writes: 0</code>.</td><td>Must</td></tr>
+      <tr><td>R-3</td><td>Bước 4.1 (FE web): link ⇒ <code>slug</code> = đường dẫn sau tên miền + <code>?sku=&lt;SKU&gt;</code> nếu có; chỉ SKU ⇒ <code>getProductsBySkus</code> lấy slug SKU (<code>&lt;slug UPC&gt;?sku=&lt;SKU&gt;</code>); link không <code>?sku=</code> ⇒ SKU mặc định của trang (<code>getProductVariant</code> <code>isDefaultSku</code>) và câu ghi rõ. Đọc thông số FE bằng tool mới <code>ict-product-read.getProductAttributes</code> (BFF <code>GET /product/attribute</code>, AD-14).</td><td>Golden ghim slug gửi đi (kèm <code>?sku=</code>), SKU đối chiếu, lời gọi tool; SKU / slug không ra sản phẩm ⇒ <code>product_unresolved</code>.</td><td>Must</td></tr>
+      <tr><td>R-4</td><td>Bước 4.2 (BE, PIM portal), thứ tự: (1) mã SKU chuẩn hoá theo AD-21; (2) <code>GET /api/product/sku/get-by-sku?sku=</code> ⇒ <code>upc</code>, <code>productId</code>, <code>isActive</code>, giá trị cấp SKU (thông số kỹ thuật); (3) <code>GET /api/product/upc/get-by-upc/{upc}</code> ⇒ <code>categories</code> level 1 / 2 (= <code>categoryUniqueId</code> / <code>subCategoryUniqueId</code>), giá trị cấp UPC (SKU thắng khi trùng <code>propertyName</code>); (4) <code>GET /api/attribute/template?type=SKU&amp;stepId=&lt;các step có thông số&gt;&amp;categoryUniqueId&amp;subCategoryUniqueId&amp;upc</code> ⇒ nhãn + nhóm (không giá trị); (5) <code>sku/filter?productId=</code> <b>chỉ</b> khi ticket chỉ có UPC (liệt kê SKU con để chọn; nhiều SKU ⇒ hỏi requester SKU). Tập so = <code>propertyName</code> có trên FE (<code>product/attribute</code>); thuộc tính chỉ có ở PIM (thuế, kích thước / khối lượng hộp, đặt trước, ghi chú trạng thái…) không so. Nguồn chưa đọc được ⇒ «chưa đối chiếu được (chưa đọc được PIM)».</td><td>Test luật chạy biểu thức thật: SKU thắng UPC; thuộc tính nội bộ bị bỏ; categories thiếu level ⇒ không gọi template, nhãn lấy <code>propertyDisplayName</code>; ticket chỉ UPC + 1 SKU / nhiều SKU; thiếu nguồn ⇒ đúng câu.</td><td>Must</td></tr>
+      <tr><td>R-5</td><td>So thông số BE ↔ FE (OQ-3), tất định ở <code>s03a_spec_compare</code> (<code>column_derive</code>): tập so = thông số requester nêu (khớp tên hiển thị PIM / FE, không phân biệt dấu, hoa thường); không nêu thông số mà có mô tả bug ⇒ mọi thông số PIM có giá trị của SKU. Mỗi thông số đúng một trạng thái: <code>fe_missing</code> (PIM có giá trị, FE không hiển thị) · <code>be_missing</code> (requester nêu / FE có, PIM rỗng) · <code>value_mismatch</code> (giá trị chuẩn hoá PIM ≠ FE) · <code>unchecked</code> (thiếu nguồn) · <code>ok</code>. Thuộc tính nhiều dòng cùng <code>propertyName</code> (vd mạng hỗ trợ, tính năng, quay phim, phụ kiện trong hộp, chất liệu) so theo <b>tập giá trị</b> (không thứ tự); giá trị PIM = <code>value</code> + đơn vị (<code>name</code> khi <code>unit</code> ≠ null, vd «256» + «GB»), FE = <code>normalizedValue[].value</code> / <code>displayValue</code>. (Bỏ <code>not_in_template</code> — owner OQ-7.)</td><td>Test "mỗi tổ hợp một trạng thái", gỡ từng nhánh ⇒ đỏ; chuẩn hoá giá trị có test.</td><td>Must</td></tr>
+      <tr><td>R-6</td><td>Kết luận cấp ticket là bảng luật (dữ liệu), xét từ trên xuống, mỗi tổ hợp đúng 1 luật, luật bắt-hết cuối (bảng §Design).</td><td>Golden ≥ 1 case mỗi kết luận; <code>_broken.jsonl</code> thoát 1.</td><td>Must</td></tr>
+      <tr><td>R-7</td><td>Đọc nghiệp vụ bằng danh tính Monitor: mọi bước tra (FE, PIM portal) là <code>for_each</code> 1 mục, <code>actor_from: ${it.monitor_email}</code>, <code>on_item_error: continue</code>; <code>mcp_server_strategies</code>: <code>ict-product-search</code>, <code>ict-product-read</code>, server PIM portal = <code>item_actor_sso</code>; <code>jira-requester-read</code>, <code>jira-files</code> = <code>skill_owner_secret</code> (tải ảnh như INC-03.1).</td><td>Không Monitor ⇒ <code>no_monitor</code>; không phiên ⇒ <code>awaiting_login</code> (test ranh giới); 403 ⇒ <code>lookup_error</code>; đột biến bỏ <code>actor_from</code> ⇒ đỏ.</td><td>Must</td></tr>
+      <tr><td>R-8</td><td>Lỗi hệ thống gửi Monitor: <code>lookup_error</code> (tra cứu, tải ảnh, OCR / vision lỗi) ⇒ 1 thẻ W1-04 chỉ Monitor (không <code>greeting</code>, <code>keep_status: true</code>), <code>degraded</code>; lỗi lớp system ⇒ nền tảng giữ thẻ (#2352), <code>failed</code>.</td><td>Golden: 403, đọc mềm hết phiên, OCR lỗi ⇒ W1-04 Monitor <code>reply_greeting ""</code>; timeout ⇒ <code>failed</code>.</td><td>Must</td></tr>
+      <tr><td>R-9</td><td>Thẻ W1-02 theo §4.2 (khuôn INC-02.1 AD-9/AD-20): <code>item_key ${issue_key}:conclusion</code>, <code>item_version</code>, <code>single_card</code>, <code>business_keys ["assignee_team","pl","monitor","ticket_note"]</code>, <code>pl = ${pl?}</code> (rỗng ⇒ AMS chọn, #2386), <code>monitor</code>, <code>ticket_note</code> (liệt kê từng thông số lệch: tên, BE, FE / ảnh), <code>evidence_ref</code> / <code>evidence_filename</code>.</td><td>Test tên input ⊂ <code>wf_ams_w1_02</code>; <code>pl</code> không bao giờ là <code>check_id</code>.</td><td>Must</td></tr>
+      <tr><td>R-10</td><td>Thẻ W1-04 theo §5.2: <code>result</code>, <code>cause</code> (mỗi nguyên nhân 1 câu), <code>requester_action</code>, <code>keep_status: true</code>; <code>greeting</code> chỉ ở lượt gửi requester (gồm Bước 8).</td><td>Golden ghim <code>reply_greeting</code> / <code>keep_status</code>; test tên input ⊂ <code>wf_ams_w1_04</code>.</td><td>Must</td></tr>
+      <tr><td>R-11</td><td>Đuôi bằng chứng: bảng so thông số (tên, nhóm, BE, FE, ảnh, trạng thái) → <code>table_evidence_image</code> 1.1.0 ("đọc qua aegis lúc chạy, không phải ảnh chụp màn hình") → <code>ticket_note</code>, <code>evidence_files</code> → handoff.</td><td>Golden: 1 tệp bằng chứng khi chuyển W1-02, <code>evidence 1.0</code>, <code>pii 0</code>.</td><td>Must</td></tr>
+      <tr><td>R-12</td><td>Khai W1 §2.4: dòng <code>ams_use_case_fields</code> FADS · INC-02.2 (<code>monitor_only: true</code>, pl / epic / assignee rỗng); từ khoá AD-16 + <code>allowed_targets</code> khi INC-02.2 publish; không <code>ams_required_fields</code> (AD-9); input nhận <code>sku</code>, <code>pl</code> của W1-01.</td><td>Test dòng fields; test nhận diện trên bộ tiêu đề mẫu ẩn danh (AD-16) khi thêm từ khoá; nâng version W1-01 + bảng.</td><td>Must</td></tr>
+      <tr><td>R-13</td><td>Sinh pack bằng quy trình chuẩn; nâng <code>wf_ams_inc_02_2</code> 1.0.3 → 1.1.0; workflow khác trong W4 giữ nguyên.</td><td><code>pack_lint</code> 0; <code>check_pack_versions</code> rc 0; 0 đỏ mới so <code>origin/ci</code>.</td><td>Must</td></tr>
+      <tr><td>R-14</td><td>Kênh App (OQ-6, không có API app): ảnh requester → tải (<code>jira-files</code>) → OCR (<code>document_text_extract</code>) → trích trên ảnh (<code>document_image_extract</code> 1.1.0, vision tự host, đối chiếu chữ OCR cùng ảnh): loại màn (<code>app_product_detail</code> / <code>web_product_detail</code> / <code>other</code>), tên sản phẩm, các cặp (tên thông số, giá trị) đọc được → chuẩn hoá → so với PIM (và FE web) như R-5 (trạng thái <code>image_mismatch</code>, <code>image_missing</code> khi requester nêu thông số mà ảnh không có). Ảnh tải / OCR / vision lỗi ⇒ <code>lookup_error</code> Monitor; ảnh không phải màn chi tiết sản phẩm / không đọc được chữ (mờ) ⇒ <code>need_media</code> hỏi requester ảnh rõ màn chi tiết. Ticket nói App ⇒ ảnh là nguồn FE của kênh App; ticket nói Web ⇒ ảnh chỉ bổ trợ, FE = BFF.</td><td>Golden: ảnh App lệch PIM ⇒ <code>spec_mismatch</code> (W1-02); ảnh mờ ⇒ <code>need_media</code>; OCR lỗi ⇒ <code>lookup_error</code>; test trường trích ⊂ allowlist, không PII.</td><td>Must</td></tr>
+      <tr><td>R-15</td><td>Test đủ lớp §7: pack, golden, luật đỏ khi gỡ, ranh giới qua đường thật (#2323), EKS so danh sách đỏ, <code>seeding failed</code>, bộ ticket <code>[AI TEST]</code> mỗi kết luận một ticket + <code>review/ams-inc-02-2-test-guide.md</code>.</td><td>T-8..T-12 có bằng chứng lệnh; E2E ghi vào #2389.</td><td>Must</td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Cổng đầu vào (đủ 3 mục mới tra)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">s00a ticket</span><span class="d">jira-requester-read, skill_owner_secret; Monitor, tệp, updated</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s00b ảnh/clip</span><span class="d">has_media, image_items, has_monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s00c đầu vào</span><span class="d">link/SKU · thông số nêu · mô tả bug · kênh web/app</span></div>
+      </div>
+      <div class="flabel">Đọc FE + BE bằng Monitor (for_each, actor_from)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s01a SKU → slug</span><span class="d">getProductsBySkus (khi chỉ có SKU)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s01b FE web</span><span class="d">getProductAttributes (slug?sku=) + getProductVariant</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s02a PIM UPC + khung</span><span class="d">upc/get-by-upc/{upc} → template stepId=2 (propertyName, nhãn, nhóm)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s02b PIM SKU</span><span class="d">sku/get-by-sku?sku= (thông số kỹ thuật cấp SKU)</span></div>
+      </div>
+      <div class="flabel">Ảnh requester (kênh App, bổ trợ Web)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s01c tải ảnh</span><span class="d">jira-files, skill_owner_secret</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s01d OCR</span><span class="d">document_text_extract</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s01e trích trên ảnh</span><span class="d">document_image_extract 1.1.0: loại màn, cặp thông số</span></div>
+      </div>
+      <div class="flabel">So → kết luận → đúng một handoff</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s03a so thông số</span><span class="d">column_derive, trạng thái từng thông số</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s03b luật</span><span class="d">rule_table_decision</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s04a–s04c</span><span class="d">bảng, ảnh bằng chứng, ticket_note</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">s04d W1-02</span><span class="d">lệch BE ↔ FE (Bước 5)</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode good"><span class="t">s04e W1-04</span><span class="d">Bước 8 / hỏi requester / báo Monitor</span></div>
+      </div>
+    </div>
+
+    <h3>Đầu vào (OQ-4: bắt buộc đầy đủ)</h3>
+    <table>
+      <tr><th>#</th><th>Đầu vào</th><th>Lấy từ (thứ tự)</th><th>Hợp lệ khi</th><th>Thiếu ⇒</th></tr>
+      <tr><td>1</td><td>Link trang sản phẩm hoặc SKU</td><td>input <code>product_ref</code> / <code>sku</code> (W1-01) → chữ ticket (link fptshop trước, rồi số sau chữ «SKU», rồi dãy 8 số; bỏ dấu câu cuối link)</td><td>link dạng <code>&lt;danh mục&gt;/&lt;slug&gt;[?sku=&lt;SKU&gt;]</code> hoặc SKU số (8 số hàng mới; mã dài máy đổi trả — AD-21) hoặc UPC (12 số, khi đó chọn SKU qua <code>sku/filter</code>); chỉ tên sản phẩm là không đủ (không có tool tra theo tên)</td><td><code>need_input</code>: «Ticket chưa có link trang sản phẩm hoặc mã SKU.»</td></tr>
+      <tr><td>2</td><td>Ảnh / clip lỗi</td><td>tệp đính kèm <code>s00a</code></td><td>≥ 1 tệp jpg/jpeg/png/heic/webp/mp4/mov (pdf không tính)</td><td><code>need_media</code> (hoặc câu thêm vào <code>need_input</code>): «Ticket chưa có ảnh chụp màn chi tiết sản phẩm.»</td></tr>
+      <tr><td>3</td><td>Thông số cụ thể <b>hoặc</b> mô tả bug</td><td>tiêu đề + mô tả ticket</td><td>có tên thông số khớp bảng tên thông số (dữ liệu của bước, AMS sửa được, vd «RAM», «dung lượng pin», «kích thước màn hình», «bảo hành»…) <b>hoặc</b> khớp regex bug (vd «thiếu thông số», «sai thông số», «không hiển thị thông số», «thông tin sản phẩm bị thiếu»)</td><td><code>need_input</code>: «Ticket chưa nêu thông số nào sai / thiếu hoặc lỗi gì trên trang chi tiết sản phẩm.»</td></tr>
+    </table>
+    <p class="muted">Mục 1 và 3 thiếu cùng lúc ⇒ một thẻ W1-04, hai câu trong <code>cause</code>. Kênh (web / app) suy từ chữ ticket (<code>\bapp\b</code>, «ứng dụng») — không bắt buộc, mặc định web.</p>
+
+    <h3>Bước người dùng → nguồn của workflow</h3>
+    <table>
+      <tr><th>Bước v01</th><th>Người dùng làm</th><th>Workflow lấy từ (chỉ đọc qua aegis)</th><th>Ghi?</th></tr>
+      <tr><td>0 (mới)</td><td>Đọc ticket, ảnh, link/SKU, thông số nêu</td><td><code>jira-requester-read.jira_get_issue</code> 1.1.0 (<code>skill_owner_secret</code>) + <code>column_derive</code></td><td>Không</td></tr>
+      <tr><td>4.1 tìm SP</td><td>Tìm theo tên / mã</td><td>link ⇒ slug trực tiếp; SKU ⇒ <code>ict-product-search.getProductsBySkus</code>; tên ⇒ hỏi link / SKU</td><td>Không</td></tr>
+      <tr><td>4.1 xem UI (Web)</td><td>Xem thông số trên trang</td><td><b>mới</b> <code>ict-product-read.getProductAttributes</code> (BFF <code>GET /api/bff-before-order/v1/public/product/attribute?slug=&lt;slug&gt;%3Fsku%3D&lt;SKU&gt;</code>, header kênh web) + <code>getProductVariant</code> (tên, SKU mặc định; đọc mềm)</td><td>Không</td></tr>
+      <tr><td>4.1 xem UI (App)</td><td>Xem trên app</td><td>Ảnh requester: <code>jira-files.jira_get_attachment</code> → <code>document_text_extract</code> → <code>document_image_extract</code> 1.1.0 (R-14)</td><td>Không</td></tr>
+      <tr><td>4.2</td><td>Xem thông số trên PIM portal (owner thay CMS)</td><td><b>mới</b> PIM portal, chỉ GET: <code>GET /api/product/sku/get-by-sku?sku=</code> (thông số kỹ thuật cấp SKU) → <code>GET /api/product/upc/get-by-upc/{upc}</code> (ngành / loại hàng, giá trị cấp UPC) → <code>GET /api/attribute/template?type=SKU&amp;stepId=…</code> (nhãn / nhóm); <code>sku/filter</code> chỉ khi ticket chỉ có UPC; AD-15, AD-18..AD-21</td><td>Không</td></tr>
+      <tr><td>8 / 5</td><td>Phản hồi Requester / gán PL + đính ảnh</td><td><code>rule_table_decision</code> → <code>table_evidence_image</code> 1.1.0 → W1-04 / W1-02</td><td>Ghi Jira qua W1 sau duyệt</td></tr>
+    </table>
+
+    <h3>So thông số BE ↔ FE (<code>s03a_spec_compare</code>)</h3>
+    <table>
+      <tr><th>Trạng thái</th><th>PIM portal (UPC + SKU)</th><th>FE web / ảnh App</th><th>Ý nghĩa → hướng</th></tr>
+      <tr><td><code>ok</code></td><td>có</td><td>có, giá trị chuẩn hoá bằng PIM</td><td>khớp</td></tr>
+      <tr><td><code>fe_missing</code></td><td>có</td><td>không hiển thị</td><td>lỗi hiển thị / đồng bộ web → W1-02</td></tr>
+      <tr><td><code>value_mismatch</code></td><td>có</td><td>khác PIM</td><td>lệch đồng bộ → W1-02</td></tr>
+      <tr><td><code>be_missing</code></td><td>rỗng / không có (requester nêu hoặc FE có)</td><td>—</td><td>thiếu dữ liệu PIM → W1-02</td></tr>
+      <tr><td><code>image_mismatch</code> / <code>image_missing</code></td><td>có</td><td>ảnh App khác PIM / ảnh không có thông số requester nêu</td><td>lệch kênh App → W1-02</td></tr>
+      <tr><td><code>unchecked</code></td><td colspan="2">nguồn cần cho thông số chưa đọc được; ảnh App mờ một phần ⇒ thông số không đọc được trên ảnh (OQ-11 (a))</td><td>câu «chưa đối chiếu được»</td></tr>
+    </table>
+    <p class="muted">Chuẩn hoá giá trị (dữ liệu của bước): bỏ khoảng trắng thừa và NBSP, hạ chữ, bỏ dấu, «,» thập phân → «.», tách đơn vị (GB, mAh, inch, g, mm); FE lấy <code>normalizedValue[].value</code>, không có thì <code>value</code>; danh sách nhiều giá trị (PIM: nhiều dòng cùng <code>propertyName</code>; FE: nhiều phần tử <code>normalizedValue</code>) so theo tập; PIM ghép <code>value</code> + <code>name</code> khi <code>unit</code> ≠ null.</p>
+
+    <h3>Bảng kết luận cấp ticket → đích (dữ liệu, xét từ trên xuống)</h3>
+    <table>
+      <tr><th>#</th><th><code>check_id</code></th><th>Khi</th><th>Đích</th><th>greeting / keep_status / run</th></tr>
+      <tr><td>1</td><td><code>ticket_unreadable</code></td><td><code>s00a</code> lỗi / 404 / không quyền</td><td>không handoff</td><td>— / — / <code>degraded</code> (INC-18.1 OQ-22)</td></tr>
+      <tr><td>2</td><td><code>need_input</code></td><td>thiếu đầu vào 1 hoặc 3 (câu cho từng mục thiếu, kể cả ảnh)</td><td>W1-04 requester</td><td>có / true / succeeded</td></tr>
+      <tr><td>3</td><td><code>need_media</code></td><td>chỉ thiếu ảnh; hoặc mọi ảnh là <code>other</code> / không đọc được chữ (mờ) khi ảnh là nguồn FE (kênh App)</td><td>W1-04 requester</td><td>có / true / succeeded</td></tr>
+      <tr><td>4</td><td><code>no_monitor</code></td><td>ticket chưa có Monitor</td><td>không handoff</td><td>— / — / <code>degraded</code></td></tr>
+      <tr><td>5</td><td><code>lookup_error</code></td><td>403, đọc mềm hết phiên, lỗi mục <code>for_each</code>, tải ảnh / OCR / vision lỗi</td><td>W1-04 <b>chỉ Monitor</b></td><td>không / true / <code>degraded</code> (system fault ⇒ <code>failed</code>)</td></tr>
+      <tr><td>6</td><td><code>product_unresolved</code></td><td>link / SKU không ra sản phẩm</td><td>W1-04 requester sửa link / SKU</td><td>có / true / succeeded</td></tr>
+      <tr><td>7</td><td><code>spec_mismatch</code></td><td>≥ 1 thông số trong tập so ở trạng thái <code>fe_missing</code> / <code>value_mismatch</code> / <code>be_missing</code> / <code>image_mismatch</code> / <code>image_missing</code></td><td>W1-02 (Bước 5)</td><td>— / — / succeeded; <code>ticket_note</code> liệt kê từng thông số</td></tr>
+      <tr><td>8</td><td><code>spec_match</code></td><td>mọi thông số trong tập so <code>ok</code> ("PIM khớp UI" — Bước 8 v01 «CMS khớp UI»)</td><td>W1-04 requester (Bước 8)</td><td>có / true / succeeded</td></tr>
+      <tr><td>9</td><td><code>spec_unchecked</code></td><td>không lệch nào nhưng ≥ 1 thông số <code>unchecked</code></td><td>W1-02 (AMS kiểm tay, chọn PL)</td><td>— / — / succeeded; ghi chú nêu thông số và nguồn chưa đối chiếu</td></tr>
+      <tr><td>10</td><td>bắt-hết</td><td>không khớp luật nào</td><td>không handoff</td><td><code>degraded</code> «AMS kiểm tay»</td></tr>
+    </table>
+    <p class="muted">Guard W1-02 (<code>s04d</code>) = <code>check_id in ['spec_mismatch','spec_unchecked']</code>; guard W1-04 (<code>s04e</code>) = <code>check_id in ['need_input','need_media','lookup_error','product_unresolved','spec_match']</code>; rời nhau ⇒ mỗi lượt đúng 1 handoff (0 với #1, #4, #10). <code>degrade_when_skipped</code> giữ lý do cho #1, #4, #5, #10. Mã nhóm lệch (<code>fe_missing</code>, <code>be_missing</code>…) đi vào <code>ticket_note</code> bằng câu đọc được, không làm PL (AD-5).</p>
+
+    <h3>Khuôn thẻ</h3>
+<pre>s04d_handoff  workflow_handoff 1.3.0 → wf_ams_w1_02
+  item_key "${issue_key}:conclusion" · item_version "${s00a_jira_get_issue.updated?}" · single_card true
+  business_keys ["assignee_team","pl","monitor","ticket_note"]
+  handoff_inputs: issue_key, project_key, issue_type, pl "${pl?}", assignee_team "",
+    monitor "${s00a_jira_get_issue.monitor_name?}", ticket_note, evidence_ref, evidence_filename
+s04e_handoff  workflow_handoff 1.3.0 → wf_ams_w1_04
+  business_keys ["result","cause","requester_action","greeting"]
+  handoff_inputs: issue_key, result, cause, requester_action, keep_status true,
+    greeting = "Dear anh/chị [~reporter]," ở lượt requester, "" ở lượt Monitor (dữ liệu của dòng luật)</pre>
+
+    <h3>Tool aegis cần mở (OQ-7, repo aegis, MR riêng)</h3>
+    <table>
+      <tr><th>Tool đề xuất</th><th>Operation</th><th>Tham số</th><th>Allowlist đề xuất (<code>response.select</code>)</th></tr>
+      <tr><td><code>ict-product-read.getProductAttributes</code></td><td><code>GET /api/bff-before-order/v1/public/product/attribute</code> (cùng dịch vụ 3 tool đã có)</td><td><code>slug</code> (kèm <code>?sku=</code>), header kênh <code>[web]</code></td><td><code>image.skuCode</code>, <code>productType{code,name}</code>, <code>attributeItem[].groupName</code>, <code>attributes[].{propertyName, displayName, normalizedValue[].{value, displayValue}}</code> (bỏ icon, hyperLink, ảnh)</td></tr>
+      <tr><td>PIM portal <code>getUpcByUpc</code> (server mới <code>ict-pim-portal-read</code>, upstream logic <code>pim-portal-gateway</code>)</td><td><code>GET /api/product/upc/get-by-upc/{upc}</code> (<code>ProductController.cs</code> <code>GetByUPCAsync</code>)</td><td><code>upc</code> (dãy số)</td><td>Chỉ <code>productId</code>, <code>upc</code>, <code>name</code>, <code>isPublished</code>, <code>isActive</code>, <code>categories[].{uniqueId, level}</code>, <code>attributeValues[].{propertyName, propertyDisplayName, value, name, unit, productUnitId}</code>. Cắt <code>creationBy</code> / <code>lastModificationBy</code> (tên nhân viên), thời điểm, <code>refUPC</code>, <code>taxonomies</code>, <code>measures</code>, <code>rootCategories</code>, cờ duyệt</td></tr>
+      <tr><td>PIM portal <code>getSpecTemplate</code> (cùng server)</td><td><code>GET /api/attribute/template</code> (<code>AttributeController.cs</code>)</td><td><code>type</code> enum <code>[SKU, UPC]</code> (dùng <code>SKU</code>), <code>stepId</code> enum <code>[1..6]</code> (các step có thông số, chốt khi đo), <code>categoryUniqueId</code>, <code>subCategoryUniqueId</code>, <code>upc</code></td><td>Chỉ <code>[].{displayName, componentType, items[].{propertyName, label, type, groupName, list[].{propertyName, label, type, groupName}}}</code>. <b>Cắt</b> <code>option</code> (<code>data</code>, <code>dataSecondary</code>, <code>sourceDataUrl</code>…), <code>placeholder</code>, <code>urlRule</code>, cờ form. Đo trên request owner: response đầy đủ ~590 KB, phần cần giữ ~18 KB</td></tr>
+      <tr><td>PIM portal <code>getSkusByProductId</code> (cùng server; <b>chỉ khi ticket chỉ có UPC</b>)</td><td><code>GET /api/product/sku/filter</code> (<code>pim-portal</code> <code>ProductUnitController</code>, ảnh owner 200)</td><td><code>productId</code>, <code>skipCount</code> (cố định 0), <code>maxResultCount</code> (≤ 50)</td><td>SKU, tên, <code>IsActive</code>, <code>Type</code>, thông số biến thể nếu có (đo lúc T-2); bỏ <code>CreationBy</code> / <code>LastModificationBy</code> / thời điểm</td></tr>
+      <tr><td>PIM portal <code>getSkuBySku</code> (cùng server)</td><td><code>GET /api/product/sku/get-by-sku</code> (request thật owner gửi; <code>ProductUnitController</code>)</td><td><code>sku</code> (pattern: 8 số hoặc mã dài máy đổi trả, AD-21)</td><td>Chỉ <code>sku</code>, <code>refSKU</code>, <code>upc</code>, <code>productId</code>, <code>isActive</code>, <code>attributeValues[].{propertyName, propertyDisplayName, value, name, unit}</code>. Cắt <code>creationBy</code> / <code>lastModificationBy</code> (tên nhân viên), mọi thời điểm, <code>taxonomies</code>, <code>measures</code>, <code>oldAttributeValues</code>, <code>categories</code> / <code>rootCategories</code> (lấy ở <code>get-by-upc</code>), <code>reason</code>. <code>sku</code> / <code>refSKU</code> chỉ dùng nội bộ lượt, không lên ảnh / ghi chú (AD-21)</td></tr>
+    </table>
+    <p class="muted">Phía AgentOS: thêm skill vào thư viện (version mới, không sửa bản đã publish), fixture mock, <code>dwf_catalog*.py</code>, sinh lại <code>mcp-requirements</code>. Workflow giữ <code>tested</code> tới khi ba tool có trên aegis CI (khuôn INC-02.1 AD-5).</p>
+
+    <h3>Điểm thay đổi</h3>
+    <table>
+      <tr><th>Phần</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>Binding</td><td><code>docs/specs/_tools/dwf-tool-bindings.json</code></td><td><code>INC-02.2#0</code> (added), <code>#1</code>, <code>#2</code> trỏ tool aegis; workbook cần thêm dòng TT 0</td></tr>
+      <tr><td>Overlay + pack</td><td><code>packs/authoring/ams-w4-channel-integration-check.json</code>, <code>packs/ams-w4-channel-integration-check.json</code> (chỉ <code>wf_ams_inc_02_2</code> + <code>mcp_servers</code> thêm <code>ict-pim-portal-read</code> / <code>jira-files</code>, bỏ <code>cms</code>, <code>fptshop-web</code> — AD-12)</td><td>1.1.0, <code>status: tested</code>, <code>mcp_server_strategies</code></td></tr>
+      <tr><td>Thư viện + mock</td><td><code>packs/library-ict-product.json</code> (+ <code>packs/library-ict-pim-portal.json</code>), <code>tools/mcp_mock/fixtures/…</code>, <code>dwf_catalog*.py</code></td><td>5 skill đọc mới (1 BFF + 4 PIM portal)</td></tr>
+      <tr><td>aegis (repo khác)</td><td><code>kong-routes/apis/ict-bff-before-order/</code> (thêm <code>getProductAttributes</code>), thư mục API mới cho PIM portal (<code>ict-pim-portal</code>, server <code>ict-pim-portal-read</code>, auth SSO người dùng, chỉ 4 operation GET + test âm)</td><td>Route aegis mới cho PIM portal (T-2); không mở tool CMS</td></tr>
+      <tr><td>W1</td><td><code>packs/ams-w1-ticket-coordination.json</code></td><td>Dòng <code>ams_use_case_fields</code>; từ khoá + <code>allowed_targets</code> lúc publish</td></tr>
+      <tr><td>Golden / test</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_02_2{,_broken}.jsonl</code>, <code>services/tests/test_ams_2389_inc022_monitor.py</code></td><td>Viết lại golden; test luật + ranh giới</td></tr>
+    </table>
+
+    <h3>Technology verification (G3)</h3>
+    <p>Không thêm thư viện ngoài. Primitive có sẵn trên <code>origin/ci</code> (đã đọc): <code>mcp_jira_requester_read_jira_get_issue</code> 1.1.0, <code>mcp_jira_files_jira_get_attachment</code> 1.0.0, <code>document_text_extract</code> 1.0.0, <code>document_image_extract</code> 1.1.0, <code>mcp_ict_product_search_get_products_by_skus</code> / <code>mcp_ict_product_read_get_product_variant</code> 1.0.0, <code>column_derive</code> 1.0.1, <code>rule_table_decision</code> 1.1.0, <code>template_columns_select</code> 1.0.1, <code>table_evidence_image</code> 1.1.0, <code>workflow_handoff</code> 1.3.0. Route BFF <code>product/attribute</code>: <b>đo được</b> (200, 2026-11-21, kênh web, không token). Route PIM portal: <code>sku/filter</code> thấy trong code (<code>pim-portal</code> gitlab:911) và ảnh owner (200 trên CI); <code>api/attribute/template</code>: xác nhận trong code (<code>AttributeController.cs</code>) + request thật owner gửi 2026-11-23; <code>upc/get-by-upc/{upc}</code>: request thật owner gửi + <code>GetByUPCAsync</code> trong code; <code>sku/get-by-sku</code>: request thật owner gửi 2026-11-23 (thay <code>sku/{id}</code>, không dùng).</p>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do / nguồn</th></tr>
+      <tr><td>AD-1</td><td>Khuôn = INC-02.1 1.2.0 + phần tách sản phẩm của INC-02.3 + chuỗi OCR INC-03.1; không sửa các workflow đó.</td><td>Cùng W4 / chain ICT, đã duyệt.</td></tr>
+      <tr><td>AD-2</td><td><code>s00a</code> đọc ticket bằng <code>skill_owner_secret</code> (lệch có chủ ý); tải ảnh <code>jira-files</code> cũng <code>skill_owner_secret</code>.</td><td>Owner chốt INC-18.1 OQ-21; khuôn INC-03.1.</td></tr>
+      <tr><td>AD-3</td><td>Ticket không đọc được ⇒ <code>degraded</code>, không handoff.</td><td>INC-18.1 OQ-22.</td></tr>
+      <tr><td>AD-4</td><td>Bảng kết luận như §Design; <code>product_unresolved</code> → W1-04 requester.</td><td>Quy chuẩn §3.1; INC-02.1 OQ-7.</td></tr>
+      <tr><td>AD-5</td><td>PL chưa nêu ⇒ <code>pl</code> chỉ là input AMS nhập, rỗng thì AMS chọn trên phiếu W1-02.</td><td>INC-02.1 OQ-5 / AD-13, #2386.</td></tr>
+      <tr><td>AD-6</td><td>Lượt Bước 8 (<code>spec_match</code>) W1-04 có <code>greeting</code> + <code>keep_status: true</code>.</td><td>INC-18.1 OQ-23 / INC-02.1 AD-10.</td></tr>
+      <tr><td>AD-7</td><td>Lỗi hệ thống: W1-04 chỉ Monitor, <code>degraded</code>; lớp system ⇒ <code>failed</code> (#2352).</td><td>Quy chuẩn §3 quy ước 4; INC-02.1 AD-16.</td></tr>
+      <tr><td>AD-8</td><td><code>getProductVariant</code> giữ 1.0.0 đọc mềm; tool mới đọc cứng ⇒ <code>awaiting_login</code>.</td><td>INC-02.1 AD-15.</td></tr>
+      <tr><td>AD-9</td><td>Không khai <code>ams_required_fields</code>; cổng đầu vào hỏi requester trong use case (lệch có chủ ý).</td><td>INC-02.1 AD-11.</td></tr>
+      <tr><td>AD-10</td><td>MR đầu chỉ thêm dòng <code>ams_use_case_fields</code>; từ khoá + <code>allowed_targets</code> khi publish.</td><td>Handoff chỉ tới đích published; INC-02.1 owner chọn (a).</td></tr>
+      <tr><td>AD-11</td><td>Kênh web qua API (<code>order-channel</code> web); kênh App qua ảnh (AD-17).</td><td>aegis <code>channel enum [web]</code>; owner OQ-6.</td></tr>
+      <tr><td>AD-12</td><td>Gỡ <code>cms</code> và <code>fptshop-web</code> khỏi <code>mcp_servers</code> W4 (grep: chỉ <code>wf_ams_inc_02_2</code> dùng); không sửa <code>library-cms.json</code> / <code>library-fptshop-web.json</code>.</td><td>Không để server mock chết; kiểm lại lúc code.</td></tr>
+      <tr><td>AD-13</td><td>Nâng <code>wf_ams_inc_02_2</code> 1.0.3 → 1.1.0; W1 nâng theo <code>origin/ci</code> lúc code.</td><td>Quy chuẩn §6.</td></tr>
+      <tr><td>AD-14</td><td>(OQ-1) FE web = BFF <code>product/attribute</code> với slug kèm <code>?sku=</code> mã hoá; không có <code>?sku=</code> ⇒ SKU mặc định, câu nêu rõ SKU đã đối chiếu.</td><td>Đo trang mẫu 2026-11-21: slug không <code>?sku=</code> trả SKU mặc định; tham số <code>sku</code> riêng bị bỏ qua.</td></tr>
+      <tr><td>AD-15</td><td>(OQ-2, OQ-7, OQ-8; owner 2026-11-21, 2026-11-23) Nguồn BE chính thức = <b>PIM portal</b> (trang Chi tiết UPC: thông số UPC cha + SKU con). Không dùng CMS (bỏ hẳn). <code>be-pim-product-v2 /v1/products/attributes/:sku</code> chỉ là dự phòng khi không route được portal. Thứ tự đọc (bản nháp 7): <code>sku/get-by-sku</code> ⇒ <code>upc/get-by-upc</code> ⇒ template <code>type=SKU</code>; <code>sku/filter?productId</code> chỉ khi ticket chỉ có UPC; thông số SKU thắng UPC khi trùng.</td><td>Portal là nơi nhập liệu và là màn AMS xem; dịch vụ phân phối có thể che lỗi đồng bộ. RAI: <code>ict-pim/pim-portal</code> <code>ProductController.cs</code>, <code>ProductUnitController.cs</code>, <code>UpcSkuDto.cs</code>.</td></tr>
+      <tr><td>AD-16</td><td>(OQ-5) Từ khoá <code>ams_use_case_keywords</code> INC-02.2, project FADS: (a) <code>(?i)thi[ếe]u\ th[ôo]ng\ (tin|s[ốo])\ (s[ảa]n\ ph[ẩa]m|k[ỹy]\ thu[ậa]t)</code> weight 1; (b) <code>(?i)(sai|thi[ếe]u|kh[ôo]ng\ hi[ểe]n\ th[ịi]|kh[ôo]ng\ hi[ệe]n)</code> + <code>(?i)th[ôo]ng\ s[ốo]</code> weight 0.5; (c) <code>(?i)(\bweb\b|\bapp\b|\bdetail\b|chi\ ti[ếe]t\ s[ảa]n\ ph[ẩa]m|trang\ s[ảa]n\ ph[ẩa]m)</code> + <code>(?i)th[ôo]ng\ s[ốo]</code> weight 0.5. Không dùng «CMS» hay «thông tin» đơn lẻ.</td><td>Đo trên 40 ticket FADS mới nhất (tiêu đề, 2026-09-03 → 2026-11-20, JQL theo «thông tin sản phẩm / thông số / chi tiết sản phẩm / CMS», tổng 753 khớp) — kết quả bảng dưới. Bộ tiêu đề mẫu ẩn danh (không mã ticket, không tên người) là fixture của test nhận diện.</td></tr>
+      <tr><td>AD-18</td><td>(owner 2026-11-21, 2026-11-23) Đọc PIM portal bằng danh tính Monitor (AMS) qua aegis (<code>actor_from</code> Monitor, <code>item_actor_sso</code>), không xin tài khoản riêng. Tài khoản AMS có toàn quyền trên portal và portal có route ghi (kể cả POST <code>upc/fix-wrong</code> / <code>upc/check-wrong</code> không kiểm quyền) ⇒ route aegis <b>chỉ mở 4 operation GET</b> (<code>sku/get-by-sku</code>, <code>upc/get-by-upc/{upc}</code>, <code>api/attribute/template</code> — dù route này <code>[AllowAnonymous]</code> vẫn đi qua SSO Monitor ở aegis —, <code>sku/filter</code>), <code>response.select</code> allowlist (cắt tài khoản người tạo / sửa); test âm ở aegis: POST / PUT / PATCH / DELETE và mọi path ngoài <code>tools.yaml</code> (gồm <code>upc</code>, <code>upc/confirm</code>, <code>upc/reject</code>, <code>upc/fix-wrong</code>) bị chặn; phía AgentOS: thư viện skill không có lời gọi ghi, golden <code>writes: 0</code>. Không bấm nút ghi trên portal khi khảo sát.</td><td>Quy chuẩn §3 quy ước 1; G0 Governance; giới hạn quyền ở biên aegis thay vì tin danh tính.</td></tr>
+      <tr><td>AD-19</td><td>(OQ-12) Khung thông số = template step 2 (<code>OPTIONAL_INFO</code> «Danh sách thuộc tính» gồm 15 nhóm, 2 <code>CAMERA</code> «Camera sau» / «Camera selfie»; nhóm có <code>list</code> con là thông số). Khoá so = <code>propertyName</code> (không phân biệt hoa thường); nhãn hiển thị lấy từ <code>label</code> của khung (thiếu thì <code>displayName</code> của FE); tên nhóm = <code>groupName</code> / tên nhóm cha. Step 1 (thông tin chung, màu / dung lượng) không gọi: <code>rom</code>, <code>Color</code> đã có ở biến thể SKU. <code>WarrantyMonth</code> (FE có, khung không) ⇒ so theo giá trị PIM nếu chi tiết UPC có, không thì <code>unchecked</code>. Thông số có trong khung mà PIM rỗng và FE không hiện ⇒ không tính lệch trừ khi requester nêu (tránh báo cả trăm thông số tuỳ chọn). Fixture mock tự dựng, ẩn danh (vài nhóm, vài thông số), không chép dữ liệu file owner vào repo.</td><td>Đo trên request owner (1 UPC điện thoại): 3 component, 142 thông số (<code>updateLevel</code> 2 ở 141 thông số, 1 ở 1 thông số), <code>defaultValue</code> rỗng 142/142; so với FE của một điện thoại khác cùng loại: 17/17 tên nhóm trùng, 116/118 <code>propertyName</code> FE có trong khung.</td></tr>
+      <tr><td>AD-20</td><td>(OQ-13) Ghép giá trị: khoá <code>propertyName</code> (không phân biệt hoa thường) giữa <code>attributeValues[]</code> của PIM (UPC: <code>productUnitId = 0</code>; SKU: <code>attributeValues</code> của <code>get-by-sku</code>), khung template và FE (<code>product/attribute</code>). Giá trị so = <code>value</code> (kèm <code>unit</code> nếu có; <code>name</code> là nhãn lựa chọn khi <code>value</code> là mã option). <code>categoryUniqueId</code> / <code>subCategoryUniqueId</code> lấy từ <code>categories</code> level 1 / 2 (không đoán từ FE). Allowlist cắt <code>creationBy</code> / <code>lastModificationBy</code> (tên nhân viên — PII) và mọi thời điểm; route aegis 4 GET (bản nháp 7: <code>get-by-sku</code> thay <code>sku/{id}</code>). Fixture mock tự dựng ẩn danh theo cấu trúc, không chép response owner.</td><td>Response owner 2026-11-23: 28 giá trị cấp UPC, chỉ trường hành chính, không có thông số kỹ thuật ⇒ thông số kỹ thuật ở cấp SKU hoặc chưa nhập (OQ-14).</td></tr>
+      <tr><td>AD-21</td><td>(OQ-14) Mã SKU: hàng mới = 8 chữ số, trùng <code>sku</code> trong PIM và <code>?sku=</code> trên trang web. Máy đổi trả (máy cũ): trang web dùng <code>?sku=&lt;mã dài&gt;</code> + <code>refCode</code> 8 số (= SKU hàng mới tương ứng), PIM dùng <code>sku</code> dài + <code>refSKU</code> 8 số. Luật: (1) đầu vào 8 số ⇒ <code>get-by-sku?sku=</code> nguyên mã; (2) đầu vào dài (≥ 12 chữ số, link <code>may-doi-tra/…</code>) ⇒ <code>get-by-sku?sku=</code> nguyên mã; PIM trả rỗng ⇒ <code>unchecked</code> «chưa tìm thấy mã máy đổi trả trên PIM», không đoán sang <code>refSKU</code>; (3) không lấy giá trị SKU hàng mới để kết luận cho máy cũ (thông số máy cũ có thể khác). Mã dài máy đổi trả có thể chứa số định danh máy ⇒ không đưa vào output, ảnh bằng chứng, ghi chú (chỉ ghi «máy đổi trả» + <code>refSKU</code>), mock dùng mã giả.</td><td>Đo: response owner (máy cũ, <code>sku</code> 20 ký tự, <code>refSKU</code> 8 số); trang công khai «máy đổi trả» (GET 2026-11-23): <code>?sku=</code> mã dài, <code>type: Old</code>, <code>refCode</code> 8 số. Trang hàng mới: <code>?sku=</code> 8 số.</td></tr>
+      <tr><td>AD-17</td><td>(OQ-6) Ảnh: tối đa 10 ảnh PNG/JPEG ≤ 3 MB (giới hạn INC-03.1); trường trích <code>document_image_extract</code>: <code>screen_type</code> (enum), <code>product_name</code>, 8 cặp phẳng <code>spec_1_label</code>/<code>spec_1_value</code>…<code>spec_8_label</code>/<code>spec_8_value</code> (do <code>extraction_contract.FIELD_TYPES</code> không có kiểu mảng), đối chiếu chữ OCR cùng ảnh; câu vision là dữ liệu, so tất định với PIM theo bảng tên thông số; ảnh <code>other</code> không làm nguồn. heic/webp/clip: chỉ tính đủ đầu vào, không OCR (câu ghi «chưa đọc được ảnh định dạng …»). Kênh Web bỏ qua chuỗi OCR (<code>go_images</code> chỉ chạy khi <code>channel == 'app'</code>, ảnh trên Web chỉ kiểm cổng đầu vào).</td><td>Chuỗi OCR có sẵn; quy chuẩn §3 quy ước 4 (OCR lỗi ⇒ Monitor); R-14 «Web ⇒ ảnh chỉ bổ trợ, FE = BFF».</td></tr>
+      <tr><td>AD-22</td><td>Id bước thành phẩm đi theo generator (binding <code>INC-02.2#0..#3</code> + <code>sim_rows</code>): <code>s00a..s00f</code> (cổng + UPC-only), <code>s01a..s01i</code> (FE web + OCR App), <code>s02a..s02e</code> (PIM + so thông số <code>s02e_spec_compare</code>), <code>s03a..s03f</code> (kết luận <code>s03a_detect</code> với luật bắt-hết <code>manual_check</code>, bảng kết quả, ảnh bằng chứng, ghi chú, handoff <code>s03e_reply_handoff</code> W1-04 / <code>s03f_handoff</code> W1-02). Nền <code>origin/ci</code> <code>f99c412b</code>: <code>wf_ams_inc_02_2</code> 1.0.4 → 1.1.0 (giữ tiền tố tên #2367), <code>wf_ams_w1_01</code> 1.59.0 → 1.59.1, <code>ams_use_case_fields</code> 1.24.0 → 1.25.0.</td><td>Không sửa tay pack thành phẩm; đồng bộ nền <code>origin/ci</code>.</td></tr>
+    </table>
+    <p><b>Kết quả đo từ khoá (AD-16)</b> — 40 tiêu đề, phân loại tay: 2 Incident đúng INC-02.2 (web không hiển thị thông số; sai thông số), 5 Support Request xin chỉnh / cập nhật thông số (use case khác), 6 lỗi giao diện / ảnh (INC-02.3), 27 không liên quan (thuế, IMEI, CMS quản trị, tin tức…).</p>
+    <table>
+      <tr><th>Bộ luật</th><th>INC-02.2 đúng (2)</th><th>Nhầm vào INC-02.2</th><th>SR chỉnh thông số (5)</th><th>INC-02.3 (6) đổi kết quả</th></tr>
+      <tr><td>Bản nháp 1 (gồm «CMS» 0.25, «chi tiết sản phẩm» + «thông tin» 0.5)</td><td>2/2</td><td>14 (12 do «CMS» đơn lẻ)</td><td>0</td><td>1 (ticket CMS-WEB ảnh → INC-02.2)</td></tr>
+      <tr><td>AD-16</td><td>2/2</td><td>1 (ticket nhập thông số trên màn quản trị PIM — chấp nhận, OQ-10)</td><td>0</td><td>0</td></tr>
+    </table>
+
+    <h3>Danh sách golden case (dự kiến)</h3>
+    <p>Mỗi case seed ticket riêng (có <code>monitor_email</code> / <code>monitor_name</code>), ghim <code>writes: 0</code>, số thẻ từng đích, <code>lookup_items.0.monitor_email</code>, slug gửi đi. Fixture PIM (chi tiết UPC, khung step 2, <code>sku/filter</code>) tự dựng, ẩn danh, nhỏ.</p>
+    <table>
+      <tr><th>#</th><th>Case</th><th>Kết luận</th><th>Kỳ vọng</th></tr>
+      <tr><td>1</td><td><code>inc022_spec_match_named</code></td><td><code>spec_match</code></td><td>requester nêu «RAM», PIM = FE ⇒ W1-04 greeting, keep_status true</td></tr>
+      <tr><td>2</td><td><code>inc022_spec_match_bug_only_link</code></td><td><code>spec_match</code></td><td>chỉ mô tả bug ⇒ so mọi thông số PIM của SKU; link có <code>?sku=</code>, slug gửi kèm sku</td></tr>
+      <tr><td>3</td><td><code>inc022_fe_missing</code></td><td><code>spec_mismatch</code></td><td>PIM có, FE thiếu ⇒ W1-02, 1 tệp bằng chứng, <code>pl</code> rỗng</td></tr>
+      <tr><td>4</td><td><code>inc022_value_mismatch</code></td><td><code>spec_mismatch</code></td><td>«196 g» vs «200 g»; chuẩn hoá «8 GB» = «8GB» không lệch</td></tr>
+      <tr><td>5</td><td><code>inc022_be_missing</code></td><td><code>spec_mismatch</code></td><td>PIM rỗng</td></tr>
+      <tr><td>6</td><td><code>inc022_sku_spec_overrides_upc</code></td><td><code>spec_mismatch</code></td><td>UPC ghi RAM 8 GB, SKU con ghi 12 GB, FE 8 GB ⇒ lệch theo SKU</td></tr>
+      <tr><td>7</td><td><code>inc022_spec_mismatch_with_pl_input</code></td><td><code>spec_mismatch</code></td><td><code>pl</code> = input</td></tr>
+      <tr><td>8</td><td><code>inc022_spec_unchecked</code></td><td><code>spec_unchecked</code></td><td>SKU ticket không có trong <code>sku/filter</code> của UPC (hoặc PIM không đọc được thông số) ⇒ W1-02, ghi chú nêu nguồn</td></tr>
+      <tr><td>8b</td><td><code>inc022_optional_spec_empty_not_named</code></td><td><code>spec_match</code></td><td>khung có thông số PIM rỗng, FE không hiện, requester không nêu ⇒ không tính lệch (AD-19)</td></tr>
+      <tr><td>8c</td><td><code>inc022_multi_value_set</code></td><td><code>spec_mismatch</code> / <code>spec_match</code></td><td>mạng hỗ trợ: PIM 4 dòng (2G/3G/4G/5G) vs FE 3 giá trị ⇒ lệch; cùng tập khác thứ tự ⇒ khớp</td></tr>
+      <tr><td>8d</td><td><code>inc022_unit_join</code></td><td><code>spec_match</code></td><td>PIM <code>value</code> «256» + <code>name</code> «GB» = FE «256 GB»; «6.2» + «inch» = «6.2 inch»</td></tr>
+      <tr><td>8e</td><td><code>inc022_internal_attr_ignored</code></td><td><code>spec_match</code></td><td>PIM có thuế / kích thước hộp, FE không ⇒ không tính lệch</td></tr>
+      <tr><td>8f</td><td><code>inc022_used_device_code</code></td><td>như case gốc / <code>spec_unchecked</code></td><td>link máy đổi trả mã dài giả ⇒ get-by-sku mã nguyên; PIM rỗng ⇒ unchecked; mã dài không xuất hiện trong output / ảnh (AD-21)</td></tr>
+      <tr><td>8g</td><td><code>inc022_upc_only_many_skus</code></td><td><code>need_input</code></td><td>ticket chỉ có UPC, <code>sku/filter</code> trả nhiều SKU ⇒ hỏi requester SKU</td></tr>
+      <tr><td>9</td><td><code>inc022_link_without_sku_default</code></td><td>như case gốc</td><td>SKU mặc định, câu nêu SKU</td></tr>
+      <tr><td>10</td><td><code>inc022_product_unresolved</code></td><td><code>product_unresolved</code></td><td>W1-04 requester</td></tr>
+      <tr><td>11–14</td><td><code>inc022_need_input_no_ref</code>, <code>…_no_spec_no_bug</code>, <code>…_two_missing</code>, <code>inc022_need_media_only_pdf</code></td><td><code>need_input</code> / <code>need_media</code></td><td>0 lời gọi tra; W1-04 requester; mỗi mục thiếu một câu</td></tr>
+      <tr><td>15</td><td><code>inc022_app_image_mismatch</code></td><td><code>spec_mismatch</code></td><td>ticket App, ảnh <code>app_product_detail</code> khác PIM ⇒ W1-02</td></tr>
+      <tr><td>16</td><td><code>inc022_app_image_blurry</code></td><td><code>need_media</code></td><td>ảnh <code>other</code> / không chữ ⇒ hỏi ảnh rõ</td></tr>
+      <tr><td>17</td><td><code>inc022_ocr_error</code></td><td><code>lookup_error</code></td><td>W1-04 Monitor, <code>reply_greeting ""</code>, degraded</td></tr>
+      <tr><td>18</td><td><code>inc022_ticket_unreadable</code></td><td><code>ticket_unreadable</code></td><td>0 tra, 0 thẻ, degraded</td></tr>
+      <tr><td>19</td><td><code>inc022_no_monitor</code></td><td><code>no_monitor</code></td><td>0 tra, 0 thẻ, degraded</td></tr>
+      <tr><td>20</td><td><code>inc022_lookup_forbidden</code></td><td><code>lookup_error</code> (403 PIM)</td><td>W1-04 Monitor, degraded</td></tr>
+      <tr><td>21</td><td><code>inc022_fe_timeout</code></td><td><code>lookup_error</code> (system)</td><td><code>failed</code>, thẻ bị giữ</td></tr>
+      <tr><td>22</td><td><code>inc022_typed_sku_wins</code></td><td>như case gốc</td><td><code>typed_note</code></td></tr>
+    </table>
+    <p class="muted">Đã dựng <b>36</b> case trong <code>wf_ams_inc_02_2.jsonl</code> (đủ 1–22 + 8b–8g + <code>upc_only_one_sku</code>, <code>product_unresolved_unknown_slug</code>, <code>app_image_match</code>, <code>app_image_other_screen</code>, <code>app_only_heic</code>, <code>template_unreachable</code>, <code>manual_check_nothing_to_compare</code>), ngưỡng <code>decision_strict_min = 1.0</code>; và <b>4</b> case trong <code>_broken.jsonl</code> (đảo đích, greeting sai lượt, <code>pl</code> = mã kết luận, bỏ <code>?sku=</code>) ⇒ thoát 1.</p>
+  </section>
+
+  <h2>Đối chiếu quy chuẩn luồng E2E</h2>
+  <section class="card">
+    <p>Checklist §8 của <code>docs/ams-e2e-flow-standard.md</code> (workspace, ngoài repo; đối chiếu ci 2026-11-20; đọc lại 2026-11-21). Rà lần 2 trên pack thật trước G8 (T-7).</p>
+    <table>
+      <tr><th>Mục §8</th><th>Spec</th><th>Ghi chú</th></tr>
+      <tr><td>Issue + spec; <code>claim.sh</code></td><td class="ok">✅</td><td>#2389, milestone <code>ams-inc-02-2-aegis</code></td></tr>
+      <tr><td>Khai 5 chỗ ở W1 (§2.4)</td><td>✅ kế hoạch / lệch có chủ ý</td><td>routes có sẵn; fields MR đầu; keywords (AD-16) + allowed_targets lúc publish (AD-10); không <code>ams_required_fields</code> (AD-9)</td></tr>
+      <tr><td>Đọc bằng Monitor, không tự ghi Jira</td><td>✅ / lệch có chủ ý</td><td>R-7; <code>s00a</code>, <code>jira-files</code> = <code>skill_owner_secret</code> (AD-2); <code>writes: 0</code></td></tr>
+      <tr><td>Bảng kết luận là dữ liệu; mỗi kết luận một hướng</td><td class="ok">✅</td><td>Bảng §Design; so thông số tất định (R-5)</td></tr>
+      <tr><td>W1-02 §4.2</td><td>✅ / lệch có chủ ý</td><td>R-9; không đòi PL (AD-5); <code>business_keys</code> thêm <code>ticket_note</code></td></tr>
+      <tr><td>W1-04 §5.2</td><td class="ok">✅</td><td>R-10, AD-6</td></tr>
+      <tr><td>Câu: mỗi nguyên nhân một câu; lỗi hệ thống (gồm OCR) gửi Monitor</td><td class="ok">✅</td><td>R-1, R-8, R-14</td></tr>
+      <tr><td>Nâng version; test pack + golden + luật + ranh giới</td><td>✅ kế hoạch</td><td>AD-13; T-4..T-6</td></tr>
+      <tr><td>EKS so danh sách đỏ; <code>seeding failed</code>; bộ ticket E2E</td><td>✅ kế hoạch</td><td>T-8..T-11</td></tr>
+    </table>
+    <p><b>Lệch có chủ ý — báo người giữ file quy chuẩn:</b> (1) <code>s00a</code> / tải ảnh bằng <code>skill_owner_secret</code>; (2) không <code>ams_required_fields</code>; (3) lỗi lớp system ⇒ <code>failed</code> (#2352); (4) W1-02 không đòi PL (tới khi #2386 xong); (5) Bước 8 (<code>spec_match</code>) gửi requester qua W1-04; (6) <code>spec_unchecked</code> đi W1-02 cho AMS kiểm tay khi thiếu nguồn.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Khảo sát nguồn (FE đo trang, BE qua RAI, Jira 40 ticket), issue #2389, claim, spec bản nháp 1–2</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>aegis (MR riêng): (1) <code>ict-product-read.getProductAttributes</code> trên <code>ict-bff-before-order</code>; (2) <b>route aegis mới</b> cho PIM portal (server <code>ict-pim-portal-read</code>, upstream logic <code>pim-portal-gateway</code>, auth SSO người dùng) với đúng 4 operation GET (<code>upc/get-by-upc/{upc}</code>, <code>api/attribute/template</code>, <code>sku/get-by-sku</code>, <code>sku/filter</code>) + allowlist + test âm chặn ghi (AD-18). Đo trên CI bằng Monitor: các <code>stepId</code> của template <code>type=SKU</code> chứa thông số, payload <code>get-by-upc</code> / <code>sku/filter</code>, xử lý HTTP 404 của BFF <code>product/attribute</code> (soft vs hard) và body rỗng <code>getSpecTemplate</code> (G8 P2-4). Không mở tool CMS</td><td>M + B</td><td>approve spec</td><td>⚠️ aegis nhánh <code>feat/ict-pim-portal-read</code> xong phần offline (<code>build.py lint</code> ok, 36 tests OK, ruff clean); tạm dừng <code>upstreamsPaused</code> chờ route Kong CI của <code>pim-portal</code> &amp; đo live CI</td></tr>
+      <tr><td>T-3</td><td>Thư viện + mock 5 skill mới (<code>library-ict-product</code> 1.2.0 + <code>library-ict-pim-portal</code> 1.0.0), <code>jira-files</code> vào <code>mcp_servers</code> W4, <code>infra/eks/mcp-mocks.yaml</code>, <code>dwf_catalog*.py</code>, sinh lại <code>mcp-requirements</code></td><td>M</td><td>T-2 (hợp đồng)</td><td>✅ <code>pack_lint</code> 0; <code>mcp-requirements</code> 77 systems / 211 tools</td></tr>
+      <tr><td>T-4</td><td>Binding → <code>sim_rows.py</code> → overlay script → <code>finish_one.py</code> → script <code>mcp_server_strategies</code>; bảng tên thông số + regex bug là dữ liệu của <code>s00c</code>; chuỗi OCR (khuôn INC-03.1); gỡ <code>cms</code> / <code>fptshop-web</code> (AD-12); 1.1.0; <code>pack_lint</code>, <code>check_pack_versions</code></td><td>M</td><td>approve spec, T-3</td><td>✅ <code>wf_ams_inc_02_2</code> 1.1.0 (<code>tested</code>); <code>pack_lint</code> 0; <code>check_pack_versions --base origin/ci</code> rc 0</td></tr>
+      <tr><td>T-5</td><td>W1 §2.4: dòng <code>ams_use_case_fields</code> FADS · INC-02.2 + nâng version + test. Lúc publish: từ khoá AD-16 + <code>allowed_targets</code> + test nhận diện trên bộ tiêu đề ẩn danh</td><td>M</td><td>T-4</td><td>✅ phần MR đầu (<code>ams_use_case_fields</code> 1.25.0, <code>wf_ams_w1_01</code> 1.59.1, test pin W1 cập nhật); từ khoá + <code>allowed_targets</code> chờ publish (AD-10)</td></tr>
+      <tr><td>T-6</td><td>Golden 36 case + <code>_broken</code> (4 case); test luật chạy biểu thức thật (<code>s00c</code>, <code>s02e_spec_compare</code> gồm chuẩn hoá giá trị, <code>s03a</code>, <code>s03d</code>), mỗi luật đỏ khi gỡ; test ranh giới <code>test_ams_2389_inc022_monitor.py</code> (khuôn <code>test_ams_2321_inc021_monitor.py</code>): <code>actor_from</code>, strategies, 401 ⇒ <code>awaiting_login</code> qua <code>step_for_each.run_items</code>, 403 ⇒ <code>lookup_error</code>, input thẻ ⊂ input đích (#2323)</td><td>M</td><td>T-4</td><td>✅ golden 36/36 strict 1.0, evidence 1.0, writes 0, pii 0; <code>_broken</code> rc 1; rules + monitor + W4 golden 94/94; <code>compare_tests</code> 0 đỏ mới</td></tr>
+      <tr><td>T-7</td><td>Rà lần 2 theo quy chuẩn; G8 senior review; G9 <code>secret-scan.sh</code>, ruff</td><td>M</td><td>T-6</td><td>✅ Pass 8 (G8): 0 P0, sửa hết 1 P1 + 3 P2 + 2 P3 (P2-4 ghi vào T-2 đo live CI); <code>ruff</code> clean; <code>secret-scan</code> CLEAN; 0 dãy ≥ 9 số</td></tr>
+      <tr><td>T-8</td><td>EKS: <code>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh &lt;các file test&gt; -o addopts= -n 6 -q -ra</code>, so danh sách đỏ với <code>origin/ci</code></td><td>M</td><td>T-6</td><td>⬜ chưa chạy (môi trường hiện tại không có kube context <code>eks-agentos-dev</code> / quyền ECR)</td></tr>
+      <tr><td>T-9</td><td>Commit sau khi user xác nhận; MR vào <code>ci</code> với <code>Closes #2389</code></td><td>M + B</td><td>T-7, T-8</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Sau merge: không <code>seeding failed</code>; version đã seed</td><td>M + D</td><td>merge</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Bộ ticket FADS <code>[AI TEST]</code> mỗi kết luận một ticket (ít nhất <code>spec_match</code>, <code>spec_mismatch</code> web, <code>spec_mismatch</code> app ảnh, <code>need_input</code>, <code>need_media</code>, <code>lookup_error</code>) + <code>review/ams-inc-02-2-test-guide.md</code>; kết quả ghi #2389. Cần publish</td><td>M + B</td><td>T-10, T-2</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><code>score_golden.py wf_ams_inc_02_2.jsonl</code>: exit 0, strict 1.0, evidence 1.0, writes 0, pii 0; <code>_broken.jsonl</code> exit 1.</li>
+      <li>Mỗi lượt đúng 1 handoff (0 với <code>ticket_unreadable</code> / <code>no_monitor</code> / bắt-hết / <code>awaiting_login</code>); lượt Monitor <code>reply_greeting ""</code>; lượt requester có greeting; mọi W1-04 <code>keep_status true</code>.</li>
+      <li>Test luật: mỗi trạng thái so thông số và mỗi luật kết luận đỏ khi gỡ; chuẩn hoá giá trị có test (NBSP, đơn vị, thập phân, danh sách). Test ranh giới qua đường thật; đột biến bỏ <code>actor_from</code>, <code>pl || check_id</code>, bỏ <code>?sku=</code> khỏi slug ⇒ đỏ.</li>
+      <li>Test nhận diện W1 (khi thêm từ khoá): bộ tiêu đề ẩn danh AD-16 cho đúng số liệu bảng đo; ticket INC-02.1 / INC-02.3 mẫu không đổi.</li>
+      <li><code>pack_lint</code> 0; <code>check_pack_versions --base origin/ci</code> rc 0; <code>compare_tests.sh</code> đỏ mới 0; workflow khác trong W4 = <code>origin/ci</code>.</li>
+      <li>EKS (T-8) đỏ mới 0; sau merge (T-10) 0 <code>seeding failed</code>; E2E (T-11) qua lối vào dev-ci EKS, kết quả trong #2389.</li>
+      <li><b>So với bản gốc (P6):</b> so với 1.0.3: cùng hai hướng Bước 8 / Bước 5; khác: so thông số PIM portal ↔ trang web thay vì so có ảnh CMS (owner thay CMS bằng PIM portal), cổng đầu vào đủ 3 mục, kênh App qua ảnh, lỗi cho Monitor, PL không là mã kết luận — mỗi điểm có R / AD.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nguồn thông tin chi tiết (FE)?</td><td>Owner: đọc từ trang sản phẩm theo URL <code>&lt;danh mục&gt;/&lt;slug&gt;?sku=</code>. Kết quả: BFF <code>GET /public/product/attribute?slug=&lt;slug&gt;%3Fsku%3D&lt;SKU&gt;</code>, mở tool <code>ict-product-read.getProductAttributes</code> (R-3, AD-14).</td><td>2026-11-21</td></tr>
+      <tr><td>OQ-2</td><td>"CMS" ở Bước 4.2 là gì?</td><td>Owner: hệ quản trị dữ liệu riêng; 2026-11-23 thay bằng PIM portal (OQ-7, OQ-8). AD-15.</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-3</td><td>So gì?</td><td>Owner: sai khác thông số BE ↔ FE; không nêu thông số thì phải mô tả bug, không có cả hai ⇒ <code>need_input</code> (R-5, bảng so).</td><td>2026-11-21</td></tr>
+      <tr><td>OQ-4</td><td>Đầu vào bắt buộc?</td><td>Owner: đầy đủ (link/SKU + ảnh + thông số / mô tả bug); thiếu ⇒ W1-04 hỏi requester (R-1, bảng đầu vào).</td><td>2026-11-21</td></tr>
+      <tr><td>OQ-5</td><td>Nhận diện use case?</td><td>Owner: rút từ ticket Jira thực tế. Kết quả: 3 luật AD-16 (40 ticket, 2/2 đúng, 1 nhầm, 0 đè INC-02.3); thêm lúc publish.</td><td>2026-11-21</td></tr>
+      <tr><td>OQ-6</td><td>Kênh App?</td><td>Owner: không có API app ⇒ đọc ảnh requester (OCR) rồi so với web / PIM. Kết quả: R-14, AD-17.</td><td>2026-11-21</td></tr>
+      <tr><td>OQ-7</td><td>Mở tool aegis nào?</td><td>Owner: chỉ WEB + PIM, bỏ hẳn CMS (không mở tool CMS, bỏ <code>not_in_template</code>).</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-8</td><td>Nguồn BE / endpoint?</td><td>Owner: PIM portal (màn quản trị PIM, CI), trang Chi tiết UPC; đọc bằng Monitor qua aegis, chỉ GET (AD-15, AD-18). Route còn thiếu: OQ-12.</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-9</td><td>Danh tính đọc PIM?</td><td>Owner: tài khoản AMS có quyền vào hệ thống vận hành (CMS, PIM portal) ⇒ đọc bằng Monitor qua aegis, chỉ GET (AD-18).</td><td>2026-11-21</td></tr>
+      <tr><td>OQ-10</td><td>Từ khoá nhầm ticket nhập thông số trên màn quản trị PIM (1/40) và không bắt SR «chỉnh / cập nhật thông số» (5/40)?</td><td>Owner chọn (a): chấp nhận — giữ 3 dòng từ khoá AD-16, không thêm luật loại trừ, không gộp SR vào INC-02.2; ticket nhầm AMS chuyển tay.</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-11</td><td>Ảnh App mờ một phần?</td><td>Owner: (a) so phần đọc được, phần còn lại <code>unchecked</code> + câu (bảng so).</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-12</td><td>Route GET của PIM portal cho chi tiết UPC và mẫu thông số?</td><td>Owner gửi request thật 2026-11-23. Mẫu: <code>GET /api/attribute/template</code> (<code>AttributeController.cs</code>), là khung không giá trị; step 2 = thông số kỹ thuật (AD-19). Chi tiết UPC: chuyển OQ-13.</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-13</td><td>Route + response chi tiết UPC?</td><td>Owner gửi 2026-11-23: <code>GET /api/product/upc/get-by-upc/{upc}</code> (Bearer người dùng); cấu trúc + allowlist ở AD-20.</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-14</td><td>Response chi tiết SKU — thông số kỹ thuật ở đâu?</td><td>Owner gửi 2026-11-23: <code>GET /api/product/sku/get-by-sku?sku=</code>; thông số kỹ thuật ở <code>attributeValues</code> cấp SKU (R-4, R-5, AD-21).</td><td>2026-11-23</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>docs/specs/ams-inc-02-1-aegis.html</code> (#2321), <code>docs/specs/ams-inc-02-3-aegis.html</code> (#2053), INC-18.1 (OQ-21..OQ-23), INC-03.1 / INC-12.1 (chuỗi OCR).</li>
+      <li>Quy chuẩn <code>docs/ams-e2e-flow-standard.md</code> (workspace, ngoài repo); workbook AMS-Top20-usecase-v02 sheet "Bước" + "Use case" dòng INC-02.2.</li>
+      <li>Packs <code>ams-w4-channel-integration-check.json</code>, <code>ams-w1-ticket-coordination.json</code>, <code>ams-w2-order-payment-investigation.json</code>, <code>library-ict-product.json</code>.</li>
+      <li>aegis <code>kong-routes/apis/ict-bff-before-order/</code>, <code>ict-fulltext-search-service/</code>, <code>ict-pim-product-v2-node/</code>.</li>
+      <li>RAI (chuỗi ICT): <code>ict-bff-online-service</code> (<code>product.controller.ts</code>), <code>ict-pim/pim-portal</code> (<code>ProductController.cs</code>, <code>ProductUnitController.cs</code>, <code>Dtos/UPC/UpcSkuDto.cs</code>, <code>Dtos/SKU/SkuFilterRequestDto.cs</code>), <code>ict-pim/pim-core</code>, <code>ict-biz-processor/be-pim-product-v2</code> (<code>product-rsaa.controller.ts</code>; dự phòng). Nguồn CMS đã khảo sát rồi bỏ (bản nháp 2): <code>fpt-shop-revamp/cms-core-service</code>, <code>cms-api-service</code>.</li>
+      <li>Issue W1-02 PL rỗng #2386; hold lỗi hệ thống #2352; bài học ranh giới #2323.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-21</h3>
+    <p>Tự rà bản nháp 1 theo checklist §8 quy chuẩn và khuôn INC-02.1: không còn mock, đọc bằng Monitor, một handoff mỗi lượt, PL không là mã kết luận. Điểm mở: nguồn thông tin chi tiết (OQ-1) quyết định phạm vi luật. Chưa có G8 (chưa code).</p>
+    <h3>Pass 2 — 2026-11-21</h3>
+    <p>Ghi câu trả lời owner OQ-1..OQ-6 + khảo sát chỉ đọc. Thay luật «nhóm có / rỗng» bằng so thông số BE (PIM + mẫu CMS) ↔ FE (BFF / ảnh App); bỏ <code>info_*</code>, thêm <code>spec_match</code> / <code>spec_mismatch</code> / <code>spec_unchecked</code>. Rà lại §8: thêm <code>jira-files</code> <code>skill_owner_secret</code> (lệch đã có ở INC-03.1), OCR lỗi ⇒ Monitor. Bỏ từ khoá «CMS» đơn lẻ (12 nhầm trên 40 ticket). Không đưa mã ticket / tên người / host nội bộ vào spec. Mở OQ-7..OQ-11. Owner chốt OQ-9 (đọc CMS bằng Monitor, chỉ GET — AD-18), OQ-8 thu hẹp về endpoint / domain. Chưa có G8 (chưa code).</p>
+    <h3>Pass 3 — 2026-11-23</h3>
+    <p>Ghi câu trả lời owner OQ-7, OQ-8, OQ-11. Bỏ hẳn nguồn CMS (bảng khảo sát, tool aegis, bước <code>s02b</code>, trạng thái <code>not_in_template</code>, golden case 6). Nguồn BE = PIM portal (RAI: <code>ict-pim/pim-portal</code>); ghi lý do chọn portal thay <code>be-pim-product-v2</code> (AD-15). Rà lại an toàn: portal có route ghi, có route POST không kiểm quyền ⇒ AD-18 chỉ 2 GET + test âm liệt kê path ghi; cắt tài khoản người tạo / sửa khỏi allowlist (PII nhân viên). Không ghi host / domain thật (chỉ tên logic <code>pim-portal-gateway</code>). Mở OQ-12 (route chi tiết UPC). Còn chờ owner: OQ-10, OQ-12, approve. Chưa có G8 (chưa code).</p>
+    <h3>Pass 4 — 2026-11-23</h3>
+    <p>OQ-12 theo request thật của owner. Xác nhận <code>api/attribute/template</code> trong code; template là khung (142 thông số, không giá trị), khớp FE theo <code>propertyName</code> 116/118, tên nhóm 17/17. Allowlist template chỉ giữ tên / nhãn / nhóm (~18 KB thay ~590 KB), cắt <code>option</code>. Route aegis 3 GET. Chi tiết UPC (nơi có giá trị) chưa định vị ⇒ OQ-13. Không đưa dữ liệu file owner vào repo, không ghi host. Còn chờ owner: OQ-10, OQ-13, approve. Chưa có G8 (chưa code).</p>
+    <h3>Pass 5 — 2026-11-23</h3>
+    <p>OQ-13 theo request thật của owner: route chi tiết UPC = <code>upc/get-by-upc/{upc}</code> (khớp <code>GetByUPCAsync</code> trong code). Giá trị cấp UPC chỉ là trường hành chính ⇒ thêm bước <code>sku/{id}</code> (có trong code, quyền <code>PIM_SKU_View</code>) và OQ-14 xin response SKU. Allowlist get-by-upc cắt tên nhân viên tạo / sửa (PII). Route aegis 4 GET. Không chép dữ liệu owner, không ghi host. Còn chờ owner: OQ-14, approve (OQ-10 chốt ở Pass 6). Chưa có G8 (chưa code).</p>
+    <h3>Pass 6 — 2026-11-23</h3>
+    <p>Ghi quyết định owner OQ-10 (a). Không đổi thiết kế. Còn chờ owner: OQ-14, approve.</p>
+    <h3>Pass 7 — 2026-11-23</h3>
+    <p>OQ-14 theo request thật của owner: thông số kỹ thuật ở cấp SKU (<code>get-by-sku</code>). Chốt chuỗi đọc BE (get-by-sku → get-by-upc → template type=SKU; sku/filter chỉ khi chỉ có UPC). Thêm so theo tập giá trị, ghép đơn vị, bỏ thuộc tính nội bộ. Kiểm trang công khai «máy đổi trả»: mã <code>?sku=</code> dài có dạng số định danh máy ⇒ AD-21 cấm đưa vào output. Không chép dữ liệu owner, không ghi host. Không còn OQ chặn; chờ <code>approve spec ams-inc-02-2-aegis</code>. Chưa có G8 (chưa code).</p>
+    <h3>Pass 8 — 2026-11-23 (G8 Senior Architect Review)</h3>
+    <p>Review độc lập cả 2 repo (AgentOS <code>feat/2389-ams-inc-02-2-aegis</code> trên <code>dae41cd2</code> + aegis <code>feat/ict-pim-portal-read</code> trên <code>4cb1eb51</code>). Kết quả trước sửa: <b>0 P0, 1 P1, 4 P2, 2 P3</b>. Đã sửa toàn bộ phần actionable: (1) <b>P1-1</b> cập nhật 5 test pin version W1 sau rebase <code>dae41cd2</code> (<code>test_s1_w1_pack</code>, <code>test_ams_2126_sr231_pack</code> → <code>ams_use_case_fields 1.25.0</code>; <code>test_ams_2054_inc031_followups</code>, <code>test_ams_2190_handoff_version_rsa_403</code>, <code>test_ams_2394_inc211_required_fields</code> → <code>wf_ams_w1_01 1.57.4</code>); (2) <b>P2-1</b> giữ <code>link_slug</code> và không sinh <code>typed_note</code> giả khi W1-01 truyền <code>sku</code> trùng <code>?sku=</code> trong link ticket; (3) <b>P2-2</b> giữ mã 12 số gắn nhãn <code>SKU</code> là SKU (không ép sang UPC), gắn cờ <code>used_device</code> cho link <code>may-doi-tra/</code> không <code>?sku=</code> và dùng <code>sku_label</code> trong <code>default_note</code> để không lộ mã máy đổi trả; (4) <b>P2-3</b> bỏ <code>minLength: 1</code> ở tham số tuỳ chọn <code>upc</code> trong fixture <code>ict-pim-portal-read.json</code>; (5) <b>P3-1</b> tách import E401 trong 3 file test aegis; (6) <b>P3-2</b> đổi <code>inputs[].type</code> của <code>product_id</code> / <code>step_id</code> trong <code>library-ict-pim-portal.json</code> sang <code>integer</code> khớp OpenAPI aegis. Còn lại duy nhất <b>P2-4</b> (đo live upstream CI cho BFF 404 và body rỗng <code>getSpecTemplate</code> — ghi vào T-2 vì chưa có route Kong CI <code>pim-portal</code>). Chạy lại toàn bộ gate sau sửa: aegis <code>build.py lint</code> ok, 36 tests OK, ruff clean; AgentOS <code>pack_lint</code> 0, <code>check_pack_versions</code> rc 0, golden 36/36 strict 1.0 / <code>_broken</code> rc 1, <code>compare_tests</code> 15 module 0 đỏ mới, <code>ruff</code> clean, <code>secret-scan</code> CLEAN. 0 P0–P2 còn lại cho phạm vi offline; EKS chưa chạy (chưa có context <code>eks-agentos-dev</code>).</p>
+  </section>
+
+</div>
+</body>
+</html>

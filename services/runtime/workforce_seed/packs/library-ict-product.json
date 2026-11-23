@@ -1,13 +1,14 @@
 {
   "pack_id": "library-ict-product",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the FPTShop product page + CMS image reads served by aegis (spec ams-inc-02-3-aegis AD-9, R-1 / R-2 / R-3): ict-product-read (ict-bff-before-order — variant, images, CMS description by slug) and ict-product-search (ict-fulltext-search-service — SKU to slug).",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case; tool contract = tools/mcp_mock/fixtures/<server>.json (the aegis response.select). Read only (L0); auth lc-sso tenant fsh ⇒ credential required = the runner's own token (the pack's mcp_servers row says transport aegis). Product data is public: no customer / employee / bank field exists.",
     "Every output is OPTIONAL (SkillSpecOutput has no optional flag): the tool's output_schema has required [] and nullable types because GJSON multipath omits a missing field; a consumer reads a field through a guard / ${ref?}, never assumes it. An unknown slug: getProductVariant a tool error 404 (read softly, on_tool_error degrade); getProductImages / getProductDescription {} (200 data null); getProductsBySkus items [].",
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-02.3 = fptshop).",
-    "Contract test: services/tests/test_ict_product_library_defs.py. The aegis MR is not delivered yet: the contracts follow the real answers of 2026-11-17 (estore-pdp-api-ten-anh); the not-found mappings are unverified."
+    "Contract test: services/tests/test_ict_product_library_defs.py. The aegis MR is not delivered yet: the contracts follow the real answers of 2026-11-17 (estore-pdp-api-ten-anh); the not-found mappings are unverified.",
+    "1.2.0 (spec ams-inc-02-2-aegis R-3, AD-14, #2389): + mcp_ict_product_read_get_product_attributes 1.0.0 (getProductAttributes = BFF GET /public/product/attribute?slug=<slug>?sku=<SKU>, the spec table of the product page); a HARD read (401 ⇒ awaiting_login on the Monitor's session); an unknown slug answers {} (unverified until the aegis MR is called on CI)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -329,23 +330,74 @@
           }
         ],
         "outputs": [
-          {"name": "promotionCode", "type": "string"},
-          {"name": "promotionName", "type": "string"},
-          {"name": "promotionDisplayName", "type": "string"},
-          {"name": "programType", "type": "string"},
-          {"name": "promotionType", "type": "string"},
-          {"name": "fromDate", "type": "string"},
-          {"name": "toDate", "type": "string"},
-          {"name": "fromHour", "type": "string"},
-          {"name": "toHour", "type": "string"},
-          {"name": "itemCode", "type": "string"},
-          {"name": "itemName", "type": "string"},
-          {"name": "price", "type": "number"},
-          {"name": "discountPrice", "type": "number"},
-          {"name": "finalPrice", "type": "number"},
-          {"name": "status", "type": "integer"},
-          {"name": "channels", "type": "array"},
-          {"name": "totalQuota", "type": "integer"}
+          {
+            "name": "promotionCode",
+            "type": "string"
+          },
+          {
+            "name": "promotionName",
+            "type": "string"
+          },
+          {
+            "name": "promotionDisplayName",
+            "type": "string"
+          },
+          {
+            "name": "programType",
+            "type": "string"
+          },
+          {
+            "name": "promotionType",
+            "type": "string"
+          },
+          {
+            "name": "fromDate",
+            "type": "string"
+          },
+          {
+            "name": "toDate",
+            "type": "string"
+          },
+          {
+            "name": "fromHour",
+            "type": "string"
+          },
+          {
+            "name": "toHour",
+            "type": "string"
+          },
+          {
+            "name": "itemCode",
+            "type": "string"
+          },
+          {
+            "name": "itemName",
+            "type": "string"
+          },
+          {
+            "name": "price",
+            "type": "number"
+          },
+          {
+            "name": "discountPrice",
+            "type": "number"
+          },
+          {
+            "name": "finalPrice",
+            "type": "number"
+          },
+          {
+            "name": "status",
+            "type": "integer"
+          },
+          {
+            "name": "channels",
+            "type": "array"
+          },
+          {
+            "name": "totalQuota",
+            "type": "integer"
+          }
         ],
         "operations": [
           {
@@ -367,6 +419,73 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-product-read.getProductPromotions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_product_read_get_product_attributes",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-product-read",
+      "tools": [
+        "getProductAttributes"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "slug",
+          "description": "Slug sản phẩm có tiền tố danh mục, kèm ?sku=<SKU> để đúng biến thể",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_product_read_get_product_attributes",
+        "name": "Đọc thông số kỹ thuật trên trang chi tiết Web/App FPTShop theo slug (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc thông số kỹ thuật hiển thị trên trang chi tiết sản phẩm Web/App FPTShop theo slug (kèm ?sku= để đúng biến thể; GET /api/bff-before-order/v1/public/product/attribute, kênh web): mã SKU, loại hàng, các nhóm thông số (tên nhóm, propertyName, tên hiển thị, giá trị). Không có sản phẩm ⇒ {}. Chỉ đọc — qua aegis (ict-product-read).",
+        "inputs": [
+          {
+            "name": "slug",
+            "type": "string",
+            "required": true,
+            "description": "Slug sản phẩm có tiền tố danh mục, kèm ?sku=<SKU> để đúng biến thể"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "skuCode",
+            "type": "string"
+          },
+          {
+            "name": "productType",
+            "type": "object"
+          },
+          {
+            "name": "groups",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_product_attributes",
+            "kind": "fetch",
+            "description": "Đọc thông số kỹ thuật hiển thị trên trang chi tiết sản phẩm Web/App FPTShop theo slug (kèm ?sku= để đúng biến thể; GET /api/bff-before-order/v1/public/product/attribute, kênh web): mã SKU, loại hàng, các nhóm thông số (tên nhóm, propertyName, tên hiển thị, giá trị). Không có sản phẩm ⇒ {}. Chỉ đọc — qua aegis (ict-product-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-product-read",
+              "tool": "getProductAttributes",
+              "idempotency": "none",
+              "arguments": {
+                "slug": "${slug}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-product-read.getProductAttributes"
         }
       }
     }
