@@ -70,7 +70,8 @@
     },
     {
       "allow_tools": [
-        "getOrderByOrderCode"
+        "getOrderByOrderCode",
+        "getOrderCheckSnapshot"
       ],
       "delegation_level": "L0",
       "server_key": "ict-order-read",
@@ -82,6 +83,15 @@
       ],
       "delegation_level": "L0",
       "server_key": "ict-payment-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getPosOrderStatus"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — trạng thái đơn trên POS",
+      "server_key": "ict-pos-order-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -138,15 +148,6 @@
       "delegation_level": "L0",
       "display_name": "OmniSupport",
       "server_key": "omni",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "get_order"
-      ],
-      "delegation_level": "L0",
-      "display_name": "POS",
-      "server_key": "pos",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -964,6 +965,10 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso"
+        },
         "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
         "steps": [
           {
@@ -1194,11 +1199,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_02_3",
-        "mcp_server_strategies": {
-          "ict-product-read": "item_actor_sso",
-          "ict-product-search": "item_actor_sso"
-        }
+        "workflow_id": "wf_ams_inc_02_3"
       },
       "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",
@@ -2017,13 +2018,46 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#0.1",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả (mã đơn, mã shop), tệp đính kèm, Monitor (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#0.2",
+            "title": "Cổng đầu vào: mã đơn + mã shop (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), ảnh / clip đính kèm, Monitor của ticket, lý do khi chưa đọc được ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "id": "s01_get_order_check_snapshot",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
-              "version": "1.0.0"
+              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#1",
             "title": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
@@ -2031,14 +2065,14 @@
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s01_get_order_check_snapshot"
             ],
-            "id": "s02a_get_order",
+            "id": "s02a_get_pos_order_status",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_pos_get_order",
+              "skill_id": "mcp_ict_pos_order_read_get_pos_order_status",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.1",
@@ -2047,25 +2081,24 @@
           },
           {
             "depends_on": [
-              "s02a_get_order"
+              "s02a_get_pos_order_status"
             ],
-            "id": "s02b_compare",
+            "id": "s02b_facts",
             "params": {
-              "compare_fields": "TODO_AUTHOR",
-              "keys": "TODO_AUTHOR",
-              "tolerance": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "keyed_reconcile",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.2",
-            "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS (2.2)",
+            "title": "Dữ kiện so RSA ↔ POS của lượt (một dòng): trạng thái hai bên theo bảng ánh xạ, thời gian tạo / hoàn tất, lịch sử đồng bộ, lỗi tra, kết luận cấp ticket",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02b_compare"
+              "s02b_facts"
             ],
             "id": "s03a_detect",
             "params": {
@@ -2083,45 +2116,104 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "id": "s03b_handoff",
+            "id": "s03b_conclusion",
             "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "pl"
-              ],
-              "handoff_inputs": "TODO_AUTHOR",
-              "item_key": "${issue_key}:conclusion",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "title": "Tra PL + đội + câu phản hồi theo kết luận (bảng kết luận INC-18.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03b_handoff"
+              "s03b_conclusion"
             ],
-            "id": "s03c_handoff",
+            "id": "s03c_result",
             "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.3",
+            "title": "Kết quả so trạng thái đơn RSA ↔ POS (Bước 4.1 + 4.3 + 4.6)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_result"
+            ],
+            "id": "s03d_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.4",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.2 + 4.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_evidence"
+            ],
+            "id": "s03e_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.5",
+            "title": "Ghi chú ticket, câu phản hồi (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_ticket_text"
+            ],
+            "id": "s03f_reply_handoff",
+            "params": {
+              "allowed_targets": "TODO_AUTHOR",
               "handoff_inputs": "TODO_AUTHOR",
-              "target_workflow": "wf_ams_w1_04"
+              "target_workflow": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.6.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.6",
+            "title": "Bước 8: chuyển WF-W1-04 (thiếu mã đơn, khớp, RSA chưa hoàn tất, hoặc ghi chú Monitor khi lỗi hệ thống), giữ nguyên trạng thái ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03f_reply_handoff"
+            ],
+            "id": "s03g_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.6.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.7)",
             "type": "ai_generated"
           }
         ],

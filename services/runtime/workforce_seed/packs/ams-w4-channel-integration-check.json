@@ -6,7 +6,8 @@
     "Approver role ams.approver = AMS (approver-executor-split R-9, as W1; was the platform.admin stand-in of OQ-W1-2).",
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-    "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it."
+    "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it.",
+    "#2307 (spec ams-inc-18-1-aegis bản nháp 10, B duyệt; owner 2026-11-23 bảng kết luận riêng): wf_ams_inc_18_1 1.2.0 — đọc ticket (jira-requester-read 1.1.0, chủ quy trình), RSA ICT (ict-order-read getOrderCheckSnapshot 1.0.0) và POS (ict-pos-order-read getPosOrderStatus, DB POS chỉ đọc qua agentos-mcps) bằng SSO của Monitor ticket (for_each.actor_from, mcp_server_strategies item_actor_sso); bảng ams_w4_status_map / ams_w4_pos_status / ams_w4_inc_18_1_conclusions (không mở rộng ams_w4_conclusions); đúng một chuyển giao mỗi lượt: lệch ⇒ WF-W1-02 PL ICT1 (khuôn quy chuẩn §4.2), khớp / RSA chưa hoàn tất / thiếu mã đơn ⇒ WF-W1-04 có greeting, lỗi hệ thống ⇒ WF-W1-04 chỉ cho Monitor (degraded), ticket không đọc được / chưa có Monitor ⇒ degraded không chuyển giao. Không còn gọi mock rsa-by-project / pos."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -72,7 +73,8 @@
     },
     {
       "allow_tools": [
-        "getOrderByOrderCode"
+        "getOrderByOrderCode",
+        "getOrderCheckSnapshot"
       ],
       "base_url": "http://mcp-mock-ict-order-read.agentos.svc.cluster.local:8000/mcp/ict-order-read",
       "delegation_level": "L0",
@@ -87,6 +89,17 @@
       "base_url": "http://mcp-mock-ict-payment-read.agentos.svc.cluster.local:8000/mcp/ict-payment-read",
       "delegation_level": "L0",
       "server_key": "ict-payment-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getPosOrderStatus"
+      ],
+      "base_url": "http://mcp-mock-ict-pos-order-read.agentos.svc.cluster.local:8000/mcp/ict-pos-order-read",
+      "delegation_level": "L0",
+      "display_name": "FPTShop — trạng thái đơn trên POS",
+      "server_key": "ict-pos-order-read",
       "token_strategy": "user",
       "transport": "aegis"
     },
@@ -150,15 +163,6 @@
       "delegation_level": "L0",
       "display_name": "OmniSupport",
       "server_key": "omni",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "get_order"
-      ],
-      "delegation_level": "L0",
-      "display_name": "POS",
-      "server_key": "pos",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -349,6 +353,284 @@
           "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
           "team": "",
           "use_case": "INC-02.3"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        },
+        {
+          "name": "team",
+          "type": "string"
+        },
+        {
+          "name": "requester_action",
+          "type": "string"
+        }
+      ],
+      "description": "INC-18.1 (spec ams-inc-18-1-aegis R-6 / AD-21 / AD-26; owner 2026-11-23: bảng riêng, không mở rộng ams_w4_conclusions): kết luận nghiệp vụ → PL / đội (lệch ⇒ WF-W1-02 PL ICT1, đội ict) hoặc câu việc cần làm cho requester (khớp / RSA chưa hoàn tất ⇒ WF-W1-04). Lỗi hệ thống (status_unmapped, order_code_rejected, lookup_error) và chưa sẵn sàng (ticket_unreadable, no_monitor) không tra bảng: câu cho Monitor / AMS ở bước ghi chú.",
+      "name": "ams_w4_inc_18_1_conclusions",
+      "rows": [
+        {
+          "conclusion": "pos_not_received",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "requester_action": "",
+          "team": "ict",
+          "use_case": "INC-18.1"
+        },
+        {
+          "conclusion": "pos_not_completed",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "requester_action": "",
+          "team": "ict",
+          "use_case": "INC-18.1"
+        },
+        {
+          "conclusion": "status_mismatch",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "project": "FADS",
+          "requester_action": "",
+          "team": "ict",
+          "use_case": "INC-18.1"
+        },
+        {
+          "conclusion": "matched",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "Nhờ anh/chị kiểm tra lại trạng thái đơn trên mRSA và POS theo kết quả trên; nếu vẫn thấy lệch, phản hồi lại ticket kèm ảnh màn hình mới nhất của cả hai bên.",
+          "team": "",
+          "use_case": "INC-18.1"
+        },
+        {
+          "conclusion": "rsa_not_completed",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "Đơn chưa hoàn tất trên mRSA nên POS chưa nhận lần hoàn tất là đúng luồng; nhờ anh/chị hoàn tất đơn trên mRSA, nếu sau khi hoàn tất vẫn lệch thì phản hồi lại ticket.",
+          "team": "",
+          "use_case": "INC-18.1"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "side",
+          "type": "string"
+        },
+        {
+          "name": "raw",
+          "type": "string"
+        },
+        {
+          "name": "canonical",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        }
+      ],
+      "description": "INC-18.1 (spec ams-inc-18-1-aegis AD-8, AD-19): trạng thái đơn RSA ICT (orderStatus) và chứng từ POS (ORDR.DocStatus) → nhóm so sánh canonical. Mã RSA / POS ngoài bảng ⇒ kết luận status_unmapped (Monitor kiểm tay).",
+      "name": "ams_w4_status_map",
+      "rows": [
+        {
+          "canonical": "hoan_tat",
+          "name": "Hoàn tất",
+          "note": "",
+          "raw": "4",
+          "side": "order"
+        },
+        {
+          "canonical": "hoan_tat_coc",
+          "name": "Hoàn tất cọc",
+          "note": "",
+          "raw": "6",
+          "side": "order"
+        },
+        {
+          "canonical": "huy",
+          "name": "Hủy",
+          "note": "",
+          "raw": "2",
+          "side": "order"
+        },
+        {
+          "canonical": "tra_toan_bo",
+          "name": "Trả hàng toàn phần",
+          "note": "",
+          "raw": "3",
+          "side": "order"
+        },
+        {
+          "canonical": "tra_mot_phan",
+          "name": "Trả hàng một phần",
+          "note": "",
+          "raw": "5",
+          "side": "order"
+        },
+        {
+          "canonical": "chua_hoan_tat",
+          "name": "Cần xử lý",
+          "note": "",
+          "raw": "1",
+          "side": "order"
+        },
+        {
+          "canonical": "hoan_tat",
+          "name": "Hoàn tất",
+          "note": "",
+          "raw": "F",
+          "side": "pos"
+        },
+        {
+          "canonical": "hoan_tat_coc",
+          "name": "Hoàn tất thu cọc",
+          "note": "",
+          "raw": "D",
+          "side": "pos"
+        },
+        {
+          "canonical": "huy",
+          "name": "Hủy",
+          "note": "",
+          "raw": "C",
+          "side": "pos"
+        },
+        {
+          "canonical": "tra_toan_bo",
+          "name": "Đã trả hàng",
+          "note": "",
+          "raw": "T",
+          "side": "pos"
+        },
+        {
+          "canonical": "tra_mot_phan",
+          "name": "Đang trả hàng",
+          "note": "W = Đang trả hàng — cần xác nhận nghiệp vụ.",
+          "raw": "W",
+          "side": "pos"
+        },
+        {
+          "canonical": "chua_hoan_tat",
+          "name": "Chờ xử lý",
+          "note": "",
+          "raw": "N",
+          "side": "pos"
+        },
+        {
+          "canonical": "chua_hoan_tat",
+          "name": "Mở",
+          "note": "",
+          "raw": "O",
+          "side": "pos"
+        },
+        {
+          "canonical": "chua_hoan_tat",
+          "name": "Lưu",
+          "note": "",
+          "raw": "S",
+          "side": "pos"
+        },
+        {
+          "canonical": "chua_hoan_tat",
+          "name": "Đã duyệt",
+          "note": "",
+          "raw": "A",
+          "side": "pos"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        }
+      ],
+      "description": "INC-18.1 (spec ams-inc-18-1-aegis AD-19, B cung cấp 2026-11-19): 9 mã trạng thái chứng từ POS (ORDR.DocStatus) → tên hiển thị.",
+      "name": "ams_w4_pos_status",
+      "rows": [
+        {
+          "code": "N",
+          "label": "Chờ xử lý"
+        },
+        {
+          "code": "O",
+          "label": "Mở"
+        },
+        {
+          "code": "F",
+          "label": "Hoàn tất"
+        },
+        {
+          "code": "D",
+          "label": "Hoàn tất thu cọc"
+        },
+        {
+          "code": "S",
+          "label": "Lưu"
+        },
+        {
+          "code": "T",
+          "label": "Đã trả hàng"
+        },
+        {
+          "code": "W",
+          "label": "Đang trả hàng"
+        },
+        {
+          "code": "C",
+          "label": "Hủy"
+        },
+        {
+          "code": "A",
+          "label": "Đã duyệt"
         }
       ],
       "version": "1.0.0"
@@ -4607,7 +4889,7 @@
           {
             "label": "Loại ticket",
             "name": "issue_type",
-            "required": true,
+            "required": false,
             "type": "string",
             "x-agentos-derive": {
               "from_tool": [
@@ -4625,10 +4907,37 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
-            "required": true,
+            "note": "Một mã đơn (W1-01 chuyển giao hoặc AMS nhập) — thắng mã trong ticket. Bỏ trống thì đọc mã đơn từ tiêu đề + mô tả ticket; ticket phải có đúng một mã.",
+            "pattern": "^[A-Za-z0-9]{20,32}$",
+            "required": false,
             "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
+            "x-agentos-pattern-reason": "Mã đơn FPTShop gồm 20–32 chữ hoặc số, không có khoảng trắng hay dấu gạch."
+          },
+          {
+            "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Mã shop của đơn (W1-01 chuyển giao hoặc AMS nhập). Bỏ trống thì đọc từ ticket; chỉ để đối chiếu, không bắt buộc.",
+            "pattern": "^[0-9]{5}$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Mã shop FPT Shop gồm 5 chữ số."
+          },
+          {
+            "advanced": true,
+            "label": "Người nhận chỉ định (username Jira)",
+            "name": "assignee",
+            "note": "Chỉ khi template / ticket chỉ định người nhận cho nhánh lệch (WF-W1-02 ưu tiên giá trị này). Bỏ trống ⇒ theo đội ict của kết luận.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           },
           {
             "advanced": true,
@@ -4714,8 +5023,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4822,15 +5131,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã shop",
-            "name": "shop_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
             "name": "shop_address",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4896,6 +5196,15 @@
             "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
@@ -4980,123 +5289,660 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso",
+          "ict-pos-order-read": "item_actor_sso",
+          "jira-requester-read": "skill_owner_secret"
+        },
         "name": "INC-18.1 - Lỗi lệch trạng thái đơn hàng RSA và POS",
+        "result_steps": [
+          {
+            "columns": [
+              "code",
+              "shop",
+              "rsa_status_text",
+              "rsa_created",
+              "rsa_completed",
+              "pos_status_text",
+              "sync_completed",
+              "check_id",
+              "reason",
+              "detail"
+            ],
+            "headline": "reason",
+            "key_columns": [
+              "code",
+              "rsa_status_text",
+              "pos_status_text",
+              "check_id"
+            ],
+            "labels": {
+              "check_id": "Kết luận",
+              "code": "Mã đơn",
+              "detail": "Chi tiết",
+              "pos_status_text": "Trạng thái POS",
+              "reason": "Lý do",
+              "rsa_completed": "mRSA — thời gian hoàn tất",
+              "rsa_created": "mRSA — thời gian tạo",
+              "rsa_status_text": "Trạng thái mRSA",
+              "shop": "Mã shop",
+              "sync_completed": "POS — đồng bộ hoàn tất lúc"
+            },
+            "step": "s03c_result",
+            "value_labels": {
+              "check_id": {
+                "lookup_error": "Chưa tra được",
+                "matched": "Khớp mRSA ↔ POS",
+                "need_code": "Thiếu mã đơn",
+                "no_monitor": "Chưa có Monitor",
+                "order_code_rejected": "POS từ chối mã đơn",
+                "pos_not_completed": "POS chưa nhận lần hoàn tất: PL ICT1",
+                "pos_not_received": "POS chưa nhận đơn: PL ICT1",
+                "rsa_not_completed": "mRSA chưa hoàn tất",
+                "status_mismatch": "Lệch trạng thái: PL ICT1",
+                "status_unmapped": "Mã trạng thái ngoài bảng",
+                "ticket_unreadable": "Chưa đọc được ticket"
+              }
+            }
+          }
+        ],
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "order_code": "${order_code}"
+              "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#1",
-            "title": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#0.1",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả (mã đơn, mã shop), tệp đính kèm, Monitor (0.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s00a_jira_get_issue"
             ],
-            "id": "s02a_get_order",
-            "params": {
-              "order_code": "${order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_pos_get_order",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.1",
-            "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS (2.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02a_get_order"
-            ],
-            "id": "s02b_compare",
+            "id": "s00b_ticket_facts",
             "inputs": {
-              "left": [
+              "rows": [
                 {
-                  "completed_at": "${s01_get_order.completed_at?}",
-                  "created_at": "${s01_get_order.created_at}",
-                  "order_code": "${order_code}",
-                  "status": "${s01_get_order.status}"
-                }
-              ],
-              "right": [
-                {
-                  "completed_at": "${s02a_get_order.completed_at?}",
-                  "created_at": "${s02a_get_order.created_at}",
-                  "order_code": "${order_code}",
-                  "status": "${s02a_get_order.status}"
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "error": "${s00a_jira_get_issue.tool_error?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "typed_code": "${order_code?}",
+                  "typed_shop": "${shop_code?}"
                 }
               ]
             },
             "params": {
-              "compare_fields": [
-                "status",
-                "created_at",
-                "completed_at"
-              ],
-              "keys": [
-                "order_code"
-              ],
-              "tolerance": 0
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "max_text_chars",
+                  "expr": "10000"
+                },
+                {
+                  "as": "code_pattern",
+                  "expr": "'(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,32}(?![A-Za-z0-9])'"
+                },
+                {
+                  "as": "shop_pattern",
+                  "expr": "'(?i)(?:(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*|^\\\\s*\\\\[?)([0-9]{5})(?![0-9])'"
+                },
+                {
+                  "as": "ticket_error",
+                  "expr": "cell_text(col['error'])"
+                },
+                {
+                  "as": "ticket_read",
+                  "expr": "1 if col['ticket_error'] == '' else 0"
+                },
+                {
+                  "as": "ticket_error_text",
+                  "expr": "'' if col['ticket_read'] == 1 else map_value(col['ticket_error'], {'http': 'Jira trả lỗi khi đọc ticket', 'timeout': 'Jira không trả lời kịp', 'auth': 'không có quyền đọc ticket', 'not_permitted': 'không có quyền đọc ticket', 'not_found': 'không tìm thấy ticket', 'sso_required': 'cần đăng nhập SSO công ty', 'sso_relogin': 'cần đăng nhập lại SSO công ty', 'policy': 'nền tảng chặn lời gọi Jira', 'ssrf': 'nền tảng chặn lời gọi Jira', 'schema': 'dữ liệu Jira trả về không đúng dạng'}, 'lỗi hệ thống')"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "cell_text(col['monitor_email']) if col['ticket_read'] == 1 else ''"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor'] != '' else 0"
+                },
+                {
+                  "as": "text_too_long",
+                  "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
+                },
+                {
+                  "as": "found",
+                  "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['code_pattern'])"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "[c for i, c in enumerate(col['found']) if c not in col['found'][:i]]"
+                },
+                {
+                  "as": "typed",
+                  "expr": "cell_text(col['typed_code'])"
+                },
+                {
+                  "as": "codes",
+                  "expr": "[col['typed']] if col['typed'] != '' else col['ticket_codes']"
+                },
+                {
+                  "as": "count",
+                  "expr": "len(col['codes'])"
+                },
+                {
+                  "as": "code",
+                  "expr": "col['codes'][0] if col['count'] == 1 else ''"
+                },
+                {
+                  "as": "source",
+                  "expr": "'typed' if col['typed'] != '' else 'ticket'"
+                },
+                {
+                  "as": "codes_text",
+                  "expr": "join_text(col['codes'], ', ')"
+                },
+                {
+                  "as": "typed_note",
+                  "expr": "(' Mã đơn nhập khi chạy (' + col['typed'] + ') không có trong ticket' + ((' (ticket ghi: ' + join_text(col['ticket_codes'], ', ') + ')') if len(col['ticket_codes']) > 0 else '') + '.') if col['typed'] != '' and col['ticket_read'] == 1 and col['text_too_long'] == 0 and col['typed'] not in col['ticket_codes'] else ''"
+                },
+                {
+                  "as": "ticket_shop",
+                  "expr": "('' if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['shop_pattern'], 1)) or ''"
+                },
+                {
+                  "as": "shop",
+                  "expr": "cell_text(col['typed_shop']) or col['ticket_shop']"
+                },
+                {
+                  "as": "media_files",
+                  "expr": "[a for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and regex_match(cell_text(map_value('mime_type', a, '')) + ' ' + cell_text(map_value('filename', a, '')), '(?i)(^(image|video)/|[.](jpe?g|png|heic|heif|webp|gif|mp4|mov)$)')]"
+                },
+                {
+                  "as": "has_media",
+                  "expr": "1 if len(col['media_files']) > 0 else 0"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[x for x in [(('mã đơn hàng (mô tả ticket dài hơn 10.000 ký tự nên quy trình chưa đọc mã từ mô tả — ghi mã đơn ngắn gọn ở đầu mô tả)') if col['text_too_long'] == 1 else 'mã đơn hàng') if col['count'] == 0 else '', ('đúng một mã đơn hàng (ticket có ' + cell_text(col['count']) + ' mã: ' + col['codes_text'] + ')') if col['count'] > 1 else ''] if x != '']"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing'], ', ')"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if len(col['missing']) == 0 else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "1 if col['ticket_read'] == 1 and col['ready'] == 1 and col['has_monitor'] == 1 else 0"
+                },
+                {
+                  "as": "lookup_items",
+                  "expr": "[{'code': col['code'], 'shop': col['shop'], 'monitor_email': col['monitor']}] if col['lookup'] == 1 else []"
+                },
+                {
+                  "as": "summary",
+                  "expr": "None"
+                },
+                {
+                  "as": "description",
+                  "expr": "None"
+                },
+                {
+                  "as": "attachments",
+                  "expr": "None"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "None"
+                },
+                {
+                  "as": "error",
+                  "expr": "None"
+                }
+              ]
             },
             "skill_ref": {
-              "skill_id": "keyed_reconcile",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.2",
-            "title": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS (2.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#0.2",
+            "title": "Cổng đầu vào: mã đơn + mã shop (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), ảnh / clip đính kèm, Monitor của ticket, lý do khi chưa đọc được ticket",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02b_compare"
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${order.monitor_email}",
+              "as": "order",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup_items}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1",
+            "id": "s01_get_order_check_snapshot",
+            "params": {
+              "order_code": "${order.code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#1",
+            "title": "Tra Web RSA / App mRSA (aegis ict-order-read, danh tính Monitor): trạng thái đơn, thời gian tạo, thời gian hoàn tất",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_order_check_snapshot"
+            ],
+            "for_each": {
+              "actor_from": "${pos.monitor_email}",
+              "as": "pos",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup_items}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1",
+            "id": "s02a_get_pos_order_status",
+            "params": {
+              "order_code": "${pos.code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pos_order_read_get_pos_order_status",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.1",
+            "title": "Tra POS (aegis ict-pos-order-read, DB POS chỉ đọc, danh tính Monitor): lịch sử đồng bộ OMS → POS và trạng thái chứng từ POS",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_pos_order_status"
+            ],
+            "id": "s02b_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "has_media": "${s00b_ticket_facts.rows_derived.0.has_media}",
+                  "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
+                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
+                  "pos_completed_at": "${s02a_get_pos_order_status.items.0.sync_completed_at?}",
+                  "pos_items": "${s02a_get_pos_order_status.items?}",
+                  "pos_labels": "${table.ams_w4_pos_status}",
+                  "pos_report": "${s02a_get_pos_order_status.report?}",
+                  "project": "${project_key}",
+                  "ready": "${s00b_ticket_facts.rows_derived.0.ready}",
+                  "rsa_created_at": "${s01_get_order_check_snapshot.items.0.createdDate?}",
+                  "rsa_items": "${s01_get_order_check_snapshot.items?}",
+                  "rsa_modified_at": "${s01_get_order_check_snapshot.items.0.modifiedDate?}",
+                  "rsa_report": "${s01_get_order_check_snapshot.report?}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "status_map": "${table.ams_w4_status_map}",
+                  "ticket_error": "${s00b_ticket_facts.rows_derived.0.ticket_error_text}",
+                  "ticket_read": "${s00b_ticket_facts.rows_derived.0.ticket_read}",
+                  "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note}",
+                  "use_case": "INC-18.1"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {
+                "pos_completed_at": "ISO8601",
+                "rsa_created_at": "ISO8601",
+                "rsa_modified_at": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "rsa_code",
+                  "expr": "cell_text(map_value('orderCode', ((col['rsa_items'] or [None])[0]), ''))"
+                },
+                {
+                  "as": "rsa_found",
+                  "expr": "1 if col['rsa_code'] != '' else 0"
+                },
+                {
+                  "as": "rsa_failed",
+                  "expr": "1 if col['lookup'] == 1 and col['rsa_found'] == 0 and ((cell_text(map_value('error', (col['rsa_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['rsa_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['rsa_report'] or [None])[0], ''))) if col['lookup'] == 1 else '') != '' else 0"
+                },
+                {
+                  "as": "pos_failed",
+                  "expr": "1 if col['lookup'] == 1 and ((cell_text(map_value('error', (col['pos_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['pos_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['pos_report'] or [None])[0], ''))) if col['lookup'] == 1 else '') != '' else 0"
+                },
+                {
+                  "as": "pos_rejected",
+                  "expr": "1 if col['pos_failed'] == 1 and regex_match(((cell_text(map_value('error', (col['pos_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['pos_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['pos_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)(status:? *422|invalid_arguments)') else 0"
+                },
+                {
+                  "as": "rsa_err_label",
+                  "expr": "('HTTP ' + regex_extract(((cell_text(map_value('error', (col['rsa_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['rsa_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['rsa_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)status:? *([0-9]{3})', 1)) if regex_extract(((cell_text(map_value('error', (col['rsa_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['rsa_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['rsa_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)status:? *([0-9]{3})', 1) else map_value(((cell_text(map_value('error', (col['rsa_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['rsa_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['rsa_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), {'timeout': 'quá thời gian chờ', 'http': 'lỗi HTTP', 'auth': 'chưa đăng nhập', 'not_permitted': 'Monitor chưa có quyền đọc', 'schema': 'dữ liệu trả về không đúng dạng', 'policy': 'nền tảng chặn lời gọi'}, 'lỗi hệ thống')"
+                },
+                {
+                  "as": "pos_err_label",
+                  "expr": "('HTTP ' + regex_extract(((cell_text(map_value('error', (col['pos_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['pos_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['pos_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)status:? *([0-9]{3})', 1)) if regex_extract(((cell_text(map_value('error', (col['pos_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['pos_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['pos_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)status:? *([0-9]{3})', 1) else map_value(((cell_text(map_value('error', (col['pos_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['pos_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['pos_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), {'timeout': 'quá thời gian chờ', 'http': 'lỗi HTTP', 'auth': 'chưa đăng nhập', 'not_permitted': 'Monitor chưa có quyền đọc', 'schema': 'dữ liệu trả về không đúng dạng', 'policy': 'nền tảng chặn lời gọi'}, 'lỗi hệ thống')"
+                },
+                {
+                  "as": "rsa_forbidden",
+                  "expr": "1 if regex_match(((cell_text(map_value('error', (col['rsa_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['rsa_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['rsa_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)(status:? *403|not_permitted|forbidden)') else 0"
+                },
+                {
+                  "as": "pos_forbidden",
+                  "expr": "1 if regex_match(((cell_text(map_value('error', (col['pos_report'] or [None])[0], '')) or cell_text(map_value('tool_error', ((col['pos_items'] or [None])[0]), '')) or cell_text(map_value('reason', (col['pos_report'] or [None])[0], ''))) if col['lookup'] == 1 else ''), '(?i)(status:? *403|not_permitted|forbidden)') else 0"
+                },
+                {
+                  "as": "error_text",
+                  "expr": "join_text([t for t in [('Monitor chưa có quyền đọc đơn trên mRSA' if col['rsa_forbidden'] == 1 else ('Tra đơn trên mRSA lỗi (' + col['rsa_err_label'] + ')')) if col['rsa_failed'] == 1 else '', ('Service POS từ chối mã đơn ' + cell_text(col['code']) + ' (HTTP 422)') if col['pos_rejected'] == 1 else ('Monitor chưa có quyền đọc trạng thái đơn trên POS' if col['pos_forbidden'] == 1 else ('Tra trạng thái đơn trên POS lỗi (' + col['pos_err_label'] + ')')) if col['pos_failed'] == 1 else '', ('mRSA không trả đơn ' + cell_text(col['code']) + ' (không có đơn với mã này)') if col['lookup'] == 1 and col['rsa_found'] == 0 and col['rsa_failed'] == 0 else ''] if t != ''], '; ')"
+                },
+                {
+                  "as": "rsa_status",
+                  "expr": "cell_text(map_value('orderStatus', ((col['rsa_items'] or [None])[0]), '')) if col['rsa_found'] == 1 else ''"
+                },
+                {
+                  "as": "rsa_canonical",
+                  "expr": "cell_text(map_value('canonical', (([r for r in (col['status_map'] or []) if r['side'] == 'order' and cell_text(r['raw']) == col['rsa_status']] + [None])[0]), ''))"
+                },
+                {
+                  "as": "rsa_status_text",
+                  "expr": "((cell_text(map_value('name', (([r for r in (col['status_map'] or []) if r['side'] == 'order' and cell_text(r['raw']) == col['rsa_status']] + [None])[0]), '')) or cell_text(map_value('orderStatusName', ((col['rsa_items'] or [None])[0]), ''))) + ' (' + col['rsa_status'] + ')') if col['rsa_status'] != '' else ''"
+                },
+                {
+                  "as": "rsa_created",
+                  "expr": "dt_text(dt_in_zone(col['rsa_created_at'], run_zone), 'dd/MM/yyyy HH:mm') if col['rsa_found'] == 1 and not_null(col['rsa_created_at']) else ''"
+                },
+                {
+                  "as": "rsa_completed",
+                  "expr": "dt_text(dt_in_zone(col['rsa_modified_at'], run_zone), 'dd/MM/yyyy HH:mm') if col['rsa_status'] == '4' and not_null(col['rsa_modified_at']) else ''"
+                },
+                {
+                  "as": "pos_found",
+                  "expr": "1 if map_value('found', ((col['pos_items'] or [None])[0]), False) in [True, 'true', 1] else 0"
+                },
+                {
+                  "as": "pos_answered",
+                  "expr": "1 if col['lookup'] == 1 and col['pos_failed'] == 0 and ((col['pos_items'] or [None])[0]) != None else 0"
+                },
+                {
+                  "as": "pos_status",
+                  "expr": "cell_text(map_value('doc_status', (map_value('pos', ((col['pos_items'] or [None])[0]), None) or {}), ''))"
+                },
+                {
+                  "as": "pos_known",
+                  "expr": "1 if col['pos_status'] in [cell_text(r['code']) for r in (col['pos_labels'] or [])] else 0"
+                },
+                {
+                  "as": "pos_canonical",
+                  "expr": "cell_text(map_value('canonical', (([r for r in (col['status_map'] or []) if r['side'] == 'pos' and cell_text(r['raw']) == col['pos_status']] + [None])[0]), '')) if col['pos_known'] == 1 else ''"
+                },
+                {
+                  "as": "pos_label",
+                  "expr": "([cell_text(r['label']) for r in (col['pos_labels'] or []) if cell_text(r['code']) == col['pos_status']] + [''])[0]"
+                },
+                {
+                  "as": "pos_status_text",
+                  "expr": "((col['pos_label'] or 'mã chưa có trong bảng') + ' (' + col['pos_status'] + ')') if col['pos_status'] != '' else ''"
+                },
+                {
+                  "as": "pos_note",
+                  "expr": "cell_text(map_value('note', (([r for r in (col['status_map'] or []) if r['side'] == 'pos' and cell_text(r['raw']) == col['pos_status']] + [None])[0]), ''))"
+                },
+                {
+                  "as": "has_sync_4",
+                  "expr": "1 if len([s for s in ([s for s in (map_value('sync_rows', ((col['pos_items'] or [None])[0]), None) or []) if s]) if cell_text(map_value('order_status', s, '')) == '4']) > 0 else 0"
+                },
+                {
+                  "as": "sync_text",
+                  "expr": "join_text([((c[8:10] + '/' + c[5:7] + '/' + c[0:4] + ' ' + c[11:16]) if regex_match(c, '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}') else 'không rõ thời điểm') + ' · ' + (cell_text(map_value('order_status_name', s, '')) or cell_text(map_value('order_status', s, ''))) for s in ([s for s in (map_value('sync_rows', ((col['pos_items'] or [None])[0]), None) or []) if s]) for c in [cell_text(map_value('created_at', s, ''))]], '; ')"
+                },
+                {
+                  "as": "sync_completed",
+                  "expr": "dt_text(dt_in_zone(col['pos_completed_at'], run_zone), 'dd/MM/yyyy HH:mm') if col['pos_found'] == 1 and not_null(col['pos_completed_at']) else ''"
+                },
+                {
+                  "as": "pos_source",
+                  "expr": "cell_text(map_value('source', (map_value('pos', ((col['pos_items'] or [None])[0]), None) or {}), ''))"
+                },
+                {
+                  "as": "rsa_unmapped",
+                  "expr": "1 if col['rsa_status'] != '' and col['rsa_canonical'] == '' else 0"
+                },
+                {
+                  "as": "pos_unmapped",
+                  "expr": "1 if col['pos_status'] != '' and col['pos_canonical'] == '' else 0"
+                },
+                {
+                  "as": "unmapped_text",
+                  "expr": "join_text([t for t in [('Mã trạng thái mRSA ' + col['rsa_status'] + ' chưa có trong bảng ánh xạ') if col['rsa_unmapped'] == 1 else '', ('Mã trạng thái POS ' + col['pos_status'] + ' chưa có trong bảng trạng thái POS') if col['pos_unmapped'] == 1 else ''] if t != ''], '; ')"
+                },
+                {
+                  "as": "state",
+                  "expr": "'ticket_unreadable' if col['ticket_read'] == 0 else 'need_code' if col['ready'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else 'order_code_rejected' if col['pos_rejected'] == 1 else 'lookup_error' if col['rsa_failed'] == 1 or col['pos_failed'] == 1 or col['rsa_found'] == 0 else 'status_unmapped' if col['rsa_unmapped'] == 1 or (col['rsa_status'] == '4' and col['pos_found'] == 1 and col['has_sync_4'] == 1 and col['pos_unmapped'] == 1) else 'rsa_not_completed' if col['rsa_status'] != '4' else 'pos_not_received' if col['pos_found'] == 0 else 'pos_not_completed' if col['rsa_status'] == '4' and col['has_sync_4'] == 0 else 'status_unmapped' if col['pos_unmapped'] == 1 or col['pos_status'] == '' else 'matched' if col['rsa_canonical'] == col['pos_canonical'] else 'status_mismatch'"
+                },
+                {
+                  "as": "pos_line",
+                  "expr": "('POS chưa có dòng đồng bộ nào của đơn (chưa nhận đơn hoặc đồng bộ lỗi — bảng đồng bộ chỉ ghi lần thành công)' if col['pos_found'] == 0 else ('POS ' + (col['pos_status_text'] or 'chưa có chứng từ') + ((', đồng bộ hoàn tất lúc ' + col['sync_completed']) if col['sync_completed'] != '' else ', chưa có lần đồng bộ hoàn tất') + (' (bản lưu trữ)' if col['pos_source'] == 'archive' else ''))) if col['lookup'] == 1 and col['pos_failed'] == 0 else ''"
+                },
+                {
+                  "as": "rsa_line",
+                  "expr": "('mRSA ' + col['rsa_status_text'] + ((', hoàn tất lúc ' + col['rsa_completed']) if col['rsa_completed'] != '' else '')) if col['rsa_found'] == 1 else ''"
+                },
+                {
+                  "as": "compare_text",
+                  "expr": "join_text([t for t in [col['rsa_line'], col['pos_line']] if t != ''], '; ') + '.'"
+                },
+                {
+                  "as": "notes",
+                  "expr": "cell_text(col['typed_note']) + ('' if col['has_media'] == 1 or col['ticket_read'] == 0 else ' Ticket thiếu ảnh / clip trạng thái đơn trên mRSA và POS — cần Requester bổ sung.') + ('' if cell_text(col['shop']) != '' or col['ticket_read'] == 0 else ' Ticket thiếu mã shop — cần Requester bổ sung.') + ((' ' + col['pos_note']) if col['pos_note'] != '' and col['state'] in ['matched', 'rsa_not_completed'] else '')"
+                },
+                {
+                  "as": "detail",
+                  "expr": "('Ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['state'] == 'need_code' else ('Chưa đọc được ticket (' + cell_text(col['ticket_error']) + '); chưa tra mRSA / POS.') if col['state'] == 'ticket_unreadable' else 'Ticket chưa gắn Monitor (không có email Monitor); chưa tra mRSA / POS.' if col['state'] == 'no_monitor' else (col['error_text'] + '.') if col['state'] in ['order_code_rejected', 'lookup_error'] else ('Đơn ' + cell_text(col['code']) + ': ' + col['compare_text'] + ((' ' + col['unmapped_text'] + '.') if col['state'] == 'status_unmapped' and col['unmapped_text'] != '' else (' POS chưa có trạng thái chứng từ để so.' if col['state'] == 'status_unmapped' else '')))"
+                },
+                {
+                  "as": "evidence_rows",
+                  "expr": "[{'item': k, 'value': v} for k, v in [['Mã đơn', cell_text(col['code'])], ['Mã shop', cell_text(col['shop']) or 'không ghi'], ['mRSA — trạng thái', col['rsa_status_text'] or (('tra lỗi (' + col['rsa_err_label'] + ')') if col['rsa_failed'] == 1 else '')], ['mRSA — thời gian tạo', col['rsa_created']], ['mRSA — thời gian hoàn tất', col['rsa_completed'] or ('chưa hoàn tất' if col['rsa_found'] == 1 else '')], ['POS — trạng thái chứng từ', col['pos_status_text'] or (('tra lỗi (' + col['pos_err_label'] + ')') if col['pos_failed'] == 1 else ('chưa có' if col['lookup'] == 1 else ''))], ['POS — đã nhận đơn', ('có' if col['pos_found'] == 1 else 'không') if col['lookup'] == 1 and col['pos_failed'] == 0 else ''], ['POS — đồng bộ hoàn tất lúc', col['sync_completed']], ['POS — lịch sử đồng bộ', col['sync_text']]] if v != '']"
+                },
+                {
+                  "as": "rsa_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "rsa_report",
+                  "expr": "None"
+                },
+                {
+                  "as": "pos_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "pos_report",
+                  "expr": "None"
+                },
+                {
+                  "as": "status_map",
+                  "expr": "None"
+                },
+                {
+                  "as": "pos_labels",
+                  "expr": "None"
+                },
+                {
+                  "as": "rsa_created_at",
+                  "expr": "None"
+                },
+                {
+                  "as": "rsa_modified_at",
+                  "expr": "None"
+                },
+                {
+                  "as": "pos_completed_at",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#2.2",
+            "title": "Dữ kiện so RSA ↔ POS của lượt (một dòng): trạng thái hai bên theo bảng ánh xạ, thời gian tạo / hoàn tất, lịch sử đồng bộ, lỗi tra, kết luận cấp ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_facts"
             ],
             "id": "s03a_detect",
             "inputs": {
-              "facts": "${s02b_compare.reconciled}"
+              "facts": "${s02b_facts.rows_derived}"
             },
             "params": {
               "rules": [
                 {
                   "conditions": [
                     {
-                      "column": "_match",
+                      "column": "state",
                       "op": "==",
-                      "value": "match"
+                      "value": "ticket_unreadable"
                     }
                   ],
-                  "id": "rsa_pos_match",
-                  "reason": "Bước 4.2 khớp: trạng thái, thời gian tạo và hoàn tất trên POS giống RSA → Bước 8: AMS phản hồi Requester",
+                  "id": "ticket_unreadable",
+                  "reason": "Chưa đọc được ticket — chưa tra mRSA / POS, chưa chuyển giao (lỗi hệ thống, không hỏi requester); cần kiểm quyền đọc ticket của chủ quy trình rồi chạy lại",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
-                      "column": "_match",
-                      "op": "!=",
-                      "value": "match"
+                      "column": "state",
+                      "op": "==",
+                      "value": "need_code"
                     }
                   ],
-                  "id": "rsa_pos_mismatch",
-                  "reason": "Bước 4.2 không khớp: POS khác RSA (trạng thái hoặc thời gian) → Bước 5: gán PL (PL chưa nêu trong template — AMS chọn ở WF-W1-02)",
+                  "id": "need_code",
+                  "reason": "Thiếu thông tin — ticket chưa có đúng một mã đơn hàng; chưa tra, chuyển WF-W1-04 xin Requester bổ sung (Bước 8)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "no_monitor"
+                    }
+                  ],
+                  "id": "no_monitor",
+                  "reason": "Chưa có Monitor — mọi lời tra mRSA / POS phải mang phiên đăng nhập của Monitor ticket; chưa tra, chưa chuyển giao, cần gắn Monitor rồi chạy lại",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "order_code_rejected"
+                    }
+                  ],
+                  "id": "order_code_rejected",
+                  "reason": "Service POS từ chối mã đơn — chưa so được trạng thái; chuyển WF-W1-04 để Monitor kiểm tra mã đơn rồi chạy lại",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "lookup_error"
+                    }
+                  ],
+                  "id": "lookup_error",
+                  "reason": "Chưa tra được — mRSA hoặc POS lỗi (lỗi hệ thống, không phải lỗi của requester); chưa kết luận, chuyển WF-W1-04 để Monitor kiểm tra rồi chạy lại",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "status_unmapped"
+                    }
+                  ],
+                  "id": "status_unmapped",
+                  "reason": "Mã trạng thái ngoài bảng ánh xạ mRSA ↔ POS — quy trình không tự kết luận; chuyển WF-W1-04 để Monitor kiểm tay trên mRSA và POS",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "rsa_not_completed"
+                    }
+                  ],
+                  "id": "rsa_not_completed",
+                  "reason": "mRSA chưa hoàn tất đơn — POS chưa nhận lần hoàn tất là đúng luồng; chuyển WF-W1-04 phản hồi kết quả kèm bằng chứng",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "pos_not_received"
+                    }
+                  ],
+                  "id": "pos_not_received",
+                  "reason": "Lệch — mRSA đã hoàn tất nhưng POS chưa nhận đơn (chưa nhận hoặc đồng bộ lỗi: bảng đồng bộ chỉ ghi lần thành công) ⇒ PL = ICT1, chuyển WF-W1-02",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "pos_not_completed"
+                    }
+                  ],
+                  "id": "pos_not_completed",
+                  "reason": "Lệch — mRSA đã hoàn tất nhưng POS chưa nhận lần hoàn tất (hoặc đồng bộ lỗi), chỉ có dòng đồng bộ trước đó ⇒ PL = ICT1, chuyển WF-W1-02",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "matched"
+                    }
+                  ],
+                  "id": "matched",
+                  "reason": "Khớp — trạng thái đơn trên mRSA và POS cùng nhóm theo bảng ánh xạ; chuyển WF-W1-04 phản hồi Requester kiểm lại (Bước 8)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "status_mismatch"
+                    }
+                  ],
+                  "id": "status_mismatch",
+                  "reason": "Lệch — trạng thái đơn trên mRSA và POS khác nhóm theo bảng ánh xạ ⇒ PL = ICT1, chuyển WF-W1-02",
                   "severity": "info"
                 }
               ]
@@ -5113,54 +5959,292 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "guard": "s02b_compare.reconciled.0._match != 'match'",
-            "id": "s03b_handoff",
+            "guard": "s03a_detect.decisions.0.check_id in ['pos_not_received', 'pos_not_completed', 'status_mismatch', 'matched', 'rsa_not_completed']",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w4_inc_18_1_conclusions}",
+              "rows": "${s03a_detect.decisions}"
+            },
             "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
               ],
-              "business_keys": [
-                "pl"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${issue_key}",
-                "issue_type": "${issue_type}",
-                "pl": "${s03a_detect.decisions.0.check_id}",
-                "project_key": "${project_key}"
-              },
-              "item_key": "${issue_key}:conclusion",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
             },
             "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "title": "Tra PL + đội + câu phản hồi theo kết luận (bảng kết luận INC-18.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03b_handoff"
+              "s03b_conclusion"
             ],
-            "guard": "s02b_compare.reconciled.0._match == 'match'",
-            "id": "s03c_handoff",
+            "id": "s03c_result",
+            "inputs": {
+              "rows": "${s03a_detect.decisions}"
+            },
+            "params": {
+              "columns": [
+                "code",
+                "shop",
+                "rsa_status_text",
+                "rsa_created",
+                "rsa_completed",
+                "pos_status_text",
+                "sync_completed",
+                "check_id",
+                "reason",
+                "detail"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.3",
+            "title": "Kết quả so trạng thái đơn RSA ↔ POS (Bước 4.1 + 4.3 + 4.6)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_result"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and (s02b_facts.rows_derived.0.rsa_found == 1 or s02b_facts.rows_derived.0.pos_answered == 1) and s03a_detect.decisions.0.check_id in ['pos_not_received', 'pos_not_completed', 'status_mismatch', 'matched', 'rsa_not_completed', 'order_code_rejected', 'lookup_error', 'status_unmapped']",
+            "id": "s03d_evidence",
+            "inputs": {
+              "filename": "order-pos-check-${run_id}.png",
+              "header": [
+                {
+                  "code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "pl": "${s03b_conclusion.rows_mapped.0.pl || 'không chuyển PL'}",
+                  "reason": "${s03a_detect.decisions.0.reason}"
+                }
+              ],
+              "rows": "${s02b_facts.rows_derived.0.evidence_rows}",
+              "source_note": "Nguồn: đơn trên mRSA và trạng thái đơn trên POS, đọc lúc kiểm tra — không phải ảnh chụp màn hình; không có thông tin khách, nhân viên, IMEI.",
+              "title": "INC-18.1 — so trạng thái đơn mRSA ↔ POS, đơn ${s00b_ticket_facts.rows_derived.0.code}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mục",
+                  "from": "item"
+                },
+                {
+                  "as": "Giá trị",
+                  "from": "value"
+                }
+              ],
+              "columns": [
+                "Mục",
+                "Giá trị"
+              ],
+              "info": [
+                {
+                  "from": "code",
+                  "label": "Mã đơn"
+                },
+                {
+                  "from": "reason",
+                  "label": "Kết luận"
+                },
+                {
+                  "from": "pl",
+                  "label": "PL chuyển"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.4",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.2 + 4.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_evidence"
+            ],
+            "id": "s03e_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "action_row": "${s03b_conclusion.rows_mapped.0.requester_action?}",
+                  "check_id": "${s03a_detect.decisions.0.check_id}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "compare_text": "${s02b_facts.rows_derived.0.compare_text?}",
+                  "detail": "${s02b_facts.rows_derived.0.detail}",
+                  "evidence_filename": "order-pos-check-${run_id}.png",
+                  "evidence_ref": "${s03d_evidence.report.ref?}",
+                  "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
+                  "notes": "${s02b_facts.rows_derived.0.notes?}",
+                  "pos_status": "${s02b_facts.rows_derived.0.pos_status_text?}",
+                  "pos_sync_completed": "${s02b_facts.rows_derived.0.sync_completed?}",
+                  "reason": "${s03a_detect.decisions.0.reason}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "rsa_completed": "${s02b_facts.rows_derived.0.rsa_completed?}",
+                  "rsa_created": "${s02b_facts.rows_derived.0.rsa_created?}",
+                  "rsa_status": "${s02b_facts.rows_derived.0.rsa_status_text?}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "cid",
+                  "expr": "cell_text(col['check_id'])"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in ['Đã kiểm trạng thái đơn ' + cell_text(col['code']) + ' trên mRSA và POS.', cell_text(col['compare_text']), 'Kết luận: ' + ('POS chưa nhận đơn đã hoàn tất trên mRSA (chưa nhận hoặc đồng bộ đơn sang POS lỗi).' if col['cid'] == 'pos_not_received' else 'POS chưa nhận lần hoàn tất của đơn (chỉ có lần đồng bộ trước đó, hoặc đồng bộ đơn sang POS lỗi).' if col['cid'] == 'pos_not_completed' else 'trạng thái đơn trên mRSA và POS lệch nhau.'), 'Nhờ team ICT kiểm tra đồng bộ đơn sang POS.', cell_text(col['notes']), 'Ảnh bằng chứng đính kèm ticket.' if len(col['evidence_files']) > 0 else ''] if x != ''], '\\n') if col['cid'] in ['pos_not_received', 'pos_not_completed', 'status_mismatch'] else ''"
+                },
+                {
+                  "as": "who",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else cell_text(col['reporter'])"
+                },
+                {
+                  "as": "reporter",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter_name",
+                  "expr": "None"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['need_code', 'matched', 'rsa_not_completed'] else ''"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "('Chưa kiểm tra được trạng thái đơn vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái trên mRSA và POS khớp nhau.') if col['cid'] == 'matched' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': đơn chưa hoàn tất trên mRSA.') if col['cid'] == 'rsa_not_completed' else ('Quy trình chưa so được trạng thái đơn ' + cell_text(col['code']) + ' (lỗi hệ thống khi tra).') if col['cid'] in ['order_code_rejected', 'lookup_error'] else ('Quy trình chưa tự kết luận được đơn ' + cell_text(col['code']) + ' (mã trạng thái ngoài bảng ánh xạ).') if col['cid'] == 'status_unmapped' else ''"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "('Để so trạng thái đơn giữa mRSA và POS cần đúng một mã đơn hàng; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else (cell_text(col['compare_text']) + cell_text(col['notes'])) if col['cid'] in ['matched', 'rsa_not_completed'] else cell_text(col['detail']) if col['cid'] in ['order_code_rejected', 'lookup_error', 'status_unmapped'] else ''"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "('Nhờ anh/chị bổ sung ' + cell_text(col['missing_text']) + ' vào mô tả ticket.') if col['cid'] == 'need_code' else cell_text(col['action_row']) if col['cid'] in ['matched', 'rsa_not_completed'] else 'Monitor kiểm tra lỗi tra cứu trên rồi chạy lại quy trình cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['cid'] in ['order_code_rejected', 'lookup_error'] else 'Monitor kiểm tay trạng thái đơn trên mRSA và POS rồi kết luận; quy trình giữ nguyên trạng thái ticket.' if col['cid'] == 'status_unmapped' else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.5",
+            "title": "Ghi chú ticket, câu phản hồi (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "${s03a_detect.decisions.0.reason}. ${s02b_facts.rows_derived.0.detail}",
+                  "when": "s03a_detect.decisions.0.check_id == 'ticket_unreadable'"
+                },
+                {
+                  "reason": "${s03a_detect.decisions.0.reason}. ${s02b_facts.rows_derived.0.detail}",
+                  "when": "s03a_detect.decisions.0.check_id == 'no_monitor'"
+                }
+              ],
+              "reason": "Chưa có kết luận của lượt — AMS kiểm tra ticket rồi chạy lại.",
+              "unless": "s03a_detect.decisions.0.check_id in ['pos_not_received', 'pos_not_completed', 'status_mismatch']"
+            },
+            "depends_on": [
+              "s03e_ticket_text"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id in ['need_code', 'matched', 'rsa_not_completed', 'order_code_rejected', 'lookup_error', 'status_unmapped']",
+            "id": "s03f_reply_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "cause": "${s03e_ticket_text.rows_derived.0.reply_cause}",
+                "evidence_files": "${s03e_ticket_text.rows_derived.0.evidence_files}",
+                "greeting": "${s03e_ticket_text.rows_derived.0.reply_greeting}",
+                "issue_key": "${issue_key}",
+                "keep_status": true,
+                "requester_action": "${s03e_ticket_text.rows_derived.0.reply_action}",
+                "result": "${s03e_ticket_text.rows_derived.0.reply_result}"
               },
               "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.6.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.6",
+            "title": "Bước 8: chuyển WF-W1-04 (thiếu mã đơn, khớp, RSA chưa hoàn tất, hoặc ghi chú Monitor khi lỗi hệ thống), giữ nguyên trạng thái ticket",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "${s03a_detect.decisions.0.reason}. ${s02b_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                  "when": "s03a_detect.decisions.0.check_id in ['order_code_rejected', 'lookup_error', 'status_unmapped']"
+                }
+              ],
+              "reason": "Kết luận lệch nhưng không tra được PL trong bảng ams_w4_inc_18_1_conclusions cho project ${project_key} — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
+              "unless": "s03a_detect.decisions.0.check_id not in ['pos_not_received', 'pos_not_completed', 'status_mismatch', 'order_code_rejected', 'lookup_error', 'status_unmapped']"
+            },
+            "depends_on": [
+              "s03f_reply_handoff"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id in ['pos_not_received', 'pos_not_completed', 'status_mismatch'] and s03b_conclusion.rows_mapped.0.pl",
+            "id": "s03g_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
+              "handoff_inputs": {
+                "assignee": "${assignee?}",
+                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "evidence_filename": "order-pos-check-${run_id}.png",
+                "evidence_ref": "${s03d_evidence.report.ref?}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s03b_conclusion.rows_mapped.0.pl}",
+                "project_key": "${project_key}",
+                "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.6.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1#3.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.7)",
             "type": "ai_generated"
           }
         ],
@@ -5197,7 +6281,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.2.0"
     }
   ]
 }

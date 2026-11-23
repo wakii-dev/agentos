@@ -177,7 +177,8 @@ def test_the_tool_errors(mock):
 def test_the_codes_are_synthetic_and_valid():
     codes = list(_tool()["fixture_overrides"])
     assert [c for c in codes if not CODE_RE.match(c)] == [BAD]
-    assert all(c.startswith(P) for c in codes if c != BAD)
+    # + ICTMOCKPOSBAD18REJECTED0001 (#2307 stage 3: a code that passes the workflow gate, refused 422)
+    assert all(c.startswith(P) or c == "ICTMOCKPOSBAD18REJECTED0001" for c in codes if c != BAD)
     assert LONG.findall((FIXTURES / f"{SERVER}.json").read_text(encoding="utf-8")) == []
 
 

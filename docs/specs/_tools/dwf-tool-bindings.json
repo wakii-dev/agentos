@@ -1837,31 +1837,90 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-18.1#0": {
+   "skill": "Đọc ticket Jira: tiêu đề, mô tả (mã đơn, mã shop), tệp đính kèm, Monitor",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-1 / R-3 / R-10 (AD-25, OQ-21): đọc ticket bằng kết nối Jira của chủ quy trình (jira-requester-read, skill_owner_secret như INC-03.1 / INC-12.1), bản đọc mềm mcp_jira_requester_read_jira_get_issue@1.1.0 — ticket không đọc được ⇒ kết luận ticket_unreadable, lượt degraded, không handoff (OQ-22). Bước column_derive ngay sau: cổng đầu vào (mã đơn + mã shop nhập / W1-01 thắng, không có thì đọc tiêu đề + mô tả; ảnh / clip đính kèm chỉ kiểm danh sách, không tải; Monitor). Workbook cần thêm dòng TT 0 của INC-18.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Cổng đầu vào: mã đơn + mã shop (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), ảnh / clip đính kèm, Monitor của ticket, lý do khi chưa đọc được ticket"
+     }
+    ]
+   }
+  },
   "INC-18.1#1": {
    "skill": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
    "tools": {
-    "rsa-by-project": [
-     "get_order"
+    "ict-order-read": [
+     "getOrderCheckSnapshot"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-4 / R-10 (AD-7, AD-25): Bước 4.1 đọc đơn RSA ICT qua aegis ict-order-read.getOrderCheckSnapshot bằng phiên SSO của Monitor ticket (for_each.actor_from, item_actor_sso), bản đọc cứng 1.0.0 để giữ awaiting_login; thời gian hoàn tất = modifiedDate khi orderStatus = 4 (không phải commitTime). Thay mock rsa-by-project.get_order."
   },
   "INC-18.1#2": {
    "skill": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS",
    "tools": {
-    "pos": [
-     "get_order"
+    "ict-pos-order-read": [
+     "getPosOrderStatus"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-5 / R-6 / R-10 (AD-17..AD-19, AD-25): Bước 4.3 đọc trạng thái đơn trên DB POS chỉ đọc qua service agentos-mcps ict-pos-order → aegis ict-pos-order-read.getPosOrderStatus (lịch sử đồng bộ OMS → POS + trạng thái chứng từ POS), bằng phiên SSO của Monitor ticket; bước column_derive ngay sau dựng dữ kiện so RSA ↔ POS theo bảng ánh xạ ams_w4_status_map / ams_w4_pos_status. Bước 4.2 / 4.4 (chụp ảnh, đính kèm ticket = ghi) không phát lại: ảnh bằng chứng sinh ở #3. Thay mock pos.get_order.",
+   "after": {
+    "ict-pos-order-read.getPosOrderStatus": [
+     {
+      "definition": "column_derive",
+      "suffix": "facts",
+      "title": "Dữ kiện so RSA ↔ POS của lượt (một dòng): trạng thái hai bên theo bảng ánh xạ, thời gian tạo / hoàn tất, lịch sử đồng bộ, lỗi tra, kết luận cấp ticket"
+     }
+    ]
+   }
   },
   "INC-18.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-6 / R-8 / R-9 / R-11 (AD-21, AD-26..AD-28): bảng luật trên dòng dữ kiện; PL + đội + câu phản hồi tra ở bảng kết luận; bảng kết quả; ảnh bằng chứng (thay Bước 4.2 + 4.4); ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — lệch ⇒ WF-W1-02 PL ICT1 (bước sinh từ '→ WF-W1-02'), khớp / RSA ≠ 4 / thiếu mã đơn / lỗi hệ thống ⇒ WF-W1-04.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội + câu phản hồi theo kết luận (bảng kết luận INC-18.1)"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả so trạng thái đơn RSA ↔ POS (Bước 4.1 + 4.3 + 4.6)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.2 + 4.4)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Ghi chú ticket, câu phản hồi (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Bước 8: chuyển WF-W1-04 (thiếu mã đơn, khớp, RSA chưa hoàn tất, hoặc ghi chú Monitor khi lỗi hệ thống), giữ nguyên trạng thái ticket"
+     }
+    ]
+   }
   },
   "SR-01.1#1": {
    "skill": "Tra RSA Vaccine: 2 mã KH do user cung cấp",

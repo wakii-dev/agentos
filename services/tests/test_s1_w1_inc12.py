@@ -109,7 +109,8 @@ def test_w1_04_evidence_files_attach_after_approval_before_comment_as_w1_02():
 
 
 def test_only_inc_12_hands_evidence_files_to_w1_04():
-    """R-16: every other use case hands W1-04 no evidence_files ⇒ its runs are 1.10.1's."""
+    """R-16: every other use case hands W1-04 no evidence_files ⇒ its runs are 1.10.1's (INC-12.x, and
+    INC-18.1 since #2307, are the ones that do)."""
     import glob
 
     passing = []
@@ -120,4 +121,5 @@ def test_only_inc_12_hands_evidence_files_to_w1_04():
                 if "wf_ams_w1_04" in (params.get("allowed_targets") or []) and \
                         "evidence_files" in (params.get("handoff_inputs") or {}):
                     passing.append(wf["id"])
-    assert set(passing) <= {"wf_ams_inc_12_1"}, passing
+    # #2307 (spec ams-inc-18-1-aegis AD-21): INC-18.1 1.2.0 hands its result + evidence to W1-04 too
+    assert set(passing) <= {"wf_ams_inc_12_1", "wf_ams_inc_18_1"}, passing
