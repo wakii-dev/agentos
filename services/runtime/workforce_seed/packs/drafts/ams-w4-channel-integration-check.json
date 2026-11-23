@@ -3,7 +3,8 @@
     "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
     "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
     "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
-    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1)."
+    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
+    "#2422 #2423 #2424 (2026-11-21, spec ams-inc-02-3-aegis AD-23, khuôn INC-08.1): wf_ams_inc_02_3 1.6.0 — (1) every aegis read (ict-product-search / ict-product-read) runs as the ticket's Monitor (definition.mcp_server_strategies = item_actor_sso): s00c derives a one-item `lookup` from the ticket's monitor_email and the four reads are for_each over it with actor_from; no Monitor => empty lookup, zero reads, the run is degraded with the reason. The hand-over used to run as the system account => sso_required (CI run_c0b35d73780f439b). (2) ONE conclusion path: s03b_conclusion looks the check_id up in the new table ams_w4_inc_02_3_conclusions (PL / team / Epic blank: AMS chooses at the W1-02 card, AD-3; requester reply texts as data), s03c builds the ticket note and reply, s03d renders the evidence image, s03e hands EVERY conclusion (data_ok too) to WF-W1-02 with reply_result / reply_cause; s03b_handoff / s03c_handoff (raw check_id as PL; fixed W1-04 texts) are gone. Edited in the draft + overlay; the finished pack is regenerated."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -229,6 +230,119 @@
           "pl": null,
           "project": "FADS, TADS",
           "use_case": "INC-04.2"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        },
+        {
+          "name": "team",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "integer"
+        },
+        {
+          "name": "assignee",
+          "type": "string"
+        },
+        {
+          "name": "epic",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_result",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_cause",
+          "type": "string"
+        }
+      ],
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL, đội, Epic để trống: sheet AMS ghi «PL chưa nêu», AMS chọn ở phiếu WF-W1-02 (spec AD-3); khi AMS nêu PL thì thêm vào bảng, không sửa code.",
+      "name": "ams_w4_inc_02_3_conclusions",
+      "rows": [
+        {
+          "assignee": "",
+          "conclusion": "data_ok",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 4,
+          "project": "FADS",
+          "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
+          "requester_reply_result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
+          "team": "",
+          "use_case": "INC-02.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "cms_not_published",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 2,
+          "project": "FADS",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
+          "requester_reply_result": "Sản phẩm và ảnh có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish",
+          "team": "",
+          "use_case": "INC-02.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "web_image_missing",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 2,
+          "project": "FADS",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
+          "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào",
+          "team": "",
+          "use_case": "INC-02.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "product_unresolved",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 1,
+          "project": "FADS",
+          "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
+          "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
+          "team": "",
+          "use_case": "INC-02.3"
         }
       ],
       "version": "1.0.0"
@@ -1328,13 +1442,68 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "id": "s03b_handoff",
+            "id": "s03b_conclusion",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.2",
+            "title": "Tra PL + đội + câu phản hồi theo kết luận (bảng ams_w4_inc_02_3_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "id": "s03c_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.3",
+            "title": "Viết ghi chú ticket, câu phản hồi requester và dòng nguồn của ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_ticket_text"
+            ],
+            "id": "s03d_evidence",
+            "params": {
+              "column_map": "TODO_AUTHOR",
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.4",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu đọc được của lượt (sản phẩm, ảnh web, cấu hình CMS)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_evidence"
+            ],
+            "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "business_keys": [
-                "pl"
+                "assignee_team",
+                "pl",
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": "TODO_AUTHOR",
               "item_key": "${issue_key}:conclusion",
@@ -1346,33 +1515,17 @@
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03b_handoff"
-            ],
-            "id": "s03c_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
-              "handoff_inputs": "TODO_AUTHOR",
-              "target_workflow": "wf_ams_w1_04"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.5)",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_02_3"
+        "workflow_id": "wf_ams_inc_02_3",
+        "mcp_server_strategies": {
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso"
+        }
       },
       "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",
