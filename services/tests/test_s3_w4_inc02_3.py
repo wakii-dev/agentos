@@ -324,6 +324,17 @@ def test_the_data_ok_handoff_gives_wf_w1_04_a_result_and_a_cause():
         assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, key
     assert "dữ liệu" in sent["result"] and "không thấy lỗi" in sent["result"]
     assert "ảnh trong ticket" in sent["cause"]
+    assert sent.get("keep_status") is True
+    assert sent.get("greeting") == "Dear anh/chị [~reporter],"
+    assert handoff.get("single_card") is True
+    assert handoff.get("item_key") == "${issue_key}:reply"
+    assert handoff.get("item_version") == "${s00a_jira_get_issue.updated?}"
+    assert handoff.get("business_keys") == ["result", "cause"]
+
+    s03b = _steps(load_pack(PACK_ID))["s03b_handoff"]["params"]
+    assert s03b["handoff_inputs"].get("monitor") == "${s00a_jira_get_issue.monitor_name?}"
+    assert "monitor" in s03b.get("business_keys", [])
+    assert s03b.get("single_card") is True
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
