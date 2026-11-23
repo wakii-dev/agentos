@@ -5,7 +5,8 @@
   ``for_each.actor_from``); the Monitor step comes from the shared block ``ams_monitor_chosen`` (#2303).
 * RSA ``getOrderHistory.shipment`` gives the delivery status RSA SHOWS (``statusCodeCurrent``) and the ``planningId``;
   ``getShipmentBooking(planningId)`` gives the booking shipment holds. Exactly one state per order: read_failed /
-  order_not_found / no_shipment / shipment_missing / rsa_shipment_mismatch / carrier_unverified (Long Châu Delivery is off
+  order_not_found / no_shipment / shipment_missing / rsa_shipment_mismatch / order_shipment_mismatch (#2414: the ORDER status
+  is in the step's order_ship_ok table and the booking is not one it allows) / carrier_unverified (Long Châu Delivery is off
   at aegis, so RSA = shipment cannot be called «all match»).
 * Mismatches go to Bước 5 with no PL / team in the table yet (spec OQ-2: AMS picks on the W1-02 card, a typed PL wins).
 
@@ -36,7 +37,7 @@ STEPS = {
     "s03d_handoff": ("workflow_handoff", "1.3.0"),
 }
 STATES = ["read_failed", "order_not_found", "no_shipment", "shipment_missing", "rsa_shipment_mismatch",
-          "carrier_unverified"]
+          "order_shipment_mismatch", "carrier_unverified"]  # #2414: + order_shipment_mismatch
 
 
 def _pack(path: Path = W2) -> dict:
@@ -56,7 +57,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.1" and wf["status"] == "published"  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
@@ -82,15 +83,17 @@ def test_one_state_per_order_and_one_rule_per_state():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     assert [r["id"] for r in rules] == STATES
     assert all(r["conditions"] == [{"column": "state", "op": "==", "value": r["id"]}] for r in rules)
-    assert [r["id"] for r in rules if "Bước 5" in r["reason"]] == ["shipment_missing", "rsa_shipment_mismatch"]
+    assert [r["id"] for r in rules if "Bước 5" in r["reason"]] == [
+        "shipment_missing", "rsa_shipment_mismatch", "order_shipment_mismatch"]
 
 
 def test_mismatches_rank_for_the_ticket_and_carry_no_pl_yet():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.27.0"  # 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334)
+    assert table["version"] == "1.28.0"  # 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334)
     assert [(r["conclusion"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] == "INC-06.1"] == [
-        ("rsa_shipment_mismatch", None, None), ("shipment_missing", None, None)]
-    assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["rsa_shipment_mismatch", "shipment_missing"]
+        ("rsa_shipment_mismatch", None, None), ("shipment_missing", None, None), ("order_shipment_mismatch", None, None)]
+    assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == [
+        "rsa_shipment_mismatch", "order_shipment_mismatch", "shipment_missing"]
 
 
 def test_one_hand_off_to_w1_02_single_card_with_the_chosen_monitor():
@@ -119,3 +122,15 @@ def test_the_golden_is_red_when_the_status_compare_is_dropped(tmp_path):
     code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, "long_chau"), tenant="long_chau")
     assert code == 1
     assert {"b_rsa_behind", "c_rsa_ahead"} <= {c["id"] for c in scores["cases"] if not c["strict"]}
+
+
+def test_the_golden_is_red_when_the_order_status_compare_is_dropped(tmp_path):
+    """#2414 (E2E TADS-67442): an order Completed while RSA and shipment both say inDelivered is not «Khớp»."""
+    from services.tests._golden_fake_engine import compile_workflows, run_golden
+
+    pack = _pack()
+    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s02b_compare_facts")
+    step["inputs"]["rows"][0]["order_ship_ok"] = {}
+    code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, "long_chau"), tenant="long_chau")
+    assert code == 1
+    assert {c["id"] for c in scores["cases"] if not c["strict"]} == {"k_order_vs_shipment"}

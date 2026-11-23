@@ -283,6 +283,35 @@
             }
           ]
         },
+        "PLAN-MOCK-0607": {
+          "count": 1,
+          "planningId": "PLAN-MOCK-0607",
+          "orderCode": "99001000000000000000607",
+          "deliveryId": "DLV-MOCK-0607",
+          "deliveryOrderCode": "VD-MOCK-0607",
+          "carrierName": "Long Châu Delivery",
+          "carrierCode": 9,
+          "statusCode": "inDelivered",
+          "statusName": "Đang giao hàng",
+          "enumStatus": 5,
+          "statusLasttime": "2026-11-18T08:05:00Z",
+          "timeline": [
+            {
+              "statusCode": "confirmed",
+              "statusName": "Đã xác nhận",
+              "enumStatus": 2,
+              "statusDate": "2026-11-18T07:00:00Z",
+              "subStatusName": null
+            },
+            {
+              "statusCode": "inDelivered",
+              "statusName": "Đang giao hàng",
+              "enumStatus": 5,
+              "statusDate": "2026-11-18T08:05:00Z",
+              "subStatusName": null
+            }
+          ]
+        },
         "PLAN-MOCK-0605": {
           "count": 0
         }
