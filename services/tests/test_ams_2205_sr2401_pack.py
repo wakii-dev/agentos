@@ -1,8 +1,9 @@
 """#2205 (spec ams-sr-24-01) — wf_ams_sr_24_1 «MSP hiển thị bị book nhưng không tìm được phiếu book», Long Châu / TADS.
 Read-only twin of wf_ams_sr_22_1: ticket → MSP + shop (typed input or the ticket text) → stock per warehouse
 (lc-inventory-read) + booking transactions (lc-booking-read), both as the ticket's Monitor → ONE of five closed
-conclusions → WF-W1-02 (the only hand-off, the only write path). Clearing the booking stays manual (no RSA write API):
-* R-10 — every conclusion that needs a person carries ``assignee`` (the RSA developer's Jira username, data, not code);
+conclusion → ONE hand-off: WF-W1-02 for the three business conclusions (the only write path), WF-W1-04 for the two that
+could not conclude (ams-e2e-flow-standard §3.1, R-15). Clearing the booking stays manual (no RSA write API):
+* R-10 — only ``orphan_book`` carries ``assignee`` (the RSA developer's Jira username, data, not code);
 * R-13 — no write step, no approval step in W2; a read failure is NEVER an orphan book;
 * R-14 — golden: one case per conclusion + the broken copy; red when the rule or the assignee data is reverted.
 Offline: the fake engine (golden once per module), no DB.
@@ -19,7 +20,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, UC = "wf_ams_sr_24_1", "SR-24.01"
 STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_inventory", "s02a_get_booking", "s02b_check",
-         "s03a_detect", "s03b_conclusion", "s03c_ticket_text", "s03d_handoff"]
+         "s02c_evidence", "s03a_detect", "s03b_conclusion", "s03c_ticket_text", "s03d_handoff", "s03e_handoff_w104"]
 CONCLUSIONS = ["missing_info", "read_failed", "no_book", "orphan_book", "book_has_transactions"]
 DEV_ASSIGNEE = "105671"  # Jira username of the RSA developer (checked on TADS-67005: «assignee = 105671» matches)
 D = "outputs.s03a_detect.decisions.0.check_id"
@@ -55,7 +56,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.0.1", "published")  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert (_wf()["version"], _wf()["status"]) == ("1.2.0", "published")  # #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
 def test_read_only_no_approval_no_write_and_only_the_monitor_reads_rsa():
@@ -74,15 +75,24 @@ def test_read_only_no_approval_no_write_and_only_the_monitor_reads_rsa():
     for key, tool in (("lc-inventory-read", "getInventoryItemsShops"), ("lc-booking-read", "getBookingTransactionBySkuWhsCode")):
         assert servers[key]["allow_tools"] == [tool] and servers[key]["delegation_level"] == "L0"
         assert (servers[key]["transport"], servers[key]["token_strategy"]) == ("aegis", "user")
-def test_the_only_hand_off_is_w1_02_and_it_carries_only_declared_inputs():
+def test_two_hand_offs_each_with_its_own_conclusions_and_only_declared_inputs():
+    """R-15 (ams-e2e-flow-standard §3.1): W1-02 only for the three business conclusions, W1-04 for the rest; one per run."""
     steps = _steps(WF)
     hands = [sid for sid, s in steps.items() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
-    assert hands == ["s03d_handoff"]
-    hand = steps["s03d_handoff"]
-    assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"] == [hand["params"]["target_workflow"]]
+    assert hands == ["s03d_handoff", "s03e_handoff_w104"]
     w1 = _load(PACKS / "ams-w1-ticket-coordination.json")
-    w1_02 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert set(hand["params"]["handoff_inputs"]) <= {i["name"] for i in w1_02["definition"]["inputs"]}
+    declared = {w["id"]: {i["name"] for i in w["definition"].get("inputs", [])} for w in w1["workflows"]
+                if w["id"] in ("wf_ams_w1_02", "wf_ams_w1_04")}
+    assert declared["wf_ams_w1_04"], "W1-04 must declare its inputs"
+    for sid, target, kinds in (("s03d_handoff", "wf_ams_w1_02", ["no_book", "orphan_book", "book_has_transactions"]),
+                               ("s03e_handoff_w104", "wf_ams_w1_04", ["missing_info", "read_failed"])):
+        hand = steps[sid]
+        assert hand["params"]["allowed_targets"] == [target] == [hand["params"]["target_workflow"]]
+        assert set(hand["params"]["handoff_inputs"]) <= declared[target], (sid, set(hand["params"]["handoff_inputs"]) - declared[target])
+        assert hand["guard"] == f"s03b_conclusion.rows_mapped.0.check_id in {kinds}"  # disjoint: exactly one fires
+    w104 = steps["s03e_handoff_w104"]["params"]["handoff_inputs"]
+    assert w104["keep_status"] is True and w104["issue_key"] == "${issue_key}"  # never moves the ticket (standard §5.2)
+    assert set(w104) == {"issue_key", "result", "cause", "requester_action", "greeting", "keep_status"}
     w1_01 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
     assert WF in next(s for s in w1_01["definition"]["steps"] if s["id"] == "s07c_action")["params"]["allowed_targets"]
 # ------------------------------------------------------------------------------- conclusions (R-10, R-13)
@@ -94,15 +104,22 @@ def test_five_closed_conclusions_and_a_read_failure_can_never_be_an_orphan_book(
     assert {"column": "txn_count", "op": "==", "value": 0} in _rule("orphan_book")["conditions"]
     assert {"column": "txn_count", "op": ">", "value": 0} in _rule("book_has_transactions")["conditions"]
     assert {"column": "has_book", "op": "==", "value": 1} in _rule("orphan_book")["conditions"]
-def test_the_person_conclusions_carry_the_developer_as_data_the_others_carry_nobody():
+def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_data():
+    """#2377 (task 4.1): the two book rows differ only in ``conclusion``; the assignee is the ticket's or tenant data. Finished pack: red until 5.1."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
     assert list(rows) == CONCLUSIONS and {r["project"] for r in rows.values()} == {"TADS"}
-    for cid in ("read_failed", "orphan_book"):  # the two that need the developer by hand (clear book, check stock again, tell the requester)
-        assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("PL1.1", DEV_ASSIGNEE)
-    for cid in ("missing_info", "no_book", "book_has_transactions"):  # ask back / tell the requester (the book is real, the sheet needs no clear): comment only, nobody assigned
-        assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", "")
-    assert _table("ams_w2_conclusions")["version"] == "1.32.0"  # 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.26.0: INC-03.x epic TADS-18205 (#2383); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); ci already ships 1.22.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
+    a, b = dict(rows["orphan_book"]), dict(rows["book_has_transactions"])
+    assert (a.pop("conclusion"), b.pop("conclusion")) == ("orphan_book", "book_has_transactions") and a == b
+    assert (a["pl"], a["assignee"]) == ("PL5.2", "")
+    for cid in ("missing_info", "read_failed", "no_book"):  # ask back / tell the Monitor / answer the requester: nobody assigned
+        assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", ""), cid
+    assert _table("ams_w2_conclusions")["version"] == "1.33.0"  # 1.33.0: SR-24.01 PL5.2 (#2377, after ci 1.32.0 SR-13.1 #2172)
+    assert _pack()["deployment"]["tenant_params"]["long_chau"]["sr2401_fallback_assignee"] == DEV_ASSIGNEE
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
+def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():
+    text = json.dumps(_wf(), ensure_ascii=False)
+    assert "ams_attachment_gate" not in text
+    assert all(c["expect"]["decisions"]["writes"] == 0 for c in _cases().values())
 # ------------------------------------------------------------------------------- the golden (R-14)
 def test_the_golden_has_a_case_per_conclusion_and_runs_offline():
     seen = {_cases()[c]["expect"]["decisions"].get(D) for c in _cases()}
@@ -142,11 +159,14 @@ def test_no_monitor_and_an_unreadable_ticket_degrade_with_their_reason_and_hand_
     for cid, text in (("h_no_monitor_degrades", "Ticket chưa có Monitor"), ("i_jira_unreadable_degrades", "Chưa đọc được ticket Jira")):
         assert _value(cid, "run.status") == "degraded" and text in _value(cid, "run.error")
         assert _value(cid, "outputs.s03d_handoff.target_workflow") is None
+        assert _value(cid, "outputs.s03e_handoff_w104.target_workflow") is None
         assert _value(cid, "calls.lc-inventory-read.getInventoryItemsShops") == 0
 def test_the_handoff_note_names_the_stock_the_transactions_and_the_person():
     note = _value("b_orphan_book_real_ticket_shape", "outputs.s03c_ticket_text.rows_derived.0.ticket_note")
     for part in ("00006938", "99241", "kho 99241010", "đã đặt (book) 40", "không có giao dịch nào", "người phụ trách " + DEV_ASSIGNEE):
         assert part in note
+    d_note = _value("d_book_has_transactions", "outputs.s03c_ticket_text.rows_derived.0.ticket_note")
+    assert ", người tạo " in d_note  # R-17 (sheet Bước 6.2: người giao dịch): the creator's code, never a name (aegis cut it)
     assert _value("b_orphan_book_real_ticket_shape", "outputs.s03c_ticket_text.rows_derived.0.handoff_assignee") == DEV_ASSIGNEE
     assert _value("a_missing_msp_and_shop_asks_back", "outputs.s03c_ticket_text.rows_derived.0.handoff_assignee") is None
 def test_the_broken_golden_exits_non_zero():
@@ -173,7 +193,7 @@ def _s02b(**over) -> dict:
            "from_date": "2026-08-17T00:00:00.000Z", "to_date": "2026-12-31T23:59:59.000Z",
            "lookup": [{"sku": "00006938", "shop": "99241"}],
            "inv_items": [], "inv_status": "succeeded", "inv_reason": None,
-           "bk_items": [], "bk_status": "succeeded", "bk_reason": None}
+           "bk_items": [], "bk_status": "succeeded", "bk_reason": None, "page_size": 200, "images_ok": 1}
     row.update(over)
     return _derive("s02b_check", row)
 def _inv(*orders) -> list[dict]:

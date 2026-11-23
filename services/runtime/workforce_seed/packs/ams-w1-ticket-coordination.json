@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2377 (spec ams-sr-24-01 R-16, T-8b): ams_required_fields 1.1.0 + 2 rows for SR-24.01 (MSP 6–8 digits, shop 5 digits; the SAME patterns as wf_ams_sr_24_1 s00b_ticket_facts) so W1-01 branch B asks the requester before the use case; W1-01 1.55.1 re-publishes the table (a published workflow keeps the rows it was published with, #2066).",
     "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
     "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
@@ -67,6 +68,7 @@
     "#2394 fix (2026-11-21): ams_required_fields 1.1.1 — câu hỏi lại dòng INC-21.1 print_type bỏ các từ mẫu tự khớp (boom giá / hotsale / cấu hình) để lượt quét sau không đọc chính câu hỏi thành câu trả lời (lớp lỗi #2331); W1-01 1.56.1 rebind (#2066).",
     "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
     "#2409 (2026-11-22, spec ams-inc-15-2-aegis R-1 / golden h, ams-use-case-contract R-2): ams_required_fields 1.1.3 bỏ dòng INC-15.2 customer_phone (chép nhầm từ INC-15.1 ở #2333) — SĐT khách là tuỳ chọn của INC-15.2 nên W1-01 không hỏi lại / không chờ khi ticket không có SĐT; W1-01 1.57.2 rebinds the one table (#2066).",
+    "#2377 (2026-11-22, spec sr-24-01-sheet-alignment R-2): ams_required_fields 1.1.4 thêm dòng SR-24.01 image (image_attachment, cần tối thiểu 2 ảnh) cạnh sku/shop; W1-01 1.57.4 để bind lại bảng (#2066). Số ảnh tối thiểu do wf_ams_sr_24_1 s00b_ticket_facts quyết, bảng chỉ hỏi lại requester khi thiếu ảnh.",
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
     "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — card title drops the ticket summary (step s02g_card_title removed; s05 / s05c / s05h titles come from s00_run_inputs card_title_run; the ticket key stays per #2361 R-12 of ams-use-case-contract; s05t / s05a titles unchanged); ticket_view.description in the 5 ticket_view blocks. W1-03 1.10.5 — s04_approval ticket_view.issue_keys = ${s03_stale.stale.*.key} (aggregate card lists its tickets; title unchanged). Edited in the finished pack only, like #2190; pack_version stays 0.1.0.",
     "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version.",
@@ -4139,6 +4141,30 @@
           "ask": "thiếu SĐT khách hàng"
         },
         {
+          "use_case": "SR-24.01",
+          "field": "sku",
+          "label": "mã sản phẩm (MSP)",
+          "pattern": "\\b(?:msp|ma\\s*san\\s*pham|ma\\s*sp|sku)\\b[^a-z0-9]{0,12}\\d{6,8}\\b",
+          "source": "text",
+          "ask": "thiếu mã sản phẩm (MSP) 6–8 chữ số"
+        },
+        {
+          "use_case": "SR-24.01",
+          "field": "shop",
+          "label": "mã shop",
+          "pattern": "\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}\\d{5}\\b",
+          "source": "text",
+          "ask": "thiếu mã shop 5 chữ số"
+        },
+        {
+          "use_case": "SR-24.01",
+          "field": "image",
+          "label": "ảnh đính kèm",
+          "pattern": "",
+          "source": "image_attachment",
+          "ask": "thiếu ảnh đính kèm (cần tối thiểu 2 ảnh)"
+        },
+        {
           "use_case": "INC-02.3",
           "field": "media",
           "label": "ảnh/clip lỗi đính kèm",
@@ -4155,7 +4181,7 @@
           "ask": "thiếu link trang sản phẩm hoặc mã SKU"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.1.6"
     }
   ],
   "worker": {
@@ -5841,7 +5867,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.60.3"
+      "version": "1.60.4"
     },
     {
       "data_classes": [

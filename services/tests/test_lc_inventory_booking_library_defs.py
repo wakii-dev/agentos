@@ -105,7 +105,8 @@ def _canned(tool: dict) -> list:
 
 
 def _is_error(answer) -> bool:
-    return isinstance(answer, dict) and set(answer) == {"$tool_error"}
+    # a canned error: the text, optionally with its contract code (#2352: ``$tool_error_code``, e.g. the 403 of shop 99248, #2377)
+    return isinstance(answer, dict) and "$tool_error" in answer and set(answer) <= {"$tool_error", "$tool_error_code"}
 
 
 def _item_props(tool: dict) -> dict:
