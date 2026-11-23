@@ -1,7 +1,8 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack.",
-    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1)."
+    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
+    "#2420 (owner 2026-11-23, ghép ci vào #2389): wf_ams_inc_02_2 1.2.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau, như W1 / W2 / W3); s00b image_max_bytes / image_max_px = int của tenant.<name> (gắn lúc cài); s01e = mcp_jira_files_jira_get_attachment@1.1.0 (ghim ở draft) + max_bytes / max_px; s01g refused_codes ['invalid_arguments'] (aegis 422 image_* đọc theo report[i].code) ⇒ refused_idx tách khỏi failed_idx. Sửa ở overlay + draft rồi finish_one."
   ],
   "pack": {
     "_comment": [
@@ -59,6 +60,16 @@
     },
     "name_code_prefix": true,
     "requested_by": "KhoiPD@fpt.com",
+    "tenant_params": {
+      "fptshop": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      },
+      "long_chau": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      }
+    },
     "worker": {
       "owner_sub": "khoipd"
     }
@@ -1255,6 +1266,14 @@
                 "expr": "3000000"
               },
               {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+              },
+              {
                 "as": "files",
                 "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0) or 0)} for a in (col['ticket_attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]"
               },
@@ -1694,7 +1713,9 @@
           },
           "guard": "s00f_target.rows_derived.0.go_images",
           "params": {
-            "attachment_id": "${image.id}"
+            "attachment_id": "${image.id}",
+            "max_bytes": "${s00b_media_check.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_media_check.rows_derived.0.image_max_px}"
           },
           "title": "Kênh App: tải từng ảnh đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 10 ảnh)"
         },
@@ -1739,8 +1760,16 @@
                 "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
               },
               {
+                "as": "refused_codes",
+                "expr": "['invalid_arguments']"
+              },
+              {
+                "as": "refused_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+              },
+              {
                 "as": "failed_idx",
-                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
               },
               {
                 "as": "download_failed",
@@ -2822,7 +2851,7 @@
           "title": "Lệch / chưa đối chiếu được → WF-W1-02 (Bước 5: gán PL, đính ảnh bằng chứng, ghi chú)"
         }
       },
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [

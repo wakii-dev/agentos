@@ -843,7 +843,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.5",
             "title": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI (1.5)",

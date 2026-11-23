@@ -12,6 +12,16 @@
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
     "kind": "ho_shared",
+    "tenant_params": {
+      "fptshop": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      },
+      "long_chau": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      }
+    },
     "tenants": [
       "fptshop",
       "long_chau"
@@ -1760,6 +1770,14 @@
                   "expr": "3000000"
                 },
                 {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+                },
+                {
                   "as": "files",
                   "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0) or 0)} for a in (col['ticket_attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]"
                 },
@@ -2298,11 +2316,13 @@
             "guard": "s00f_target.rows_derived.0.go_images",
             "id": "s01e_jira_get_attachment",
             "params": {
-              "attachment_id": "${image.id}"
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s00b_media_check.rows_derived.0.image_max_bytes}",
+              "max_px": "${s00b_media_check.rows_derived.0.image_max_px}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#1.5",
             "title": "Kênh App: tải từng ảnh đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 10 ảnh)",
@@ -2364,8 +2384,16 @@
                   "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
                 },
                 {
+                  "as": "refused_codes",
+                  "expr": "['invalid_arguments']"
+                },
+                {
+                  "as": "refused_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+                },
+                {
                   "as": "failed_idx",
-                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
                 },
                 {
                   "as": "download_failed",
@@ -3616,7 +3644,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
