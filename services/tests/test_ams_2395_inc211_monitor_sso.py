@@ -275,7 +275,7 @@ def _rows() -> list[dict]:
 def test_every_non_pl_branch_has_requester_replies_and_pl_rows_are_untouched():
     rows = {r["conclusion"]: r for r in _rows()}
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.30.0"  # 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
+    assert table["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
     for cid in NON_PL:
         r = rows[cid]
         assert r["requester_reply_result"] and r["requester_reply_cause"], cid

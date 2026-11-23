@@ -18,7 +18,7 @@
 | `packs/drafts/ams-w4-channel-integration-check.json` | `sim_rows --write`; `mcp_servers`: + `ict-pos-order-read`, − `pos`, `ict-order-read` + `getOrderCheckSnapshot` |
 | `packs/authoring/ams-w4-channel-integration-check.json` | overlay `wf_ams_inc_18_1` 1.2.0 + 3 bảng + server wire + `_comment` |
 | `packs/ams-w4-channel-integration-check.json` | `finish_one --write` + `definition.mcp_server_strategies` |
-| `packs/ams-w1-ticket-coordination.json` | `ams_use_case_fields` 1.26.0 + FADS · INC-18.1; W1-01 1.60.3; `_comment` |
+| `packs/ams-w1-ticket-coordination.json` | `ams_use_case_fields` 1.27.0 + FADS · INC-18.1; W1-01 1.60.4; `_comment` |
 | `tools/mcp_mock/fixtures/ict-order-read.json`, `ict-pos-order-read.json` | ADD-only (đơn INC-18.1, 403, 422, không có đơn) |
 | `services/tests/fixtures/workflow_golden/wf_ams_inc_18_1{,_broken}.jsonl` | 27 case / 1 case |
 | `services/tests/test_ams_2307_inc181_{pack,rules,boundary}.py` | mới |

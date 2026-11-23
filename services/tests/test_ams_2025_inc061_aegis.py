@@ -87,7 +87,7 @@ def test_one_state_per_order_and_one_rule_per_state():
 
 def test_mismatches_rank_for_the_ticket_and_carry_no_pl_yet():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.30.0"  # 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334)
+    assert table["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334)
     assert [(r["conclusion"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] == "INC-06.1"] == [
         ("rsa_shipment_mismatch", None, None), ("shipment_missing", None, None)]
     assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["rsa_shipment_mismatch", "shipment_missing"]

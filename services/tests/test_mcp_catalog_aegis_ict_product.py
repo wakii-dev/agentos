@@ -3,7 +3,8 @@ import pytest
 
 
 @pytest.mark.parametrize(("server", "tools", "tool", "arg", "optional"), [
-    ("ict-product-read", {"getProductVariant", "getProductImages", "getProductDescription", "getProductPromotions"},
+    ("ict-product-read", {"getProductVariant", "getProductImages", "getProductDescription", "getProductPromotions",
+                          "getProductAttributes"},
      "getProductVariant", "slug", {"channel"}),
     ("ict-product-search", {"getProductsBySkus"}, "getProductsBySkus", "sku", set()),
 ])

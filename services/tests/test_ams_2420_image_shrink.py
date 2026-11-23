@@ -36,13 +36,15 @@ GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 SKILL, SERVER, TOOL = "mcp_jira_files_jira_get_attachment", "jira-files", "jira_get_attachment"
 W1, W2, W3 = ("ams-w1-ticket-coordination.json", "ams-w2-order-payment-investigation.json",
               "ams-w3-finance-reconciliation.json")
+W4 = "ams-w4-channel-integration-check.json"
 LIMITS = {"image_max_bytes": "300000", "image_max_px": "1600"}
 #: every step that downloads a picture to OCR it: (pack, workflow, step, the step that derives
 #: the limits from the tenant data)
 IMAGE_FETCHES = [(W2, "wf_ams_inc_03_1", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W2, "wf_ams_inc_03_2", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W3, "wf_ams_inc_12_1", "s02a_jira_get_attachment", "s00b_ticket_facts"),
-                 (W1, "wf_ams_w1_01", "s08d_confirm_image_fetch", "s08a_confirm_source")]
+                 (W1, "wf_ams_w1_01", "s08d_confirm_image_fetch", "s08a_confirm_source"),
+                 (W4, "wf_ams_inc_02_2", "s01e_jira_get_attachment", "s00b_media_check")]  # #2389
 #: the workflows whose image-text step tells a refused download from a failed one
 REFUSAL_READERS = [(W2, "wf_ams_inc_03_1"), (W2, "wf_ams_inc_03_2"), (W3, "wf_ams_inc_12_1")]
 CASES = {"wf_ams_inc_03_1": ("large_images_shrunk_by_aegis_are_read_paid",

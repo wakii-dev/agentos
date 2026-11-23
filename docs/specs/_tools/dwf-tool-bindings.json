@@ -1680,21 +1680,102 @@
     ]
    }
   },
+  "INC-02.2#0": {
+   "skill": "Đọc ticket Jira: link / SKU / UPC sản phẩm, thông số nêu hoặc mô tả lỗi, kênh web / app, ảnh đính kèm, Monitor",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-1 / R-4 (AD-2, AD-21): đọc ticket bằng kết nối Jira của chủ quy trình (bản đọc mềm 1.1.0: ticket không đọc được ⇒ ticket_unreadable). Cổng đầu vào đủ 3 mục (link / SKU, ảnh / clip, thông số nêu hoặc mô tả lỗi — bảng tên thông số + regex lỗi là dữ liệu của bước); input product_ref / sku thắng chữ ticket; ticket chỉ có UPC ⇒ đọc UPC + danh sách SKU trên PIM portal bằng Monitor (cùng cổng, trước khi đọc trang web) để chọn SKU, nhiều SKU ⇒ hỏi requester. Workbook cần thêm dòng TT 0 của INC-02.2 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov), ảnh đọc được, Monitor"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "inputs",
+      "title": "Cổng đầu vào: link / SKU / UPC, thông số nêu hoặc mô tả lỗi, kênh web / app (nhập / W1-01 thắng chữ ticket)"
+     },
+     {
+      "definition": "mcp_ict_pim_portal_read_get_upc_by_upc",
+      "suffix": "get_upc_only",
+      "title": "Ticket chỉ có UPC: đọc UPC trên PIM portal (bằng Monitor)"
+     },
+     {
+      "definition": "mcp_ict_pim_portal_read_get_skus_by_product_id",
+      "suffix": "get_upc_skus",
+      "title": "Ticket chỉ có UPC: danh sách SKU con của UPC trên PIM portal (bằng Monitor)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "target",
+      "title": "SKU của lượt (nhập / ticket, hoặc SKU duy nhất của UPC), mục tra mang Monitor"
+     }
+    ]
+   }
+  },
   "INC-02.2#2": {
    "skill": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS",
    "tools": {
-    "cms": [
-     "get_product_config"
+    "ict-pim-portal-read": [
+     "getSkuBySku",
+     "getUpcByUpc",
+     "getSpecTemplate"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+   "note": "Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-4 / R-5 (AD-15, AD-18..AD-21; owner OQ-7 / OQ-8 / OQ-14): nguồn BE là PIM portal (không CMS), chỉ GET qua aegis ict-pim-portal-read bằng Monitor — get-by-sku (thông số kỹ thuật cấp SKU) → get-by-upc (danh mục cấp 1 / 2, giá trị cấp UPC; SKU thắng) → template type=SKU (nhãn / nhóm, không giá trị); sku/filter chỉ khi ticket chỉ có UPC (ở cổng #0). Sau cùng so thông số BE ↔ FE web / ảnh App tất định (column_derive): trạng thái từng thông số + dữ kiện cấp ticket. Thay mock cms (planned).",
+   "after": {
+    "ict-pim-portal-read.getUpcByUpc": [
+     {
+      "definition": "column_derive",
+      "suffix": "pim_scope",
+      "title": "Danh mục cấp 1 / 2 của UPC ⇒ các bước khung thông số cần đọc"
+     }
+    ],
+    "ict-pim-portal-read.getSpecTemplate": [
+     {
+      "definition": "column_derive",
+      "suffix": "spec_compare",
+      "title": "So thông số PIM ↔ trang web / ảnh App theo propertyName: trạng thái từng thông số, dữ kiện cấp ticket"
+     }
+    ]
+   }
   },
   "INC-02.2#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-6 / R-8..R-11 (AD-4..AD-7): bảng kết luận cấp ticket (dữ liệu, xét từ trên xuống, luật bắt-hết cuối); bảng so thông số; ảnh bằng chứng sinh từ dữ liệu lượt; ghi chú ticket + câu phản hồi; đúng một thẻ mỗi lượt — lệch / chưa đối chiếu ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02', PL chỉ từ input), khớp / thiếu thông tin / lỗi tra ⇒ WF-W1-04 (keep_status).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Bảng so thông số gửi W1 (tên, nhóm, PIM, web, ảnh, trạng thái)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Sinh ảnh bằng chứng từ dữ liệu so thông số của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_note",
+      "title": "Ghi chú ticket, câu phản hồi requester / Monitor (kết quả, nguyên nhân, việc cần làm)"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Bước 8 / thiếu thông tin / lỗi tra: chuyển WF-W1-04 phản hồi requester hoặc Monitor, giữ nguyên trạng thái ticket"
+     }
+    ]
+   }
   },
   "INC-02.3#2": {
    "skill": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
@@ -3249,12 +3330,50 @@
   "INC-02.2#1": {
    "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductVariant",
+     "getProductAttributes"
+    ],
+    "jira-files": [
+     "jira_get_attachment"
     ]
    },
    "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "note": "Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-3 / R-14 (AD-11, AD-14, AD-17): Bước 4.1 kênh web qua aegis bằng Monitor — SKU ⇒ slug (getProductsBySkus), link không ?sku= ⇒ SKU mặc định (getProductVariant, đọc mềm), thông số trang (getProductAttributes, BFF product/attribute?slug=<slug>?sku=<SKU>). Kênh App (không có API) qua ảnh requester theo chuỗi INC-03.1: tải ảnh PNG/JPEG ≤ 3 MB (jira-files, kết nối chủ quy trình, ≤ 10 ảnh), OCR, đọc trên ảnh (document_image_extract 1.1.0, đối chiếu chữ OCR cùng ảnh): loại màn, tên sản phẩm, các cặp tên thông số / giá trị. Thay mock fptshop-web (planned) bằng tool aegis.",
+   "after": {
+    "ict-product-read.getProductVariant": [
+     {
+      "definition": "column_derive",
+      "suffix": "fe_target",
+      "title": "SKU đối chiếu và slug gửi trang thông số (kèm ?sku=), sản phẩm có trên web"
+     }
+    ],
+    "jira-files.jira_get_attachment": [
+     {
+      "definition": "document_text_extract",
+      "suffix": "image_ocr",
+      "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_text",
+      "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh tải lỗi / OCR lỗi / không chữ nêu riêng)"
+     },
+     {
+      "definition": "document_image_extract",
+      "suffix": "image_fields",
+      "title": "Đọc trên từng ảnh (vision tự host, đối chiếu chữ OCR): loại màn, tên sản phẩm, các cặp tên thông số / giá trị"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_specs",
+      "title": "Thông số đọc được trên ảnh App (chỉ màn chi tiết sản phẩm), ảnh mờ / lỗi"
+     }
+    ]
+   }
   },
   "INC-02.3#0": {
    "skill": "Đọc ticket Jira: tệp đính kèm",
