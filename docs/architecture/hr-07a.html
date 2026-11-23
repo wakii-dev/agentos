@@ -252,6 +252,7 @@
           <li>thêm cho mẫu phụ lục: level FPT.</li>
         </ul></td><td>Thiếu ngày cấp CCCD, nơi cấp CCCD trên Inside</td></tr>
       <tr><td>Inside báo đã có 2 HĐ có thời hạn liên tiếp, mà loại HĐ mới là 0024, 0005, 0006 hoặc 0007</td><td>Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký</td></tr>
+      <tr><td>HĐ ký tiếp không hợp với HĐ hiện tại trên Inside (bảng BU 23/11): đang 0018 / 0004 thì chỉ ký tiếp 0024, 0005, 0006, 0007; đang 0024 / 0005 / 0006 / 0007 thì chỉ ký tiếp 0024, 0005, 0006, 0007, 0008; đang 0008 thì không được ký tiếp; đang 0012 / 0014 / 0017 thì loại nào cũng được. Nhân viên chưa có HĐ trên Inside thì không áp. Mã hiện tại ngoài bảng thì loại.</td><td>HĐ hiện tại trên Inside là 0018 (thử việc): HĐ ký tiếp phải là 0024, 0005, 0006 hoặc 0007, file ghi 0008</td></tr>
       <tr><td>Chức danh không có trong sheet Chức danh, hoặc thiếu người ký, người xem xét, người đóng dấu, chức danh ghi trên HĐ</td><td>Thiếu Người đóng dấu 1 ở sheet Chức danh</td></tr>
       <tr><td>Level FPT không đúng dạng 2 chữ số và 1 chữ cái (ví dụ 21N), với mẫu có level</td><td>Level FPT "2N" không chuẩn hoá được</td></tr>
     </table>
