@@ -843,6 +843,9 @@
             "connection"
           ]
         },
+        "wait_for": {
+          "type": "string"
+        },
         "artifacts": {
           "type": "array",
           "items": {

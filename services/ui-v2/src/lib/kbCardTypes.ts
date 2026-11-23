@@ -49,6 +49,8 @@ export interface KbRunStatusCard {
   degraded_reason: string | null;
   /** Vì sao `awaiting_login` đang chờ: `session` = phiên đăng nhập hết hạn; `connection`/vắng = cần đăng ký kết nối. */
   wait_kind?: "session" | "connection";
+  /** #2418: người phải đăng nhập lại khi lượt chờ phiên của người khác (Monitor đứng tên tra cứu). */
+  wait_for?: string;
   artifacts: string[];
 }
 
