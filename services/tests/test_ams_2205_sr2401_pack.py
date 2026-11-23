@@ -20,7 +20,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, UC = "wf_ams_sr_24_1", "SR-24.01"
 STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_inventory", "s02a_get_booking", "s02b_check",
-         "s03a_detect", "s03b_conclusion", "s03c_ticket_text", "s03d_handoff", "s03e_handoff_w104"]
+         "s02c_evidence", "s03a_detect", "s03b_conclusion", "s03c_ticket_text", "s03d_handoff", "s03e_handoff_w104"]
 CONCLUSIONS = ["missing_info", "read_failed", "no_book", "orphan_book", "book_has_transactions"]
 DEV_ASSIGNEE = "105671"  # Jira username of the RSA developer (checked on TADS-67005: «assignee = 105671» matches)
 D = "outputs.s03a_detect.decisions.0.check_id"
@@ -56,7 +56,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.1.0", "published")  # #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
+    assert (_wf()["version"], _wf()["status"]) == ("1.2.0", "published")  # #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
 def test_read_only_no_approval_no_write_and_only_the_monitor_reads_rsa():
@@ -104,15 +104,22 @@ def test_five_closed_conclusions_and_a_read_failure_can_never_be_an_orphan_book(
     assert {"column": "txn_count", "op": "==", "value": 0} in _rule("orphan_book")["conditions"]
     assert {"column": "txn_count", "op": ">", "value": 0} in _rule("book_has_transactions")["conditions"]
     assert {"column": "has_book", "op": "==", "value": 1} in _rule("orphan_book")["conditions"]
-def test_only_the_orphan_book_carries_the_developer_as_data_the_others_carry_nobody():
+def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_data():
+    """#2377 (task 4.1): the two book rows differ only in ``conclusion``; the assignee is the ticket's or tenant data. Finished pack: red until 5.1."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
     assert list(rows) == CONCLUSIONS and {r["project"] for r in rows.values()} == {"TADS"}
-    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"]) == ("PL1.1", DEV_ASSIGNEE)  # the one that needs the developer by hand (clear book, check stock again, tell the requester)
-    for cid in ("missing_info", "read_failed", "no_book", "book_has_transactions"):
-        # ask back / tell the Monitor (W1-04: a system error is never put on another person, standard §3) / tell the requester (the book is real): nobody assigned
+    a, b = dict(rows["orphan_book"]), dict(rows["book_has_transactions"])
+    assert (a.pop("conclusion"), b.pop("conclusion")) == ("orphan_book", "book_has_transactions") and a == b
+    assert (a["pl"], a["assignee"]) == ("PL5.2", "")
+    for cid in ("missing_info", "read_failed", "no_book"):  # ask back / tell the Monitor / answer the requester: nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", ""), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.29.0"  # #2377 read_failed carries nobody (number to settle in task 5.1); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.26.0: INC-03.x epic TADS-18205 (#2383); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); ci already ships 1.22.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
+    assert _table("ams_w2_conclusions")["version"] == "1.30.0"
+    assert _pack()["deployment"]["tenant_params"]["long_chau"]["sr2401_fallback_assignee"] == DEV_ASSIGNEE
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
+def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():
+    text = json.dumps(_wf(), ensure_ascii=False)
+    assert "ams_attachment_gate" not in text
+    assert all(c["expect"]["decisions"]["writes"] == 0 for c in _cases().values())
 # ------------------------------------------------------------------------------- the golden (R-14)
 def test_the_golden_has_a_case_per_conclusion_and_runs_offline():
     seen = {_cases()[c]["expect"]["decisions"].get(D) for c in _cases()}
@@ -186,7 +193,7 @@ def _s02b(**over) -> dict:
            "from_date": "2026-08-17T00:00:00.000Z", "to_date": "2026-12-31T23:59:59.000Z",
            "lookup": [{"sku": "00006938", "shop": "99241"}],
            "inv_items": [], "inv_status": "succeeded", "inv_reason": None,
-           "bk_items": [], "bk_status": "succeeded", "bk_reason": None}
+           "bk_items": [], "bk_status": "succeeded", "bk_reason": None, "page_size": 200, "images_ok": 1}
     row.update(over)
     return _derive("s02b_check", row)
 def _inv(*orders) -> list[dict]:

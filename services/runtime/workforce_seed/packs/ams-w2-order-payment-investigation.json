@@ -1,6 +1,5 @@
 {
   "_comment": [
-    "#2377 (spec ams-sr-24-01 R-15 / R-17, AD-8, T-8a / T-8c, per ams-e2e-flow-standard.md §3.1): wf_ams_sr_24_1 1.1.0 — missing_info (ask the requester, greeting + [~reporter]) and read_failed (tell the Monitor, no greeting) go to W1-04 with keep_status = true; only no_book / orphan_book / book_has_transactions go to W1-02; ams_w2_conclusions 1.26.0: read_failed no longer carries PL1.1 / 105671; every booking line names its creator (createdBy, a code only).",
     "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2).",
     "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
     "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
@@ -42,43 +41,31 @@
     "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI).",
     "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME), not .monitor (the display name, which W1-02 s04b_monitor_email rejects against ^[A-Za-z0-9._@-]{1,128}$). pack_version stays 0.4.0.",
     "#2217 (spec ams-inc-03-1-aegis R-21 + ams-inc-03-2-aegis R-17, B approve 2026-11-17 phương án A, TADS-67115): INC-03.1 2.3.0 + INC-03.2 2.2.0 — the wallet rule. The payment gateway keeps no wallet code the picture shows (MoMo / ZaloPay), so a picture also matches a WALLET transaction of its order (getPaymentHistory eWallets[] / eWalletsOnline[]) when all three hold: the wallet name on the picture (new OCR field wallet in s02d; s02e wallet_key = fold_text without space / - / . / _) equals transactionVendor normalised the same way (s04b orders_full wallets[].key); the amount is within tolerance of amount / realAmount; |picture time − createdDate| ≤ wallet_minutes (s04b data beside tolerance / window_hours, default 15). The picture × same-name wallet pairs ride the existing s04f / s04g pair table (kind wallet, dt_minutes_between at the declared column format; ok stays the order pairs' flag, wallet_ok is the wallet one; s04f / s04g also run when run_wallet = 1). s04i: a picture is ok by the code rule (unchanged) OR the wallet rule (match_rule code | wallet, matched_wallet); a wallet miss names its field (tên ví / số tiền / thời gian). s06e: a wallet match reads 'khớp theo ví + số tiền + thời gian (không đối chiếu được mã giao dịch ví)' in the result line, the ticket note and the evidence image. A picture with a wallet name and no code is usable. No branch on a wallet's name. pack_version stays 0.4.0.",
-    "#2213 (B 2026-11-17, run CI run_e6d002dc62cb4ad4 / TADS-67139): INC-15.1 1.5.4 — (1) s00c has_points also reads the Jira wiki-table form '||*Điểm*|35|' ('*' / '|' between the word and the amount); before, a complete ticket concluded missing_requester_info. (2) template step 2.1 is a STOP: requester_ok == 0 ⇒ no RSA / voucher / customer / ledger lookup and no evidence image (every lookup + image step is guarded on requester_ok); the conclusion stays missing_requester_info, handed to W1-02 monitor_only with a note of the ticket + the missing items only. s04a facts / s04d order_sentence read the skipped steps optionally. s01b degrade_when_skipped gains an 'unless' for that Bước-8 stop (Monitor present, requester_ok 0) so the run ends succeeded with its conclusion; no Monitor still degrades (s03b's own 'unless' already holds once s01b is skipped).",
-    "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17).",
     "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
     "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
     "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
     "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
-    "#2260 (2026-11-18, spec ams-inc-15-1-aegis R-25, B approve 2026-11-18): wf_ams_inc_15_1 1.8.0 — Bước 2.1 thiếu thông tin (missing_requester_info) ⇒ s04f_handoff (template row 4.6, was omit: true) → WF-W1-04 (Bước 8, item_key ${issue_key}:reply, keep_status true: hỏi lại Requester, giữ nguyên trạng thái ticket; comment đứng tên Monitor của ticket như mọi lượt W1-04) with result / cause / requester_action from s04d (reply_*: phần còn thiếu của s00c.missing_text). s04e_handoff (W1-02) no longer runs for that conclusion (replaces #2178 monitor_only for it; the run does not write the chosen Monitor to Jira — B). s04d monitor_only + s04e monitor_only input dropped (always false now). Edited in the finished pack like #2253/#2239.",
     "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1.",
-    "#2090 (khuôn #2218 R-24, B chốt 18/11): wf_ams_sr_22_2 1.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03e_handoff chuyển W1-02 monitor = ${monitor}.",
     "#2177 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_07_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}.",
-    "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.0 MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
-    "#2219 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_19_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}.",
+    "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.1 (2.0.0 + #2259 single_card handoff) MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
     "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
-    "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ.",
-    "#2332 (2026-11-19, spec ams-use-case-contract R-1): wf_ams_inc_15_1 1.11.1 (on top of #2297 1.11.0) — ib_fields_plan pins ams_ticket_fields_plan@1.1.0; INC-15.1 has a route and a fields row so applies is unchanged.",
     "#2266 (specs ams-inc-03-1-aegis R-24…R-29 / AD-21 + ams-inc-03-2-aegis R-20, B chốt 2026-11-18; replaces the image ↔ order pairing of #2252 R-23 (2)): INC-03.1 2.5.0 + INC-03.2 2.4.0 — enough evidence per order. (1) s00b: order codes come from the DESCRIPTION only (ticket_text; bad_codes / order_code_invalid scan it too); confirmations / confirmed_codes = the 23-digit codes (code_pattern) in the reporter's comments, any time (OQ-27). (2) s02d: OCR fields image_kind (transfer | order_detail | other) and order_suffix (the order number top-left of the RSA Ecom «Chi tiết đơn hàng» screen); amount = «Tổng cộng» on that screen. (3) s02e: kind (empty / unknown ⇒ other), suffix (spaces . - removed, exactly suffix_len = 7 digits, data); usable = transfer with an amount, details = order_detail with suffix + amount, others = other (listed for AMS, never asked); unusable = images not clear enough (transfer without amount, detail without suffix / amount, failed extraction, no text, HEIC/WEBP, > 3 MB) with the to-do «gửi lại ảnh <tệp> rõ nét hơn (JPG/PNG, dưới 3 MB)»; fetch_failed unchanged. (4) s04i (code_hits / pairs and the s04g / s04h reads removed; s04c…s04h stay in the DAG, read by nothing): a transfer with the order's code is the order's; a 23-digit code of no ticket order ⇒ code_mismatch; a transfer without code goes to an order only when the order's code is in confirmed_codes (one-order ticket: every such image; several orders: the single one, else the one within tolerance of the order's detail image, exactly one); detail image of an order = suffix == the last suffix_len digits of its code (a suffix of ≥ 2 codes ⇒ none), detail_other = a suffix of no code. Money: the transfers' sum vs the detail image (≤ tolerance, else detail_amount_mismatch); RSA keeps R-7 (one image or the sum vs total_bill or one transaction, else amount_mismatch). facts.problems (ordered: code_mismatch, transfer_unconfirmed, detail_code_mismatch, unclear, transfer_missing, detail_missing, detail_amount_mismatch, amount_mismatch) + problem_text (one Vietnamese sentence per problem, files / amounts named) + problem_ask; state = not_found → lookup_error → ok (no problem) → fetch_failed → the first problem. States no_image / unreadable are gone. (5) s06a rules transfer_missing / transfer_unconfirmed / detail_missing / detail_code_mismatch / detail_amount_mismatch / image_unclear (order_no_image / image_unreadable removed), all in s06b n_problem ⇒ needs_requester. (6) s06e requester_line = 'Đơn <mã>: ' + problem_text, requester_ask = problem_ask. (7) s06f reply_greeting 'Dear anh/chị [~reporter],' for needs_requester / no_order_code / order_code_invalid (empty for the Monitor notes); one line per order; unclear images asked again; reply_action no longer tags the reporter. (8) s06j hands greeting to WF-W1-04 (1.10.0). INC-03.2: same steps; the voucher reads s05* still run only for orders in state ok. pack_version stays 0.4.1.",
     "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
     "#2304 (specs ams-inc-03-1-aegis R-30…R-32 / AD-22 + ams-inc-03-2-aegis T-21, B chốt 2026-11-19, E2E TADS-67272 / 67273 / 67274: all three said «thiếu cả 2 ảnh»): INC-03.1 2.6.0 + INC-03.2 2.5.0 — the OCR field image_kind was a LABEL with no verbatim span on the picture, so the grounded extractor (grounding.verify_span) always dropped it and every picture became «other». (1) s02d: image_kind removed (six fields, each with verbatim text); order_suffix = the order number top-left of the «Chi tiết đơn hàng» screen (the digits at the head of the screen, beside the order status). (2) s02e: the kind is a deterministic rule on the OCR text of the picture (read_items text): data detail_pattern (folded text: «Tổng cộng» with «Giao hàng» / «Kho» / «Kênh bán hàng» / «Nguồn đơn hàng») ⇒ order_detail — it needs «Tổng cộng», so a text matching both patterns is order_detail; else transfer_pattern («Mã giao dịch» / «Chi tiết giao dịch» / «Thành công» / «chuyển tiền» / «chuyển khoản») ⇒ transfer; else, or empty / only «Trống» (blank_pattern) ⇒ unclear (asked again, R-28; the kind «other» is gone, others / others_text removed). The order code and the suffix drop every character of code_strip (whitespace incl. line breaks, '.', '-') before the 23-digit rule; the suffix must then be digits only, suffix_min…suffix_max (6…9) long (suffix_len removed), so a misread «687500đ» is unclear. unusable rows carry their kind. (3) s04i: a detail image is order X's when X's code ends with its suffix (≥ 2 codes ⇒ none, none ⇒ detail_code_mismatch); an unclear transfer / detail picture is not also «missing» (u_kinds); problem_text = one short sentence per problem naming the cause (R-32), joined by '. ', amounts as 184.000đ (money_text); asks without the picture descriptions. (4) s06f: the «not counted» line of others_text removed. pack_version stays 0.6.0.",
     "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.23.0 (ci already ships 1.22.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url).",
     "#2305 (spec document-image-read T-2: R-5 / R-6, B chốt 2026-11-19 OQ-1 = Monitor, ảnh kém = cạnh dài < 800 px hoặc OCR không ra chữ; E2E TADS-67272 / 67273 / 67274; replaces the keyword rule of #2304 R-30): INC-03.1 2.7.0 + INC-03.2 2.6.0 — the pictures are READ ON THE IMAGE, the business rules (ams-inc-03-1-aegis R-24…R-27, R-31(2) suffix 6–9 digits, R-32 sentences, R-7 amounts) are unchanged. (1) s02c: read_items carry the image ref + mime of the downloaded picture (s02a items, same index). (2) s02d = document_image_extract@1.0.0 per read picture (for_each), cross_text = the OCR text of the SAME picture; fields doc_type (enum transfer | order_detail | other), order_code (code, cross_check), order_number (code, cross_check — the number top-left of the «Chi tiết đơn hàng» screen; was order_suffix), amount (string, cross_check), paid_at, transaction_ref, wallet — a value is kept only when the deterministic checks of the extract op pass (enum ∈ options; a cross_check field found in the OCR text after the type's normalisation), a mismatch keeps evidence.read_value. (3) s02e: detail_pattern / transfer_pattern removed; low = long edge of image.width/height < min_long_edge (800, data) or the OCR text is empty / only «Trống…» (blank_pattern, data) ⇒ unusable (asked again, kind = the doc_type when it is transfer / order_detail, else ''); not low: kind = the verified doc_type (anything else = other, never asked: counts as that kind missing); a cross_check field unverified, or a field the kind needs (transfer: amount; order_detail: order_number + amount) missing ⇒ unconfirmed (field, read_value, the OCR tokens of the same length ±near_len sharing the first near_prefix digits, one sentence 'Chưa đọc chắc <trường> trên ảnh <tệp> (đọc trên ảnh: X; OCR: Y) — nhờ Monitor xem ảnh và xác nhận'); a failed image read of a picture that is not low ⇒ unconfirmed too; details = order_detail pictures with a verified number (a number that is not 6–9 digits matches no code ⇒ detail_code_mismatch, was unclear). (4) s04i: problem read_unconfirmed when the order lacks the piece an unconfirmed picture may be; an unclear / unconfirmed picture of a kind (or of no known kind) is never also «thiếu ảnh» of that kind; on a one-order ticket the detail picture of no code is still compared with the transfers' amount (detail_amount_mismatch next to detail_code_mismatch, TADS-67272); the detail sentence names the number read; state: … fetch_failed → read_unconfirmed → the first problem. (5) s06a image_read_unconfirmed, s06b n_unconfirmed, s06c read_unconfirmed (after lookup_error / fetch_failed, before needs_requester; the concluding rules need n_unconfirmed = 0), s06f stop_ids + the Monitor note 'Cần Monitor xem ảnh: …' in ticket_note / detail_text ⇒ WF-W1-04 comment for the Monitor (s06j), run degraded for AMS (s06i case stop_to_monitor). pack_version stays 0.6.0.",
     "#2323 (E2E TADS-67302: «Chưa đọc chắc … (đọc trên ảnh: 6875008; OCR: 6875008)» — the same digits still unverified): INC-03.1 2.7.1 + INC-03.2 2.6.1 — s02d pins document_image_extract@1.1.0. In 1.0.0 the input cross_text is declared source \"skill\", and the interpreter substitutes a ${name} op param only for a source \"user\" non-table input, so the extract op received the literal \"${cross_text}\" instead of the OCR text of the picture and every cross_check field (order_code, order_number, amount) was unverified. 1.1.0 declares cross_text source \"user\" (string), same op-chain; the s02d wiring (inputs.cross_text = ${img.text}) and fields are unchanged. The extract op now refuses an unsubstituted cross_text token (fail-loud, never a silent unverified read). pack_version stays 0.6.0.",
-    "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0. Edited in the finished pack like #2260.",
-    "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0. Edited in the finished pack like #2260.",
-    "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0. Edited in the finished pack like #2260.",
-    "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.38.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
-    "#2297 (2026-11-19, spec ams-inc-15-1-aegis, B approve 2026-11-19, stage 1 of the multi-order change): wf_ams_inc_15_1 1.11.0 — (D1) the order code is no longer a required input: new step s00n_order_codes reads the typed order_code (one or MORE codes, comma / space / newline, shape of the old input pattern; a non-empty typed value wins) else every distinct 20-25 digit code in summary + description + comments of the ticket (regex_findall, \\\\b[0-9]{20,25}\\\\b), cap 5 with an explicit scope_note naming the dropped codes; a ticket segment over 10000 chars is skipped and said. s00c_requester_info treats 'mã đơn hàng' as given iff s00n found at least one code (ib_required still reads the typed value; s00c re-derives missing_list / requester_ok / the sentence), none ⇒ missing_requester_info naming 'mã đơn hàng'. Until the per-order loop lands the lookups use the FIRST code (s00b lookup, every ${order_code} became ${s00n_order_codes.rows_derived.0.first_code}) and the ticket note says so when there are several. (D3) conclusions that only comment and upload no evidence image — missing_requester_info, order_not_found, order_not_cancelled, no_voucher_line — go to s04f_handoff (WF-W1-04, keep_status true, item_key ${issue_key}:reply; result / cause / requester_action from s04d is_reply + reply_*), s04e_handoff (WF-W1-02) keeps the ones with PL / images (refunded, history_incomplete, not_refunded, no_phone). Edited in the finished pack like #2260.",
-    "#2297 D2 (2026-11-19, spec ams-inc-15-1-aegis, stage 2 of the multi-order change; library table_row_window 1.1.0 + table_evidence_image 1.2.0): wf_ams_inc_15_1 stays 1.11.0 (one bump for the whole #2297 change, unreleased) — every extracted order code is looked up (cap 5): per-order facts (s01b_order_list / s01b_order_facts), voucher rows + ONE image per order (s02b/s02c), per-order customer phone + ledger (s03a / s03b_ledger_items / s03b / s03c_orders), one merged ledger (s03c_points_ledger) marked per row (s03d: own_code, gap = seconds to the order's cancel time, order_newer_key), windowed per order with table_row_window group_by order_code (s03g: match on own_code, nearest = the row with the smallest gap), per-order STT (s03h), one fact row per order (s04a_facts) → s04a_detect / s04b conclusions per order, ONE points image per order (s04c), s04d_order_text (per-order block + reply lines) and s04d_ticket_text (ONE merged note listing every order, ticket-level route, WORST WINS: any order with PL / evidence images ⇒ s04e W1-02 with every image; only when every order is comment-only ⇒ s04f W1-04, reply lists each order). The 'only the first code was checked' note of D1 is gone; the cap note stays. Edited in the finished pack like #2260.",
+    "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0.",
+    "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0.",
     "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
     "#2361 slice 2 (spec ams-use-case-contract R-12, owner layout 2026-11-20): INC-08.1 1.10.0 — the evidence image says only what its reader needs: title 'Kết luận: <kết luận> — đã thu X / tổng đơn Y' (s03d title_part per order → s03e image_title; several orders ⇒ 'Đơn A: …; Đơn B: …'), footer 'Nguồn: hệ thống FPTShop · Lấy lúc dd/mm/yyyy hh:mm' (renderer, no seconds / zone / run id / API), 5 columns Mã đơn · Hình thức · Số tiền · Trạng thái · Ngày thu. Decision (a): ONE image for all orders, 'Mã đơn' kept as the first column — INC-08.1's hand-off s03h passes ONE evidence_ref / evidence_filename (W1-02 can take evidence_files, but s03h does not send them yet); one image with 5 columns is the decision for now, one image per order is tech-debt (s03f for_each + s03h passing the list). Paid dates travel as the source's ISO values and the renderer shows them as dd/mm/yyyy hh:mm in the tenant's time, no zone named (no ' UTC' suffix any more). s03a reason texts and the label of oms_gateway_mismatch lose isPayment / RSA / OMS (the label is now in the title). Empty cell '—' for every image (renderer ABSENT). image_line / image_note are gone (nothing reads them). Skill table_evidence_image stays 1.0.0 (the renderer is code). pack_version unchanged.",
-    "#2333 (2026-11-19, spec ams-use-case-contract R-2, B approve 2026-11-19): ams_ticket_required_fields 1.7.0 — one source of required ticket data for every use case: + column `ask` (the question back to the requester; empty ⇒ `label`), + rows for the W1-01 1.48.0 s03_evaluator presence rules (verbatim, ask = the old reason) and for the sheet «Thông tin đầu vào cần có trên ticket» of the Done + Testing use cases (deterministic fields only: order-code pattern of the use case's own WF, image attachment, 8-digit SKU, customer phone). W1-01 1.49.0 reads it BY NAME (s03r_required). No W2 step changed; workflows already bound to 1.6.0 keep it (TD-1976). D-B: wf_ams_inc_15_1 1.11.2 — ib_required (block ams_ticket_intake) pins ams_ticket_required_check@1.1.0 (+ source media_attachment; INC-15.1 rows unchanged); INC-08.1 / INC-11.1 / INC-21.1 image rows → media_attachment «ảnh/clip lỗi đính kèm». [Superseded by the option-iii line below: the content shipped as W1 table ams_required_fields 1.0.0; this pack no longer declares ams_ticket_required_fields.]",
-    "#2333 (2026-11-19, spec ams-use-case-contract R-2, orchestrator decision option iii): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read. Readers moved to ${table.ams_required_fields}: wf_ams_inc_15_1 1.11.2→1.11.2, wf_ams_sr_22_1 1.0.2→1.0.3, wf_ams_sr_22_2 1.1.0→1.1.1, wf_ams_sr_23_1 1.0.3→1.0.4, wf_ams_sr_23_2 1.3.2→1.3.3, wf_ams_sr_23_3 1.1.2→1.1.3 (rows of their own use case unchanged; INC-15.1 1.11.2 already new on this branch).",
-    "#2333 review P1 (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — Bước 4.1 completeness is evaluated by the SAME skill as W1-01 (new step s00r_required = ams_ticket_required_check@1.1.0 on the ticket summary + description + comments; chat inputs via `provided`); s00b_ticket_facts keeps its outputs (missing / complete, the promo-code note, the order code, asked codes) but no longer re-evaluates the rows (its `computed` is gone). Versions unchanged (already bumped on this branch, #2333).",
-    "#2333 delta review (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — ONE ticket text: s00b_ticket_facts reads the normalised text / folded key the shared gate s00r_required (ams_ticket_required_check@1.1.0) built from summary + description + comments, its own ticket_raw / ticket_lines / text / key builders are gone (asked_codes / has_promo / asked_no / asked_user now see an answer given in a comment). Chat inputs count as present only after the SAME validity filter as before — moved verbatim into the new step s00p_chat_inputs (input_codes of SR-22.2 / 23.2; the expected_invoice_number / date part of asked_no / asked_date_iso of SR-23.3), whose result feeds the gate's provided and s00b.",
+    "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0.",
+    "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
     "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «Hệ thống không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys.",
     "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
     "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho.",
-    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
+    "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
+    "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -88,7 +75,8 @@
         "sr021_log_retention_days": "7"
       },
       "long_chau": {
-        "sr021_log_retention_days": "7"
+        "sr021_log_retention_days": "7",
+        "sr2401_fallback_assignee": "105671"
       }
     },
     "tenants": [
@@ -102,6 +90,9 @@
       "wf_ams_inc_03_2": [
         "long_chau"
       ],
+      "wf_ams_inc_06_1": [
+        "long_chau"
+      ],
       "wf_ams_inc_07_1": [
         "long_chau"
       ],
@@ -112,6 +103,9 @@
         "long_chau"
       ],
       "wf_ams_inc_11_1": [
+        "long_chau"
+      ],
+      "wf_ams_inc_13_1": [
         "long_chau"
       ],
       "wf_ams_inc_14_1": [
@@ -156,13 +150,7 @@
       "wf_ams_sr_23_3": [
         "fptshop"
       ],
-      "wf_ams_inc_13_1": [
-        "long_chau"
-      ],
       "wf_ams_sr_24_1": [
-        "long_chau"
-      ],
-      "wf_ams_inc_06_1": [
         "long_chau"
       ]
     }
@@ -497,7 +485,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.0",
+  "pack_version": "0.7.1",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -921,6 +909,76 @@
         },
         {
           "assignee": "",
+          "conclusion": "missing_info",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "",
+          "conclusion": "read_failed",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "",
+          "conclusion": "no_book",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "",
+          "conclusion": "orphan_book",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "PL5.2",
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "",
+          "conclusion": "book_has_transactions",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "PL5.2",
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-24.01"
+        },
+        {
+          "assignee": "",
           "conclusion": "mismatch_found",
           "epic": "",
           "in_masterdata": true,
@@ -1278,76 +1336,6 @@
           "use_case": "SR-13.1"
         },
         {
-          "assignee": "",
-          "conclusion": "missing_info",
-          "epic": "",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "",
-          "priority": null,
-          "project": "TADS",
-          "requester_reply_cause": "",
-          "requester_reply_result": "",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "",
-          "conclusion": "read_failed",
-          "epic": "",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "",
-          "priority": null,
-          "project": "TADS",
-          "requester_reply_cause": "",
-          "requester_reply_result": "",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "",
-          "conclusion": "no_book",
-          "epic": "",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "",
-          "priority": null,
-          "project": "TADS",
-          "requester_reply_cause": "",
-          "requester_reply_result": "",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "105671",
-          "conclusion": "orphan_book",
-          "epic": "",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "PL1.1",
-          "priority": null,
-          "project": "TADS",
-          "requester_reply_cause": "",
-          "requester_reply_result": "",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
-          "assignee": "",
-          "conclusion": "book_has_transactions",
-          "epic": "",
-          "in_masterdata": true,
-          "labels": [],
-          "pl": "",
-          "priority": null,
-          "project": "TADS",
-          "requester_reply_cause": "",
-          "requester_reply_result": "",
-          "team": "",
-          "use_case": "SR-24.01"
-        },
-        {
           "assignee": null,
           "conclusion": "rsa_shipment_mismatch",
           "epic": "",
@@ -1390,7 +1378,7 @@
           "use_case": "INC-06.1"
         }
       ],
-      "version": "1.29.0"
+      "version": "1.30.0"
     },
     {
       "columns": [
@@ -5876,8 +5864,8 @@
                 {
                   "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
                   "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
-                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
+                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
@@ -9036,8 +9024,8 @@
                 {
                   "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
                   "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
-                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
+                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
@@ -9049,9 +9037,9 @@
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                   "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
-                  "vouchers": "${s05b_voucher_facts.rows_derived.0.serial_rows?}",
                   "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
-                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}"
+                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
+                  "vouchers": "${s05b_voucher_facts.rows_derived.0.serial_rows?}"
                 }
               ]
             },
@@ -11292,11 +11280,11 @@
             "inputs": {
               "rows": [
                 {
-                  "typed": "${order_codes?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "single": "${order_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "description": "${s00a_jira_get_issue.description?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
+                  "typed": "${order_codes?}"
                 }
               ]
             },
@@ -11386,11 +11374,11 @@
               "s00c_order_codes"
             ],
             "for_each": {
-              "over": "${s00c_order_codes.rows_derived.0.lookup}",
-              "as": "order",
               "actor_from": "${order.monitor_email}",
+              "as": "order",
               "max_items": 10,
-              "on_item_error": "continue"
+              "on_item_error": "continue",
+              "over": "${s00c_order_codes.rows_derived.0.lookup}"
             },
             "guard": "s00b_media_check.rows_derived.0.has_media",
             "id": "s01a_get_order_by_order_code",
@@ -11409,24 +11397,24 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "not s00b_media_check.rows_derived.0.has_media",
-                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
+                  "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.",
+                  "when": "not s00b_media_check.rows_derived.0.has_media"
                 },
                 {
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long",
-                  "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+                  "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long"
                 },
                 {
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long",
-                  "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+                  "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long"
                 },
                 {
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10",
-                  "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+                  "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại.",
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10"
                 },
                 {
-                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor != 1",
-                  "reason": "Ticket chưa có Monitor — INC-08.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_order_codes.rows_derived.0.codes_phrase}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+                  "reason": "Ticket chưa có Monitor — INC-08.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_order_codes.rows_derived.0.codes_phrase}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0 and s00c_order_codes.rows_derived.0.has_monitor != 1"
                 }
               ],
               "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm, chưa có 1–10 mã đơn hoặc chưa có Monitor. AMS kiểm tra ticket rồi chạy lại."
@@ -11441,9 +11429,9 @@
                 {
                   "codes": "${s00c_order_codes.rows_derived.0.run_codes}",
                   "items": "${s01a_get_order_by_order_code.items}",
+                  "project": "${project_key}",
                   "report": "${s01a_get_order_by_order_code.report}",
-                  "use_case": "INC-08.1",
-                  "project": "${project_key}"
+                  "use_case": "INC-08.1"
                 }
               ]
             },
@@ -11506,8 +11494,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "column": "orders",
-              "carry": []
+              "carry": [],
+              "column": "orders"
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -11521,8 +11509,8 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "s01b_order_list.rows_derived.0.resolved_count == 0",
-                  "reason": "${s01b_order_list.rows_derived.0.unresolved_text}"
+                  "reason": "${s01b_order_list.rows_derived.0.unresolved_text}",
+                  "when": "s01b_order_list.rows_derived.0.resolved_count == 0"
                 }
               ],
               "reason": "Chưa tra được đơn nào của ticket trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra các mã đơn.",
@@ -11537,8 +11525,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "column": "pay_rows",
-              "carry": []
+              "carry": [],
+              "column": "pay_rows"
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -11759,8 +11747,8 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0",
-                  "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống."
+                  "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
+                  "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0"
                 }
               ],
               "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
@@ -11775,8 +11763,8 @@
               "rows": "${s01b_order_list.rows_derived}"
             },
             "params": {
-              "column": "gw_rows",
-              "carry": []
+              "carry": [],
+              "column": "gw_rows"
             },
             "skill_ref": {
               "skill_id": "table_unnest",
@@ -12536,8 +12524,8 @@
               "rows": [
                 {
                   "note_lines": "${s03d_order_lines.rows_derived.*.note_line}",
-                  "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
                   "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}",
+                  "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
                   "title_parts": "${s03d_order_lines.rows_derived.*.title_part}",
                   "title_parts_order": "${s03d_order_lines.rows_derived.*.title_part_order}"
                 }
@@ -21512,15 +21500,15 @@
                 {
                   "groups_typed": "${boom_groups?}",
                   "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "print_typed": "${print_issue?}",
+                  "req_present": "${s00r_required.rows_derived.0.present}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "shop_typed": "${shop_code?}",
                   "sku_typed": "${sku?}",
                   "skus_typed": "${skus?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "key": "${s00r_required.rows_derived.0.key}",
-                  "text": "${s00r_required.rows_derived.0.text}",
-                  "req_rules": "${s00r_required.rows_derived.0.rules}",
-                  "req_present": "${s00r_required.rows_derived.0.present}"
+                  "text": "${s00r_required.rows_derived.0.text}"
                 }
               ]
             },
@@ -21674,11 +21662,11 @@
               "s00c_ticket_fields"
             ],
             "for_each": {
+              "actor_from": "${item.monitor_email}",
               "as": "item",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${s00c_ticket_fields.rows_derived.0.lookup}",
-              "actor_from": "${item.monitor_email}"
+              "over": "${s00c_ticket_fields.rows_derived.0.lookup}"
             },
             "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
             "id": "s01_get_boom_status",
@@ -21699,11 +21687,11 @@
               "s01_get_boom_status"
             ],
             "for_each": {
+              "actor_from": "${item.monitor_email}",
               "as": "item",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${s00c_ticket_fields.rows_derived.0.lookup}",
-              "actor_from": "${item.monitor_email}"
+              "over": "${s00c_ticket_fields.rows_derived.0.lookup}"
             },
             "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
             "id": "s02_get_product_by_sku",
@@ -21723,11 +21711,11 @@
               "s02_get_product_by_sku"
             ],
             "for_each": {
+              "actor_from": "${item.monitor_email}",
               "as": "item",
               "max_items": 10,
               "on_item_error": "continue",
-              "over": "${s00c_ticket_fields.rows_derived.0.lookup}",
-              "actor_from": "${item.monitor_email}"
+              "over": "${s00c_ticket_fields.rows_derived.0.lookup}"
             },
             "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
             "id": "s03a_get_shop_stock",
@@ -21747,8 +21735,8 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "s00c_ticket_fields.rows_derived.0.has_monitor != 1",
-                  "reason": "Ticket chưa có Monitor — INC-21.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_ticket_fields.rows_derived.0.skus_text}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+                  "reason": "Ticket chưa có Monitor — INC-21.1 tra RSA ICT bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_ticket_fields.rows_derived.0.skus_text}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "when": "s00c_ticket_fields.rows_derived.0.has_monitor != 1"
                 }
               ],
               "reason": "Chưa tra RSA ICT: ticket chưa có Monitor. AMS gắn Monitor cho ticket rồi chạy lại."
@@ -22713,12 +22701,12 @@
                   "pl_in": "${pl?}",
                   "pl_row": "${s05c_conclusion_order.rows_sorted.0.pl?}",
                   "reason_top": "${s05c_conclusion_order.rows_sorted.0.reason}",
+                  "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}",
                   "reply_lines": "${s05d_sku_lines.rows_derived.*.reply_line?}",
+                  "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
                   "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
                   "source": "${s00c_ticket_fields.rows_derived.0.source}",
-                  "team_row": "${s05c_conclusion_order.rows_sorted.0.team?}",
-                  "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
-                  "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}"
+                  "team_row": "${s05c_conclusion_order.rows_sorted.0.team?}"
                 }
               ]
             },
@@ -22853,12 +22841,12 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s05c_conclusion_order.rows_sorted.0.labels?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s05f_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
-                "ticket_note": "${s05f_ticket_text.rows_derived.0.ticket_note}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "reply_cause": "${s05f_ticket_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s05f_ticket_text.rows_derived.0.reply_result}",
-                "reply_cause": "${s05f_ticket_text.rows_derived.0.reply_cause}"
+                "ticket_note": "${s05f_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -36035,14 +36023,14 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "items": {
+              "type": "string"
+            },
             "label": "Các mã đơn hàng",
             "name": "order_codes",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "type": "array"
           },
           {
             "advanced": true,
@@ -36761,28 +36749,28 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s01c_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s01c_ticket_text.rows_derived.0.handoff_team?}",
+                "epic": "${s01b_conclusion.rows_mapped.0.epic?}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
                 "labels": "${s01c_ticket_text.rows_derived.0.handoff_labels?}",
                 "monitor": "${monitor}",
                 "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
-                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}",
-                "epic": "${s01b_conclusion.rows_mapped.0.epic?}"
+                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
-              "target_workflow": "wf_ams_w1_02",
               "single_card": true,
-              "business_keys": [
-                "assignee",
-                "assignee_team",
-                "pl",
-                "monitor"
-              ]
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
@@ -38254,6 +38242,7 @@
             "inputs": {
               "rows": [
                 {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
                   "created": "${s00a_jira_get_issue.created?}",
                   "created_iso": "${s00a_jira_get_issue.created?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -38339,8 +38328,24 @@
                   "expr": "1 if col['sku_valid'] == 1 and col['shop_valid'] == 1 else 0"
                 },
                 {
+                  "as": "min_images",
+                  "expr": "2"
+                },
+                {
+                  "as": "images_known",
+                  "expr": "1 if not is_null(map_value('attachments', col)) and not is_null(len(map_value('attachments', col))) and list(map_value('attachments', col)) == map_value('attachments', col) else 0"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len([a for a in map_value('attachments', col) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(png|jpe?g|gif|webp|heic|bmp)$')) and not regex_match(cell_text(map_value('filename', a, '')), '^book-grid-.*\\\\.png$')]) if col['images_known'] == 1 else 0"
+                },
+                {
+                  "as": "images_ok",
+                  "expr": "0 if col['images_known'] == 1 and col['image_count'] < col['min_images'] else 1"
+                },
+                {
                   "as": "can_conclude",
-                  "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['info_ok'] == 0) else 0"
+                  "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['info_ok'] == 0 or col['images_ok'] == 0) else 0"
                 },
                 {
                   "as": "from_date",
@@ -38351,8 +38356,12 @@
                   "expr": "(str(col['year']) + '-12-31T23:59:59.000Z') if col['date_ok'] == 1 else ''"
                 },
                 {
+                  "as": "page_size",
+                  "expr": "200"
+                },
+                {
                   "as": "lookup",
-                  "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['ticket_unread'] == 0 else []"
+                  "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 and col['ticket_unread'] == 0 else []"
                 }
               ]
             },
@@ -38403,7 +38412,7 @@
             "params": {
               "from_date": "${lookup.from_date}",
               "page_number": 1,
-              "page_size": 200,
+              "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}",
               "shop_code": "${lookup.shop}",
               "sku": "${lookup.sku}",
               "to_date": "${lookup.to_date}"
@@ -38443,11 +38452,13 @@
                   "bk_reason": "${s02a_get_booking.report.0.reason?}",
                   "bk_status": "${s02a_get_booking.report.0.status?}",
                   "from_date": "${s00b_ticket_facts.rows_derived.0.from_date}",
+                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
                   "info_ok": "${s00b_ticket_facts.rows_derived.0.info_ok}",
                   "inv_items": "${s01a_get_inventory.items.0.items?}",
                   "inv_reason": "${s01a_get_inventory.report.0.reason?}",
                   "inv_status": "${s01a_get_inventory.report.0.status?}",
                   "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}",
                   "project": "${project_key}",
                   "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
                   "shop_valid": "${s00b_ticket_facts.rows_derived.0.shop_valid}",
@@ -38535,7 +38546,47 @@
                 },
                 {
                   "as": "booking_sentence",
-                  "expr": "'' if col['looked'] == 0 else (('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['bk_why'] + ') — chưa kết luận.') if col['bk_failed'] == 1 else ('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ', quét từ ' + col['from_date'][:10] + ' đến ' + col['to_date'][:10] + ': ' + ('không có giao dịch nào.' if col['txn_count'] == 0 else (str(col['txn_count']) + ' giao dịch' + (' (chỉ đọc 200 giao dịch mới nhất)' if col['txn_count'] >= 200 else '') + ': ' + join_text(col['txn_lines'], '; ') + '.'))))"
+                  "expr": "'' if col['looked'] == 0 else (('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['bk_why'] + ') — chưa kết luận.') if col['bk_failed'] == 1 else ('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ', quét từ ' + col['from_date'][:10] + ' đến ' + col['to_date'][:10] + ': ' + ('không có giao dịch nào.' if col['txn_count'] == 0 else (str(col['txn_count']) + ' giao dịch' + ((' (chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất)') if col['txn_count'] >= col['page_size'] else '') + ': ' + join_text(col['txn_lines'], '; ') + '.'))))"
+                },
+                {
+                  "as": "inv_by_whs",
+                  "expr": "{w: round(sum([num(map_value('quantityOrder', i, 0)) for i in col['inv_rows'] if cell_text(map_value('whsCode', i, '')) == w]), 3) for w in sorted(set([cell_text(map_value('whsCode', i, '')) for i in col['inv_rows']]))}"
+                },
+                {
+                  "as": "txn_by_whs",
+                  "expr": "{w: round(sum([num(map_value('quantity', t, 0)) for t in col['txn_rows'] if cell_text(map_value('whsCode', t, '')) == w]), 3) for w in sorted(set([cell_text(map_value('whsCode', t, '')) for t in col['txn_rows']]))}"
+                },
+                {
+                  "as": "qty_missing",
+                  "expr": "[('số lượng của giao dịch ' + cell_text(map_value('transNum', t, '?'))) for t in col['txn_rows'] if not regex_match(cell_text(map_value('quantity', t, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')] + [('mã kho của giao dịch ' + cell_text(map_value('transNum', t, '?'))) for t in col['txn_rows'] if cell_text(map_value('whsCode', t, '')) == ''] + [('mã kho của dòng tồn kho ' + cell_text(map_value('whsName', i, '?'))) for i in col['inv_rows'] if cell_text(map_value('whsCode', i, '')) == ''] + [('số đã đặt (book) của dòng tồn kho ' + cell_text(map_value('whsName', i, '?'))) for i in col['inv_rows'] if not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]"
+                },
+                {
+                  "as": "qty_partial",
+                  "expr": "1 if col['txn_count'] >= col['page_size'] else 0"
+                },
+                {
+                  "as": "qty_whs",
+                  "expr": "sorted(set([cell_text(map_value('whsCode', i, '')) for i in col['inv_rows']] + [cell_text(map_value('whsCode', t, '')) for t in col['txn_rows']]))"
+                },
+                {
+                  "as": "qty_diff",
+                  "expr": "[('kho ' + w + ' đã đặt ' + cell_text(map_value(w, col['inv_by_whs'], 0)) + ', tổng giao dịch book ' + cell_text(map_value(w, col['txn_by_whs'], 0))) for w in col['qty_whs'] if round(num(map_value(w, col['inv_by_whs'], 0)), 3) != round(num(map_value(w, col['txn_by_whs'], 0)), 3)]"
+                },
+                {
+                  "as": "qty_status",
+                  "expr": "'n/a' if col['has_book'] == 0 else ('missing_data' if len(col['qty_missing']) > 0 else ('partial' if col['qty_partial'] == 1 else ('match' if len(col['qty_diff']) == 0 else 'mismatch')))"
+                },
+                {
+                  "as": "qty_sentence",
+                  "expr": "'' if col['qty_status'] == 'n/a' else ('Số lượng giao dịch khớp số đã đặt (book) ở mọi kho.' if col['qty_status'] == 'match' else (('Lệch số lượng: ' + join_text(col['qty_diff'], '; ') + '.') if col['qty_status'] == 'mismatch' else (('Chưa đối soát được số lượng: chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất, có thể còn nhiều hơn.') if col['qty_status'] == 'partial' else ('Chưa đối soát được số lượng: thiếu ' + join_text(col['qty_missing'], ', ') + '.'))))"
+                },
+                {
+                  "as": "evidence_rows",
+                  "expr": "[{'kind': cell_text(map_value('transName', t, '')), 'code': cell_text(map_value('transNum', t, '')), 'whs': cell_text(map_value('whsCode', t, '')), 'qty': cell_text(map_value('quantity', t, '')), 'qty_trans': cell_text(map_value('quantityTrans', t, '')) + ((' ' + cell_text(map_value('unitName', t, ''))) if cell_text(map_value('unitName', t, '')) != '' else ''), 'creator': cell_text(map_value('createdBy', t, '')) if cell_text(map_value('createdBy', t, '')) != '' else 'chưa có', 'time': cell_text(map_value('createdDate', t, ''))} for t in col['txn_rows']] if col['txn_count'] > 0 else [{'kind': 'Không có giao dịch book trong khoảng ngày quét', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}]"
+                },
+                {
+                  "as": "evidence_job",
+                  "expr": "[{'rows': col['evidence_rows'], 'sku': col['sku'], 'shop': col['shop'], 'header': [{'sku': col['sku'], 'shop': col['shop'], 'range': col['from_date'][:10] + ' đến ' + col['to_date'][:10], 'book_by_whs': join_text([('kho ' + w + ': ' + cell_text(map_value(w, col['inv_by_whs'], 0))) for w in col['qty_whs'] if not_null(map_value(w, col['inv_by_whs'], None))], '; '), 'qty_text': col['qty_sentence']}]}] if col['has_book'] == 1 else []"
                 }
               ]
             },
@@ -38545,6 +38596,96 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#3",
             "title": "Dữ kiện đọc được: tồn kho theo kho (tổng tồn, đã đặt = book, có thể bán), số giao dịch book trong khoảng ngày quét, lỗi đọc (hết thời gian chờ / lỗi kết nối / bị từ chối) và hai câu mô tả cho ghi chú ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_check"
+            ],
+            "for_each": {
+              "as": "job",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s02b_check.rows_derived.0.evidence_job}"
+            },
+            "guard": "s02b_check.rows_derived.0.ready == 1 and s02b_check.rows_derived.0.has_book == 1",
+            "id": "s02c_evidence",
+            "inputs": {
+              "filename": "book-grid-${run_id}.png",
+              "header": "${job.header}",
+              "rows": "${job.rows}",
+              "source_note": "Đọc từ hệ thống Long Châu bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình.",
+              "title": "Giao dịch book MSP ${job.sku} tại shop ${job.shop}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Loại giao dịch",
+                  "from": "kind"
+                },
+                {
+                  "as": "Mã giao dịch",
+                  "from": "code"
+                },
+                {
+                  "as": "Kho",
+                  "from": "whs"
+                },
+                {
+                  "as": "Số lượng book",
+                  "from": "qty"
+                },
+                {
+                  "as": "Số lượng theo đơn vị giao dịch",
+                  "from": "qty_trans"
+                },
+                {
+                  "as": "Người tạo",
+                  "from": "creator"
+                },
+                {
+                  "as": "Ngày tạo",
+                  "from": "time"
+                }
+              ],
+              "columns": [
+                "Loại giao dịch",
+                "Mã giao dịch",
+                "Kho",
+                "Số lượng book",
+                "Số lượng theo đơn vị giao dịch",
+                "Người tạo",
+                "Ngày tạo"
+              ],
+              "info": [
+                {
+                  "from": "sku",
+                  "label": "MSP"
+                },
+                {
+                  "from": "shop",
+                  "label": "Shop"
+                },
+                {
+                  "from": "range",
+                  "label": "Khoảng ngày quét"
+                },
+                {
+                  "from": "book_by_whs",
+                  "label": "Đã đặt (book) theo kho"
+                },
+                {
+                  "from": "qty_text",
+                  "label": "Đối soát số lượng"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
+            "title": "Ảnh bằng chứng lưới giao dịch book (không phải ảnh chụp màn hình), chỉ khi tồn kho còn book (book mồ côi hoặc có giao dịch book): mỗi giao dịch một dòng, kèm người tạo (createdBy); dựng ảnh lỗi thì bỏ qua ảnh, vẫn chuyển W1-02",
             "type": "ai_generated"
           },
           {
@@ -38564,16 +38705,27 @@
                       "column": "info_ok",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "images_ok",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "missing_info",
-                  "reason": "Bước 8: ticket chưa có mã sản phẩm (MSP) hoặc mã shop hợp lệ — hỏi lại Requester (chưa tra RSA)",
+                  "match": "any",
+                  "reason": "Bước 8: ticket chưa có mã sản phẩm (MSP), mã shop hợp lệ hoặc chưa đủ ảnh đính kèm — hỏi lại Requester (chưa tra RSA)",
                   "severity": "info"
                 },
                 {
                   "conditions": [
                     {
                       "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "images_ok",
                       "op": "==",
                       "value": 1
                     },
@@ -38596,6 +38748,11 @@
                   "conditions": [
                     {
                       "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "images_ok",
                       "op": "==",
                       "value": 1
                     },
@@ -38623,6 +38780,11 @@
                   "conditions": [
                     {
                       "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "images_ok",
                       "op": "==",
                       "value": 1
                     },
@@ -38655,6 +38817,11 @@
                   "conditions": [
                     {
                       "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "images_ok",
                       "op": "==",
                       "value": 1
                     },
@@ -38725,7 +38892,8 @@
           },
           {
             "depends_on": [
-              "s03b_conclusion"
+              "s03b_conclusion",
+              "s02c_evidence"
             ],
             "guard": "s03b_conclusion.rows_mapped.0.check_id",
             "id": "s03c_ticket_text",
@@ -38735,10 +38903,19 @@
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
                   "booking_sentence": "${s02b_check.rows_derived.0.booking_sentence?}",
                   "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "evidence_filename": "book-grid-${run_id}.png",
+                  "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
                   "failure_text": "${s02b_check.rows_derived.0.failure_text?}",
+                  "has_book": "${s02b_check.rows_derived.0.has_book?}",
+                  "image_count": "${s00b_ticket_facts.rows_derived.0.image_count}",
+                  "images_known": "${s00b_ticket_facts.rows_derived.0.images_known}",
+                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "min_images": "${s00b_ticket_facts.rows_derived.0.min_images}",
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
+                  "qty_sentence": "${s02b_check.rows_derived.0.qty_sentence?}",
+                  "ready": "${s02b_check.rows_derived.0.ready?}",
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
@@ -38747,6 +38924,7 @@
                   "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
                   "sku_valid": "${s00b_ticket_facts.rows_derived.0.sku_valid}",
                   "stock_sentence": "${s02b_check.rows_derived.0.stock_sentence?}",
+                  "ticket_assignee": "${s00a_jira_get_issue.assignee_name?}",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                   "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
                 }
@@ -38756,16 +38934,28 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "fallback_assignee",
+                  "expr": "cell_text(map_value('fallback_assignee', col, '')) or '${tenant.sr2401_fallback_assignee}'"
+                },
+                {
+                  "as": "image_phrase",
+                  "expr": "'ảnh đính kèm (hiện có ' + str(col['image_count']) + ', cần tối thiểu ' + str(col['min_images']) + ')'"
+                },
+                {
+                  "as": "unknown_sentence",
+                  "expr": "'Không đọc được danh sách đính kèm của ticket nên chưa kiểm số ảnh.' if col['images_known'] == 0 and col['ticket_unread'] == 0 else ''"
+                },
+                {
                   "as": "ticket_sentence",
                   "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm book MSP ' + (cell_text(col['sku']) if cell_text(col['sku']) != '' else '(ticket chưa có MSP)') + ' tại shop ' + (cell_text(col['shop']) if cell_text(col['shop']) != '' else '(ticket chưa có mã shop)') + '.'"
                 },
                 {
                   "as": "missing_sentence",
-                  "expr": "join_text([x for x in [('Ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + ' — chưa tra RSA.') if col['sku_valid'] == 0 else '', ('Ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + ' — chưa tra RSA.') if col['shop_valid'] == 0 else '', ('Ticket: ' + cell_text(col['ticket_unread_text']) + ' — AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần.') if col['ticket_unread'] == 1 else ''] if x != ''], ' ')"
+                  "expr": "join_text([x for x in [('Ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + ' — chưa tra RSA.') if col['sku_valid'] == 0 else '', ('Ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + ' — chưa tra RSA.') if col['shop_valid'] == 0 else '', ('Ticket mới có ' + str(col['image_count']) + ' ảnh đính kèm, cần tối thiểu ' + str(col['min_images']) + ' ảnh — chưa tra RSA.') if col['images_ok'] == 0 else '', ('Ticket: ' + cell_text(col['ticket_unread_text']) + ' — AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần.') if col['ticket_unread'] == 1 else ''] if x != ''], ' ')"
                 },
                 {
                   "as": "ask_sentence",
-                  "expr": "'Đề nghị Requester bổ sung: ' + join_text([x for x in ['mã sản phẩm (MSP)' if col['sku_valid'] == 0 else '', 'mã shop' if col['shop_valid'] == 0 else ''] if x != ''], ', ') + '.' if col['sku_valid'] == 0 or col['shop_valid'] == 0 else ''"
+                  "expr": "'Đề nghị Requester bổ sung: ' + join_text([x for x in ['mã sản phẩm (MSP)' if col['sku_valid'] == 0 else '', 'mã shop' if col['shop_valid'] == 0 else '', col['image_phrase'] if col['images_ok'] == 0 else ''] if x != ''], ', ') + '.' if col['sku_valid'] == 0 or col['shop_valid'] == 0 or col['images_ok'] == 0 else ''"
                 },
                 {
                   "as": "failure_sentence",
@@ -38781,7 +38971,7 @@
                 },
                 {
                   "as": "handoff_assignee",
-                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                  "expr": "(cell_text(col['ticket_assignee']) if cell_text(col['ticket_assignee']) != '' else cell_text(col['fallback_assignee'])) if col['has_pl'] == 1 and col['check_id'] in ['orphan_book', 'book_has_transactions'] else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None)"
                 },
                 {
                   "as": "conclusion_sentence",
@@ -38797,7 +38987,7 @@
                 },
                 {
                   "as": "missing_parts",
-                  "expr": "[x for x in ['mã sản phẩm (MSP) 6–8 chữ số' if col['sku_valid'] == 0 else '', 'mã shop 5 chữ số' if col['shop_valid'] == 0 else ''] if x != '']"
+                  "expr": "[x for x in ['mã sản phẩm (MSP) 6–8 chữ số' if col['sku_valid'] == 0 else '', 'mã shop 5 chữ số' if col['shop_valid'] == 0 else '', col['image_phrase'] if col['images_ok'] == 0 else ''] if x != '']"
                 },
                 {
                   "as": "missing_asks",
@@ -38813,19 +39003,27 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "join_text([x for x in [('Mô tả ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + '.') if col['sku_valid'] == 0 else '', ('Mô tả ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + '.') if col['shop_valid'] == 0 else ''] if x != ''], '\\n') if col['reply_to'] == 'requester' else (('Chưa đọc được dữ liệu RSA — ' + cell_text(col['failure_text']) + '.') if col['reply_to'] == 'monitor' and cell_text(col['failure_text']) != '' else ('Chưa đọc được dữ liệu RSA (không rõ lỗi nào).' if col['reply_to'] == 'monitor' else ''))"
+                  "expr": "join_text([x for x in [('Mô tả ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + '.') if col['sku_valid'] == 0 else '', ('Mô tả ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + '.') if col['shop_valid'] == 0 else '', ('Ticket mới có ' + str(col['image_count']) + ' ảnh đính kèm, cần tối thiểu ' + str(col['min_images']) + ' ảnh.') if col['images_ok'] == 0 else ''] if x != ''], '\\n') if col['reply_to'] == 'requester' else (('Chưa đọc được dữ liệu RSA — ' + cell_text(col['failure_text']) + '.') if col['reply_to'] == 'monitor' and cell_text(col['failure_text']) != '' else ('Chưa đọc được dữ liệu RSA (không rõ lỗi nào).' if col['reply_to'] == 'monitor' else ''))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "('Nhờ anh/chị bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket.') if col['reply_to'] == 'requester' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc RSA, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if col['reply_to'] == 'monitor' else '')"
-                },
-                {
-                  "as": "ticket_note",
-                  "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['ask_sentence'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), col['failure_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                  "expr": "('Nhờ anh/chị ' + join_text([x for x in [('bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket') if len(col['missing_asks']) > 0 else '', ('đính kèm thêm ảnh (hiện có ' + str(col['image_count']) + ', cần tối thiểu ' + str(col['min_images']) + ')') if col['images_ok'] == 0 else ''] if x != ''], ' và ') + '.') if col['reply_to'] == 'requester' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc RSA, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if col['reply_to'] == 'monitor' else '')"
                 },
                 {
                   "as": "evidence_files",
-                  "expr": "[]"
+                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                },
+                {
+                  "as": "evidence_missing",
+                  "expr": "1 if col['ready'] == 1 and col['has_book'] == 1 and len(col['evidence_files']) == 0 else 0"
+                },
+                {
+                  "as": "evidence_sentence",
+                  "expr": "'Không dựng được ảnh bằng chứng lưới giao dịch book; người xử lý xem danh sách giao dịch trong ghi chú.' if col['evidence_missing'] == 1 else ''"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['ask_sentence'], col['unknown_sentence'], cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence']), col['evidence_sentence'], col['failure_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
                 }
               ]
             },
@@ -38834,7 +39032,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#6",
-            "title": "Viết ghi chú ticket (Bước 6): câu tồn kho theo kho, câu giao dịch book, mục ticket còn thiếu + câu hỏi lại, kết luận và người nhận ca",
+            "title": "Viết ghi chú ticket (Bước 6): câu tồn kho theo kho, câu giao dịch book, mục ticket còn thiếu + câu hỏi lại, số lượng, ảnh bằng chứng, kết luận và người nhận ca",
             "type": "ai_generated"
           },
           {
@@ -38938,7 +39136,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -39427,20 +39625,20 @@
               "check_id": "Kết quả kiểm",
               "order_code": "Mã đơn",
               "reason": "Lý do",
-              "status_name": "Trạng thái đơn",
               "rsa_code": "Giao hàng trên RSA",
-              "ship_code": "Vận đơn shipment"
+              "ship_code": "Vận đơn shipment",
+              "status_name": "Trạng thái đơn"
             },
             "step": "s03a_detect",
             "value_labels": {
               "check_id": {
-                "read_failed": "Chưa đọc được",
-                "order_not_found": "Không tìm thấy đơn",
-                "no_shipment": "Chưa có vận đơn",
-                "shipment_missing": "Shipment không có vận đơn",
-                "rsa_shipment_mismatch": "Lệch RSA ↔ shipment",
                 "carrier_unverified": "Khớp — chưa kiểm nhà vận chuyển",
-                "order_shipment_mismatch": "Lệch trạng thái đơn ↔ vận đơn"
+                "no_shipment": "Chưa có vận đơn",
+                "order_not_found": "Không tìm thấy đơn",
+                "order_shipment_mismatch": "Lệch trạng thái đơn ↔ vận đơn",
+                "read_failed": "Chưa đọc được",
+                "rsa_shipment_mismatch": "Lệch RSA ↔ shipment",
+                "shipment_missing": "Shipment không có vận đơn"
               }
             }
           }
@@ -39655,22 +39853,22 @@
             "inputs": {
               "rows": [
                 {
-                  "orders": "${s01b_order_facts.rows_derived.0.orders2}",
-                  "plan_codes": "${s01b_order_facts.rows_derived.0.plan_codes}",
                   "bk_items": "${s02a_get_shipment_booking.items?}",
                   "bk_report": "${s02a_get_shipment_booking.report?}",
-                  "project": "${project_key}",
-                  "use_case": "INC-06.1",
                   "order_ship_ok": {
-                    "Completed": [
-                      "delivered"
-                    ],
                     "Cancelled": [
                       "canceled",
                       "return",
                       "inReturn"
+                    ],
+                    "Completed": [
+                      "delivered"
                     ]
-                  }
+                  },
+                  "orders": "${s01b_order_facts.rows_derived.0.orders2}",
+                  "plan_codes": "${s01b_order_facts.rows_derived.0.plan_codes}",
+                  "project": "${project_key}",
+                  "use_case": "INC-06.1"
                 }
               ]
             },
@@ -39925,6 +40123,12 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
@@ -39938,14 +40142,8 @@
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
-              "target_workflow": "wf_ams_w1_02",
               "single_card": true,
-              "business_keys": [
-                "assignee",
-                "assignee_team",
-                "pl",
-                "monitor"
-              ]
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",

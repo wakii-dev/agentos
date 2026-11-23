@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2377 (spec ams-sr-24-01, sr-24-01-sheet-alignment task 2.2): ams_w2_conclusions 1.30.0 — SR-24.01 orphan_book and book_has_transactions share one flow: pl = PL5.2 (chờ AMS xác nhận; in_masterdata = false until AMS confirms PL5.2 for TADS), assignee empty so W1-02 gets the ticket's current assignee, else tenant_params long_chau.sr2401_fallback_assignee = 105671; this CHANGES #2377 part A, which kept orphan_book on 105671 / PL1.1 (owner decision 2026-11-23). read_failed unchanged (no PL, no assignee). pack_version 0.7.1.",
     "#2377 (spec ams-sr-24-01 R-15 / R-17, AD-8, T-8a / T-8c, per ams-e2e-flow-standard.md §3.1): wf_ams_sr_24_1 1.1.0 — missing_info (ask the requester, greeting + [~reporter]) and read_failed (tell the Monitor, no greeting) go to W1-04 with keep_status = true; only no_book / orphan_book / book_has_transactions go to W1-02; ams_w2_conclusions 1.26.0: read_failed no longer carries PL1.1 / 105671; every booking line names its creator (createdBy, a code only).",
     "AUTHORING overlay of drafts/ams-w2-order-payment-investigation.json (factory Stage 3 W2): ONLY authored values — owner, params, bindings, guards, approver role, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w2-order-payment-investigation.json; never edit the finished pack.",
     "#2084 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.0.0 — the CTKM condition check (getPromotionByCode, s01n/s01o of 1.3.0) MOVED to wf_ams_sr_23_2 (fragment, include_workflows), one source; OMS step labels from the new table ams_oms_employee_steps (column_derive 1.1.0 replace_by_table); ams_w2_conclusions 1.9.0 + SR-23.2 rows (PL ICT1; the person comes from W1-02 ams_assignee_by_pl FADS·ICT1 = VanLTB8).",
@@ -117,7 +118,7 @@
       "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.0",
+    "pack_version": "0.7.1",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -208,14 +209,15 @@
         "sr021_log_retention_days": "7"
       },
       "long_chau": {
-        "sr021_log_retention_days": "7"
+        "sr021_log_retention_days": "7",
+        "sr2401_fallback_assignee": "105671"
       }
     },
     "tables": [
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.29.0",
+        "version": "1.30.0",
         "columns": [
           {
             "name": "team",
@@ -631,12 +633,12 @@
             "use_case": "SR-24.01",
             "project": "TADS",
             "conclusion": "orphan_book",
-            "pl": "PL1.1",
-            "in_masterdata": true,
+            "pl": "PL5.2",
+            "in_masterdata": false,
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "105671",
+            "assignee": "",
             "epic": "",
             "requester_reply_result": "",
             "requester_reply_cause": ""
@@ -645,8 +647,8 @@
             "use_case": "SR-24.01",
             "project": "TADS",
             "conclusion": "book_has_transactions",
-            "pl": "",
-            "in_masterdata": true,
+            "pl": "PL5.2",
+            "in_masterdata": false,
             "labels": [],
             "team": "",
             "priority": null,

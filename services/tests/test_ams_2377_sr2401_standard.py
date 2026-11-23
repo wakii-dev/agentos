@@ -15,12 +15,14 @@ import re
 import sys
 from pathlib import Path
 import pytest
-from services.tests.test_ams_2121_sr23_gapfix import _steps, _table
+from services.tests.test_ams_2121_sr23_gapfix import _pack, _steps, _table
 from services.tests.test_ams_2205_sr2401_pack import UC, WF, _derive, _inv, _s02b, _wf
 from services.tests.test_ams_2333_required_data import _run
 ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = ["no_book", "orphan_book", "book_has_transactions"]
 CHASE = ["missing_info", "read_failed"]
+FALLBACK = "105671"
+PINS = {"ams_required_fields": "1.1.4", "wf_ams_w1_01": "1.57.4", "ams_w2_conclusions": "1.30.0", WF: "1.2.0"}
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
 def lib():
@@ -32,7 +34,10 @@ def _s03c(**over) -> dict:
     row = {"issue_key": "TADS-1", "issue_type": "Support Request", "sku": "00001313", "shop": "80006",
            "sku_valid": 1, "shop_valid": 1, "ticket_unread": 0, "ticket_unread_text": "", "stock_sentence": "",
            "booking_sentence": "", "failure_text": "", "check_id": "no_book", "reason": "r", "pl_row": "",
-           "assignee_row": "", "reporter": "nv.mau24", "reporter_name": "nvmau02"}
+           "assignee_row": "", "reporter": "nv.mau24", "reporter_name": "nvmau02",
+           "images_known": 1, "images_ok": 1, "image_count": 2, "min_images": 2, "qty_sentence": "", "has_book": 0,
+           "ready": 1, "evidence_ref": "", "evidence_filename": "book-grid-r1.png", "ticket_assignee": "",
+           "fallback_assignee": FALLBACK}
     row.update(over)
     return _derive("s03c_ticket_text", row)
 # ------------------------------------------------------------------------------- R-15: one hand-off per conclusion
@@ -100,32 +105,55 @@ def _workflow_regex(column: str) -> str:
     expr = next(x["expr"] for x in _steps(WF)["s00b_ticket_facts"]["params"]["derivations"] if x["as"] == column)
     literal = re.search(r"regex_extract\(col\['key'\], '(.+)', 1\)", expr).group(1).replace("\\\\", "\\")
     return literal.replace("(\\d{6,8})", "\\d{6,8}").replace("(\\d{5})", "\\d{5}")
-def test_sr_24_01_has_the_two_required_rows_with_the_workflows_own_patterns():
+def test_sr_24_01_has_the_three_required_rows_with_the_workflows_own_patterns():
     rows = {r["field"]: r for r in _w1_rows() if r["use_case"] == UC}
-    assert set(rows) == {"sku", "shop"}
+    assert set(rows) == {"sku", "shop", "image"}
     assert rows["sku"]["pattern"] == _workflow_regex("sku_ticket") and rows["shop"]["pattern"] == _workflow_regex("shop_ticket")
-    for r in rows.values():
-        assert r["source"] == "text" and r["ask"].startswith("thiếu ") and r["label"]
-@pytest.mark.parametrize(("case", "description", "complete"), [
-    ("table_form", "|h3. +_*Mã shop*_+|80006|\r\n|h3. _*MSP*_|00001313|\r\n|h3. +_*Mô tả lỗi*_+|không thấy lệnh book|", 1),
-    ("words", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 1),
-    ("shop_missing", "MSP 00001313 bị book nhưng không thấy phiếu book", 0),
-    ("msp_missing", "Mã shop 80006, không thấy phiếu book ở màn check book", 0),
-    ("both_missing", "MSP bị book mà không thấy phiếu", 0),
-    ("msp_nine_digits", "MSP 000013130 shop 80006", 0),
-    ("msp_five_digits", "MSP 13130 shop 80006", 0),
-    ("shop_four_digits", "MSP 00001313 shop 8000", 0),
+    for k in ("sku", "shop"):
+        assert rows[k]["source"] == "text" and rows[k]["ask"].startswith("thiếu ") and rows[k]["label"]
+    assert rows["image"]["source"] == "image_attachment" and rows["image"]["label"]
+    assert "2 ảnh" in rows["image"]["ask"] and rows["image"]["ask"].startswith("thiếu ")  # the count the workflow's min_images states
+def test_required_fields_and_w1_01_versions_are_pinned():
+    w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))
+    assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == PINS["ams_required_fields"]
+    assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == PINS["wf_ams_w1_01"]
+    assert _wf()["version"] == PINS[WF]
+def _images(n: int) -> list[dict]:
+    return [{"id": str(i), "filename": f"loi-{i}.png", "mime_type": "image/png"} for i in range(n)]
+@pytest.mark.parametrize(("case", "description", "images", "complete"), [
+    ("table_form", "|h3. +_*Mã shop*_+|80006|\r\n|h3. _*MSP*_|00001313|\r\n|h3. +_*Mô tả lỗi*_+|không thấy lệnh book|", 2, 1),
+    ("words", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 2, 1),
+    ("shop_missing", "MSP 00001313 bị book nhưng không thấy phiếu book", 2, 0),
+    ("msp_missing", "Mã shop 80006, không thấy phiếu book ở màn check book", 2, 0),
+    ("both_missing", "MSP bị book mà không thấy phiếu", 2, 0),
+    ("msp_nine_digits", "MSP 000013130 shop 80006", 2, 0),
+    ("msp_five_digits", "MSP 13130 shop 80006", 2, 0),
+    ("shop_four_digits", "MSP 00001313 shop 8000", 2, 0),
+    ("no_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 0, 0),
+    pytest.param("one_image", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 1, 0, marks=pytest.mark.xfail(
+        strict=True, reason="K2 (unverified): the library check ams_ticket_required_check counts >= 1 image, W1-01 lets 1 image through; the workflow asks for the 2nd")),
+    ("two_images", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 2, 1),
+    ("three_images", "MSP 00001313 bị book tại shop 80006 nhưng không thấy phiếu", 3, 1),
 ])
-def test_w1_01_and_the_workflow_give_the_same_verdict_on_the_same_ticket(lib, case, description, complete):
-    """W1-01 branch B asks before the use case; the workflow's ``info_ok`` must agree, or one of them asks twice / never."""
-    w1 = _run(lib, UC, text=description)["s03r_required"]["rows_derived"][0]
+def test_w1_01_and_the_workflow_give_the_same_verdict_on_the_same_ticket(lib, case, description, images, complete):
+    """W1-01 branch B asks before the use case; the workflow's ``info_ok`` / ``images_ok`` must agree, or one of them asks twice / never."""
+    atts = _images(images)
+    w1 = _run(lib, UC, text=description, attachments=atts)["s03r_required"]["rows_derived"][0]
     own = _derive("s00b_ticket_facts", {
         "summary": "Ticket mẫu", "description": description, "created": "2026-11-15T18:54:01.000+0700",
         "created_iso": "2026-11-15T18:54:01.000+0700", "sku_input": "", "shop_input": "", "ticket_error": "",
-        "monitor_email": "mon@example.com"})
-    assert (int(w1["complete"]), int(own["info_ok"])) == (complete, complete), (case, w1["missing_text"])
+        "monitor_email": "mon@example.com", "attachments": atts})
+    assert (int(w1["complete"]), int(own["info_ok"] * own["images_ok"])) == (complete, complete), (case, w1["missing_text"])
+    assert own["image_count"] == images
+    assert ("ảnh" in w1["missing_text"]) == (own["images_ok"] == 0), (case, w1["missing_text"])  # the image verdict, from the same source
     if not complete:
         assert w1["missing_text"], case  # W1-01 has a sentence to ask with (the row's ``ask``)
+def test_the_workflow_asks_for_a_second_image_when_w1_01_let_one_through():
+    own = _derive("s00b_ticket_facts", {
+        "summary": "Ticket mẫu", "description": "MSP 00001313 shop 80006", "created": "2026-11-15T18:54:01.000+0700",
+        "created_iso": "2026-11-15T18:54:01.000+0700", "sku_input": "", "shop_input": "", "ticket_error": "",
+        "monitor_email": "mon@example.com", "attachments": _images(1)})
+    assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 1, 0)
 # ------------------------------------------------------------------------------- R-17: who made the booking
 def test_every_booking_line_names_its_creator_by_code_only():
     d = _s02b(inv_items=_inv(40), bk_items=[
@@ -139,9 +167,51 @@ def test_a_line_without_a_creator_does_not_invent_one():
     d = _s02b(inv_items=_inv(40), bk_items=[{"transName": "LCNB", "transNum": "N2", "transType": 5, "quantity": 9,
                                               "createdDate": "2026-10-02T03:00:00.000+00:00"}])
     assert "người tạo" not in d["txn_lines"][0]
-def test_the_conclusion_table_keeps_the_developer_only_for_the_orphan_book():
-    rows = {r["conclusion"]: (r["pl"], r["assignee"]) for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
-    assert rows["orphan_book"] == ("PL1.1", "105671") and rows["read_failed"] == ("", "")
+def test_the_conclusion_table_sends_both_book_conclusions_to_pl5_2_with_nobody_in_the_data():
+    """Needs the finished W2 pack: red until task 5.1 regenerates it."""
+    rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
+    for cid in ("orphan_book", "book_has_transactions"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("PL5.2", "", False), cid
+    assert rows["read_failed"]["pl"] == "" and rows["read_failed"]["assignee"] == ""  # a system error is put on nobody
+    assert _table("ams_w2_conclusions")["version"] == PINS["ams_w2_conclusions"]
+def test_the_fallback_assignee_is_tenant_data_for_long_chau_only():
+    """Needs the finished W2 pack: red until task 5.1."""
+    params = _pack()["deployment"]["tenant_params"]
+    assert params["long_chau"]["sr2401_fallback_assignee"] == FALLBACK
+    assert "sr2401_fallback_assignee" not in params.get("fptshop", {})
+@pytest.mark.parametrize(("ticket_assignee", "expected"), [("u.mau24", "u.mau24"), ("", FALLBACK)])
+@pytest.mark.parametrize("check_id", ["orphan_book", "book_has_transactions"])
+def test_handoff_assignee_keeps_the_ticket_assignee_else_the_fallback(check_id, ticket_assignee, expected):
+    assert _s03c(check_id=check_id, pl_row="PL5.2", ticket_assignee=ticket_assignee)["handoff_assignee"] == expected
+def test_handoff_assignee_is_none_without_a_pl():
+    d = _s03c(check_id="no_book", pl_row="", ticket_assignee="u.mau24")
+    assert d["handoff_pl"] is None and d["handoff_assignee"] is None
+def test_evidence_files_is_empty_without_an_image_and_one_file_with_it():
+    assert list(_s03c(check_id="orphan_book", has_book=1, evidence_ref="")["evidence_files"]) == []
+    assert _s03c(check_id="orphan_book", has_book=1, evidence_ref="")["evidence_missing"] == 1
+    d = _s03c(check_id="orphan_book", has_book=1, evidence_ref="ref-1")
+    assert [(f["ref"], f["filename"]) for f in d["evidence_files"]] == [("ref-1", "book-grid-r1.png")] and d["evidence_missing"] == 0
+def _qty(whs_order: float, txns: list, **over) -> str:
+    items = [{"whsCode": "W1", "whsName": "Kho 1", "quantityOrder": whs_order}]
+    return _s02b(inv_items=items, bk_items=txns, page_size=200, images_ok=1, **over)["qty_status"]
+def _txn(n, q="1", whs="W1") -> dict:
+    t = {"transNum": f"N{n}", "transName": "Bán hàng", "transType": 1, "whsCode": whs, "createdDate": "2026-10-01T03:00:00.000+00:00"}
+    return t if q is None else {**t, "quantity": q}
+def test_qty_status_offline_has_the_five_states():
+    assert _qty(0, []) == "n/a"
+    assert _qty(5, [_txn(1, "2"), _txn(2, "3")]) == "match"
+    assert _qty(5, [_txn(1, "2")]) == "mismatch"
+    assert _qty(200, [_txn(n) for n in range(200)]) == "partial"
+    assert _qty(5, [_txn(1, None)]) == "missing_data"
+@pytest.mark.parametrize(("case", "shop", "status"), [
+    ("c_no_book_typed_inputs_win", "99242", "n/a"), ("d_book_has_transactions", "99243", "mismatch"),
+    ("t_qty_matches_the_warehouse_total", "99244", "match"), ("v_qty_partial_when_the_page_is_full", "99246", "partial"),
+    ("w_qty_missing_data_is_not_a_verdict", "99247", "missing_data")])
+def test_qty_status_per_golden_shop(case, shop, status):
+    """Golden runs the finished pack: red until task 5.1."""
+    from services.tests.test_ams_2205_sr2401_pack import _value
+    assert _value(case, "outputs.s00b_ticket_facts.rows_derived.0.shop") == shop
+    assert _value(case, "outputs.s02b_check.rows_derived.0.qty_status") == status
 # ------------------------------------------------------------------------------- R-15 on the golden engine (ci #2352: run_faults)
 W104 = "outputs.s03e_handoff_w104.target_workflow"
 def test_a_system_fault_on_the_read_holds_the_w1_04_hand_off_the_platform_decides_not_the_pack():
