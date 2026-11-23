@@ -83,7 +83,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.4" and wf["status"] == "published"  # 2.1.4: team loyalty + gọn comment (#2427); 2.1.2: + voucher_code (handoff_only, #2414); #2177 monitor chosen; #2259 (single_card); #2239  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.1.5" and wf["status"] == "published"  # 2.1.5: bỏ câu báo HOT (#2433); 2.1.4: team loyalty + gọn comment (#2427); 2.1.2: + voucher_code (handoff_only, #2414); #2177 monitor chosen; #2259 (single_card); #2239  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
@@ -200,9 +200,9 @@ def test_the_comment_is_one_line_per_result_and_one_ask():
         f"- Voucher đổi điểm đang treo: {O}601 (LCP_A), {O}602 (LCP_B).",
         f"- Voucher đổi điểm đã dùng: {O}603 (LCP_C).",
         f"- Không còn voucher đổi điểm: {O}604.",
-        "3 đơn cùng vướng voucher đổi điểm — có thể sự cố hệ thống, AMS cân nhắc báo HOT cho team voucher / RSA.",
         "Chuyển PL2.2 — team Loyalty: nhờ clear voucher + hoàn điểm cho đơn có voucher đang treo."]
     assert "Bước 5" not in "\n".join(lines)
+    assert "báo HOT" not in "\n".join(lines)  # #2433: vận hành bỏ câu nghi sự cố khỏi comment
 
 
 def test_every_branch_hands_over_to_w1_02():
