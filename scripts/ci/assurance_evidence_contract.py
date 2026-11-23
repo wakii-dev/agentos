@@ -129,6 +129,13 @@ def _validate_resolved_range(range_payload: dict[str, Any]) -> dict[str, str] | 
         "push": "CI_COMMIT_BEFORE_SHA",
     }.get(source, "ASSURANCE_BASE_SHA")
     if resolved["base_source"] != expected_base_source:
+        if expected_base_source == "ASSURANCE_BASE_SHA":
+            # Same fail-closed outcome; only the message names the fix for a manual run.
+            raise EvidenceError(
+                "resolved source and base source disagree: a "
+                f"{source} pipeline needs ASSURANCE_BASE_SHA set to the full 40/64-hex "
+                f"commit of the base (got base_source {resolved['base_source']!r})"
+            )
         raise EvidenceError("resolved source and base source disagree")
     if resolved["object_format"] not in {"sha1", "sha256"}:
         raise EvidenceError("resolved Git object format is invalid")

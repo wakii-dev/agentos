@@ -224,7 +224,6 @@ def _live_fetch_and_reconcile(ph: Phases, api, args) -> None:
     """Replay CQT + BI recordings for the date range (download only), reconcile."""
     import io
 
-    import pandas as pd
 
     def fetch(skill, recording, label):
         r = api("POST", f"/api/skills/{skill}/recordings/{recording}/test-run",

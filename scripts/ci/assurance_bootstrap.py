@@ -168,7 +168,7 @@ def execute_bootstrap(
         selection = select_requirements(paths, manifest)
         ci_text = (repo / CI_PATH).read_text(encoding="utf-8")
         realization = validate_ci_realization(
-            manifest, ci_text, selection["required_jobs"]
+            manifest, ci_text, selection["required_jobs"], include_root=repo
         )
     except (
         AssuranceError,
