@@ -261,7 +261,7 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     import tools.mcp_mock as mock
 
     lib = load_pack("library-ict-sales")
-    assert lib["pack_version"] == "1.7.0"  # 1.5.0 SR-23.2; 1.6.0 (#2083) soft order read; 1.7.0 (#2129) product-by-sku
+    assert lib["pack_version"] == "1.8.0"  # 1.5.0 SR-23.2; 1.6.0 (#2083) soft order read; 1.7.0 (#2129) product-by-sku; 1.8.0 (#2302) ict-pis-read
     (entry,) = [e for e in lib["skills"]
                 if e["skill_id"] == "mcp_ict_promotion_read_get_promotion_rules_by_code"]
     assert lib["skills"][11] is entry  # appended in 1.5.0, published entries untouched

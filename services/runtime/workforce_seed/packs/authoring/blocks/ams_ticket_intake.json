@@ -4,7 +4,8 @@
     "Lượt MANUAL / KB Chat (không có `_handoff.parent_run_id`, cùng quy tắc với W1-02 s00_run_inputs.run_mode): nhận diện use case của ticket (ams_use_case_detect + ams_use_case_route + bảng ams_use_case_routes của W1) → lệch quy trình đang chạy hoặc không nhận diện được ⇒ thẻ duyệt AMS `ib_use_case_approval` (Duyệt = tiếp tục; Từ chối = dừng lượt: engine `break` khi approval bị từ chối — không bước nào sau chạy, không ghi Jira; lượt kết thúc succeeded với outcome rejected; quyết định chỉ nằm trên lượt, OQ-1); khớp ⇒ không có thẻ. Đề xuất trường (ams_ticket_fields_plan, Monitor = đầu vào `monitor` của lượt) ⇒ handoff W1-02 fields_only chỉ khi use case có route (applies, #2332 — dòng ams_use_case_fields chỉ còn cấp PL / Epic, không có dòng ⇒ để trống), ticket đang Open (ams_open_statuses) và Monitor hiện tại chưa thuộc đội AMS (R-7, R-9); item_key `${issue_key}:intake` (khác `:conclusion` của kết luận); thẻ duyệt của W1-02 giữ nguyên (OQ-3).",
     "Mọi lượt (AUTO lẫn MANUAL, AD-4): kiểm đủ thông tin theo bảng ams_required_fields của pack W1 (ams_ticket_required_check@1.1.0; `provided` = các ô lượt chạy đã điền). Cùng bảng, cùng kỹ năng với W1-01 s03r_required và SR-22.x / SR-23.x s00r_required (#2333 — một nguồn dữ liệu bắt buộc cho mọi use case). Thiếu thông tin KHÔNG dừng ở khối: WF chủ đọc `ib_gate.rows_derived.0.complete / missing_text / missing_sentence` và giữ đường hỏi lại của chính nó (AD-5).",
     "Bảng ams_use_case_routes / ams_use_case_keywords / ams_use_case_fields / ams_monitors / ams_open_statuses / ams_pl_placeholders thuộc pack W1 (AD-2), gắn theo tên; ams_required_fields cũng thuộc pack W1 (#2333: đổi tên từ ams_ticket_required_fields của W2 — một tên bảng thuộc một pack, W1 cài trước W2) — liệt kê ở external_tables để khối dùng được ở pack khác (một bảng, một pack sở hữu). Khối tự đọc ticket (`ib_get_issue`): bước của khối chỉ phụ thuộc bước của khối. Không đọc tệp đính kèm dạng chữ như W1-01 s01c: nhận diện theo tiêu đề + mô tả (lệch ⇒ AMS quyết trên thẻ).",
-    "Review Pass 1 F-3/F-5: ib_fields_handoff dùng CÙNG item_key ${issue_key} + business_keys với W1-01 s07e_fields_handoff ⇒ single_card giữ MỘT phiếu W1-02 cho ticket (lượt thủ công khi phiếu W1-01 còn chờ thay/đẩy phiếu đó, không cắt phiếu thứ hai); truyền confirmed (= khớp use case và route không cần xác nhận — use case cần xác nhận không tự sang «1. Confirm», an toàn) + assign_only như s07e."
+    "Review Pass 1 F-3/F-5: ib_fields_handoff dùng CÙNG item_key ${issue_key} + business_keys với W1-01 s07e_fields_handoff ⇒ single_card giữ MỘT phiếu W1-02 cho ticket (lượt thủ công khi phiếu W1-01 còn chờ thay/đẩy phiếu đó, không cắt phiếu thứ hai); truyền confirmed (= khớp use case và route không cần xác nhận — use case cần xác nhận không tự sang «1. Confirm», an toàn) + assign_only như s07e.",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
   ],
   "params": {
     "use_case": {
@@ -224,15 +225,31 @@
       }
     },
     {
+      "id": "ib_required_agent_comments",
+      "type": "ai_generated",
+      "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+      "depends_on": [
+        "ib_get_issue"
+      ],
+      "skill_ref": {
+        "skill_id": "ticket_agent_comments",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "issue_key": "${issue_key}"
+      }
+    },
+    {
       "id": "ib_required",
       "type": "ai_generated",
       "depends_on": [
-        "ib_get_issue"
+        "ib_get_issue",
+        "ib_required_agent_comments"
       ],
       "title": "Tiếp nhận: ticket đã đủ thông tin bắt buộc của {{use_case}} chưa (bảng ams_required_fields)",
       "skill_ref": {
         "skill_id": "ams_ticket_required_check",
-        "version": "1.1.0"
+        "version": "1.2.0"
       },
       "inputs": {
         "rows": [
@@ -243,7 +260,8 @@
             "description": "${ib_get_issue.description?}",
             "comments": "${ib_get_issue.comments?}",
             "attachments": "${ib_get_issue.attachments?}",
-            "provided": "{{provided}}"
+            "provided": "{{provided}}",
+            "agent_comment_times": "${ib_required_agent_comments.rows}"
           }
         ]
       }

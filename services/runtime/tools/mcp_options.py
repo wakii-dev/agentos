@@ -357,6 +357,32 @@ def owner_usage(conn: Any, *, tenant_id: str, workflow_id: str, run_id: str,
             "usage_id": str(serving[0]["usage_id"])}
 
 
+_TOOL_SERVER_SQL = (
+    "SELECT s.server_key FROM {servers} s JOIN {tools} t "
+    "ON t.tenant_id = s.tenant_id AND t.server_key = s.server_key "
+    "WHERE s.tenant_id = %s AND s.enabled AND t.enabled AND t.tool_name = %s "
+    "AND t.effects = 'read' AND (s.server_key = %s OR s.credential_system = %s) "
+    "ORDER BY (s.server_key = %s) DESC, length(s.server_key), s.server_key LIMIT 1")
+
+
+def server_serving_read(conn: Any, *, tenant_id: str, write_server: str, tool: str) -> str:
+    """The ``server_key`` that serves READ ``tool`` for ``write_server``'s system: an enabled
+    server of the same connection system (:func:`.mcp_person_pat.system_of`) listing the
+    enabled read tool, ``write_server`` itself first, else the shortest key. Raises
+    :class:`OptionsSourceError` when none does (never a guessed server)."""
+    from .mcp_person_pat import system_of
+    from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
+
+    system = system_of(conn, tenant_id=tenant_id, server_key=write_server)
+    sql = _TOOL_SERVER_SQL.format(servers=TABLE_SERVERS, tools=TABLE_SERVER_TOOLS)
+    with conn.cursor() as cur:
+        cur.execute(sql, (tenant_id, tool, write_server, system, write_server))
+        found = cur.fetchone()
+    if found is None:
+        raise OptionsSourceError(f"không có máy chủ nào có {tool} cho {write_server}.")
+    return str(dict(found)["server_key"])
+
+
 async def call_read(
     conn: Any, *, tenant_id: str, server: str, tool: str, arguments: dict[str, Any],
     principal_token: str | None, principal_sub: str | None = None,
@@ -470,4 +496,4 @@ __all__ = ["ARGUMENTS_KEY", "EXCLUDE_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OP
            "MAX_SOURCE_ROWS", "OPTIONS_FROM_KEY",
            "OWNER_STRATEGY", "Choice", "OptionsHint", "OptionsSource", "OptionsSourceError",
            "bound_arguments", "call_read", "excluded", "load_options", "owner_usage",
-           "parse_source", "pick", "source_tool_problem"]
+           "parse_source", "pick", "server_serving_read", "source_tool_problem"]

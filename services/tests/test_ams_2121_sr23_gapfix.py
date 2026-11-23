@@ -71,7 +71,7 @@ def _text_exprs(wf_id: str) -> dict[str, str]:
     from services.tests._pack_step_params import effective_step
 
     gate = effective_step(_steps(wf_id)["s00r_required"])
-    ds = {d["as"]: d["expr"] for d in gate["params"]["derivations"]}
+    ds = {d["as"]: d["expr"] for d in gate["resolved_spec"]["operations"][-1]["params"]["derivations"]}
     s00b = _steps(wf_id)["s00b_ticket_facts"]
     row = s00b["inputs"]["rows"][0]
     assert (row["text"], row["key"]) == ("${s00r_required.rows_derived.0.text}",
@@ -105,6 +105,7 @@ def _with_gate(wf_id: str, row: dict) -> dict:
     vars_ = {"s00a_jira_get_issue": {"summary": row.get("summary"),
                                      "description": row.get("description"),
                                      "comments": row.get("comments") or [], "attachments": []},
+             "s00r_required_agent_comments": {"rows": []},
              "requester_goal": row.get("goal"), "expected_promotion_code": row.get("expected"),
              "expected_invoice_number": row.get("exp_no"),
              "expected_invoice_date": row.get("exp_date"), "order_code": row.get("order_code")}
@@ -116,7 +117,9 @@ def _with_gate(wf_id: str, row: dict) -> dict:
     gate = effective_step(steps["s00r_required"])
     gate_row = _resolve_value({**gate["inputs"]["rows"][0], "required": None}, vars_)
     gate_row["required"] = row["required"]
-    got = run(gate, gate_row)
+    from services.tests._ams_required_check import required_check
+
+    got = required_check([gate_row])[0]
     rest = {k: v for k, v in row.items() if k != "required"}
     return rest | chat | {"text": got["text"], "key": got["key"], "req_rules": got["rules"],
                           "req_present": got["present"]}
@@ -196,7 +199,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.1.0"  # #2377: + 2 rows SR-24.01; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert table["version"] == "1.1.1"  # #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
     assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
@@ -377,7 +380,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.1.0"  # + SR-24.01 (#2377), + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.1.1"  # + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -386,7 +389,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.0.5", SR232: "1.3.4", SR233: "1.1.4"}  # #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert versions == {SR231: "1.0.6", SR232: "1.3.5", SR233: "1.1.5"}  # #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

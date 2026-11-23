@@ -64,6 +64,16 @@ describe("approvalsApi — đường dẫn & method khớp backend", () => {
     expect(lastCall()[0]).toBe(`${BASE}/approvals?status=pending`);
   });
 
+  it("list: sort chỉ vào querystring khi truyền (badge / ChatApprovalCard không gửi sort)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse([]));
+
+    await approvalsApi.list("approved", undefined, "oldest");
+    expect(lastCall()[0]).toBe(`${BASE}/approvals?status=approved&sort=oldest`);
+
+    await approvalsApi.list("pending");
+    expect(lastCall()[0]).not.toContain("sort=");
+  });
+
   it("decide: POST /approvals/{id}/decide với ghi chú snake_case, không nhóm lý do (ADR-0104)", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ approval_id: "ap_1", status: "approved", terminal: true }));
     await approvalsApi.decide("ap_1", {

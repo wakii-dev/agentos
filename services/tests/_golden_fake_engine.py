@@ -177,6 +177,10 @@ class GoldenMocks:
         self.log: list[tuple[str, str]] = []
 
     def state(self, server: str):
+        from services.tests._golden_fake_agent_comments import LEDGER_STORE, Ledger
+
+        if server == LEDGER_STORE:
+            return self.states.setdefault(server, Ledger())
         if server == DATASET_STORE:  # the platform dataset store, not an MCP mock
             return self.states.setdefault(server, DatasetStore(server))
         if server == DEVICE_STORE:  # machine steps (edge_dispatch replays), not an MCP mock
@@ -628,6 +632,10 @@ class GoldenEngine:
             fetched = fetch_data(self, run, state["compiled"].definition, step["id"], spec,
                                  data)
             extra = {**self.extra, "fetch_data": fetched} if fetched else self.extra
+            if "requester_version" in kinds:   # #2375: content mode reads AgentOS's own ledger
+                from services.tests._golden_fake_agent_comments import LEDGER_STORE
+
+                extra = {**extra, "store": self.mocks.state(LEDGER_STORE)}
             return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "

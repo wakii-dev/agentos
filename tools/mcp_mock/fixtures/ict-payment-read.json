@@ -170,6 +170,9 @@
           "installment": false,
           "createdDate": "2026-11-04T02:29:00",
           "modifiedDate": "2026-11-04T02:29:00"
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
         }
       },
       "fixture_by_argument": "paymentTransCode",

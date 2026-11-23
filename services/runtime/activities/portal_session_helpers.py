@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import base64
 import json
+import numbers
 import re
+from email.utils import parsedate_to_datetime
+from http.cookies import CookieError, SimpleCookie
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -127,6 +130,35 @@ def encode_query(query: dict) -> dict[str, str]:
     return {str(k): _text(v) for k, v in (query or {}).items() if v is not None}
 
 
+#: A ``{column}`` slot of a per-row ``path`` (R-22). ``{{session.claim.…}}`` (query only) never
+#: matches: its inner ``{session.claim…}`` is not a bare identifier between braces.
+_SLOT_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+#: What a slot value may be: one opaque path segment (an id), never ``/``, ``..``, ``?``, ``%``.
+_SLOT_VALUE_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def path_slots(path: str) -> list[str]:
+    """The ``{column}`` slots of ``path``, in order, each once."""
+    return list(dict.fromkeys(_SLOT_RE.findall(str(path or ""))))
+
+
+def fill_path(path: str, row: dict) -> str:
+    """``path`` with every ``{column}`` replaced by that column of ``row`` (R-22). A value
+    must be a string or an integer matching :data:`_SLOT_VALUE_RE` — else raise naming the
+    column only (``slot_missing`` / ``slot_value_invalid``), never the value."""
+    def value(match: "re.Match[str]") -> str:
+        col = match.group(1)
+        raw = row.get(col) if isinstance(row, dict) else None
+        if isinstance(raw, bool) or not isinstance(raw, (str, numbers.Integral)):
+            raise PortalSessionError(f"slot_missing:{col} (dòng không có giá trị dùng được)")
+        text = str(raw)
+        if not _SLOT_VALUE_RE.fullmatch(text):
+            raise PortalSessionError(f"slot_value_invalid:{col} (chỉ chữ, số, _ và -; "
+                                     "1–128 ký tự)")
+        return text
+    return _SLOT_RE.sub(value, str(path or ""))
+
+
 #: ``rows_path`` naming the body itself: an API that answers a bare JSON list (eContract
 #: answers its list endpoints this way, T-6 run_dde62c0fc2a64910).
 ROOT_PATH = "."
@@ -214,6 +246,78 @@ def cookie_header(cookies: list[dict], host: str, *, token: dict | None = None) 
     return "; ".join(parts)
 
 
+def _cookie_expiry(morsel: Any, now: float) -> float:
+    """Playwright ``expires`` (epoch seconds, ``-1`` = session cookie) of a Set-Cookie."""
+    max_age = str(morsel.get("max-age") or "").strip()
+    if max_age:
+        try:
+            return now + int(max_age)
+        except ValueError:
+            pass
+    raw = str(morsel.get("expires") or "").strip()
+    if raw:
+        try:
+            return parsedate_to_datetime(raw).timestamp()
+        except (TypeError, ValueError, IndexError):
+            pass
+    return -1.0
+
+
+#: Set-Cookie ``SameSite`` → Playwright's spelling (absent / unknown ⇒ the browser default).
+_SAME_SITE = {"strict": "Strict", "lax": "Lax", "none": "None"}
+
+
+def _same_cookie(a: dict, b: dict) -> bool:
+    return (a.get("name") == b.get("name")
+            and str(a.get("domain") or "").lstrip(".").lower()
+            == str(b.get("domain") or "").lstrip(".").lower()
+            and (a.get("path") or "/") == (b.get("path") or "/"))
+
+
+def merge_set_cookies(state: dict, set_cookies: list[str], *, host: str, now: float) -> bool:
+    """Merge the ``Set-Cookie`` lines of a portal response into ``state["cookies"]`` (R-3:
+    a gateway portal renews its token server-side this way). Only cookies of ``host``
+    (no ``Domain`` = host-only, or a ``Domain`` that domain-matches ``host``) are kept —
+    a cookie for another domain is ignored, never stored. Same name + domain + path ⇒
+    replaced; ``Max-Age <= 0`` or a past ``Expires`` ⇒ removed. ``True`` when the cookie
+    jar changed. Values never reach a log or an error."""
+    cookies = [c for c in (state.get("cookies") or []) if isinstance(c, dict)]
+    changed = False
+    for line in set_cookies or []:
+        jar = SimpleCookie()
+        try:
+            jar.load(str(line))
+        except CookieError:
+            continue
+        for name, morsel in jar.items():
+            domain = str(morsel.get("domain") or "").strip()
+            if domain and not domain_match(host, domain):
+                continue
+            new = {"name": name, "value": morsel.value,
+                   "domain": "." + domain.lstrip(".") if domain else host,
+                   "path": morsel.get("path") or "/",
+                   "expires": _cookie_expiry(morsel, now),
+                   "httpOnly": bool(morsel.get("httponly")),
+                   "secure": bool(morsel.get("secure")),
+                   "sameSite": _SAME_SITE.get(str(morsel.get("samesite") or "").lower(),
+                                              "Lax")}
+            old = next((c for c in cookies if _same_cookie(c, new)), None)
+            gone = 0 <= new["expires"] <= now
+            if gone:
+                if old is not None:
+                    cookies.remove(old)
+                    changed = True
+                continue
+            if old is None:
+                cookies.append(new)
+                changed = True
+            elif old.get("value") != new["value"]:
+                cookies[cookies.index(old)] = {**old, **new}
+                changed = True
+    state["cookies"] = cookies
+    return changed
+
+
 def host_storage_state(state: dict, *, host: str, origin_url: str) -> dict:
     """``state`` narrowed to the portal: cookies that domain-match ``host`` (same rule
     as :func:`cookie_header`) and ``origins`` entries on ``origin_url``'s origin. A
@@ -229,6 +333,7 @@ def host_storage_state(state: dict, *, host: str, origin_url: str) -> dict:
 
 __all__ = [
     "FRESH_MARGIN_S", "PortalSessionError", "cookie_header", "domain_match",
-    "encode_query", "fill_claims", "host_storage_state", "more_rows", "pick_token_cookie",
-    "rows_at", "same_origin", "token_claims", "token_fresh",
+    "encode_query", "fill_claims", "fill_path", "host_storage_state", "merge_set_cookies",
+    "more_rows", "path_slots", "pick_token_cookie", "rows_at", "same_origin", "token_claims",
+    "token_fresh",
 ]

@@ -24,8 +24,19 @@ logger = logging.getLogger("agentos.runtime.directory.approval_payload")
 
 async def approval_payload(
     store: Any, run_id: str, payload: dict | None, *, summary: str,
+    step_id: str | None = None, step: dict | None = None,
 ) -> dict[str, Any]:
-    """The approval payload: the step's own data + ``summary`` + ``manager``."""
+    """The approval payload: the step's own data + ``summary`` + ``manager`` + the
+    ticket card (``title`` / ``ticket_view``; fail-soft, see ``approval_ticket``)."""
+    base = await _with_manager(store, run_id, payload, summary=summary)
+    from ..approval_ticket import enrich_card  # never raises
+
+    return await enrich_card(store, run_id, base, step=step, step_id=step_id)
+
+
+async def _with_manager(
+    store: Any, run_id: str, payload: dict | None, *, summary: str,
+) -> dict[str, Any]:
     base = dict(payload or {})
     base.setdefault("summary", summary)
     if "manager" in base:

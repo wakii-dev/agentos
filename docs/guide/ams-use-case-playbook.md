@@ -10,13 +10,13 @@ Một use case xong khi đi hết 7 pha dưới đây; pha sau chỉ bắt đầ
 
 | Pha | Đầu vào | Làm gì | Đầu ra | Cổng (đo bằng gì) |
 | --- | --- | --- | --- | --- |
-| 1. Recheck + tái hiện | Sheet AMS của UC, spec ams-use-case-contract, ticket `[AI TEST]` trên đúng tenant | Đối chiếu từng bước với luồng chuẩn; chạy thật qua máy quét và qua chat | Bảng lệch + mỗi lệch một issue | Mỗi lệch có run\_id, lỗi nguyên văn, file:line gốc |
+| 1. Recheck + tái hiện | Sheet AMS của UC, spec ams-use-case-contract, ticket `[AI TEST]` trên đúng tenant | Đối chiếu từng bước với luồng chuẩn; chạy thật qua máy quét và qua chat | Bảng lệch + mỗi lệch một issue + **thẻ nghiệp vụ UC** | Mỗi lệch có run\_id, lỗi nguyên văn, file:line gốc; **AMS đã xác nhận thẻ nghiệp vụ** |
 | 2. Thiết kế | Issue + bằng chứng | Sửa ở tầng chung, liệt kê mọi cổng nền tảng chạm tới | Thiết kế ≤10 dòng / issue | Rà độc lập DUYỆT; nới luật nền tảng ⇒ chủ dự án duyệt |
 | 3. Code | Thiết kế đã duyệt | Worker song song, mỗi lát một worktree; cùng file thì nối tiếp | Commit trên nhánh, chưa push | ruff, pre-commit, `check_pack_versions` rc=0, EKS 0 đỏ mới, test đỏ khi gỡ |
 | 4. Rà code | Diff nhánh so với ci | Người rà không nhận kết luận của người làm; phần chênh sau rà được rà riêng | DUYỆT / KHÔNG DUYỆT + phát hiện | 0 P0/P1 |
 | 5. Merge | Nhánh đã rà, rebase origin/ci | Secret scan, MR có `Closes #n`, merge ghim sha | Merge commit, issue tự đóng | sha merge = sha đã kiểm |
 | 6. Sau deploy | Pipeline ci + cluster | Kiểm pipeline xanh, image = sha merge, workflow published, kết nối đủ, chính sách duyệt không cũ | Bảng trạng thái W1/UC trên 2 tenant | Mọi workflow `published`, `creds_ready=true`, 0 chính sách `stale` |
-| 7. E2E + nghiệm thu | Kịch bản chuẩn (mục Kịch bản E2E) | Chạy luồng Jira tự động và luồng chat trên cả FPTShop và Long Châu | run\_id từng bước, id comment, ảnh bằng chứng; hướng dẫn test cho AMS | AMS chạy lại được, không có phiếu thừa, không chữ kỹ thuật |
+| 7. E2E + nghiệm thu | Kịch bản chuẩn (mục Kịch bản E2E) + ca nghiệm thu trong thẻ nghiệp vụ | Chạy luồng Jira tự động và luồng chat trên cả FPTShop và Long Châu | run\_id từng bước, id comment, ảnh bằng chứng; hướng dẫn test cho AMS | AMS chạy lại được, không có phiếu thừa, không chữ kỹ thuật |
 
 ## Luồng chuẩn (TO-BE)
 
@@ -119,6 +119,10 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Deploy xong W1-02 ngừng published 6 phút (#2381) | Bước MCP mới trong pack chưa gắn kết nối ⇒ cổng publish từ chối | Pack thêm bước MCP ⇒ gắn kết nối ngay sau deploy (bước 11); sửa gốc ở #2381 |
 | Pipeline deploy đỏ, api không lên (#2382) | Worker giữ khoá migrate sau khi thử lại vì deadlock | Kiểm pipeline sau mỗi merge; kẹt thì tìm pod giữ khoá (pg\_locks) và xin phép xoá pod |
 | Long Châu thêm phiếu thừa (TADS-67352) | Cấu hình duyệt chỉ đặt cho FPTShop | Mọi cấu hình đặt cho cả hai tenant cùng lúc; mã ticket TADS = Long Châu |
+| Kết luận UC không giao PL/đội vẫn chuyển «1. Confirm» (#2393, INC-21.1) | W1-02 coi mọi kết luận do UC bàn giao là “đã xác nhận” | Kết luận không có PL, đội, người nhận, nhãn ⇒ giữ trạng thái; sửa một lần ở W1-02 cho mọi UC, không theo mã UC |
+| Câu hỏi bổ sung tự khớp mẫu của chính nó (#2394, giống #2331) | Câu hỏi «loại in bom» chứa đúng từ mà mẫu tìm | Câu hỏi bổ sung không được chứa từ khoá của mẫu; test #2333 kiểm cho mọi dòng bảng |
+| Dữ liệu bắt buộc khai ở hai nơi lệch nhau (#2398) | W1 kiểm “có mã shop/loại in” bằng mẫu riêng, UC trích giá trị bằng mẫu khác và không đọc comment | Có/thiếu phải suy ra từ đúng mẫu và đúng văn bản mà UC dùng để lấy giá trị (một nguồn) |
+| Đăng nhập lại xong bàn giao vẫn bị giữ “lỗi hệ thống” (#2396) | Bước đọc ghi sổ mỗi lần chạy một dòng mới; dòng lỗi trước đăng nhập vẫn bị đếm | Lỗi của một bước được xoá khi cùng bước, cùng công cụ chạy lại thành công sau đó; lỗi chưa khỏi vẫn giữ |
 
 ## Cách chạy nhanh mà vẫn đúng
 
@@ -154,26 +158,34 @@ Còn lại (không chặn):
 
 ## Master prompt — làm một UC tới Done
 
-Copy khối dưới, điền phần `<…>` ở mục ĐẦU VÀO, dán vào phiên điều phối (model mạnh nhất). Mỗi pha có cổng và đầu ra; chưa qua cổng thì không sang pha sau.
+Copy khối dưới, điền 3 dòng ĐẦU VÀO (mọi thứ khác là mặc định), dán vào phiên điều phối (model mạnh nhất). Mỗi pha có cổng và đầu ra; chưa qua cổng thì không sang pha sau. Mẫu ĐẦU VÀO + bảng kiểm: [ams-uc-input-template.md](ams-uc-input-template.md).
 
 ```markdown
 # VAI TRÒ
 Bạn là điều phối viên (model mạnh nhất). Việc nặng giao worker (Sonnet), mỗi worker một worktree, không chung file. Bạn chỉ: tái hiện, quyết kỹ thuật, rà cổng bằng lệnh, gộp, merge, kiểm sau deploy, E2E, báo cáo. Mỗi issue xong báo chủ dự án một dòng: sửa gì · MR · đã deploy chưa · AMS test thế nào.
 Tuân thủ: .kiro/steering/rules.md + ~/.claude/rules/root.md (ROOT: tái hiện thật trước; một nguồn; sửa gốc một lần, test đỏ khi gỡ; rà thiết kế trước code, rà code + mọi phần chênh trước merge; lần 2 hỏng cùng chỗ ⇒ đổi cách, lần 3 ⇒ hỏi chủ dự án).
 
-# ĐẦU VÀO (điền trước khi chạy)
-- UC: <mã, vd INC-08.1> · workflow: <wf_ams_…> · pack: <file pack>
-- Sheet AMS: dòng Use_case + các dòng Bước của UC (view AMS; kỹ thuật hợp lý hơn thì tự quyết và ghi lại)
-- Spec: docs/specs/ams-use-case-contract.html (luồng chuẩn TO-BE, R-1..R-12)
-- Ticket test: Jira <project> theo TỪNG tenant (FADS = fptshop, TADS = long_chau), tiêu đề "[AI TEST] …", một ticket đủ dữ liệu + một ticket thiếu dữ liệu + một ticket chưa có Monitor; đính ảnh khi kịch bản cần. Dùng ticket MỚI cho mỗi lượt (ticket cũ bị khoá/ dùng lại phiếu cũ).
-- Monitor test: <username>, đăng nhập Portal bằng "Đăng nhập FPTShop" (SSO công ty), có role ams.approver + PAT Jira còn hạn; người duyệt AMS thứ hai: <username>
-- Tenant: fptshop VÀ long_chau · hệ thống UC đọc/ghi: <server MCP, chiến lược token user|item_actor_sso|runner_pat|skill_owner_secret>
-- Quyền chủ dự án giao: <được merge khi đủ cổng? được đặt chính sách duyệt/kết nối bằng admin? được xoá pod khi deploy kẹt?>
+# ĐẦU VÀO (người chạy chỉ điền 3 dòng)
+- UC: <mã, vd INC-08.1>
+- Sheet AMS: <dán dòng Use_case + các dòng Bước của UC>
+- Ticket test (không bắt buộc): <FADS-…, TADS-…>
+
+# MẶC ĐỊNH (không cần điền; phiên tự tra ở Pha 1 và ghi lại)
+- workflow + pack: tìm theo mã UC trong services/runtime/workforce_seed/packs/.
+- Spec: docs/specs/ams-use-case-contract.html (luồng chuẩn TO-BE, R-1..R-12). Sheet là view AMS; kỹ thuật hợp lý hơn thì tự quyết và ghi lại.
+- Hệ thống MCP + chiến lược token từng bước (user|item_actor_sso|runner_pat|skill_owner_secret): đọc từ định nghĩa bước + kết nối đang gắn.
+- Tenant: luôn cả fptshop VÀ long_chau.
+- Ticket test để trống ⇒ đề xuất tạo "[AI TEST] …" (FADS = fptshop, TADS = long_chau; một đủ dữ liệu + một thiếu dữ liệu + một chưa có Monitor; ảnh khi kịch bản cần), chỉ tạo sau khi người chạy đồng ý. Luôn dùng ticket MỚI mỗi lượt (ticket cũ bị khoá / dùng lại phiếu cũ).
+- Monitor test = người đang chạy phiên (SSO công ty, role ams.approver, PAT Jira còn hạn); cần người duyệt thứ hai thì hỏi.
+- Quyền: được merge khi đủ 4 cổng và đặt chính sách duyệt/kết nối bằng API admin; xoá pod, ghi Jira, duyệt/từ chối phiếu người khác ⇒ hỏi trước.
+- Song song: trước Pha 3 kiểm MR đang mở + issue status::doing chạm cùng file pack; có ⇒ báo và chờ lượt (làm nối tiếp).
 
 # PHA 1 — RECHECK + TÁI HIỆN
 Làm: đối chiếu từng bước UC với luồng chuẩn (quét → W1-01 nhận diện → cổng Monitor → cổng dữ liệu → chạy UC → W1-02 ghi PL/Hạn/Assignee/Monitor/ảnh → W1-04 phản hồi → khoá theo ticket; chat: dán ticket → W1-01 phân tích → MỘT phiếu xác nhận có ô Monitor/PL → cùng phần kết). Chạy thật qua máy quét VÀ qua chat, trên cả hai tenant.
 Cổng: mỗi lệch có run_id + lỗi nguyên văn + file:line gốc. Không sửa khi chưa tái hiện. Người dùng báo lỗi (ảnh chụp/link run) ⇒ tra run + chuỗi cha/con bằng API admin (chỉ đọc) trước khi kết luận; tách "lỗi thật" / "đúng thiết kế" / "cấu hình".
 Đầu ra: bảng lệch (bước · đang làm · nên làm · gốc · cách sửa) + mỗi lệch một issue (claim.sh <n>).
+THẺ NGHIỆP VỤ UC (≤ nửa trang, viết từ sheet + hệ thống thật, chữ nghiệp vụ không chữ kỹ thuật): mục tiêu · dữ liệu bắt buộc (= điều kiện cổng dữ liệu) · hệ thống đọc/ghi + quyền · các bước nghiệp vụ · quy tắc quyết định (khi nào kết luận gì, khi nào chuyển người) · hành động ghi/cấp quyền (cần phiếu duyệt?) · mẫu comment kết luận + PL/Hạn · 3–5 ca nghiệm thu (đúng · sai · biên, mỗi ca: đầu vào → kết quả mong đợi). Gửi người chạy chuyển AMS xác nhận; CHƯA xác nhận ⇒ không sang Pha 3 (Pha 2 thiết kế được làm song song). Sheet mơ hồ/mâu thuẫn ⇒ ghi câu hỏi trong thẻ, không tự đoán nghiệp vụ.
+Nghiệp vụ nằm trong pack (dữ liệu), không trong code nền tảng (không if theo UC). UC không vừa khung (không xuất phát từ ticket Jira, chạy lô theo lịch…) ⇒ dừng, hỏi chủ dự án, không ép cho vừa.
 
 # PHA 2 — THIẾT KẾ (≤10 dòng mỗi issue)
 Nêu: gốc + bằng chứng; sửa ở tầng chung (không if theo UC, không cắm cờ cho từng UC); đường chuẩn dùng lại; file được/không được sửa; version cần bump; test đỏ khi gỡ; rủi ro. BẮT BUỘC liệt kê mọi cổng nền tảng thiết kế chạm tới:
@@ -203,11 +215,11 @@ Secret scan sạch; MR có "Closes #n"; merge ghim đúng sha đã kiểm. ci t�
 5. Kiểm lượt chạy trong khoảng gián đoạn (nếu có) và báo ticket cần chạy lại.
 
 # PHA 7 — E2E THẬT + NGHIỆM THU
-Kịch bản (mỗi tenant): (1) thiếu dữ liệu ⇒ hỏi requester đúng một lần, gắn Monitor, giữ trạng thái; (2) Jira tự động ⇒ comment kết luận + ảnh + PL/Hạn/Assignee/Monitor + phản hồi, giữ trạng thái; (3) chưa có Monitor ⇒ duyệt phiếu gắn Monitor ⇒ chạy tiếp ngay sang UC, một lượt UC duy nhất; (4) chat ⇒ MỘT phiếu có ô Monitor/PL, người hỏi tự duyệt, không phiếu thứ hai; (5) sửa tay sau kết luận ⇒ không chạy lại; requester comment hoặc UC lên bản mới ⇒ chạy lại; (6) từ chối phiếu ⇒ không comment.
+Kịch bản (mỗi tenant): (1) thiếu dữ liệu ⇒ hỏi requester đúng một lần, gắn Monitor, giữ trạng thái; (2) Jira tự động ⇒ comment kết luận + ảnh + PL/Hạn/Assignee/Monitor + phản hồi, giữ trạng thái; (3) chưa có Monitor ⇒ duyệt phiếu gắn Monitor ⇒ chạy tiếp ngay sang UC, một lượt UC duy nhất; (4) chat ⇒ MỘT phiếu có ô Monitor/PL, người hỏi tự duyệt, không phiếu thứ hai; (5) sửa tay sau kết luận ⇒ không chạy lại; requester comment hoặc UC lên bản mới ⇒ chạy lại; (6) từ chối phiếu ⇒ không comment. Thêm: (7) mọi ca nghiệm thu trong thẻ nghiệp vụ, trên ticket thật, kết quả khớp đúng "kết quả mong đợi" đã được AMS xác nhận.
 Cổng: mỗi kịch bản có run_id từng bước, id comment, id ảnh; đọc ảnh + thẻ thật (qua subagent) — không chữ kỹ thuật, thẻ chờ nói đúng nguyên nhân.
 
 # ĐẦU RA CUỐI
-Bảng MR · issue · nội dung · đã deploy; bảng kịch bản E2E · run_id · kết quả; cấu hình đã đặt (chính sách duyệt, kết nối, tenant); việc còn mở có issue; quyết định cần chủ dự án; hướng dẫn test ngắn cho AMS. Cập nhật mục "Lỗi đã gặp & bài học" của tài liệu này.
+Bảng MR · issue · nội dung · đã deploy; bảng kịch bản E2E · run_id · kết quả (gồm từng ca nghiệp vụ trong thẻ); thẻ nghiệp vụ UC bản AMS đã xác nhận; cấu hình đã đặt (chính sách duyệt, kết nối, tenant); việc còn mở có issue; quyết định cần chủ dự án; hướng dẫn test ngắn cho AMS. Cập nhật mục "Lỗi đã gặp & bài học" của tài liệu này.
 
 # LƯU Ý (đã trả giá)
 - Không báo "đã chạy/đã xong/không ghi gì" khi chưa kiểm; sai thì đính chính ngay (vd "PAT hai kết nối tính riêng" — sai, kiểm code trước khi nói).

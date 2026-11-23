@@ -47,8 +47,7 @@ const M = defineMessages({
   feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
 });
 
-export const EXTRA_EVENT_META = {
-  ...TICKET_EVENT_META,
+const EXTRA_OWN_META = {
   "approval.approver_missing": { label: M.approvalApproverMissing, severity: "err" },
   "approval.file_previewed": { label: M.approvalFilePreviewed, severity: "ok" },
   "awaiting_login": { label: M.awaitingLogin, severity: "warn" },
@@ -82,3 +81,6 @@ export const EXTRA_EVENT_META = {
   "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
+
+// #2352: the ticket labels are typed by their own messages, so they merge after the check.
+export const EXTRA_EVENT_META = { ...EXTRA_OWN_META, ...TICKET_EVENT_META };

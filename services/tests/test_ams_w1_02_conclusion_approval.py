@@ -187,7 +187,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
     for key in ("approver_role", "visible_to_roles", "depends_on"):
         assert card[key] == old[key], key
     assert card["payload"]["ticket_view"] == old["payload"]["ticket_view"]
-    assert card["payload"]["title"] == "${s02g_card_title.rows_derived.0.card_title}"
+    assert card["payload"]["title"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
     assert card["guard"] == "s02h_ticket_state.rows_derived.0.conclusion_lane"
     # the writes keep the Monitor's own PAT (R-20)
     assert definition["mcp_server_strategies"] == {"jira-write": "item_actor_pat",
@@ -195,15 +195,15 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.37.0"  # #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
+    assert _wf()["version"] == "1.41.0"  # #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
         s00 = _run_vars(**inputs)["s00_run_inputs"]["rows_derived"][0]
         assert s00["card_title_run"] == s00["card_title"]  # scan / manual title unchanged
         assert "Gắn Monitor" in s00["card_title_run"]
-    row = _steps()["s02g_card_title"]["inputs"]["rows"][0]
-    assert row["card_title_base"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
+    assert KEY in s00["card_title_run"]  # #2310 owner decision b: the key stays, the summary goes
+    assert "s02g_card_title" not in _steps()  # #2310: step removed, the card reads s00 directly
 
 
 # ── R-18: exactly one card per run ───────────────────────────────────────────

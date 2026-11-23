@@ -14,7 +14,7 @@
  * raw fetch ngoài lib).
  */
 import { ApiError, call, isPermissionDenied, noPermissionMessage, qs } from "@/lib/http";
-import { filtersToQuery, type ApprovalFacets, type ApprovalFilters } from "@/lib/approvalFilters";
+import { filtersToQuery, type ApprovalFacets, type ApprovalFilters, type ApprovalSort } from "@/lib/approvalFilters";
 import { t, type MessageDescriptor } from "@/lib/i18n";
 import type { StatusLabel } from "@/lib/labels";
 import { APPROVALS_API_MSG as M } from "@/lib/approvalsApi.messages";
@@ -323,8 +323,8 @@ export function listLoadErrorMessage(error: unknown): string {
 
 export const approvalsApi = {
   /** `GET /approvals?status=&…bộ lọc` — mảng phẳng, mới nhất trước; lọc ở server (spec approvals-filter). */
-  list(status?: ApprovalStatus | string, filters?: ApprovalFilters): Promise<Approval[]> {
-    return call(`/approvals${qs({ status, ...(filters ? filtersToQuery(filters) : {}) })}`);
+  list(status?: ApprovalStatus | string, filters?: ApprovalFilters, sort?: ApprovalSort): Promise<Approval[]> {
+    return call(`/approvals${qs({ status, ...(filters ? filtersToQuery(filters) : {}), sort })}`);
   },
   /** `GET /approvals/facets?status=` — giá trị có thật cho option bộ lọc; không áp bộ lọc hiện tại. */
   facets(status?: ApprovalStatus | string): Promise<ApprovalFacets> {

@@ -114,7 +114,8 @@ def test_every_w1_01_handoff_passes_the_requesters_version():
         assert version.startswith("${s03v_requester_version.rows_derived.0.version"), s["id"]
         assert "s03v_requester_version" in s["depends_on"], s["id"]
     v = steps["s03v_requester_version"]
-    assert v["skill_ref"] == {"skill_id": "ams_requester_version", "version": "1.0.0"}
+    # #2375: 1.1.0 (mode content); the requester rule stays the op's default mode
+    assert v["skill_ref"] == {"skill_id": "ams_requester_version", "version": "1.1.0"}
     assert v["inputs"]["rows"][0]["reopen_cfg"] == "${table.ams_reopen_statuses}"
 
 
@@ -125,11 +126,13 @@ def test_versions_and_the_re_open_table_follow_the_change():
     assert tables["ams_reopen_statuses"]["version"] == "1.0.0"
     assert tables["ams_open_statuses"]["rows"][0] == {"status": "0. OPEN"}   # untouched
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
-    assert lib["pack_version"] == "1.3.0"
+    assert lib["pack_version"] == "1.5.0"   # #2375: ams_requester_version@1.1.0
     skill = next(s for s in lib["skills"] if s["skill_id"] == "ams_requester_version")
-    assert skill["version"] == "1.0.0" and skill["parameters"] == []
+    assert skill["version"] == "1.1.0"
+    assert [p["name"] for p in skill["parameters"]] == ["mode", "evidence_file_pattern"]
+    assert all(p["required"] is False for p in skill["parameters"])   # absent ⇒ #2345 rule
     assert skill["spec"]["operations"][0]["kind"] == "requester_version"
-    assert _w1_01()["version"] == "1.55.1"
+    assert _w1_01()["version"] == "1.57.2"  # #2414; #2375
 
 
 # ── the engine (PG): the lock, end to end ───────────────────────────────────────────────────

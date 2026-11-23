@@ -138,6 +138,35 @@ def test_ticket_search_is_a_case_insensitive_substring_of_key_or_title():
     assert _ids(ROWS, ticket="zzz") == []
 
 
+def _batch_row(approval_id: str, **view) -> dict:
+    return {"approval_id": approval_id, "payload": {"ticket_view": view}}
+
+
+def test_ticket_search_matches_any_key_in_issue_keys():
+    rows = [_batch_row("b1", issue_keys=["TADS-11", " TADS-12 ", ""], title="AUTO REMIND"),
+            _batch_row("b2", issue_keys=["FADS-7"])]
+    assert _ids(rows, ticket="tads-12") == ["b1"]
+    assert _ids(rows, ticket="fads") == ["b2"]
+    assert _ids(rows, ticket="tads-99") == []  # a key outside the set
+    assert _ids(rows, ticket="remind") == ["b1"]  # title still searched
+
+
+def test_issue_keys_does_not_change_single_ticket_search():
+    assert _ids(ROWS, ticket="tads-12") == ["a2", "a4"]
+
+
+@pytest.mark.parametrize("bad", ["TADS-12", {"k": "TADS-12"}, 12, None, [12, None, ["TADS-12"]]])
+def test_issue_keys_of_the_wrong_type_is_ignored(bad):
+    assert _ids([_batch_row("w", issue_keys=bad)], ticket="tads-12") == []
+
+
+def test_description_and_captured_at_are_not_searched():
+    row = _batch_row("d", issue_key="TADS-1", description="needs the vpnword token",
+                     captured_at="2026-11-10T09:00:00+00:00")
+    assert _ids([row], ticket="vpnword") == []
+    assert _ids([row], ticket="2026-11") == []
+
+
 def test_ticket_search_is_plain_text_not_a_pattern():
     rows = [_row("p1", key="TADS-1", title="100% done"), _row("p2", key="TADS-2", title="x_y")]
     assert _ids(rows, ticket="%") == ["p1"]

@@ -16,6 +16,8 @@ that reason; a permanent refusal such as account access leaves the field blank):
    that hand's whole chain ended (#2190, :mod:`.handoff_version`) — unless the step declares
    ``single_card`` (#2259, :mod:`.handoff_single_card`): then ONE card stays open per item
    (kept and pushed up when the proposal is unchanged, cancelled and re-made when it changed);
+   a fingerprinted item (#2375) is re-handed at most ``rerun_limit_per_day`` times a day
+   (:mod:`.handoff_rerun_limit`, refusal code ``rerun_limit``);
 3. **loop / depth** — the target may not already be in the parent chain
    (``runs.parent_run_id``), and the chain is at most :data:`MAX_DEPTH` handoffs deep — both
    counted inside the current segment (back to the nearest ``allow_reentry`` boundary, #2373);
@@ -274,7 +276,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     ``single_card`` step decides and mints under the item's lock
     (:func:`.handoff_single_card.lock`), keyed by the run's tenant and the RESOLVED target
     (after :func:`tenant_instance`), so two raw spellings of one target share one lock."""
-    from ..factory_metrics import record_run
+    from ..factory_metrics import record_handoff_rerun, record_run
     from ..intent.run_input_derive import prepare_handoff
     from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
     from ..triggers.spawn import mint_spawned_run, spawn_key
@@ -368,6 +370,14 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                 logger.info("handoff %s→%s item %s: run %s predates the published version",
                             parent_run_id, target_id, item_key, existing["run_id"])
                 existing, fresh_reason = None, TARGET_UPGRADED
+        # #2375 R-5 (AD-7, AD-9): a fingerprinted item the CONTENT re-hands runs ≤ N times a
+        # day — decided after the final reuse verdict; a #2379 upgrade re-run is not gated.
+        if existing is None and not single_card and not fresh_reason:
+            from .handoff_rerun_limit import check as check_rerun_limit
+
+            check_rerun_limit(store, payload, parent=parent, tenant_id=tenant_id,
+                              target_id=target_id, item_key=item_key,
+                              item_version=item_version)
         # ``superseded_run_ids``: the async wrapper still has to cancel their durable
         # workflows — also on an activity retry of the step that cancelled them (OWN_RETRY).
         cancelled = {"superseded_run_ids": list(superseded_runs)} if superseded_runs else {}
@@ -410,6 +420,11 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     if spawned.created:
         record_run(worker=target.worker_id, workflow=target_id, trigger=ORIGIN,
                    outcome="started")
+        from .handoff_rerun_limit import rerun_reason
+
+        rerun = None if fresh_reason else rerun_reason(item_version, superseded)
+        if rerun:
+            record_handoff_rerun(rerun)
         store.audit(event_type="run.handoff", run_id=parent_run_id, actor=subject,
                     tenant_id=tenant_id,
                     payload={"step_id": step_id, "target_workflow": target_id,

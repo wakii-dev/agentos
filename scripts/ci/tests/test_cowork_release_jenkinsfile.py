@@ -6,10 +6,11 @@ Each test pins one rule of the spec that a later edit could quietly break:
 
 * the executor is the Mac Studio for every stage; no other label exists (no Linux agent);
 * R-1  the build stage only calls cowork-macos-build.sh, no docker/kubectl/helm, inside the signing lock,
-       post { always } cleanup, and holds NO Vault / S3 / updater credential (the stage separation that
+       post { always } cleanup, and holds NO S3 / updater credential (the stage separation that
        a shared workspace makes more important, not less);
-* R-4/R-9  withVault exists ONLY in the publish stage, after the version gate; stages 1, 2, 3 and the
-       dry-run bind no Vault; the publish stage cleans up after itself;
+* R-4/R-9  the S3 + updater Jenkins credentials (withCredentials) exist ONLY in the publish stage, after
+       the version gate; stages 1, 2, 3 and the dry-run bind none; withVault never appears (plugin not
+       installed); the publish stage cleans up after itself;
 * R-5  one build at a time; the trigger globs are the ONE list of §Design 13; branch `ci` only;
 * R-10 buildDiscarder keeps 30 days;  R-14 bridge / rollback are by-hand modes;
 * order artifact -> releases/<v>.json -> latest.json is the script's (feed-upload.sh), not the pipeline's;
@@ -38,8 +39,11 @@ TRIGGER_PATHS = [
     "infra/jenkins/cowork-release-ci.Jenkinsfile",
 ]
 MACOS = "MacStudio-iOS-Agent"
-SECRET_WORDS = ("withVault", "TAURI_SIGNING_PRIVATE_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID",
-                "s3-release", "updater-ci", "COWORK_UPDATER_KEY_PATH", "COWORK_UPDATER_PREV_KEY_PATH")
+# B 2026-11-20: no Vault plugin on this Jenkins; the publish stage binds these Jenkins credentials.
+PUBLISH_CREDENTIALS = ("cowork-s3-release", "cowork-updater-key-ci", "cowork-updater-key-password-ci",
+                       "cowork-updater-key-prev", "cowork-updater-key-password-prev")
+SECRET_WORDS = ("TAURI_SIGNING_PRIVATE_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID",
+                "COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY", "cowork-updater-key", "cowork-s3-release")
 
 
 def _strip_comments(text: str) -> str:
@@ -224,25 +228,46 @@ def test_keychain_credential_is_bound_only_when_asked_for(code, stages):
     assert run_build.count("runBuild") == 0 and "cowork-macos-build.sh --unnotarized" in run_build
 
 
-def test_vault_only_in_the_publish_stage_after_the_gate(code, stages):
-    assert code.count("withVault") == 1, "withVault appears exactly once"
+def test_credentials_only_in_the_publish_stage_after_the_gate(code, stages):
+    assert "withVault" not in code and "vaultSecrets" not in code, "the Vault plugin is not installed on this Jenkins"
     publish = _stage(stages, "4 · ký updater")
-    assert "withVault" in publish
+    for cid in PUBLISH_CREDENTIALS:
+        assert code.count("credentialsId: '%s'" % cid) == 1, "%s is bound exactly once" % cid
+        assert "credentialsId: '%s'" % cid in publish, "%s only in the publish stage" % cid
+    assert code.count("withCredentials(creds)") == 1 and "withCredentials(creds)" in publish
     for name, body in stages.items():
         if name == "release" or name.startswith("4 · ký updater"):
             continue  # the parent holds the publish stage; the publish stage is the one allowed
-        assert "withVault" not in body, "%s must not bind Vault" % name
+        for word in SECRET_WORDS:
+            assert word not in body, "%s must not see %s" % (name, word)
     build = _stage(stages, "3 · build macOS")
     for word in SECRET_WORDS:
         assert word not in build, "the build stage must never see %s" % word
     names = list(stages)
     assert names.index(next(n for n in names if n.startswith("2 · version gate"))) < \
         names.index(next(n for n in names if n.startswith("4 · ký updater"))), "gate before any secret"
-    assert code.index("cowork-publish.sh --gate") < code.index("withVault"), "the version gate runs before any secret bind"
+    assert code.index("cowork-publish.sh --gate") < code.index("withCredentials(creds)"), \
+        "the version gate runs before any secret bind"
+    assert code.index("cowork-publish.sh --gate") < code.index("cowork-s3-release")
     when = _block_after(publish, publish.index("when"))
     assert "COWORK_PUBLISH == '1'" in when and "COWORK_RELEASE_DRY_RUN != '1'" in when
     assert re.search(r"post\s*\{\s*always\s*\{[^}]*cowork-publish\.sh --cleanup", publish)
     assert "AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'" in publish
+
+
+def test_credential_types_and_env_names(stages):
+    publish = _stage(stages, "4 · ký updater")
+    assert re.search(r"usernamePassword\(credentialsId: 'cowork-s3-release',\s*usernameVariable: 'AWS_ACCESS_KEY_ID', "
+                     r"passwordVariable: 'AWS_SECRET_ACCESS_KEY'\)", publish)
+    for cid, var in (("cowork-updater-key-ci", "TAURI_SIGNING_PRIVATE_KEY"),
+                     ("cowork-updater-key-password-ci", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"),
+                     ("cowork-updater-key-prev", "COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY"),
+                     ("cowork-updater-key-password-prev", "COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD")):
+        assert "string(credentialsId: '%s', variable: '%s')" % (cid, var) in publish
+    assert "COWORK_UPDATER_KEY_PATH" not in publish and "COWORK_UPDATER_PREV_KEY_PATH" not in publish, "no Vault paths"
+    # the secret never goes through Groovy string interpolation into a shell command
+    for call in re.findall(r'sh\s+"([^"]*)"', publish):
+        assert not re.search(r"\$\{?(TAURI|AWS_|COWORK_PREV)", call), call
 
 
 def test_build_and_publish_both_clean_up_after_themselves(stages):
@@ -265,8 +290,9 @@ def test_publish_stage_installs_its_tools_before_any_secret(code, stages):
     body = _stage(stages, "4 · ký updater")
     tools = body.index("cowork-tools.sh")
     npm = body.index("npm ci")
+    bind = body.index("withCredentials(creds)")
     assert "--ignore-scripts" in body[npm:npm + 80], "no npm lifecycle script may run next to a key"
-    assert tools < body.index("withVault") and npm < body.index("withVault"), "tools first, secrets last"
+    assert tools < bind and npm < bind, "tools first, secrets last"
     assert ".cowork-tools" not in body and "PATH+" not in body, "tools come from ~/cowork-tools via cowork-env.sh"
     assert re.search(r"sh 'bash scripts/ci/cowork-tools\.sh'", body), "the tool check takes no argument and runs first"
     assert "COWORK_TRIGGERED_BY" in body, "R-13: the evidence names who started the build"
@@ -290,11 +316,14 @@ def test_dry_run_binds_nothing(code, stages):
 
 def test_previous_key_only_in_bridge_mode(stages):
     publish = _stage(stages, "4 · ký updater")
-    prev = publish.index("COWORK_UPDATER_PREV_KEY_PATH_CI")
+    prev = publish.index("cowork-updater-key-prev'")
     guard = publish.rfind("if (params.COWORK_RELEASE_MODE == 'bridge')", 0, prev)
-    assert guard != -1, "R-14: the old key is read only in bridge mode"
-    rollback_guard = publish.index("if (params.COWORK_RELEASE_MODE != 'rollback')")
-    assert rollback_guard < publish.index("COWORK_UPDATER_KEY_PATH_CI"), "rollback does not sign"
+    assert guard != -1, "R-14: the old key is bound only in bridge mode"
+    assert "cowork-updater-key-password-prev" in publish[guard:]
+    rollback_guard = publish.index("if (params.COWORK_RELEASE_MODE != 'rollback')", publish.index("def creds"))
+    assert rollback_guard < publish.index("cowork-updater-key-ci"), "rollback does not sign"
+    assert rollback_guard < publish.index("cowork-updater-key-password-ci")
+    assert publish.index("cowork-s3-release") < rollback_guard, "the S3 credential is bound in every mode"
 
 
 def test_modes_and_parameters(code):

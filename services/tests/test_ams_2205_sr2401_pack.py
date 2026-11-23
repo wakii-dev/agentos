@@ -111,7 +111,7 @@ def test_only_the_orphan_book_carries_the_developer_as_data_the_others_carry_nob
     for cid in ("missing_info", "read_failed", "no_book", "book_has_transactions"):
         # ask back / tell the Monitor (W1-04: a system error is never put on another person, standard §3) / tell the requester (the book is real): nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", ""), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.26.0"  # 1.26.0: read_failed carries nobody (#2377); 1.25.0: + column epic (#2334); ci already ships 1.25.022.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
+    assert _table("ams_w2_conclusions")["version"] == "1.29.0"  # #2377 read_failed carries nobody (number to settle in task 5.1); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.26.0: INC-03.x epic TADS-18205 (#2383); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); ci already ships 1.22.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 # ------------------------------------------------------------------------------- the golden (R-14)
 def test_the_golden_has_a_case_per_conclusion_and_runs_offline():

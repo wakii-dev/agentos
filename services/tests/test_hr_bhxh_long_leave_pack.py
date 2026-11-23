@@ -6,7 +6,7 @@ the shared mapping / lookup steps, HR-12e (``test_hr_bhxh_salary_adjust_pack.py`
 table that carries a run input into an expression.
 
 Pinned (red when the property breaks):
-  * R-1: s01 reads aegis ``lc-inside-hr.getLongLeaveEmployees(month, year)`` (read, L0) with the
+  * R-1: s01 reads aegis ``lc-hr-long-leave.getLongLeaveEmployees(month, year)`` (read, L0) with the
     form's two integers untouched; the 403 FORBIDDEN stops the run at the source;
   * R-2: every row the tool returns is in the file (rows in = rows out), no threshold filter;
   * R-3 / R-4: Z = leaveFrom, AD = Z, AA = the run month MM/yyyy (zero-padded, from the form, not
@@ -28,14 +28,15 @@ import pytest
 
 from services.tests._golden_fake_engine import MODEL_KINDS, PACKS, compiled_definition
 from services.tests.test_hr_bhxh_decrease_pack import (
-    AEGIS, GOLDEN, MARKER, WF as WF_A, _pack, _records, _run,
+    GOLDEN, MARKER, WF as WF_A, _pack, _records, _run,
 )
 from services.tests.test_hr_bhxh_increase_pack import FORBIDDEN_MESSAGE
 
 WF = "wf_hr_12f"
 NAME = "HR-12f - Giảm BHXH nghỉ ốm / không lương"
+AEGIS = "lc-hr-long-leave"  # own aegis server (health data [pii, phi]; aegis MR !348, GitLab #2401)
 TOOL = "getLongLeaveEmployees"
-SKILL = ("mcp_lc_inside_hr_get_long_leave_employees", "1.0.0")
+SKILL = ("mcp_lc_hr_long_leave_get_long_leave_employees", "1.0.0")
 S01 = "s01_list_long_leave"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-long-leave-marked-template.xlsx"
 SHEET = "Giảm BHXH"
@@ -91,7 +92,7 @@ def test_the_workflow_is_hr_12f_of_the_bhxh_worker_long_chau_only_chat_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.0", "published", WF)
+        "1.0.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12f-bhxh-decrease-long-leave.html"
@@ -180,13 +181,22 @@ def test_the_mock_publishes_the_tool_on_the_wire_with_month_and_year():
     assert FORBIDDEN_MESSAGE in wire["description"] and "nghỉ ốm dài ngày" in wire["description"]
 
 
-def test_the_lc_inside_hr_server_and_rate_table_are_declared_identically_by_every_fragment():
-    """The finisher refuses two different declarations of one server or table."""
+def test_the_servers_and_rate_table_are_declared_consistently_by_every_fragment():
+    """The finisher refuses two different declarations of one server or table. 12a..12e declare
+    the same lc-inside-hr block (without getLongLeaveEmployees, which moved out); 12f declares
+    its own server lc-hr-long-leave with that one tool."""
     frags = [json.loads((PACKS / "authoring" / "fragments" / f"{w}.json").read_text("utf-8"))
              for w in (WF_A, "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e", WF)]
-    assert all(f["mcp_servers"] == frags[0]["mcp_servers"] for f in frags)
+    assert all(f["mcp_servers"] == frags[0]["mcp_servers"] for f in frags[:-1])
+    assert TOOL not in frags[0]["mcp_servers"][0]["allow_tools"]
     assert all(f.get("tables", frags[0]["tables"]) == frags[0]["tables"] for f in frags)
-    assert "tables" in frags[-1] and TOOL in frags[-1]["mcp_servers"][0]["allow_tools"]
+    assert "tables" in frags[-1]
+    own = frags[-1]["mcp_servers"]
+    assert [(m["server_key"], m["allow_tools"], m["transport"], m["token_strategy"],
+             m["delegation_level"]) for m in own] == [
+        (AEGIS, [TOOL], "aegis", "user", "L0")]
+    assert own[0]["base_url"] == f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"
+    assert AEGIS not in {m["server_key"] for m in frags[0]["mcp_servers"]}
 
 
 # ── the boundary with 12a ───────────────────────────────────────────────────

@@ -7895,6 +7895,10 @@
     "defaultMessage": "Hội thoại của bạn",
     "description": "aria-label danh sách hội thoại"
   },
+  "kb.conversation-list.hide": {
+    "defaultMessage": "Ẩn lịch sử hội thoại",
+    "description": "aria-label/tooltip nút ẩn cột lịch sử"
+  },
   "kb.conversation-list.load-error": {
     "defaultMessage": "Không tải được lịch sử hội thoại.",
     "description": "Lỗi tải trang đầu — khác với danh sách rỗng"
@@ -11538,6 +11542,14 @@
   "kb.gate-log-tab.subject-faq": {
     "defaultMessage": "FAQ",
     "description": "Loại đối tượng nhật ký `faq`"
+  },
+  "kb.history-toggle.history": {
+    "defaultMessage": "Lịch sử",
+    "description": "Nút mở lại cột lịch sử hội thoại"
+  },
+  "kb.history-toggle.new": {
+    "defaultMessage": "Câu hỏi mới",
+    "description": "Nút tạo hội thoại mới khi cột lịch sử ẩn"
   },
   "kb.intent-connection-guide.lead": {
     "defaultMessage": "Em đọc thông tin bằng mã truy cập cá nhân (PAT) của chính anh chị, nên cần anh chị đăng ký một lần ở «Kết nối của tôi».",
@@ -16615,10 +16627,6 @@
     "defaultMessage": "Tiếng Việt",
     "description": "Tên lựa chọn tiếng Việt trong ô ngôn ngữ"
   },
-  "settings.locale.theme-note": {
-    "defaultMessage": "Giao diện sáng/tối đi theo cài đặt của hệ điều hành — chưa có công tắc chủ đề riêng trong ứng dụng.",
-    "description": "Ghi chú: chủ đề sáng/tối đi theo hệ điều hành"
-  },
   "settings.locale.title": {
     "defaultMessage": "Ngôn ngữ & giao diện",
     "description": "Tiêu đề thẻ ngôn ngữ và giao diện"
@@ -16699,9 +16707,25 @@
     "defaultMessage": "Bảo mật",
     "description": "Tiêu đề thẻ bảo mật"
   },
+  "settings.theme.label": {
+    "defaultMessage": "Giao diện",
+    "description": "Nhãn ô chọn giao diện sáng/tối"
+  },
+  "settings.theme.option-dark": {
+    "defaultMessage": "Tối",
+    "description": "Lựa chọn giao diện tối"
+  },
+  "settings.theme.option-light": {
+    "defaultMessage": "Sáng",
+    "description": "Lựa chọn giao diện sáng"
+  },
+  "settings.theme.option-system": {
+    "defaultMessage": "Theo hệ thống",
+    "description": "Lựa chọn giao diện theo cài đặt hệ điều hành"
+  },
   "shell.app-shell.logout": {
     "defaultMessage": "Đăng xuất",
-    "description": "Nút đăng xuất ở chân sidebar"
+    "description": "Nút đăng xuất (menu tài khoản desktop, chân sidebar mobile)"
   },
   "shell.app-shell.main-nav": {
     "defaultMessage": "Điều hướng chính",
@@ -16709,7 +16733,7 @@
   },
   "shell.app-shell.secure-session": {
     "defaultMessage": "Phiên làm việc an toàn",
-    "description": "Dòng phụ dưới tên người dùng ở chân sidebar"
+    "description": "Dòng phụ dưới tên người dùng trong menu tài khoản"
   },
   "shell.app-shell.user-fallback": {
     "defaultMessage": "Người dùng",
@@ -17079,6 +17103,14 @@
     "defaultMessage": "Xoá nội dung tìm kiếm",
     "description": "aria-label/tooltip nút xoá ô tìm kiếm"
   },
+  "shell.topbar.collapse-sidebar": {
+    "defaultMessage": "Thu gọn thanh bên",
+    "description": "Nút thu gọn sidebar trên thanh trên cùng"
+  },
+  "shell.topbar.expand-sidebar": {
+    "defaultMessage": "Mở rộng thanh bên",
+    "description": "Nút mở rộng sidebar trên thanh trên cùng"
+  },
   "shell.ui.loading": {
     "defaultMessage": "Đang tải…",
     "description": "Chữ mặc định của Spinner khi không truyền label"
@@ -17086,6 +17118,10 @@
   "shell.ui.required": {
     "defaultMessage": "(bắt buộc)",
     "description": "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc"
+  },
+  "shell.user-menu.account": {
+    "defaultMessage": "Menu tài khoản",
+    "description": "Tên truy cập của nút avatar và hộp thoại menu tài khoản"
   },
   "teach.activate-panel.activate": {
     "defaultMessage": "Kích hoạt quy trình",
@@ -22123,9 +22159,13 @@
     "defaultMessage": "Gỡ bộ lọc {label}",
     "description": "aria-label/tooltip của chip bộ lọc; bấm để gỡ bộ lọc đó; {label} = chữ trên chip"
   },
-  "work.approvals.filter.clear-all": {
-    "defaultMessage": "Xoá tất cả",
-    "description": "Nút xoá toàn bộ bộ lọc phiếu duyệt"
+  "work.approvals.filter.clear": {
+    "defaultMessage": "Xoá lọc",
+    "description": "Nút duy nhất xoá mọi bộ lọc và ô tìm của danh sách phiếu duyệt (không đổi thứ tự sắp xếp)"
+  },
+  "work.approvals.filter.count": {
+    "defaultMessage": "{count} phiếu",
+    "description": "Dòng đếm số phiếu đang hiển thị (sau khi lọc) của tab hiện tại"
   },
   "work.approvals.filter.date-from": {
     "defaultMessage": "Từ ngày",
@@ -22139,9 +22179,21 @@
     "defaultMessage": "Đến ngày",
     "description": "Nhãn ô ngày kết thúc của khoảng ngày tạo"
   },
-  "work.approvals.filter.done": {
-    "defaultMessage": "Xong",
-    "description": "Nút đóng bảng bộ lọc phiếu duyệt"
+  "work.approvals.filter.decider-no-match": {
+    "defaultMessage": "Không tìm thấy người duyệt nào khớp.",
+    "description": "Chữ trong menu Người duyệt khi ô tìm không khớp ai"
+  },
+  "work.approvals.filter.decider-search-label": {
+    "defaultMessage": "Tìm người duyệt",
+    "description": "Nhãn (chỉ cho trình đọc màn hình) của ô tìm trong menu Người duyệt"
+  },
+  "work.approvals.filter.decider-search-placeholder": {
+    "defaultMessage": "Tìm người duyệt…",
+    "description": "Placeholder ô tìm trong menu Người duyệt"
+  },
+  "work.approvals.filter.group-count": {
+    "defaultMessage": "{name} · {count}",
+    "description": "Nhãn nút nhóm lọc đang bật; {name} = tên nhóm, {count} = số lựa chọn đang chọn (nhóm ngày tạo luôn là 1)"
   },
   "work.approvals.filter.group-date": {
     "defaultMessage": "Ngày tạo",
@@ -22163,10 +22215,6 @@
     "defaultMessage": "Chưa có giá trị nào để chọn.",
     "description": "Chữ trong một nhóm lọc khi không có lựa chọn nào (danh sách rỗng)"
   },
-  "work.approvals.filter.popover-title": {
-    "defaultMessage": "Bộ lọc phiếu duyệt",
-    "description": "Tên (aria-label) của bảng bộ lọc phiếu duyệt"
-  },
   "work.approvals.filter.preset-30": {
     "defaultMessage": "30 ngày",
     "description": "Nút chọn nhanh khoảng ngày tạo: 30 ngày gần nhất tính cả hôm nay"
@@ -22187,13 +22235,33 @@
     "defaultMessage": "Mã ticket, ví dụ TADS-123",
     "description": "Placeholder ô tìm phiếu duyệt; TADS-123 là mã ticket Jira mẫu, giữ nguyên"
   },
-  "work.approvals.filter.trigger": {
-    "defaultMessage": "Bộ lọc",
-    "description": "Nút mở bảng bộ lọc phiếu duyệt khi chưa bật bộ lọc nào"
+  "work.approvals.filter.sort-button": {
+    "defaultMessage": "Sắp xếp: {value}",
+    "description": "Nút mở menu sắp xếp danh sách phiếu; {value} = Mới nhất hoặc Cũ nhất"
   },
-  "work.approvals.filter.trigger-count": {
-    "defaultMessage": "Bộ lọc ({count})",
-    "description": "Nút mở bảng bộ lọc phiếu duyệt; {count} = số nhóm bộ lọc đang bật"
+  "work.approvals.filter.sort-hint-all": {
+    "defaultMessage": "Phiếu đã quyết định theo ngày duyệt, phiếu chưa quyết định theo ngày được đưa ra.",
+    "description": "Chú thích menu sắp xếp ở tab Tất cả: khoá sắp xếp hỗn hợp"
+  },
+  "work.approvals.filter.sort-hint-decided": {
+    "defaultMessage": "Theo ngày duyệt.",
+    "description": "Chú thích menu sắp xếp ở tab Đã duyệt / Đã từ chối: khoá sắp xếp là ngày quyết định"
+  },
+  "work.approvals.filter.sort-hint-pending": {
+    "defaultMessage": "Theo ngày phiếu được đưa ra.",
+    "description": "Chú thích menu sắp xếp ở tab Chờ duyệt: khoá sắp xếp là ngày phiếu xuất hiện"
+  },
+  "work.approvals.filter.sort-menu": {
+    "defaultMessage": "Sắp xếp phiếu duyệt",
+    "description": "Tên (aria-label) của menu sắp xếp phiếu duyệt"
+  },
+  "work.approvals.filter.sort-newest": {
+    "defaultMessage": "Mới nhất",
+    "description": "Lựa chọn sắp xếp: phiếu mới nhất lên đầu"
+  },
+  "work.approvals.filter.sort-oldest": {
+    "defaultMessage": "Cũ nhất",
+    "description": "Lựa chọn sắp xếp: phiếu cũ nhất lên đầu"
   },
   "work.approvals.filter.unset": {
     "defaultMessage": "Không xác định",
@@ -22243,10 +22311,6 @@
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"
   },
-  "work.approvals.page.clear-filters": {
-    "defaultMessage": "Xoá bộ lọc",
-    "description": "Nút xoá mọi bộ lọc và ô tìm khi không có phiếu nào khớp"
-  },
   "work.approvals.page.desc": {
     "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
@@ -22264,7 +22328,7 @@
     "description": "Trống vì bộ lọc/ô tìm đang bật loại hết phiếu (khác với chưa có phiếu nào)"
   },
   "work.approvals.page.empty-filtered-hint": {
-    "defaultMessage": "Thử bỏ bớt bộ lọc hoặc đổi từ khoá tìm kiếm.",
+    "defaultMessage": "Thử bỏ bớt bộ lọc, đổi từ khoá tìm kiếm hoặc bấm Xoá lọc.",
     "description": "Gợi ý dưới thông báo không có phiếu khớp bộ lọc"
   },
   "work.approvals.page.empty-hint": {
@@ -22451,6 +22515,34 @@
     "defaultMessage": "Cho quét lại ticket {key}",
     "description": "Tiêu đề hộp Cho quét lại và aria-label nút; {key} = mã ticket"
   },
+  "work.approvals.ticket-set.summary": {
+    "defaultMessage": "{count, plural, other {{count} ticket}}: {keys}",
+    "description": "Tóm tắt tập ticket của phiếu gom nhiều ticket (≤3 mã); {count} = số ticket, {keys} = các mã cách nhau dấu phẩy"
+  },
+  "work.approvals.ticket-set.summary-more": {
+    "defaultMessage": "{count, plural, other {{count} ticket}}: {keys} và {more} ticket khác",
+    "description": "Tóm tắt tập ticket khi hơn 3 mã; {keys} = 3 mã đầu, {more} = số ticket còn lại"
+  },
+  "work.approvals.ticket-view.captured": {
+    "defaultMessage": "Dữ liệu ticket ghi nhận lúc {time}",
+    "description": "Thời điểm hệ thống ghi nhận dữ liệu ticket vào phiếu; {time} = dd/mm/yyyy · hh:mm giờ địa phương"
+  },
+  "work.approvals.ticket-view.captured-hint": {
+    "defaultMessage": "Bản chụp lúc tạo phiếu, có thể đã đổi trên Jira",
+    "description": "Chú thích: dữ liệu ticket là bản chụp, Jira có thể đã đổi"
+  },
+  "work.approvals.ticket-view.description": {
+    "defaultMessage": "Mô tả",
+    "description": "Nhãn mô tả ticket Jira (bản chụp lúc tạo phiếu)"
+  },
+  "work.approvals.ticket-view.description-less": {
+    "defaultMessage": "Thu gọn",
+    "description": "Nút thu gọn mô tả ticket đang mở rộng"
+  },
+  "work.approvals.ticket-view.description-more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút mở rộng mô tả ticket đang bị thu gọn"
+  },
   "work.approvals.ticket-view.empty": {
     "defaultMessage": "chưa có",
     "description": "Giá trị ticket chưa có"
@@ -22474,6 +22566,10 @@
   "work.approvals.ticket-view.reporter": {
     "defaultMessage": "Người tạo",
     "description": "Nhãn người tạo ticket"
+  },
+  "work.approvals.ticket-view.set-label": {
+    "defaultMessage": "Các ticket",
+    "description": "Nhãn dòng tóm tắt tập ticket của phiếu gom nhiều ticket"
   },
   "work.approvals.ticket-view.status": {
     "defaultMessage": "Trạng thái",

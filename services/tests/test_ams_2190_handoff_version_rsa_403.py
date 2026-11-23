@@ -79,7 +79,7 @@ def _w1_01() -> dict:
 def test_w1_01_hands_the_use_case_the_tickets_version():
     wf = _w1_01()
     act = next(s for s in wf["definition"]["steps"] if s["id"] == "s07c_action")
-    assert act["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.5.0"}   # #2379
+    assert act["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.6.0"}   # #2379; #2375 cap
     assert act["params"]["rerun_on_target_upgrade"] is True   # only the use-case hand opts in
     others = [x["id"] for x in wf["definition"]["steps"]
               if x["id"] != "s07c_action" and "rerun_on_target_upgrade" in (x.get("params") or {})]
@@ -87,7 +87,7 @@ def test_w1_01_hands_the_use_case_the_tickets_version():
     assert act["params"]["item_key"] == "${ticket.key}"
     assert act["params"]["item_version"] == VERSION_EXPR
     assert {"wf_ams_inc_03_1", "wf_ams_inc_03_2"} <= set(act["params"]["allowed_targets"])
-    assert wf["version"] == "1.55.1"  # #2377: W1-01 1.55.1 (ams_required_fields 1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0 (Monitor gate by route), then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 intake steps bind library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen (fields 1.16.0); #2259 (s07e/s07f single_card); #2253 1.44.2 (INC-20.1 merged); #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
+    assert wf["version"] == "1.57.3"  # #2367 (code in name); #2414 INC-06.1 fields row; #2375 content version + tracking stop + daily cap; #2394 INC-21.1 shop + print_type rows (rebind); #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0 (Monitor gate by route), then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 intake steps bind library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen (fields 1.16.0); #2259 (s07e/s07f single_card); #2253 1.44.2 (INC-20.1 merged); #2091 (fields 1.15.0); #2218 (s07d monitor_ams_required) after #2171 1.43.1
 
 
 @pytest.mark.parametrize(("vars_", "want"), [
@@ -158,10 +158,10 @@ def test_no_unviewable_branch_is_left_in_either_pack(wf):
 
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.10.0", "2.9.0")  # #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.11.1", "2.10.1")  # #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259 (single_card; 2.4.1 = #2253 intent on ci); #2217, #2231, #2252
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.10.0", "2.9.0")  # #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259; #2253; #2252
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.11.1", "2.10.1")  # #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259; #2253; #2252
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); OQ-22; #2253 0.4.1; #2219 0.5.0; #2293 0.6.0
     assert _load(W1)["pack_version"] == "0.1.0"
     w1_overlay = PACKS / "authoring/ams-w1-ticket-coordination.json"

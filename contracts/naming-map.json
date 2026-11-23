@@ -516,6 +516,9 @@
   },
 
   "keep": [
+    { "token": "agent_comments", "match": "snake", "why": "#2403 Rev 2/3: họ định danh sổ bình luận Jira do AgentOS ghi (ticket_agent_comments và các bước fetch), không phải roster/node v2" },
+    { "token": "agent_comment_times", "match": "snake", "why": "#2403 Rev 2/3: input bắt buộc của ams_ticket_required_check, thời điểm từ sổ tool_invocations" },
+    { "token": "agent_comment_note", "match": "snake", "why": "#2403 Rev 3: ghi chú nhìn thấy được về unresolved và giới hạn trùng thời điểm" },
     { "token": "user_agent", "match": "snake", "why": "HTTP User-Agent — chuẩn ngoài" },
     { "token": "USER_AGENT", "match": "snake", "why": "HTTP User-Agent — chuẩn ngoài" },
     { "token": "user-agent", "match": "literal", "why": "HTTP header" },

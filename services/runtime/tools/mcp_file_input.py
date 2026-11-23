@@ -183,7 +183,8 @@ def mask_content_echo(exc: Any, wire: dict[str, Any], arguments: dict[str, Any])
         return exc
     return McpCallError(_CONTENT_ECHO.sub(CONTENT_MASK, text), reason=exc.reason,
                         retryable=exc.retryable, code=exc.code,
-                        gateway_reason=_CONTENT_ECHO.sub(CONTENT_MASK, said))
+                        gateway_reason=_CONTENT_ECHO.sub(CONTENT_MASK, said),
+                        upstream_code=exc.upstream_code)
 
 
 def describe_file_inputs(conn: Any, *, tenant_id: str, server_key: str, tool_name: str,

@@ -212,6 +212,14 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         activity="prior_run_table",
         allow_empty=True,
     ),
+    LiveCapability(
+        access_method="ticket_agent_comments",
+        label="Lịch sử bình luận đã ghi trên ticket",
+        description="Đọc sổ bình luận Jira thành công của tenant và ticket; UTC giữ mili giây.",
+        params=(LiveParam("issue_key_input", "string", "Đầu vào chứa mã ticket", required=True),),
+        generic_resolvable=True,
+        allow_empty=True,
+    ),
     # ── A portal's own JSON API read with the RUNNER's saved login session (HR-07b
     # G-1, ADR-0108): GET only, same origin as the catalog login_url, cookies of that
     # host only; an expired token is refreshed in the browser pool, else awaiting_login.
@@ -222,7 +230,8 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         description=(
             "Đọc danh sách từ API của một cổng web bằng phiên đăng nhập đã lưu của "
             "chính người chạy (chỉ GET, đúng địa chỉ của cổng). Phiên hết hạn ⇒ tự làm "
-            "mới; không làm mới được ⇒ chờ người chạy đăng nhập lại."
+            "mới; không làm mới được ⇒ chờ người chạy đăng nhập lại. Có thể gọi theo "
+            "từng dòng của một bảng đầu vào."
         ),
         params=(
             LiveParam("portal", "string", "Cổng trong danh mục (mã hệ thống)",
@@ -241,6 +250,11 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
             LiveParam("page_size", "number", "Số dòng mỗi trang (mặc định 50)"),
             LiveParam("max_pages", "number", "Số trang tối đa (mặc định 20)"),
             LiveParam("max_rows", "number", "Số dòng tối đa (mặc định 1000)"),
+            # R-22: one GET per row of an input table, ``{column}`` slots in ``path``.
+            LiveParam("each_input", "string", "Gọi theo từng dòng của bảng đầu vào này "
+                      "(đường dẫn dùng {cột} của dòng)", placeholder="VD: rows"),
+            LiveParam("max_items", "number", "Số dòng tối đa khi gọi theo từng dòng "
+                      "(mặc định 50, tối đa 200)"),
         ),
         needs_session=True,
         session_role="fetch.portal_api",

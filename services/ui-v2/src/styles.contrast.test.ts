@@ -20,7 +20,8 @@ import { describe, expect, it } from "vitest";
 
 // vitest chạy với cwd = services/ui-v2; đọc nguồn thật thay vì import.meta.url
 // (môi trường jsdom khiến import.meta.url không phải URL scheme `file:`).
-const CSS = readFileSync(path.resolve(process.cwd(), "src/styles.css"), "utf8");
+// Chuẩn hoá CRLF → LF để phép cắt khối đúng cả trên checkout Windows lẫn CI.
+const CSS = readFileSync(path.resolve(process.cwd(), "src/styles.css"), "utf8").replace(/\r\n/g, "\n");
 
 type RGB = [number, number, number];
 
@@ -93,16 +94,16 @@ describe("tiêu đề gradient trang đăng nhập đạt WCAG AA (issue #1636)"
 
 const OVERVIEW = readFileSync(path.resolve(process.cwd(), "src/pages/Overview.tsx"), "utf8");
 
-/** Khối `@media (prefers-color-scheme: dark) { :root { … } }` đầu tiên của styles.css. */
+const DARK_OPEN = ':root[data-theme="dark"] {';
+/** Khối `:root[data-theme="dark"] { … }` duy nhất của styles.css (ADR-0110: theme theo thuộc tính, không theo @media). */
 const DARK_BLOCK = (() => {
-  const start = CSS.indexOf("@media (prefers-color-scheme: dark)");
-  const open = CSS.indexOf(":root {", start);
-  const close = CSS.indexOf("\n  }\n}", open);
-  if (start < 0 || open < 0 || close < 0) throw new Error("không tìm thấy khối dark :root");
+  const open = CSS.indexOf(DARK_OPEN);
+  const close = CSS.indexOf("\n}", open);
+  if (open < 0 || close < 0) throw new Error("không tìm thấy khối :root[data-theme=\"dark\"]");
   return CSS.slice(open, close);
 })();
 /** Khối @theme (giá trị light) — phần trước khối dark. */
-const LIGHT_BLOCK = CSS.slice(0, CSS.indexOf("@media (prefers-color-scheme: dark)"));
+const LIGHT_BLOCK = CSS.slice(0, CSS.indexOf(DARK_OPEN));
 
 function tokenIn(block: string, name: string): string {
   const m = block.match(new RegExp(`${name}\\s*:\\s*([^;]+);`));
@@ -212,5 +213,32 @@ describe("nút Dạy việc ở hero Giới thiệu chung (issue #1639)", () => 
     expect(line, "PrimaryLink phải tồn tại").toBeDefined();
     expect(line).toContain("text-on-ai-action");
     expect(line).not.toMatch(/text-accent\b/);
+  });
+});
+
+// ── portal-shell-layout T-2: theme theo thuộc tính + biến shell ──
+describe("styles.css: theme theo data-theme và biến shell (portal-shell-layout T-2)", () => {
+  const count = (re: RegExp) => (CSS.match(re) ?? []).length;
+
+  it("không còn @media (prefers-color-scheme", () => {
+    expect(CSS).not.toMatch(/@media\s*\(\s*prefers-color-scheme/);
+  });
+
+  it('đúng một khối [data-theme="dark"], chứa color-scheme: dark và cả hai token glow', () => {
+    expect(count(/\[data-theme="dark"\]/g)).toBe(1);
+    expect(DARK_BLOCK).toMatch(/color-scheme:\s*dark\s*;/);
+    expect(DARK_BLOCK).toContain("--glow-ai:");
+    expect(DARK_BLOCK).toContain("--glow-ai-strong:");
+  });
+
+  it('có :root[data-theme="light"] với color-scheme: light', () => {
+    expect(CSS).toMatch(/:root\[data-theme="light"\]\s*\{\s*color-scheme:\s*light\s*;\s*\}/);
+  });
+
+  it("khai báo --shell-topbar-h: 3rem và --shell-page-inset: 4.5rem đúng một lần, ngoài @theme", () => {
+    expect(count(/--shell-topbar-h:\s*3rem\s*;/g)).toBe(1);
+    expect(count(/--shell-page-inset:\s*4\.5rem\s*;/g)).toBe(1);
+    const theme = CSS.slice(CSS.indexOf("@theme {"), CSS.indexOf("\n}", CSS.indexOf("@theme {")));
+    expect(theme).not.toContain("--shell-");
   });
 });

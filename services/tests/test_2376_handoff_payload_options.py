@@ -22,7 +22,8 @@ _PACK = (Path(__file__).resolve().parents[1]
          / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
 
 _VALUES = {"single_card": True, "business_keys": ["monitor", "pl"],
-           "allow_reentry": True, "rerun_on_target_upgrade": True}
+           "allow_reentry": True, "rerun_on_target_upgrade": True,
+           "rerun_limit_per_day": 10}   # #2375
 
 
 def _resolved(**extra) -> dict:

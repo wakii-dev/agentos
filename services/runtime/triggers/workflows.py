@@ -97,7 +97,8 @@ def handoff_payload(step: dict[str, Any], resolved: dict[str, Any], *,
     if "allowed_targets" in resolved:
         payload["allowed_targets"] = resolved["allowed_targets"]
     # Every per-step switch the compile emits (single_card, business_keys #2259,
-    # allow_reentry #2373, rerun_on_target_upgrade #2379) — one list, so none is dropped (#2376).
+    # allow_reentry #2373, rerun_on_target_upgrade #2379, rerun_limit_per_day #2375) — one
+    # list, so none is dropped (#2376).
     for key in OPTION_KEYS:
         if resolved.get(key) is not None:
             payload[key] = resolved[key]

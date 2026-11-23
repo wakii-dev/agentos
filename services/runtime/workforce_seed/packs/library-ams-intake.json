@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.3.0",
+  "pack_version": "1.5.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -10,7 +10,9 @@
     "1.1.0 (#2332, 2026-11-19, spec ams-use-case-contract R-1, B approve 2026-11-19): ams_ticket_fields_plan@1.1.0 — applies = the use case has a route (cell_text(route) != ''), no longer «has an ams_use_case_fields row»: the Monitor gate (W1-01 s07e_fields_handoff / s07c_action, block ib_fields_handoff) runs for EVERY routed use case. The fields rows (uc_rows / cfg) only supply PL / Epic / assignee = monitor / monitor_only / monitor_ams_required; none ⇒ PL / Epic blank + fields_note (the existing empty branch). Minor, not patch: a behaviour change with unchanged inputs / outputs (infer_bump would say patch; the owner chose minor so the changed gate is visible in the version). 1.0.0 dropped: every pin (W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan, block ams_ticket_intake) moves to 1.1.0.",
     "1.2.0 (#2333, 2026-11-19, spec ams-use-case-contract R-2, orchestrator decision D-B): ams_ticket_required_check@1.1.0 — + source media_attachment = an image OR a clip is attached; the file-name test is the W2 media check's own expression (s00b_media_check of INC-08.1 / INC-21.1, has_media of INC-11.1: jpg, jpeg, png, heic, webp, mp4, mov) taken verbatim, so a clip-only ticket is not asked for an image the use case does not need. 1.0.0 dropped: every pin moved (W1-01 s03r_required, block ib_required → INC-15.1, trial).",
     "1.2.0 (#2357, 2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): ams_ticket_fields_plan@1.2.0 — applies = the ticket belongs to a project (cell_text(project_key) != ''), no longer «the use case has a route»: W1-01's Monitor gate (s07e_fields_handoff, s07f, s05a, s07c guards) now runs for EVERY AMS ticket, also one that cannot be classified (s07b_route gives no workflow_id), which used to get no Monitor and no owner. PL / Epic / monitor_only / monitor_ams_required / assignee still come from uc_rows (empty without a route) ⇒ blank; fields_note only with a route (without one there is no configuration to report missing). Ticket with a route: output identical to 1.1.0 (pinned by services/tests/test_ams_2357_monitor_gate_no_route.py). Minor, not patch: behaviour change with unchanged inputs / outputs (precedent 1.1.0). 1.1.0 is KEPT: W2 wf_ams_inc_15_1 (ib_fields_plan) and block ams_ticket_intake still pin it (their chatbot branch always has a route); only W1-01 s07d_fields moves to 1.2.0.",
-    "1.3.0 (#2345, 2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): + ams_requester_version@1.0.0 (op requester_version) — the item version of a ticket hand-off = the moment of the last change the REQUESTER made (comment / attachment of the reporter, the same rule comment_staleness uses; Re-Open status ⇒ ticket updated; none yet ⇒ ticket created; undeterminable ⇒ updated, FAIL-SAFE). Jira `updated` moves on every AgentOS / AMS write (comment, assignee, PL, Monitor, priority), so a ticket already handed to a use case re-ran on an assignee edit (FADS-52361 run_15bd1eedb7c74c1f ⇒ duplicate INC-08.1). Declares no parameters; W1-01 s03v_requester_version binds it."
+    "1.3.0 (#2345, 2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): + ams_requester_version@1.0.0 (op requester_version) — the item version of a ticket hand-off = the moment of the last change the REQUESTER made (comment / attachment of the reporter, the same rule comment_staleness uses; Re-Open status ⇒ ticket updated; none yet ⇒ ticket created; undeterminable ⇒ updated, FAIL-SAFE). Jira `updated` moves on every AgentOS / AMS write (comment, assignee, PL, Monitor, priority), so a ticket already handed to a use case re-ran on an assignee edit (FADS-52361 run_15bd1eedb7c74c1f ⇒ duplicate INC-08.1). Declares no parameters; W1-01 s03v_requester_version binds it.",
+    "#2403: ams_ticket_required_check 1.2.0 — lọc bình luận từ sổ tool_invocations theo UTC, giữ mili giây, báo unresolved và trùng thời điểm; ticket_agent_comments 1.0.0 fetch live, tenant fail-closed, audit.",
+    "1.5.0 (#2375, 2026-11-22, spec ams-ticket-content-version R-1 / R-2 / R-3, AD-12): ams_requester_version@1.1.0 — two OPTIONAL usage parameters, mode (requester = the 1.0.0 behaviour, default | content) and evidence_file_pattern. They choose WHICH version rule the op applies, not an op-chain edit, so this definition is the one exception to AD-1 «declare no parameters». mode content = sha256 of summary + description + attachment ids + (id, body) of comments, without what AgentOS wrote (ledger tool_invocations, read through the run's store — fail-closed) and without files matching evidence_file_pattern; Re-Open ⇒ <fingerprint>@<updated> (AD-11). 1.0.0 dropped: its only pin (W1-01 s03v_requester_version) moves to 1.1.0 (W1-01 1.57.0). Contract case (mode requester, no store in a trial): packs/trials/library-ams-intake.json; mode content: services/tests/test_ams_2375_content_version.py (PG)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -718,7 +720,7 @@
     },
     {
       "skill_id": "ams_ticket_required_check",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
@@ -727,14 +729,14 @@
         "skill_id": "ams_ticket_required_check",
         "name": "Kiểm ticket AMS đã đủ thông tin bắt buộc theo bảng luật",
         "skill_type": "transform",
-        "mission": "Đọc bộ trường bắt buộc của use case từ bảng (mỗi dòng: use_case, field, label, pattern, source) và kiểm ticket đã có từng trường chưa — tất định, không dùng mô hình. Trường có mặt khi: lượt chạy đã điền (khoá field có giá trị trong provided), hoặc source image_attachment và ticket có ảnh đính kèm (mime image/* hoặc đuôi ảnh), hoặc source media_attachment và ticket có ảnh HOẶC clip đính kèm (đuôi tệp theo đúng danh sách của bước kiểm ảnh/clip W2 s00b_media_check), hoặc source text (mặc định) và pattern khớp chữ ticket đã chuẩn hoá (tiêu đề + mô tả + comment, bỏ ký tự định dạng wiki, fold_text bỏ dấu + chữ thường — pattern viết không dấu). Use case không có dòng nào ⇒ has_rules = 0, complete = 1 (không có luật thì không báo thiếu). Thêm use case = thêm dòng bảng, không sửa kỹ năng.",
+        "mission": "Đọc bộ trường bắt buộc của use case từ bảng (mỗi dòng: use_case, field, label, pattern, source) và kiểm ticket đã có từng trường chưa — tất định, không dùng mô hình. Trường có mặt khi: lượt chạy đã điền (khoá field có giá trị trong provided), hoặc source image_attachment và ticket có ảnh đính kèm (mime image/* hoặc đuôi ảnh), hoặc source media_attachment và ticket có ảnh HOẶC clip đính kèm (đuôi tệp theo đúng danh sách của bước kiểm ảnh/clip W2 s00b_media_check), hoặc source text (mặc định) và pattern khớp chữ ticket đã chuẩn hoá (tiêu đề + mô tả + comment, bỏ ký tự định dạng wiki, fold_text bỏ dấu + chữ thường — pattern viết không dấu). Use case không có dòng nào ⇒ has_rules = 0, complete = 1 (không có luật thì không báo thiếu). Thêm use case = thêm dòng bảng, không sửa kỹ năng. #2403: loại bình luận khớp thời điểm UTC (giữ mili giây) từ sổ tool_invocations; thiếu agent_comment_times là lỗi cấu hình; agent_comment_note hiển thị số bản ghi chưa đọc được thời điểm và giới hạn trùng giờ.",
         "inputs": [
           {
             "name": "rows",
             "type": "table",
             "source": "skill",
             "required": true,
-            "description": "Một dòng ticket: use_case, required (dòng bảng ams_required_fields: use_case, field, label, pattern, source? = text | image_attachment | media_attachment), summary, description, comments ([{body}]), attachments ([{filename, mime_type}]), provided (object các ô lượt chạy đã điền, vd order_code, customer_phone)"
+            "description": "Một dòng ticket: use_case, required (dòng bảng ams_required_fields: use_case, field, label, pattern, source? = text | image_attachment | media_attachment), summary, description, comments ([{body}]), attachments ([{filename, mime_type}]), provided (object các ô lượt chạy đã điền, vd order_code, customer_phone); agent_comment_times (bắt buộc, [{created: UTC ISO microseconds, id, unresolved?}] từ ticket_agent_comments; [] khi sổ rỗng)."
           }
         ],
         "outputs": [
@@ -745,13 +747,132 @@
         ],
         "operations": [
           {
+            "id": "ticket_rows",
+            "kind": "transform",
+            "input_ref": "rows",
+            "params": {
+              "rules": [
+                {
+                  "type": "window",
+                  "predicate": "True",
+                  "before": 0,
+                  "after": 0,
+                  "row_number_column": "_ticket_row"
+                }
+              ]
+            }
+          },
+          {
+            "id": "prepare",
+            "kind": "derive_column",
+            "input_ref": "ticket_rows",
+            "params": {
+              "derivations": [
+                {
+                  "as": "_known_times",
+                  "expr": "[cell_text(map_value('created', r)) for r in col['agent_comment_times'] if cell_text(map_value('created', r)) != '']"
+                },
+                {
+                  "as": "_ledger_unresolved",
+                  "expr": "sum([num(map_value('unresolved', r, 0)) for r in col['agent_comment_times']])"
+                },
+                {
+                  "as": "_comment_items",
+                  "expr": "[{'_comment_index': str(i), '_comment_created': cell_text(map_value('created', c)), '_comment_body': cell_text(map_value('body', c))} for i, c in enumerate(col['comments'] or []) if c] + [{'_comment_index': '', '_comment_created': '1970-01-01T00:00:00Z', '_comment_body': ''}]"
+                }
+              ]
+            }
+          },
+          {
+            "id": "comments",
+            "kind": "transform",
+            "input_ref": "prepare",
+            "params": {
+              "rules": [
+                {
+                  "type": "explode",
+                  "column": "_comment_items",
+                  "carry": [
+                    "_ticket_row",
+                    "_known_times"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "human_comments",
+            "kind": "derive_column",
+            "input_ref": "comments",
+            "params": {
+              "column_formats": {
+                "_comment_created": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "_comment_time",
+                  "expr": "dt_text(col['_comment_created'], '%Y-%m-%dT%H:%M:%S.%fZ')"
+                },
+                {
+                  "as": "_excluded",
+                  "expr": "1 if col['_comment_time'] != '' and col['_comment_time'] in col['_known_times'] else 0"
+                },
+                {
+                  "as": "_excluded_index",
+                  "expr": "col['_comment_index'] if col['_excluded'] == 1 else ''"
+                }
+              ]
+            }
+          },
+          {
+            "id": "comment_text",
+            "kind": "aggregate",
+            "input_ref": "human_comments",
+            "params": {
+              "group_by": [
+                "_ticket_row"
+              ],
+              "aggregations": [
+                {
+                  "field": "_excluded_index",
+                  "func": "join_unique",
+                  "as": "_excluded_indexes"
+                },
+                {
+                  "field": "_excluded",
+                  "func": "sum",
+                  "as": "_excluded_comments"
+                }
+              ]
+            }
+          },
+          {
+            "id": "joined",
+            "kind": "merge",
+            "input_ref": [
+              "prepare",
+              "comment_text"
+            ],
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "join_key": [
+                "_ticket_row"
+              ]
+            }
+          },
+          {
             "id": "derive",
             "kind": "derive_column",
-            "input_ref": "rows",
+            "input_ref": "joined",
             "description": "Lọc luật của use case, chuẩn hoá chữ ticket một lần, đánh dấu từng trường có / thiếu theo thứ tự bảng; ra rules, has_rules, has_media, missing_list, missing_text, complete, missing_sentence, invalid_sources (source lạ ⇒ trường đó tính là thiếu); biểu thức lỗi ⇒ dừng.",
             "params": {
               "column_formats": {},
               "derivations": [
+                {
+                  "as": "agent_comment_note",
+                  "expr": "('Có ' + str(int(col['_ledger_unresolved'])) + ' bản ghi bình luận đã ghi chưa đọc được thời điểm; cần kiểm tra lịch sử. ' if col['_ledger_unresolved'] > 0 else '') + ('Đã bỏ ' + str(int(col['_excluded_comments'])) + ' bình luận khớp thời điểm UTC trong lịch sử; bình luận tay trùng chính xác thời điểm cũng bị bỏ.' if col['_excluded_comments'] > 0 else '')"
+                },
                 {
                   "as": "rules",
                   "expr": "[r for r in (col['required'] or []) if r and cell_text(map_value('use_case', r)) == cell_text(col['use_case'])]"
@@ -762,7 +883,7 @@
                 },
                 {
                   "as": "ticket_raw",
-                  "expr": "join_text([x for x in [cell_text(col['summary']), cell_text(col['description'])] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c] if x != ''], '\\n')[:10000]"
+                  "expr": "join_text([x for x in [cell_text(col['summary']), cell_text(col['description'])] + [cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['_excluded_indexes']), '\\n')] if x != ''], '\\n')[:10000]"
                 },
                 {
                   "as": "ticket_lines",
@@ -833,23 +954,48 @@
     },
     {
       "skill_id": "ams_requester_version",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
-      "parameters": [],
+      "parameters": [
+        {
+          "name": "mode",
+          "description": "Cách tính phiên bản (tùy chọn): requester (mặc định, #2345 — mốc requester làm) | content (#2375 — dấu vân tay nội dung: tiêu đề + mô tả + id đính kèm + comment, trừ phần AgentOS tự ghi; cần sổ tool_invocations của tenant).",
+          "required": false
+        },
+        {
+          "name": "evidence_file_pattern",
+          "description": "Regex tên tệp bằng chứng AgentOS tự đính kèm (tùy chọn, chỉ mode content): tệp khớp không tính vào phiên bản.",
+          "required": false
+        }
+      ],
       "spec": {
         "skill_id": "ams_requester_version",
-        "name": "Mốc thay đổi do requester làm trên ticket AMS (khoá phiên bản chuyển giao)",
+        "name": "Phiên bản ticket AMS cho chuyển giao (mốc requester hoặc dấu vân tay nội dung)",
         "skill_type": "transform",
-        "mission": "Từ ticket (comment, đính kèm, reporter, created, updated, status) tính version = thời điểm requester làm thay đổi gần nhất: comment hoặc đính kèm của reporter; ticket đang Re-Open ⇒ updated; chưa có hoạt động ⇒ created; không xác định được ⇒ updated (an toàn: chạy lại còn hơn bỏ lỡ requester). Thay đổi do AgentOS/AMS (comment, assignee, PL, Monitor, priority) không làm version tăng — tất định, không dùng mô hình.",
+        "mission": "Từ ticket tính version — khoá phiên bản của mọi bước chuyển giao. Mặc định (requester): thời điểm requester làm thay đổi gần nhất (comment hoặc đính kèm của reporter; Re-Open ⇒ updated; chưa có ⇒ created; không xác định ⇒ updated). Chế độ content: sha256 của tiêu đề, mô tả, id đính kèm và (id, nội dung) comment, trừ comment / đính kèm do AgentOS tự ghi (đọc sổ tool_invocations, không đoán theo tên người) và tệp khớp evidence_file_pattern; Re-Open ⇒ dấu vân tay kèm @updated. Assignee / PL / Monitor / priority / status không làm version đổi — tất định, không dùng mô hình.",
         "inputs": [
           {
             "name": "rows",
             "type": "table",
             "source": "skill",
             "required": true,
-            "description": "Một dòng ticket: key, reporter / reporter_name (username), comments ({author, created}), attachments ({author_name, created}), created, updated, status, reopen_cfg (bảng trạng thái Re-Open: {status})"
+            "description": "Một dòng ticket: key, summary, description, reporter / reporter_name (username), comments ({id, author, created, body}), attachments ({id, filename, author_name, created}), created, updated, status, reopen_cfg (bảng trạng thái Re-Open: {status})"
+          },
+          {
+            "name": "mode",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "requester (mặc định) | content"
+          },
+          {
+            "name": "evidence_file_pattern",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Regex tên tệp bằng chứng AgentOS tự đính kèm (mode content)"
           }
         ],
         "outputs": [
@@ -863,15 +1009,67 @@
             "id": "derive",
             "kind": "requester_version",
             "input_ref": "rows",
-            "description": "Chọn mốc requester gần nhất; Re-Open ⇒ updated; chưa có ⇒ created; không rõ ⇒ updated. Thêm cột version và version_reason.",
-            "params": {}
+            "description": "requester: mốc requester gần nhất; Re-Open ⇒ updated; chưa có ⇒ created; không rõ ⇒ updated. content: sha256 nội dung trừ phần AgentOS ghi; Re-Open ⇒ sha256…@updated. Thêm cột version và version_reason.",
+            "params": {
+              "mode": "${mode}",
+              "evidence_file_pattern": "${evidence_file_pattern}"
+            }
           }
         ],
         "acceptance_criteria": [
           {
             "id": "same_rows",
             "kind": "row_count",
-            "expect": "Số dòng ra = số dòng vào; mỗi dòng có version (ISO 8601) và version_reason."
+            "expect": "Số dòng ra = số dòng vào; mỗi dòng có version (ISO 8601, hoặc sha256:… ở mode content) và version_reason."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ticket_agent_comments",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ticket_agent_comments",
+        "name": "Đọc lịch sử bình luận đã ghi trên ticket",
+        "skill_type": "fetch",
+        "mission": "Đọc sổ tool_invocations của tenant và ticket hiện tại; chỉ jira_add_comment thành công, mọi server và workflow. Lỗi DB dừng bước; bản ghi thiếu thời điểm trả unresolved.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "source": "skill",
+            "required": true
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_comments",
+            "kind": "fetch",
+            "params": {
+              "source": "live",
+              "access_method": "ticket_agent_comments",
+              "params": {
+                "issue_key_input": "issue_key"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "ledger",
+            "kind": "invariant",
+            "expect": "Chỉ bản ghi succeeded của tenant và ticket; UTC giữ mili giây; lỗi DB dừng bước."
           }
         ],
         "version": 1

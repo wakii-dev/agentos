@@ -23,6 +23,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { apiCall } from "./helpers/api";
 import { USERS } from "./helpers/kb";
+import { openAccountMenu } from "./helpers/shell";
 import { ssoAccount, type Account } from "./helpers/target";
 
 interface Provider { alias: string; label: string }
@@ -184,6 +185,7 @@ test("đăng xuất ⇒ BFF xoá phiên, /auth/me 401, về /login", async ({ pa
   await passwordLogin(page);
   await expectPortal(page);
   const bffLogout = page.waitForResponse((r) => r.url().endsWith("/bff/auth/logout"));
+  await openAccountMenu(page);
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   // logoutRoute.ts: 200 + end_session_url when the realm session must be ended by the
   // browser, 204 when the BFF already ended it server-side — both are a done logout.
@@ -227,6 +229,7 @@ test("đăng xuất kết thúc phiên SSO ⇒ bấm lại phải đăng nhập 
   test.skip(account === undefined, NO_SSO_ACCOUNT(SSO_PERSONAS[0]));
   await ssoLogin(page, account as Account);
   await expectPortal(page);
+  await openAccountMenu(page);
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await page.waitForURL(/\/login/, { timeout: 30_000 });
   expect((await sessionOf(page)).authenticated).toBe(false);

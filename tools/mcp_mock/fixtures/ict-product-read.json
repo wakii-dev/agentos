@@ -126,6 +126,9 @@
               "isDefaultSku": true
             }
           ]
+        },
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
         }
       },
       "fixture_by_argument": "slug",
@@ -573,6 +576,225 @@
         },
         "may-tinh-xach-tay/khong-ton-tai-mock": {},
         "may-tinh-xach-tay": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getProductPromotions",
+      "description": "Đọc thông tin khuyến mãi đang hiển thị trên Web/App FPTShop theo mã khuyến mãi (GET /api/bff-before-order/v1/public/promotion/get-promotion-by-code). Không có trên Web/App ⇒ {}. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Mã chương trình khuyến mãi FPTShop (ví dụ KM-MOCK-01)"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web"
+            ],
+            "default": "web",
+            "description": "Kênh hiển thị; hiện chỉ có web (FPT Shop)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "promotionCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promotionName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promotionDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "programType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promotionType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromHour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toHour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itemCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "itemName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "discountPrice": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "finalPrice": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "channels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "totalQuota": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "promotionCode": "KM-MOCK-01",
+          "promotionName": "Khuyến mãi tháng 11",
+          "promotionDisplayName": "Giảm ngay 500.000đ",
+          "programType": "PriceOnline",
+          "promotionType": "Discount",
+          "fromDate": "2026-11-01T00:00:00Z",
+          "toDate": "2026-11-30T23:59:59Z",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "itemCode": "00905860",
+          "itemName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+          "price": 49990000,
+          "discountPrice": 500000,
+          "finalPrice": 49490000,
+          "status": 1,
+          "channels": [
+            "1"
+          ],
+          "totalQuota": 100
+        }
+      },
+      "fixture_by_argument": "code",
+      "fixture_overrides": {
+        "KM-MOCK-01": {
+          "promotionCode": "KM-MOCK-01",
+          "promotionName": "Khuyến mãi tháng 11",
+          "promotionDisplayName": "Giảm ngay 500.000đ",
+          "programType": "PriceOnline",
+          "promotionType": "Discount",
+          "fromDate": "2026-11-01T00:00:00Z",
+          "toDate": "2026-11-30T23:59:59Z",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "itemCode": "00905860",
+          "itemName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+          "price": 49990000,
+          "discountPrice": 500000,
+          "finalPrice": 49490000,
+          "status": 1,
+          "channels": [
+            "1"
+          ],
+          "totalQuota": 100
+        },
+        "KM-MOCK-02": {
+          "promotionCode": "KM-MOCK-02",
+          "promotionName": "Khuyến mãi tháng 10",
+          "promotionDisplayName": "Giảm 300.000đ",
+          "programType": "PriceOnline",
+          "promotionType": "Discount",
+          "fromDate": "2026-10-01T00:00:00Z",
+          "toDate": "2026-11-03T23:59:59Z",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "itemCode": "99000002",
+          "itemName": "Sản phẩm mẫu không có ảnh",
+          "price": 15000000,
+          "discountPrice": 300000,
+          "finalPrice": 14700000,
+          "status": 1,
+          "channels": [
+            "1"
+          ],
+          "totalQuota": 50
+        },
+        "KM-MOCK-03": {},
+        "KM-MOCK-99": {}
       },
       "annotations": {
         "readOnlyHint": true,

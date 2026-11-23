@@ -60,7 +60,20 @@
     "#2373 (2026-11-20, spec ams-use-case-contract): W1-02 1.36.0 — s09_continue_w1_01 (workflow_handoff@1.4.0, allow_reentry): lượt fields_only vừa ghi Monitor lên ticket chưa có Monitor (s02a monitor_name rỗng lúc đọc, s02e monitor_ok, phiếu không bị từ chối, s06c ghi thành công; không phải transition_only/assign_only/lane kết luận) thì chuyển tiếp ngay sang wf_ams_w1_01 với ticket.key (đọc lại ticket đã có Monitor), item_key ${issue_key}:continue, item_version = s02a.updated (trước khi ghi, #2345) — thay vì chờ máy quét ~12 phút. allow_reentry khai tường minh ở đúng bước này = ranh giới đoạn: run W1-01' mở đoạn chuyển giao mới (vòng lặp/độ sâu tính trong đoạn, nên use case → W1-02 kết luận → W1-04 vẫn chạy được; tối đa một ranh giới/chuỗi). Engine MAX_DEPTH vẫn 3 mỗi đoạn.",
     "#2380 (2026-11-20, spec ams-use-case-contract, B duyệt): MỘT PHIẾU cho lượt chat. W1-01 1.54.0 — input monitor (không handoff_only); phiếu mới s06m_chat_confirm_monitor = s06_chat_confirm + ô Monitor bắt buộc (cùng danh sách ams_monitors như s05_approval của W1-02), chạy khi lượt chat + ticket chưa có Monitor (s07d applies == 1, monitor rỗng — gồm Monitor ngoài đội AMS); s06 mang điều kiện phủ định nên đúng một phiếu chạy; thiếu thông tin hay đủ thông tin đều cùng một phiếu. Monitor đã chọn (input monitor sau sửa trên phiếu, approval_amendments) là nguồn duy nhất: s07e handoff_inputs.monitor = ${monitor || s07d.monitor || ''}. s07g_chat_decided (column_derive, đường dẫn) = s06 hoặc s06m đã duyệt ⇒ s07e truyền chat_decided. Tuyến assign_pending (ticket đã có Monitor) giữ nguyên, không đặt chat_decided. s01c_jira_get_attachment: ảnh/PDF (mime không phải văn bản) bị bỏ qua không còn đánh degraded (unless thêm mime ngoài danh sách văn bản), chỉ lỗi đọc tệp văn bản thật mới degraded; câu chữ trung tính «Ảnh/tệp đính kèm sẽ do bước xử lý use case đọc.» ở tiêu đề bước. W1-02 1.37.0 — input chat_decided (boolean, advanced, handoff_only); s00_run_inputs.chat_decided_run; phiếu mới s05h_chat_approval (cùng payload/actions/on_reject_steps với s05_approval, KHÔNG editable_inputs, auto_approve_allowed — chính sách inherit_parent của engine, dòng chính sách do admin đặt sau merge; chưa có dòng ⇒ phiếu người thường) khi chat_decided_run; s05_approval thêm «and not chat_decided_run»; s05x/s05rx/s05r_rejecter chờ cả hai, các bước từ chối đọc status của cả hai, s09_continue_w1_01 không chạy khi s05h bị từ chối. Máy quét không đặt chat_decided ⇒ s05_approval như cũ. Sửa ở pack thành phẩm.",
     "#2380 (sửa sau rà, 2026-11-20): W1-01 1.54.1 — một nguồn cho Monitor và PL: engine không đưa nguồn gốc amendment vào blackboard, nên s07g_chat_decided tính monitor_decided (= input monitor CHỈ khi s06m_chat_confirm_monitor đã duyệt VÀ giá trị thuộc ams_monitors, ngược lại rỗng) và pl_decided (= input pl chỉ khi s06 hoặc s06m đã duyệt); s07g tính monitor_hand = monitor_decided hoặc Monitor của kế hoạch s07d (và pl_hand tương tự; `||` của đường dẫn chỉ rơi khi None nên phần dự phòng nằm trong derive), s07e chuyển monitor_hand / pl_hand — input người gọi truyền sẵn ở lượt quét hay phiếu s06 không còn thắng Monitor ticket. Thẻ chat s06 và s06m có thêm ô PL (không bắt buộc, trống = PL đề xuất) vì s05h ở W1-02 không còn ô sửa.",
-    "#2379 (2026-11-20, chủ dự án duyệt phương án B, spec ams-use-case-contract): W1-01 1.55.0 — s07c_action (chuyển sang use case) pin workflow_handoff@1.5.0 với rerun_on_target_upgrade: true: lượt gặp lại phiếu mà run use case cũ đã kết thúc (reuse not_newer / same_version) nhưng use case đích đã lên bản publish MỚI HƠN bản của run đó thì chạy lại use case (reuse_reason=target_upgraded) thay vì dùng kết luận cũ (TADS-67352: INC-03.1 2.9.0 → 2.10.0). Cùng phiên bản giữ luật #2345; hand còn chạy (kể cả W1-02/W1-04 con cháu) vẫn dùng lại. Chỉ s07c_action; s07e/s07f (→ W1-02) không bật."
+    "#2379 (2026-11-20, chủ dự án duyệt phương án B, spec ams-use-case-contract): W1-01 1.55.0 — s07c_action (chuyển sang use case) pin workflow_handoff@1.5.0 với rerun_on_target_upgrade: true: lượt gặp lại phiếu mà run use case cũ đã kết thúc (reuse not_newer / same_version) nhưng use case đích đã lên bản publish MỚI HƠN bản của run đó thì chạy lại use case (reuse_reason=target_upgraded) thay vì dùng kết luận cũ (TADS-67352: INC-03.1 2.9.0 → 2.10.0). Cùng phiên bản giữ luật #2345; hand còn chạy (kể cả W1-02/W1-04 con cháu) vẫn dùng lại. Chỉ s07c_action; s07e/s07f (→ W1-02) không bật.",
+    "#2302 (2026-11-19, spec ams-inc-12-1-aegis AD-17, AD-18, R-10, R-16): (1) W1-04 1.11.0 — input evidence_files (array, advanced, handoff_only, không bắt buộc) theo đúng cơ chế W1-02 1.29.0: s01d_evidence_check (column_derive, guard evidence_files: chuẩn hoá ref/filename, bỏ trùng, incomplete, name_conflicts, evidence_problem, evidence_due = ảnh ticket chưa có theo tên) → s03a_evidence_items (sau s03_approval; mỗi ảnh một dòng {key, monitor_email của s01c_actor, ref, filename}; có evidence_problem ⇒ chuỗi lỗi để bước đính kèm đỏ) → s03b_jira_add_attachment (mcp_jira_files_write_jira_add_attachment 1.0.0, guard evidence_files and ready == 1, for_each actor_from Monitor, max_items 20, on_item_error fail, image/png); s04_jira_add_comment chờ thêm s03b (bị guard bỏ qua thì không chặn); mcp_server_strategies thêm jira-files-write = item_actor_pat như W1-02. Không truyền / truyền [] ⇒ ba bước bị guard bỏ qua, cùng lời gọi và cùng ghi như 1.10.1. (2) INC-12.3 vào luồng W1-01: ams_use_case_routes 1.12.0 + INC-12.3 → wf_ams_inc_12_1 (một workflow hai nhánh, AD-2); ams_use_case_keywords 1.14.0: 7 dòng INC-12.3 = mỗi từ khoá INC-12.1 cùng DẤU HIỆU 30298 (mã shop 30298 sau chữ shop / cửa hàng, tiền tố tiêu đề [30298], hoặc SO 22–32 ký tự bắt đầu 30298 — không phải một dãy số bất kỳ chứa 30298), trọng số 1 như INC-12.1, và 7 dòng INC-12.1 thêm điều kiện KHÔNG có dấu hiệu đó ⇒ ticket có dấu hiệu chuyển nguyên điểm INC-12.1 sang INC-12.3, không use case nào khác bị đổi so điểm (G8 pass 1 F-8: trọng số 2 cũ cho «Đang xử lý» ∧ «30298» cướp / hoà route của use case khác); ams_use_case_fields 1.22.0 + FADS · INC-12.1 và FADS · INC-12.3 (assignee monitor, monitor_only false — quyết định orchestrator 2026-11-19 theo khuôn TADS SR-10.1: lúc quét W1-02 ghi Monitor + Assignee = Monitor, PL / Epic trống không ghi; monitor_ams_required false như các dòng FADS / ICT INC-21.1, SR-23.x, INC-03.1, INC-14.1); W1-01 1.55.1 để workflow đã cài bind các dòng mới (#2066). Không thêm luật «thiếu …» ở s03_evaluator: thiếu mã shop / SO / ảnh do cổng của wf_ams_inc_12_1 xử lý (R-3, R-12, chuyển W1-04). Sửa ở pack thành phẩm như #2266 / #2293.",
+    "#2321 (2026-11-21, spec ams-inc-02-1-aegis R-13 / AD-14, owner chọn (a)): ams_use_case_fields 1.23.0 + FADS · INC-02.1 (pl / epic / assignee rỗng, monitor_only true: lúc quét chỉ gắn Monitor, PL do AMS chọn trên phiếu W1-02 sau kết luận — #2386); W1-01 1.55.2 (bảng đổi). Từ khoá ams_use_case_keywords + wf_ams_inc_02_1 trong s07c_action.allowed_targets CHƯA thêm: handoff chỉ tới đích published, INC-02.1 còn 'tested' (AD-5) — làm cùng lúc publish INC-02.1 khi aegis deliver getProductPromotions (T-9).",
+    "#2393 (2026-11-21, spec ams-inc-21-1 D-L2 Rev 2, thiết kế duyệt): W1-02 1.38.0 — s00_run_inputs thêm cột uc_unassigned = lượt chuyển giao (handoff_parent) không phải monitor_only/fields_only/assign_only và KHÔNG có PL, đội (assignee_team), Assignee, nhãn; confirmed_run = như cũ AND NOT uc_unassigned (cột được dời xuống sau pl_list) ⇒ kết luận của use case không giao ai thì không chuyển «1. Confirm» (gốc: FADS-52176/52178, run_ad3261cf996a4d45, run_15c83940ac2640e4). Ca chỉ gắn nhãn (INC-13.1 label_payment, INC-04.x label_omni_ict) giữ hành vi cũ. s02e_transform.uc_unassigned_note → thẻ s05_approval/s05h_chat_approval, comment s04e_comment_text và lý do dừng của s07c/s07hc (degrade_when_skipped) nêu «Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.». Phản hồi W1-04 (reply_run) không đổi. Input confirmed ghi chú: PL sửa trên thẻ không đổi trạng thái (chấp nhận có chủ ý). Sau deploy: chính sách tự duyệt s05c bị đánh dấu cũ ⇒ đặt lại (fptshop + long_chau). Sửa ở pack thành phẩm như #2226/#2366.",
+    "#2394 (2026-11-21, spec ams-inc-21-1 D-L1 Rev 2/3, Q1 chốt): ams_required_fields 1.1.0 thêm hai dòng INC-21.1 (shop, print_type) và W1-01 1.56.0 để bind lại bảng (#2066): ticket INC-21.1 thiếu mã shop hoặc loại in bom thì W1-01 hỏi lại requester ngay ở bước kiểm dữ liệu bắt buộc thay vì để UC ra need_info. Sửa ở pack thành phẩm như #2333.",
+    "#2394 fix (2026-11-21): ams_required_fields 1.1.1 — câu hỏi lại dòng INC-21.1 print_type bỏ các từ mẫu tự khớp (boom giá / hotsale / cấu hình) để lượt quét sau không đọc chính câu hỏi thành câu trả lời (lớp lỗi #2331); W1-01 1.56.1 rebind (#2066).",
+    "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
+    "#2409 (2026-11-22, spec ams-inc-15-2-aegis R-1 / golden h, ams-use-case-contract R-2): ams_required_fields 1.1.3 bỏ dòng INC-15.2 customer_phone (chép nhầm từ INC-15.1 ở #2333) — SĐT khách là tuỳ chọn của INC-15.2 nên W1-01 không hỏi lại / không chờ khi ticket không có SĐT; W1-01 1.57.2 rebinds the one table (#2066).",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
+    "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — card title drops the ticket summary (step s02g_card_title removed; s05 / s05c / s05h titles come from s00_run_inputs card_title_run; the ticket key stays per #2361 R-12 of ams-use-case-contract; s05t / s05a titles unchanged); ticket_view.description in the 5 ticket_view blocks. W1-03 1.10.5 — s04_approval ticket_view.issue_keys = ${s03_stale.stale.*.key} (aggregate card lists its tickets; title unchanged). Edited in the finished pack only, like #2190; pack_version stays 0.1.0.",
+    "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version.",
+    "#2383 phần B (2026-11-20, issue #2383): W1-02 1.41.0 — comment team_comment tag người phụ trách vừa gắn. s04e_comment_text nhận thêm hai ô vào: assignee = ${s02f_assignee_line.rows_derived.0.assignee_written?} (username Jira W1-02 ghi vào fields.assignee.name, cùng giá trị ghi lên ticket) và assignee_placeholder = «{assignee}» (hằng dữ liệu của pack, không phải logic theo use case) + depends_on s02f_assignee_line. Khi team_comment chứa chỗ giữ «{assignee}»: có username hợp lệ (^[A-Za-z0-9._-]{2,64}$) ⇒ thay bằng [~username] (Jira tag); không có (PL nhiều người phụ trách không gắn ai, quy trình không chỉ định) ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước nó, ra «Dear anh/chị,». team_comment không có chỗ giữ, hoặc không có team_comment (comment cũ #2335) ⇒ không đổi. Sửa ở pack thành phẩm như #2360 / #2335; overlay chỉ nâng version.",
+    "#2375 (2026-11-22, spec ams-ticket-content-version R-1…R-5, R-7, OQ-6; B approve 2026-11-20): W1-01 1.57.0 — (1) s03v_requester_version ghim ams_requester_version@1.1.0 với mode = content (phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, TRỪ phần AgentOS tự ghi theo sổ tool_invocations và tệp bằng chứng khớp evidence_file_pattern — cùng mẫu tên ảnh bằng chứng của W2 #2360); dòng vào thêm summary / description của s01a; Re-Open ⇒ <băm>@<updated> (AD-11: chạy lại một lần, lần quét sau khi rời Re-Open không chạy thêm). (2) s01t_tracking mới (column_derive): ticket mang nhãn của bảng ams_ticket_tracking_labels (Oshin, #2378 — dữ liệu, không viết cứng) mà không ở trạng thái của ams_reopen_statuses và không phải lượt chat ⇒ skip = 1; s04_approval / s05_jira_add_comment / s07c_action / s07e_fields_handoff / s07f_transition_handoff thêm «not s01t_tracking.rows_derived.0.skip» vào guard (không hỏi lại, không giao, không phiếu; thiếu giá trị ⇒ chạy như trước, s01t lỗi thì lượt lỗi); s07c_action.degrade_when_skipped thêm case đầu nêu lý do, các case khác thêm điều kiện not skip. (3) s07c_action ghim workflow_handoff@1.6.0 + rerun_limit_per_day = 10: quá 10 lần tự chạy lại / ticket / use case / ngày ⇒ bước chuyển giao lỗi mã rerun_limit, lượt W1-01 kết thúc failed ⇒ hiện ở tab Chạy lỗi (#2352), không comment Jira. Sửa ở pack thành phẩm như #2190 / #2345; overlay chỉ ghi chú.",
+    "#2414 (2026-11-23, Kiro rà luật mới P1): ams_use_case_fields 1.24.0 thêm TADS · INC-06.1 monitor_only + monitor_ams_required (INC-06.1 2.0.0 tra aegis bằng Monitor như INC-19.1 / INC-13.1 nhưng !655 quên dòng) ⇒ W1-01 1.57.1 để worker đã cài đọc bảng mới."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -319,6 +332,11 @@
           "workflow_id": "wf_ams_inc_12_1"
         },
         {
+          "use_case": "INC-12.3",
+          "needs_confirmation": 0,
+          "workflow_id": "wf_ams_inc_12_1"
+        },
+        {
           "use_case": "INC-16.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_16_1"
@@ -489,7 +507,7 @@
           "needs_confirmation": 0
         }
       ],
-      "version": "1.11.0"
+      "version": "1.12.0"
     },
     {
       "columns": [
@@ -1214,7 +1232,7 @@
           "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2.",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2. #2302 (spec ams-inc-12-1-aegis AD-2, R-10; G8 pass 1 F-8): INC-12.3 (đơn online shop 30298) cùng workflow wf_ams_inc_12_1 với INC-12.1 — mỗi từ khoá của INC-12.1 có một dòng INC-12.3 CÙNG trọng số 1 = từ khoá đó và DẤU HIỆU shop 30298 (mã shop 30298 sau chữ shop / cửa hàng, tiền tố tiêu đề [30298], hoặc SO 22–32 ký tự bắt đầu 30298; một dãy số bất kỳ chứa 30298 không phải dấu hiệu), còn dòng INC-12.1 thêm điều kiện KHÔNG có dấu hiệu ⇒ ticket có dấu hiệu chuyển nguyên điểm INC-12.1 sang INC-12.3, so điểm với mọi use case khác giữ như trước #2302; workflow tự rẽ nhánh lại theo mã shop / SO đọc từ ticket.",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -1977,7 +1995,8 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)thu\\ hộ"
+            "(?i)thu\\ hộ",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
           "weight": 1,
           "project": ""
@@ -1985,7 +2004,8 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)thẻ\\ nạp"
+            "(?i)thẻ\\ nạp",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
           "weight": 1,
           "project": ""
@@ -1993,7 +2013,8 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)topup"
+            "(?i)topup",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
           "weight": 1,
           "project": ""
@@ -2001,7 +2022,8 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)nộp\\ tiền\\ ngân\\ hàng"
+            "(?i)nộp\\ tiền\\ ngân\\ hàng",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
           "weight": 1,
           "project": ""
@@ -2009,7 +2031,8 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)Đang\\ xử\\ lý"
+            "(?i)Đang\\ xử\\ lý",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
           "weight": 1,
           "project": ""
@@ -2017,7 +2040,8 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)SIM/eSIM\\ du\\ lịch"
+            "(?i)SIM/eSIM\\ du\\ lịch",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
           "weight": 1,
           "project": ""
@@ -2025,7 +2049,71 @@
         {
           "use_case": "INC-12.1",
           "all_of": [
-            "(?i)chưa\\ trả\\ kết\\ quả"
+            "(?i)chưa\\ trả\\ kết\\ quả",
+            "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)thu\\ hộ",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)thẻ\\ nạp",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)topup",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)nộp\\ tiền\\ ngân\\ hàng",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)Đang\\ xử\\ lý",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)SIM/eSIM\\ du\\ lịch",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
+          ],
+          "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-12.3",
+          "all_of": [
+            "(?i)chưa\\ trả\\ kết\\ quả",
+            "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
           "weight": 1,
           "project": ""
@@ -2876,7 +2964,7 @@
           "project": "FADS"
         }
       ],
-      "version": "1.13.0"
+      "version": "1.14.0"
     },
     {
       "columns": [
@@ -3011,6 +3099,15 @@
         },
         {
           "project": "TADS",
+          "use_case": "INC-06.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": true
+        },
+        {
+          "project": "TADS",
           "use_case": "INC-13.1",
           "pl": "",
           "epic": "",
@@ -3118,6 +3215,24 @@
           "monitor_ams_required": false
         },
         {
+          "project": "FADS",
+          "use_case": "INC-12.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "monitor",
+          "monitor_only": false,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "FADS",
+          "use_case": "INC-12.3",
+          "pl": "",
+          "epic": "",
+          "assignee": "monitor",
+          "monitor_only": false,
+          "monitor_ams_required": false
+        },
+        {
           "project": "VADS",
           "use_case": "SR-05.1",
           "pl": "",
@@ -3134,9 +3249,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "FADS",
+          "use_case": "INC-02.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.21.0"
+      "version": "1.24.0"
     },
     {
       "columns": [
@@ -3201,6 +3325,22 @@
     {
       "columns": [
         {
+          "name": "label",
+          "type": "string"
+        }
+      ],
+      "description": "Nhãn tracking gắn lên mọi ticket mà W1-02 ghi trường (#2378, tracking giai đoạn đầu AMS): W1-02 s02e_transform gộp nhãn này vào labels_final (cùng nhãn đang có trên ticket và nhãn đầu vào, bỏ rỗng, bỏ trùng, giữ thứ tự) rồi s06c / s06kc ghi lên Jira sau khi phiếu duyệt; nhánh từ chối không ghi. Không có dòng nào (hoặc nhãn rỗng) ⇒ không gắn nhãn tracking. Đổi tên nhãn = sửa dòng, không sửa logic.",
+      "name": "ams_ticket_tracking_labels",
+      "rows": [
+        {
+          "label": "Oshin"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
           "name": "use_case",
           "type": "string"
         },
@@ -3225,7 +3365,7 @@
           "type": "string"
         }
       ],
-      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai.",
+      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng).",
       "name": "ams_required_fields",
       "rows": [
         {
@@ -3677,14 +3817,6 @@
           "ask": "thiếu mã đơn hàng"
         },
         {
-          "use_case": "INC-15.2",
-          "field": "customer_phone",
-          "label": "SĐT khách hàng",
-          "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
-          "source": "text",
-          "ask": "thiếu SĐT khách hàng"
-        },
-        {
           "use_case": "INC-19.1",
           "field": "order_code",
           "label": "mã đơn hàng (23 chữ số)",
@@ -3707,6 +3839,22 @@
           "pattern": "",
           "source": "media_attachment",
           "ask": "thiếu ảnh/clip lỗi đính kèm"
+        },
+        {
+          "use_case": "INC-21.1",
+          "field": "shop",
+          "label": "mã shop (5 số)",
+          "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}(\\d{5})\\b|^\\s*(\\d{5})\\s+[a-z]",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang lỗi"
+        },
+        {
+          "use_case": "INC-21.1",
+          "field": "print_type",
+          "label": "Loại in bom",
+          "pattern": "\\bbo{1,2}m\\s*gia\\b|\\bhot\\s*-?\\s*sale\\b|\\bcau\\s*hinh\\b",
+          "source": "text",
+          "ask": "Anh/chị ghi rõ giúp em loại in bom đang lỗi trên ticket"
         },
         {
           "use_case": "SR-13.1",
@@ -3733,7 +3881,7 @@
           "ask": "thiếu mã shop 5 chữ số"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.3"
     }
   ],
   "worker": {
@@ -3803,7 +3951,7 @@
             "note": "#2380: AMS có thể chọn PL ngay trên phiếu xác nhận chat; PL đã duyệt trên phiếu (không phải giá trị người gọi truyền sẵn) là nguồn duy nhất chuyển sang W1-02, trống ⇒ PL đề xuất."
           }
         ],
-        "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+        "name": "WF-W1-01 - Tiếp nhận & phân loại ticket (bước 1–3)",
         "mcp_server_strategies": {
           "jira-write": "item_actor_pat"
         },
@@ -3858,6 +4006,8 @@
               "rows": [
                 {
                   "key": "${ticket.key}",
+                  "summary": "${s01a_jira_get_issue.summary || ''}",
+                  "description": "${s01a_jira_get_issue.description || ''}",
                   "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}",
                   "reporter": "${s01a_jira_get_issue.reporter || ''}",
                   "comments": "${s01a_jira_get_issue.comments?}",
@@ -3869,12 +4019,62 @@
                 }
               ]
             },
+            "params": {
+              "mode": "content",
+              "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$"
+            },
             "skill_ref": {
               "skill_id": "ams_requester_version",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
-            "title": "Mốc thay đổi do requester làm trên ticket — khoá phiên bản của mọi bước chuyển giao (#2345): AgentOS/AMS ghi comment hay sửa Assignee/PL/Monitor không chạy lại use case đã giao",
+            "title": "Phiên bản nội dung ticket — khoá phiên bản của mọi bước chuyển giao (#2375): tiêu đề, mô tả, đính kèm, comment của mọi người đổi ⇒ chạy lại; comment / tệp bằng chứng AgentOS tự ghi, Assignee/PL/Monitor/priority/trạng thái không tính; Re-Open ⇒ chạy lại một lần",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_run_mode",
+              "s01a_jira_get_issue"
+            ],
+            "id": "s01t_tracking",
+            "inputs": {
+              "rows": [
+                {
+                  "labels": "${s01a_jira_get_issue.labels?}",
+                  "tracking_cfg": "${table.ams_ticket_tracking_labels}",
+                  "status": "${s01a_jira_get_issue.status || ''}",
+                  "reopen_cfg": "${table.ams_reopen_statuses}",
+                  "chat": "${s00_run_mode.rows_derived.0.chat}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "tracking_labels",
+                  "expr": "[cell_text(map_value('label', r, '')) for r in (map_value('tracking_cfg', col, []) or []) if r and cell_text(map_value('label', r, ''))]"
+                },
+                {
+                  "as": "tracked_label",
+                  "expr": "([cell_text(v) for v in (map_value('labels', col, []) or []) if cell_text(v) and cell_text(v) in col['tracking_labels']] + [''])[0]"
+                },
+                {
+                  "as": "reopen",
+                  "expr": "cell_text(map_value('status', col, '')) != '' and cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('reopen_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "skip",
+                  "expr": "1 if col['tracked_label'] != '' and not col['reopen'] and num(col['chat']) != 1 else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
+            "title": "Ticket đã giao team dự án (mang nhãn của bảng ams_ticket_tracking_labels, #2378) ⇒ lượt quét không tự hỏi lại / chuyển giao (#2375 R-7); Re-Open (bảng ams_reopen_statuses) hoặc lượt chat vẫn chạy (OQ-6)",
             "type": "ai_generated"
           },
           {
@@ -4430,6 +4630,22 @@
             "depends_on": [
               "s07a_project_key"
             ],
+            "id": "s03r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${ticket.key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_project_key",
+              "s03r_required_agent_comments"
+            ],
             "id": "s03r_required",
             "inputs": {
               "rows": [
@@ -4454,13 +4670,14 @@
                     "customer_phone": "${s02_detect.extraction.data.customer_phone?}",
                     "sku": "${s02_detect.extraction.data.sku?}",
                     "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}"
-                  }
+                  },
+                  "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm ticket đã đủ thông tin bắt buộc của use case (bảng ams_required_fields — một nguồn cho mọi use case)",
@@ -4987,9 +5204,10 @@
               "s03_evaluator",
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
-              "s03v_requester_version"
+              "s03v_requester_version",
+              "s01t_tracking"
             ],
-            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not s07d_fields.rows_derived.0.assign_pending",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not s07d_fields.rows_derived.0.assign_pending and not s01t_tracking.rows_derived.0.skip",
             "id": "s07f_transition_handoff",
             "params": {
               "allowed_targets": [
@@ -5033,9 +5251,10 @@
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
               "s07g_chat_decided",
-              "s03v_requester_version"
+              "s03v_requester_version",
+              "s01t_tracking"
             ],
-            "guard": "s07d_fields.rows_derived.0.applies == 1 and ((s07d_fields.rows_derived.0.monitor or '') == '' or s07d_fields.rows_derived.0.assign_pending)",
+            "guard": "s07d_fields.rows_derived.0.applies == 1 and ((s07d_fields.rows_derived.0.monitor or '') == '' or s07d_fields.rows_derived.0.assign_pending) and not s01t_tracking.rows_derived.0.skip",
             "id": "s07e_fields_handoff",
             "params": {
               "allowed_targets": [
@@ -5086,9 +5305,10 @@
               "s07b_route",
               "s07d_fields",
               "s06_chat_confirm",
-              "s06m_chat_confirm_monitor"
+              "s06m_chat_confirm_monitor",
+              "s01t_tracking"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
@@ -5106,7 +5326,8 @@
               "s07b_route",
               "s07d_fields",
               "s06_chat_confirm",
-              "s06m_chat_confirm_monitor"
+              "s06m_chat_confirm_monitor",
+              "s01t_tracking"
             ],
             "for_each": {
               "as": "item",
@@ -5115,7 +5336,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -5133,20 +5354,24 @@
             "degrade_when_skipped": {
               "cases": [
                 {
+                  "reason": "Ticket đã giao team dự án (nhãn ${s01t_tracking.rows_derived.0.tracked_label}) — không tự chạy lại; muốn kiểm lại thì Re-Open ticket hoặc chạy tay từ chat.",
+                  "when": "s01t_tracking.rows_derived.0.skip == 1"
+                },
+                {
                   "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
-                  "when": "not s07b_route.rows_mapped.0.workflow_id"
+                  "when": "not s07b_route.rows_mapped.0.workflow_id and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
                   "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
-                  "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign"
+                  "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
                   "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
-                  "when": "s07d_fields.rows_derived.0.monitor_reassign"
+                  "when": "s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
                   "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
-                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''"
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý."
@@ -5158,9 +5383,10 @@
               "s05a_ask_text",
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
-              "s03v_requester_version"
+              "s03v_requester_version",
+              "s01t_tracking"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip",
             "id": "s07c_action",
             "params": {
               "allowed_targets": [
@@ -5266,11 +5492,12 @@
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
               "item_key": "${ticket.key}",
               "item_version": "${s03v_requester_version.rows_derived.0.version || ticket.updated || s01a_jira_get_issue.updated || ''}",
-              "rerun_on_target_upgrade": true
+              "rerun_on_target_upgrade": true,
+              "rerun_limit_per_day": 10
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.5.0"
+              "version": "1.6.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
             "title": "Chuyển sang workflow use case tương ứng (7.3)",
@@ -5278,7 +5505,18 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_w1_01"
+        "workflow_id": "wf_ams_w1_01",
+        "result_steps": [
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s03r_required"
+          }
+        ]
       },
       "description": "Tiếp nhận & phân loại ticket (bước 1–3): Đọc ticket mới (tiêu đề, mô tả, đính kèm), Nhận diện use case + từ khoá, Kiểm đủ thông tin đầu vào theo use case, AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất), Hỏi lại requester khi thiếu thông tin, Chuẩn hoá tiêu đề, mô tả ticket, Chuyển sang workflow use case tương ứng, Ticket xin cấp quyền: thiếu xác nhận của người khác người tạo ticket thì hỏi lại như thiếu thông tin. Ảnh chụp email/chat (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh) được tải từng ảnh và đọc chữ (OCR tự host); người đồng ý trong ảnh phải khác người tạo ticket và lời đồng ý phải có trong chữ của chính ảnh đó. Ticket chuyển tiền/QR/ví chưa đẩy đơn (INC-03.1) không đính kèm ảnh nào thì hỏi lại xin ảnh chụp giao dịch như thiếu thông tin, chưa chuyển INC-03.1.",
       "domain": "ams",
@@ -5304,7 +5542,7 @@
           "kiểm tra phiếu thu đơn hàng trên Bravo"
         ]
       },
-      "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+      "name": "WF-W1-01 - Tiếp nhận & phân loại ticket (bước 1–3)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01",
       "status": "published",
       "triggers": [
@@ -5319,7 +5557,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.55.1"
+      "version": "1.57.3"
     },
     {
       "data_classes": [
@@ -5481,7 +5719,7 @@
             "name": "confirmed",
             "required": false,
             "type": "boolean",
-            "note": "#2062: W1-01 đặt false khi use case cần xác nhận (ams_use_case_routes.needs_confirmation = 1) mà ticket chưa có xác nhận đồng ý hợp lệ ⇒ không chuyển trạng thái (giữ nguyên, chưa sang 1. Confirm); vẫn ghi Monitor, Assignee, PL, Epic như cũ. Trống ⇒ true (như cũ)."
+            "note": "#2062: W1-01 đặt false khi use case cần xác nhận (ams_use_case_routes.needs_confirmation = 1) mà ticket chưa có xác nhận đồng ý hợp lệ ⇒ không chuyển trạng thái (giữ nguyên, chưa sang 1. Confirm); vẫn ghi Monitor, Assignee, PL, Epic như cũ. Trống ⇒ true (như cũ). #2393: lượt chuyển giao không giao ai (không PL, đội, Assignee, nhãn: uc_unassigned) cũng coi như chưa xác nhận ⇒ giữ nguyên trạng thái ticket; PL sửa trên thẻ không làm đổi điều này (chấp nhận có chủ ý)."
           },
           {
             "advanced": true,
@@ -5547,7 +5785,7 @@
             "note": "#2380: W1-01 đặt true khi AMS đã duyệt phiếu xác nhận chat (kể cả chọn Monitor trên phiếu đó) ⇒ phiếu duyệt đề xuất ở W1-02 là s05h_chat_approval (không ô sửa, có thể tự duyệt theo người duyệt phiếu cha) thay s05_approval. Trống ⇒ như cũ (máy quét không đặt)."
           }
         ],
-        "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
+        "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
         "steps": [
           {
             "depends_on": [],
@@ -5582,10 +5820,6 @@
                 {
                   "as": "monitor_only_run",
                   "expr": "cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1']"
-                },
-                {
-                  "as": "confirmed_run",
-                  "expr": "cell_text(map_value('confirmed', col, '')) not in ['False', 'false', '0']"
                 },
                 {
                   "as": "transition_only_run",
@@ -5646,6 +5880,14 @@
                 {
                   "as": "conclusion_run",
                   "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and (bool(col['pl_list']) or bool(cell_text(map_value('assignee_team', col, ''))))"
+                },
+                {
+                  "as": "uc_unassigned",
+                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and not col['pl_list'] and not cell_text(map_value('assignee_team', col, '')) and not cell_text(col['assignee']) and not col['labels_in']"
+                },
+                {
+                  "as": "confirmed_run",
+                  "expr": "cell_text(map_value('confirmed', col, '')) not in ['False', 'false', '0'] and not col['uc_unassigned']"
                 },
                 {
                   "as": "card_title_run",
@@ -5853,6 +6095,8 @@
                   "duedate_override": "${s00_run_inputs.rows_derived.0.duedate_in || ''}",
                   "edit_fields": "${s02b_jira_get_edit_fields.items}",
                   "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
+                  "ticket_labels": "${s02a_jira_get_issue.labels?}",
+                  "tracking_cfg": "${table.ams_ticket_tracking_labels}",
                   "monitor": "${monitor || ''}",
                   "pl": "${s00_run_inputs.rows_derived.0.pl_first || ''}",
                   "priority": "${s02a_jira_get_issue.priority || ''}",
@@ -5863,7 +6107,8 @@
                   "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
                   "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}",
                   "pl_rows": "${s01_mapping.rows_mapped?}",
-                  "pl_dropped": "${s00_run_inputs.rows_derived.0.pl_dropped?}"
+                  "pl_dropped": "${s00_run_inputs.rows_derived.0.pl_dropped?}",
+                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}"
                 }
               ]
             },
@@ -5989,8 +6234,16 @@
                   "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + (col['note_team'] + ' · ' if bool(col['note_team']) else '') + (col['note_epic'] + ' · ' if bool(col['note_epic']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
                 },
                 {
+                  "as": "tracking_labels",
+                  "expr": "[cell_text(map_value('label', r, '')) for r in (map_value('tracking_cfg', col, []) or []) if r and cell_text(map_value('label', r, ''))]"
+                },
+                {
+                  "as": "labels_final",
+                  "expr": "[k for k in dict([[cell_text(v), 1] for v in ((map_value('ticket_labels', col, []) or []) + (col['labels'] or []) + col['tracking_labels']) if cell_text(v)])]"
+                },
+                {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -6007,6 +6260,10 @@
                 {
                   "as": "epic_card_note",
                   "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nEpic: ' + cell_text(col['epic']) if bool(col['epic_ok']) else ('\\n\\nEpic: ' + cell_text(col['epic']) + ' không ghi được (không phải mã ticket hoặc Jira không cho sửa trường Epic Link) — AMS gắn' if cell_text(col['epic']) != '' else '\\n\\nEpic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic'))"
+                },
+                {
+                  "as": "uc_unassigned_note",
+                  "expr": "'\\n\\nKết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.' if bool(map_value('uc_unassigned', col, False)) else ''"
                 },
                 {
                   "as": "card_plan_note",
@@ -6062,36 +6319,6 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.6",
             "title": "Người phụ trách thật sự ghi lên Jira (cho dòng comment)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02a_jira_get_issue"
-            ],
-            "id": "s02g_card_title",
-            "inputs": {
-              "rows": [
-                {
-                  "card_title_base": "${s00_run_inputs.rows_derived.0.card_title_run}",
-                  "ticket_summary": "${s02a_jira_get_issue.summary || ''}"
-                }
-              ]
-            },
-            "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "card_title",
-                  "expr": "cell_text(col['card_title_base']) + ((' — ' + cell_text(col['ticket_summary'])[:120]) if cell_text(col['ticket_summary']) else '')"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.7",
-            "title": "Tiêu đề phiếu duyệt: mã ticket + tóm tắt ticket (#2145)",
             "type": "ai_generated"
           },
           {
@@ -6230,6 +6457,7 @@
           },
           {
             "depends_on": [
+              "s02f_assignee_line",
               "s04_narrative",
               "s04k_conclusion_narrative"
             ],
@@ -6238,8 +6466,11 @@
             "inputs": {
               "rows": [
                 {
+                  "assignee": "${s02f_assignee_line.rows_derived.0.assignee_written?}",
+                  "assignee_placeholder": "{assignee}",
                   "old_body": "${s04k_conclusion_narrative.text || s04_narrative.text || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
-                  "team_comment": "${team_comment || ''}"
+                  "team_comment": "${team_comment || ''}",
+                  "uc_note": "${s02e_transform.rows_derived.0.uc_unassigned_note || ''}"
                 }
               ]
             },
@@ -6251,8 +6482,24 @@
                   "expr": "bool(regex_extract(cell_text(col['team_comment'])[:200], '\\\\S', 0))"
                 },
                 {
+                  "as": "ph",
+                  "expr": "cell_text(map_value('assignee_placeholder', col, ''))"
+                },
+                {
+                  "as": "assignee_user",
+                  "expr": "cell_text(map_value('assignee', col, ''))"
+                },
+                {
+                  "as": "assignee_tag",
+                  "expr": "('[~' + col['assignee_user'] + ']') if regex_match(col['assignee_user'], '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "team_text",
+                  "expr": "cell_text(col['team_comment']) if not (bool(col['ph']) and col['ph'] in cell_text(col['team_comment'])) else (text_replace(cell_text(col['team_comment']), col['ph'], col['assignee_tag']) if col['assignee_tag'] else text_replace(text_replace(text_replace(text_replace(cell_text(col['team_comment']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), col['ph'], ''))"
+                },
+                {
                   "as": "comment_body",
-                  "expr": "cell_text(col['team_comment']) if col['has_team'] else col['old_body']"
+                  "expr": "(col['team_text'] if col['has_team'] else col['old_body']) + cell_text(map_value('uc_note', col, ''))"
                 }
               ]
             },
@@ -6261,7 +6508,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4e",
-            "title": "Nội dung comment lên ticket: văn bản dựng sẵn của quy trình chuyển giao (team_comment) nếu có, không thì tóm tắt + đề xuất như cũ (#2360)",
+            "title": "Nội dung comment lên ticket: văn bản dựng sẵn của quy trình chuyển giao (team_comment) nếu có — chỗ giữ người phụ trách được thay bằng tag người vừa gắn (#2383) —, không thì tóm tắt + đề xuất như cũ (#2360)",
             "type": "ai_generated"
           },
           {
@@ -6363,22 +6610,23 @@
               "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
-              "s02g_card_title",
+              "s00_run_inputs",
               "s02h_ticket_state"
             ],
             "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05_approval",
             "payload": {
-              "title": "${s02g_card_title.rows_derived.0.card_title}",
+              "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.uc_unassigned_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
                 "priority": "${s02a_jira_get_issue.priority}",
                 "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
                 "status": "${s02a_jira_get_issue.status}",
-                "monitor": "${s02a_jira_get_issue.monitor_name?}"
+                "monitor": "${s02a_jira_get_issue.monitor_name?}",
+                "description": "${s02a_jira_get_issue.description?}"
               }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5",
@@ -6769,6 +7017,10 @@
                   "when": "not s02h_ticket_state.rows_derived.0.status_open"
                 },
                 {
+                  "reason": "Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned"
+                },
+                {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
                   "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
                 },
@@ -6822,22 +7074,23 @@
               "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
-              "s02g_card_title",
+              "s00_run_inputs",
               "s02h_ticket_state"
             ],
             "guard": "not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run",
             "id": "s05h_chat_approval",
             "payload": {
-              "title": "${s02g_card_title.rows_derived.0.card_title}",
+              "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.uc_unassigned_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
                 "priority": "${s02a_jira_get_issue.priority}",
                 "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
                 "status": "${s02a_jira_get_issue.status}",
-                "monitor": "${s02a_jira_get_issue.monitor_name?}"
+                "monitor": "${s02a_jira_get_issue.monitor_name?}",
+                "description": "${s02a_jira_get_issue.description?}"
               }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#h5",
@@ -7204,6 +7457,10 @@
                   "when": "not s02h_ticket_state.rows_derived.0.status_open"
                 },
                 {
+                  "reason": "Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned"
+                },
+                {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
                   "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
                 },
@@ -7347,7 +7604,8 @@
                 "title": "${s02a_jira_get_issue.summary}",
                 "priority": "${s02a_jira_get_issue.priority}",
                 "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
-                "status": "${s02a_jira_get_issue.status}"
+                "status": "${s02a_jira_get_issue.status}",
+                "description": "${s02a_jira_get_issue.description?}"
               }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5t",
@@ -7544,7 +7802,8 @@
                 "priority": "${s02a_jira_get_issue.priority}",
                 "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
                 "status": "${s02a_jira_get_issue.status}",
-                "monitor": "${s02a_jira_get_issue.monitor_name?}"
+                "monitor": "${s02a_jira_get_issue.monitor_name?}",
+                "description": "${s02a_jira_get_issue.description?}"
               }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5a",
@@ -7692,13 +7951,13 @@
               "s04e_comment_text",
               "s04c_actor",
               "s04d_evidence_items",
-              "s02g_card_title",
+              "s00_run_inputs",
               "s02h_ticket_state"
             ],
             "guard": "s02h_ticket_state.rows_derived.0.conclusion_lane",
             "id": "s05c_conclusion_approval",
             "payload": {
-              "title": "${s02g_card_title.rows_derived.0.card_title}",
+              "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
               "approver_hint": "AMS xác nhận trên AgentOS — PL, người phụ trách, hạn xử lý theo kết luận của quy trình kiểm tra; muốn sửa thì Từ chối rồi chạy lại tay; ghi bằng tài khoản Monitor của ticket",
               "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
@@ -7707,7 +7966,8 @@
                 "priority": "${s02a_jira_get_issue.priority}",
                 "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
                 "status": "${s02a_jira_get_issue.status}",
-                "monitor": "${s02a_jira_get_issue.monitor_name?}"
+                "monitor": "${s02a_jira_get_issue.monitor_name?}",
+                "description": "${s02a_jira_get_issue.description?}"
               }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5k",
@@ -8073,6 +8333,10 @@
                   "when": "not s02h_ticket_state.rows_derived.0.status_open"
                 },
                 {
+                  "reason": "Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned"
+                },
+                {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
                   "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
                 },
@@ -8184,7 +8448,7 @@
           "hỏi lại requester vì ticket thiếu thông tin"
         ]
       },
-      "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
+      "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02",
       "status": "published",
       "triggers": [
@@ -8192,7 +8456,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.37.0"
+      "version": "1.41.1"
     },
     {
       "data_classes": [
@@ -8202,7 +8466,7 @@
       "data_purpose": "Theo dõi độ trễ trao đổi của ticket AMS (mã, người liên quan, comment) và nhắc đúng người xử lý bằng comment Jira khi ticket im lặng quá 24h.",
       "definition": {
         "domain": "ams",
-        "name": "Nhắc ticket im lặng quá 24h (bước 7)",
+        "name": "WF-W1-03 - Theo dõi SLA & nhắc assignee (bước 7)",
         "steps": [
           {
             "depends_on": [],
@@ -8272,7 +8536,10 @@
             "payload": {
               "approver_hint": "Mỗi comment ghi bằng tài khoản người phụ trách (Monitor) của chính ticket đó, không phải tài khoản người duyệt; ticket nào người phụ trách chưa ủy quyền thì không comment được",
               "summary": "Xác nhận nhắc các ticket chưa có trao đổi mới trước khi comment lên Jira — danh sách ticket, nội dung comment và người đứng tên ở mục \"Nếu duyệt, hệ thống sẽ\"",
-              "title": "[AUTO REMIND] Theo dõi SLA, nhắc assignee"
+              "title": "[AUTO REMIND] Theo dõi SLA, nhắc assignee",
+              "ticket_view": {
+                "issue_keys": "${s03_stale.stale.*.key}"
+              }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#2",
             "title": "AMS/Monitor xác nhận nhắc",
@@ -8333,7 +8600,7 @@
           "gắn assignee theo masterdata"
         ]
       },
-      "name": "Theo dõi SLA & nhắc assignee (bước 7)",
+      "name": "WF-W1-03 - Theo dõi SLA & nhắc assignee (bước 7)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03",
       "status": "published",
       "triggers": [
@@ -8347,7 +8614,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.10.4"
+      "version": "1.10.7"
     },
     {
       "data_classes": [
@@ -8405,9 +8672,18 @@
             "note": "#2266: dòng mở đầu comment do quy trình chuyển giao đặt khi hỏi lại requester (vd INC-03.x: «Dear anh/chị [~reporter],»). Có ⇒ là dòng đầu của phản hồi, được kiểm tên trạng thái Jira nội bộ như các trường khác; trống ⇒ phản hồi như cũ (ghi chú cho Monitor không có lời chào).",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Danh sách ảnh bằng chứng",
+            "name": "evidence_files",
+            "note": "#2302 (spec ams-inc-12-1-aegis AD-18): danh sách {ref, filename} do quy trình chuyển giao truyền vào (mỗi ảnh một tệp của nền tảng do lượt gọi tạo); có ⇒ sau khi AMS duyệt, đính kèm từng ảnh lên ticket (đứng tên Monitor) trước comment, bỏ qua ảnh ticket đã có tệp cùng tên. Thiếu ref/tên tệp, hoặc hai ảnh khác nhau trùng tên ⇒ bước đính kèm lỗi, không comment, không chuyển trạng thái. Trống ⇒ như 1.10.1.",
+            "required": false,
+            "type": "array"
           }
         ],
-        "name": "Phản hồi kết quả cho requester (bước 8)",
+        "name": "WF-W1-04 - Phản hồi kết quả cho requester (bước 8)",
         "steps": [
           {
             "depends_on": [],
@@ -8528,6 +8804,61 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s01_jira_get_issue"
+            ],
+            "guard": "evidence_files",
+            "id": "s01d_evidence_check",
+            "inputs": {
+              "rows": [
+                {
+                  "ticket_attachments": "${s01_jira_get_issue.attachments?}",
+                  "evidence_files": "${evidence_files?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "attached_names",
+                  "expr": "[cell_text(map_value('filename', a, '')) for a in (col['ticket_attachments'] or []) if a]"
+                },
+                {
+                  "as": "wanted",
+                  "expr": "[{'ref': (regex_extract(cell_text(map_value('ref', f, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''), 'filename': (regex_extract(cell_text(map_value('filename', f, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')} for f in (col['evidence_files'] or [])]"
+                },
+                {
+                  "as": "wanted_unique",
+                  "expr": "[w for i, w in enumerate(col['wanted']) if w not in col['wanted'][:i]]"
+                },
+                {
+                  "as": "incomplete",
+                  "expr": "len([w for w in col['wanted_unique'] if not w['ref'] or not w['filename']])"
+                },
+                {
+                  "as": "name_conflicts",
+                  "expr": "sorted(set([w['filename'] for w in col['wanted_unique'] if w['filename'] and len([u for u in col['wanted_unique'] if u['filename'] == w['filename']]) > 1]))"
+                },
+                {
+                  "as": "evidence_problem",
+                  "expr": "('thiếu tham chiếu hoặc tên tệp ở ' + cell_text(col['incomplete']) + ' ảnh' if col['incomplete'] else '') + (' · ' if col['incomplete'] and col['name_conflicts'] else '') + ('hai ảnh khác nhau trùng tên tệp ' + join_text(col['name_conflicts'], ', ') if col['name_conflicts'] else '')"
+                },
+                {
+                  "as": "evidence_due",
+                  "expr": "[] if col['evidence_problem'] else [w for w in col['wanted_unique'] if w['filename'] not in col['attached_names']]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#2c",
+            "title": "Kiểm ảnh bằng chứng nào ticket chưa có (khi bên chuyển giao truyền ảnh bằng chứng)",
+            "type": "ai_generated"
+          },
+          {
             "auto_approve_allowed": true,
             "approver_role": "ams.approver",
             "depends_on": [
@@ -8545,6 +8876,68 @@
             "type": "approval"
           },
           {
+            "depends_on": [
+              "s03_approval",
+              "s01c_actor",
+              "s01d_evidence_check"
+            ],
+            "guard": "evidence_files",
+            "id": "s03a_evidence_items",
+            "inputs": {
+              "rows": [
+                {
+                  "due": "${s01d_evidence_check.rows_derived.0.evidence_due}",
+                  "key": "${issue_key}",
+                  "monitor_email": "${s01c_actor.rows_derived.0.monitor_email || ''}",
+                  "problem": "${s01d_evidence_check.rows_derived.0.evidence_problem}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "evidence_items",
+                  "expr": "('Không đính kèm ảnh bằng chứng: ' + col['problem']) if col['problem'] else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#3a",
+            "title": "Danh sách ảnh bằng chứng cần đính kèm (mỗi ảnh một dòng: mã ticket, email Monitor, tệp)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_evidence_items"
+            ],
+            "guard": "evidence_files and s01b_reply_check.rows_derived.0.ready == 1",
+            "id": "s03b_jira_add_attachment",
+            "params": {
+              "file_ref": "${item.ref}",
+              "filename": "${item.filename}",
+              "issue_key": "${item.key}",
+              "mime": "image/png"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_write_jira_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#3b",
+            "title": "Đính kèm ảnh bằng chứng lên ticket (đứng tên Monitor, trước comment)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 20,
+              "on_item_error": "fail",
+              "over": "${s03a_evidence_items.rows_derived.0.evidence_items}"
+            }
+          },
+          {
             "degrade_when_skipped": {
               "cases": [
                 {
@@ -8555,7 +8948,8 @@
               "reason": "Không soạn, không gửi phản hồi requester — AMS kiểm tra kết luận của ticket rồi phản hồi trên Jira."
             },
             "depends_on": [
-              "s03_approval"
+              "s03_approval",
+              "s03b_jira_add_attachment"
             ],
             "for_each": {
               "as": "item",
@@ -8775,10 +9169,11 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_04",
         "mcp_server_strategies": {
-          "jira-write": "item_actor_pat"
+          "jira-write": "item_actor_pat",
+          "jira-files-write": "item_actor_pat"
         }
       },
-      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket (đứng tên Monitor); chuyển tới 3. Testing trừ khi bên chuyển giao đặt Giữ nguyên trạng thái ticket (hỏi lại requester / ghi chú cho Monitor).",
+      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, đính kèm ảnh bằng chứng do bên chuyển giao truyền (nếu có, bỏ ảnh ticket đã có cùng tên), Comment kết quả lên ticket (đứng tên Monitor); chuyển tới 3. Testing trừ khi bên chuyển giao đặt Giữ nguyên trạng thái ticket (hỏi lại requester / ghi chú cho Monitor).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_04.jsonl",
       "id": "wf_ams_w1_04",
@@ -8800,7 +9195,7 @@
           "đóng ticket giúp em"
         ]
       },
-      "name": "Phản hồi kết quả cho requester (bước 8)",
+      "name": "WF-W1-04 - Phản hồi kết quả cho requester (bước 8)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04",
       "status": "published",
       "triggers": [
@@ -8808,7 +9203,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.1"
+      "version": "1.11.1"
     }
   ]
 }

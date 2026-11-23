@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2416 (2026-11-23, vận hành test luồng tay TADS-67484): 2.1.0 — s01d_handoff truyền epic của dòng kết luận sang WF-W1-02 (khuôn INC-03.x #2383); ams_w2_conclusions 1.29.0: Đủ thông tin / Dữ liệu mail chưa khớp ⇒ PL1.1 + Epic TADS-1079 «1.3.AMS. Lệch quỹ»; Thiếu thông tin (trả Monitor) ⇒ Epic TADS-1079, không PL.",
     "INC-13.1 «Lệch quỹ» Long Châu (spec ams-inc-13-1-lech-quy, #2293): hand-written workflow on the INC-19.1 2.1.0 frame (Monitor chosen at run time, one hand-off to WF-W1-02), Jira only — no aegis read, no mail read. Moved from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) because AMS keeps reading the D-1 mail and logging the ticket themselves (AMS chốt 18–19/11); W2 holds the TADS · team payment route (ams_w2_conclusions).",
     "The ticket description is the mail table (Jira wiki, one row per line): Ngày so sánh · Số dòng khớp · Số dòng lệch · Chi tiết lệch (JSON list, keys createdDate / diffReason / fundAmound / paymentAmount / paymentMethodId / transactionId; Jira escapes '{' as '\\{') · Thời gian so sánh (UTC+7). Labels are matched accent-folded (fold_text); a line without '|' is split on TAB (table pasted from Outlook). A missing / blank / malformed row, or a Chi tiết lệch that is not a closed JSON list with ≥ 1 object ⇒ missing_fields (AMS fixes; the cut JSON case is an assumption, spec OQ-1). Count ≠ objects or an object missing a key ⇒ data_mismatch (still Payment)."
   ],
@@ -463,7 +464,7 @@
           "type": "string"
         }
       ],
-      "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+      "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
       "result_steps": [
         {
           "columns": [
@@ -803,7 +804,8 @@
               "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
               "labels": "${s01c_ticket_text.rows_derived.0.handoff_labels?}",
               "monitor": "${monitor}",
-              "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
+              "epic": "${s01b_conclusion.rows_mapped.0.epic?}",
+        "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
               "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}"
             },
@@ -843,7 +845,12 @@
         "kiểm ticket báo cáo quỹ có giao dịch lệch MISS",
         "mail compare báo cáo quỹ báo số dòng lệch, kiểm ticket AMS vừa log",
         "chuyển ticket lệch quỹ cho team Payment",
-        "ticket compare báo cáo quỹ thiếu chi tiết lệch"
+        "ticket compare báo cáo quỹ thiếu chi tiết lệch",
+      "TADS-12345: mail Compare Báo Cáo Quỹ Long Châu Ngày 2026-11-22 có giao dịch lệch nhờ team kiểm tra giúp",
+      "mail Compare Báo Cáo Quỹ Long Châu có giao dịch lệch, nhờ kiểm tra giúp",
+      "Compare Báo Cáo Quỹ Long Châu Ngày 2026-11-20 bị lệch giao dịch",
+      "báo cáo quỹ Long Châu lệch giao dịch MISS, nhờ team Payment kiểm tra",
+      "kiểm tra giúp ticket lệch quỹ từ mail so sánh báo cáo quỹ"
       ],
       "negative_examples": [
         "đơn hàng thiếu phiếu thu trên Bravo",
@@ -851,7 +858,7 @@
         "xuất dữ liệu báo cáo quỹ của chuỗi nhà thuốc"
       ]
     },
-    "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+    "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1",
     "status": "published",
     "triggers": [
@@ -859,7 +866,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.1"
+    "version": "2.1.0"
   },
   "intent_labels": [
     "workflow:wf_ams_inc_13_1"
