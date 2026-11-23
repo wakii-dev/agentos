@@ -74,7 +74,8 @@
     "#2375 (2026-11-22, spec ams-ticket-content-version R-1…R-5, R-7, OQ-6; B approve 2026-11-20): W1-01 1.57.0 — (1) s03v_requester_version ghim ams_requester_version@1.1.0 với mode = content (phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, TRỪ phần AgentOS tự ghi theo sổ tool_invocations và tệp bằng chứng khớp evidence_file_pattern — cùng mẫu tên ảnh bằng chứng của W2 #2360); dòng vào thêm summary / description của s01a; Re-Open ⇒ <băm>@<updated> (AD-11: chạy lại một lần, lần quét sau khi rời Re-Open không chạy thêm). (2) s01t_tracking mới (column_derive): ticket mang nhãn của bảng ams_ticket_tracking_labels (Oshin, #2378 — dữ liệu, không viết cứng) mà không ở trạng thái của ams_reopen_statuses và không phải lượt chat ⇒ skip = 1; s04_approval / s05_jira_add_comment / s07c_action / s07e_fields_handoff / s07f_transition_handoff thêm «not s01t_tracking.rows_derived.0.skip» vào guard (không hỏi lại, không giao, không phiếu; thiếu giá trị ⇒ chạy như trước, s01t lỗi thì lượt lỗi); s07c_action.degrade_when_skipped thêm case đầu nêu lý do, các case khác thêm điều kiện not skip. (3) s07c_action ghim workflow_handoff@1.6.0 + rerun_limit_per_day = 10: quá 10 lần tự chạy lại / ticket / use case / ngày ⇒ bước chuyển giao lỗi mã rerun_limit, lượt W1-01 kết thúc failed ⇒ hiện ở tab Chạy lỗi (#2352), không comment Jira. Sửa ở pack thành phẩm như #2190 / #2345; overlay chỉ ghi chú.",
     "#2414 (2026-11-23, Kiro rà luật mới P1): ams_use_case_fields 1.24.0 thêm TADS · INC-06.1 monitor_only + monitor_ams_required (INC-06.1 2.0.0 tra aegis bằng Monitor như INC-19.1 / INC-13.1 nhưng !655 quên dòng) ⇒ W1-01 1.57.1 để worker đã cài đọc bảng mới.",
     "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-10 / AD-6): W1-04 1.12.0 — s01b_reply_check.reply_text để đúng MỘT dòng trống trước phần việc requester cần làm (requester_action): «…Nguyên nhân: …\\n\\nNhờ anh/chị …» theo mẫu comment AMS; không có requester_action ⇒ như cũ. Chỉ W1-04 đổi; sửa ở pack thành phẩm như #2266 / #2158; overlay chỉ nâng version.",
-    "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-1…R-7; trace TADS-67441): (1) #2411 — W1-02 1.42.0: s02e_transform nhận thêm fields_only_run (= s00_run_inputs.fields_only_run, gồm fields_only / transition_only / assign_only) và labels_final chỉ cộng tracking_labels khi lượt KHÔNG phải monitor_only / fields_only / transition_only / assign_only (nhãn đang có trên ticket + labels_in giữ nguyên) ⇒ lượt chỉ gắn Monitor không ghi «Oshin» nữa, nên luật dừng của s01t_tracking (#2375) không chặn lượt W1-01 chuyển tiếp; lượt có kết luận vẫn ghi như #2378. (2) #2412 — W1-01 1.58.0: s07d_fields ghim ams_ticket_fields_plan@1.3.0 — ticket không route (s07b_route không có workflow_id) cũng có assignee_from_monitor = true ⇒ W1-02 gắn Assignee = Monitor của phiếu (Monitor AMS chọn / sửa trên s05_approval chạy lại s00_run_inputs → s02e_transform, nên Assignee theo Monitor cuối cùng ghi lên ticket); ticket có route: như 1.2.0; W1-02 không đổi biểu thức cho phần này (chỉ ghi chú input assignee_from_monitor). (3) #2413 — W1-01 s07a_project_key ghim ams_use_case_route@1.1.0 (none_of, so khớp không dấu cho ticket viết không dấu, chuẩn hoá mã INC3.1 → INC-03.1); ams_use_case_keywords 1.15.0: cột none_of (mọi dòng, [] = như cũ), INC-03.1 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm none_of voucher, các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) none_of voucher; INC-03.2 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + voucher 3 điểm; INC-05.1 «không đẩy» thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1). Golden phân loại: services/tests/test_ams_2411_2413_w1_label_assignee_classify.py. Khối W2 ams_ticket_intake giữ route@1.0.0 / fields_plan@1.1.0 (bỏ qua none_of). Sửa ở pack thành phẩm như #2378; overlay chỉ nâng version W1-02. Rebase lên ci có #2367 (mã use case đầu tên): W1-01 1.58.0 / W1-02 1.42.0 / W1-04 1.12.0 nằm trên 1.57.3 / 1.41.1 / 1.11.1 của ci."
+    "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-1…R-7; trace TADS-67441): (1) #2411 — W1-02 1.42.0: s02e_transform nhận thêm fields_only_run (= s00_run_inputs.fields_only_run, gồm fields_only / transition_only / assign_only) và labels_final chỉ cộng tracking_labels khi lượt KHÔNG phải monitor_only / fields_only / transition_only / assign_only (nhãn đang có trên ticket + labels_in giữ nguyên) ⇒ lượt chỉ gắn Monitor không ghi «Oshin» nữa, nên luật dừng của s01t_tracking (#2375) không chặn lượt W1-01 chuyển tiếp; lượt có kết luận vẫn ghi như #2378. (2) #2412 — W1-01 1.58.0: s07d_fields ghim ams_ticket_fields_plan@1.3.0 — ticket không route (s07b_route không có workflow_id) cũng có assignee_from_monitor = true ⇒ W1-02 gắn Assignee = Monitor của phiếu (Monitor AMS chọn / sửa trên s05_approval chạy lại s00_run_inputs → s02e_transform, nên Assignee theo Monitor cuối cùng ghi lên ticket); ticket có route: như 1.2.0; W1-02 không đổi biểu thức cho phần này (chỉ ghi chú input assignee_from_monitor). (3) #2413 — W1-01 s07a_project_key ghim ams_use_case_route@1.1.0 (none_of, so khớp không dấu cho ticket viết không dấu, chuẩn hoá mã INC3.1 → INC-03.1); ams_use_case_keywords 1.15.0: cột none_of (mọi dòng, [] = như cũ), INC-03.1 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm none_of voucher, các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) none_of voucher; INC-03.2 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + voucher 3 điểm; INC-05.1 «không đẩy» thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1). Golden phân loại: services/tests/test_ams_2411_2413_w1_label_assignee_classify.py. Khối W2 ams_ticket_intake giữ route@1.0.0 / fields_plan@1.1.0 (bỏ qua none_of). Sửa ở pack thành phẩm như #2378; overlay chỉ nâng version W1-02. Rebase lên ci có #2367 (mã use case đầu tên): W1-01 1.58.0 / W1-02 1.42.0 / W1-04 1.12.0 nằm trên 1.57.3 / 1.41.1 / 1.11.1 của ci.",
+    "#2413 R-11 (2026-11-23, spec ams-w1-monitor-label-uc-classify; B: «trạng thái reopen mới chặn còn các trạng thái khác phải chạy», chọn «Đảo ngược»): W1-01 1.59.0 — s01t_tracking.skip đảo luật Oshin của #2375: skip = 1 khi ticket có nhãn của ams_ticket_tracking_labels VÀ đang ở trạng thái của ams_reopen_statuses (Re-Open) VÀ lượt không phải chat; mọi trường hợp khác = 0 (ticket có nhãn ở 0. OPEN / trạng thái khác chạy như ticket không nhãn: luật phiên bản nội dung + 10 lần/ngày). Lý do skip ở s07c_action.degrade_when_skipped nói rõ «đang Re-Open … chạy tay từ chat». Luật phiên bản nội dung (s03v_requester_version, Re-Open ⇒ <băm>@<updated>) KHÔNG đổi; mọi guard khác chỉ đọc skip nên không đổi. Thay R-7 / OQ-6 của spec ams-ticket-content-version. Overlay chỉ nâng version W1-01 (s01t_tracking chỉ có ở pack thành phẩm)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4298,7 +4299,7 @@
                 },
                 {
                   "as": "skip",
-                  "expr": "1 if col['tracked_label'] != '' and not col['reopen'] and num(col['chat']) != 1 else 0"
+                  "expr": "1 if col['tracked_label'] != '' and col['reopen'] and num(col['chat']) != 1 else 0"
                 }
               ]
             },
@@ -4307,7 +4308,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
-            "title": "Ticket đã giao team dự án (mang nhãn của bảng ams_ticket_tracking_labels, #2378) ⇒ lượt quét không tự hỏi lại / chuyển giao (#2375 R-7); Re-Open (bảng ams_reopen_statuses) hoặc lượt chat vẫn chạy (OQ-6)",
+            "title": "Ticket đã giao team dự án (mang nhãn của bảng ams_ticket_tracking_labels, #2378) VÀ đang Re-Open (bảng ams_reopen_statuses) ⇒ lượt quét không tự hỏi lại / chuyển giao (#2413 R-11); mọi trạng thái khác, hoặc lượt chạy từ chat, vẫn chạy như ticket không nhãn",
             "type": "ai_generated"
           },
           {
@@ -5587,7 +5588,7 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Ticket đã giao team dự án (nhãn ${s01t_tracking.rows_derived.0.tracked_label}) — không tự chạy lại; muốn kiểm lại thì Re-Open ticket hoặc chạy tay từ chat.",
+                  "reason": "Ticket đã giao team dự án (nhãn ${s01t_tracking.rows_derived.0.tracked_label}) và đang Re-Open — không tự chạy lại; muốn kiểm lại thì chạy tay từ chat.",
                   "when": "s01t_tracking.rows_derived.0.skip == 1"
                 },
                 {
@@ -5790,7 +5791,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.58.0"
+      "version": "1.59.0"
     },
     {
       "data_classes": [

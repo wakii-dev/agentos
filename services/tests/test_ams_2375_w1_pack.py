@@ -5,9 +5,10 @@
   evidence-file pattern W2 names its evidence images with (#2360), the ticket's summary and
   description in its row.
 * ``s01t_tracking``: a ticket carrying a label of ``ams_ticket_tracking_labels`` (Oshin, #2378 —
-  data, not text in an expression) is not asked back / handed by a scan; a Re-Open status
-  (``ams_reopen_statuses``) or a chat run still runs. Run on the REAL interpreter, guards and
-  degrade reasons on the engine's own evaluators.
+  data, not text in an expression) AND in a Re-Open status (``ams_reopen_statuses``) is not asked
+  back / handed by a scan (#2413 R-11 reversed #2375 R-7 / OQ-6: before, the label alone stopped
+  every status but Re-Open); every other status, or a chat run, runs like an unlabelled ticket.
+  Run on the REAL interpreter, guards and degrade reasons on the engine's own evaluators.
 * ``s07c_action``: ``workflow_handoff@1.6.0`` + ``rerun_limit_per_day: 10`` reaches the compiled
   step and the ``start_handoff`` payload.
 
@@ -98,7 +99,7 @@ def test_every_w1_01_handoff_still_reads_the_s03v_version():
         assert "s03v_requester_version" in step["depends_on"], sid
 
 
-# ── s01t: the tracking label stops the scan, unless Re-Open or chat ─────────────────────
+# ── s01t: the tracking label stops a scan only on a Re-Open ticket (#2413 R-11) ─────────
 
 def _tracking(labels, status="2. IN PROGRESS", chat=0, tracking_cfg=None) -> dict:
     step = _steps()["s01t_tracking"]
@@ -120,12 +121,16 @@ def test_the_tracking_label_is_table_data():
 
 
 @pytest.mark.parametrize(("labels", "status", "chat", "skip"), [
-    (["Data_Bravo", "Oshin"], "2. IN PROGRESS", 0, 1),     # handed to the project team
-    (["Oshin"], "8. Re-Open", 0, 0),                        # OQ-6: a Re-Open runs again
-    (["Oshin"], "2. IN PROGRESS", 1, 0),                    # a person asked from chat
-    (["Data_Bravo"], "2. IN PROGRESS", 0, 0),               # another label
+    (["Data_Bravo", "Oshin"], "8. Re-Open", 0, 1),         # R-11: label + Re-Open ⇒ stopped
+    (["Oshin"], "2. IN PROGRESS", 0, 0),                    # R-11: label, another status ⇒ runs
+    (["Oshin"], "0. OPEN", 0, 0),
+    (["Oshin"], "8. Re-Open", 1, 0),                        # a person asked from chat
+    (["Oshin"], "2. IN PROGRESS", 1, 0),
+    (["Data_Bravo"], "8. Re-Open", 0, 0),                   # another label
+    (["Data_Bravo"], "2. IN PROGRESS", 0, 0),
+    ([], "8. Re-Open", 0, 0),                               # no label
     ([], "2. IN PROGRESS", 0, 0),
-    (None, "2. IN PROGRESS", 0, 0),                         # the read carried no labels
+    (None, "8. Re-Open", 0, 0),                             # the read carried no labels
 ])
 def test_who_is_skipped(labels, status, chat, skip):
     out = _tracking(labels, status, chat)
@@ -134,11 +139,12 @@ def test_who_is_skipped(labels, status, chat, skip):
 
 
 def test_an_empty_tracking_table_skips_nothing():
-    assert _tracking(["Oshin"], tracking_cfg=[])["skip"] == 0
+    assert _tracking(["Oshin"], "8. Re-Open", tracking_cfg=[])["skip"] == 0
 
 
 def test_a_renamed_label_follows_the_table():
-    assert _tracking(["Tracked"], tracking_cfg=[{"label": "Tracked"}])["skip"] == 1
+    assert _tracking(["Tracked"], "8. Re-Open", tracking_cfg=[{"label": "Tracked"}])["skip"] == 1
+    assert _tracking(["Tracked"], tracking_cfg=[{"label": "Tracked"}])["skip"] == 0
 
 
 def _vars(skip: int) -> dict:
@@ -165,8 +171,8 @@ def test_a_tracked_ticket_is_not_handed_and_the_run_says_why():
     assert eval_guard_tristate(step["guard"], _vars(1)) is False      # Oshin: not handed
     causes = degrade_causes([step], {"s07c_action": {"skipped": True}}, vars_=_vars(1))
     assert [text for text, _ in causes] == [
-        "Ticket đã giao team dự án (nhãn Oshin) — không tự chạy lại; muốn kiểm lại thì "
-        "Re-Open ticket hoặc chạy tay từ chat."]
+        "Ticket đã giao team dự án (nhãn Oshin) và đang Re-Open — không tự chạy lại; "
+        "muốn kiểm lại thì chạy tay từ chat."]
 
 
 def test_the_other_skip_reasons_stay_silent_for_a_tracked_ticket():
@@ -208,4 +214,4 @@ def test_s07c_caps_the_automatic_reruns_at_ten_a_day():
 
 
 def test_w1_01_version():
-    assert _w1_01()["version"] == "1.58.0"  # #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap
+    assert _w1_01()["version"] == "1.59.0"  # #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap

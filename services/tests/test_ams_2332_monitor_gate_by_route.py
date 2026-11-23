@@ -163,4 +163,4 @@ def test_every_usage_pins_the_current_definition():
     assert pins == [{"skill_id": SKILL, "version": "1.3.0"},
                     {"skill_id": SKILL, "version": "1.1.0"},
                     {"skill_id": SKILL, "version": "1.1.0"}]   # W1-01 @1.3.0 (#2412); W2 + block @1.1.0
-    assert (w1["version"], inc151["version"]) == ("1.58.0", "1.11.4")  # #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert (w1["version"], inc151["version"]) == ("1.59.0", "1.11.4")  # #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)

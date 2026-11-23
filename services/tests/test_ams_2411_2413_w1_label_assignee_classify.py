@@ -17,6 +17,8 @@ W1-01 08:33 scored INC-03.1 = INC-03.2 = INC-05.1 = 1 (tie ⇒ no route); W1-02 
 
 Offline, no DB. Red when reverted: R-1 the ``labels_final`` guard; R-2 the 1.3.0 pin / expr;
 R-3 / R-4 / R-5 the 1.1.0 derivations; R-6 the table rows (TADS-67441 ties again).
+R-11 (W1-01 1.59.0): ``s01t_tracking.skip`` stops only a tracking-labelled ticket that is Re-Open
+(and not a chat run) — red when the ``not col['reopen']`` rule of #2375 is put back.
 """
 from __future__ import annotations
 
@@ -35,6 +37,9 @@ from services.tests.test_ams_2357_monitor_gate_no_route import (
     _library,
     _plan,
 )
+from services.tests.test_ams_2375_w1_pack import _steps as _w1_01_steps
+from services.tests.test_ams_2375_w1_pack import _tracking
+from services.tests.test_ams_2375_w1_pack import _vars as _tracked_vars
 from services.tests.test_ams_2378_w1_02_oshin_label import TRACKING, _s02e
 from services.tests.test_ams_w1_02_conclusion_approval import _resolve, _run_vars
 from services.tests.test_ams_w1_02_conclusion_approval import _steps as _w1_02_steps
@@ -316,3 +321,39 @@ def test_without_the_flag_no_assignee_is_written():
     col = _w1_02_fields(pl="", epic="", assignee="", monitor="66096", fields_only=True,
                         assignee_from_monitor=False, monitor_only=False, assign_only=False)
     assert "assignee" not in col["fields"]
+
+
+# ── R-11 (#2413): the tracking label stops a scan only on a Re-Open ticket ───────────────────
+
+@pytest.mark.parametrize(("labels", "status", "chat", "skip"), [
+    (["Oshin"], "0. OPEN", 0, 0),          # labelled, Open, automatic ⇒ runs like an unlabelled one
+    (["Oshin"], "2. IN PROGRESS", 0, 0),   # labelled, any other status ⇒ runs
+    (["Oshin"], "8. Re-Open", 0, 1),       # labelled + Re-Open, automatic ⇒ stopped
+    (["Data_Bravo", "Oshin"], "8. Re-Open", 0, 1),
+    (["Oshin"], "8. Re-Open", 1, 0),       # labelled + Re-Open, run from chat ⇒ runs
+    ([], "8. Re-Open", 0, 0),              # no label + Re-Open ⇒ runs
+    (["Data_Bravo"], "8. Re-Open", 0, 0),  # another label + Re-Open ⇒ runs
+], ids=["oshin_open", "oshin_in_progress", "oshin_reopen", "oshin_among_labels_reopen",
+        "oshin_reopen_chat", "no_label_reopen", "other_label_reopen"])
+def test_r11_only_a_labelled_reopen_ticket_is_stopped(labels, status, chat, skip):
+    assert _tracking(labels, status, chat)["skip"] == skip
+
+
+def test_r11_the_stop_reason_names_the_reopen_and_the_chat_way_out():
+    from services.runtime.specs.run_terminal import degrade_causes
+
+    step = _w1_01_steps()["s07c_action"]
+    causes = degrade_causes([step], {"s07c_action": {"skipped": True}}, vars_=_tracked_vars(1))
+    assert [text for text, _ in causes] == [
+        "Ticket đã giao team dự án (nhãn Oshin) và đang Re-Open — không tự chạy lại; "
+        "muốn kiểm lại thì chạy tay từ chat."]
+
+
+def test_r11_no_other_step_reads_the_reopen_of_s01t_tracking():
+    """Every W1-01 guard reads only ``skip`` of the tracking step — the Re-Open rule lives in
+    one place (s01t_tracking), so no guard keeps the old «label ⇒ stopped» assumption."""
+    for sid, step in _w1_01_steps().items():
+        if sid == "s01t_tracking":
+            continue
+        text = json.dumps(step, ensure_ascii=False)
+        assert "s01t_tracking.rows_derived.0.reopen" not in text, sid

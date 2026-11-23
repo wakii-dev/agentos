@@ -63,7 +63,7 @@ def test_the_table_carries_both_rows_for_inc_21_1_and_bumped():
     assert all(len(r["pattern"]) <= 200 for r in mine)  # regex_match bound
     pack = _pack()
     assert next(t for t in pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.1.3"
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.58.0"  # #2411-#2413; #2367 (code in name); #2414; #2375 bump on top
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.59.0"  # #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375 bump on top
 
 
 def test_a_complete_ticket_has_nothing_missing():
