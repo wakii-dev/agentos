@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import numbers
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -127,6 +128,35 @@ def encode_query(query: dict) -> dict[str, str]:
     return {str(k): _text(v) for k, v in (query or {}).items() if v is not None}
 
 
+#: A ``{column}`` slot of a per-row ``path`` (R-22). ``{{session.claim.…}}`` (query only) never
+#: matches: its inner ``{session.claim…}`` is not a bare identifier between braces.
+_SLOT_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+#: What a slot value may be: one opaque path segment (an id), never ``/``, ``..``, ``?``, ``%``.
+_SLOT_VALUE_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def path_slots(path: str) -> list[str]:
+    """The ``{column}`` slots of ``path``, in order, each once."""
+    return list(dict.fromkeys(_SLOT_RE.findall(str(path or ""))))
+
+
+def fill_path(path: str, row: dict) -> str:
+    """``path`` with every ``{column}`` replaced by that column of ``row`` (R-22). A value
+    must be a string or an integer matching :data:`_SLOT_VALUE_RE` — else raise naming the
+    column only (``slot_missing`` / ``slot_value_invalid``), never the value."""
+    def value(match: "re.Match[str]") -> str:
+        col = match.group(1)
+        raw = row.get(col) if isinstance(row, dict) else None
+        if isinstance(raw, bool) or not isinstance(raw, (str, numbers.Integral)):
+            raise PortalSessionError(f"slot_missing:{col} (dòng không có giá trị dùng được)")
+        text = str(raw)
+        if not _SLOT_VALUE_RE.fullmatch(text):
+            raise PortalSessionError(f"slot_value_invalid:{col} (chỉ chữ, số, _ và -; "
+                                     "1–128 ký tự)")
+        return text
+    return _SLOT_RE.sub(value, str(path or ""))
+
+
 #: ``rows_path`` naming the body itself: an API that answers a bare JSON list (eContract
 #: answers its list endpoints this way, T-6 run_dde62c0fc2a64910).
 ROOT_PATH = "."
@@ -229,6 +259,6 @@ def host_storage_state(state: dict, *, host: str, origin_url: str) -> dict:
 
 __all__ = [
     "FRESH_MARGIN_S", "PortalSessionError", "cookie_header", "domain_match",
-    "encode_query", "fill_claims", "host_storage_state", "more_rows", "pick_token_cookie",
-    "rows_at", "same_origin", "token_claims", "token_fresh",
+    "encode_query", "fill_claims", "fill_path", "host_storage_state", "more_rows",
+    "path_slots", "pick_token_cookie", "rows_at", "same_origin", "token_claims", "token_fresh",
 ]

@@ -16,6 +16,11 @@ into ``fetch_data[op_id]`` — no new op kind, no new resolver. Flow per call:
 4. ``GET`` page by page through ``tools/http_gateway`` (host allowlist = the portal host,
    no redirect, byte cap), cookies of THAT host only; 401/403 or an HTML 200 (a login
    page) ⇒ the same single refresh, then awaiting_login.
+5. per row (R-22, ``each_input``): the step input table (read through the one table door
+   ``perf.table_transport.maybe_resolve``) gives one ``GET`` per row, ``path`` slots
+   ``{column}`` filled from it (one safe path segment each), every URL checked same-origin
+   BEFORE the session is read; one page per row, the row's slot columns added to each
+   record; more rows than ``max_items`` ⇒ refused before any call; no rows ⇒ ``[]``.
 
 Fail-loud: config/structure problems, a 4xx from the session API and a gateway refusal
 (ssrf/redirect/oversize) raise :class:`PortalSessionError` (not retried); a page GET's
@@ -40,9 +45,9 @@ from . import register
 from ._db_uow import activity_audit
 from .live_fetch import _resolve_run_chain
 from .portal_session_helpers import (
-    FRESH_MARGIN_S, PortalSessionError, cookie_header, encode_query, fill_claims,
-    host_storage_state, more_rows, pick_token_cookie, rows_at, same_origin, token_claims,
-    token_fresh,
+    FRESH_MARGIN_S, PortalSessionError, cookie_header, encode_query, fill_claims, fill_path,
+    host_storage_state, more_rows, path_slots, pick_token_cookie, rows_at, same_origin,
+    token_claims, token_fresh,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,6 +57,9 @@ ACCESS_METHOD = "portal_session_api"
 WORKER_ID = "automation_portal_api"
 AUDIT_EVENT = "session_api.read"
 DEFAULT_PAGE_SIZE, DEFAULT_MAX_PAGES, DEFAULT_MAX_ROWS = 50, 20, 1000
+#: R-22: rows of ``each_input`` read per call by default / at most (same bound as a step's
+#: ``for_each``: ``step_for_each.DEFAULT_MAX_ITEMS`` / ``MAX_ITEMS_CEILING``).
+DEFAULT_MAX_ITEMS, MAX_ITEMS_CEILING = 50, 200
 #: Byte cap of one API page (the gateway refuses a larger body, never truncates).
 RESPONSE_CAP = 5_000_000
 GENERATION_CONFLICT = "SESSION_GENERATION_CONFLICT"
@@ -159,6 +167,7 @@ class _PortalRead:
         self._refresh, self._client_factory = refresh, client_factory
         self._sleep = sleep or asyncio.sleep
         self.refreshed, self.pages = False, 0
+        self.items: int | None = None  # R-22: rows read per row; None = a list read
         self.key: str | None = None
         self.owner: str | None = None
         self.portal = self.display = params["portal"]
@@ -188,6 +197,10 @@ class _PortalRead:
                 and same_origin(p["refresh_url"], self.login_url)):
             raise PortalSessionError(f"cross_origin: path/refresh_url phải cùng địa chỉ "
                                      f"với cổng {self.portal}")
+        targets = self._targets()
+        if targets == []:
+            self.items = 0
+            return []  # nothing to read: no session needed, no call
         self.owner = resolve_run_actor(self.ctx)
         if self.owner:
             self.key = await asyncio.to_thread(
@@ -198,7 +211,65 @@ class _PortalRead:
         self._load(await self._read())
         if not token_fresh(self.claims, now=time.time()):
             await self._renew()
+        if targets is not None:
+            return await self._each_rows(targets, limits[0], limits[2])
         return await self._all_pages(*limits)
+
+    def _targets(self) -> list[tuple[str, dict]] | None:
+        """R-22: ``(url, slot values)`` per row of ``each_input``; ``None`` = a list read.
+        Every refusal happens here, before the session is read or anything is called."""
+        p, slots = self.p, path_slots(self.p["path"])
+        name = p.get("each_input")
+        if not name:
+            if slots:
+                raise PortalSessionError(f"path_slots_without_each_input: {slots} cần "
+                                         "each_input")
+            return None
+        from ..perf.table_transport import maybe_resolve
+        inputs = self.ctx.get("inputs") or {}
+        if name not in inputs:
+            raise PortalSessionError(f"each_input_missing:{name} không có trong đầu vào bước")
+        table = maybe_resolve(inputs[name])
+        if hasattr(table, "to_dict") and hasattr(table, "columns"):
+            table = table.to_dict(orient="records")
+        if table is None:
+            table = []
+        if not isinstance(table, list) or not all(isinstance(r, dict) for r in table):
+            raise PortalSessionError(f"each_input_not_table:{name} không phải bảng")
+        limit = _limit(p, "max_items", DEFAULT_MAX_ITEMS)
+        if limit > MAX_ITEMS_CEILING:
+            raise PortalSessionError(f"max_items phải ≤ {MAX_ITEMS_CEILING}")
+        if len(table) > limit:
+            raise PortalSessionError(f"max_items: {name} có {len(table)} dòng, vượt {limit} "
+                                     "— chưa gọi lần nào")
+        targets = []
+        for row in table:
+            url = urljoin(self.login_url, fill_path(p["path"], row))
+            if not same_origin(url, self.login_url):
+                raise PortalSessionError(f"cross_origin: path phải cùng địa chỉ với cổng "
+                                         f"{self.portal}")
+            targets.append((url, {col: row[col] for col in slots}))
+        return targets
+
+    async def _each_rows(self, targets: list[tuple[str, dict]], page_size: int,
+                         max_rows: int) -> list[dict]:
+        """One page per target; each record gets the row's slot columns (a clash with a
+        column the API already returns is refused, never overwritten)."""
+        records: list[dict] = []
+        async with self._client_factory() as client:
+            for url, extra in targets:
+                rows, _ = await self._page(client, 0, page_size, url=url)
+                self.pages += 1
+                for row in rows:
+                    clash = sorted(set(extra) & set(row))
+                    if clash:
+                        raise PortalSessionError(f"slot_column_clash:{clash} trùng cột "
+                                                 "API trả về")
+                    records.append({**row, **extra})
+                if len(records) > max_rows:
+                    raise PortalSessionError(f"max_rows: vượt {max_rows} dòng")
+        self.items = len(targets)
+        return records
 
     def _load(self, payload: dict) -> None:
         state = (payload or {}).get("storage_state")
@@ -289,7 +360,7 @@ class _PortalRead:
             return records
         raise PortalSessionError(f"max_pages: vẫn còn dòng sau {max_pages} trang")
 
-    async def _get(self, client: Any, page: int, size: int) -> Any:
+    async def _get(self, client: Any, page: int, size: int, url: str | None = None) -> Any:
         """One page GET through the gateway. R-1: a 5xx or a network fault is retried
         (:data:`PAGE_ATTEMPTS` calls, jittered doubling wait), then raised as a plain
         (retryable) error; a gateway refusal (ssrf/redirect/oversize) is not retried."""
@@ -304,7 +375,7 @@ class _PortalRead:
                    "Accept": "application/json"}
         for attempt in range(1, PAGE_ATTEMPTS + 1):
             try:
-                res = await fetch(client, "GET", self.url, cap=RESPONSE_CAP, policy=policy,
+                res = await fetch(client, "GET", url or self.url, cap=RESPONSE_CAP, policy=policy,
                                   headers=headers, params=query)
             except ApiFetchError as exc:
                 if exc.reason in _FIXED_FETCH_REASONS:
@@ -325,9 +396,10 @@ class _PortalRead:
             await self._sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover
 
-    async def _page(self, client: Any, page: int, size: int) -> tuple[list[dict], Any]:
+    async def _page(self, client: Any, page: int, size: int,
+                    url: str | None = None) -> tuple[list[dict], Any]:
         while True:
-            res = await self._get(client, page, size)
+            res = await self._get(client, page, size, url)
             if not _logged_out(res.status_code, res.content_type):
                 break
             await self._renew()  # parks when this call already refreshed once
@@ -365,9 +437,12 @@ async def portal_session_api(
     finally:
         SESSION_API_FETCH.labels(portal=read.portal, outcome=outcome).inc()
         SESSION_API_SECONDS.labels(portal=read.portal).observe(time.monotonic() - started)
-    activity_audit(ctx, ctx.get("store"), run_id=run_id, event_type=AUDIT_EVENT, payload={
-        "portal": read.portal, "rows": len(records), "pages": read.pages,
-        "refreshed": read.refreshed})
+    payload = {"portal": read.portal, "rows": len(records), "pages": read.pages,
+               "refreshed": read.refreshed}
+    if read.items is not None:
+        payload["items"] = read.items
+    activity_audit(ctx, ctx.get("store"), run_id=run_id, event_type=AUDIT_EVENT,
+                   payload=payload)
     logger.info("%s: %s → %d row(s) in %d page(s) (refreshed=%s)", ACCESS_METHOD,
                 read.portal, len(records), read.pages, read.refreshed)
     return {"records": records}
