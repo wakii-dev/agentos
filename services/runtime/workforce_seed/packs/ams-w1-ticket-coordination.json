@@ -6435,7 +6435,7 @@
                 },
                 {
                   "as": "start_write",
-                  "expr": "'' if col['monitor_only_on'] or 'customfield_10403' not in col['ef'] else dt_text(col['created'], 'yyyy-MM-dd')"
+                  "expr": "'' if col['monitor_only_on'] or cell_text(map_value('schema_type', map_value('customfield_10403', col['ef'], {}) or {}, '')) != 'date' else dt_text(col['created'], 'yyyy-MM-dd')"
                 },
                 {
                   "as": "pl_list",
@@ -8728,7 +8728,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.43.0"
+      "version": "1.43.1"
     },
     {
       "data_classes": [

@@ -109,5 +109,5 @@ def test_no_other_w1_02_step_reenters():
 def test_version_and_changelog():
     from services.tests.test_ams_w1_02_conclusion_approval import _pack
 
-    assert _wf()["version"] == "1.43.0"  # #2443: W1-02 1.43.0 (Start Date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.43.1"  # #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
     assert any(c.startswith("#2373") and "s09_continue_w1_01" in c for c in _pack()["_comment"])
