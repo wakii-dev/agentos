@@ -239,6 +239,119 @@
         }
       ],
       "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        },
+        {
+          "name": "team",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "integer"
+        },
+        {
+          "name": "assignee",
+          "type": "string"
+        },
+        {
+          "name": "epic",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_result",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_cause",
+          "type": "string"
+        }
+      ],
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL, đội, Epic để trống: sheet AMS ghi «PL chưa nêu», AMS chọn ở phiếu WF-W1-02 (spec AD-3); khi AMS nêu PL thì thêm vào bảng, không sửa code.",
+      "name": "ams_w4_inc_02_3_conclusions",
+      "rows": [
+        {
+          "assignee": "",
+          "conclusion": "data_ok",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 4,
+          "project": "FADS",
+          "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
+          "requester_reply_result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
+          "team": "",
+          "use_case": "INC-02.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "cms_not_published",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 2,
+          "project": "FADS",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
+          "requester_reply_result": "Sản phẩm và ảnh có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish",
+          "team": "",
+          "use_case": "INC-02.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "web_image_missing",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 2,
+          "project": "FADS",
+          "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
+          "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào",
+          "team": "",
+          "use_case": "INC-02.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "product_unresolved",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": "",
+          "priority": 1,
+          "project": "FADS",
+          "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
+          "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
+          "team": "",
+          "use_case": "INC-02.3"
+        }
+      ],
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -2371,6 +2484,10 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso"
+        },
         "name": "INC-02.3 - Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
         "steps": [
           {
@@ -2425,6 +2542,7 @@
               "rows": [
                 {
                   "desc": "${s00a_jira_get_issue.output.description || ''}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "ref": "${product_ref || ''}"
                 }
               ]
@@ -2463,6 +2581,18 @@
                 {
                   "as": "resolvable",
                   "expr": "col['link_slug'] != '' or col['sku'] != ''"
+                },
+                {
+                  "as": "monitor_email_text",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email_text'] != '' else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'monitor_email': col['monitor_email_text']}] if col['has_monitor'] == 1 else []"
                 }
               ]
             },
@@ -2478,6 +2608,13 @@
             "depends_on": [
               "s00c_product_ref"
             ],
+            "for_each": {
+              "actor_from": "${mon.monitor_email}",
+              "as": "mon",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s00c_product_ref.rows_derived.0.lookup}"
+            },
             "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.need_lookup",
             "id": "s01a_get_products_by_skus",
             "params": {
@@ -2495,10 +2632,17 @@
             "depends_on": [
               "s01a_get_products_by_skus"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.slug)",
+            "for_each": {
+              "actor_from": "${mon.monitor_email}",
+              "as": "mon",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s00c_product_ref.rows_derived.0.lookup}"
+            },
+            "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.items.0.slug)",
             "id": "s01b_get_product_variant",
             "params": {
-              "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.slug}"
+              "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.items.0.slug}"
             },
             "skill_ref": {
               "skill_id": "mcp_ict_product_read_get_product_variant",
@@ -2512,10 +2656,17 @@
             "depends_on": [
               "s01b_get_product_variant"
             ],
-            "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug",
+            "for_each": {
+              "actor_from": "${mon.monitor_email}",
+              "as": "mon",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s00c_product_ref.rows_derived.0.lookup}"
+            },
+            "guard": "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug",
             "id": "s01c_get_product_images",
             "params": {
-              "slug": "${s01b_get_product_variant.slug}"
+              "slug": "${s01b_get_product_variant.items.0.slug}"
             },
             "skill_ref": {
               "skill_id": "mcp_ict_product_read_get_product_images",
@@ -2529,10 +2680,17 @@
             "depends_on": [
               "s01c_get_product_images"
             ],
-            "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug",
+            "for_each": {
+              "actor_from": "${mon.monitor_email}",
+              "as": "mon",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s00c_product_ref.rows_derived.0.lookup}"
+            },
+            "guard": "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug",
             "id": "s02a_get_product_description",
             "params": {
-              "slug": "${s01b_get_product_variant.slug}"
+              "slug": "${s01b_get_product_variant.items.0.slug}"
             },
             "skill_ref": {
               "skill_id": "mcp_ict_product_read_get_product_description",
@@ -2560,13 +2718,13 @@
             "inputs": {
               "rows": [
                 {
-                  "attrs": "${s01c_get_product_images.variant.variantAttributes?}",
-                  "multi": "${s01c_get_product_images.variants?}",
-                  "primary": "${s01c_get_product_images.primaryImage?}",
-                  "published": "${s02a_get_product_description.isPublished?}",
-                  "variant_code": "${s01b_get_product_variant.code?}",
-                  "variant_error": "${s01b_get_product_variant.tool_error?}",
-                  "variant_slug": "${s01b_get_product_variant.slug?}"
+                  "attrs": "${s01c_get_product_images.items.0.variant.variantAttributes?}",
+                  "multi": "${s01c_get_product_images.items.0.variants?}",
+                  "primary": "${s01c_get_product_images.items.0.primaryImage?}",
+                  "published": "${s02a_get_product_description.items.0.isPublished?}",
+                  "variant_code": "${s01b_get_product_variant.items.0.code?}",
+                  "variant_error": "${s01b_get_product_variant.items.0.tool_error?}",
+                  "variant_slug": "${s01b_get_product_variant.items.0.slug?}"
                 }
               ]
             },
@@ -2599,7 +2757,7 @@
                 },
                 {
                   "as": "lookup_blocked",
-                  "expr": "cell_text(col['variant_error']) == 'sso_relogin' or cell_text(col['variant_error']) == 'sso_required'"
+                  "expr": "cell_text(col['variant_error']) not in ['', 'http']"
                 }
               ]
             },
@@ -2615,25 +2773,31 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Hệ thống công ty chưa nhận phiên đăng nhập SSO (tài khoản công ty) của anh chị khi đọc trang sản phẩm ${product_ref}, nên chưa kết luận (không phải sản phẩm không có trên web). Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
+                  "reason": "Ticket chưa có Monitor — chưa tra Web/App FPTShop và CMS (các lần tra dùng phiên đăng nhập của Monitor). AMS gắn Monitor ở phiếu WF-W1-02 rồi chạy lại.",
+                  "when": "s00b_media_check.rows_derived.0.has_media and not s00c_product_ref.rows_derived.0.has_monitor"
+                },
+                {
+                  "reason": "Chưa đọc được trang sản phẩm ${product_ref} bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, chưa đăng nhập, hoặc hệ thống đọc báo lỗi), nên chưa kết luận — không phải sản phẩm không có trên web. Monitor đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
                   "recheck": true,
                   "when": "s02b_facts.rows_derived.0.lookup_blocked"
                 }
               ],
-              "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop vì phiên đăng nhập SSO (tài khoản công ty) chưa dùng được nên chưa kết luận. Anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty, sau đó chạy lại.",
+              "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop bằng phiên đăng nhập SSO của Monitor ticket nên chưa kết luận. Monitor đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop), sau đó chạy lại.",
               "recheck": true,
               "unless": "not s00b_media_check.rows_derived.0.has_media"
             },
             "depends_on": [
               "s02b_facts"
             ],
-            "guard": "s00b_media_check.rows_derived.0.has_media and not s02b_facts.rows_derived.0.lookup_blocked",
+            "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and not s02b_facts.rows_derived.0.lookup_blocked",
             "id": "s03a_detect",
             "inputs": {
               "facts": [
                 {
                   "cms": "${s02b_facts.rows_derived.0.cms}",
                   "found": "${s02b_facts.rows_derived.0.found}",
+                  "project": "${project_key}",
+                  "use_case": "INC-02.3",
                   "web_image": "${s02b_facts.rows_derived.0.web_image}"
                 }
               ]
@@ -2727,22 +2891,182 @@
             "depends_on": [
               "s03a_detect"
             ],
-            "guard": "s03a_detect.decisions.0.check_id and s03a_detect.decisions.0.check_id != 'data_ok'",
-            "id": "s03b_handoff",
+            "guard": "s03a_detect.decisions.0.check_id",
+            "id": "s03b_conclusion",
+            "inputs": {
+              "reference": "${table.ams_w4_inc_02_3_conclusions}",
+              "rows": "${s03a_detect.decisions}"
+            },
+            "params": {
+              "left_on": [
+                "use_case",
+                "project",
+                "check_id"
+              ],
+              "right_on": [
+                "use_case",
+                "project",
+                "conclusion"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.2",
+            "title": "Tra PL + đội + câu phản hồi theo kết luận (bảng ams_w4_inc_02_3_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
+            "id": "s03c_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "cms": "${s02b_facts.rows_derived.0.cms}",
+                  "found": "${s02b_facts.rows_derived.0.found}",
+                  "ref": "${s00c_product_ref.rows_derived.0.ref_text}",
+                  "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
+                  "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}",
+                  "web": "${s02b_facts.rows_derived.0.web_image}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "product_text",
+                  "expr": "col['ref'] if cell_text(col['ref']) != '' else 'ticket chưa ghi sản phẩm'"
+                },
+                {
+                  "as": "found_text",
+                  "expr": "'Có' if col['found'] == 'yes' else 'Không'"
+                },
+                {
+                  "as": "web_text",
+                  "expr": "'Chưa kiểm' if col['found'] != 'yes' else ('Có' if col['web'] == 'yes' else 'Không')"
+                },
+                {
+                  "as": "cms_text",
+                  "expr": "'Chưa kiểm' if col['found'] != 'yes' else ('Đã publish' if col['cms'] == 'yes' else 'Chưa có hoặc chưa publish')"
+                },
+                {
+                  "as": "reply_result_text",
+                  "expr": "cell_text(col['reply_result'])"
+                },
+                {
+                  "as": "reply_cause_text",
+                  "expr": "cell_text(col['reply_cause'])"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text']"
+                },
+                {
+                  "as": "image_title",
+                  "expr": "'Kiểm tra sản phẩm trên web và CMS'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.3",
+            "title": "Viết ghi chú ticket, câu phản hồi requester và dòng nguồn của ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_ticket_text"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
+            "id": "s03d_evidence",
+            "inputs": {
+              "filename": "product-evidence-${run_id}.png",
+              "rows": "${s03c_ticket_text.rows_derived}",
+              "source_note": "Nguồn: Web/App FPTShop và CMS",
+              "title": "${s03c_ticket_text.rows_derived.0.image_title}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Sản phẩm",
+                  "from": "product_text"
+                },
+                {
+                  "as": "Tìm thấy trên web",
+                  "from": "found_text"
+                },
+                {
+                  "as": "Ảnh trên web",
+                  "from": "web_text"
+                },
+                {
+                  "as": "Cấu hình ảnh trên CMS",
+                  "from": "cms_text"
+                }
+              ],
+              "columns": [
+                "Sản phẩm",
+                "Tìm thấy trên web",
+                "Ảnh trên web",
+                "Cấu hình ảnh trên CMS"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.4",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu đọc được của lượt (sản phẩm, ảnh web, cấu hình CMS)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Không tra được câu trả lời cho kết luận ${s03a_detect.decisions.0.check_id} của project ${project_key} trong bảng ams_w4_inc_02_3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
+                  "when": "s03a_detect.decisions.0.check_id and not s03b_conclusion.rows_mapped.0.requester_reply_result"
+                }
+              ],
+              "reason": "Chưa chuyển WF-W1-02: không tra được câu trả lời theo kết luận trong bảng ams_w4_inc_02_3_conclusions; AMS bổ sung bảng rồi chạy lại.",
+              "unless": "not s03a_detect.decisions.0.check_id"
+            },
+            "depends_on": [
+              "s03d_evidence"
+            ],
+            "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
+            "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "business_keys": [
+                "assignee_team",
                 "pl",
-                "monitor"
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": {
+                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "epic": "${s03b_conclusion.rows_mapped.0.epic?}",
+                "evidence_filename": "product-evidence-${run_id}.png",
+                "evidence_ref": "${s03d_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "pl": "${pl || s03a_detect.decisions.0.check_id}",
+                "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${pl || s03b_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}"
+                "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
+                "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -2753,42 +3077,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03b_handoff"
-            ],
-            "guard": "s03a_detect.decisions.0.check_id == 'data_ok'",
-            "id": "s03c_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
-              "handoff_inputs": {
-                "cause": "Lỗi nằm ở phần hiển thị của trang, không phải dữ liệu sản phẩm; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
-                "issue_key": "${issue_key}",
-                "result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
-                "greeting": "Dear anh/chị [~reporter],",
-                "keep_status": true
-              },
-              "target_workflow": "wf_ams_w1_04",
-              "business_keys": [
-                "result",
-                "cause"
-              ],
-              "item_key": "${issue_key}:reply",
-              "item_version": "${s00a_jira_get_issue.updated?}",
-              "single_card": true
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3#3.5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.5)",
             "type": "ai_generated"
           }
         ],
@@ -2825,7 +3115,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.3"
+      "version": "1.6.0"
     },
     {
       "data_classes": [
