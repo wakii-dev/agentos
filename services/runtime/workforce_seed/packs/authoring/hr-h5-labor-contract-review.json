@@ -13,7 +13,8 @@
     "2026-11-20 (spec hr-07b-econtract-signing-reminder R-21 / AD-16, B duyệt 2026-11-20; GitLab #2319): the pack declares the eContract portal (pack.portals: econtract_fpt_com, login_url /app/ — /app/login never reads as signed in); the installer writes it into each tenant's portal_catalog. No workflow, step or delegation change ⇒ pack_version stays 1.5.0 (RAI 1.5.0 still applies)."
   ],
   "include_workflows": [
-    "wf_hr_07a"
+    "wf_hr_07a",
+    "wf_hr_07b"
   ],
   "pack": {
     "_comment": [
