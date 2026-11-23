@@ -34,6 +34,7 @@
   <h2>Changelog</h2>
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-23</td><td>R-11: đảo luật chặn nhãn Oshin của W1-01 (B: «trạng thái reopen mới chặn còn các trạng thái khác phải chạy», chọn «Đảo ngược»). Thay R-7 / OQ-6 của spec ams-ticket-content-version.</td></tr>
     <tr><td>2026-11-23</td><td>Thêm #2415 (INC-03, ticket TADS-67440): R-8..R-10, T-7..T-8 — B yêu cầu sửa trong cùng MR («fix trong cùng mr này lun nhé»).</td></tr>
     <tr><td>2026-11-23</td><td>Approved (B: «approve»).</td></tr>
     <tr><td>2026-11-23</td><td>Initial draft từ trace ticket TADS-67441 (run W1-01 <code>run_95db4cccd1e1402a</code>, W1-02 <code>run_af31e922f3b143d1</code>, W1-01 chuyển tiếp <code>run_c9da59a4121249e1</code>).</td></tr>
@@ -77,6 +78,7 @@ Nguyên nhân: Còn thiếu hoặc lệch bằng chứng của từng đơn:
 +Thiếu ảnh chi tiết đơn hàng
 
 Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment xác nhận ảnh chuyển khoản là của đơn nào (ghi đúng mã đơn 23 số trong comment; mỗi comment xác nhận chỉ áp cho đơn có mã trong comment đó) và gửi ảnh chi tiết đơn hàng trên hệ thống.</pre>Mỗi lỗi một dòng <code>+</code>; phần Nguyên nhân không chen lời nhờ; câu nhờ ghép các việc bằng «và», chỉ nêu việc ứng với lỗi thật có.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-11 (#2413)</td><td>W1-01 <code>s01t_tracking</code>: ticket có nhãn tracking (Oshin) ở trạng thái Re-Open (bảng <code>ams_reopen_statuses</code>) ⇒ chạy tự động bị CHẶN; có nhãn ở mọi trạng thái khác ⇒ chạy như ticket không nhãn (luật phiên bản nội dung + 10 lần/ngày). Chạy từ chat không bị chặn.</td><td><code>skip = 1</code> khi có nhãn tracking VÀ đang Re-Open VÀ không phải chat; ngược lại 0. Lý do skip nói rõ «Re-Open + nhãn». Test đỏ khi revert. Thay R-7 / OQ-6 của <code>ams-ticket-content-version</code> (B 2026-11-23).</td><td><span class="pill p1">Must</span></td></tr>
   </table>
   <p class="muted">Ngoài phạm vi: gỡ nhãn Oshin đã ghi sai trên ticket cũ (AMS gỡ tay / Re-Open); đổi bộ phân loại sang LLM; luật từ khoá UC khác ngoài 03.1 / 03.2 / 05.1.</p></section>
 
@@ -132,6 +134,7 @@ Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment
     <tr><td>T-5</td><td>Test + golden phân loại + ghim version (R-1..R-7)</td><td>M</td><td>T-1..T-4</td><td>✅ test mới + golden W1-02; golden phân loại TADS-67441 + biến thể</td></tr>
     <tr><td>T-7</td><td>INC-03.1 / 03.2: đọc lại mã gần trùng, ảnh <code>other</code> có lý do, mẫu comment (R-8..R-10)</td><td>M</td><td>—</td><td>✅ INC-03.1 2.12.0 / 03.2 2.11.0: đọc lại document_image_extract (độ dài ≠ 23), ảnh other có lý do, mẫu comment; W1-04 1.12.0 dòng trống</td></tr>
     <tr><td>T-8</td><td>Test + golden INC-03 (R-8..R-10)</td><td>M</td><td>T-7</td><td>✅ test_ams_2415 + golden INC-03 / W1-04</td></tr>
+    <tr><td>T-9</td><td>W1-01 <code>s01t_tracking</code> đảo luật Oshin + lý do skip + test (R-11)</td><td>M</td><td>—</td><td>⬜</td></tr>
     <tr><td>T-6</td><td>EKS: pytest nhánh vs merge-base; sau merge seed không <code>seeding failed</code></td><td>M</td><td>T-5</td><td>🔄 pytest EKS 140 file AMS: nhánh 70 đỏ / 4333 xanh, baseline ci 76 đỏ — 0 đỏ mới, 6 đỏ cũ hết. Chưa E2E trên ci-agentos; seed kiểm sau merge</td></tr>
   </table><p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
 
@@ -159,7 +162,7 @@ Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment
   </ul></section>
 
   <h2>Reviewer Log</h2>
-  <section class="card"><h3>Pass 1 — 2026-11-23</h3><p>Draft, chờ duyệt.</p><h3>Pass 2 — 2026-11-23</h3><p>B duyệt; thêm #2415 theo yêu cầu B.</p><h3>Pass 3 — 2026-11-23</h3><p>Claude chấm diff Kiro: chấp nhận khung bước trong draft W2 + version W1-04 ở overlay W1 (test pack bắt buộc, tiền lệ #2218/#2297). Test fixture r8 sửa (OCR double tự in mã 23 số). 0 đỏ mới so với ci.</p></section>
+  <section class="card"><h3>Pass 1 — 2026-11-23</h3><p>Draft, chờ duyệt.</p><h3>Pass 2 — 2026-11-23</h3><p>B duyệt; thêm #2415 theo yêu cầu B.</p><h3>Pass 4 — 2026-11-23</h3><p>B đổi luật Oshin (R-11), thêm T-9 vào cùng MR !731.</p><h3>Pass 3 — 2026-11-23</h3><p>Claude chấm diff Kiro: chấp nhận khung bước trong draft W2 + version W1-04 ở overlay W1 (test pack bắt buộc, tiền lệ #2218/#2297). Test fixture r8 sửa (OCR double tự in mã 23 số). 0 đỏ mới so với ci.</p></section>
 </div>
 </body>
 </html>
