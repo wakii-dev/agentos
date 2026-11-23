@@ -22,8 +22,20 @@
 # ONE exception (rules P8.1/P8.2): a push to `ci` (= a merged MR) creates a pipeline that holds
 # only the post-merge jobs below — `close-merged-issues` (#1572) and `deploy-eks` (#1570). Every
 # other job's rules need RUN_CI, an MR event, the default branch, a schedule or a tag.
+#
+# Prod CD (.gitlab/ci/prod-cd.yml): while the protected project variable
+# PROD_CD_ENABLED is "true", a push to protected `main` (= a merged MR ci → main) creates a
+# RUN_CI=true pipeline: the whole assurance suite + the prod-* jobs of the include below (every
+# one of them gated on the same rule; checked by scripts/ci/assurance_ci.py). Switch unset ⇒ a
+# push to `main` still creates no pipeline.
+include:
+  - local: .gitlab/ci/prod-cd.yml
+
 workflow:
   rules:
+    - if: '$PROD_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      variables:
+        RUN_CI: "true"
     - if: '$RUN_CI == "true"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
     - when: never
@@ -310,6 +322,9 @@ rust-checks:
   image: rust:1-alpine
   before_script:
     - apk add --no-cache musl-dev
+    # rust:1-alpine ships without the rustfmt/clippy components (#2436: the job failed
+    # with "'cargo-fmt' is not installed"), so add the two components the gates use.
+    - rustup component add rustfmt clippy
   script:
     - cd services/edge-gateway
     - cargo fmt --check
@@ -335,7 +350,12 @@ contracts-check:
   stage: test
   image: python:3.12-slim
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends git make curl nodejs npm && rm -rf /var/lib/apt/lists/*
+    # gcc + libc6-dev: the linker `cargo install cargo-typify` needs on a slim image.
+    - apt-get update && apt-get install -y --no-install-recommends git make curl ca-certificates gcc libc6-dev nodejs npm && rm -rf /var/lib/apt/lists/*
+    # install.sh needs cargo (cargo-typify) and rustfmt; python:3.12-slim has no Rust (#2436:
+    # "cargo not found"). Minimal rustup profile + rustfmt, env sourced for the script too.
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt
+    - . "$HOME/.cargo/env"
     - bash scripts/contracts/install.sh
   script:
     - make contracts-check
@@ -430,7 +450,9 @@ assurance-selftest:
     # pytest-xdist: pyproject addopts carry `-n auto --dist loadgroup` (#1613, guarded by
     # scripts/ci/tests/test_ci_pytest_job_plugins.py). PyYAML/psycopg/pydantic: imported by
     # the helm/contract tests and scripts/seed_db.py. Specs mirror services/requirements.txt.
-    - pip install --no-cache-dir pytest pytest-subtests 'pytest-xdist>=3.5' 'PyYAML>=6.0.3,<7' 'psycopg[binary]>=3.2' pydantic pydantic-settings
+    # ruff: test_dc_check runs scripts/dc/check.sh, which exits early without it (#2436).
+    # Same pin as be-checks.
+    - pip install --no-cache-dir ruff==0.16.0 pytest pytest-subtests 'pytest-xdist>=3.5' 'PyYAML>=6.0.3,<7' 'psycopg[binary]>=3.2' pydantic pydantic-settings
   script:
     # MANDATORY — no `|| true`. If the gates that decide which jobs are required are
     # broken, every other result in this pipeline is worth less.

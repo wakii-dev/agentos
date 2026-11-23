@@ -28,10 +28,24 @@ RUN_CONDITION = '$RUN_CI == "true"'
 # The ONE workflow exception (rules P8, #1570/#1572): a push to `ci` (= a merged MR) creates a
 # pipeline for the post-merge jobs. It may only ever admit jobs whose OWN rules decide to run.
 POST_MERGE_CONDITION = '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
+# Prod CD (D3, .gitlab/ci/prod-cd.yml) — the ONE owner-approved widening:
+# exactly one local include, and a workflow rule that turns a push to protected `main` into a
+# RUN_CI=true pipeline only while the PROD_CD_ENABLED switch is on. Everything else stays closed.
+PROD_CD_INCLUDE = ".gitlab/ci/prod-cd.yml"
+PROD_CD_CONDITIONS = (
+    '$PROD_CD_ENABLED == "true"',
+    '$CI_PIPELINE_SOURCE == "push"',
+    '$CI_COMMIT_BRANCH == "main"',
+    '$CI_COMMIT_REF_PROTECTED == "true"',
+)
+PROD_CD_CONDITION = " && ".join(PROD_CD_CONDITIONS)
 _WORKFLOW_GATES = (
     ["rules:", f"- if: '{RUN_CONDITION}'", "- when: never"],
     ["rules:", f"- if: '{RUN_CONDITION}'", f"- if: '{POST_MERGE_CONDITION}'", "- when: never"],
+    ["rules:", f"- if: '{PROD_CD_CONDITION}'", "variables:", 'RUN_CI: "true"',
+     f"- if: '{RUN_CONDITION}'", f"- if: '{POST_MERGE_CONDITION}'", "- when: never"],
 )
+_PROD_RULE_ITEM = re.compile(r"- if: '([^']+)'")
 # Top-level keys that are pipeline configuration, not jobs.
 _RESERVED_SECTIONS = frozenset(
     {"workflow", "stages", "variables", "default", "include", "image", "services",
@@ -164,8 +178,9 @@ def _validate_global_variables(sections: dict[str, list[str]]) -> None:
         )
 
 
-def _validate_workflow(sections: dict[str, list[str]]) -> bool:
-    """Return True when the workflow carries the post-merge push-to-ci exception."""
+def _validate_workflow(sections: dict[str, list[str]]) -> int:
+    """Return the index of the exact workflow shape: 0 opt-in only, 1 + post-merge push-to-ci
+    exception, 2 + the prod CD rule in front of both."""
     body = sections.get("workflow")
     if body is None:
         raise CiRealizationError("workflow gate is missing")
@@ -174,9 +189,71 @@ def _validate_workflow(sections: dict[str, list[str]]) -> bool:
     if meaningful not in _WORKFLOW_GATES:
         raise CiRealizationError(
             "workflow must remain an exact RUN_CI=true opt-in gate "
-            "(plus at most the post-merge push-to-ci exception)"
+            "(plus at most the post-merge push-to-ci exception and the prod CD rule)"
         )
-    return meaningful == _WORKFLOW_GATES[1]
+    return _WORKFLOW_GATES.index(meaningful)
+
+
+def _validate_include(sections: dict[str, list[str]]) -> bool:
+    """True when the ONE allowed include is declared; any other include fails closed."""
+    body = sections.get("include")
+    if body is None:
+        return False
+    meaningful = [line.strip() for line in body if line.strip() and not line.strip().startswith("#")]
+    if meaningful != [f"- local: {PROD_CD_INCLUDE}"]:
+        raise CiRealizationError(
+            f"CI includes are unsupported by the local assurance contract (only - local: {PROD_CD_INCLUDE})"
+        )
+    return True
+
+
+def _check_prod_rules(owner: str, block: tuple[str, list[str]]) -> None:
+    """Every rule item is `- if:` holding ALL prod CD conditions joined by && only."""
+    inline, body = block
+    items = [line.strip() for line in body if re.match(r"^ {4}-", line)]
+    if inline.split("#", 1)[0].strip() or not items:
+        raise CiRealizationError(f"{owner}: rules must be a non-empty block list")
+    for item in items:
+        match = _PROD_RULE_ITEM.fullmatch(item)
+        clauses = [c.strip() for c in match.group(1).split("&&")] if match else []
+        if not match or "||" in match.group(1) or any(c not in clauses for c in PROD_CD_CONDITIONS):
+            raise CiRealizationError(
+                f"{owner}: every rule must require push to protected main + PROD_CD_ENABLED: {item!r}"
+            )
+
+
+def _validate_prod_include(sections: dict[str, list[str]], text: str) -> None:
+    """The include may only ADD jobs gated on the prod CD rule: no global keys, no override of
+    a job/template of .gitlab-ci.yml, no extends outside itself, no !reference."""
+    try:
+        included = _top_level_sections(text)
+    except AssuranceError as exc:
+        raise CiRealizationError(f"{PROD_CD_INCLUDE}: {exc}") from exc
+    if "!reference" in text:
+        raise CiRealizationError(f"{PROD_CD_INCLUDE}: !reference is forbidden")
+    for name, body in included.items():
+        owner = f"{PROD_CD_INCLUDE}: {name}"
+        if name in _RESERVED_SECTIONS:
+            raise CiRealizationError(f"{PROD_CD_INCLUDE}: global {name} is forbidden")
+        if name in sections:
+            raise CiRealizationError(f"{owner}: may not define or override a .gitlab-ci.yml key")
+        _assert_unique_direct_fields(body, owner)
+        for parent in _extends(body, owner):
+            if parent not in included:
+                raise CiRealizationError(f"{owner}: extends {parent} outside {PROD_CD_INCLUDE}")
+        block = _field_block(body, "rules")
+        if block is not None:
+            _check_prod_rules(owner, block)
+        elif not name.startswith(".") and not _has_rules(included, name, frozenset()):
+            raise CiRealizationError(f"{owner}: job without rules (prod CD rule required)")
+
+
+def _load_prod_include(include_root: Path | None) -> str:
+    path = (include_root or DEFAULT_CI_CONFIG.parent) / PROD_CD_INCLUDE
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CiRealizationError(f"cannot read CI include {PROD_CD_INCLUDE}: {exc}") from exc
 
 
 def _has_rules(sections: dict[str, list[str]], name: str, seen: frozenset[str]) -> bool:
@@ -332,9 +409,15 @@ def _validate_bootstrap(sections: dict[str, list[str]], stages: list[str]) -> No
 
 
 def validate_ci_realization(
-    manifest: dict[str, Any], ci_text: str, required_jobs: Sequence[str] | None = None
+    manifest: dict[str, Any],
+    ci_text: str,
+    required_jobs: Sequence[str] | None = None,
+    *,
+    include_root: Path | None = None,
+    include_text: str | None = None,
 ) -> dict[str, Any]:
-    """Prove manifest jobs are non-empty and cannot be path-rule skipped."""
+    """Prove manifest jobs are non-empty and cannot be path-rule skipped. The prod CD include
+    is read from include_root (default: this repository) unless include_text is given."""
     all_jobs = manifest_jobs(manifest)
     selected = list(dict.fromkeys(required_jobs or all_jobs))
     unknown = sorted(set(selected) - set(all_jobs))
@@ -344,10 +427,18 @@ def validate_ci_realization(
         sections = _top_level_sections(ci_text)
     except AssuranceError as exc:
         raise CiRealizationError(str(exc)) from exc
-    if "include" in sections:
-        raise CiRealizationError("CI includes are unsupported by the local assurance contract")
+    has_include = _validate_include(sections)
     _validate_global_variables(sections)
-    post_merge = _validate_workflow(sections)
+    shape = _validate_workflow(sections)
+    post_merge = shape >= 1
+    if has_include != (shape == 2):
+        raise CiRealizationError(
+            f"the prod CD include ({PROD_CD_INCLUDE}) and the prod CD workflow rule come together"
+        )
+    if has_include:
+        _validate_prod_include(
+            sections, include_text if include_text is not None else _load_prod_include(include_root)
+        )
     _validate_template(sections)
     stage_lines = sections.get("stages")
     if stage_lines is None:
@@ -385,7 +476,7 @@ def validate_ci_file(
         text = ci_path.read_text(encoding="utf-8")
     except OSError as exc:
         raise CiRealizationError(f"cannot read CI config {ci_path.name}: {exc}") from exc
-    return validate_ci_realization(manifest, text)
+    return validate_ci_realization(manifest, text, include_root=ci_path.parent)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

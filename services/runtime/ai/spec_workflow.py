@@ -886,7 +886,6 @@ def _attach_device_step(
 
 
 from services.runtime.ai._spec_build_gate import (  # noqa: E402 — split for size budget (TD-0368)
-    _BUILD_HARD_CONTRACT_CODES,
     _is_build_hard,
     _nodes_with_outgoing_edge,
 )

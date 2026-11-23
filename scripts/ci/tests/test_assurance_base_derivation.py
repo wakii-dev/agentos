@@ -154,6 +154,53 @@ class BaseDerivationTests(unittest.TestCase):
         self.assertNotEqual(result["base_sha"], result["head_sha"])
 
 
+class ManualRunEvidenceMessageTests(unittest.TestCase):
+    """The evidence contract still accepts only an explicit full ``ASSURANCE_BASE_SHA`` for a
+    manual source (#2436, pipeline 61913). The gate stays fail-closed; the refusal must name
+    the variable so an operator can fix the run instead of reading a bare "disagree"."""
+
+    def setUp(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "assurance_evidence_contract_2436",
+            ROOT / "scripts" / "ci" / "assurance_evidence_contract.py",
+        )
+        assert spec and spec.loader
+        self.contract = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.contract)
+
+    def _range(self, source: str, base_source: str) -> dict[str, object]:
+        resolved = {
+            "pipeline_source": source,
+            "base_source": base_source,
+            "base_sha": "a" * 40,
+            "head_sha": "b" * 40,
+            "object_format": "sha1",
+        }
+        request = {k: resolved[k] for k in ("pipeline_source", "base_source", "base_sha", "head_sha")}
+        return {"request": request, "resolved": resolved}
+
+    def test_manual_run_without_explicit_base_names_the_variable(self) -> None:
+        for base_source in ("merge-base(refs/remotes/origin/main)", "ASSURANCE_BASE_SHA(expanded)"):
+            with self.subTest(base_source=base_source):
+                with self.assertRaisesRegex(
+                    self.contract.EvidenceError,
+                    r"resolved source and base source disagree: a web pipeline needs ASSURANCE_BASE_SHA",
+                ):
+                    self.contract._validate_resolved_range(self._range("web", base_source))
+
+    def test_explicit_full_manual_base_is_still_accepted(self) -> None:
+        resolved = self.contract._validate_resolved_range(self._range("web", "ASSURANCE_BASE_SHA"))
+        self.assertEqual(resolved["base_source"], "ASSURANCE_BASE_SHA")
+
+    def test_push_mismatch_keeps_the_plain_message(self) -> None:
+        with self.assertRaisesRegex(
+            self.contract.EvidenceError, r"^resolved source and base source disagree$"
+        ):
+            self.contract._validate_resolved_range(
+                self._range("push", "merge-base(refs/remotes/origin/main)")
+            )
+
+
 class CanonicalCommandTests(unittest.TestCase):
     """A derived or expanded base must be REPLAYABLE, pinned to the resolved SHA."""
 

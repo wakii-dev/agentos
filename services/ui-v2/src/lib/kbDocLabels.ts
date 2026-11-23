@@ -191,7 +191,9 @@ export async function sha256Hex(file: Blob): Promise<string> {
   const buf = typeof file.arrayBuffer === "function"
     ? await file.arrayBuffer()
     : await new Response(file).arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", buf);
+  // Truyền view (Uint8Array) thay vì ArrayBuffer: Web Crypto nhận view bất kể ArrayBuffer sinh ra từ realm nào
+  // (Blob của jsdom trả ArrayBuffer khác realm với `crypto` của Node trong test).
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(buf));
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
