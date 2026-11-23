@@ -20,7 +20,6 @@ ams-w2-order-payment-investigation	wf_ams_inc_15_1	s04e_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_15_1	s04e_handoff	chuyển PL
 ams-w2-order-payment-investigation	wf_ams_inc_15_1	s04e_handoff	người phụ trách
 ams-w2-order-payment-investigation	wf_ams_inc_15_2	s04e_handoff	RSA
-ams-w2-order-payment-investigation	wf_ams_inc_15_2	s04e_handoff	aegis
 ams-w2-order-payment-investigation	wf_ams_inc_15_2	s04e_handoff	chuyển PL
 ams-w2-order-payment-investigation	wf_ams_inc_15_2	s04e_handoff	người phụ trách
 ams-w2-order-payment-investigation	wf_ams_inc_19_1	s03d_handoff	AMS + việc

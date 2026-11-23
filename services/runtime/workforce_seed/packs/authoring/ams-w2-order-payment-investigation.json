@@ -12939,7 +12939,7 @@
               },
               {
                 "as": "exchange_sentence",
-                "expr": "('Bản ghi đổi điểm (voucher-core qua aegis): không còn voucher đổi điểm nào đang giữ điểm của đơn ' + col['order_code'] + ' — chưa từng đổi điểm cho đơn, hoặc bản ghi đã huỷ khi trả điểm (nguồn không phân biệt hai trường hợp).') if col['n_exchange'] == 0 else ('Bản ghi đổi điểm còn hiệu lực của đơn ' + col['order_code'] + ' (voucher-core qua aegis): ' + cell_text(col['n_exchange']) + ' bản ghi — ' + join_text([cell_text(map_value('seriesCode', r, '')) + ' ' + cell_text(map_value('statusName', r, '')) + ' (' + cell_text(map_value('status', r, '')) + '), ' + cell_text(map_value('point', r, '')) + ' điểm, ' + ('đang giữ điểm' if r['klass'] == 'booked' else ('đã dùng' if r['klass'] == 'used' else 'trạng thái khác')) for r in col['erows']], '; ') + '; ' + cell_text(col['n_booked']) + ' bản ghi đang giữ điểm.')"
+                "expr": "('Bản ghi đổi điểm (hệ thống voucher): không còn voucher đổi điểm nào đang giữ điểm của đơn ' + col['order_code'] + ' — chưa từng đổi điểm cho đơn, hoặc bản ghi đã huỷ khi trả điểm (nguồn không phân biệt hai trường hợp).') if col['n_exchange'] == 0 else ('Bản ghi đổi điểm còn hiệu lực của đơn ' + col['order_code'] + ' (hệ thống voucher): ' + cell_text(col['n_exchange']) + ' bản ghi — ' + join_text([cell_text(map_value('seriesCode', r, '')) + ' ' + cell_text(map_value('statusName', r, '')) + ' (' + cell_text(map_value('status', r, '')) + '), ' + cell_text(map_value('point', r, '')) + ' điểm, ' + ('đang giữ điểm' if r['klass'] == 'booked' else ('đã dùng' if r['klass'] == 'used' else 'trạng thái khác')) for r in col['erows']], '; ') + '; ' + cell_text(col['n_booked']) + ' bản ghi đang giữ điểm.')"
               }
             ]
           }
@@ -13532,7 +13532,7 @@
           "omit": true
         }
       },
-      "version": "2.2.5",
+      "version": "2.2.6",
       "result_steps": [
         {
           "step": "s04a_detect",
