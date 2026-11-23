@@ -152,7 +152,7 @@ def test_the_versions_are_bumped_in_the_overlay_and_the_finished_pack(wf):
     assert overlay["workflows"][wf]["version"] == VERSIONS[wf]
     tables = [next(t for t in p if t["name"] == "ams_w2_conclusions")
               for p in (finished["tables"], overlay["pack"]["tables"])]
-    assert tables[0]["version"] == tables[1]["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
+    assert tables[0]["version"] == tables[1]["version"] == "1.33.0"  # 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
 
 
 # ── R-15: the code by its shape ──────────────────────────────────────────────

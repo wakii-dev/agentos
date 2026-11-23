@@ -210,12 +210,13 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid",
                       "need_info", "boom_shown", "no_stock", "no_hotsale_promotion",
                       "no_masterdata"}  # + INC-21.1 (#2395)
-    assert all(r["use_case"] in ("INC-08.1", "INC-21.1") for r in table["rows"] if r[REQUESTER[0]])
+    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1")
+               for r in table["rows"] if r[REQUESTER[0]])  # + SR-13.1 need_info (#2172)
     overlay = json.loads((PACKS / "authoring" / W2.name).read_text("utf-8"))
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
+    assert extension["version"] == table["version"] == "1.33.0"  # 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────
