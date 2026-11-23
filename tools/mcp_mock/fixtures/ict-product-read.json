@@ -5,7 +5,8 @@
     "aegis ict-product-read (spec ams-inc-02-3-aegis AD-9, R-1 / R-2 / R-3; aegis MR kong-routes, not delivered yet): THREE read tools over the public bff-before-order of team ICT online (upstream ict-bff-before-order, header order-channel: 1 fixed at aegis): getProductVariant = GET /product/variant?slug=, getProductImages = GET /product/images?slug=, getProductDescription = GET /product/description?slug= (ONLY the CMS image fields). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso tenant fsh ⇒ the call carries the runner's own token.",
     "Contract = the aegis response.select over the BFF envelope {status, message, data}: a flat object, every field OPTIONAL and nullable (GJSON multipath omits a missing field). The real answers of 2026-11-17 (CI, estore-pdp-api-ten-anh) are the DEFAULT fixtures: the MacBook Pro 14 M3 Pro page, a public product (no PII anywhere). verified_against covers those; the not-found mappings below are UNVERIFIED until the aegis MR is called on CI: an unknown slug answers, MEASURED on CI 17/11/2026 through ICT's Kong: getProductVariant a 404 BFF_APP_ERROR:00404 (a TOOL ERROR here, the run reads it softly), getProductImages and getProductDescription 200 with data null (the select gives {}); a UPC that the catalog has but the CMS does not answers id null + isPublished false + empty image arrays (read from the BFF code, not yet called).",
     "Cut at aegis (AD-4 / R-4): description HTML, highlightFeatures, SEO, categories, price, stock, panorama / unbox / usage images, video, AR models, colorCode. Both CMS image arrays are EMPTY for the two real products called on 2026-11-17, and the web slider takes its images from the catalog variant images (getProductImages), so the CMS arrays are read for presence only, never compared with the web images (AD-7).",
-    "Keyed on slug (fixture_by_argument) — the wf_ams_inc_02_3 golden cases (synthetic): the MacBook slug = a product with web images and a published CMS record (data_ok); mock-khong-co-anh = the product exists, no image at all on the web; mock-chua-co-cms = the product and its images exist, the CMS has no published record; mock-nhieu-bien-the = images only under variants[] (isMultiVariant true), still data_ok; khong-ton-tai-mock and the bare category slug may-tinh-xach-tay = no such product ({}). Codes UPC-MOCK-000x and the URLs under cdn.mock.example are placeholders; the real UPC code (12 digits) is replaced by UPC-MOCK-0001 because a 9+ digit run trips the fixture PII scan; the real image URLs (cdn2.fptshop.com.vn, 18-digit timestamps in the file names) are replaced by cdn.mock.example for the same reason."
+    "Keyed on slug (fixture_by_argument) — the wf_ams_inc_02_3 golden cases (synthetic): the MacBook slug = a product with web images and a published CMS record (data_ok); mock-khong-co-anh = the product exists, no image at all on the web; mock-chua-co-cms = the product and its images exist, the CMS has no published record; mock-nhieu-bien-the = images only under variants[] (isMultiVariant true), still data_ok; khong-ton-tai-mock and the bare category slug may-tinh-xach-tay = no such product ({}). Codes UPC-MOCK-000x and the URLs under cdn.mock.example are placeholders; the real UPC code (12 digits) is replaced by UPC-MOCK-0001 because a 9+ digit run trips the fixture PII scan; the real image URLs (cdn2.fptshop.com.vn, 18-digit timestamps in the file names) are replaced by cdn.mock.example for the same reason.",
+    "INC-02.2 (spec ams-inc-02-2-aegis R-3, AD-14, #2389): + getProductAttributes = BFF GET /public/product/attribute?slug=<slug>?sku=<SKU> (the spec table of the page; aegis select skuCode, productType, groups[].{groupName, attributes[].{propertyName, displayName, values[].{value, displayValue}}}). Keyed on slug: the dien-thoai/mau-* slugs are the wf_ams_inc_02_2 golden (synthetic SKUs 9902xxxx), may-doi-tra/… a used device with a FAKE long code; an unknown slug answers {} (UNVERIFIED). Modes __unauthorized__ / __forbidden__ / __timeout__. getProductVariant + dien-thoai/mau-a (a page without ?sku=: the default SKU 99022001)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-product-read",
@@ -177,6 +178,25 @@
         },
         "may-tinh-xach-tay": {
           "$tool_error": "upstream ict-bff-before-order: 404 BFF_APP_ERROR:00404 Không tìm thấy thông tin trong hệ thống (mock)"
+        },
+        "dien-thoai/mau-a": {
+          "code": "UPC-MOCK-2201",
+          "displayName": "Điện thoại mẫu A",
+          "slug": "dien-thoai/mau-a",
+          "skus": [
+            {
+              "code": "99022011",
+              "displayName": "Điện thoại mẫu A 128GB",
+              "slug": "dien-thoai/mau-a?sku=99022011",
+              "isDefaultSku": false
+            },
+            {
+              "code": "99022001",
+              "displayName": "Điện thoại mẫu A 256GB",
+              "slug": "dien-thoai/mau-a?sku=99022001",
+              "isDefaultSku": true
+            }
+          ]
         }
       },
       "annotations": {
@@ -795,6 +815,1608 @@
         },
         "KM-MOCK-03": {},
         "KM-MOCK-99": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getProductAttributes",
+      "description": "Đọc thông số kỹ thuật hiển thị trên trang chi tiết sản phẩm Web/App FPTShop theo slug (kèm ?sku= để đúng biến thể; GET /api/bff-before-order/v1/public/product/attribute, kênh web): mã SKU, loại hàng, các nhóm thông số (tên nhóm, propertyName, tên hiển thị, giá trị). Không có sản phẩm ⇒ {}. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Slug sản phẩm có tiền tố danh mục, kèm ?sku=<SKU> (aegis mã hoá URL)"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web"
+            ],
+            "default": "web",
+            "description": "Kênh hiển thị; hiện chỉ có web (aegis đặt header order-channel: 1)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "skuCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã SKU của biến thể trang trả về (theo ?sku= của slug; không có ?sku= ⇒ SKU mặc định)"
+          },
+          "productType": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã loại hàng"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Tên loại hàng"
+              }
+            },
+            "description": "Loại hàng"
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "groupName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên nhóm thông số trên trang"
+                },
+                "attributes": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "required": [],
+                    "additionalProperties": false,
+                    "properties": {
+                      "propertyName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Khoá thuộc tính (trùng propertyName của PIM)"
+                      },
+                      "displayName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Tên thông số hiển thị trên trang"
+                      },
+                      "values": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "object",
+                          "required": [],
+                          "additionalProperties": false,
+                          "properties": {
+                            "value": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Giá trị chuẩn hoá (normalizedValue.value)"
+                            },
+                            "displayValue": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Giá trị hiển thị"
+                            }
+                          }
+                        },
+                        "description": "Các giá trị (nhiều giá trị = nhiều phần tử)"
+                      }
+                    }
+                  },
+                  "description": "Các thông số của nhóm"
+                }
+              }
+            },
+            "description": "Các nhóm thông số (attributeItem của BFF; đã cắt icon, link, ảnh)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "skuCode": "99022001",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor không có quyền đọc (mock)\",\"status\":403}"
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "slug",
+      "fixture_overrides": {
+        "dien-thoai/mau-a?sku=99022001": {
+          "skuCode": "99022001",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-b?sku=99022002": {
+          "skuCode": "99022002",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": []
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-c?sku=99022003": {
+          "skuCode": "99022003",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8GB",
+                      "displayValue": "8GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "200 g",
+                      "displayValue": "200 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-d?sku=99022004": {
+          "skuCode": "99022004",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-e?sku=99022005": {
+          "skuCode": "99022005",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-f?sku=99022006": {
+          "skuCode": "99022006",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-g?sku=99022007": {
+          "skuCode": "99022007",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-h?sku=99022008": {
+          "skuCode": "99022008",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-k?sku=99022010": {
+          "skuCode": "99022010",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-doi-tra/dien-thoai-mau-a?sku=MDT-MOCK-2206-0001": {
+          "skuCode": "MDT-MOCK-2206-0001",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng lưu trữ",
+                  "values": [
+                    {
+                      "value": "256 GB",
+                      "displayValue": "256 GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "screenSize",
+                  "displayName": "Kích thước màn hình",
+                  "values": [
+                    {
+                      "value": "6.2 inch",
+                      "displayValue": "6.2 inch"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Pin & Sạc",
+              "attributes": [
+                {
+                  "propertyName": "batteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "values": [
+                    {
+                      "value": "4000 mAh",
+                      "displayValue": "4000 mAh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "values": [
+                    {
+                      "value": "196 g",
+                      "displayValue": "196 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "Hệ điều hành",
+                  "values": [
+                    {
+                      "value": "Android 14",
+                      "displayValue": "Android 14"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Kết nối",
+              "attributes": [
+                {
+                  "propertyName": "network",
+                  "displayName": "Mạng di động",
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    },
+                    {
+                      "value": "4G",
+                      "displayValue": "4G"
+                    },
+                    {
+                      "value": "3G",
+                      "displayValue": "3G"
+                    },
+                    {
+                      "value": "2G",
+                      "displayValue": "2G"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-trong?sku=99022012": {
+          "skuCode": "99022012",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Điện thoại (mẫu)"
+          },
+          "groups": []
+        },
+        "dien-thoai/khong-ton-tai-mock?sku=99022098": {}
       },
       "annotations": {
         "readOnlyHint": true,

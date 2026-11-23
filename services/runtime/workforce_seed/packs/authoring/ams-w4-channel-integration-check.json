@@ -1,7 +1,8 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/ams-w4-channel-integration-check.json (factory Stage 3 T-31): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w4-channel-integration-check.json; never edit the finished pack.",
-    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1)."
+    "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
+    "#2420 (owner 2026-11-23, ghép ci vào #2389): wf_ams_inc_02_2 1.2.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau, như W1 / W2 / W3); s00b image_max_bytes / image_max_px = int của tenant.<name> (gắn lúc cài); s01e = mcp_jira_files_jira_get_attachment@1.1.0 (ghim ở draft) + max_bytes / max_px; s01g refused_codes ['invalid_arguments'] (aegis 422 image_* đọc theo report[i].code) ⇒ refused_idx tách khỏi failed_idx. Sửa ở overlay + draft rồi finish_one."
   ],
   "pack": {
     "_comment": [
@@ -11,7 +12,8 @@
       "Approver role ams.approver = AMS (approver-executor-split R-9, as W1; was the platform.admin stand-in of OQ-W1-2).",
       "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-      "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it."
+      "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it.",
+      "INC-02.2 (spec ams-inc-02-2-aegis, #2389): wf_ams_inc_02_2 1.1.0 no longer calls the planned mocks fptshop-web / cms (removed from the pack: no other W4 workflow called them, AD-12). It reads the ticket with the owner's Jira credential, then — as the ticket's Monitor (for_each.actor_from, item_actor_sso) — the product page spec table (ict-product-read.getProductAttributes) and the PIM portal (new server ict-pim-portal-read, 4 GET), the App channel through the requester's pictures (jira-files + OCR); a deterministic spec comparison and a ticket-level rule table, exactly one hand-off (W1-02 / W1-04). Kept 'tested' until aegis delivers the tools on CI."
     ],
     "mcp_servers": {
       "ict-order-read": {
@@ -21,6 +23,12 @@
       },
       "ict-payment-read": {
         "base_url": "http://mcp-mock-ict-payment-read.agentos.svc.cluster.local:8000/mcp/ict-payment-read",
+        "token_strategy": "user",
+        "transport": "aegis"
+      },
+      "ict-pim-portal-read": {
+        "base_url": "http://mcp-mock-ict-pim-portal-read.agentos.svc.cluster.local:8000/mcp/ict-pim-portal-read",
+        "display_name": "FPTShop — PIM portal: SKU, UPC, thông số",
         "token_strategy": "user",
         "transport": "aegis"
       },
@@ -38,13 +46,33 @@
         "base_url": "http://mcp-mock-ict-promotion-read.agentos.svc.cluster.local:8000/mcp/ict-promotion-read",
         "token_strategy": "user",
         "transport": "aegis"
+      },
+      "jira-files": {
+        "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "display_name": "Jira — tệp đính kèm",
+        "token_strategy": "runner_pat",
+        "transport": "aegis"
       }
     },
+    "name_code_prefix": true,
     "requested_by": "KhoiPD@fpt.com",
+    "tenant_params": {
+      "fptshop": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      },
+      "long_chau": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      }
+    },
     "worker": {
       "owner_sub": "khoipd"
-    },
-    "name_code_prefix": true
+    }
   },
   "workflows": {
     "wf_ams_inc_02_1": {
@@ -1148,16 +1176,32 @@
     "wf_ams_inc_02_2": {
       "data_classes": [
         "ticket",
+        "ticket_attachment",
         "sales_data"
       ],
-      "data_purpose": "Đọc trang chi tiết sản phẩm trên Web/App FPTShop như khách và cấu hình sản phẩm trên CMS để kết luận ticket thiếu thông tin sản phẩm (CMS khớp UI → AMS phản hồi Requester; khác → chuyển WF-W1-02 gán PL); chỉ đọc. Giữ 'tested': MCP Web/App FPTShop chưa có (planned).",
+      "data_purpose": "Đọc ticket FADS bằng kết nối Jira của chủ quy trình (cổng đủ 3 mục: link / SKU, ảnh / clip, thông số nêu hoặc mô tả lỗi; lấy Monitor), rồi bằng danh tính Monitor của ticket đọc thông số trên trang chi tiết Web FPTShop (ict-product-search, ict-product-read) và trên PIM portal (ict-pim-portal-read: SKU, UPC, khung thông số; chỉ GET), kênh App qua ảnh requester (jira-files, OCR + đọc trên ảnh tự host); so thông số tất định, kết luận bằng bảng luật; chỉ đọc (writes: 0), ghi Jira chỉ qua WF-W1-02 / WF-W1-04 sau duyệt. Giữ 'tested' tới khi aegis deliver getProductAttributes + ict-pim-portal-read trên CI.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_02_2.jsonl",
       "inputs": [
+        {
+          "label": "Link/SKU sản phẩm",
+          "name": "product_ref",
+          "note": "Link trang sản phẩm FPTShop (<danh mục>/<slug>?sku=<SKU>) hoặc mã SKU; thắng chữ ticket. Bỏ trống ⇒ đọc từ tiêu đề + mô tả ticket (link fptshop, số sau chữ «SKU», dãy 8 số; «UPC: …»).",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "Mã SKU (W1-01 chuyển)",
+          "name": "sku",
+          "note": "W1-01 trích từ ticket; thua Link/SKU sản phẩm nhập tay.",
+          "required": false,
+          "type": "string"
+        },
         {
           "advanced": true,
           "label": "PL do AMS kết luận",
           "name": "pl",
-          "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ chuyển WF-W1-02 với mã kết luận để AMS chọn PL.",
+          "note": "Chỉ nhập khi AMS đã biết PL. Trống ⇒ thẻ WF-W1-02 không mang PL, AMS chọn PL trên phiếu của WF-W1-02 (#2386); quy trình không bao giờ lấy mã kết luận làm PL.",
           "required": false,
           "type": "string"
         }
@@ -1167,11 +1211,11 @@
           "trang chi tiết sản phẩm FPTShop thiếu thông tin",
           "sản phẩm trên web FPTShop không hiện đủ thông số",
           "thông tin chi tiết sản phẩm trên app FPTShop bị thiếu",
-          "kiểm tra cấu hình chi tiết sản phẩm trên CMS giúp em",
+          "web FPTShop sai thông số RAM của máy này",
           "web FPTShop thiếu mô tả cấu hình của máy này",
           "trang sản phẩm FPTShop không hiển thị thông số kỹ thuật",
           "khách báo sản phẩm trên app thiếu thông tin bảo hành",
-          "chi tiết sản phẩm trên FPTShop khác với CMS"
+          "thông số trên web FPTShop khác với PIM"
         ],
         "negative_examples": [
           "ảnh sản phẩm trên web FPTShop bị lệch layout",
@@ -1180,46 +1224,1230 @@
           "đơn hàng lệch trạng thái giao hàng với NVC"
         ]
       },
+      "result_steps": [
+        "s03a_detect",
+        "s03b_result",
+        "s03d_ticket_note"
+      ],
       "status": "tested",
       "steps": {
-        "s01_get_product_page": {
+        "s00a_jira_get_issue": {
           "params": {
-            "product_ref": "${product_ref}"
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
+            "version": "1.1.0"
           }
         },
-        "s02a_get_product_config": {
-          "params": {
-            "sku": "${s01_get_product_page.product.sku}"
-          }
-        },
-        "s02b_compare": {
+        "s00b_media_check": {
           "inputs": {
-            "left": [
+            "rows": [
               {
-                "sku": "${s01_get_product_page.product.sku}"
-              }
-            ],
-            "right": [
-              {
-                "cms_images": "${s02a_get_product_config.images.0 || ''}",
-                "sku": "${s01_get_product_page.product.sku}"
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "ticket_attachments": "${s00a_jira_get_issue.attachments?}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
               }
             ]
           },
           "params": {
-            "compare_fields": [],
-            "keys": [
-              "sku"
-            ],
-            "tolerance": 0
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "evidence_file_pattern",
+                "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+              },
+              {
+                "as": "max_images",
+                "expr": "10"
+              },
+              {
+                "as": "max_image_bytes",
+                "expr": "3000000"
+              },
+              {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "files",
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0) or 0)} for a in (col['ticket_attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]"
+              },
+              {
+                "as": "has_media",
+                "expr": "any([regex_match(f['filename'], '(?i)[.](jpe?g|png|heic|webp|mp4|mov)$') for f in col['files']])"
+              },
+              {
+                "as": "images_all",
+                "expr": "[f for f in col['files'] if regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/|[.](jpe?g|png|heic|heif|webp)$)')]"
+              },
+              {
+                "as": "images_ok",
+                "expr": "[f for f in col['images_all'] if regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and f['size'] <= col['max_image_bytes']]"
+              },
+              {
+                "as": "image_items",
+                "expr": "col['images_ok'][:col['max_images']]"
+              },
+              {
+                "as": "image_count",
+                "expr": "len(col['image_items'])"
+              },
+              {
+                "as": "image_not_read",
+                "expr": "[{'file': f['filename'], 'why': ('chưa đọc được ảnh định dạng ' + upper_text(regex_extract(f['filename'], '(?i)[.]([a-z0-9]+)$', 1) or 'này')) if not regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') else ('tệp lớn hơn 3 MB' if f['size'] > col['max_image_bytes'] else 'quá 10 ảnh, chỉ đọc 10 ảnh đầu')} for f in col['images_all'] if f not in col['image_items']]"
+              },
+              {
+                "as": "ticket_read",
+                "expr": "cell_text(col['ticket_error']) == ''"
+              },
+              {
+                "as": "ticket_error_text",
+                "expr": "'' if col['ticket_read'] else ('không có quyền đọc ticket' if cell_text(col['ticket_error']) in ['auth', 'not_permitted'] else ('Jira không trả lời kịp' if cell_text(col['ticket_error']) == 'timeout' else 'Jira trả lỗi khi đọc ticket'))"
+              },
+              {
+                "as": "monitor",
+                "expr": "cell_text(col['monitor_email']) if col['ticket_read'] else ''"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "col['monitor'] != ''"
+              },
+              {
+                "as": "ticket_attachments",
+                "expr": "None"
+              },
+              {
+                "as": "ticket_error",
+                "expr": "None"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s00c_inputs": {
+          "inputs": {
+            "rows": [
+              {
+                "description": "${s00a_jira_get_issue.description?}",
+                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                "ref": "${product_ref || sku || ''}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "max_text_chars",
+                "expr": "10000"
+              },
+              {
+                "as": "spec_terms",
+                "expr": "['ram', 'rom', 'bo nho trong', 'dung luong luu tru', 'dung luong pin', 'pin', 'kich thuoc man hinh', 'man hinh', 'do phan giai', 'tan so quet', 'camera', 'chip', 'cpu', 'gpu', 'he dieu hanh', 'bao hanh', 'trong luong', 'khoi luong', 'kich thuoc', 'mang di dong', 'ho tro mang', 'sim', 'mau sac', 'chat lieu', 'cong suat sac', 'wifi', 'bluetooth', 'cong ket noi', 'xuat xu']"
+              },
+              {
+                "as": "bug_pattern",
+                "expr": "'(thieu|sai|khong hien( thi)?|khong dung|loi)( cac)? thong (so|tin)|thong (so|tin)( san pham| ky thuat)? (bi )?(thieu|sai|khong dung|khong hien)'"
+              },
+              {
+                "as": "app_pattern",
+                "expr": "'(^|[^a-z0-9])(app|ung dung)([^a-z0-9]|$)'"
+              },
+              {
+                "as": "text_too_long",
+                "expr": "len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars']"
+              },
+              {
+                "as": "typed",
+                "expr": "cell_text(col['ref'])"
+              },
+              {
+                "as": "text_link",
+                "expr": "'' if col['text_too_long'] else regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s|\\\\[\\\\]]*[^\\\\s|\\\\[\\\\].,;:)”’»!?])', 1)"
+              },
+              {
+                "as": "text_link_sku",
+                "expr": "regex_extract(col['text_link'], '[?&]sku=([0-9A-Za-z-]+)', 1) if col['text_link'] != '' else ''"
+              },
+              {
+                "as": "text_sku_labelled",
+                "expr": "'' if col['text_too_long'] else regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,25})\\\\b', 1)"
+              },
+              {
+                "as": "text_ref",
+                "expr": "'' if col['text_too_long'] else (col['text_link'] or col['text_sku_labelled'] or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{8})(?![0-9])', 1))"
+              },
+              {
+                "as": "ref_value",
+                "expr": "(col['text_link'] if col['text_link'] != '' and col['typed'] == col['text_link_sku'] else col['typed']) if col['typed'] != '' else col['text_ref']"
+              },
+              {
+                "as": "link_slug",
+                "expr": "regex_extract(col['ref_value'], '(?i)^https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/([^?#\\\\s]+?)/?(?:[?#]|$)', 1)"
+              },
+              {
+                "as": "link_sku",
+                "expr": "regex_extract(col['ref_value'], '[?&]sku=([0-9A-Za-z-]+)', 1) if col['link_slug'] != '' else ''"
+              },
+              {
+                "as": "plain_code",
+                "expr": "col['ref_value'] if col['link_slug'] == '' and regex_match(col['ref_value'], '^[0-9A-Za-z-]{6,40}$') else ''"
+              },
+              {
+                "as": "sku_labelled",
+                "expr": "col['typed'] == '' and col['text_link'] == '' and col['text_sku_labelled'] != ''"
+              },
+              {
+                "as": "sku",
+                "expr": "col['link_sku'] if col['link_sku'] != '' else (col['plain_code'] if col['plain_code'] != '' and (col['sku_labelled'] or not regex_match(col['plain_code'], '^[0-9]{12}$')) else '')"
+              },
+              {
+                "as": "upc",
+                "expr": "'' if col['sku'] != '' or col['link_slug'] != '' else (col['plain_code'] if regex_match(col['plain_code'], '^[0-9]{12}$') else ('' if col['text_too_long'] or col['typed'] != '' else (regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)\\\\bUPC\\\\b[ \\\\t]*[:#]?[ \\\\t]*([0-9A-Z][0-9A-Z-]{5,24})', 1) or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{12})(?![0-9])', 1))))"
+              },
+              {
+                "as": "used_device",
+                "expr": "(col['sku'] != '' and len(col['sku']) >= 12) or regex_match(col['link_slug'], '(?i)^may-doi-tra/')"
+              },
+              {
+                "as": "has_ref",
+                "expr": "col['link_slug'] != '' or col['sku'] != '' or col['upc'] != ''"
+              },
+              {
+                "as": "folded",
+                "expr": "'' if col['text_too_long'] else fold_text((cell_text(col['summary']) + '\\n' + cell_text(col['description'])))"
+              },
+              {
+                "as": "named_terms",
+                "expr": "[t for t in col['spec_terms'] if regex_match(col['folded'], '(^|[^a-z0-9])' + t + '([^a-z0-9]|$)')]"
+              },
+              {
+                "as": "has_bug",
+                "expr": "regex_match(col['folded'], col['bug_pattern'])"
+              },
+              {
+                "as": "has_spec_or_bug",
+                "expr": "len(col['named_terms']) > 0 or col['has_bug']"
+              },
+              {
+                "as": "channel",
+                "expr": "'app' if regex_match(col['folded'], col['app_pattern']) else 'web'"
+              },
+              {
+                "as": "ready",
+                "expr": "bool(col['ticket_read'] and col['has_ref'] and col['has_media'] and col['has_spec_or_bug'])"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "cell_text(col['monitor']) != ''"
+              },
+              {
+                "as": "lookup",
+                "expr": "col['ready'] and col['has_monitor']"
+              },
+              {
+                "as": "upc_only",
+                "expr": "col['lookup'] and col['sku'] == '' and col['link_slug'] == '' and col['upc'] != ''"
+              },
+              {
+                "as": "upc_items",
+                "expr": "[{'key': 'ticket', 'monitor_email': cell_text(col['monitor']), 'upc': col['upc']}] if col['upc_only'] else []"
+              },
+              {
+                "as": "typed_note",
+                "expr": "'' if col['typed'] == '' or col['text_too_long'] or col['text_ref'] == '' or col['typed'] in [col['text_ref'], col['text_link_sku']] else (' Mã nhập khi chạy thắng mã trong ticket (ticket ghi ' + ((col['text_link_sku'] if col['text_link_sku'] != '' and len(col['text_link_sku']) < 12 else '') or (col['text_sku_labelled'] if col['text_sku_labelled'] != '' and len(col['text_sku_labelled']) < 12 else '') or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{8})(?![0-9])', 1) or 'một link / mã khác') + ').')"
+              },
+              {
+                "as": "ref",
+                "expr": "None"
+              },
+              {
+                "as": "summary",
+                "expr": "None"
+              },
+              {
+                "as": "description",
+                "expr": "None"
+              },
+              {
+                "as": "monitor",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s00d_get_upc_only": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00c_inputs.rows_derived.0.upc_items}"
+          },
+          "guard": "s00c_inputs.rows_derived.0.upc_only",
+          "params": {
+            "upc": "${it.upc}"
+          }
+        },
+        "s00e_get_upc_skus": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00c_inputs.rows_derived.0.upc_items}"
+          },
+          "guard": "s00c_inputs.rows_derived.0.upc_only and (s00d_get_upc_only.items.0.productId or '') != ''",
+          "params": {
+            "product_id": "${s00d_get_upc_only.items.0.productId}"
+          }
+        },
+        "s00f_target": {
+          "inputs": {
+            "rows": [
+              {
+                "channel": "${s00c_inputs.rows_derived.0.channel}",
+                "image_count": "${s00b_media_check.rows_derived.0.image_count}",
+                "link_sku": "${s00c_inputs.rows_derived.0.link_sku}",
+                "link_slug": "${s00c_inputs.rows_derived.0.link_slug}",
+                "lookup": "${s00c_inputs.rows_derived.0.lookup}",
+                "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                "sku_in": "${s00c_inputs.rows_derived.0.sku}",
+                "sku_list": "${s00e_get_upc_skus.items.0.items?}",
+                "skus_report": "${s00e_get_upc_skus.report?}",
+                "upc_item": "${s00d_get_upc_only.items.0?}",
+                "upc_only": "${s00c_inputs.rows_derived.0.upc_only}",
+                "upc_report": "${s00d_get_upc_only.report?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "upc_read_failed",
+                "expr": "any([r and cell_text(map_value('status', r, '')) in ['failed', 'degraded'] for r in (col['upc_report'] or []) + (col['skus_report'] or [])])"
+              },
+              {
+                "as": "upc_found",
+                "expr": "cell_text(map_value('productId', col['upc_item'], '')) != ''"
+              },
+              {
+                "as": "upc_skus",
+                "expr": "[cell_text(map_value('sku', x, '')) for x in (col['sku_list'] or []) if x and cell_text(map_value('sku', x, '')) != '' and map_value('isActive', x, True) != False]"
+              },
+              {
+                "as": "upc_sku_count",
+                "expr": "len(col['upc_skus'])"
+              },
+              {
+                "as": "upc_many",
+                "expr": "bool(col['upc_only']) and col['upc_sku_count'] > 1"
+              },
+              {
+                "as": "upc_skus_text",
+                "expr": "join_text(col['upc_skus'][:10], ', ')"
+              },
+              {
+                "as": "sku",
+                "expr": "cell_text(col['sku_in']) if cell_text(col['sku_in']) != '' else (col['upc_skus'][0] if col['upc_sku_count'] == 1 else '')"
+              },
+              {
+                "as": "go",
+                "expr": "bool(col['lookup']) and not col['upc_read_failed'] and (col['sku'] != '' or cell_text(col['link_slug']) != '')"
+              },
+              {
+                "as": "need_slug",
+                "expr": "col['go'] and cell_text(col['link_slug']) == ''"
+              },
+              {
+                "as": "need_default",
+                "expr": "col['go'] and cell_text(col['link_slug']) != '' and cell_text(col['link_sku']) == ''"
+              },
+              {
+                "as": "go_images",
+                "expr": "col['go'] and col['channel'] == 'app' and col['image_count'] > 0"
+              },
+              {
+                "as": "items",
+                "expr": "[{'key': 'ticket', 'monitor_email': cell_text(col['monitor']), 'sku': col['sku'], 'slug': cell_text(col['link_slug'])}] if col['go'] else []"
+              },
+              {
+                "as": "sku_in",
+                "expr": "None"
+              },
+              {
+                "as": "monitor",
+                "expr": "None"
+              },
+              {
+                "as": "upc_item",
+                "expr": "None"
+              },
+              {
+                "as": "upc_report",
+                "expr": "None"
+              },
+              {
+                "as": "sku_list",
+                "expr": "None"
+              },
+              {
+                "as": "skus_report",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s01a_get_products_by_skus": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00f_target.rows_derived.0.items}"
+          },
+          "guard": "s00f_target.rows_derived.0.need_slug",
+          "params": {
+            "sku": "${it.sku}"
+          }
+        },
+        "s01b_get_product_variant": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00f_target.rows_derived.0.items}"
+          },
+          "guard": "s00f_target.rows_derived.0.need_default",
+          "params": {
+            "slug": "${it.slug}"
+          }
+        },
+        "s01c_fe_target": {
+          "inputs": {
+            "rows": [
+              {
+                "found": "${s01a_get_products_by_skus.items.0.items?}",
+                "go": "${s00f_target.rows_derived.0.go}",
+                "link_sku": "${s00c_inputs.rows_derived.0.link_sku}",
+                "link_slug": "${s00c_inputs.rows_derived.0.link_slug}",
+                "sku_in": "${s00f_target.rows_derived.0.sku}",
+                "variant": "${s01b_get_product_variant.items.0?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "variant_error",
+                "expr": "cell_text(map_value('tool_error', col['variant'], ''))"
+              },
+              {
+                "as": "default_sku",
+                "expr": "([cell_text(map_value('code', s, '')) for s in (map_value('skus', col['variant'], []) or []) if s and map_value('isDefaultSku', s, False)] + [cell_text(map_value('code', s, '')) for s in (map_value('skus', col['variant'], []) or []) if s] + [''])[0] if col['variant_error'] == '' else ''"
+              },
+              {
+                "as": "sku",
+                "expr": "cell_text(col['sku_in']) if cell_text(col['sku_in']) != '' else col['default_sku']"
+              },
+              {
+                "as": "search_slug",
+                "expr": "([cell_text(map_value('slug', s, '')) for x in (col['found'] or []) if x for s in (map_value('skus', x, []) or []) if s and cell_text(map_value('sku', s, '')) == col['sku']] + [(cell_text(map_value('slug', x, '')) + '?sku=' + col['sku']) for x in (col['found'] or []) if x and cell_text(map_value('slug', x, '')) != ''] + [''])[0]"
+              },
+              {
+                "as": "fe_slug",
+                "expr": "'' if not col['go'] else ((cell_text(col['link_slug']) + '?sku=' + cell_text(col['link_sku'])) if cell_text(col['link_sku']) != '' else ((cell_text(col['link_slug']) + '?sku=' + col['sku']) if cell_text(col['link_slug']) != '' and col['sku'] != '' else ('' if cell_text(col['link_slug']) != '' else col['search_slug'])))"
+              },
+              {
+                "as": "default_used",
+                "expr": "bool(col['go']) and cell_text(col['link_slug']) != '' and cell_text(col['link_sku']) == '' and col['default_sku'] != ''"
+              },
+              {
+                "as": "sku_in",
+                "expr": "None"
+              },
+              {
+                "as": "found",
+                "expr": "None"
+              },
+              {
+                "as": "variant",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s01d_get_product_attributes": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00f_target.rows_derived.0.items}"
+          },
+          "guard": "s00f_target.rows_derived.0.go and s01c_fe_target.rows_derived.0.fe_slug != ''",
+          "params": {
+            "slug": "${s01c_fe_target.rows_derived.0.fe_slug}"
+          }
+        },
+        "s01e_jira_get_attachment": {
+          "for_each": {
+            "as": "image",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s00b_media_check.rows_derived.0.image_items}"
+          },
+          "guard": "s00f_target.rows_derived.0.go_images",
+          "params": {
+            "attachment_id": "${image.id}",
+            "max_bytes": "${s00b_media_check.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_media_check.rows_derived.0.image_max_px}"
+          },
+          "title": "Kênh App: tải từng ảnh đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 10 ảnh)"
+        },
+        "s01f_image_ocr": {
+          "for_each": {
+            "as": "shot",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s01e_jira_get_attachment.items}"
+          },
+          "guard": "s00f_target.rows_derived.0.go_images and shot and shot.base64 and not shot.truncated",
+          "inputs": {
+            "attachments": [
+              {
+                "mime": "${shot.mime_type}",
+                "ref": "${shot.base64}"
+              }
+            ]
+          },
+          "params": {
+            "max_files": 1
+          }
+        },
+        "s01g_image_text": {
+          "guard": "s00f_target.rows_derived.0.go_images",
+          "inputs": {
+            "rows": [
+              {
+                "fetch": "${s01e_jira_get_attachment.report?}",
+                "images": "${s00b_media_check.rows_derived.0.image_items}",
+                "ocr": "${s01f_image_ocr.items?}",
+                "ocr_report": "${s01f_image_ocr.report?}",
+                "shots": "${s01e_jira_get_attachment.items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "image_texts",
+                "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
+              },
+              {
+                "as": "refused_codes",
+                "expr": "['invalid_arguments']"
+              },
+              {
+                "as": "refused_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+              },
+              {
+                "as": "failed_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
+              },
+              {
+                "as": "download_failed",
+                "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'tải ảnh từ Jira lỗi' + ((' (HTTP ' + st + ')') if st != '' else '')} for k in col['failed_idx'] if k < len(col['images'] or []) for st in [regex_extract(cell_text(map_value('error', col['fetch'][k], '')), 'status:\\\\s*([0-9]{3})', 1) or '']]"
+              },
+              {
+                "as": "ocr_failed_idx",
+                "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['failed_idx'] and not regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')]"
+              },
+              {
+                "as": "ocr_failed",
+                "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'đọc chữ ảnh lỗi (dịch vụ OCR' + ((': ' + rc) if rc != '' else '') + ')'} for k in col['ocr_failed_idx'] if k < len(col['images'] or []) for rc in [regex_extract(cell_text(map_value('error', col['ocr_report'][k], '')), 'ocr_service_failed:([a-z_]+)', 1) or '']]"
+              },
+              {
+                "as": "fetch_failed",
+                "expr": "col['download_failed'] + col['ocr_failed']"
+              },
+              {
+                "as": "read_items",
+                "expr": "[t for t in col['image_texts'] if t['text'] != '']"
+              },
+              {
+                "as": "ocr_unread",
+                "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+              },
+              {
+                "as": "read_count",
+                "expr": "len(col['read_items'])"
+              },
+              {
+                "as": "fetch",
+                "expr": "None"
+              },
+              {
+                "as": "ocr",
+                "expr": "None"
+              },
+              {
+                "as": "ocr_report",
+                "expr": "None"
+              },
+              {
+                "as": "shots",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s01h_image_fields": {
+          "for_each": {
+            "as": "img",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s01g_image_text.rows_derived.0.read_items}"
+          },
+          "guard": "s00f_target.rows_derived.0.go_images and (s01g_image_text.rows_derived.0.read_count or 0) > 0",
+          "inputs": {
+            "cross_text": "${img.text}",
+            "image": {
+              "mime": "${img.mime}",
+              "ref": "${img.ref}"
+            }
+          },
+          "params": {
+            "fields": [
+              {
+                "instruction": "Loại màn hình trong ảnh. app_product_detail = màn chi tiết sản phẩm trên ứng dụng (App) FPT Shop, có tên sản phẩm và bảng / danh sách thông số kỹ thuật. web_product_detail = trang chi tiết sản phẩm trên website FPT Shop. other = ảnh khác. Không chắc thì để trống",
+                "name": "screen_type",
+                "options": [
+                  "app_product_detail",
+                  "web_product_detail",
+                  "other"
+                ],
+                "type": "enum"
+              },
+              {
+                "instruction": "Tên sản phẩm in trên màn, chép đúng như trên ảnh; không có thì để trống",
+                "name": "product_name",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 1 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_1_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 1 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_1_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 2 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_2_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 2 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_2_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 3 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_3_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 3 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_3_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 4 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_4_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 4 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_4_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 5 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_5_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 5 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_5_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 6 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_6_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 6 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_6_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 7 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_7_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 7 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_7_value",
+                "type": "string"
+              },
+              {
+                "instruction": "Tên thông số kỹ thuật thứ 8 đọc được trên màn (theo thứ tự từ trên xuống, ví dụ RAM, Dung lượng pin, Kích thước màn hình), chép đúng như trên ảnh; không có thì để trống",
+                "name": "spec_8_label",
+                "type": "string"
+              },
+              {
+                "instruction": "Giá trị của thông số thứ 8 trên cùng dòng / ô, chép nguyên văn như trên ảnh kể cả đơn vị (ví dụ 8 GB, 4000 mAh); nhiều giá trị thì chép cả, ngăn bằng dấu phẩy; mờ không đọc chắc thì để trống",
+                "name": "spec_8_value",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "s01i_image_specs": {
+          "guard": "s00f_target.rows_derived.0.go_images",
+          "inputs": {
+            "rows": [
+              {
+                "ex": "${s01h_image_fields.items?}",
+                "ex_report": "${s01h_image_fields.report?}",
+                "fetch_failed": "${s01g_image_text.rows_derived.0.fetch_failed?}",
+                "not_read": "${s00b_media_check.rows_derived.0.image_not_read}",
+                "ocr_unread": "${s01g_image_text.rows_derived.0.ocr_unread?}",
+                "read": "${s01g_image_text.rows_derived.0.read_items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "fields_read",
+                "expr": "[{'file': cell_text(map_value('file', r, '')), 'd': map_value('data', e, {}) or {}, 'ok': 1 if x else 0} for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}]]"
+              },
+              {
+                "as": "vision_failed",
+                "expr": "[{'file': cell_text(map_value('file', r, '')), 'why': 'đọc trên ảnh lỗi (dịch vụ vision)'} for r, rp in zip(col['read'] or [], (col['ex_report'] or []) + [None] * len(col['read'] or [])) if rp and cell_text(map_value('status', rp, '')) == 'failed']"
+              },
+              {
+                "as": "images",
+                "expr": "[{'file': f['file'], 'kind': cell_text(map_value('screen_type', f['d'], '')), 'name': cell_text(map_value('product_name', f['d'], '')), 'pairs': [{'label': cell_text(map_value('spec_' + str(k) + '_label', f['d'], '')), 'value': cell_text(map_value('spec_' + str(k) + '_value', f['d'], '')), 'readable': cell_text(map_value('spec_' + str(k) + '_value', f['d'], '')) != ''} for k in range(1, 9) if cell_text(map_value('spec_' + str(k) + '_label', f['d'], '')) != '']} for f in col['fields_read'] if f['ok'] == 1]"
+              },
+              {
+                "as": "app_images",
+                "expr": "[i for i in col['images'] if i['kind'] == 'app_product_detail']"
+              },
+              {
+                "as": "app_image_count",
+                "expr": "len(col['app_images'])"
+              },
+              {
+                "as": "pairs",
+                "expr": "[{**p, 'fl': fold_text(p['label']), 'file': i['file']} for i in col['app_images'] for p in i['pairs']]"
+              },
+              {
+                "as": "image_errors",
+                "expr": "(col['fetch_failed'] or []) + col['vision_failed']"
+              },
+              {
+                "as": "image_error_count",
+                "expr": "len(col['image_errors'])"
+              },
+              {
+                "as": "unusable",
+                "expr": "[{'file': i['file'], 'why': 'không phải màn chi tiết sản phẩm trên App'} for i in col['images'] if i['kind'] != 'app_product_detail'] + (col['ocr_unread'] or []) + (col['not_read'] or [])"
+              },
+              {
+                "as": "unusable_text",
+                "expr": "join_text([cell_text(u['file']) + ': ' + cell_text(u['why']) for u in col['unusable']], '; ')"
+              },
+              {
+                "as": "ex",
+                "expr": "None"
+              },
+              {
+                "as": "ex_report",
+                "expr": "None"
+              },
+              {
+                "as": "read",
+                "expr": "None"
+              },
+              {
+                "as": "ocr_unread",
+                "expr": "None"
+              },
+              {
+                "as": "not_read",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s02a_get_sku_by_sku": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00f_target.rows_derived.0.items}"
+          },
+          "guard": "s00f_target.rows_derived.0.go and s01c_fe_target.rows_derived.0.fe_slug != '' and s01c_fe_target.rows_derived.0.sku != ''",
+          "params": {
+            "sku": "${s01c_fe_target.rows_derived.0.sku}"
+          }
+        },
+        "s02b_get_upc_by_upc": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00f_target.rows_derived.0.items}"
+          },
+          "guard": "s00f_target.rows_derived.0.go and not s00c_inputs.rows_derived.0.upc_only and (s02a_get_sku_by_sku.items.0.upc or '') != ''",
+          "params": {
+            "upc": "${s02a_get_sku_by_sku.items.0.upc}"
+          }
+        },
+        "s02c_pim_scope": {
+          "inputs": {
+            "rows": [
+              {
+                "go": "${s00f_target.rows_derived.0.go}",
+                "monitor": "${s00b_media_check.rows_derived.0.monitor}",
+                "upc_a": "${s00d_get_upc_only.items.0?}",
+                "upc_b": "${s02b_get_upc_by_upc.items.0?}",
+                "upc_only": "${s00c_inputs.rows_derived.0.upc_only}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "template_steps",
+                "expr": "[2]"
+              },
+              {
+                "as": "upc_rec",
+                "expr": "(col['upc_a'] if col['upc_only'] else col['upc_b']) or {}"
+              },
+              {
+                "as": "cat1",
+                "expr": "([cell_text(map_value('uniqueId', c, '')) for c in (map_value('categories', col['upc_rec'], []) or []) if c and num(map_value('level', c, 0) or 0) == 1] + [''])[0]"
+              },
+              {
+                "as": "cat2",
+                "expr": "([cell_text(map_value('uniqueId', c, '')) for c in (map_value('categories', col['upc_rec'], []) or []) if c and num(map_value('level', c, 0) or 0) == 2] + [''])[0]"
+              },
+              {
+                "as": "upc",
+                "expr": "cell_text(map_value('upc', col['upc_rec'], ''))"
+              },
+              {
+                "as": "template_items",
+                "expr": "[{'key': 'step_' + str(s), 'monitor_email': cell_text(col['monitor']), 'step': s, 'cat': col['cat1'], 'sub': col['cat2'], 'upc': col['upc']} for s in col['template_steps']] if col['go'] and col['cat1'] != '' and col['cat2'] != '' else []"
+              },
+              {
+                "as": "has_template",
+                "expr": "len(col['template_items']) > 0"
+              },
+              {
+                "as": "monitor",
+                "expr": "None"
+              },
+              {
+                "as": "upc_a",
+                "expr": "None"
+              },
+              {
+                "as": "upc_b",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s02d_get_spec_template": {
+          "for_each": {
+            "actor_from": "${it.monitor_email}",
+            "as": "it",
+            "max_items": 6,
+            "on_item_error": "continue",
+            "over": "${s02c_pim_scope.rows_derived.0.template_items}"
+          },
+          "guard": "s02c_pim_scope.rows_derived.0.has_template",
+          "params": {
+            "category_unique_id": "${it.cat}",
+            "step_id": "${it.step}",
+            "sub_category_unique_id": "${it.sub}",
+            "type": "SKU",
+            "upc": "${it.upc}"
+          }
+        },
+        "s02e_spec_compare": {
+          "inputs": {
+            "rows": [
+              {
+                "app_image_count": "${s01i_image_specs.rows_derived.0.app_image_count?}",
+                "channel": "${s00c_inputs.rows_derived.0.channel}",
+                "default_used": "${s01c_fe_target.rows_derived.0.default_used}",
+                "fe_item": "${s01d_get_product_attributes.items.0?}",
+                "fe_slug": "${s01c_fe_target.rows_derived.0.fe_slug}",
+                "go": "${s00f_target.rows_derived.0.go}",
+                "go_images": "${s00f_target.rows_derived.0.go_images}",
+                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "has_monitor": "${s00c_inputs.rows_derived.0.has_monitor}",
+                "has_ref": "${s00c_inputs.rows_derived.0.has_ref}",
+                "has_spec_or_bug": "${s00c_inputs.rows_derived.0.has_spec_or_bug}",
+                "iAT": "${s01d_get_product_attributes.items?}",
+                "iPS": "${s02a_get_sku_by_sku.items?}",
+                "iPT": "${s02d_get_spec_template.items?}",
+                "iPU": "${s02b_get_upc_by_upc.items?}",
+                "iSR": "${s01a_get_products_by_skus.items?}",
+                "iUO": "${s00d_get_upc_only.items?}",
+                "iUS": "${s00e_get_upc_skus.items?}",
+                "iVA": "${s01b_get_product_variant.items?}",
+                "image_errors": "${s01i_image_specs.rows_derived.0.image_errors?}",
+                "image_not_read": "${s00b_media_check.rows_derived.0.image_not_read}",
+                "img_pairs": "${s01i_image_specs.rows_derived.0.pairs?}",
+                "named_terms": "${s00c_inputs.rows_derived.0.named_terms}",
+                "rAT": "${s01d_get_product_attributes.report?}",
+                "rPS": "${s02a_get_sku_by_sku.report?}",
+                "rPT": "${s02d_get_spec_template.report?}",
+                "rPU": "${s02b_get_upc_by_upc.report?}",
+                "rSR": "${s01a_get_products_by_skus.report?}",
+                "rUO": "${s00d_get_upc_only.report?}",
+                "rUS": "${s00e_get_upc_skus.report?}",
+                "rVA": "${s01b_get_product_variant.report?}",
+                "sku": "${s01c_fe_target.rows_derived.0.sku}",
+                "sku_item": "${s02a_get_sku_by_sku.items.0?}",
+                "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}",
+                "tpl_items": "${s02d_get_spec_template.items?}",
+                "unusable_text": "${s01i_image_specs.rows_derived.0.unusable_text?}",
+                "upc_found": "${s00f_target.rows_derived.0.upc_found}",
+                "upc_in": "${s00c_inputs.rows_derived.0.upc}",
+                "upc_item": "${s02c_pim_scope.rows_derived.0.upc_rec}",
+                "upc_many": "${s00f_target.rows_derived.0.upc_many}",
+                "upc_only": "${s00c_inputs.rows_derived.0.upc_only}",
+                "upc_sku_count": "${s00f_target.rows_derived.0.upc_sku_count}",
+                "upc_skus_text": "${s00f_target.rows_derived.0.upc_skus_text}",
+                "used_device": "${s00c_inputs.rows_derived.0.used_device}",
+                "variant_error": "${s01c_fe_target.rows_derived.0.variant_error}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "fails",
+                "expr": "[[n, r[0], (i or [None])[0]] for n, r, i, soft in [['đọc UPC trên PIM portal', col['rUO'], col['iUO'], 0], ['đọc danh sách SKU của UPC trên PIM portal', col['rUS'], col['iUS'], 0], ['tra mã SKU trên Web FPTShop', col['rSR'], col['iSR'], 0], ['đọc trang sản phẩm trên Web FPTShop', col['rVA'], col['iVA'], 1], ['đọc thông số trang sản phẩm trên Web FPTShop', col['rAT'], col['iAT'], 0], ['đọc SKU trên PIM portal', col['rPS'], col['iPS'], 0], ['đọc UPC trên PIM portal', col['rPU'], col['iPU'], 0], ['đọc khung thông số trên PIM portal', col['rPT'], col['iPT'], 0]] if r and r[0] and ((cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '') if soft == 0 else cell_text(map_value('tool_error', (i or [None])[0], '')) in ['auth', 'not_permitted', 'sso_required', 'sso_relogin', 'timeout', 'policy', 'schema', 'ssrf'])]"
+              },
+              {
+                "as": "error_lines",
+                "expr": "[(('Monitor chưa có quyền ' + x[0] + '.') if (k == 'not_permitted' or c in ['upstream_forbidden', 'forbidden'] or h == '403') else (('Phiên đăng nhập công ty của Monitor chưa sẵn sàng khi ' + x[0] + '.') if (k in ['auth', 'sso_required', 'sso_relogin'] or c in ['upstream_unauthorized', 'unauthenticated', 'session_expired', 'pat_missing'] or h == '401') else ('Lỗi hệ thống khi ' + x[0] + ' (' + (('HTTP ' + h) if h else (c or k or 'lỗi')) + ').'))) for x in col['fails'] for f in [x[1]] for k in [cell_text(map_value('reason', f, '')) or cell_text(map_value('tool_error', f, '')) or cell_text(map_value('tool_error', x[2], ''))] for c in [cell_text(map_value('code', f, ''))] for h in [regex_extract(cell_text(map_value('error', f, '')), 'status: ([0-9]{3})', 1)]] + [('Lỗi hệ thống khi đọc ảnh ' + cell_text(e['file']) + ': ' + cell_text(e['why']) + '.') for e in (col['image_errors'] or [])]"
+              },
+              {
+                "as": "lookup_failed",
+                "expr": "len(col['error_lines']) > 0"
+              },
+              {
+                "as": "fe_read",
+                "expr": "bool(col['go']) and cell_text(col['fe_slug']) != '' and (cell_text(map_value('skuCode', col['fe_item'], '')) != '' or len(map_value('groups', col['fe_item'], []) or []) > 0)"
+              },
+              {
+                "as": "product_found",
+                "expr": "(bool(col['upc_found']) if col['upc_only'] else True) and col['fe_read']"
+              },
+              {
+                "as": "pim_found",
+                "expr": "cell_text(map_value('sku', col['sku_item'], '')) != '' or len(map_value('attributeValues', col['sku_item'], []) or []) > 0"
+              },
+              {
+                "as": "ref_sku",
+                "expr": "cell_text(map_value('refSKU', col['sku_item'], ''))"
+              },
+              {
+                "as": "is_used",
+                "expr": "bool(col['used_device']) or len(cell_text(col['sku'])) >= 12 or regex_match(cell_text(col['fe_slug']), '(?i)^may-doi-tra/')"
+              },
+              {
+                "as": "sku_label",
+                "expr": "('máy đổi trả' + ((' (SKU hàng mới ' + col['ref_sku'] + ')') if col['ref_sku'] != '' else '')) if col['is_used'] else cell_text(col['sku'])"
+              },
+              {
+                "as": "app",
+                "expr": "col['channel'] == 'app'"
+              },
+              {
+                "as": "fe_list",
+                "expr": "[{'p': fold_text(cell_text(map_value('propertyName', a, ''))), 'display': cell_text(map_value('displayName', a, '')), 'group': cell_text(map_value('groupName', g, '')), 'values': [t for v in (map_value('values', a, []) or []) if v for t in [cell_text(map_value('value', v, '')) or cell_text(map_value('displayValue', v, ''))] if t != ''], 'disp': [t for v in (map_value('values', a, []) or []) if v for t in [cell_text(map_value('displayValue', v, '')) or cell_text(map_value('value', v, ''))] if t != '']} for g in (map_value('groups', col['fe_item'], []) or []) if g for a in (map_value('attributes', g, []) or []) if a and cell_text(map_value('propertyName', a, '')) != '']"
+              },
+              {
+                "as": "sku_rows",
+                "expr": "[{'p': fold_text(cell_text(map_value('propertyName', r, ''))), 'display': cell_text(map_value('propertyDisplayName', r, '')), 'v': ((cell_text(map_value('value', r, '')) + ' ' + (cell_text(map_value('name', r, '')) or cell_text(map_value('unit', r, '')))) if cell_text(map_value('unit', r, '')) != '' else (cell_text(map_value('name', r, '')) or cell_text(map_value('value', r, ''))))} for r in (map_value('attributeValues', col['sku_item'], []) or []) if r and cell_text(map_value('propertyName', r, '')) != '']"
+              },
+              {
+                "as": "sku_props",
+                "expr": "[p for k, p in enumerate([x['p'] for x in col['sku_rows']]) if p not in [x['p'] for x in col['sku_rows']][:k]]"
+              },
+              {
+                "as": "upc_rows",
+                "expr": "[{'p': p, 'display': cell_text(map_value('propertyDisplayName', r, '')), 'v': ((cell_text(map_value('value', r, '')) + ' ' + (cell_text(map_value('name', r, '')) or cell_text(map_value('unit', r, '')))) if cell_text(map_value('unit', r, '')) != '' else (cell_text(map_value('name', r, '')) or cell_text(map_value('value', r, ''))))} for r in (map_value('attributeValues', col['upc_item'], []) or []) if r and cell_text(map_value('propertyName', r, '')) != '' and num(map_value('productUnitId', r, 0) or 0) == 0 for p in [fold_text(cell_text(map_value('propertyName', r, '')))] if p not in col['sku_props']]"
+              },
+              {
+                "as": "pim_rows",
+                "expr": "[x for x in col['sku_rows'] + col['upc_rows'] if cell_text(x['v']) != '']"
+              },
+              {
+                "as": "tpl_leaves",
+                "expr": "[{'p': fold_text(cell_text(map_value('propertyName', l, ''))), 'label': cell_text(map_value('label', l, '')), 'group': cell_text(map_value('groupName', l, '')) or cell_text(map_value('label', it2, ''))} for t in (col['tpl_items'] or []) if t for c in (map_value('items', t, []) or []) if c for it2 in (map_value('items', c, []) or []) if it2 for l in ((map_value('list', it2, []) or []) if len(map_value('list', it2, []) or []) > 0 else [it2]) if l and cell_text(map_value('propertyName', l, '')) != '']"
+              },
+              {
+                "as": "fe_props",
+                "expr": "[p for k, p in enumerate([x['p'] for x in col['fe_list']]) if p not in [x['p'] for x in col['fe_list']][:k]]"
+              },
+              {
+                "as": "all_ids",
+                "expr": "col['fe_props'] + [x['p'] for x in col['pim_rows']] + [x['p'] for x in col['tpl_leaves']]"
+              },
+              {
+                "as": "all_props",
+                "expr": "[p for k, p in enumerate(col['all_ids']) if p not in col['all_ids'][:k]]"
+              },
+              {
+                "as": "names",
+                "expr": "[{'p': p, 'name': (tp[0]['label'] if len(tp) > 0 and tp[0]['label'] != '' else '') or (fe[0]['display'] if len(fe) > 0 else '') or (pm[0]['display'] if len(pm) > 0 else '') or p, 'group': (tp[0]['group'] if len(tp) > 0 else '') or (fe[0]['group'] if len(fe) > 0 else ''), 'fs': [fold_text(n) for n in [x['label'] for x in tp] + [x['display'] for x in fe] + [x['display'] for x in pm] if n != '']} for p in col['all_props'] for fe in [[x for x in col['fe_list'] if x['p'] == p]] for tp in [[x for x in col['tpl_leaves'] if x['p'] == p]] for pm in [[x for x in col['pim_rows'] + col['sku_rows'] + col['upc_rows'] if x['p'] == p]]]"
+              },
+              {
+                "as": "named_props",
+                "expr": "[x['p'] for x in col['names'] if any([regex_match(f, '(^|[^a-z0-9])' + t + '([^a-z0-9]|$)') for f in x['fs'] for t in (col['named_terms'] or [])])]"
+              },
+              {
+                "as": "img_matches",
+                "expr": "[{'p': x['p'], 'pairs': [pr for pr in (col['img_pairs'] or []) if any([pr['fl'] == f or (len(pr['fl']) >= 3 and (pr['fl'] in f or f in pr['fl'])) for f in x['fs']])]} for x in col['names']] if col['app'] else []"
+              },
+              {
+                "as": "img_props",
+                "expr": "[m['p'] for m in col['img_matches'] if len(m['pairs']) > 0]"
+              },
+              {
+                "as": "compare_ids",
+                "expr": "(col['named_props'] if len(col['named_props']) > 0 else col['fe_props']) + col['img_props']"
+              },
+              {
+                "as": "compare_props",
+                "expr": "[p for k, p in enumerate(col['compare_ids']) if p not in col['compare_ids'][:k]]"
+              },
+              {
+                "as": "spec_rows",
+                "expr": "[r for r in [{'p': p, 'name': nm['name'], 'group': nm['group'], 'pim': join_text(pv, ', ') or '—', 'fe': (join_text(fv, ', ') or '—') if col['fe_read'] else 'chưa đọc', 'img': (join_text([pr['value'] if pr['readable'] else 'mờ, không đọc chắc' for pr in ip], '; ') or '—') if col['app'] else '', 'named': p in col['named_props'], 'state': ('unchecked' if not col['pim_found'] else ('skip' if len(pv) == 0 and len(fv) == 0 and len(ip) == 0 and p not in col['named_props'] else ('be_missing' if len(pv) == 0 else ('fe_missing' if col['fe_read'] and len(fv) == 0 else ('value_mismatch' if col['fe_read'] and ps != fs and ps != ds else ('image_mismatch' if col['app'] and len(irs) > 0 and iv != ps else ('image_missing' if col['app'] and len(ip) == 0 and p in col['named_props'] else ('unchecked' if col['app'] and len(ip) > 0 and len(irs) == 0 else ('unchecked' if not col['fe_read'] and not col['app'] else 'ok')))))))))} for p in col['compare_props'] for nm in [([x for x in col['names'] if x['p'] == p] + [{'name': p, 'group': ''}])[0]] for pv in [[x['v'] for x in col['pim_rows'] if x['p'] == p]] for fe in [[x for x in col['fe_list'] if x['p'] == p]] for fv in [[v for x in fe for v in x['values']]] for fdv in [[v for x in fe for v in x['disp']]] for ip in [[pr for m in col['img_matches'] if m['p'] == p for pr in m['pairs']]] for irs in [[pr for pr in ip if pr['readable']]] for ps in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in pv])] for fs in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in fv])] for ds in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in fdv])] for iv in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for pr in irs for v in split_text(text_replace(pr['value'], ';', ', '), ', ')])]] if r['state'] != 'skip']"
+              },
+              {
+                "as": "state_labels",
+                "expr": "{'ok': 'Khớp', 'fe_missing': 'Web không hiển thị', 'value_mismatch': 'Web khác PIM', 'be_missing': 'PIM chưa có giá trị', 'image_mismatch': 'Ảnh App khác PIM', 'image_missing': 'Ảnh App không có thông số này', 'unchecked': 'Chưa đối chiếu được'}"
+              },
+              {
+                "as": "rows",
+                "expr": "[{**r, 'state_text': map_value(r['state'], col['state_labels'], r['state'])} for r in col['spec_rows']]"
+              },
+              {
+                "as": "n_compared",
+                "expr": "len(col['rows'])"
+              },
+              {
+                "as": "n_mismatch",
+                "expr": "len([r for r in col['rows'] if r['state'] in ['fe_missing', 'value_mismatch', 'be_missing', 'image_mismatch', 'image_missing']])"
+              },
+              {
+                "as": "n_unchecked",
+                "expr": "len([r for r in col['rows'] if r['state'] == 'unchecked'])"
+              },
+              {
+                "as": "n_ok",
+                "expr": "len([r for r in col['rows'] if r['state'] == 'ok'])"
+              },
+              {
+                "as": "spec_line",
+                "expr": "[(r['name'] + ': PIM «' + r['pim'] + '», web «' + r['fe'] + '»' + ((', ảnh App «' + r['img'] + '»') if col['app'] else '') + ' — ' + r['state_text'] + '.') for r in col['rows']]"
+              },
+              {
+                "as": "mismatch_lines",
+                "expr": "[l for r, l in zip(col['rows'], col['spec_line']) if r['state'] in ['fe_missing', 'value_mismatch', 'be_missing', 'image_mismatch', 'image_missing']]"
+              },
+              {
+                "as": "unchecked_lines",
+                "expr": "[l for r, l in zip(col['rows'], col['spec_line']) if r['state'] == 'unchecked']"
+              },
+              {
+                "as": "ok_names",
+                "expr": "join_text([r['name'] for r in col['rows'] if r['state'] == 'ok'], ', ')"
+              },
+              {
+                "as": "pim_note",
+                "expr": "'' if col['pim_found'] or not col['go'] else ((' Chưa tìm thấy mã máy đổi trả trên PIM portal (không đối chiếu sang SKU hàng mới).') if col['is_used'] else (' Chưa tìm thấy SKU ' + cell_text(col['sku']) + ' trên PIM portal.'))"
+              },
+              {
+                "as": "default_note",
+                "expr": "(' Link không có ?sku=, đã đối chiếu SKU mặc định ' + cell_text(col['sku_label']) + ' của trang.') if col['default_used'] else ''"
+              },
+              {
+                "as": "app_unusable",
+                "expr": "bool(col['app']) and bool(col['go_images']) and num(col['app_image_count'] or 0) == 0"
+              },
+              {
+                "as": "state",
+                "expr": "('ticket_unreadable' if not col['ticket_read'] else ('need_input' if not col['has_ref'] or not col['has_spec_or_bug'] else ('need_media' if not col['has_media'] else ('no_monitor' if not col['has_monitor'] else ('lookup_error' if col['lookup_failed'] else ('need_input' if col['upc_many'] else ('product_unresolved' if not col['product_found'] else ('need_media' if col['app'] and (col['app_unusable'] or not col['go_images']) else 'checked'))))))))"
+              },
+              {
+                "as": "missing_lines",
+                "expr": "(['Ticket chưa có link trang sản phẩm hoặc mã SKU.'] if not col['has_ref'] else []) + (['Ticket chưa nêu thông số nào sai / thiếu hoặc lỗi gì trên trang chi tiết sản phẩm.'] if not col['has_spec_or_bug'] else []) + (['Ticket chưa có ảnh chụp màn chi tiết sản phẩm.'] if not col['has_media'] else []) + ([('Ticket chỉ có mã UPC ' + cell_text(col['upc_in']) + ' mà UPC này có ' + str(col['upc_sku_count']) + ' SKU (' + cell_text(col['upc_skus_text']) + ') — chưa biết SKU cần kiểm.')] if col['upc_many'] and col['has_ref'] and col['has_spec_or_bug'] else [])"
+              },
+              {
+                "as": "media_lines",
+                "expr": "(['Ticket chưa có ảnh chụp màn chi tiết sản phẩm.'] if not col['has_media'] else []) + (['Ảnh đính kèm chưa có màn chi tiết sản phẩm trên App đọc được (' + (cell_text(col['unusable_text']) or join_text([cell_text(u['file']) + ': ' + cell_text(u['why']) for u in (col['image_not_read'] or [])], '; ') or 'không có ảnh PNG/JPEG đọc được') + ').'] if col['has_media'] and col['app'] else [])"
+              },
+              {
+                "as": "product_line",
+                "expr": "('Không tìm thấy UPC ' + cell_text(col['upc_in']) + ' trên PIM portal.') if col['upc_only'] and not col['upc_found'] else ('Không tìm thấy sản phẩm trên Web FPTShop theo link / mã SKU ' + (cell_text(col['sku_label']) or 'trong ticket') + '.')"
+              },
+              {
+                "as": "channel_label",
+                "expr": "'App (ảnh requester)' if col['app'] else 'Web'"
+              },
+              {
+                "as": "fe_item",
+                "expr": "None"
+              },
+              {
+                "as": "sku_item",
+                "expr": "None"
+              },
+              {
+                "as": "upc_item",
+                "expr": "None"
+              },
+              {
+                "as": "tpl_items",
+                "expr": "None"
+              },
+              {
+                "as": "img_pairs",
+                "expr": "None"
+              },
+              {
+                "as": "image_errors",
+                "expr": "None"
+              },
+              {
+                "as": "image_not_read",
+                "expr": "None"
+              },
+              {
+                "as": "rUO",
+                "expr": "None"
+              },
+              {
+                "as": "iUO",
+                "expr": "None"
+              },
+              {
+                "as": "rUS",
+                "expr": "None"
+              },
+              {
+                "as": "iUS",
+                "expr": "None"
+              },
+              {
+                "as": "rSR",
+                "expr": "None"
+              },
+              {
+                "as": "iSR",
+                "expr": "None"
+              },
+              {
+                "as": "rVA",
+                "expr": "None"
+              },
+              {
+                "as": "iVA",
+                "expr": "None"
+              },
+              {
+                "as": "rAT",
+                "expr": "None"
+              },
+              {
+                "as": "iAT",
+                "expr": "None"
+              },
+              {
+                "as": "rPS",
+                "expr": "None"
+              },
+              {
+                "as": "iPS",
+                "expr": "None"
+              },
+              {
+                "as": "rPU",
+                "expr": "None"
+              },
+              {
+                "as": "iPU",
+                "expr": "None"
+              },
+              {
+                "as": "rPT",
+                "expr": "None"
+              },
+              {
+                "as": "iPT",
+                "expr": "None"
+              }
+            ]
           }
         },
         "s03a_detect": {
           "inputs": {
             "facts": [
               {
-                "cms_images": "${s02a_get_product_config.images.0 || ''}",
-                "match": "${s02b_compare.reconciled.0._match}"
+                "n_compared": "${s02e_spec_compare.rows_derived.0.n_compared}",
+                "n_mismatch": "${s02e_spec_compare.rows_derived.0.n_mismatch}",
+                "n_unchecked": "${s02e_spec_compare.rows_derived.0.n_unchecked}",
+                "state": "${s02e_spec_compare.rows_derived.0.state}"
               }
             ]
           },
@@ -1228,82 +2456,402 @@
               {
                 "conditions": [
                   {
-                    "column": "match",
+                    "column": "state",
                     "op": "==",
-                    "value": "match"
-                  },
-                  {
-                    "column": "cms_images",
-                    "op": "!=",
-                    "value": ""
+                    "value": "ticket_unreadable"
                   }
                 ],
-                "id": "cms_matches_ui",
-                "reason": "Bước 4.2: CMS có cấu hình chi tiết sản phẩm khớp sản phẩm trên giao diện → Bước 8: phản hồi Requester (CMS khớp UI)",
+                "id": "ticket_unreadable",
+                "reason": "Chưa đọc được ticket — chưa tra, chưa chuyển giao; AMS kiểm quyền đọc ticket của kết nối Jira chủ quy trình rồi chạy lại",
                 "severity": "info"
               },
               {
                 "conditions": [
                   {
-                    "column": "match",
-                    "op": "!=",
-                    "value": "match"
+                    "column": "state",
+                    "op": "==",
+                    "value": "need_input"
                   }
                 ],
-                "id": "cms_differs",
-                "reason": "Bước 4.2: sản phẩm trên giao diện không có cấu hình tương ứng trên CMS → Bước 5: gán PL (khác) — AMS chọn PL",
+                "id": "need_input",
+                "reason": "Thiếu thông tin — ticket chưa đủ link / SKU sản phẩm hoặc thông số / mô tả lỗi; chưa so thông số, chuyển WF-W1-04 xin Requester bổ sung",
                 "severity": "info"
               },
               {
                 "conditions": [
                   {
-                    "column": "match",
+                    "column": "state",
                     "op": "==",
-                    "value": "match"
-                  },
-                  {
-                    "column": "cms_images",
-                    "op": "==",
-                    "value": ""
+                    "value": "need_media"
                   }
                 ],
-                "id": "cms_missing_config",
-                "reason": "Bước 4.2: CMS chưa có cấu hình chi tiết sản phẩm → Bước 5: gán PL (khác) — AMS chọn PL",
+                "id": "need_media",
+                "reason": "Thiếu ảnh — ticket chưa có ảnh chụp màn chi tiết sản phẩm đọc được; chưa kết luận, chuyển WF-W1-04 xin Requester bổ sung",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "no_monitor"
+                  }
+                ],
+                "id": "no_monitor",
+                "reason": "Chưa có Monitor — mọi lời đọc trang FPTShop và PIM portal phải mang phiên đăng nhập của Monitor; chưa tra, chưa chuyển giao, AMS gắn Monitor rồi chạy lại",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "lookup_error"
+                  }
+                ],
+                "id": "lookup_error",
+                "reason": "Chưa tra được — đọc dữ liệu qua aegis / tải hoặc đọc ảnh lỗi (lỗi hệ thống hoặc quyền của Monitor, không phải lỗi của requester); chưa kết luận, chuyển WF-W1-04 để Monitor kiểm tra rồi chạy lại",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "product_unresolved"
+                  }
+                ],
+                "id": "product_unresolved",
+                "reason": "Không tìm thấy sản phẩm theo link / mã trong ticket → Bước 8: chuyển WF-W1-04 xin Requester gửi lại link hoặc mã SKU đúng",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "checked"
+                  },
+                  {
+                    "column": "n_mismatch",
+                    "op": ">",
+                    "value": 0
+                  }
+                ],
+                "id": "spec_mismatch",
+                "reason": "Bước 4.2: thông số trên trang (web / ảnh App) lệch PIM portal hoặc PIM chưa có giá trị → Bước 5: chuyển WF-W1-02 gán PL (PL chưa nêu — AMS chọn PL)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "checked"
+                  },
+                  {
+                    "column": "n_mismatch",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "n_unchecked",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "n_compared",
+                    "op": ">",
+                    "value": 0
+                  }
+                ],
+                "id": "spec_match",
+                "reason": "Bước 4.2: thông số trên trang khớp PIM portal (PIM khớp UI) → Bước 8: chuyển WF-W1-04 phản hồi Requester",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "checked"
+                  },
+                  {
+                    "column": "n_mismatch",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "n_unchecked",
+                    "op": ">",
+                    "value": 0
+                  }
+                ],
+                "id": "spec_unchecked",
+                "reason": "Bước 4.2: không thấy lệch nhưng còn thông số chưa đối chiếu được (thiếu nguồn) → chuyển WF-W1-02 để AMS kiểm tay và chọn PL",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "checked"
+                  },
+                  {
+                    "column": "n_compared",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "manual_check",
+                "reason": "Không có thông số nào để so (trang và PIM không có thông số khớp ticket) — không chuyển giao, AMS kiểm tay",
                 "severity": "info"
               }
             ]
           }
         },
-        "s03b_handoff": {
-          "guard": "s03a_detect.decisions.0.check_id != 'cms_matches_ui'",
+        "s03b_result": {
+          "guard": "s02e_spec_compare.rows_derived.0.state == 'checked' and s02e_spec_compare.rows_derived.0.n_compared > 0",
+          "inputs": {
+            "rows": "${s02e_spec_compare.rows_derived.0.rows}"
+          },
           "params": {
+            "columns": [
+              {
+                "as": "Thông số",
+                "field": "name"
+              },
+              {
+                "as": "Nhóm",
+                "field": "group"
+              },
+              {
+                "as": "PIM portal",
+                "field": "pim"
+              },
+              {
+                "as": "Web FPTShop",
+                "field": "fe"
+              },
+              {
+                "as": "Ảnh App",
+                "field": "img"
+              },
+              {
+                "as": "Trạng thái",
+                "field": "state_text"
+              }
+            ]
+          }
+        },
+        "s03c_evidence": {
+          "guard": "s03a_detect.decisions.0.check_id in ['spec_mismatch', 'spec_unchecked']",
+          "inputs": {
+            "filename": "inc-02-2-evidence-${run_id}.png",
+            "header": [
+              {
+                "channel": "${s02e_spec_compare.rows_derived.0.channel_label}",
+                "conclusion": "${s03a_detect.decisions.0.reason}",
+                "sku": "${s02e_spec_compare.rows_derived.0.sku_label}"
+              }
+            ],
+            "rows": "${s03b_result.rows_templated}",
+            "source_note": "Đọc qua aegis lúc chạy (ict-product-search, ict-product-read, ict-pim-portal-read; ảnh App: tệp đính kèm của ticket qua OCR) — không phải ảnh chụp màn hình.",
+            "title": "INC-02.2 — so thông số PIM portal ↔ trang sản phẩm — ${issue_key}"
+          },
+          "params": {
+            "columns": [
+              "Thông số",
+              "Nhóm",
+              "PIM portal",
+              "Web FPTShop",
+              "Ảnh App",
+              "Trạng thái"
+            ],
+            "info": [
+              {
+                "from": "sku",
+                "label": "SKU"
+              },
+              {
+                "from": "channel",
+                "label": "Kênh"
+              },
+              {
+                "from": "conclusion",
+                "label": "Kết luận"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.1.0"
+          }
+        },
+        "s03d_ticket_note": {
+          "inputs": {
+            "rows": [
+              {
+                "channel_label": "${s02e_spec_compare.rows_derived.0.channel_label}",
+                "check_id": "${s03a_detect.decisions.0.check_id}",
+                "default_note": "${s02e_spec_compare.rows_derived.0.default_note}",
+                "error_lines": "${s02e_spec_compare.rows_derived.0.error_lines}",
+                "evidence_ref": "${s03c_evidence.report.ref?}",
+                "media_lines": "${s02e_spec_compare.rows_derived.0.media_lines}",
+                "mismatch_lines": "${s02e_spec_compare.rows_derived.0.mismatch_lines}",
+                "missing_lines": "${s02e_spec_compare.rows_derived.0.missing_lines}",
+                "n_compared": "${s02e_spec_compare.rows_derived.0.n_compared}",
+                "n_mismatch": "${s02e_spec_compare.rows_derived.0.n_mismatch}",
+                "ok_names": "${s02e_spec_compare.rows_derived.0.ok_names}",
+                "pim_note": "${s02e_spec_compare.rows_derived.0.pim_note}",
+                "product_line": "${s02e_spec_compare.rows_derived.0.product_line}",
+                "reason": "${s03a_detect.decisions.0.reason?}",
+                "sku_label": "${s02e_spec_compare.rows_derived.0.sku_label}",
+                "typed_note": "${s00c_inputs.rows_derived.0.typed_note}",
+                "unchecked_lines": "${s02e_spec_compare.rows_derived.0.unchecked_lines}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "evidence_ref",
+                "expr": "cell_text(col['evidence_ref'])"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "(('Kết quả so thông số SKU ' + cell_text(col['sku_label']) + ' giữa PIM portal và trang ' + cell_text(col['channel_label']) + ': lệch ' + str(col['n_mismatch']) + '/' + str(col['n_compared']) + ' thông số. ' + join_text(col['mismatch_lines'] or [], ' ') + ((' Chưa đối chiếu được: ' + join_text(col['unchecked_lines'], ' ')) if len(col['unchecked_lines'] or []) > 0 else '') + cell_text(col['default_note']) + cell_text(col['typed_note'])) if col['check_id'] == 'spec_mismatch' else (('Chưa đối chiếu được thông số SKU ' + cell_text(col['sku_label']) + ' giữa PIM portal và trang ' + cell_text(col['channel_label']) + ' (không thấy lệch). ' + join_text(col['unchecked_lines'] or [], ' ') + cell_text(col['pim_note']) + cell_text(col['default_note']) + cell_text(col['typed_note'])) if col['check_id'] == 'spec_unchecked' else ''))"
+              },
+              {
+                "as": "reply_result",
+                "expr": "(('Đã kiểm tra thông số SKU ' + cell_text(col['sku_label']) + ' trên PIM portal và trang ' + cell_text(col['channel_label']) + ': khớp (' + str(col['n_compared']) + ' thông số).') if col['check_id'] == 'spec_match' else ('Chưa kiểm tra được thông số sản phẩm vì ticket còn thiếu thông tin.' if col['check_id'] == 'need_input' else ('Chưa kiểm tra được thông số sản phẩm vì chưa có ảnh chụp màn chi tiết sản phẩm đọc được.' if col['check_id'] == 'need_media' else ('Không tìm thấy sản phẩm theo link / mã trong ticket.' if col['check_id'] == 'product_unresolved' else ('Quy trình kiểm tra thông số sản phẩm chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.' if col['check_id'] == 'lookup_error' else '')))))"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "(('Các thông số ' + cell_text(col['ok_names']) + ' trên trang sản phẩm đúng với dữ liệu trên PIM portal.' + cell_text(col['default_note']) + cell_text(col['typed_note'])) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
+              },
+              {
+                "as": "reply_action",
+                "expr": "('Anh/chị làm mới trang sản phẩm rồi kiểm tra lại; nếu vẫn sai, chụp lại màn hình kèm link và mã SKU vào ticket.' if col['check_id'] == 'spec_match' else ('Anh/chị bổ sung vào ticket: link trang sản phẩm hoặc mã SKU, ảnh chụp màn chi tiết sản phẩm và tên thông số bị sai / thiếu (hoặc mô tả lỗi).' if col['check_id'] == 'need_input' else ('Anh/chị đính kèm ảnh chụp màn chi tiết sản phẩm rõ nét (JPG/PNG, dưới 3 MB) vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị kiểm tra và gửi lại link trang sản phẩm hoặc mã SKU đúng.' if col['check_id'] == 'product_unresolved' else ('Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống (PIM portal, trang FPTShop, tải / đọc ảnh), rồi chạy lại quy trình.' if col['check_id'] == 'lookup_error' else '')))))"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "'Dear anh/chị [~reporter],' if col['check_id'] in ['need_input', 'need_media', 'product_unresolved', 'spec_match'] else ''"
+              },
+              {
+                "as": "mismatch_lines",
+                "expr": "None"
+              },
+              {
+                "as": "unchecked_lines",
+                "expr": "None"
+              },
+              {
+                "as": "error_lines",
+                "expr": "None"
+              },
+              {
+                "as": "missing_lines",
+                "expr": "None"
+              },
+              {
+                "as": "media_lines",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        "s03e_reply_handoff": {
+          "guard": "s03a_detect.decisions.0.check_id in ['need_input', 'need_media', 'product_unresolved', 'spec_match', 'lookup_error']",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
             "business_keys": [
-              "pl"
+              "result",
+              "cause",
+              "requester_action",
+              "greeting"
             ],
             "handoff_inputs": {
+              "cause": "${s03d_ticket_note.rows_derived.0.reply_cause}",
+              "greeting": "${s03d_ticket_note.rows_derived.0.reply_greeting}",
               "issue_key": "${issue_key}",
-              "issue_type": "${issue_type}",
-              "pl": "${pl || s03a_detect.decisions.0.check_id}",
-              "project_key": "${project_key}"
+              "keep_status": true,
+              "requester_action": "${s03d_ticket_note.rows_derived.0.reply_action}",
+              "result": "${s03d_ticket_note.rows_derived.0.reply_result}"
             },
-            "item_key": "${issue_key}:conclusion",
-            "single_card": true
+            "item_key": "${issue_key}:reply",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_04"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
             "version": "1.3.0"
-          }
+          },
+          "title": "Khớp / thiếu thông tin / lỗi tra → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)"
         },
-        "s03c_handoff": {
-          "guard": "s03a_detect.decisions.0.check_id == 'cms_matches_ui'",
+        "s03f_handoff": {
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "reason": "${s03a_detect.decisions.0.reason}. Lý do đọc ticket: ${s00b_media_check.rows_derived.0.ticket_error_text}.",
+                "when": "s03a_detect.decisions.0.check_id == 'ticket_unreadable'"
+              },
+              {
+                "reason": "${s03a_detect.decisions.0.reason}.",
+                "when": "s03a_detect.decisions.0.check_id == 'no_monitor'"
+              },
+              {
+                "reason": "${s03a_detect.decisions.0.reason}. ${s03d_ticket_note.rows_derived.0.reply_cause} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                "when": "s03a_detect.decisions.0.check_id == 'lookup_error'"
+              },
+              {
+                "reason": "${s03a_detect.decisions.0.reason}.",
+                "when": "s03a_detect.decisions.0.check_id == 'manual_check'"
+              }
+            ],
+            "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
+            "unless": "s03a_detect.decisions.0.check_id in ['need_input', 'need_media', 'product_unresolved', 'spec_match']"
+          },
+          "guard": "s03a_detect.decisions.0.check_id in ['spec_mismatch', 'spec_unchecked']",
           "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee_team",
+              "pl",
+              "monitor",
+              "ticket_note"
+            ],
             "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
+              "assignee_team": "",
+              "evidence_filename": "inc-02-2-evidence-${run_id}.png",
+              "evidence_ref": "${s03d_ticket_note.rows_derived.0.evidence_ref}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl": "${pl || ''}",
+              "project_key": "${project_key}",
+              "ticket_note": "${s03d_ticket_note.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          },
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "title": "Lệch / chưa đối chiếu được → WF-W1-02 (Bước 5: gán PL, đính ảnh bằng chứng, ghi chú)"
         }
       },
-      "version": "1.0.4"
+      "version": "1.2.0"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [

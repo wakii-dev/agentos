@@ -15,6 +15,7 @@ import pytest
 from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import load_pack
 from services.tests._golden_fake_engine import compile_workflows, run_golden
+from services.tests._w4_inc022_doubles import doubles as _w4_doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w4-channel-integration-check"
@@ -93,12 +94,14 @@ ALL = (("wf_ams_inc_02_1", "fptshop"), ("wf_ams_inc_02_2", "fptshop"),
 
 
 @pytest.mark.parametrize(("wf", "tenant"), ALL)
-def test_every_w4_golden_passes_and_its_broken_case_exits_non_zero(tmp_path, wf, tenant):
+def test_every_w4_golden_passes_and_its_broken_case_exits_non_zero(tmp_path, monkeypatch, wf, tenant):
+    # #2389: INC-02.2 reads the requester's App pictures — its OCR / image-read doubles (others: none)
+    kw = _w4_doubles(monkeypatch, wf)
     workflows = compile_workflows(load_pack(PACK_ID), tenant)
     code, scores, _ = run_golden(GOLDEN / f"{wf}.jsonl", tmp_path / "ok", workflows,
-                                 tenant=tenant)
+                                 tenant=tenant, **kw)
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["unapproved_writes"] == 0 and scores["metrics"]["pii_hits"] == 0
     code, _, _ = run_golden(GOLDEN / f"{wf}_broken.jsonl", tmp_path / "broken", workflows,
-                            tenant=tenant)
+                            tenant=tenant, **kw)
     assert code == 1
