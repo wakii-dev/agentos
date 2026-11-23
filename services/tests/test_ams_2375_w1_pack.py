@@ -214,4 +214,4 @@ def test_s07c_caps_the_automatic_reruns_at_ten_a_day():
 
 
 def test_w1_01_version():
-    assert _w1_01()["version"] == "1.60.1"  # #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap
+    assert _w1_01()["version"] == "1.60.2"  # #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap
