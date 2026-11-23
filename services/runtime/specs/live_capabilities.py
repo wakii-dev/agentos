@@ -230,7 +230,8 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         description=(
             "Đọc danh sách từ API của một cổng web bằng phiên đăng nhập đã lưu của "
             "chính người chạy (chỉ GET, đúng địa chỉ của cổng). Phiên hết hạn ⇒ tự làm "
-            "mới; không làm mới được ⇒ chờ người chạy đăng nhập lại."
+            "mới; không làm mới được ⇒ chờ người chạy đăng nhập lại. Có thể gọi theo "
+            "từng dòng của một bảng đầu vào."
         ),
         params=(
             LiveParam("portal", "string", "Cổng trong danh mục (mã hệ thống)",
@@ -249,6 +250,11 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
             LiveParam("page_size", "number", "Số dòng mỗi trang (mặc định 50)"),
             LiveParam("max_pages", "number", "Số trang tối đa (mặc định 20)"),
             LiveParam("max_rows", "number", "Số dòng tối đa (mặc định 1000)"),
+            # R-22: one GET per row of an input table, ``{column}`` slots in ``path``.
+            LiveParam("each_input", "string", "Gọi theo từng dòng của bảng đầu vào này "
+                      "(đường dẫn dùng {cột} của dòng)", placeholder="VD: rows"),
+            LiveParam("max_items", "number", "Số dòng tối đa khi gọi theo từng dòng "
+                      "(mặc định 50, tối đa 200)"),
         ),
         needs_session=True,
         session_role="fetch.portal_api",
