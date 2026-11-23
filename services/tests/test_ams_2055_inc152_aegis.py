@@ -227,9 +227,9 @@ def test_the_conclusion_row_and_the_hand_off_to_w1_02():
 
 
 @pytest.mark.parametrize(("pl_in", "pl"), [(None, "PL2.2"), ("PL2.1", "PL2.1")])
-def test_an_empty_assignee_keeps_the_conclusion_line(pl_in, pl):
-    """#2068: the table's assignee is "" ⇒ no assignee handed over, and the note still has
-    its conclusion line (cell_text null-safe)."""
+def test_an_empty_assignee_hands_over_the_pl_without_a_conclusion_line(pl_in, pl):
+    """#2068: the table's assignee is "" ⇒ no assignee handed over; the PL still goes to
+    the handoff, but the ticket note carries no conclusion line (BU expect, cell_text null-safe)."""
     note = _derive("s04d_ticket_text", {
         "issue_key": "TADS-1", "issue_type": "Incident", "order_code": "X",
         "check_id": "points_booked", "reason": "Bước 5: điểm bị book", "pl_row": "PL2.2",
@@ -238,7 +238,7 @@ def test_an_empty_assignee_keeps_the_conclusion_line(pl_in, pl):
         "points_ref": None, "exchange_filename": "exchange-evidence-r.png",
         "points_filename": "points-evidence-r.png"})
     assert note["handoff_pl"] == pl and note["handoff_assignee"] is None
-    assert note["ticket_note"].endswith(f"Kết luận: Bước 5: điểm bị book. Chuyển PL {pl}.")
+    assert "Kết luận" not in note["ticket_note"] and "Chuyển PL" not in note["ticket_note"]
     assert note["evidence_files"] == [{"ref": "minio://a", "filename": "exchange-evidence-r.png"}]
 
 
