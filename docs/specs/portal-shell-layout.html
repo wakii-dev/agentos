@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal shell layout — theme, sidebar thu gọn, thanh trên cùng, lịch sử Hỏi đáp</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warnt { color: var(--warn); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  /* ── Phác giao diện (CSS box, không ASCII/mermaid) ── */
+  .mocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; margin: 16px 0; }
+  .mockbox { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--code-bg); }
+  .mockbox .cap { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .scr { position: relative; display: flex; height: 230px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+  .sb { flex: 0 0 112px; background: #172554; color: #f7faff; padding: 8px 6px; display: flex; flex-direction: column; gap: 5px; font-size: 10px; }
+  .sb.mini { flex-basis: 40px; align-items: center; }
+  .sb .logo { height: 18px; width: 18px; border-radius: 5px; background: #3157d5; display: grid; place-items: center; font-weight: 700; font-size: 10px; }
+  .sb .it { height: 18px; border-radius: 6px; background: rgba(255,255,255,.09); display: flex; align-items: center; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+  .sb .it.on { background: #3157d5; }
+  .sb.mini .it { width: 24px; padding: 0; justify-content: center; }
+  .sb .it i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: rgba(255,255,255,.7); margin-right: 5px; flex: 0 0 auto; }
+  .sb.mini .it i { margin: 0; }
+  .col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .tbar { height: 28px; flex: 0 0 28px; border-bottom: 1px solid var(--line); background: var(--card); display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 10px; position: relative; }
+  .tbar .sq { width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 5px; background: var(--code-bg); display: grid; place-items: center; font-size: 9px; }
+  .tbar .rt { display: flex; gap: 6px; align-items: center; }
+  .tbar .circ { width: 18px; height: 18px; border-radius: 999px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 9px; background: var(--card); }
+  .tbar .av { width: 18px; height: 18px; border-radius: 999px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 9px; font-weight: 700; }
+  .tbar .h { position: absolute; right: -2px; top: 2px; font-size: 9px; color: var(--accent); }
+  .body { flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .blk { border: 1px dashed var(--line); border-radius: 8px; padding: 4px 6px; font-size: 10px; color: var(--muted); background: var(--card); }
+  .blk.f { flex: 1; }
+  .tip { position: absolute; background: #172554; color: #f7faff; border: 1px solid rgba(32,199,217,.35); border-radius: 6px; padding: 3px 7px; font-size: 10px; white-space: nowrap; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+  .menu { position: absolute; right: 6px; top: 32px; width: 150px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 10px; box-shadow: 0 8px 20px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 5px; }
+  .menu b { font-size: 11px; }
+  .menu .out { border-top: 1px solid var(--line); padding-top: 5px; color: var(--err); font-weight: 600; }
+  .kb { display: flex; gap: 8px; flex: 1; min-height: 0; }
+  .kb .hist { flex: 0 0 74px; display: flex; flex-direction: column; gap: 4px; font-size: 9px; }
+  .kb .hist .lbl { display: flex; justify-content: space-between; align-items: center; }
+  .kb .hist .li { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 3px 4px; line-height: 1.25; }
+  .kb .hist .li span { display: block; color: var(--muted); }
+  .kb .chat { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .kb .bar { display: flex; gap: 5px; font-size: 9px; }
+  .kb .bar .btn { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 2px 6px; }
+  .kb .greet { flex: 1; border: 1px dashed var(--line); border-radius: 8px; background: var(--card); display: grid; place-items: center; font-size: 10px; color: var(--muted); }
+  .kb .inp { height: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 9px; color: var(--muted); display: flex; align-items: center; padding: 0 6px; }
+
+  /* Công thức chiều cao */
+  .hbars { display: flex; gap: 28px; align-items: flex-end; margin: 14px 0; flex-wrap: wrap; }
+  .hbar { width: 150px; }
+  .hbar .vp { position: relative; height: 200px; border: 2px solid var(--ink); border-radius: 6px; overflow: visible; background: var(--card); }
+  .hbar .seg { position: absolute; left: 0; right: 0; font-size: 10px; display: flex; align-items: center; justify-content: center; border-bottom: 1px dashed var(--line); }
+  .hbar .over { position: absolute; left: -2px; right: -2px; border: 2px solid var(--err); background: rgba(196,38,74,.18); color: var(--err); font-size: 10px; display: flex; align-items: center; justify-content: center; }
+  .hbar .t { font-size: 12px; font-weight: 600; margin-top: 6px; }
+  .hbar .d { font-size: 11px; color: var(--muted); }
+
+  .stage { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: var(--code-bg); }
+  .stage .h { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .stage .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stage .row .fnode { min-width: 170px; }
+  .nowrap { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Portal shell layout — theme, sidebar thu gọn, thanh trên cùng, lịch sử Hỏi đáp</h1>
+  <div class="sub">Spec slug <code>portal-shell-layout</code> · Owner <code>AnhTNP5@fpt.com</code> · Born 2026-11-17 · Issue: #2308 (GitLab; nhận việc bằng <code>claim.sh</code> sau khi spec được approve) · Frontend <code>services/ui-v2</code> · Nền kiểm chứng: <code>origin/ci</code> @ <code>761257f8</code>, nhánh rebase lên <code>06190db8</code> (2 commit sau đó không chạm file spec nhắc) (kiểm lại 2026-11-20; bản đầu soạn trên <code>f031d097</code>)</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>Initial draft (bản nháp, chưa vào <code>docs/specs/</code>). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-19</td><td>Áp quyết định của B cho OQ-1…OQ-9 và gán issue #2308. OQ-1: phương án A (một cờ, hai nút ở mọi độ rộng). OQ-2: chấp nhận giải "Theo hệ thống" bằng JS (rủi ro script bị chặn đã ghi), khoá <code>agentos-v3.theme</code>, thêm T-13 sửa hai tài liệu quy ước đang ghi <code>aops.theme</code> (phần "có viết ADR hay không" được chốt lại ở dòng 2026-11-19 lượt 2 bên dưới). OQ-3: tooltip tiêu đề hội thoại dùng <code>title</code> gốc, tách biệt với tooltip tên mục sidebar (R-2c). OQ-4/5/6/7: ghi vào Non-goals, không có task. OQ-8: <code>SelectInput</code>. OQ-9: chấp nhận. Thêm T-13. Không đổi số R-id/T-id/AD-id cũ. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-19 (lượt 2)</td><td>B đảo lại OQ-2(b), chọn phương án A: <b>VIẾT ADR-0108</b> (khoá <code>agentos-v3.*</code> + hợp đồng <code>data-theme</code>), vì ADR-0003 dòng 64 đòi ADR cho khoá ngoài <code>aops.*</code> và rules G4.1.7 đòi ADR trước khi code khi lệch quy ước. Vẫn dùng <code>agentos-v3.theme</code> và vẫn sửa hai file quy ước (T-13). Thêm <b>T-14</b> (đặt bản nháp <code>tmp/spec-drafts/0108-v3-browser-storage-namespace-and-theme.md</code> vào <code>docs/roadmap/decisions/</code>, Status Proposed, B ký trước khi merge code ghi khoá mới). Task ghi khoá localStorage (T-1, T-3, T-4, T-5, T-7) và T-11, T-13 thêm Depends T-14; thêm exit gate và hàng Verification cho ADR; sửa các chỗ cũ nói "không viết ADR". Không đổi số R/T/AD cũ. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-20</td><td>Kiểm lại số liệu trên <code>origin/ci</code> <code>761257f8</code>. Không commit nào giữa <code>f031d097</code> và <code>761257f8</code> chạm các file mã spec nhắc, nên mọi fact về mã giữ nguyên. Đổi: (1) <b>số ADR 0108 → 0110</b>, vì 0108 (<code>portal-api-source-via-session</code>) và 0109 (<code>sod-exception-per-flow-policy</code>) đã dùng; file ADR trên nhánh đổi tên theo; (2) số dòng <code>ConversationList.tsx</code> 170 → 181 và <code>format.ts</code> 81 → 91 (đã lệch từ lúc soạn); (3) <code>fmtConversationTime</code> trùng với #2310: thêm Autonomous Decision dùng một bản, T-3 phụ thuộc #2310 cho phần ngày giờ. Hai file <code>docs/guide/*</code> có đổi trên <code>ci</code> (#2364, #2361, #2347, #2344, #2297, #2290, #2278); chưa đối chiếu anchor. Không đổi số R/T/AD/OQ cũ. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-20</td><td><b>B duyệt spec</b> (<code>approve spec portal-shell-layout</code>). Code stage 1–3 xong trên nhánh <code>feat/2308-portal-shell-layout</code> (nền <code>origin/ci</code> <code>c20f65ff</code>), review pass 1 (<code>docs/_handoff/portal-shell-layout-review-pass-1.md</code>) 0 P0–P2. Trạng thái từng task ở §Tasks. Còn: dòng ngày giờ R-4(c) chờ #2310, T-11 deploy + e2e EKS, B ký ADR-0110, commit.</td></tr>
+      <tr><td>2026-11-20</td><td>#2310 đã merge (<code>ef1ede69</code>): nhánh đưa lên <code>origin/ci</code> <code>caa1e522</code>; <code>ConversationList</code> dùng <code>fmtConversationTime</code> có sẵn (T-3, T-7 xong), thêm test dòng ngày giờ vi = en (đỏ khi hoàn lại về <code>fmtDateTime</code>); hướng dẫn VN/EN ghi định dạng <code>dd/mm/yyyy · hh:mm</code>. Còn: T-11 deploy + e2e EKS, B ký ADR-0110, commit.</td></tr>
+    </table>
+    <p class="muted">Khi B duyệt: chép file này vào <code>docs/specs/portal-shell-layout.html</code>, rồi nhận việc bằng <code>bash scripts/gitlab/claim.sh &lt;n&gt; --spec portal-shell-layout</code> (lệnh đòi file spec tồn tại, P8.2).</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CONTEXT
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Vỏ portal (<code>components/AppShell.tsx</code>, 159 dòng) còn bốn điểm gây vướng. Tất cả đã đọc lại trên <code>origin/ci</code>:</p>
+    <ol>
+      <li><b>Chưa chọn được sáng/tối.</b> Dark mode chỉ có qua <code>@media (prefers-color-scheme: dark)</code> ở <b>hai</b> chỗ trong <code>src/styles.css</code>: khối override token <code>:root</code> (dòng 79) và khối token glow (dòng 244). Trang Cài đặt có chuỗi <code>settings.locale.theme-note</code> ghi rõ "chưa có công tắc chủ đề riêng". Không có <code>color-scheme</code>, không có <code>[data-theme]</code>, không có utility <code>dark:</code> nào trong <code>src/</code> (đã grep).</li>
+      <li><b>Sidebar chiếm 16rem cố định</b> (<code>lg:w-64</code>) trên mọi trang, không thu được. Chân sidebar giữ thẻ người dùng + nút Đăng xuất.</li>
+      <li><b>Thanh trên cùng desktop</b> (<code>sticky top-0 z-30 h-16</code>, thêm ở #2243, commit <code>d964ce42</code> ngày 2026-11-17) chỉ chứa chuông, nhưng cao 64px và lệch với hai trang làm việc <code>TeachWorkflow.tsx</code>, <code>TeamCreate.tsx</code> dùng <code>lg:h-[calc(100dvh-4.5rem)]</code> (viết ngày 2026-10-18, trước khi có thanh). <code>&lt;main&gt;</code> có <code>lg:pt-9</code> (2,25rem) nên 4,5rem = 2,25rem trên + 2,25rem dưới. Sau khi thêm thanh 64px: đáy trang = 64 + 36 + (100dvh − 72) = <b>100dvh + 28px</b>, tức tràn khoảng 28px (tính toán từ mã, <b>chưa kiểm bằng mắt</b>).</li>
+      <li><b>Hỏi đáp quy định</b> (<code>pages/KbChat.tsx</code>) luôn dành cột 16rem cho <code>components/kb/ConversationList.tsx</code>; không ẩn được. Mỗi mục hội thoại cắt tiêu đề bằng <code>truncate</code> (1 dòng), dòng phụ gộp phạm vi + ngày giờ bằng <code>fmtDateTime</code>. Với locale <code>vi-VN</code>, <code>fmtDateTime</code> trả <code>14:05 17/11/2026</code> (giờ trước ngày; đã chạy thử bằng Node), không phải <code>dd/mm/yyyy · hh:mm</code> như thiết kế đã duyệt.</li>
+    </ol>
+    <p>Spec gom bốn việc vào một thay đổi vì cùng chạm <code>AppShell</code>, cùng dựa vào một biến chiều cao thanh trên, và cùng cần một cơ chế "nhớ trạng thái theo trình duyệt".</p>
+    <h3>Non-goals</h3>
+    <ul>
+      <li>Nút đổi theme trên thanh trên cùng (theme chỉ ở trang Cài đặt).</li>
+      <li>Đổi tên hội thoại.</li>
+      <li>Thu gọn sidebar trên màn nhỏ (&lt; <code>lg</code>).</li>
+      <li>Đổi các nhãn khác ngoài những nhãn spec này nêu.</li>
+      <li>Lưu tuỳ chọn lên server (tất cả lưu theo trình duyệt, giống ngôn ngữ).</li>
+      <li>Đổi <code>ToastStack</code>: giữ <code>top-16</code>, khoảng hở 16px dưới thanh 48px được chấp nhận (OQ-4).</li>
+      <li>Xử lý <code>pb-24</code> của <code>&lt;main&gt;</code> làm trang cuộn thêm ~96px: hành vi có sẵn, ngoài phạm vi vòng này (OQ-5).</li>
+      <li>Chuyển token sang <code>light-dark()</code>: ghi nhận để làm ở vòng sau, không có task ở spec này (OQ-6).</li>
+      <li>App Văn phòng số (<code>/living-enterprise/</code>, <code>apps/living-enterprise</code>): bỏ qua hoàn toàn, không đổi theme cho app này (OQ-7).</li>
+      <li>Tooltip tự dựng cho tiêu đề hội thoại trong Hỏi đáp (chỉ dùng <code>title</code> gốc, OQ-3) và nhóm radio chọn theme (dùng <code>SelectInput</code>, OQ-8).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REQUIREMENTS
+       Gate: approve trước khi chuyển Design
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th style="width:44px">ID</th><th style="width:36%">Requirement</th><th>Acceptance criteria</th><th style="width:70px">Priority</th></tr>
+      <tr>
+        <td>R-1</td>
+        <td><b>Công tắc giao diện Sáng / Tối / Theo hệ thống</b>, chỉ ở trang Cài đặt (thẻ "Ngôn ngữ &amp; giao diện"). Lưu theo trình duyệt, mặc định Theo hệ thống, áp dụng trước khi React render.</td>
+        <td>
+          <ol type="a">
+            <li>Thẻ "Ngôn ngữ &amp; giao diện" có ô chọn "Giao diện" với đúng ba giá trị: Sáng, Tối, Theo hệ thống. Chưa lưu gì ⇒ hiện "Theo hệ thống".</li>
+            <li>Chọn xong có hiệu lực ngay, không tải lại, không gọi API.</li>
+            <li>Giá trị lưu ở <code>localStorage</code> khoá <code>agentos-v3.theme</code>. Chọn "Theo hệ thống" thì xoá khoá. Giá trị lạ/hỏng được coi là "Theo hệ thống".</li>
+            <li>Chế độ "Theo hệ thống" tự đổi theo hệ điều hành ngay khi hệ điều hành đổi, không cần tải lại.</li>
+            <li><code>&lt;html data-theme="light|dark"&gt;</code> được đặt bởi script chặn trong <code>&lt;head&gt;</code>, chạy trước lần vẽ đầu tiên và trước <code>createRoot</code>: không nháy sai màu khi tải lại.</li>
+            <li><code>localStorage</code> không dùng được (chế độ riêng tư): vẫn chạy, đổi được trong phiên, không ném lỗi.</li>
+            <li>Chuỗi <code>settings.locale.theme-note</code> bị bỏ (vi + en). Các cặp token chữ/nền vẫn đạt WCAG AA ở cả hai theme (<code>styles.contrast.test.ts</code>).</li>
+            <li>Điều khiển gốc của trình duyệt (thanh cuộn, ô chọn, lịch) đổi theo theme (<code>color-scheme</code>).</li>
+          </ol>
+        </td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-2</td>
+        <td><b>Sidebar thu gọn thành thanh icon</b>, chỉ từ breakpoint <code>lg</code>; nhớ trạng thái; màn nhỏ giữ nguyên.</td>
+        <td>
+          <ol type="a">
+            <li>Nút thu/mở nằm bên trái thanh trên cùng (mục R-3); có <code>aria-label</code> đổi theo trạng thái ("Thu gọn thanh bên" / "Mở rộng thanh bên"), <code>aria-expanded</code>, <code>aria-controls</code> trỏ tới sidebar.</li>
+            <li>Thu gọn: sidebar rộng 4rem (64px), chỉ còn icon (logo chỉ còn monogram "A"); mục đang mở vẫn sáng và vẫn mang <code>aria-current="page"</code>.</li>
+            <li>Tên mục vẫn là tên truy cập của liên kết (đọc được bằng trình đọc màn hình). Rê chuột hoặc focus bàn phím vào icon ⇒ tooltip tên mục hiện bên phải; rời đi hoặc nhấn Esc ⇒ tooltip biến mất. Tooltip không bị cắt bởi vùng cuộn của nav. Đây là tooltip tự dựng, khác với tooltip <code>title</code> gốc của tiêu đề hội thoại ở R-4(c).</li>
+            <li>Trạng thái thu/mở lưu ở <code>localStorage</code> và khôi phục khi tải lại. Mặc định: mở rộng.</li>
+            <li>Dưới <code>lg</code>: không có nút thu gọn, sidebar vẫn là header ngang như cũ, trạng thái đã lưu bị bỏ qua.</li>
+            <li>Chuyển rộng ⇄ hẹp có hoạt ảnh ngắn, tắt khi người dùng đặt <code>prefers-reduced-motion: reduce</code>.</li>
+          </ol>
+        </td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-3</td>
+        <td><b>Thanh trên cùng 48px</b> gồm nút thu gọn (trái), chuông thông báo + avatar (phải). Avatar mở menu tài khoản. Chiều cao thanh là MỘT biến; hai trang làm việc dùng biến đó.</td>
+        <td>
+          <ol type="a">
+            <li>Thanh vẫn <code>sticky</code>, cao 48px (<code>h-12</code>), giá trị lấy từ biến <code>--shell-topbar-h</code> (một nơi định nghĩa).</li>
+            <li>Chuông giữ nguyên <code>NotificationCenter</code> (không đổi hành vi, vẫn đúng MỘT bản mỗi tab).</li>
+            <li>Bấm avatar mở menu thả xuống dưới avatar, chứa: tên người dùng, dòng "Phiên làm việc an toàn", nút "Đăng xuất". Menu là hộp thoại không-modal: Esc đóng và trả focus về avatar, bấm ra ngoài thì đóng, Tab xoay vòng trong menu, <code>aria-expanded</code>/<code>aria-haspopup</code> đúng.</li>
+            <li>Desktop: thẻ người dùng + Đăng xuất BỎ khỏi chân sidebar. Mobile (&lt; <code>lg</code>): giữ nguyên, nút Đăng xuất vẫn nằm ngay dưới thanh điều hướng, không bị <code>hidden</code> ở breakpoint nào (giữ ràng buộc #1638).</li>
+            <li><code>TeachWorkflow</code> và <code>TeamCreate</code> không còn chuỗi <code>4.5rem</code> riêng, dùng chung một hằng lớp tính từ <code>--shell-topbar-h</code>. Đáy khung làm việc cách đáy viewport đúng 2,25rem (36px), không tràn. Công thức và cách kiểm ở §Design.</li>
+          </ol>
+        </td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-4</td>
+        <td><b>Hỏi đáp quy định: ẩn/hiện cột lịch sử</b> (nhớ trạng thái) và mục hội thoại gọn hơn.</td>
+        <td>
+          <ol type="a">
+            <li>Khi cột mở: nút "ẩn lịch sử" nằm cạnh nhãn "Tìm hội thoại" (cùng hàng với nhãn).</li>
+            <li>Khi ẩn: cột biến mất và có MỘT hàng nút phía trên khung chat gồm "Lịch sử" (mở lại) và "Câu hỏi mới", đều có chữ. Khung chào và khung nhập canh cùng mép trái/phải với hàng nút và chiếm phần rộng cột vừa nhường.</li>
+            <li>Mục hội thoại: tiêu đề tối đa 2 dòng (<code>line-clamp-2</code>); dòng ngày giờ có dạng <code>dd/mm/yyyy · hh:mm</code> (24 giờ, đệm số 0, giống nhau ở vi và en); nếu hội thoại có phạm vi (ví dụ "FPTShop · Toàn công ty") thì phạm vi nằm một dòng riêng. Rê chuột hiện tiêu đề đầy đủ bằng thuộc tính <code>title</code> gốc của trình duyệt (không hiện khi chỉ focus bàn phím, không có tooltip riêng cho bàn phím; OQ-3). Tên truy cập của nút vẫn chứa tiêu đề đầy đủ (DOM không cắt chữ) nên trình đọc màn hình đọc được. Loại tooltip này khác tooltip tên mục sidebar thu gọn ở R-2(c).</li>
+            <li>Trạng thái ẩn/hiện lưu ở <code>localStorage</code>, khôi phục khi tải lại. Mặc định: hiện.</li>
+            <li>Cùng MỘT cờ và cùng hai nút ("ẩn lịch sử", "Lịch sử" / "Câu hỏi mới") ở MỌI độ rộng (OQ-1, phương án A). Dưới <code>lg</code> lưới vẫn một cột: ẩn ⇒ danh sách biến mất, hàng nút "Lịch sử / Câu hỏi mới" hiện trên khung chat; hiện ⇒ danh sách nằm trên khung chat như cũ (danh sách có <code>max-h-[calc(100vh-22rem)]</code> và cuộn bên trong). Mặc định hiện. Cờ lưu theo trình duyệt và dùng chung mọi độ rộng của trình duyệt đó; điện thoại và máy tính là hai trình duyệt riêng nên không ảnh hưởng nhau. Không có chức năng đổi tên hội thoại.</li>
+            <li>Ô tìm, "Xem thêm hội thoại", trạng thái lỗi/rỗng của danh sách giữ nguyên hành vi.</li>
+          </ol>
+        </td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+    </table>
+    <h3>Ràng buộc chung (áp cho R-1…R-4)</h3>
+    <ul>
+      <li>Chỉ dùng token ngữ nghĩa Tailwind (<code>bg-card</code>, <code>text-ink</code>, <code>border-line</code>, <code>bg-sidebar</code>…), không palette thô (<code>npm run check:tokens</code>).</li>
+      <li>Mọi chữ hiển thị qua <code>defineMessages</code> + <code>t()</code>, catalog vi và en cân bằng (<code>npm run check:i18n</code>). Không dùng các từ cấm trong copy (R-1 của rules P4).</li>
+      <li>Điều hướng chỉ qua router (<code>useNavigate</code>/<code>Link</code>); đường ra ngoài giữ <code>&lt;a&gt;</code> như mục <code>fullPage</code> hiện có.</li>
+      <li>a11y: mọi nút có tên truy cập, thấy được focus (<code>focus-visible:ring-accent</code>), thao tác được bằng bàn phím.</li>
+      <li>Budget file: <code>*.tsx</code> ≤ 300 dòng, route ≤ 400, khác ≤ 500 (G5). <code>AppShell.tsx</code> chỉ được nhỏ đi, phần mới tách file.</li>
+      <li>Không thêm dependency. Cập nhật <code>docs/guide/user-guide.html</code> (VN) và <code>docs/guide/agentops-user-guide.html</code> (EN) trong cùng thay đổi.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       DESIGN
+       Gate: approve trước khi chuyển Tasks
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Vị trí IA và bố cục (vẽ lại hình đã duyệt)</h3>
+    <p><b>Vị trí IA:</b> toàn bộ nằm trong vỏ portal, không thêm route, không thêm mục nav, không gắn capability mới. Theme nằm ở <code>/settings</code> (mọi người đã đăng nhập vào được). Menu tài khoản thuộc thanh trên cùng (mọi người đã đăng nhập đều thấy).</p>
+    <div class="mocks">
+      <div class="mockbox" role="img" aria-label="Phác giao diện (a): thanh trên cùng 48 pixel với nút thu gọn bên trái, chuông và avatar bên phải">
+        <div class="scr">
+          <div class="sb">
+            <div class="logo">A</div>
+            <div class="it on"><i></i>Giới thiệu</div>
+            <div class="it"><i></i>Hỏi đáp</div>
+            <div class="it"><i></i>Chạy quy trình</div>
+            <div class="it"><i></i>Dạy việc</div>
+          </div>
+          <div class="col">
+            <div class="tbar"><span class="sq">☰</span><span class="rt"><span class="circ">🔔</span><span class="av">L</span></span><span class="h">48px</span></div>
+            <div class="body"><div class="blk">PageHeader</div><div class="blk f">Nội dung trang</div></div>
+          </div>
+        </div>
+        <div class="cap"><b>(a) Mở rộng.</b> Sidebar 16rem; thanh trên 48px: [nút thu gọn] … [chuông] [avatar].</div>
+      </div>
+
+      <div class="mockbox" role="img" aria-label="Phác giao diện (b): sidebar thu gọn rộng 64 pixel chỉ còn icon, tooltip tên mục hiện bên phải khi rê chuột">
+        <div class="scr">
+          <div class="sb mini">
+            <div class="logo">A</div>
+            <div class="it on"><i></i></div>
+            <div class="it"><i></i></div>
+            <div class="it"><i></i></div>
+            <div class="it"><i></i></div>
+          </div>
+          <div class="col">
+            <div class="tbar"><span class="sq">☰</span><span class="rt"><span class="circ">🔔</span><span class="av">L</span></span></div>
+            <div class="body"><div class="blk">PageHeader</div><div class="blk f">Nội dung trang (rộng thêm 12rem)</div></div>
+          </div>
+          <div class="tip" style="left:46px; top:73px">Hỏi đáp quy định</div>
+        </div>
+        <div class="cap"><b>(b) Thu gọn.</b> Sidebar 4rem (64px) chỉ icon; tooltip bên phải khi rê chuột hoặc focus.</div>
+      </div>
+
+      <div class="mockbox" role="img" aria-label="Phác giao diện (c): menu tài khoản thả xuống dưới avatar gồm tên, phiên làm việc an toàn và nút đăng xuất">
+        <div class="scr">
+          <div class="sb">
+            <div class="logo">A</div>
+            <div class="it on"><i></i>Giới thiệu</div>
+            <div class="it"><i></i>Hỏi đáp</div>
+            <div class="it"><i></i>Chạy quy trình</div>
+          </div>
+          <div class="col">
+            <div class="tbar"><span class="sq">☰</span><span class="rt"><span class="circ">🔔</span><span class="av">L ▾</span></span></div>
+            <div class="body"><div class="blk f">Nội dung trang</div></div>
+          </div>
+          <div class="menu"><b>Lead</b><span>🛡 Phiên làm việc an toàn</span><span class="out">⎋ Đăng xuất</span></div>
+        </div>
+        <div class="cap"><b>(c) Menu avatar.</b> Hộp thoại không-modal: Esc / bấm ra ngoài đóng; chân sidebar desktop không còn thẻ người dùng.</div>
+      </div>
+
+      <div class="mockbox" role="img" aria-label="Phác giao diện (d): Hỏi đáp quy định khi cột lịch sử mở và khi ẩn">
+        <div class="scr" style="height:230px">
+          <div class="col">
+            <div class="body">
+              <div class="blk">Hỏi đáp quy định (PageHeader)</div>
+              <div class="kb">
+                <div class="hist">
+                  <div class="lbl"><b>Tìm hội thoại</b><span class="blk" style="padding:0 3px">◀ ẩn</span></div>
+                  <div class="li">Tiêu đề tối đa hai dòng, cắt bằng …<span>FPTShop · Toàn công ty</span><span>17/11/2026 · 14:05</span></div>
+                  <div class="li">Công tác phí<span>17/11/2026 · 09:30</span></div>
+                </div>
+                <div class="chat"><div class="greet">Khung chào</div><div class="inp">Khung nhập</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="scr" style="height:150px; margin-top:8px">
+          <div class="col">
+            <div class="body">
+              <div class="kb" style="flex-direction:column">
+                <div class="bar"><span class="btn">☰ Lịch sử</span><span class="btn">＋ Câu hỏi mới</span></div>
+                <div class="chat"><div class="greet">Khung chào (rộng toàn bộ)</div><div class="inp">Khung nhập (rộng toàn bộ)</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="cap"><b>(d) Hỏi đáp.</b> Trên: cột 16rem mở, nút ẩn cạnh nhãn "Tìm hội thoại". Dưới: cột ẩn, một hàng nút "Lịch sử" / "Câu hỏi mới", khung chào và nhập chiếm hết bề rộng.</div>
+      </div>
+    </div>
+
+    <h3>2. Luồng theme (R-1)</h3>
+    <div class="diagram">
+      <div class="flabel">Tải trang (trước lần vẽ đầu)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">public/theme-init.js (mới)</span><span class="d">script chặn trong &lt;head&gt;: đọc <code>agentos-v3.theme</code> + <code>matchMedia</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">&lt;html data-theme="light|dark"&gt;</span><span class="d">luôn là giá trị đã giải (không bao giờ "system")</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">styles.css</span><span class="d">MỘT khối <code>:root[data-theme="dark"]</code> + <code>color-scheme</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">main.tsx → initTheme()</span><span class="d">đồng bộ lại thuộc tính, gắn listener <code>matchMedia</code>, rồi mới <code>createRoot</code></span></div>
+      </div>
+      <div class="flabel">Người dùng đổi trong Cài đặt</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Settings → ThemeSetting (mới)</span><span class="d">ô chọn Sáng / Tối / Theo hệ thống</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">lib/theme.ts: setThemeMode</span><span class="d">ghi/xoá khoá, giải ra light|dark, đặt thuộc tính, báo cho <code>useThemeMode()</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">matchMedia change</span><span class="d">chỉ khi mode = system: giải lại và đặt thuộc tính</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Đổi</span></div>
+    </div>
+
+    <h3>3. Chọn phương án CSS cho theme (tránh nhân đôi khối token)</h3>
+    <p>Hiện có một khối dark gồm 34 token (dài ~44 dòng) + một khối glow gồm 2 token, đều trong <code>@media (prefers-color-scheme: dark)</code>. Cần thêm chọn thủ công mà không chép lại khối đó.</p>
+    <table>
+      <tr><th>Phương án</th><th>Mô tả</th><th>Đánh giá</th></tr>
+      <tr><td>A. Chép khối</td><td>Giữ khối trong media + thêm <code>:root[data-theme="dark"]</code> cùng nội dung, và <code>:not([data-theme])</code> cho media.</td><td><span class="warnt">Loại.</span> Nhân đôi 36 token (~50 dòng); hai bản dễ lệch nhau, và <code>styles.contrast.test.ts</code> chỉ đọc một bản.</td></tr>
+      <tr><td>B. <code>light-dark()</code> + <code>color-scheme: light dark</code></td><td>Mỗi token viết một lần <code>light-dark(sáng, tối)</code>; theme chọn bằng <code>color-scheme</code>.</td><td><span class="warnt">Loại ở vòng này.</span> Phải viết lại 36 token cùng lúc, token bóng (nhiều lớp) phải chẻ từng màu, test tương phản phải đổi cách đọc, và cách <code>lightningcss</code> của Tailwind hạ cấp hàm này chưa kiểm (<code>unverified</code>). Ghi nhận để làm ở vòng sau (OQ-6), không có task ở spec này.</td></tr>
+      <tr><td><b>D. Giải "system" bằng JS, CSS chỉ có MỘT khối dark theo thuộc tính</b></td><td><code>data-theme</code> luôn là <code>light</code> hoặc <code>dark</code>. Chế độ "Theo hệ thống" do JS giải bằng <code>matchMedia</code> và nghe thay đổi. CSS: <code>:root[data-theme="dark"] { color-scheme: dark; …token… }</code>, bỏ cả hai khối <code>@media</code>.</td><td><span class="ok">Chọn.</span> Một nguồn token, không trùng lặp. Độ ưu tiên (0,2,0) cao hơn <code>:root</code> (0,1,0) nên không phụ thuộc thứ tự khối. Đúng cách tài liệu Tailwind v4 hướng dẫn cho công tắc ba trạng thái (script trong <code>&lt;head&gt;</code> + <code>matchMedia</code>); khớp quy ước <code>docs/conventions/design-system.md §3.1</code> (<code>[data-theme]</code> trên <code>&lt;html&gt;</code>).</td></tr>
+    </table>
+    <p><b>Lệch so với câu chữ R-1:</b> R-1 nói "kết hợp media query cho chế độ hệ thống". Phương án D vẫn dùng media query <code>(prefers-color-scheme: dark)</code>, nhưng ở JS (<code>matchMedia</code>) chứ không ở CSS, vì đặt ở CSS buộc nhân đôi khối token. Kết quả cho người dùng giống nhau. B đã chấp nhận cách này (OQ-2a, 2026-11-19): chế độ "Theo hệ thống" do script hỏi hệ điều hành rồi đánh dấu <code>data-theme</code> trên <code>&lt;html&gt;</code>; CSS chỉ có MỘT khối dark.</p>
+    <p><b>Rủi ro đã biết:</b> vì CSS chỉ có khối dark theo thuộc tính, nếu JavaScript bị chặn hoàn toàn (không chạy cả <code>theme-init.js</code> lẫn <code>initTheme()</code>), trang hiện giao diện sáng kể cả khi hệ điều hành đang dùng tối. Khi script ở <code>&lt;head&gt;</code> bị chặn riêng (CSP chưa kiểm ở edge) nhưng bundle vẫn chạy, <code>initTheme()</code> trong <code>main.tsx</code> đặt thuộc tính trước <code>createRoot</code>; khi đó có thể có một khung nền sáng trước khi module chạy. Portal là ứng dụng React nên không chạy được khi tắt JavaScript; B chấp nhận đánh đổi này.</p>
+    <p><b>Hệ quả cho test:</b> <code>src/styles.contrast.test.ts</code> hiện tìm khối dark bằng chuỗi <code>@media (prefers-color-scheme: dark)</code> (dòng 98, 105) và cắt tại <code>"\n  }\n}"</code>. Phải đổi sang khối <code>:root[data-theme="dark"]</code>, và thêm khẳng định "không còn <code>@media (prefers-color-scheme</code> trong <code>styles.css</code>" cùng "đúng một khối <code>[data-theme="dark"]</code>".</p>
+
+    <h3>4. Công thức chiều cao (R-3)</h3>
+    <p><code>&lt;main&gt;</code> có <code>lg:pt-9</code> (36px) phía trên. Khung làm việc muốn chừa đúng 36px phía dưới viewport. Do đó:</p>
+    <pre>chiều cao trang  =  100dvh − --shell-topbar-h − --shell-page-inset
+--shell-topbar-h  = 3rem    (48px, thanh trên cùng)
+--shell-page-inset = 4.5rem (72px = lg:pt-9 của &lt;main&gt; 2.25rem + lề dưới 2.25rem)
+
+đáy khung = topbar + pt-9 + chiều cao = 48 + 36 + (100dvh − 48 − 72) = 100dvh − 36px   (đạt)
+hiện tại  = 64 + 36 + (100dvh − 72)                                = 100dvh + 28px   (tràn)</pre>
+    <div class="hbars" role="img" aria-label="So sánh chiều cao: hiện tại tràn 28 pixel, sau thay đổi chừa 36 pixel phía dưới">
+      <div class="hbar">
+        <div class="vp">
+          <div class="seg" style="top:0;height:32px;background:rgba(0,113,227,.12)">thanh 64px</div>
+          <div class="seg" style="top:32px;height:18px">pt-9 · 36px</div>
+          <div class="seg" style="top:50px;height:150px;background:rgba(110,110,115,.10)">trang: 100dvh − 4.5rem</div>
+          <div class="over" style="top:200px;height:14px">+28px</div>
+        </div>
+        <div class="t">Hiện tại</div><div class="d">tràn 28px (tính toán)</div>
+      </div>
+      <div class="hbar">
+        <div class="vp">
+          <div class="seg" style="top:0;height:24px;background:rgba(0,113,227,.12)">thanh 48px</div>
+          <div class="seg" style="top:24px;height:18px">pt-9 · 36px</div>
+          <div class="seg" style="top:42px;height:140px;background:rgba(29,138,78,.12)">trang: 100dvh − 48px − 4.5rem</div>
+          <div class="seg" style="top:182px;height:18px;border-bottom:0">lề dưới 36px</div>
+        </div>
+        <div class="t">Sau thay đổi</div><div class="d">đáy cách viewport 36px</div>
+      </div>
+    </div>
+    <p>Phần <code>pb-24</code> của <code>&lt;main&gt;</code> (<code>FAB_CLEARANCE_CLASS</code>, chừa chỗ cho nút "Báo lỗi") vẫn khiến cả trang cuộn thêm 96px; điều này có sẵn từ trước, không đổi và ngoài phạm vi (OQ-5, B chốt 2026-11-19).</p>
+    <p><b>Cách kiểm:</b> (1) vitest quét mã: hai trang không còn <code>4.5rem</code>, hằng lớp dùng <code>var(--shell-topbar-h)</code>, <code>styles.css</code> khai đúng hai biến, thanh trên dùng cùng biến. (2) Playwright ở 1440×900: <code>boundingBox().height</code> của thanh = 48; đáy phần tử gốc của <code>/workflows/new</code> ≤ <code>innerHeight − 35</code> (dung sai 1px làm tròn). Cả hai ở §Verification.</p>
+
+    <h3>5. G4.1 — Vị trí, khuôn, canonical path, hợp đồng biên</h3>
+    <table>
+      <tr><th style="width:150px">Mục</th><th>Nội dung</th></tr>
+      <tr>
+        <td>Thành phần harness</td>
+        <td>Không thêm năng lực harness (không LLM/tool/policy/validation runtime). Đây là lớp trình bày của portal (Experience layer, cùng phạm vi ADR <code>adr-v2-experience-layer-no-opchain-surface</code>): tuỳ chọn hiển thị lưu cục bộ trình duyệt. Đã soi P1 (không per-case, không op-chain mới), P3 (không đổi hạ tầng), P4 (token, router, typed client, a11y, i18n), P5 (không chạm LLM), P8 (nhánh/issue). Số đo kết quả: xem §Verification "Kết quả đo".</td>
+      </tr>
+      <tr>
+        <td>File tạo mới</td>
+        <td>
+          <code>services/ui-v2/public/theme-init.js</code> (thư mục <code>public/</code> chưa tồn tại; Vite không đặt <code>publicDir</code> khác, đã grep <code>vite.config.ts</code>) — <code>.gitignore</code> ở gốc repo bỏ qua mọi <code>public/</code>, nên thêm dòng <code>!services/ui-v2/public/</code> (cùng cách <code>!apps/living-enterprise/public/</code>) ·
+          <code>src/lib/theme.ts</code> · <code>src/lib/useStoredFlag.ts</code> · <code>src/lib/shellLayout.ts</code> ·
+          <code>src/components/shell/SidebarNav.tsx</code> · <code>ShellTopbar.tsx</code> · <code>UserMenu.tsx</code> · <code>useDropdownDismiss.ts</code> ·
+          <code>src/components/settings/ThemeSetting.tsx</code> · <code>src/components/kb/HistoryToggleBar.tsx</code> ·
+          <code>e2e/shell-layout.spec.ts</code> · <code>e2e/helpers/shell.ts</code> · các file test mới ở §Verification ·
+          <code>docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md</code> (ADR-0110, T-14; số 0108 và 0109 đã dùng trên <code>origin/ci</code> @ <code>761257f8</code>: <code>0108-portal-api-source-via-session.md</code>, <code>0109-sod-exception-per-flow-policy.md</code>; kiểm lại khi merge).
+          <br>(Hai thư mục <code>components/shell/</code> và <code>components/settings/</code> chưa có; cùng khuôn <code>components/notifications/</code> cho các phần của vỏ.)
+        </td>
+      </tr>
+      <tr>
+        <td>File sửa</td>
+        <td>
+          <code>src/components/AppShell.tsx</code> (159 dòng, chỉ giảm) · <code>src/styles.css</code> (308 dòng; bỏ hai khối <code>@media</code>, thêm một khối thuộc tính + hai biến) · <code>index.html</code> · <code>src/main.tsx</code> ·
+          <code>src/pages/Settings.tsx</code> (264 dòng) · <code>src/pages/TeachWorkflow.tsx</code> · <code>src/pages/TeamCreate.tsx</code> ·
+          <code>src/pages/KbChat.tsx</code> (252 dòng) · <code>src/components/kb/ConversationList.tsx</code> (181 dòng) · <code>src/components/SearchBox.tsx</code> (60 dòng) · <code>src/lib/format.ts</code> (91 dòng) ·
+          <code>src/styles.contrast.test.ts</code> · <code>src/components/AppShell.logout.test.tsx</code> · <code>src/components/kb/ConversationList.test.tsx</code> · <code>src/pages/KbChat.layout.test.tsx</code> · <code>src/pages/Settings.test.tsx</code> ·
+          <code>src/i18n/en/shell.json</code> · <code>src/i18n/en/kb.json</code> · <code>src/i18n/vi.json</code> (sinh bằng <code>npm run i18n:extract</code>) ·
+          <code>e2e/sso.spec.ts</code> (hai chỗ bấm "Đăng xuất" trực tiếp, dòng 187 và 230, sẽ vỡ vì nút nằm trong menu) · <code>playwright.config.ts</code> ·
+          <code>docs/guide/user-guide.html</code> · <code>docs/guide/agentops-user-guide.html</code> · <code>docs/conventions/design-system.md</code> (§3.1, dòng 87) · <code>docs/conventions/frontend-architecture.md</code> (§3 "Theme switching", dòng 95): cả hai ghi khoá <code>aops.theme</code>, lệch với mã (sửa ở T-13) ·
+          <code>docs/roadmap/decisions/0003-theming-contract.md</code> (chỉ thêm một dòng "Superseded in part by ADR-0110 (v3 portal)" vào header, sau khi B ký ADR-0110; T-14).
+        </td>
+      </tr>
+      <tr>
+        <td>Khuôn có sẵn (đã đọc)</td>
+        <td>
+          <ul>
+            <li><code>components/notifications/NotificationBell.tsx</code>: nút + panel <code>role="dialog"</code>, focus trap Tab/Shift+Tab, Esc trả focus, <code>mousedown</code> ngoài vùng thì đóng. Khuôn cho <code>UserMenu</code>.</li>
+            <li><code>components/notifications/useDesktopLayout.ts</code>: <code>useSyncExternalStore</code> + <code>matchMedia("(min-width: 64rem)")</code>, jsdom không có <code>matchMedia</code> ⇒ coi là desktop. Khuôn cho theme và quyết định "chỉ desktop".</li>
+            <li><code>lib/roleLabels.ts</code> (<code>SHOW_CODES_KEY = "agentos-v3.show-role-codes"</code>, <code>useShowRoleCodes</code>): cờ lưu <code>localStorage</code> + <code>useSyncExternalStore</code> + try/catch. Khuôn cho <code>useStoredFlag</code>.</li>
+            <li><code>lib/i18n.ts</code>: <code>LOCALE_KEY = "agentos-v3.locale"</code>, <code>readStored/writeStored</code> phòng thủ, <code>initLocale()</code> gọi ở <code>main.tsx</code> trước lần render đầu. Khuôn cho <code>initTheme()</code> và tên khoá.</li>
+            <li><code>lib/pageWidth.ts</code> (<code>PAGE_WIDTH_CLASS</code>): hằng lớp Tailwind khai một nơi, shell đọc. Khuôn cho <code>shellLayout.ts</code>.</li>
+            <li><code>components/admin/adminUi.tsx::SelectInput</code> và thẻ "Ngôn ngữ &amp; giao diện" của <code>Settings.tsx</code>: khuôn cho <code>ThemeSetting</code>.</li>
+          </ul>
+        </td>
+      </tr>
+      <tr>
+        <td>Canonical path tái dùng</td>
+        <td>Nav items từ <code>lib/nav.ts</code> (<code>NAV_ITEMS</code>, <code>activeNavPath</code>) — không tạo danh sách thứ hai. <code>NotificationCenter</code> giữ nguyên (không render hai bản). <code>api.currentUser()</code>, <code>api.logout()</code> và <code>navigate("/login", { replace: true })</code> như <code>onLogout</code> hiện tại. <code>cn()</code> từ <code>lib/format.ts</code>. <code>defineMessages/t</code> từ <code>lib/i18n.ts</code>. <code>SearchBox</code> dùng chung (thêm một prop tuỳ chọn, không viết ô tìm thứ hai). Chiều cao thanh chỉ ở <code>--shell-topbar-h</code>.</td>
+      </tr>
+      <tr>
+        <td>Hợp đồng biên (hai phía)</td>
+        <td>
+          <ul>
+            <li><b>Khoá/giá trị lưu</b> (quy tắc đặt tên và hợp đồng <code>data-theme</code> do ADR-0110 quy định): <code>agentos-v3.theme</code> ∈ {<code>light</code>, <code>dark</code>} (vắng = system); <code>agentos-v3.sidebar-collapsed</code> và <code>agentos-v3.kb-history-hidden</code> ∈ {<code>"1"</code>, <code>"0"</code>} (cùng dạng <code>show-role-codes</code>). Hai phía đọc cùng khoá: <code>public/theme-init.js</code> (JS thuần, chạy trước bundle) và <code>lib/theme.ts</code>. Test <code>themeInit.test.ts</code> nạp đúng file <code>theme-init.js</code> bằng <code>fs</code>, chạy với kho giả, và so khoá/kết quả với <code>THEME_KEY</code>/<code>resolveTheme</code>.</li>
+            <li><b>Thuộc tính:</b> <code>&lt;html data-theme&gt;</code> ∈ {<code>light</code>, <code>dark</code>}: phía ghi là <code>theme-init.js</code> + <code>lib/theme.ts</code>; phía đọc là <code>styles.css</code> (selector). Test <code>styles.contrast.test.ts</code> chốt selector.</li>
+            <li><b>Biến CSS:</b> <code>--shell-topbar-h</code>, <code>--shell-page-inset</code> định nghĩa ở <code>styles.css</code>; phía dùng là <code>shellLayout.ts</code> (hằng lớp), <code>ShellTopbar</code>, hai trang. Test quét mã.</li>
+            <li><b>Props:</b> <code>SearchBox</code> thêm <code>labelAction?: ReactNode</code> (mặc định không có ⇒ hành vi cũ). <code>ConversationList</code> thêm <code>onHide: () =&gt; void</code> (bắt buộc, trang là bên duy nhất truyền).</li>
+            <li><b>Dữ liệu API:</b> không đổi. <code>KbConversationBrief.scope_label</code> (<code>string | null</code>, <code>lib/kbTypes.ts</code>) đến từ cột <code>s.label AS scope_label</code> (<code>services/runtime/ai/kb_conversation_page.py</code>); FE hiển thị nguyên văn, không tách chuỗi.</li>
+          </ul>
+        </td>
+      </tr>
+    </table>
+
+    <h3>6. Thiết kế từng phần</h3>
+    <h3 style="font-size:15px">6.1 Theme (R-1)</h3>
+    <ul>
+      <li><code>lib/theme.ts</code> (mới): <code>THEME_KEY</code>, <code>type ThemeMode = "system" | "light" | "dark"</code>, <code>resolveTheme(mode, prefersDark)</code> (thuần, test được), <code>setThemeMode(mode)</code>, <code>useThemeMode()</code> (<code>useSyncExternalStore</code>), <code>initTheme()</code> (đặt thuộc tính, gắn listener <code>matchMedia(...).addEventListener("change")</code>; jsdom không có <code>matchMedia</code> ⇒ coi là sáng). Đọc/ghi kho bọc try/catch như <code>i18n.ts</code>.</li>
+      <li><code>public/theme-init.js</code> (mới, vài dòng JS thuần, không import): giải theme rồi <code>document.documentElement.setAttribute("data-theme", …)</code>, trong try/catch. <code>index.html</code> thêm <code>&lt;script src="/theme-init.js"&gt;&lt;/script&gt;</code> trong <code>&lt;head&gt;</code>, đặt trước <code>/config.js</code>. nginx của ui-v2 (<code>infra/docker/ui-v2-nginx.conf</code>, <code>location /</code>) phục vụ file này với <code>no-cache</code>, không cần sửa cấu hình. Chọn file ngoài thay vì script nội tuyến để không phụ thuộc CSP (edge chưa kiểm; nginx của pod không đặt CSP).</li>
+      <li><code>styles.css</code>: thay hai khối <code>@media (prefers-color-scheme: dark)</code> bằng một khối <code>:root[data-theme="dark"] { color-scheme: dark; …34 token + 2 token glow… }</code>; thêm <code>:root[data-theme="light"] { color-scheme: light; }</code>. Hai biến shell đặt trong <code>:root</code> thường (không đặt trong <code>@theme</code>, vì Tailwind chỉ phát biến theme được dùng — <code>unverified</code> ở 4.3.3, nên tránh phụ thuộc).</li>
+      <li><code>ThemeSetting.tsx</code> (mới): <code>Field</code> + <code>SelectInput</code> (cùng thẻ với ô Ngôn ngữ), nhãn "Giao diện"; đổi ⇒ <code>setThemeMode</code>. <code>Settings.tsx</code> bỏ <code>MSG.theme</code> và đoạn <code>&lt;p&gt;{t(MSG.theme)}&lt;/p&gt;</code>; sửa comment đầu file (đang nói "chưa có công tắc chủ đề riêng").</li>
+    </ul>
+
+    <h3 style="font-size:15px">6.2 Sidebar thu gọn và thanh trên cùng (R-2, R-3)</h3>
+    <ul>
+      <li><code>AppShell.tsx</code> giữ: cổng route theo capability (<code>ROUTE_GATES</code>, <code>requiredCapability</code>), tính <code>items/activeTo</code>, bố cục khung. Ủy quyền cho: <code>SidebarNav</code> (danh sách nav + tooltip), <code>ShellTopbar</code> (nút thu gọn + <code>NotificationCenter</code> + <code>UserMenu</code>).</li>
+      <li><code>compact = desktop &amp;&amp; collapsed</code> với <code>desktop</code> từ <code>useDesktopLayout()</code> và <code>collapsed</code> từ cờ <code>agentos-v3.sidebar-collapsed</code>. Dưới <code>lg</code> <code>compact</code> luôn false, nên mobile không đổi (không dựa vào CSS ẩn).</li>
+      <li><code>&lt;aside id="app-sidebar"&gt;</code>: rộng <code>lg:w-64</code> hoặc <code>lg:w-16</code> (+ <code>lg:px-2</code> khi thu), <code>transition-[width] duration-200 motion-reduce:transition-none</code>. Khi <code>compact</code>: chỉ render monogram logo; mỗi mục nav là liên kết <code>justify-center</code> chỉ icon, tên đặt trong <code>&lt;span className="sr-only"&gt;</code> (tên truy cập và <code>textContent</code> giữ nguyên, nên <code>AppShell.nav.test.tsx</code> không đổi).</li>
+      <li>Tooltip: nav có <code>overflow-x-hidden</code> + <code>overflow-y-auto</code> nên tooltip con sẽ bị cắt. Dùng MỘT phần tử <code>position: fixed</code> render ngoài nav, toạ độ lấy từ <code>getBoundingClientRect()</code> của mục đang hover/focus (<code>onMouseEnter/Leave</code>, <code>onFocus/Blur</code>, Esc, cuộn nav thì ẩn). <code>aria-hidden</code> vì tên đã có ở liên kết. Màu <code>bg-sidebar text-sidebar-ink border-sidebar-line</code>.</li>
+      <li><code>ShellTopbar</code>: <code>sticky top-0 z-30 flex h-[var(--shell-topbar-h)] items-center justify-between border-b border-line bg-card px-10</code> (giữ <code>px-10</code> để canh với <code>&lt;main&gt;</code>). Trái: nút thu gọn (<code>PanelLeftClose</code> / <code>PanelLeftOpen</code>, <code>h-10 w-10</code>). Phải: <code>NotificationCenter</code> rồi <code>UserMenu</code>. Chỉ render khi <code>desktop</code> (như hiện nay).</li>
+      <li><code>UserMenu</code>: nút avatar tròn (chữ trên avatar là ký tự đầu của chuỗi tên lấy qua <code>Array.from</code>, viết hoa; OQ-9; tên từ <code>api.currentUser()</code>, fallback "Người dùng" như <code>MSG.userFallback</code>), <code>aria-haspopup="dialog"</code>, <code>aria-expanded</code>. Panel <code>absolute right-0 top-full mt-2 w-64 z-50</code>, <code>role="dialog"</code> có <code>aria-label</code>. Nội dung: <code>ShieldCheck</code> + tên (<code>data-i18n="user-content"</code> như hiện nay) + "Phiên làm việc an toàn" + nút "Đăng xuất" (<code>LogOut</code>). <code>useDropdownDismiss</code> (mới, dùng riêng cho menu này) gom: focus phần tử đầu khi mở, Esc đóng + trả focus, <code>mousedown</code> ngoài, trap Tab. <code>NotificationBell</code>, <code>DatePicker</code>, <code>Modal</code> đã có bản trap riêng; việc gộp lại không thuộc phạm vi, ghi thành issue <code>kind::tech-debt</code> (G10).</li>
+      <li>Chân sidebar: chỉ render khi <code>!desktop</code> và chỉ chứa nút Đăng xuất (thẻ tên vốn đã <code>hidden lg:flex</code>, tức chưa từng hiện trên mobile). Nút vẫn nằm sau <code>&lt;nav&gt;</code> trong <code>&lt;aside&gt;</code> và không có tổ tiên <code>hidden</code> (giữ ràng buộc #1638).</li>
+      <li>Biên: <code>ToastStack</code> đặt <code>fixed … top-16</code> (64px) nên vẫn nằm dưới thanh 48px; không sửa (OQ-4, B chốt giữ nguyên). Chuông (<code>h-11</code> = 44px) nằm trong thanh 48px, còn 2px mỗi phía; <code>NotificationBell</code> không sửa.</li>
+    </ul>
+
+    <h3 style="font-size:15px">6.3 Hỏi đáp quy định (R-4)</h3>
+    <ul>
+      <li><code>KbChat.tsx</code>: cờ <code>useStoredFlag("agentos-v3.kb-history-hidden")</code>. Lưới: hiện ⇒ <code>grid-cols-[minmax(0,1fr)] lg:grid-cols-[16rem_minmax(0,1fr)]</code> (như cũ); ẩn ⇒ <code>grid-cols-[minmax(0,1fr)]</code> (không còn cột 16rem), đồng thời không render <code>ConversationList</code> và render <code>HistoryToggleBar</code> (mới) làm phần tử đầu của cột nội dung. Khung chào (<code>TimGreeting</code>) và <code>ChatComposer</code> là con của cùng <code>&lt;section&gt;</code> nên tự canh cùng mép với hàng nút và rộng ra (đã kiểm: chúng không có <code>max-w</code> ngoài, riêng đoạn chữ gợi ý của <code>TimGreeting</code> có <code>max-w-md</code> là giới hạn chữ, không phải khung).</li>
+      <li><code>HistoryToggleBar</code>: một hàng <code>flex gap-2</code> gồm nút "Lịch sử" (icon <code>History</code>; <code>aria-expanded="false"</code>; mở lại) và nút "Câu hỏi mới" (icon <code>Plus</code>; <code>navigate("/kb-chat")</code>, cùng hành vi <code>onCreate</code> hiện có), dùng <code>Button variant="ghost"</code>.</li>
+      <li><code>SearchBox</code> thêm <code>labelAction?: ReactNode</code>: khi có, nhãn và action nằm cùng một hàng <code>flex items-center justify-between</code>. <code>ConversationList</code> truyền nút "ẩn" (icon <code>PanelLeftClose</code>, <code>aria-label</code> "Ẩn lịch sử hội thoại"). Các nơi dùng <code>SearchBox</code> khác không đổi.</li>
+      <li>Mục hội thoại: tiêu đề <code>line-clamp-2 break-words</code> (thay <code>truncate</code>; giữ <code>min-w-0</code> để không tái diễn lỗi #1637); dòng phạm vi riêng khi <code>scope_label</code> khác rỗng (<code>truncate</code>, <code>text-xs text-muted</code>); dòng thời gian <code>fmtConversationTime(c.updated_at)</code>. Nút có <code>title</code> = tiêu đề đầy đủ (OQ-3: chỉ dùng thuộc tính gốc của trình duyệt, hiện khi rê chuột; không dựng tooltip riêng cho bàn phím, không thêm hành vi mới). Tên đầy đủ vẫn có trong tên truy cập của nút vì nội dung nút không bị cắt trong DOM (CSS <code>line-clamp-2</code> chỉ cắt khi vẽ), nên trình đọc màn hình đọc được. <b>Hai loại tooltip khác nhau:</b> tooltip tên mục sidebar thu gọn (6.2, R-2c) tự dựng và hiện khi rê chuột HOẶC focus bàn phím; tooltip tiêu đề hội thoại là <code>title</code> gốc, chỉ khi rê chuột.</li>
+      <li><code>lib/format.ts</code> dùng <code>fmtConversationTime(iso)</code>: dùng getter local của <code>Date</code> (giờ máy, như <code>fmtDateTime</code>), đệm số 0, trả <code>"—"</code> khi rỗng/không hợp lệ (cùng quy ước các hàm cùng file). Không phụ thuộc locale nên vi và en giống nhau. <b>Hàm này #2310 (<code>ams-approval-card-ticket-info</code>, nhánh <code>feat/2310-ams-approval-card-ticket-info</code>) cũng thêm</b>, cùng tên, cùng chữ ký <code>(iso: string | null | undefined): string</code>, cùng hành vi, cùng file test <code>src/lib/format.conversationTime.test.ts</code> (đối chiếu 2026-11-20; trên <code>origin/ci</code> @ <code>761257f8</code> chưa có). Cách tránh hai bản: xem Autonomous Decisions.</li>
+    </ul>
+
+    <h3>7. Technology verification</h3>
+    <table>
+      <tr><th>Library / kỹ thuật</th><th>Version used (lockfile)</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>react</td><td>19.3.1</td><td>19.3.1 (<code>npm view</code>)</td><td><span class="ok">OK</span>. Dùng <code>useSyncExternalStore</code> (đã dùng ở <code>useDesktopLayout</code>, <code>i18n.ts</code>).</td></tr>
+      <tr><td>react-router-dom</td><td>6.30.6 (<code>package.json</code> <code>^6.28.0</code>)</td><td>7.18.6</td><td><span class="ok">OK</span> cho phạm vi này: chỉ dùng <code>Link</code>, <code>useNavigate</code>, <code>useLocation</code> như hiện tại. Nâng v7 là việc khác, không làm ở đây.</td></tr>
+      <tr><td>tailwindcss + @tailwindcss/vite</td><td>4.3.3 / 4.3.3</td><td>4.3.5</td><td><span class="ok">OK</span>. Tài liệu chính thức (tailwindcss.com/docs/dark-mode): <code>@custom-variant dark</code> chỉ cần khi dùng utility <code>dark:*</code>; công tắc ba trạng thái dùng JS + <code>matchMedia</code> và script trong <code>&lt;head&gt;</code> để tránh nháy. Repo không có utility <code>dark:</code> (grep rỗng) nên <b>không thêm</b> <code>@custom-variant</code>. Arbitrary value <code>h-[var(--shell-topbar-h)]</code> và <code>lg:h-[calc(…var(…)…)]</code> dùng cú pháp quen thuộc; biên dịch thật kiểm bằng <code>npm run build</code> ở T-11.</td></tr>
+      <tr><td>CSS <code>color-scheme</code></td><td>—</td><td>—</td><td><span class="ok">OK</span>. MDN: Baseline Widely available từ 01/2022; đổi màu thanh cuộn, form control, canvas theo scheme.</td></tr>
+      <tr><td>CSS <code>light-dark()</code></td><td>—</td><td>—</td><td><code>unverified</code> (không tra ở vòng này). Không dùng (phương án B bị loại).</td></tr>
+      <tr><td><code>matchMedia().addEventListener("change")</code></td><td>—</td><td>—</td><td><span class="ok">OK</span>: đã dùng ở <code>useDesktopLayout.ts</code>. Không dùng <code>addListener</code> cũ.</td></tr>
+      <tr><td><code>100dvh</code></td><td>—</td><td>—</td><td>Đã dùng sẵn ở hai trang; giữ. Baseline chưa tra lại (<code>unverified</code>).</td></tr>
+      <tr><td><code>localStorage</code> trong jsdom</td><td>jsdom 29.1.1, Node 20.20.2 ở máy soạn</td><td>—</td><td>Kho có thể không có trong môi trường test (<code>Settings.test.tsx</code> tự gắn kho trong RAM; <code>src/test/jsdomNodeWeb.ts</code> nói Node ≥ 24 mới có). Mã phải dùng <code>globalThis.localStorage?.</code> trong try/catch, test tự gắn kho giả.</td></tr>
+      <tr><td>lucide-react</td><td>0.544.0</td><td>1.75.0 (đổi cách đánh số)</td><td><span class="ok">OK</span>, giữ bản đang khoá. Đã giải nén gói 0.544.0 và xác nhận có icon <code>PanelLeftClose</code>, <code>PanelLeftOpen</code>, <code>History</code>, <code>ChevronDown</code>, <code>LogOut</code>, <code>ShieldCheck</code>, <code>Plus</code>, <code>MessageSquare</code>.</td></tr>
+      <tr><td>vite / vitest</td><td>7.3.6 / 3.2.7</td><td>8.3.8 / 5.1.1</td><td>Giữ nguyên (không thuộc phạm vi). Thư mục <code>public/</code> được Vite chép nguyên vào <code>dist</code> theo mặc định; chưa tự chạy <code>vite build</code> ở vòng soạn, kiểm ở T-11.</td></tr>
+      <tr><td>@playwright/test</td><td>1.60.0 (ghim)</td><td>chưa tra</td><td><code>unverified</code> bản mới nhất; không nâng.</td></tr>
+    </table>
+
+    <h3>8. Autonomous Decisions</h3>
+    <ul>
+      <li>Phương án CSS D (giải "system" bằng JS), lý do ở mục 3. B đã chấp nhận ở OQ-2(a) (2026-11-19); rủi ro script bị chặn đã ghi ở mục 3.</li>
+      <li>Khoá lưu: <code>agentos-v3.theme</code>, <code>agentos-v3.sidebar-collapsed</code>, <code>agentos-v3.kb-history-hidden</code>, theo <code>LOCALE_KEY</code> và <code>SHOW_CODES_KEY</code>. Quy ước trong <code>docs/conventions/design-system.md</code> ghi <code>aops.theme</code> (tên cũ của v2); code thắng tài liệu (G1.10) nên sửa tài liệu cùng thay đổi (T-13). B chốt ở OQ-2(b) (đảo lại 2026-11-19, lượt 2): dùng <code>agentos-v3.theme</code> và <b>viết ADR-0110</b> (T-14) vì ADR-0003 dòng 64 đòi ADR cho khoá ngoài <code>aops.*</code> và G4.1.7 đòi ADR trước khi code khi lệch quy ước; cổng T-20 legacy-name của pre-commit (chặn định danh v2 trong <code>services/</code> + <code>apps/</code>) là lý do không dùng <code>aops.*</code>. ADR-0110 ở trạng thái Proposed cho tới khi B ký; code ghi khoá mới chỉ merge sau khi ký.</li>
+      <li>Theme ở dạng ô chọn (<code>SelectInput</code>, như <code>id="settings-locale"</code> ở <code>Settings.tsx</code>), cùng khuôn ô Ngôn ngữ; không dựng component nhiều nút mới (OQ-8, phương án A).</li>
+      <li>Ẩn/hiện lịch sử Hỏi đáp: MỘT cờ và hai nút ở mọi độ rộng, mặc định hiện, lưu theo trình duyệt (OQ-1, phương án A).</li>
+      <li>Tooltip tiêu đề hội thoại: <code>title</code> gốc, chỉ khi rê chuột; khác tooltip tên mục sidebar thu gọn (OQ-3).</li>
+      <li>Chữ trên avatar: ký tự đầu của chuỗi tên qua <code>Array.from</code>, viết hoa (OQ-9).</li>
+      <li>Không đổi <code>ToastStack</code> (OQ-4); không xử lý <code>pb-24</code> (OQ-5); không làm <code>light-dark()</code> (OQ-6); không đụng app Văn phòng số (OQ-7).</li>
+      <li>Script ngoài <code>public/theme-init.js</code> thay vì nội tuyến (không phụ thuộc CSP).</li>
+      <li>Mặc định: sidebar mở rộng, lịch sử hiện, theme Theo hệ thống.</li>
+      <li><code>fmtConversationTime</code> chỉ có MỘT bản (2026-11-20): nếu #2310 đã merge vào <code>ci</code> khi làm T-3 thì import hàm và test có sẵn, không viết lại; nếu chưa thì T-3 làm phần <code>useStoredFlag</code>/<code>shellLayout</code> trước, phần ngày giờ (T-3 <code>format.ts</code> + test, và dòng thời gian ở T-8) làm sau khi #2310 merge. Không tạo bản thứ hai trên nhánh này.</li>
+      <li>Toggle và avatar cao 40px (<code>h-10</code>); chuông giữ 44px. Mobile không có thanh trên cùng, nên không đổi.</li>
+      <li>Lưu theo trình duyệt (không theo người dùng). Hai người dùng chung một trình duyệt dùng chung tuỳ chọn, giống ngôn ngữ hiện nay.</li>
+      <li>Hằng số (khoá lưu, lớp chiều cao, độ rộng sidebar) gom ở <code>lib/shellLayout.ts</code> và <code>lib/theme.ts</code>, không rải rác.</li>
+      <li>Kiểm layout bằng Playwright dùng lại project <code>parity</code> (đã nằm trong <code>LANES_QUICK</code> của <code>scripts/e2e-local.sh</code>), chỉ mở rộng <code>testMatch</code>; không thêm lane mới.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TASKS
+       Gate: approve trước khi implement
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>Các stage theo DAG. Trong cùng một stage, mỗi task có tập file riêng, không chồng lấn. Mọi lệnh chạy ở <code>services/ui-v2</code>. Hạ tầng test/deploy chạy trên EKS (G13); vitest chạy trên máy dev.</p>
+    <div class="diagram">
+      <div class="stage"><div class="h">Stage 1 — nền (song song)</div><div class="row">
+        <div class="fnode act"><span class="t">T-1 theme core</span><span class="d">theme.ts, theme-init.js, index.html, main.tsx</span></div>
+        <div class="fnode act"><span class="t">T-2 CSS token</span><span class="d">styles.css, contrast test</span></div>
+        <div class="fnode act"><span class="t">T-3 tiện ích dùng chung</span><span class="d">useStoredFlag, shellLayout, format</span></div>
+        <div class="fnode act"><span class="t">T-14 ADR-0110</span><span class="d">docs/roadmap/decisions/0110-…md (B ký trước khi merge)</span></div>
+      </div></div>
+      <div class="flabel">↓ gate Stage 1</div>
+      <div class="stage"><div class="h">Stage 2 — tính năng (song song)</div><div class="row">
+        <div class="fnode act"><span class="t">T-4 shell</span><span class="d">AppShell + components/shell/*</span></div>
+        <div class="fnode act"><span class="t">T-5 Cài đặt theme</span><span class="d">ThemeSetting, Settings.tsx</span></div>
+        <div class="fnode act"><span class="t">T-6 chiều cao trang</span><span class="d">TeachWorkflow, TeamCreate</span></div>
+        <div class="fnode act"><span class="t">T-7 Hỏi đáp</span><span class="d">KbChat, ConversationList, SearchBox</span></div>
+      </div></div>
+      <div class="flabel">↓ gate Stage 2</div>
+      <div class="stage"><div class="h">Stage 3 — chữ, tài liệu, e2e (song song)</div><div class="row">
+        <div class="fnode act"><span class="t">T-8 i18n</span><span class="d">en/shell.json, en/kb.json, vi.json</span></div>
+        <div class="fnode act"><span class="t">T-9 tài liệu</span><span class="d">hướng dẫn VN/EN</span></div>
+        <div class="fnode act"><span class="t">T-10 e2e</span><span class="d">shell-layout.spec, sso.spec, config</span></div>
+        <div class="fnode act"><span class="t">T-13 sửa quy ước theme</span><span class="d">design-system.md, frontend-architecture.md</span></div>
+      </div></div>
+      <div class="flabel">↓ gate Stage 3</div>
+      <div class="stage"><div class="h">Stage 4 — thật</div><div class="row">
+        <div class="fnode good"><span class="t">T-11 deploy + e2e EKS</span><span class="d">deploy-fast ui-v2, lane parity + sso</span></div>
+        <div class="fnode good"><span class="t">T-12 review + scan + commit</span><span class="d">G8, G9</span></div>
+      </div></div>
+    </div>
+
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Files (không chồng lấn trong stage)</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Theme core: <code>resolveTheme</code>, <code>setThemeMode</code>, <code>useThemeMode</code>, <code>initTheme</code>; script <code>theme-init.js</code>; gắn vào <code>index.html</code> và <code>main.tsx</code> (gọi <code>initTheme()</code> trước <code>initLocale()</code>).</td><td><code>src/lib/theme.ts</code>, <code>public/theme-init.js</code>, <code>index.html</code>, <code>src/main.tsx</code>, <code>src/lib/theme.test.ts</code>, <code>src/lib/themeInit.test.ts</code></td><td>M</td><td>T-14</td><td>✅ vitest theme 7 + themeInit 11</td></tr>
+      <tr><td>T-2</td><td>CSS: một khối <code>:root[data-theme="dark"]</code> gộp token dark + glow, <code>color-scheme</code>, bỏ hai khối <code>@media</code>; thêm <code>--shell-topbar-h: 3rem</code>, <code>--shell-page-inset: 4.5rem</code>; sửa test tương phản.</td><td><code>src/styles.css</code>, <code>src/styles.contrast.test.ts</code></td><td>M</td><td>—</td><td>✅ styles.contrast 28</td></tr>
+      <tr><td>T-3</td><td>Tiện ích: <code>createStoredFlag/useStoredFlag</code>; hằng <code>SHELL_PAGE_HEIGHT_CLASS</code>, độ rộng sidebar, khoá lưu; <code>fmtConversationTime</code>.</td><td><code>src/lib/useStoredFlag.ts</code>, <code>src/lib/shellLayout.ts</code>, <code>src/lib/format.ts</code>, <code>src/lib/useStoredFlag.test.ts</code>, <code>src/lib/format.conversationTime.test.ts</code> (hai file cuối chỉ khi #2310 chưa thêm; xem Autonomous Decisions)</td><td>M</td><td>T-14; phần <code>fmtConversationTime</code>: #2310 merge</td><td>✅ useStoredFlag + shellLayout; <code>fmtConversationTime</code> dùng bản của #2310 (đã merge, <code>ef1ede69</code>), không thêm bản thứ hai</td></tr>
+      <tr><td>T-4</td><td>Vỏ: tách <code>SidebarNav</code> (có chế độ thu gọn + tooltip), <code>ShellTopbar</code> (48px, nút thu gọn), <code>UserMenu</code> (+ <code>useDropdownDismiss</code>); sửa <code>AppShell.tsx</code>; bỏ thẻ người dùng + Đăng xuất khỏi chân sidebar desktop, giữ nút Đăng xuất trên mobile.</td><td><code>src/components/AppShell.tsx</code>, <code>src/components/shell/SidebarNav.tsx</code>, <code>ShellTopbar.tsx</code>, <code>UserMenu.tsx</code>, <code>useDropdownDismiss.ts</code>, <code>src/components/AppShell.logout.test.tsx</code> (sửa), <code>AppShell.sidebar.test.tsx</code>, <code>AppShell.topbar.test.tsx</code> (mới)</td><td>M</td><td>T-1, T-2, T-3, T-14</td><td>✅ AppShell 5 file / 27 test</td></tr>
+      <tr><td>T-5</td><td>Cài đặt: <code>ThemeSetting</code> trong thẻ "Ngôn ngữ &amp; giao diện"; bỏ <code>MSG.theme</code>, sửa comment đầu file.</td><td><code>src/components/settings/ThemeSetting.tsx</code>, <code>src/components/settings/ThemeSetting.test.tsx</code>, <code>src/pages/Settings.tsx</code>, <code>src/pages/Settings.test.tsx</code></td><td>M</td><td>T-1, T-14</td><td>✅ settings 16 test</td></tr>
+      <tr><td>T-6</td><td>Hai trang dùng <code>SHELL_PAGE_HEIGHT_CLASS</code>, bỏ <code>4.5rem</code> rải rác; test quét mã chốt biến.</td><td><code>src/pages/TeachWorkflow.tsx</code>, <code>src/pages/TeamCreate.tsx</code>, <code>src/lib/shellLayout.test.ts</code></td><td>M</td><td>T-2, T-3</td><td>✅ shellLayout.test 5</td></tr>
+      <tr><td>T-7</td><td>Hỏi đáp: cờ ẩn/hiện, <code>HistoryToggleBar</code>, <code>SearchBox.labelAction</code>, mục hội thoại (2 dòng, phạm vi riêng, ngày giờ mới, <code>title</code>), lưới theo trạng thái.</td><td><code>src/pages/KbChat.tsx</code>, <code>src/components/kb/ConversationList.tsx</code>, <code>src/components/kb/HistoryToggleBar.tsx</code>, <code>src/components/SearchBox.tsx</code>, <code>src/components/kb/ConversationList.test.tsx</code> (sửa), <code>src/pages/KbChat.layout.test.tsx</code> (sửa), <code>src/pages/KbChat.history.test.tsx</code> (mới)</td><td>M</td><td>T-3, T-14</td><td>✅ gồm dòng ngày giờ R-4(c) (<code>fmtConversationTime</code>); review F-1 đã vá</td></tr>
+      <tr><td>T-8</td><td>i18n: thêm chuỗi en (shell, kb), bỏ <code>settings.locale.theme-note</code> ở en, chạy <code>npm run i18n:extract</code> để sinh <code>vi.json</code>.</td><td><code>src/i18n/en/shell.json</code>, <code>src/i18n/en/kb.json</code>, <code>src/i18n/vi.json</code></td><td>M</td><td>T-4, T-5, T-7</td><td>✅ check:i18n 0 lỗi</td></tr>
+      <tr><td>T-9</td><td>Tài liệu: hướng dẫn VN (mục "Giao diện sáng / tối", "Chỉnh cài đặt cá nhân", "Đăng xuất", phần Hỏi đáp) và EN (<code>#s2-login</code>, <code>#s10</code>, <code>#s6c-chat</code>).</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>M</td><td>T-4, T-5, T-7</td><td>✅</td></tr>
+      <tr><td>T-10</td><td>e2e: <code>shell-layout.spec.ts</code>, helper mở menu tài khoản, sửa hai chỗ "Đăng xuất" trong <code>sso.spec.ts</code>, mở rộng <code>testMatch</code> của project <code>parity</code>.</td><td><code>e2e/shell-layout.spec.ts</code>, <code>e2e/helpers/shell.ts</code>, <code>e2e/sso.spec.ts</code>, <code>playwright.config.ts</code></td><td>M</td><td>T-4, T-5, T-6, T-7</td><td>🔄 viết xong, check:e2e sạch; chưa chạy (T-11)</td></tr>
+      <tr><td>T-13</td><td>Sửa tài liệu quy ước đang ghi khoá cũ <code>aops.theme</code> cho khớp mã (G1.10): <code>docs/conventions/design-system.md</code> §3.1 dòng 87 (bảng Storage) và <code>docs/conventions/frontend-architecture.md</code> §3 "Theme switching" dòng 95 (<code>Stored:</code>) ⇒ <code>agentos-v3.theme</code> ∈ {<code>light</code>, <code>dark</code>}, vắng = Theo hệ thống; ghi thêm rằng <code>data-theme</code> luôn là <code>light</code>/<code>dark</code> (JS giải "Theo hệ thống") và đường dẫn <code>public/theme-init.js</code> + <code>lib/theme.ts</code>. Nội dung phải khớp ADR-0110 (T-14).</td><td><code>docs/conventions/design-system.md</code>, <code>docs/conventions/frontend-architecture.md</code></td><td>M</td><td>T-1, T-14</td><td>✅</td></tr>
+      <tr><td>T-11</td><td>Deploy <code>ui-v2</code> lên EKS dev, chạy e2e thật qua ingress, đo số liệu §Verification.</td><td>— (chạy lệnh)</td><td>M</td><td>T-8, T-9, T-10, T-13, T-14</td><td>⬜ cần máy chạy được script bash của repo</td></tr>
+      <tr><td>T-12</td><td>Senior review (G8) → patch → quét bí mật (G9) → commit theo nhánh <code>feat/&lt;n&gt;-portal-shell-layout</code>; mở issue tech-debt gộp bản trap trùng lặp.</td><td>—</td><td>M</td><td>T-11</td><td>🔄 review pass 1 xong (0 P0–P2), quét bí mật sạch; chưa commit</td></tr>
+      <tr><td>T-14</td><td>Soạn ADR-0110 từ bản nháp (<code>tmp/spec-drafts/0110-v3-browser-storage-namespace-and-theme.md</code>) và đặt vào <code>docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md</code> (kiểm lại số 0110 còn trống trên <code>origin/ci</code>); Status <code>Proposed</code>; <b>B ký (Accepted) TRƯỚC khi merge code ghi khoá mới</b> (T-1, T-3, T-4, T-5, T-7); sau khi ký thêm dòng "Superseded in part by ADR-0110 (v3 portal)" vào header ADR-0003. Việc đặt file và thêm dòng này làm trong cùng thay đổi, ADR-0003 không đổi nội dung nào khác.</td><td><code>docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md</code>, <code>docs/roadmap/decisions/0003-theming-contract.md</code> (chỉ header)</td><td>M (B ký)</td><td>— (Stage 1)</td><td>🔄 file ADR-0110 Proposed; chờ B ký + dòng header ADR-0003</td></tr>
+    </table>
+
+    <h3>Exit gate từng stage (kiểm bằng lệnh)</h3>
+    <table>
+      <tr><th>Stage</th><th>Lệnh</th><th>Đạt khi</th></tr>
+      <tr><td>1</td><td><code>cd services/ui-v2 &amp;&amp; npx vitest run src/lib/theme.test.ts src/lib/themeInit.test.ts src/styles.contrast.test.ts src/lib/useStoredFlag.test.ts src/lib/format.conversationTime.test.ts &amp;&amp; npm run check:ts</code>; và (từ gốc repo) <code>Test-Path docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md</code> + <code>Select-String -Path docs/roadmap/decisions/0110-*.md -Pattern '^\*\*Status:\*\* (Proposed|Accepted)'</code></td><td>exit 0; file ADR-0110 tồn tại và có dòng Status. <b>Merge code ghi khoá mới chỉ khi dòng Status là <code>Accepted</code> (B đã ký)</b>; ở <code>Proposed</code> chỉ được làm trên nhánh.</td></tr>
+      <tr><td>2</td><td><code>cd services/ui-v2 &amp;&amp; npm run lint &amp;&amp; npm run check:tokens &amp;&amp; npm run check:ts &amp;&amp; npx vitest run src/components src/pages src/lib</code></td><td>exit 0. <code>check:i18n</code> chưa chạy ở stage này vì chuỗi en được thêm ở T-8.</td></tr>
+      <tr><td>3</td><td><code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test &amp;&amp; npm run build</code>; <code>bash scripts/lint-guardrails.sh</code>; <code>git diff --stat</code> khớp danh sách file ở §Design.5</td><td>exit 0; không file ngoài danh sách (G4.4)</td></tr>
+      <tr><td>4</td><td><code>./scripts/deploy-fast.sh ui-v2</code>, rồi <code>bash scripts/e2e-local.sh --in-cluster --only parity,sso</code> (cú pháp ghép <code>--in-cluster</code> với <code>--only</code> chưa kiểm, xem <code>scripts/e2e-local.sh</code> trước khi chạy)</td><td>các spec <code>shell-layout</code> và <code>sso</code> xanh; mọi lệnh <code>kubectl</code> ghi <code>--context eks-agentos-dev</code>; <code>Select-String -Path docs/roadmap/decisions/0110-*.md -Pattern '^\*\*Status:\*\* Accepted'</code> có kết quả và <code>Select-String -Path docs/roadmap/decisions/0003-theming-contract.md -Pattern 'Superseded in part by ADR-0110'</code> có kết quả (trước khi merge)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+    <p class="muted">Handoff mỗi stage: <code>docs/_handoff/portal-shell-layout-stage-N-done.md</code> (file đã đổi, hợp đồng/hình dạng, số test, phiên bản đã kiểm). Orchestrator <code>docs/_handoff/portal-shell-layout.md</code> viết sau khi B duyệt, trước stage 1.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       VERIFICATION
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <p>Mỗi test dưới đây phải <b>đỏ khi bỏ luật tương ứng</b> (G4.3). Test là vitest ở <code>services/ui-v2/src</code> trừ khi ghi khác. Kho <code>localStorage</code> và <code>matchMedia</code> được test tự gắn bản giả.</p>
+    <table>
+      <tr><th style="width:44px">R</th><th>Test / lệnh</th><th>Khẳng định</th></tr>
+      <tr><td rowspan="9">R-1</td><td><code>lib/theme.test.ts</code></td><td>(1) <code>resolveTheme</code>: <code>system</code>+tối ⇒ dark, <code>system</code>+sáng ⇒ light, <code>light</code>/<code>dark</code> bỏ qua hệ thống. (2) <code>setThemeMode("dark")</code> ghi <code>agentos-v3.theme=dark</code> và đặt <code>data-theme="dark"</code>; <code>setThemeMode("system")</code> xoá khoá. (3) Giá trị lạ trong kho ⇒ system. (4) mode=system: phát sự kiện <code>change</code> của <code>matchMedia</code> ⇒ thuộc tính đổi; mode cố định ⇒ không đổi. (5) kho ném lỗi ⇒ không ném, vẫn đổi trong phiên. (6) <code>useThemeMode</code> cập nhật component.</td></tr>
+      <tr><td><code>lib/themeInit.test.ts</code></td><td>Nạp nguyên văn <code>public/theme-init.js</code> bằng <code>fs</code>, chạy với kho/<code>matchMedia</code> giả: khoá <code>agentos-v3.theme</code> trùng <code>THEME_KEY</code>; cùng bảng đầu vào ⇒ cùng kết quả với <code>resolveTheme</code>; kho ném lỗi ⇒ không ném. Đây là hợp đồng giữa hai phía (script trước bundle và module).</td></tr>
+      <tr><td><code>styles.contrast.test.ts</code> (sửa)</td><td>Khối dark đọc từ <code>:root[data-theme="dark"]</code>; mọi cặp AA đã có vẫn ≥ 4,5:1. Thêm: <code>styles.css</code> không còn <code>@media (prefers-color-scheme</code>; có đúng một khối <code>[data-theme="dark"]</code>; có <code>color-scheme: dark</code> và <code>color-scheme: light</code>.</td></tr>
+      <tr><td><code>components/settings/ThemeSetting.test.tsx</code></td><td>Ô "Giao diện" có đúng 3 lựa chọn; mặc định "Theo hệ thống"; chọn "Tối" ⇒ <code>data-theme="dark"</code> và khoá được ghi; tên truy cập từ <code>&lt;label&gt;</code>. Là phần tử <code>&lt;select&gt;</code> (<code>SelectInput</code>, <code>id</code> riêng như <code>settings-locale</code>); không có phần tử <code>role="radio"</code>/<code>radiogroup</code>.</td></tr>
+      <tr><td><code>pages/Settings.test.tsx</code> (sửa)</td><td>Không còn đoạn "chưa có công tắc chủ đề riêng"; ô Giao diện nằm trong thẻ "Ngôn ngữ &amp; giao diện".</td></tr>
+      <tr><td><code>npm run check:i18n</code></td><td>vi/en cân bằng; <code>settings.locale.theme-note</code> biến mất khỏi cả hai catalog.</td></tr>
+      <tr><td>lệnh grep (T-13)</td><td><code>rg -n "aops\.theme" docs/conventions/design-system.md docs/conventions/frontend-architecture.md</code> ⇒ không còn kết quả; <code>rg -n "agentos-v3\.theme" docs/conventions</code> ⇒ có ở cả hai file. Các tài liệu lịch sử của cây v2 (<code>docs/roadmap/decisions/0003-theming-contract.md</code>, <code>docs/architecture/sdd/frontend.html</code>, <code>docs/prototypes/shared/tenant.js</code>, <code>docs/_archive/</code>) mô tả <code>services/ui</code> cũ, không thuộc phạm vi sửa và được phép còn <code>aops.theme</code> (riêng <code>0003-theming-contract.md</code> chỉ được thêm dòng Superseded-in-part ở header, T-14). Và <code>rg -n "aops" services/ui-v2/src apps</code> ⇒ không có định danh v2 mới do thay đổi này thêm vào.</td></tr>
+      <tr><td>lệnh kiểm ADR-0110 (T-14)</td><td>Từ gốc repo: <code>Test-Path docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md</code> ⇒ True. Header có <code>**Status:**</code> (Proposed hoặc Accepted), <code>**Date:**</code>, <code>**Decider:** B (Builder)</code>. Có các mục Context, Decision, Consequences, Alternatives Considered. Nêu namespace <code>agentos-v3.</code> và đúng ba khoá <code>agentos-v3.theme</code>, <code>agentos-v3.sidebar-collapsed</code>, <code>agentos-v3.kb-history-hidden</code> (<code>Select-String</code> từng khoá ⇒ có). Không chứa email cá nhân: <code>Select-String -Pattern '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}'</code> ⇒ rỗng. Ba khoá trong ADR trùng với ba hằng trong mã (<code>THEME_KEY</code>, khoá sidebar, khoá lịch sử Hỏi đáp). Sau khi ký: ADR-0003 có dòng "Superseded in part by ADR-0110 (v3 portal)".</td></tr>
+      <tr><td>e2e <code>shell-layout.spec.ts</code></td><td>Chọn Tối ở Cài đặt, tải lại: <code>html[data-theme="dark"]</code> vẫn còn và màu nền <code>body</code> đổi. (Phép "không nháy" chốt bằng <code>themeInit.test.ts</code>; e2e không đo được khung hình đầu.)</td></tr>
+
+      <tr><td rowspan="3">R-2</td><td><code>components/AppShell.sidebar.test.tsx</code> (mới)</td><td>Có nút "Thu gọn thanh bên" (<code>aria-expanded="true"</code>, <code>aria-controls="app-sidebar"</code>). Bấm ⇒ <code>aside</code> có <code>lg:w-16</code>, nút đổi tên "Mở rộng thanh bên" và <code>aria-expanded="false"</code>. Mọi mục nav vẫn tìm được bằng <code>getByRole("link", { name })</code>; mục đang mở vẫn có <code>aria-current="page"</code>. Khôi phục từ kho: kho có <code>1</code> ⇒ dựng lên đã thu gọn. Rê chuột / focus vào mục ⇒ tooltip hiện đúng tên; <code>mouseleave</code>/<code>blur</code>/Esc ⇒ biến mất.</td></tr>
+      <tr><td>cùng file (mobile)</td><td>Với <code>matchMedia</code> trả <code>false</code> (&lt; <code>lg</code>): không có nút thu gọn; kho <code>1</code> bị bỏ qua, <code>aside</code> không có <code>lg:w-16</code>; chữ nhãn nav vẫn hiện (không <code>sr-only</code>).</td></tr>
+      <tr><td><code>AppShell.nav.test.tsx</code> (không sửa)</td><td>Vẫn xanh: đúng một <code>aria-current="page"</code>, nhãn nav đọc được qua <code>textContent</code>.</td></tr>
+
+      <tr><td rowspan="6">R-3</td><td><code>components/AppShell.topbar.test.tsx</code> (mới)</td><td>Thanh có <code>sticky</code> và <code>h-[var(--shell-topbar-h)]</code>; thứ tự DOM: nút thu gọn → chuông → avatar; đúng MỘT chuông (<code>AppShell.notifications.test.tsx</code> giữ nguyên và vẫn xanh). Bấm avatar ⇒ hộp thoại có tên người dùng, "Phiên làm việc an toàn", nút "Đăng xuất". Esc đóng và focus về avatar; <code>mousedown</code> ngoài đóng; Tab ở phần tử cuối quay về đầu. Bấm "Đăng xuất" gọi <code>api.logout</code> một lần và đưa về <code>/login</code>.</td></tr>
+      <tr><td><code>AppShell.logout.test.tsx</code> (sửa)</td><td>Desktop: chân <code>aside</code> không còn nút Đăng xuất, nút nằm trong menu avatar. Mobile (<code>matchMedia</code> false): giữ hai ca cũ (#1638): nút Đăng xuất nằm trong <code>aside</code>, không tổ tiên nào có lớp <code>hidden</code>, đứng sau <code>&lt;nav&gt;</code>, bấm thì đăng xuất về <code>/login</code>.</td></tr>
+      <tr><td><code>lib/shellLayout.test.ts</code> (mới)</td><td>Quét mã nguồn: <code>TeachWorkflow.tsx</code>, <code>TeamCreate.tsx</code> không chứa <code>4.5rem</code> và dùng <code>SHELL_PAGE_HEIGHT_CLASS</code>; hằng đó chứa <code>var(--shell-topbar-h)</code> và <code>var(--shell-page-inset)</code>; <code>styles.css</code> khai <code>--shell-topbar-h: 3rem</code> và <code>--shell-page-inset: 4.5rem</code>; <code>ShellTopbar.tsx</code> không có <code>h-16</code>/<code>h-12</code> cứng.</td></tr>
+      <tr><td>e2e <code>shell-layout.spec.ts</code> (1440×900)</td><td>Thanh trên: <code>boundingBox().height</code> = 48. Mở <code>/workflows/new</code>: phần tử gốc có lớp chứa <code>--shell-topbar-h</code> có đáy ≤ <code>innerHeight − 35</code>. Cùng đo ở route của <code>TeamCreate</code> (route chính xác cần đọc trong <code>App.tsx</code> ở T-10, chưa kiểm khi soạn spec).</td></tr>
+      <tr><td>e2e <code>sso.spec.ts</code> (sửa)</td><td>Hai chỗ đăng xuất mở menu avatar trước bằng helper <code>openAccountMenu</code>, rồi bấm "Đăng xuất"; luồng BFF logout giữ nguyên.</td></tr>
+      <tr><td><code>npm run check:ts</code> + <code>npm run lint</code></td><td>Không còn tham chiếu <code>MSG.userFallback</code>/<code>secureSession</code>/<code>logout</code> mồ côi; file mới ≤ 300 dòng (<code>scripts/lint-guardrails.sh</code>).</td></tr>
+
+      <tr><td rowspan="5">R-4</td><td><code>lib/format.conversationTime.test.ts</code></td><td>Từ <code>new Date(2026, 10, 17, 14, 5).toISOString()</code> ⇒ <code>17/11/2026 · 14:05</code> (dựng theo giờ local để không phụ thuộc múi giờ máy); <code>01/02/2026 · 09:07</code> (đệm 0); rỗng/không hợp lệ ⇒ <code>—</code>; kết quả giống nhau khi <code>setLocale("en")</code>.</td></tr>
+      <tr><td><code>components/kb/ConversationList.test.tsx</code> (sửa + thêm)</td><td>Có nút "Ẩn lịch sử hội thoại" cùng hàng với nhãn "Tìm hội thoại", bấm gọi <code>onHide</code>. Tiêu đề có <code>line-clamp-2</code> (không còn <code>truncate</code>); nút có <code>title</code> = tiêu đề đầy đủ và tên truy cập chứa tiêu đề đầy đủ; không có phần tử tooltip tự dựng nào trong danh sách (OQ-3). Hội thoại có <code>scope_label: "FPTShop · Toàn công ty"</code> ⇒ phạm vi nằm trong phần tử riêng, khác phần tử ngày giờ; <code>scope_label: null</code> ⇒ không có dòng phạm vi trống. Ca cũ (tìm không dấu, phân trang, lỗi/rỗng) giữ nguyên.</td></tr>
+      <tr><td><code>pages/KbChat.history.test.tsx</code> (mới)</td><td>Mặc định hiện danh sách. Bấm ẩn ⇒ không còn <code>aside</code> "Hội thoại của bạn", có hàng nút với chữ "Lịch sử" và "Câu hỏi mới" (hiển thị, không chỉ icon); lưới không còn <code>lg:grid-cols-[16rem_…]</code>; khung chào và <code>ChatComposer</code> là con của cùng <code>&lt;section&gt;</code> với hàng nút. Bấm "Lịch sử" ⇒ danh sách trở lại. "Câu hỏi mới" ⇒ điều hướng <code>/kb-chat</code>. Trạng thái lưu và khôi phục qua kho. Chạy cả với <code>matchMedia</code> trả <code>false</code> (&lt; <code>lg</code>) và <code>true</code>: cùng một cờ, cùng hai nút, cùng kết quả (OQ-1, phương án A).</td></tr>
+      <tr><td><code>pages/KbChat.layout.test.tsx</code> (sửa)</td><td>Giữ bảo vệ #1637: lưới ngoài vẫn có <code>grid-cols-[minmax(0,1fr)]</code>, <code>aside</code> và <code>li</code> vẫn <code>min-w-0</code>; đổi khẳng định <code>truncate</code> thành <code>line-clamp-2</code> + <code>break-words</code>.</td></tr>
+      <tr><td>e2e <code>shell-layout.spec.ts</code></td><td>Ở <code>/kb-chat</code>: ẩn lịch sử, tải lại vẫn ẩn; khung nhập rộng hơn khi cột ẩn (so <code>boundingBox().width</code> trước/sau, lớn hơn ít nhất 200px ở 1440px).</td></tr>
+    </table>
+    <h3>Kết quả đo (G0.5)</h3>
+    <ul>
+      <li>Độ tràn đáy khung làm việc ở 1440×900: <b>+28px (tính toán)</b> → <b>−36px</b> (đo bằng e2e ở T-11, ghi số thật vào handoff).</li>
+      <li>Chiều cao thanh trên: 64px → 48px; bề rộng sidebar thu gọn: 256px → 64px (đo <code>boundingBox</code>).</li>
+      <li>Số khối token dark trong <code>styles.css</code>: 2 khối <code>@media</code> → 1 khối thuộc tính.</li>
+      <li>Kích thước bundle: so <code>npm run build</code> trước/sau; kỳ vọng thay đổi không đáng kể (không thêm dependency); ghi số thật ở handoff, không đặt ngưỡng cứng vì chưa đo nền.</li>
+    </ul>
+    <h3>Chưa chạy / chưa kiểm khi soạn spec</h3>
+    <ul>
+      <li>Chưa chạy bất kỳ test hay build nào (spec chỉ đọc mã). Chưa dựng giao diện nên mọi con số pixel là tính toán từ lớp CSS.</li>
+      <li>Chưa kiểm bằng mắt: độ lệch 28px, bố cục thanh 48px với chuông 44px, vị trí tooltip.</li>
+      <li>Chưa kiểm được: hành vi khi script <code>theme-init.js</code> bị chặn bởi CSP ở edge (chỉ biết nginx của pod không đặt CSP); danh sách hội thoại dài có cuộn đúng ở màn hẹp khi cột hiện trên khung chat (chỉ đọc mã <code>max-h-[calc(100vh-22rem)]</code>, chưa dựng giao diện).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       OPEN QUESTIONS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th style="width:52px">ID</th><th>Question</th><th>Decision</th><th style="width:90px">Date</th></tr>
+      <tr><td>OQ-1</td><td><b>Nút ẩn/hiện lịch sử trên mobile.</b> Phương án A: cùng một cờ và cùng hai nút ở mọi độ rộng. Phương án khác: trên mobile luôn hiện danh sách, bỏ nút. Cờ lưu chung mọi độ rộng của một trình duyệt.</td><td><b>Phương án A.</b> Cùng MỘT cờ và cùng hai nút ở mọi độ rộng. Dưới <code>lg</code> lưới vẫn một cột (ẩn ⇒ hàng nút trên khung chat; hiện ⇒ danh sách trên khung chat, có <code>max-h</code> + cuộn). Mặc định hiện. Cờ lưu theo trình duyệt, dùng chung mọi độ rộng của trình duyệt đó. Áp ở R-4(e), Design 6.3, Tasks T-7, Verification R-4.</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-2</td><td>(a) R-1 ghi "kết hợp media query cho chế độ hệ thống", thiết kế dùng <code>matchMedia</code> ở JS chứ không ở CSS để tránh nhân đôi khối token (mục 3). Chấp nhận? (b) Khoá lưu <code>agentos-v3.theme</code> thay cho <code>aops.theme</code> trong conventions (tên cũ của v2): sửa tài liệu hay viết thêm ADR?</td><td>(a) <b>Chấp nhận</b> giải "Theo hệ thống" bằng JS (<code>matchMedia</code>) + MỘT khối token dark theo <code>[data-theme="dark"]</code>; điểm yếu duy nhất (script bị chặn thì hiện giao diện sáng) đã ghi ở Design 3. (b) <b>B chốt phương án A (2026-11-19): VIẾT ADR-0110</b> (khoá <code>agentos-v3.*</code> + hợp đồng <code>data-theme</code>); vẫn dùng <code>agentos-v3.theme</code>, vẫn sửa hai file quy ước (T-13). Đảo lại quyết định "không viết ADR" trước đó; lý do ở Reviewer Log Pass 3. Việc làm: T-14.</td><td>2026-11-19 (đảo lại lượt 2)</td></tr>
+      <tr><td>OQ-3</td><td>Tooltip tiêu đề hội thoại dùng thuộc tính <code>title</code> gốc (hiện khi rê chuột; không hiện khi chỉ focus). Có cần tooltip tự vẽ hiện cả khi focus bàn phím không? (Tên đầy đủ vẫn đọc được bằng trình đọc màn hình.)</td><td>Dùng <code>title</code> gốc của trình duyệt, chỉ khi rê chuột; KHÔNG dựng tooltip cho bàn phím. Tên đầy đủ vẫn có trong tên truy cập. Không áp cho tooltip tên mục sidebar thu gọn (R-2c, vẫn hiện khi rê chuột hoặc focus).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-4</td><td><code>ToastStack</code> đặt <code>top-16</code> (64px) nên hở 16px dưới thanh 48px mới. Giữ nguyên (ngoài phạm vi) hay hạ về <code>top-14</code>?</td><td>Giữ nguyên <code>ToastStack</code>; khoảng hở 16px được chấp nhận (Non-goals).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-5</td><td>Hai trang làm việc vẫn cuộn thêm ~96px do <code>pb-24</code> của <code>&lt;main&gt;</code> (chừa chỗ nút "Báo lỗi"). Đây là hành vi có sẵn. Có muốn xử lý ở vòng này không?</td><td>Không xử lý ở vòng này, ngoài phạm vi (Non-goals).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-6</td><td>Về sau có chuyển token sang <code>light-dark()</code> (phương án B) khi đã kiểm cách Tailwind/lightningcss hạ cấp hàm này không?</td><td>Ghi nhận để làm ở vòng sau; không có task (Non-goals).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-7</td><td>App Văn phòng số (<code>/living-enterprise/</code>, build riêng trong <code>apps/living-enterprise</code>) không đọc <code>data-theme</code> của portal; chỉ portal đổi theme. Chấp nhận ở vòng này? (Chưa kiểm app đó có tự theo hệ điều hành hay không; <code>git grep</code> chỉ thấy một file test nhắc <code>prefers-color-scheme</code> trong <code>apps/living-enterprise</code>, <code>apps/cowork/src</code> không có.)</td><td>Bỏ qua hoàn toàn, ngoài phạm vi: chỉ portal đổi theme (Non-goals).</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-8</td><td>Ô chọn <code>SelectInput</code> cho theme (khuôn có sẵn) hay nhóm ba nút/radio (trực quan hơn, nhưng phải dựng component mới)?</td><td><b>Phương án A:</b> <code>SelectInput</code> có sẵn, cùng khuôn ô Ngôn ngữ (<code>Settings.tsx</code>, <code>id="settings-locale"</code>); không dựng nhóm radio.</td><td>2026-11-19</td></tr>
+      <tr><td>OQ-9</td><td>Chữ trên avatar khi tên có dấu hoặc ký tự ghép (ví dụ "Đỗ…"): lấy ký tự đầu của chuỗi (qua <code>Array.from</code>) viết hoa. Chấp nhận?</td><td>Chấp nhận: ký tự đầu của chuỗi tên (qua <code>Array.from</code>), viết hoa.</td><td>2026-11-19</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REFERENCES
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/ui-v2/src/components/AppShell.tsx</code>, <code>components/notifications/NotificationBell.tsx</code>, <code>useDesktopLayout.ts</code>, <code>ToastStack.tsx</code></li>
+      <li><code>services/ui-v2/src/styles.css</code>, <code>styles.contrast.test.ts</code>, <code>index.html</code>, <code>main.tsx</code>, <code>vite.config.ts</code></li>
+      <li><code>services/ui-v2/src/lib/i18n.ts</code> (<code>LOCALE_KEY</code>, <code>initLocale</code>), <code>lib/roleLabels.ts</code> (<code>SHOW_CODES_KEY</code>), <code>lib/pageWidth.ts</code>, <code>lib/format.ts</code></li>
+      <li><code>services/ui-v2/src/pages/Settings.tsx</code>, <code>TeachWorkflow.tsx</code> (dòng 109), <code>TeamCreate.tsx</code> (dòng 120), <code>KbChat.tsx</code>, <code>components/kb/ConversationList.tsx</code>, <code>components/SearchBox.tsx</code></li>
+      <li><code>services/runtime/ai/kb_conversation_page.py</code> (<code>s.label AS scope_label</code>)</li>
+      <li><code>docs/conventions/design-system.md §3</code>, <code>frontend-architecture.md §3</code>, <code>ux-design-system.md</code> (bảng anti-pattern dark mode)</li>
+      <li><code>docs/specs/portal-notifications.html</code> (thêm thanh trên cùng, #2243); <code>docs/specs/ui-i18n-en.html</code> (khuôn i18n)</li>
+      <li><code>infra/docker/ui-v2-nginx.conf</code>, <code>infra/docker/ui-entrypoint.sh</code> (<code>/config.js</code>)</li>
+      <li><code>docs/guide/user-guide.html</code> (<code>#login</code>, <code>#settings</code>, <code>#kb-chat</code>), <code>docs/guide/agentops-user-guide.html</code> (<code>#s2-login</code>, <code>#s10</code>, <code>#s6c-chat</code>)</li>
+      <li>Tailwind CSS — Dark mode: tailwindcss.com/docs/dark-mode · MDN — <code>color-scheme</code>: developer.mozilla.org/en-US/docs/Web/CSS/color-scheme</li>
+      <li><code>docs/roadmap/decisions/0003-theming-contract.md</code> (v2; dòng 44 thứ tự giải theme, dòng 64 quy tắc <code>aops.*</code>) · bản nháp ADR-0110: <code>tmp/spec-drafts/0110-v3-browser-storage-namespace-and-theme.md</code> → <code>docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md</code> · <code>docs/roadmap/decisions/0001-adr-template.md</code></li>
+      <li><code>scripts/lint-guardrails.sh</code> (cổng T-20 legacy-name), <code>contracts/naming-map.json</code></li>
+      <li><code>.kiro/steering/rules.md</code>: G0, G4.1, G5, G10, P4, P8</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REVIEWER LOG (append-only)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-17</h3>
+    <p>Tự soát bản nháp trước khi trình B. Các fact về mã đã đọc lại trên <code>origin/ci</code> @ <code>f031d097</code>. Phát hiện khi soạn: (1) <code>fmtDateTime</code> ở <code>vi-VN</code> cho ra giờ trước ngày nên cần hàm mới; (2) <code>e2e/sso.spec.ts</code> bấm "Đăng xuất" trực tiếp ở hai chỗ nên vỡ khi nút vào menu; (3) <code>AppShell.logout.test.tsx</code> mặc định coi là desktop (jsdom không có <code>matchMedia</code>) nên phải sửa; (4) conventions ghi khoá <code>aops.theme</code>, lệch với mã; (5) <code>styles.contrast.test.ts</code> phụ thuộc chuỗi <code>@media (prefers-color-scheme: dark)</code>. Chưa chạy test/build; các số pixel là tính toán. Verdict: chờ B duyệt Requirements/Design/Tasks và trả lời OQ-1…OQ-9.</p>
+    <h3>Pass 2 — 2026-11-19</h3>
+    <p>Áp quyết định của B (đã ghi vào cột Decision + Date của cả chín OQ) và gán issue #2308 (Header). Quyết định → phần đã đổi:</p>
+    <ul>
+      <li><b>OQ-1 (A):</b> R-4(e), Design 6.3 (đã đúng sẵn, giọng "đề xuất" bỏ), Autonomous Decisions, Verification R-4 (thêm ca <code>matchMedia</code> false/true), Changelog.</li>
+      <li><b>OQ-2:</b> Design 3 (ghi rủi ro script bị chặn, B đã chấp nhận), Autonomous Decisions, Tasks (thêm T-13; chuyển phần conventions ra khỏi T-9 để không chồng file), Verification R-1 (thêm lệnh grep), Design 5 (đường dẫn + dòng), bỏ mọi nhắc "ADR 0108"/"cần ADR" ở thân spec.</li>
+      <li><b>OQ-3:</b> R-4(c), R-2(c) (phân biệt hai loại tooltip), Design 6.3, Autonomous Decisions, Verification R-4.</li>
+      <li><b>OQ-4/5/6/7:</b> Non-goals (Context), Design 4 và 6.2, Autonomous Decisions; không có task.</li>
+      <li><b>OQ-8 (A):</b> Autonomous Decisions, Verification R-1 (là <code>&lt;select&gt;</code>, không có <code>radiogroup</code>), Non-goals.</li>
+      <li><b>OQ-9:</b> Design 6.2 (avatar), Autonomous Decisions.</li>
+    </ul>
+    <p>Tài liệu quy ước ghi <code>aops.theme</code> (đã grep): <code>docs/conventions/design-system.md</code> dòng 87 (§3.1) và <code>docs/conventions/frontend-architecture.md</code> dòng 95 (§3). Các file khác còn <code>aops.theme</code> đều mô tả cây <code>services/ui</code> của v2 (<code>docs/roadmap/decisions/0003-theming-contract.md</code>, <code>docs/architecture/sdd/frontend.html</code>, <code>docs/prototypes/shared/tenant.js</code>, <code>docs/_archive/</code>) và được để nguyên. Đã rà toàn file bằng script tìm các cụm "Chờ B", "đề xuất", "ADR", "radio", "aops", "#TBD", "OQ-" để bỏ giọng chờ quyết. Chưa kiểm được: chưa chạy test/build; hành vi khi <code>theme-init.js</code> bị CSP chặn ở edge; ADR-0003 (cây v2) có câu "khoá mới ngoài <code>aops.*</code> cần ADR theo sau" nên B nên biết đã chọn không viết ADR trái câu đó, với lý do cổng T-20.</p>
+    <h3>Pass 3 — 2026-11-19</h3>
+    <p><b>Sửa lại điều đã ghi ở Pass 2</b> (Pass 2 giữ nguyên, append-only). Pass 2 ghi rằng B chọn "không viết ADR" ở OQ-2(b) và nhắc riêng việc đó trái câu của ADR-0003. B đã xem lại và chọn <b>phương án A: viết ADR-0108</b>. Lý do: (1) <code>docs/roadmap/decisions/0003-theming-contract.md</code> dòng 64 ghi khoá localStorage nằm trong <code>aops.*</code> và "Do NOT add new keys outside this namespace without ADR follow-up"; (2) rules G4.1.7: lệch quy ước canonical cần ADR trước khi code. Cổng T-20 vẫn là lý do không dùng <code>aops.*</code>, nhưng không thay được ADR.</p>
+    <ul>
+      <li><b>Đã đổi:</b> OQ-2(b) (Decision + Date); Changelog (dòng lượt 2, và bỏ chữ "không viết ADR" ở dòng cũ); Design 5 (thêm file ADR-0108 và dòng header ADR-0003, ghi hợp đồng khoá theo ADR); Autonomous Decisions; Tasks (thêm T-14; T-1, T-3, T-4, T-5, T-7, T-11, T-13 thêm Depends T-14; T-13 bỏ "Không viết ADR"; exit gate Stage 1 và 4 có lệnh kiểm file ADR + dòng Status); Verification (thêm hàng kiểm ADR-0108, ghi ngoại lệ header ADR-0003); References.</li>
+      <li><b>Đã rà:</b> không có vòng phụ thuộc (T-14 không phụ thuộc task nào; các task phụ thuộc nó đều ở stage sau hoặc cùng stage nhưng có Depends); tập file của T-13 (hai file quy ước) và T-14 (file ADR + header ADR-0003) không giao nhau và không giao với task khác; số R/T/AD cũ không đổi; tìm bằng script các cụm "không viết ADR", "không cần ADR", "ADR 0108", "không ADR" trên thân spec (ngoài Pass 1/2) ⇒ không còn mâu thuẫn.</li>
+      <li><b>Chưa kiểm được:</b> số 0108 còn trống tại thời điểm tạo file thật (hôm nay ADR lớn nhất trên <code>origin/ci</code> là 0107; kiểm lại ở T-14); ai là người ký ADR và khi nào (ADR đang <code>Proposed</code>); cách rà soát có cần sửa <code>docs/architecture/sdd/frontend.html</code> hay không (tài liệu v2, để nguyên); chưa chạy test/build.</li>
+    </ul>
+    <h3>Pass 4 — 2026-11-20</h3>
+    <p>Kiểm lại toàn bộ fact kiểm được bằng <code>git show</code>/<code>git grep</code> trên <code>origin/ci</code> @ <code>761257f8</code> (chỉ đọc). Pass 1–3 giữ nguyên.</p>
+    <ul>
+      <li><b>Không đổi:</b> <code>git log f031d097..761257f8</code> rỗng cho <code>AppShell.tsx</code>, <code>styles.css</code>, <code>KbChat.tsx</code>, <code>ConversationList.tsx</code>, <code>Settings.tsx</code>, <code>TeachWorkflow.tsx</code>, <code>TeamCreate.tsx</code>, <code>lib/format.ts</code>, <code>SearchBox.tsx</code>, <code>lib/nav.ts</code>, <code>index.html</code>, <code>main.tsx</code>, <code>e2e/sso.spec.ts</code>, <code>docs/conventions/*</code>, <code>0003-theming-contract.md</code>. Các số dòng mã và lớp CSS ở Context vẫn đúng (<code>styles.css</code> 79/244, <code>AppShell.tsx</code> 76/147/151, <code>TeachWorkflow.tsx:109</code>, <code>TeamCreate.tsx:120</code>, <code>ConversationList.tsx:124</code>, <code>Settings.tsx:48</code>, <code>sso.spec.ts:187/230</code>). <code>fmtDateTime</code> ở vi-VN vẫn trả <code>14:05 17/11/2026</code>.</li>
+      <li><b>Đã sửa:</b> số ADR 0108 → 0110 (Design, Tasks, Exit gate, Verification, OQ, References; Changelog và Reviewer Log cũ giữ số cũ vì là lịch sử); số dòng hai file; <code>fmtConversationTime</code> dùng chung với #2310.</li>
+      <li><b>Chưa kiểm:</b> <code>ToastStack</code> <code>top-16</code> (file <code>ToastStack.tsx</code> chỉ re-export); <code>scope_label</code>; project <code>parity</code> của Playwright; anchor trong hai file <code>docs/guide/*</code> (đã đổi trên <code>ci</code>); số pixel (cần trình duyệt).</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

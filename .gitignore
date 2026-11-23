@@ -11,6 +11,7 @@ dist/
 docs/verification/demo_e2e_result.json
 public/
 !apps/living-enterprise/public/
+!services/ui-v2/public/
 
 # Agent / IDE metadata
 .claude/

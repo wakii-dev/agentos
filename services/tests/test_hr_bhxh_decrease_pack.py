@@ -239,15 +239,15 @@ def test_one_read_tool_and_nothing_is_submitted():
                                    "delegation_level", "allow_tools", "base_url")} == {
         "server_key": AEGIS, "transport": "aegis", "token_strategy": "user",
         "delegation_level": "L0",
-        "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,
-                             "getLongLeaveEmployees"]),
+        "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL]),
         "base_url": f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
     effects = {t["name"]: t["effects"] for t in load_fixture(AEGIS)["tools"]}
     # the mock also serves HR-16's getCoreEmployeesByShopChange; this pack does not allow it
+    # (HR-12f's getLongLeaveEmployees is on aegis lc-hr-long-leave, spec hr-12f, GitLab #2401)
     # (HR-07a's getEmployeeProfilesByCodes is on aegis lc-hr-profile, spec hr-07a AD-27)
     assert effects == dict.fromkeys(
         (AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,
-         "getLongLeaveEmployees", "getCoreEmployeesByShopChange"), "read")
+         "getCoreEmployeesByShopChange"), "read")
     calls = [s for s in compiled_definition(_pack(), WF)["steps"]
              if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])

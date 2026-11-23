@@ -56,3 +56,5 @@ from . import notify_send as _notify_send  # noqa: F401,E402
 from . import prior_run_table as _prior_run_table  # noqa: F401,E402
 # A portal's JSON API read with the runner's saved login session (HR-07b G-1).
 from . import portal_session_api as _portal_session_api  # noqa: F401,E402
+
+from . import ticket_agent_comments as _ticket_agent_comments  # noqa: F401,E402

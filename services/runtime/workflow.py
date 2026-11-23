@@ -255,9 +255,9 @@ async def record_governed_approval_step(
     from .tools.approval_preview import PREVIEW_REFS_KEY, attach_plan
 
     payload.pop(PREVIEW_REFS_KEY, None)  # only the platform names files the card may serve
-    base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    base_payload = await approval_payload(store, run_id, payload, summary=summary, step_id=step_id)
     if candidates:  # what approving will do, shown on the card (approval-preview + R-6 files)
-        attach_plan(base_payload, store, run_id, candidates)
+        attach_plan(base_payload, store, run_id, candidates, step_id)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
         from .tools.mcp_egress_bindings import bindings_for
         from .tools.mcp_egress_guard import BINDINGS_KEY
@@ -277,13 +277,11 @@ async def record_governed_approval_step(
 
 
     eff = evaluate(store, amount)
-    # Two sources of auto-approve, ONE branch: the threshold policy and the platform admin's
-    # approval-step policy (approval-policy-admin), ON BEHALF of a person. Escalation wins.
+    # Auto-approve, ONE branch: threshold policy or the admin's step policy (on behalf of a person).
     rule = None
     if not eff.escalate and not eff.auto_approve:
         from .approval_auto_rules import reusable_for_rule
-        from .approval_step_policy import AUTO_MODE_KEY, rule_for_run
-
+        from .approval_step_policy import AUTO_MODE_KEY, audit_self_decided, rule_for_run
         rule = rule_for_run(store, run_id, step_id)
         # Retry edge: an approval minted before the rule (no on_behalf_of) waits for a human.
         if rule and not reusable_for_rule(
@@ -292,7 +290,6 @@ async def record_governed_approval_step(
     if (eff.auto_approve or rule) and not eff.escalate:
         if rule:
             from .approval_auto_rules import AUTO_DECIDER, ON_BEHALF_KEY, RULE_KEY
-
             marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"],
                      AUTO_MODE_KEY: rule["mode"]}
             decider, outcome = AUTO_DECIDER, "auto_approved_by_rule"
@@ -315,6 +312,9 @@ async def record_governed_approval_step(
             )
         )
         store.decide_approval(appr_id, status="approved", decided_by=decider, comment=outcome)
+        if rule:  # initiator allowed by the step's policy (#2364): one shared audit line
+            audit_self_decided(store, {"run_id": run_id, "approval_id": appr_id,
+                                       "step_id": step_id}, rule["enabled_by"], "approved")
         store.audit(
             run_id=run_id,
             event_type=f"approval.{outcome}",

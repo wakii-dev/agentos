@@ -96,7 +96,7 @@ _OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "transform": "transform",     # row/column rules → transform skill_type
     "derive_column": "transform", # add computed columns → transform skill_type
     "pivot": "transform",         # cross-tab → transform skill_type
-    "unpivot": "transform", "interval_continuity": "transform", "comment_staleness": "transform", "actor_readiness": "transform", "path_template_lookup": "transform", "plan_time_slices": "transform",  # melt · date continuity · WF-W1-03 stale-ticket (#1751) · actor PAT readiness (ams-w1-03-monitor-pat-auto) · path template (ams-log-trace-worker T-2b) · time slices (ams-log-trace-multi-chain T-9)
+    "unpivot": "transform", "interval_continuity": "transform", "comment_staleness": "transform", "requester_version": "transform", "actor_readiness": "transform", "path_template_lookup": "transform", "plan_time_slices": "transform",  # melt · date continuity · WF-W1-03 stale-ticket (#1751) · actor PAT readiness (ams-w1-03-monitor-pat-auto) · path template (ams-log-trace-worker T-2b) · time slices (ams-log-trace-multi-chain T-9)
     "reconcile": "reconcile",     # keyed-tolerant 3-bucket diff → reconcile skill_type
     "fetch": "fetch", "detect": "detect", "read_ref": "fetch",  # read_ref, interval_*: S2b
     "report": "report",

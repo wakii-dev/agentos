@@ -14,7 +14,8 @@
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd"
-    }
+    },
+    "name_code_prefix": true
   },
   "workflows": {
     "wf_ams_sr_06_1": {
@@ -116,7 +117,7 @@
           }
         }
       },
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     "wf_ams_sr_07_1": {
       "data_classes": [
@@ -217,7 +218,7 @@
           }
         }
       },
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     "wf_ams_sr_08_1": {
       "data_classes": [
@@ -316,7 +317,7 @@
           }
         }
       },
-      "version": "1.1.6",
+      "version": "1.1.7",
       "status": "published"
     }
   }

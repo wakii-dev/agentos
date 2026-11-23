@@ -443,7 +443,11 @@ fn the_relay_exits_when_the_app_socket_closes() {
     let (endpoint, tmp) = {
         let tmp = std::env::temp_dir().join(format!("cowork-relay-exit-{}", std::process::id()));
         let user = "relaytest";
-        command.env("TMPDIR", &tmp).env("USER", user);
+        // XDG_RUNTIME_DIR wins over TMPDIR on Linux, so the child needs both pointed at `tmp`.
+        command
+            .env("TMPDIR", &tmp)
+            .env("XDG_RUNTIME_DIR", &tmp)
+            .env("USER", user);
         (tmp.join(format!("cowork-{user}")).join("native.sock"), tmp)
     };
     #[cfg(windows)]
@@ -697,6 +701,7 @@ fn a_new_relay_is_served_after_hello_less_clients_and_a_finished_relay() {
         let user = "relayagain";
         let env = vec![
             ("TMPDIR", tmp.clone().into_os_string()),
+            ("XDG_RUNTIME_DIR", tmp.clone().into_os_string()),
             ("USER", user.into()),
         ];
         (

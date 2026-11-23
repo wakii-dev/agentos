@@ -10,7 +10,8 @@
 /** Giá trị đặc biệt của priority/project = "phiếu không có giá trị" (khớp `_approval_filters.py`). */
 export const UNSET_TOKEN = "__none__";
 
-export type ApprovalTabId = "pending" | "approved" | "rejected" | "all";
+/** `failed` = tab "Chạy lỗi" (spec approvals-rejected-block-failed-runs): không phải trạng thái phiếu, không có bộ lọc. */
+export type ApprovalTabId = "pending" | "approved" | "rejected" | "all" | "failed";
 
 /** `from`/`to` = `yyyy-mm-dd` theo giờ địa phương; "" = không giới hạn đầu đó. */
 export interface ApprovalFilters {
@@ -23,6 +24,26 @@ export interface ApprovalFilters {
 }
 
 export const EMPTY_FILTERS: ApprovalFilters = { q: "", priority: [], project: [], from: "", to: "", by: [] };
+
+/** Thứ tự danh sách (spec approvals-filter-v2 R-5): khoá sắp do server quyết định theo từng phiếu. */
+export type ApprovalSort = "newest" | "oldest";
+export const DEFAULT_SORT: ApprovalSort = "newest";
+
+/** `?sort=oldest` ⇒ oldest; vắng / giá trị lạ ⇒ mặc định (link cũ vẫn mở được). */
+export function sortFromParams(p: URLSearchParams): ApprovalSort {
+  return p.get("sort") === "oldest" ? "oldest" : DEFAULT_SORT;
+}
+
+/** Giá trị ghi lên URL; mặc định (newest) trả null ⇒ khoá bị bỏ khỏi URL. */
+export function sortToParams(sort: ApprovalSort): string | null {
+  return sort === DEFAULT_SORT ? null : sort;
+}
+
+/** `2026-11-17` → `17/11/2026`; chuỗi không đúng dạng giữ nguyên (không đoán). */
+export function displayDate(iso: string): string {
+  const m = YMD_RE.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
 
 /** Option của bộ lọc từ `GET /approvals/facets` (cùng tập phiếu người đọc được thấy). */
 export interface ApprovalFacets {

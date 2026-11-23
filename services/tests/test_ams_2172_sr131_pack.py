@@ -1,15 +1,18 @@
-"""#2172 (spec ams-sr-13-1 R-1…R-9) — wf_ams_sr_13_1 2.0.0 «Kiểm tra SMS/ZNS/OTP» in the W2 pack.
+"""#2172 (spec ams-sr-13-1 R-1…R-9) — wf_ams_sr_13_1 2.1.0 «Kiểm tra SMS/ZNS/OTP» in the W2 pack.
 
 The workflow is a hand-written fragment that REPLACES the draft workflow of the same id (the overlay holds the draft back
-with ``deploy: false``): project scope from DATA, phone + date gate, window ±2h / whole day, ``list_messages`` 1.1.0, the
-decision by message count, PL + assignee from ``ams_w2_conclusions``, the message list for WF-W1-04, a ticket note without
-a phone number for WF-W1-02. The behaviour (windows, decisions, texts, hand-offs, PTT error) is scored by the golden
-``wf_ams_sr_13_1.jsonl`` (``test_s3_w2_golden.py``); this file pins what a golden cannot see — the shape of the pack.
+with ``deploy: false``): project scope from DATA, the ticket read with the requester's Jira account, phone / date / time
+typed at run time or read from the ticket (the phone by W1's ``ams_required_fields`` row), window ±2h / whole day,
+``list_messages`` 1.1.0, the decision by message count, PL + assignee from ``ams_w2_conclusions``, an evidence image and
+ONE WF-W1-02 card for both conclusions (INC-08.1 standard). The UC itself never writes Jira: missing data stops it
+``need_info`` (degraded). The behaviour is scored by the golden ``wf_ams_sr_13_1.jsonl`` (``test_s3_w2_golden.py``);
+this file pins what a golden cannot see — the shape of the pack.
 
 Offline: the checked-in pack + the generator, no DB.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -46,7 +49,7 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     assert json.dumps(_wf(), ensure_ascii=False, sort_keys=True) == json.dumps(gen, ensure_ascii=False, sort_keys=True)
     assert [w["id"] for w in _pack()["workflows"]].count(WF) == 1
     assert f"workflow:{WF}" in _pack()["intent_labels"]
-    assert _wf()["version"] == "2.0.0"
+    assert _wf()["version"] == "2.1.0"  # INC-08.1 standard (above ci 2.0.2 #2367 code in name): ticket read, one W1-02 card, no Jira write
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():
@@ -73,9 +76,12 @@ def test_list_messages_1_1_0_keeps_the_1_0_0_contract_so_the_seed_accepts_it():
     assert infer_bump(by_version["1.0.0"], by_version["1.1.0"]) != "major"
 
 
-def test_the_inputs_phone_required_date_optional_time_hhmm_and_no_pl():
+def test_the_inputs_phone_date_and_time_optional_time_hhmm_and_no_pl():
+    """Phone and date are optional at run time: W1-01 hands over what it extracted (possibly nothing) and the UC
+    reads the ticket itself; a required input the hub cannot fill would kill the W1-01 run silently (Pha 1,
+    run_f5b436f41db0451a). Không bắt buộc nhập SĐT/ngày: UC tự đọc ticket."""
     inputs = {i["name"]: i for i in _wf()["definition"]["inputs"]}
-    assert inputs["customer_phone"]["required"] is True
+    assert inputs["customer_phone"]["required"] is False
     assert inputs["message_date"]["required"] is False and inputs["message_date"]["type"] == "date"
     time = inputs["message_time"]
     assert time["required"] is False and re.match(time["pattern"], "09:33") and not re.match(time["pattern"], "9h33")
@@ -96,33 +102,73 @@ def test_scope_pl_and_assignee_are_data_not_code_in_the_steps():
     rows = [r for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions" for r in t["rows"]
             if r["use_case"] == "SR-13.1"]
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in rows} == {
-        ("TADS", "not_sent", "PL2.3", "VietHQ3"), ("VADS", "not_sent", "PL2.3", "VietHQ3")}
+        ("TADS", "not_sent", "PL2.3", "VietHQ3"), ("VADS", "not_sent", "PL2.3", "VietHQ3"),
+        ("TADS", "system_sent", "", ""), ("VADS", "system_sent", "", ""),
+        ("TADS", "need_info", "", ""), ("VADS", "need_info", "", "")}
+    # need_info has no PL: W1-02 keeps the ticket's status (#2393 uc_unassigned); the reply asks the requester
+    for r in rows:
+        assert bool(r["requester_reply_result"]) == (r["conclusion"] == "need_info"), r
     assert _steps()["s04_conclusion"]["inputs"]["reference"] == "${table.ams_w2_conclusions}"
 
 
-def test_the_phone_reaches_only_the_ptt_call_never_a_derive_step_or_a_handoff():
-    """A derive step echoes its input rows into the run record (PII); the golden's PII gate sees the output, this pins
-    the cause."""
+def test_the_ticket_is_read_with_the_requesters_account_and_the_phone_rule_is_w1s_row():
+    steps = _steps()
+    assert steps["s00a_jira_get_issue"]["skill_ref"]["skill_id"] == "mcp_jira_requester_read_jira_get_issue"
+    req = steps["s00r_required"]
+    assert req["skill_ref"]["skill_id"] == "ams_ticket_required_check"
+    assert req["inputs"]["rows"][0]["required"] == "${table.ams_required_fields}"
+    assert req["inputs"]["rows"][0]["use_case"] == "SR-13.1"
+    fragment = json.loads((PACKS / f"authoring/fragments/{WF}.json").read_text("utf-8"))
+    assert "ams_required_fields" in fragment["external_tables"]  # a W1 table, declared like SR-23.x
+
+
+_PHONE_STEPS = {"s00r_required", "s00c_ticket_fields", "s02_list_messages"}
+
+
+def test_the_phone_stays_in_the_read_steps_and_the_ptt_call_never_a_text_image_or_hand_off():
+    """The ticket read (s00a / s00r) already holds the ticket text, as in W1-01; what must never carry the phone is
+    what is shown or handed over: the texts (s05), the image (s05h), the hand-off (s06).
+    SĐT chỉ ở bước đọc/trích và lời gọi PTT; không vào chữ, ảnh, phiếu."""
     for sid, step in _steps().items():
         body = json.dumps({k: v for k, v in step.items() if k != "title"}, ensure_ascii=False)
-        assert ("customer_phone" in body) == (sid == "s02_list_messages"), sid
+        touches = "customer_phone" in body or "rows_derived.0.phone" in body or "col['phone" in body
+        assert touches == (sid in _PHONE_STEPS), sid
 
 
-def test_the_two_hand_offs_carry_the_text_built_from_the_run_and_no_phone():
-    steps = _steps()
-    w104 = steps["s06a_handoff_requester"]["params"]
-    assert w104["target_workflow"] == "wf_ams_w1_04" and w104["allowed_targets"] == ["wf_ams_w1_04"]
-    assert w104["handoff_inputs"] == {"cause": "${s05_text.rows_derived.0.requester_cause}",
-                                      "issue_key": "${issue_key}",
-                                      "result": "${s05_text.rows_derived.0.requester_result}"}
-    w102 = steps["s06b_handoff_project"]["params"]
-    assert w102["target_workflow"] == "wf_ams_w1_02" and w102["allowed_targets"] == ["wf_ams_w1_02"]
-    assert w102["handoff_inputs"] == {
-        "assignee": "${s05_text.rows_derived.0.handoff_assignee?}", "issue_key": "${issue_key}",
-        "issue_type": "${issue_type}", "pl": "${s05_text.rows_derived.0.handoff_pl?}", "project_key": "${project_key}",
-        "ticket_note": "${s05_text.rows_derived.0.ticket_note}"}
-    assert steps["s06a_handoff_requester"]["guard"] == "s04_conclusion.rows_mapped.0.check_id == 'system_sent'"
-    assert steps["s06b_handoff_project"]["guard"] == "s04_conclusion.rows_mapped.0.check_id == 'not_sent'"
+def test_one_w1_02_card_for_every_conclusion_with_the_reply_the_image_and_the_monitor():
+    """INC-08.1 standard: one card (single_card), keyed per ticket and versioned by the ticket's ``updated``.
+    need_info reaches a person too (review R-2): the card asks the requester; the image only after PTT was read."""
+    step = _steps()["s06_handoff"]
+    assert step["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}
+    read = ("s04_conclusion.rows_mapped.0.check_id == 'system_sent' or "
+            "s04_conclusion.rows_mapped.0.check_id == 'not_sent'")
+    assert step["guard"] == read + " or s04_conclusion.rows_mapped.0.check_id == 'need_info'"
+    assert _steps()["s05h_evidence"]["guard"] == read
+    p = step["params"]
+    assert p["target_workflow"] == "wf_ams_w1_02" and p["allowed_targets"] == ["wf_ams_w1_02"]
+    assert p["single_card"] is True and p["item_key"] == "${issue_key}:conclusion"
+    assert p["item_version"] == "${s00a_jira_get_issue.updated?}"
+    assert set(p["business_keys"]) == {"assignee", "pl", "monitor", "reply_cause", "reply_result"}
+    hi = p["handoff_inputs"]
+    assert hi["evidence_ref"] == "${s05h_evidence.report.ref?}"
+    assert hi["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
+    assert hi["reply_result"] == "${s05_text.rows_derived.0.reply_result}"
+    assert hi["reply_cause"] == "${s05_text.rows_derived.0.reply_cause}"
+    assert hi["pl"] == "${s05_text.rows_derived.0.handoff_pl?}"
+    assert hi["assignee"] == "${s05_text.rows_derived.0.handoff_assignee?}"
+    assert _steps()["s05h_evidence"]["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.0.0"}
+
+
+def test_the_uc_never_writes_jira_and_has_no_ask_branch():
+    """Missing data: W1 asks the requester; the UC's own ``need_info`` goes to ONE W1-02 card — no comment of its own.
+    UC không ghi Jira; thiếu dữ liệu ⇒ need_info, một thẻ W1-02 nhờ Requester bổ sung."""
+    body = json.dumps(_wf()["definition"], ensure_ascii=False)
+    for gone in ("s01_jira_add_comment", "s06a_handoff_requester", "s06b_handoff_project", "missing_info",
+                 "wf_ams_w1_04", "jira_add_comment", "jira-write"):
+        assert gone not in body, gone
+    for step in _steps().values():
+        skill = (step.get("skill_ref") or {}).get("skill_id", "")
+        assert "jira" not in skill or skill == "mcp_jira_requester_read_jira_get_issue", skill
 
 
 def _w1_workflow(wf_id: str) -> dict:
@@ -130,21 +176,154 @@ def _w1_workflow(wf_id: str) -> dict:
     return next(w for w in pack["workflows"] if w["id"] == wf_id)
 
 
-def test_every_hand_off_key_is_a_declared_input_of_the_target_and_w1_04_gets_what_its_gate_asks():
-    """Boundary (both sides): the keys the hand-offs pass vs the inputs W1-04 / W1-02 declare. W1-04's reply gate
-    (``s01b_reply_check``) does not compose a reply without BOTH ``result`` and ``cause`` — a hand-off with ``result``
-    alone is accepted by the hub and then silently produces no comment.
-    Biên hai phía: khoá bàn giao ↔ đầu vào khai báo của W1-04 / W1-02; thiếu `cause` thì W1-04 không soạn comment."""
-    steps = _steps()
-    for sid, target in (("s06a_handoff_requester", "wf_ams_w1_04"), ("s06b_handoff_project", "wf_ams_w1_02")):
-        declared = {i["name"] for i in _w1_workflow(target)["definition"]["inputs"]}
-        passed = set(steps[sid]["params"]["handoff_inputs"])
-        assert passed <= declared, (sid, passed - declared)
-    gate = next(s for s in _w1_workflow("wf_ams_w1_04")["definition"]["steps"] if s["id"] == "s01b_reply_check")
-    missing_expr = next(d["expr"] for d in gate["params"]["derivations"] if d["as"] == "missing")
-    needed = {name for name in ("result", "cause") if f"col['{name}_text']" in missing_expr}
-    assert needed == {"result", "cause"}  # the gate this pin is written against
-    assert needed <= set(steps["s06a_handoff_requester"]["params"]["handoff_inputs"])
+def test_every_hand_off_key_is_a_declared_input_of_w1_02():
+    """Boundary (both sides): the keys the hand-off passes vs the inputs WF-W1-02 declares (an undeclared key is
+    refused by the hub). Biên hai phía: khoá bàn giao ↔ đầu vào khai báo của W1-02."""
+    declared = {i["name"] for i in _w1_workflow("wf_ams_w1_02")["definition"]["inputs"]}
+    passed = set(_steps()["s06_handoff"]["params"]["handoff_inputs"])
+    assert passed <= declared, passed - declared
+
+
+def _derivation(step_id: str, name: str) -> str:
+    step = _steps()[step_id]
+    return next(d["expr"] for d in step["params"]["derivations"] if d["as"] == name)
+
+
+def _pattern(name: str) -> re.Pattern:
+    return re.compile(ast.literal_eval(_derivation("s00c_ticket_fields", name)))
+
+
+#: (ticket text, (day, month, year) the date pattern reads — None: no date)
+DATE_FIXTURES = [
+    ("khách nhận tin ngày 22/11", ("22", "11", "")),
+    ("khoảng 19/10/2026 lúc 9h15", ("19", "10", "2026")),
+    ("hôm 1.2.26 có tin lạ", ("1", "2", "26")),
+    ("ngày 05 - 09 khách báo", ("05", "09", "")),
+    ("mã đơn 123/10 không phải ngày", None),
+    ("ngày 32/10 sai", None),
+    ("tháng 13: 12/13", None),
+    # review pass 2: '-' / '.' without a year, not after «ngày» / «hôm» is a range or a decimal, not a date
+    ("khách nhận 2-3 tin", None),
+    ("bị 1-2 lần mỗi ngày", None),
+    ("số tiền 3.5 triệu", None),
+    ("Ngày 19-10 khách báo", ("19", "10", "")),
+    ("2-3 tin hôm 19/10", ("19", "10", "")),
+    # REVIEW f298f435: the ticket key is folded (s00r) — «ngay» / «hom» read like «ngày» / «hôm»
+    ("khach nhan tin ngay 5.10", ("5", "10", "")),
+    ("hom 15-10 co tin la", ("15", "10", "")),
+]
+
+
+def test_the_date_pattern_fits_the_engine_regex_cap():
+    """regex_extract returns "" for a pattern over 200 chars (expr_text._MAX_REGEX_PATTERN) — silent, so pin it."""
+    from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
+    assert len(_pattern("date_pattern").pattern) <= _MAX_REGEX_PATTERN
+
+
+@pytest.mark.parametrize(("text", "want"), DATE_FIXTURES)
+def test_the_date_pattern_reads_dd_mm_optional_year_and_rejects_non_dates(text, want):
+    m = _pattern("date_pattern").search(text)
+    assert (m.groups(default="") if m else None) == want
+
+
+#: (ticket text, (hour, minute) the time pattern reads first — None: no time)
+TIME_FIXTURES = [
+    ("lúc 9h15 khách nhận tin", ("9", "15")),
+    ("khoảng 09:33", ("09", "33")),
+    ("tầm 14g05 chiều", ("14", "05")),
+    ("đơn 12:345 không phải giờ", None),
+    ("24:10 không phải giờ", None),
+]
+
+
+@pytest.mark.parametrize(("text", "want"), TIME_FIXTURES)
+def test_the_time_pattern_reads_h_or_colon_and_never_starts_inside_a_clock(text, want):
+    m = _pattern("time_pattern").search(text)
+    assert (m.groups() if m else None) == want
+
+
+#: REVIEW f298f435: a bare hour (no minutes) ⇒ the time is not precise ⇒ s00c leaves the time empty (whole day)
+BARE_HOUR_FIXTURES = [
+    ("luc 9h va 15h20", "9h"),
+    ("khoang 9 gio sang", "9 gio"),
+    ("tầm 10 giờ", "10 giờ"),
+    ("lúc 15h20", None),
+    ("15 gio 20", None),
+    ("2 goi tin", None),
+]
+
+
+@pytest.mark.parametrize(("text", "want"), BARE_HOUR_FIXTURES)
+def test_a_bare_hour_is_found_and_a_full_time_is_not(text, want):
+    m = _pattern("bare_hour_pattern").search(text)
+    assert (m.group(0) if m else None) == want
+
+
+def _s00c(key: str, **typed: str) -> dict:
+    """``s00c_ticket_fields`` on one synthetic, already folded ticket key — the pack's derivations, real op."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+    rules = [r for t in w1["tables"] if t["name"] == "ams_required_fields" for r in t["rows"]
+             if r["use_case"] == "SR-13.1"]
+    row = {"conclusions": [{"use_case": "SR-13.1", "project": "TADS"}], "project": "TADS", "key": key,
+           "req_rules": rules, "phone_typed": typed.get("phone", ""), "date_typed": typed.get("date", ""),
+           "time_typed": typed.get("time", ""), "created": "2026-11-20T08:30:00.000+0700"}
+    out = asyncio.run(derive_column.execute(_steps()["s00c_ticket_fields"]["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+#: synthetic, masked-range numbers written the ways a ticket writes them (never a real customer)
+_P1, _P2 = "0900 000 131", "0900 000 132"
+_P1_DIGITS = _P1.replace(" ", "")
+
+
+@pytest.mark.parametrize("written", [_P1, "+84 900 000 131", "84.900.000.131", "+84900000131"])
+def test_a_phone_read_from_the_ticket_is_one_local_number_whatever_its_form(written):
+    r = _s00c(f"khach sdt {written} nhan tin ngay 19/11")
+    assert (r["phone"], r["phone_conflict"], r["state"]) == (_P1_DIGITS, 0, "ready")
+
+
+def test_two_different_phones_in_the_ticket_ask_the_requester_never_take_the_first():
+    r = _s00c(f"sdt {_P1}, co luc ghi {_P2}, nhan tin ngay 19/11")
+    assert (r["phone"], r["phone_conflict"], r["state"]) == ("", 1, "need_info")
+    assert "nhiều SĐT khác nhau" in r["need_text"] and _P1_DIGITS not in r["need_text"]
+    same = _s00c(f"sdt {_P1} (+84 900 000 131) nhan tin ngay 19/11")
+    assert (same["phone"], same["state"]) == (_P1_DIGITS, "ready")
+    typed = _s00c(f"sdt {_P1}, co luc ghi {_P2}, ngay 19/11", phone=_P2)
+    assert (typed["phone_conflict"], typed["state"]) == (0, "ready")
+
+
+@pytest.mark.parametrize("text", ["ngay 5/11 roi ngay 15/11", "ngay 5.11 roi ngay 15.11", "15/11 va 5/11"])
+def test_a_day_inside_another_day_is_still_a_second_date(text):
+    r = _s00c(f"sdt {_P1} {text} nhan tin otp")
+    assert (r["date_ambiguous"], r["state"]) == (1, "need_info"), r["dm_other"]
+
+
+def test_two_times_or_a_bare_hour_search_the_whole_day():
+    assert _s00c(f"sdt {_P1} ngay 19/11 luc 9h15")["time_text"] == "9:15"
+    assert _s00c(f"sdt {_P1} ngay 19/11 luc 9h15, 09:15 lai nhan")["time_text"] == "9:15"
+    for text in ("luc 9h va 15h20", "luc 9h15 va 15h20", "khoang 9 gio"):
+        r = _s00c(f"sdt {_P1} ngay 19/11 {text}")
+        assert (r["time_text"], r["time_ok"], r["state"]) == ("", 0, "ready"), text
+
+
+def test_an_impossible_date_says_so():
+    r = _s00c(f"sdt {_P1} nhan tin ngay 31/11")
+    assert (r["date_ok"], r["date_invalid"], r["state"]) == (0, 1, "need_info")
+    assert r["need_text"] == "Ngày nhận tin không hợp lệ (31/11)"
+    assert _s00c(f"sdt {_P1} nhan tin otp")["need_text"] == "Ticket chưa có ngày nhận tin"
+
+def test_the_time_pattern_does_not_start_after_a_colon():
+    """``(?<![\\d:])``: the minutes:seconds of «10:20:30» are not read as a second time."""
+    assert [m.groups() for m in _pattern("time_pattern").finditer("lúc 10:20:30")] == [("10", "20")]
 
 
 def test_the_tool_messages_are_required_so_a_missing_list_fails_loud_not_zero_messages():
@@ -156,30 +335,56 @@ def test_the_tool_messages_are_required_so_a_missing_list_fails_loud_not_zero_me
 
 
 def test_a_step_that_could_not_run_says_why_and_a_ptt_error_is_never_not_sent():
-    """R-6: no ``degrade`` / soft path around the tool call — a PTT error fails the step (golden ptt_error_fails_loud)."""
+    """R-6: no ``degrade`` / soft path around the tool call — a PTT error fails the step (golden ptt_error_fails_loud);
+    a stop before the call names what is missing (need_info) or the scope."""
     ptt = _steps()["s02_list_messages"]
     assert "continue_on_error" not in ptt and "on_error" not in ptt
-    assert ptt["degrade_when_skipped"]["reason"]  # skipped (out of scope / no date) is visible, not silent
+    assert ptt["guard"] == "s00c_ticket_fields.rows_derived.0.state == 'ready'"
+    skipped = ptt["degrade_when_skipped"]
+    assert skipped["reason"]
+    assert [c["when"] for c in skipped["cases"]] == ["s00c_ticket_fields.rows_derived.0.state == 'need_info'"]
+    assert "need_text" in skipped["cases"][0]["reason"]
 
 
 # ------------------------------------------------------------------------------- the golden (R-1…R-6)
-def test_the_golden_covers_the_window_shapes_the_decisions_and_the_two_projects():
+def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_the_two_projects():
     rows = (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()[1:]
     cases = {c["id"]: c for c in map(json.loads, rows)}
     assert set(cases) == {
         "with_time_window_several_messages", "date_only_whole_day_messages", "no_message_tads_route_project",
-        "no_message_vads_window_crosses_midnight", "missing_date_ask_requester", "out_of_scope_project_stops",
-        "ptt_error_fails_loud"}
+        "no_message_vads_window_crosses_midnight", "date_and_time_read_from_ticket",
+        "missing_date_need_info_no_jira_write", "missing_phone_and_date_need_info", "out_of_scope_project_stops",
+        "ptt_error_fails_loud", "two_dates_in_ticket_need_info", "date_after_created_is_last_year",
+        "day_inside_other_day_need_info", "bare_hour_and_time_whole_day", "impossible_date_need_info"}
     got = {cid: c["expect"]["decisions"] for cid, c in cases.items()}
-    scope = "outputs.s00_scope.rows_derived.0."
-    assert (got["with_time_window_several_messages"][scope + "window_from"],
-            got["with_time_window_several_messages"][scope + "window_to"]) == ("2026-10-19T07:33:00", "2026-10-19T11:33:00")
-    assert (got["date_only_whole_day_messages"][scope + "window_from"],
-            got["date_only_whole_day_messages"][scope + "window_to"]) == ("2026-10-19T00:00:00", "2026-10-19T23:59:59")
-    assert got["no_message_vads_window_crosses_midnight"][scope + "window_to"] == "2026-10-20T01:10:00"
+    win = "outputs.s00d_window.rows_derived.0."
+    s00c = "outputs.s00c_ticket_fields.rows_derived.0."
+    assert got["day_inside_other_day_need_info"][s00c + "state"] == "need_info"
+    assert (got["bare_hour_and_time_whole_day"][win + "window_from"],
+            got["bare_hour_and_time_whole_day"][win + "window_to"]) == ("2026-10-19T00:00:00", "2026-10-19T23:59:59")
+    assert got["impossible_date_need_info"][s00c + "need_text"] == "Ngày nhận tin không hợp lệ (31/9)"
+    assert (got["with_time_window_several_messages"][win + "window_from"],
+            got["with_time_window_several_messages"][win + "window_to"]) == ("2026-10-19T07:33:00", "2026-10-19T11:33:00")
+    assert (got["date_only_whole_day_messages"][win + "window_from"],
+            got["date_only_whole_day_messages"][win + "window_to"]) == ("2026-10-19T00:00:00", "2026-10-19T23:59:59")
+    assert got["no_message_vads_window_crosses_midnight"][win + "window_to"] == "2026-10-20T01:10:00"
+    assert (got["date_and_time_read_from_ticket"][win + "window_from"],
+            got["date_and_time_read_from_ticket"][win + "window_to"]) == ("2026-10-19T07:15:00", "2026-10-19T11:15:00")
+    hand = "outputs.s06_handoff."
     for cid in ("no_message_tads_route_project", "no_message_vads_window_crosses_midnight"):
-        assert got[cid]["outputs.s05_text.rows_derived.0.handoff_pl"] == "PL2.3"
-        assert got[cid]["outputs.s05_text.rows_derived.0.handoff_assignee"] == "VietHQ3"
+        assert (got[cid][hand + "inputs.pl"], got[cid][hand + "inputs.assignee"]) == ("PL2.3", "VietHQ3")
+    for cid in ("with_time_window_several_messages", "date_only_whole_day_messages", "no_message_tads_route_project",
+                "no_message_vads_window_crosses_midnight", "date_and_time_read_from_ticket"):
+        assert got[cid][hand + "target_workflow"] == "wf_ams_w1_02" and got[cid]["writes"] == 0
+    # need_info (review R-2): no PTT call, no image, but ONE W1-02 card asking the requester (no PL ⇒ status kept)
+    for cid in ("missing_date_need_info_no_jira_write", "missing_phone_and_date_need_info", "two_dates_in_ticket_need_info"):
+        assert got[cid]["writes"] == 0 and got[cid]["calls.ptt-notify.list_messages"] == 0
+        assert got[cid]["steps.s05h_evidence.status"] == "skipped" and got[cid][hand + "inputs.pl"] is None
+        assert got[cid][hand + "target_workflow"] == "wf_ams_w1_02" and got[cid][hand + "inputs.reply_result"]
+    # review P2: two different dates in the text, none typed ⇒ ask which one, never take the first
+    assert "Chưa rõ ngày khách nhận tin (ticket nêu nhiều ngày: 15/10, 19/10)" in got["two_dates_in_ticket_need_info"][hand + "inputs.ticket_note"]
+    # review P3: a day/month after the ticket's creation without a year ⇒ the year before
+    assert got["date_after_created_is_last_year"]["outputs.s00c_ticket_fields.rows_derived.0.date_iso"] == "2025-12-25"
     assert got["ptt_error_fails_loud"]["run.status"] == "failed"
     assert got["out_of_scope_project_stops"]["calls.ptt-notify.list_messages"] == 0
 

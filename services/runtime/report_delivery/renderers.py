@@ -19,6 +19,7 @@ from numpy import bool_, floating
 from pandas import isna
 from pandas.api.types import is_scalar
 
+from .image_info import info_lines, info_table, local_times, source_line
 from .capabilities import CAPABILITIES, DeliveryRequest
 from .cell_safety import neutralize_formula_cells
 from .contracts import CanonicalReport, RenderedDelivery
@@ -41,6 +42,8 @@ _PNG_PAGE_EDGE_PT = 12
 #: room from the table, and the tile is A3 portrait — the width of landscape A4, twice its
 #: height — so a 16-row window is not cut under a repeated header.
 _PNG_MARGIN_PT = 24
+#: What an empty cell and an empty info value say, vi and en alike (#2361).
+ABSENT = "—"
 #: A table cell's left + right padding (reportlab's ``Table`` default, 6 pt each side), plus 1 pt
 #: so a word measured to the exact width of its column still fits.
 _CELL_PADDING_PT = 13
@@ -141,7 +144,7 @@ def _cell_text(value: Any, absent: str, language: str = "vi", *, quantity: bool 
         return number
     if isinstance(value, (float, floating)) and value.is_integer():
         return str(int(value))
-    return str(value).strip() or absent
+    return local_times(str(value).strip()) or absent
 
 
 def _grant(widths: list[float], wanted: list[float], room: float) -> float:
@@ -226,7 +229,7 @@ def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: fl
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import Paragraph, Table
 
-    absent = "not available" if language == "en" else "chưa có"
+    absent = ABSENT
     body = styles["BodyText"]
     head = ParagraphStyle("TableHead", parent=body, fontName="ReportNotoBold")
     columns = report.frame.columns
@@ -266,13 +269,12 @@ def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: fl
 
 
 def _drawn_at(language: str) -> str:
-    """The moment a png is drawn, zone named (spec ams-inc-08-1-aegis AD-33): the image outlives
-    the run on a ticket and nothing inside it would say which moment its numbers describe."""
+    """When a png is fetched, to the minute in the tenant's own time, no zone named (AD-33, #2361):
+    the image outlives the run on a ticket; nothing inside it would say which moment it describes."""
     from services.api.config_tunables import tenant_timezone
 
-    zone = tenant_timezone()
-    moment = datetime.now(ZoneInfo(zone)).strftime("%d/%m/%Y %H:%M:%S")
-    return f"Drawn at {moment} ({zone})" if language == "en" else f"Ảnh tạo lúc {moment} ({zone})"
+    moment = datetime.now(ZoneInfo(tenant_timezone())).strftime("%d/%m/%Y %H:%M")
+    return f"Fetched at {moment}" if language == "en" else f"Lấy lúc {moment}"
 
 
 def _pdf_bytes(
@@ -310,14 +312,10 @@ def _pdf_bytes(
     if image and image.title:
         story.append(Paragraph(escape(image.title), styles["Heading1"]))
     if image and image.info:
-        from .image_info import info_lines, info_table
-
         story.append(info_table(info_lines(image, header, language), styles, document.width))
         story.append(Spacer(1, 6))
-    if image and image.source_note:
-        story.append(Paragraph(escape(image.source_note), styles["BodyText"]))
     if image:
-        story.append(Paragraph(escape(_drawn_at(language)), styles["BodyText"]))
+        story.append(Paragraph(escape(source_line(image, _drawn_at(language))), styles["BodyText"]))
         story.append(Spacer(1, 6))
     if report.kind == "extraction":
         for index, line in enumerate(_plain_text(report, language).splitlines()):

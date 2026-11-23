@@ -91,9 +91,10 @@ Nếu cần màu mới → thêm token vào `styles.css` + `tokens.css`, tạo A
 ## 3. Theming
 
 ### Theme switching
-- Attribute: `[data-theme="light"|"dark"]` trên `<html>`
-- Stored: `localStorage.getItem('aops.theme')`
-- Fallback: OS preference via `prefers-color-scheme`
+- Attribute: `[data-theme="light"|"dark"]` trên `<html>` — luôn là giá trị đã giải (`light`/`dark`), không bao giờ `system`
+- Stored: `localStorage.getItem('agentos-v3.theme')` ∈ {`light`, `dark`}; vắng = theo hệ thống
+- Fallback: OS preference via `prefers-color-scheme`, JS giải bằng `matchMedia` (và nghe thay đổi) nên CSS chỉ có MỘT khối `:root[data-theme="dark"]`
+- `public/theme-init.js` đặt thuộc tính trong `<head>` trước bundle; `src/lib/theme.ts` đồng bộ lại — xem ADR-0110 (`docs/roadmap/decisions/0110-v3-browser-storage-namespace-and-theme.md`)
 
 ### Multi-tenant
 - Attribute: `[data-tenant="frt"|"fptshop"|"longchau"]` trên `<html>`

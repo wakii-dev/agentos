@@ -51,7 +51,9 @@ def _steps() -> dict[str, dict]:
 
 
 def _is_new_rule(row: dict) -> bool:
-    return row["use_case"] == "INC-03.1" and len(row["all_of"]) == 2
+    # #2413: INC-03.1 has a second two-pattern row (TTOL / CK + chưa đẩy); this is the #2000 one
+    return row["use_case"] == "INC-03.1" and row["all_of"] == [
+        "(?i)thanh\\ toán", "(?i)(chưa|không)\\ đẩy\\ (đơn|shop)"]
 
 
 def _route(text: str, rules: list[dict] | None = None) -> dict:
@@ -106,7 +108,7 @@ def test_a_not_mapped_money_ticket_routes_to_inc_03_1():
     assert got["scores"]["INC-03.1"] == max(got["scores"].values())
     assert [u for u, v in got["scores"].items() if v == got["scores"]["INC-03.1"]] == ["INC-03.1"]
     rows = [r for r in _table("ams_use_case_keywords")["rows"] if r["use_case"] == "INC-03.1"]
-    assert {"use_case": "INC-03.1", "all_of": ["(?i)không\\ map\\ tiền"], "weight": 1,
+    assert {"use_case": "INC-03.1", "all_of": ["(?i)không\\ map\\ tiền"], "none_of": [], "weight": 1,
             "project": ""} in rows
     assert not [r for r in rows if "RSA" in json.dumps(r["all_of"])]  # «RSA Ecom» not carried
     routes = _table("ams_use_case_routes")["rows"]

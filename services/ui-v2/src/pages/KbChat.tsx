@@ -5,7 +5,7 @@
  * đúng lịch sử — cùng pattern với `/teams/:sessionId`. Toàn bộ nghiệp vụ stream ở
  * `components/kb/useKbChat.ts`; trang này chỉ dựng layout + ghép câu hỏi ↔ câu trả lời.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/lib/http";
 import { TIM } from "@/lib/kbLabels";
@@ -15,11 +15,14 @@ import { ChatBubble } from "@/components/kb/ChatBubble";
 import { ChatComposer } from "@/components/kb/ChatComposer";
 import { ChatSwitchNotice } from "@/components/kb/ChatSwitchNotice";
 import { ConversationList } from "@/components/kb/ConversationList";
+import { HistoryToggleBar } from "@/components/kb/HistoryToggleBar";
 import { ScopeBanner } from "@/components/kb/ScopeBanner";
 import { TimGreeting } from "@/components/kb/TimGreeting";
 import { liveCards, useKbChat } from "@/components/kb/useKbChat";
 import { useTranscriptScroll } from "@/components/kb/useTranscriptScroll";
 import { defineMessages, t } from "@/lib/i18n";
+import { KB_HISTORY_HIDDEN_KEY } from "@/lib/shellLayout";
+import { useStoredFlag } from "@/lib/useStoredFlag";
 
 const MSG = defineMessages({
   notFound: { id: "kb.chat-page.not-found", defaultMessage: "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).", description: "Lỗi 404 hội thoại" },
@@ -69,6 +72,14 @@ function detailErrorMessage(error: unknown): string {
 export function KbChatPage() {
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
+  const [historyHidden, setHistoryHidden] = useStoredFlag(KB_HISTORY_HIDDEN_KEY, false);
+  // Nút vừa bấm biến mất khỏi DOM ⇒ chỉ khi người dùng tự bật/tắt mới chuyển focus sang nút đối ứng
+  // (không cướp focus lúc tải trang với cờ đã lưu).
+  const [toggled, setToggled] = useState(false);
+  const toggleHistory = (hidden: boolean) => {
+    setToggled(true);
+    setHistoryHidden(hidden);
+  };
   const chat = useKbChat(conversationId, (id) => navigate(`/kb-chat/${id}`, { replace: true }));
 
   const messages = chat.messages;
@@ -95,8 +106,12 @@ export function KbChatPage() {
       <PageHeader title={t(MSG.title)} desc={TIM.pageDesc} />
       {/* Mobile khai cột tường minh `minmax(0,1fr)`: cột implicit `auto` lấy min-content của
           tiêu đề lịch sử dài ⇒ cột rộng hơn viewport, đẩy ô soạn + nút Gửi ra ngoài (#1637). */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <ConversationList
+      <div
+        className={historyHidden
+          ? "grid grid-cols-[minmax(0,1fr)] gap-6"
+          : "grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]"}
+      >
+        {!historyHidden && <ConversationList
           items={chat.conversationItems}
           activeId={conversationId}
           loading={chat.conversations.isLoading}
@@ -110,9 +125,18 @@ export function KbChatPage() {
           onLoadMore={() => chat.conversations.fetchNextPage()}
           onRetry={() => chat.conversations.refetch()}
           onSearch={chat.searchConversations}
-        />
+          onHide={() => toggleHistory(true)}
+          focusHide={toggled}
+        />}
 
         <section className="flex min-w-0 flex-col gap-4">
+          {historyHidden && (
+            <HistoryToggleBar
+              onShow={() => toggleHistory(false)}
+              focusShow={toggled}
+              onCreate={() => navigate("/kb-chat")}
+            />
+          )}
           {/* Lỗi của TOÀN transcript (trang đầu / nạp lại). Lỗi riêng của trang cũ
               hơn hiện cạnh nút "Xem tin cũ hơn" bên dưới, không xoá phần đã đọc. */}
           {chat.detail.isError && !chat.detail.isFetchNextPageError && (

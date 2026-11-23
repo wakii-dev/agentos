@@ -53,14 +53,19 @@ def _compiled(pack: dict, wid: str) -> dict:
 
 
 def test_a_planned_tool_keeps_its_workflow_out_of_published(ctx):
+    # INC-02.1 (#2321) and INC-02.2 (#2389) moved to aegis: no W4 workflow calls the planned fptshop-web
+    # any more, so INC-04.1 (Facebook, planned) is the held example; INC-02.2 is no longer held by a tool.
     pack = _pack("ams-w4-channel-integration-check")
-    wf = _wf(pack, "wf_ams_inc_02_1")
-    definition = _compiled(pack, "wf_ams_inc_02_1")
+    wf = _wf(pack, "wf_ams_inc_04_1")
+    definition = _compiled(pack, "wf_ams_inc_04_1")
     assert wf["status"] == "tested"
     assert readiness.check_readiness(wf, definition, ctx, "$") == []
     found = readiness.check_readiness({**wf, "status": "published"}, definition, ctx, "$")
     assert {f.check for f in found} == {"planned_tool"}
-    assert "chờ đội FPTShop" in found[0].message
+    wf22 = _wf(pack, "wf_ams_inc_02_2")
+    found22 = readiness.check_readiness({**wf22, "status": "published"}, _compiled(pack, "wf_ams_inc_02_2"),
+                                        ctx, "$")
+    assert "planned_tool" not in {f.check for f in found22}
 
 
 def test_an_external_platform_says_it_waits_for_the_external_gateway(ctx):

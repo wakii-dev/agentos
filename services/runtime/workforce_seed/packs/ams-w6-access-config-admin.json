@@ -702,7 +702,7 @@
             "type": "string"
           }
         ],
-        "name": "Epayment – Không tìm thấy Manager phê duyệt",
+        "name": "INC-17.1 - Epayment – Không tìm thấy Manager phê duyệt",
         "steps": [
           {
             "depends_on": [],
@@ -822,7 +822,7 @@
           "NCC chưa thấy được PO do chưa được phân quyền nhãn"
         ]
       },
-      "name": "Epayment – Không tìm thấy Manager phê duyệt",
+      "name": "INC-17.1 - Epayment – Không tìm thấy Manager phê duyệt",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.1",
       "status": "published",
       "triggers": [
@@ -830,7 +830,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -1256,7 +1256,7 @@
             "type": "string"
           }
         ],
-        "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
+        "name": "INC-17.2 - Epayment – Không tìm thấy đơn vị phê duyệt",
         "steps": [
           {
             "depends_on": [],
@@ -1375,7 +1375,7 @@
           "xuất data chuỗi ICT theo template excel"
         ]
       },
-      "name": "Epayment – Không tìm thấy đơn vị phê duyệt",
+      "name": "INC-17.2 - Epayment – Không tìm thấy đơn vị phê duyệt",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-17.2",
       "status": "published",
       "triggers": [
@@ -1383,7 +1383,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -1815,7 +1815,7 @@
             "type": "string"
           }
         ],
-        "name": "Tạo kho và shop",
+        "name": "SR-05.1 - Tạo kho và shop",
         "steps": [
           {
             "depends_on": [],
@@ -2110,7 +2110,7 @@
           "xuất data chuỗi nhà thuốc theo template excel"
         ]
       },
-      "name": "Tạo kho và shop",
+      "name": "SR-05.1 - Tạo kho và shop",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1",
       "status": "published",
       "triggers": [
@@ -2118,7 +2118,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [
@@ -2543,7 +2543,7 @@
             "type": "string"
           }
         ],
-        "name": "Phân quyền IAM",
+        "name": "SR-09.1 - Phân quyền IAM",
         "steps": [
           {
             "depends_on": [],
@@ -2678,7 +2678,7 @@
           "xuất data chuỗi ICT theo template excel"
         ]
       },
-      "name": "Phân quyền IAM",
+      "name": "SR-09.1 - Phân quyền IAM",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1",
       "status": "published",
       "triggers": [
@@ -2686,7 +2686,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -3227,7 +3227,7 @@
             "type": "object"
           }
         ],
-        "name": "Phân quyền Confluence, Jira, tailieu",
+        "name": "SR-10.1 - Phân quyền Confluence, Jira, tailieu",
         "steps": [
           {
             "depends_on": [],
@@ -3483,7 +3483,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "name": "Phân quyền Confluence, Jira, tailieu",
+      "name": "SR-10.1 - Phân quyền Confluence, Jira, tailieu",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1",
       "status": "published",
       "triggers": [
@@ -3491,7 +3491,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.26.1"
+      "version": "1.26.2"
     },
     {
       "data_classes": [
@@ -3914,7 +3914,7 @@
             "type": "string"
           }
         ],
-        "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+        "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
         "steps": [
           {
             "depends_on": [],
@@ -4031,7 +4031,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "name": "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+      "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1",
       "status": "published",
       "triggers": [
@@ -4039,7 +4039,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -4472,7 +4472,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ thay đổi khu vực",
+        "name": "SR-17.1 - Hỗ trợ thay đổi khu vực",
         "steps": [
           {
             "depends_on": [],
@@ -4652,7 +4652,7 @@
           "xuất data chuỗi vaccine theo template excel"
         ]
       },
-      "name": "Hỗ trợ thay đổi khu vực",
+      "name": "SR-17.1 - Hỗ trợ thay đổi khu vực",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1",
       "status": "published",
       "triggers": [
@@ -4660,7 +4660,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [

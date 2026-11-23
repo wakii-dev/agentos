@@ -3,7 +3,8 @@ import pytest
 
 
 @pytest.mark.parametrize(("server", "tools", "tool", "arg", "optional"), [
-    ("ict-product-read", {"getProductVariant", "getProductImages", "getProductDescription"},
+    ("ict-product-read", {"getProductVariant", "getProductImages", "getProductDescription", "getProductPromotions",
+                          "getProductAttributes"},
      "getProductVariant", "slug", {"channel"}),
     ("ict-product-search", {"getProductsBySkus"}, "getProductsBySkus", "sku", set()),
 ])
@@ -21,8 +22,9 @@ def test_ict_product_mocks_publish_the_aegis_wire(server, tools, tool, arg, opti
     served = {t["name"]: t for t in mcp_mock.wire_tools(server)}
     assert set(served) == tools
     for name, entry in served.items():
+        expected_req = "code" if name == "getProductPromotions" else arg
         assert (set(entry["inputSchema"]["properties"]), entry["inputSchema"]["required"]) == (
-            {arg} | optional, [arg]), name
+            {expected_req} | optional, [expected_req]), name
         assert "annotations" not in entry and "outputSchema" not in entry
     mcp_mock.validate_arguments(server, tool, {arg: "x"})
     for bad in ({}, {arg.upper(): "x"}):

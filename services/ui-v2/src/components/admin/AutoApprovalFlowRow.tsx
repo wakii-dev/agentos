@@ -25,17 +25,21 @@ import { t } from "@/lib/i18n";
 
 const MODES: AutoApprovalMode[] = ["require", "auto", "inherit_parent"];
 
-interface Draft { mode: AutoApprovalMode; fallback: AutoApprovalFallback }
+interface Draft { mode: AutoApprovalMode; fallback: AutoApprovalFallback; self: boolean }
 type Drafts = Record<string, Draft>;
 interface RowError { summary: string; tenants: Record<string, string> }
 
 /** Chế độ đang lưu của một chuỗi (không có luật ⇒ "Luôn cần người duyệt"). */
 function saved(tn: AutoApprovalTenant): Draft {
-  return { mode: tn.policy?.mode ?? "require", fallback: tn.policy?.fallback ?? "require" };
+  return {
+    mode: tn.policy?.mode ?? "require", fallback: tn.policy?.fallback ?? "require",
+    self: tn.policy?.initiator_may_decide ?? false,
+  };
 }
 
 function same(a: Draft, b: Draft): boolean {
-  return a.mode === b.mode && (a.mode !== "inherit_parent" || a.fallback === b.fallback);
+  return a.mode === b.mode && a.self === b.self
+    && (a.mode !== "inherit_parent" || a.fallback === b.fallback);
 }
 
 /** Chế độ này có thể tự duyệt thay mặt admin (dùng PAT của admin ở bước `approver_pat`). */
@@ -66,7 +70,7 @@ function tenantReasons(error: unknown): Record<string, string> {
 function groups(drafts: Drafts): { draft: Draft; tenants: string[] }[] {
   const out = new Map<string, { draft: Draft; tenants: string[] }>();
   for (const [tenant, d] of Object.entries(drafts)) {
-    const key = `${d.mode}|${d.mode === "inherit_parent" ? d.fallback : ""}`;
+    const key = `${d.mode}|${d.mode === "inherit_parent" ? d.fallback : ""}|${d.self}`;
     const g = out.get(key) ?? { draft: d, tenants: [] };
     g.tenants.push(tenant);
     out.set(key, g);
@@ -134,6 +138,9 @@ function ModeCell({
             <span className="text-xs text-muted">{refusalLabel(step.refusal)}</span>
           </>
         )}
+        <CheckboxField id={`${id}-self`} label={t(M.selfDecision)} hint={t(M.selfDecisionHint)}
+          aria-label={t(M.cellSelfAria, args)} checked={value.self}
+          onChange={(e) => onChange({ ...value, self: e.target.checked })} />
         <LookBadges policy={policy} />
         {policy && (
           <span className="text-xs text-muted">{t(M.setBy, { who: policy.set_by, when: fmtDate(policy.set_at) })}</span>
@@ -180,6 +187,7 @@ export function AutoApprovalFlowRow({
           tenants: g.tenants, mode: g.draft.mode,
           fallback: g.draft.mode === "inherit_parent" ? g.draft.fallback : null,
           confirm_own_pat: patNeeded(g.draft, g.tenants) && confirmPat,
+          initiator_may_decide: g.draft.self,
         });
         done.push(...g.tenants);
         // Nhóm đã lưu thì ra khỏi bản nháp, kể cả khi nhóm sau bị từ chối.

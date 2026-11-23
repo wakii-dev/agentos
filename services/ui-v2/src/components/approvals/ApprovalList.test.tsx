@@ -92,3 +92,46 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
     expect(screen.getByRole("listitem").className).toContain("border-line");
   });
 });
+
+describe("ApprovalList — chặn quét lại ticket (spec approvals-rejected-block-failed-runs R-2)", () => {
+  const rejected = (scan_block?: Approval["scan_block"]): Approval => ({
+    ...row({ title: "Phiếu bị từ chối" }), status: "rejected", decided_by: "nv.duyet", scan_block,
+  });
+
+  it("phiếu có scan_block ⇒ hiện nhãn + nút ở dòng, ngoài nút mở phiếu", () => {
+    renderList([rejected({ status: "active", item_key: "TADS-9", blocked_at: "2026-11-19T08:00:00Z", can_release: true })]);
+    expect(screen.getByText("Đang dừng quét ticket")).toBeTruthy();
+    const release = screen.getByRole("button", { name: "Cho quét lại ticket TADS-9" });
+    expect(release.closest("button[aria-label^='Mở phiếu duyệt']")).toBeNull();
+  });
+
+  it("can_release=false ⇒ chỉ nhãn; không có scan_block ⇒ không thêm gì", () => {
+    renderList([
+      rejected({ status: "active", item_key: "TADS-9", blocked_at: "2026-11-19T08:00:00Z", can_release: false }),
+      { ...rejected(), approval_id: "ap_2" },
+    ]);
+    expect(screen.getAllByText("Đang dừng quét ticket")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Cho quét lại/ })).toBeNull();
+  });
+});
+describe("ApprovalList — dòng ticket khi thiếu tiêu đề / tập (R-3, OQ-2, R-9)", () => {
+  it("thiếu tiêu đề có ưu tiên ⇒ 'ưu tiên · mã'; chỉ mã ⇒ mã", () => {
+    renderList([row({ title: "Phiếu A", ticket_view: { issue_key: "TADS-7", priority: "High" } })]);
+    screen.getByText("High · TADS-7");
+    renderList([row({ title: "Phiếu B", ticket_view: { issue_key: "TADS-8" } })]);
+    screen.getByText("TADS-8");
+  });
+  it("phiếu tập ⇒ 'N ticket: …' cắt ở 3 mã", () => {
+    renderList([row({ title: "Phiếu C", ticket_view: { issue_keys: ["A-1", "B-2", "C-3", "D-4", "E-5"] } })]);
+    screen.getByText("5 ticket: A-1, B-2, C-3 và 2 ticket khác");
+  });
+  it("danh sách không hiện mô tả hay dòng ghi nhận", () => {
+    const { container } = renderList([row({
+      title: "Phiếu D",
+      ticket_view: { issue_key: "TADS-9", title: "Lỗi", description: "MÔ TẢ RIÊNG", captured_at: "2026-11-19T07:05:12+00:00" },
+    })]);
+    expect(container.textContent).not.toContain("MÔ TẢ RIÊNG");
+    expect(container.textContent).not.toContain("ghi nhận lúc");
+    screen.getByText("TADS-9 · Lỗi");
+  });
+});

@@ -47,6 +47,7 @@ REASSIGN = ("Monitor {m} không thuộc đội AMS (ticket đang {s}) — đã c
             "Monitor (W1-02).")
 SOURCE = "Monitor {m} không thuộc đội AMS, ticket đang {s} — AMS gắn lại Monitor ở phiếu W1-02"
 CARD_HEAD = "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+CARD_HINT = "\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng."  # #2361
 CARD_NOTE = ("\n\nMonitor hiện tại trên ticket: {m} — không thuộc đội AMS, ticket đang {s}: "
              "AMS chọn Monitor mới.")
 NOT_OPEN = "Ticket đang ở trạng thái {s} (không phải Open/Re-Open) — giữ nguyên trạng thái."
@@ -389,9 +390,15 @@ def test_w1_02_drops_a_placeholder_before_any_lookup(pl, kept, dropped):
     steps = _steps(W1_02)
     assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_dropped"] == \
         "${s00_run_inputs.rows_derived.0.pl_dropped?}"
+    # #2335 (R-5 / R-6): the PL is printed on the card (s02e.card_plan_note), not the comment —
+    # from the filtered list, never the raw input
+    assert steps["s02e_transform"]["inputs"]["rows"][0]["pl_all"] == \
+        "${s00_run_inputs.rows_derived.0.pl_all || ''}"
+    plan = next(d for d in steps["s02e_transform"]["params"]["derivations"]
+                if d["as"] == "card_plan_note")["expr"]
+    assert "cell_text(col['pl_all'])" in plan
     body = steps["s06b_jira_add_comment"]["params"]["comment_body"]
-    assert "PL: ${s00_run_inputs.rows_derived.0.pl_all || 'chưa cấu hình'}" in body
-    assert "${pl ||" not in body                       # the raw input is never printed again
+    assert "${pl ||" not in body and "pl_all" not in body
 
 
 def test_a_placeholder_added_to_the_table_is_dropped_without_an_expression_change():
@@ -446,7 +453,7 @@ def _card_vars(status: str, monitor: str) -> dict:
                                     "monitor_name": monitor or None},
             "s02h_ticket_state": {"rows_derived": [_ticket_state(status, monitor)]},
             "s02e_transform": {"rows_derived": [{"ticket_note_block": ""}]},
-            "s02g_card_title": {"rows_derived": [{"card_title": "[AUTO ASSIGN][TADS-9460]"}]}}
+            "s00_run_inputs": {"rows_derived": [{"card_title_run": "[AUTO ASSIGN] Gắn trường monitor"}]}}
 
 
 @pytest.mark.parametrize("status", ["0. OPEN", "8. Re-Open"])
@@ -454,7 +461,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     state = _ticket_state(status, OUTSIDER)
     assert state["monitor_outside"] is True
     card = _card(_card_vars(status, OUTSIDER))
-    assert card["summary"] == CARD_HEAD + CARD_NOTE.format(m=OUTSIDER, s=status)
+    assert card["summary"] == CARD_HEAD + CARD_NOTE.format(m=OUTSIDER, s=status) + CARD_HINT
     assert card["ticket_view"]["monitor"] == OUTSIDER
 
 
@@ -462,7 +469,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     ("0. OPEN", AMS), ("1. Confirm", OUTSIDER), ("0. OPEN", "")])
 def test_the_w1_02_card_has_no_note_otherwise(status, monitor):
     assert _ticket_state(status, monitor)["monitor_outside"] is False
-    assert _card(_card_vars(status, monitor))["summary"] == CARD_HEAD
+    assert _card(_card_vars(status, monitor))["summary"] == CARD_HEAD + CARD_HINT
 
 
 # ── R-3 / R-4 / R-5 through the card: GoldenEngine._decide with amendments ────

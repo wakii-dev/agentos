@@ -117,7 +117,7 @@ def test_an_unread_order_and_an_empty_log_build_no_image_but_say_why(runs):  # n
 
 
 def test_live_mode_attaches_the_order_image_when_the_log_is_empty(tmp_path, monkeypatch):
-    sent = _live(tmp_path, monkeypatch, order=READ_BACK)
+    sent, _engine = _live(tmp_path, monkeypatch, order=READ_BACK)
     assert [t for t, _ in sent] == ["jira_add_attachment", "jira_add_comment"]
     body = sent[1][1]["comment_body"]
     assert "Bước 2 – Nhân viên xác nhận thu tiền: NV000124" in body

@@ -86,10 +86,10 @@ def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim(
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
     assert [w["id"] for w in draft["workflows"]] == list(HELD)
     assert overlay["workflows"] == {wf_id: {"deploy": False} for wf_id in HELD}
-    assert overlay["include_workflows"] == [WF]
+    assert overlay["include_workflows"] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
     pack = _pack()
-    assert [w["id"] for w in pack["workflows"]] == [WF]
-    assert pack["intent_labels"] == [f"workflow:{WF}"]
+    assert [w["id"] for w in pack["workflows"]] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
+    assert pack["intent_labels"] == [f"workflow:{WF}", "workflow:wf_hr_07b"]
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert _wf(pack, WF) == fragment["workflow"]  # the finish adds nothing
     assert fragment["tenants"] == ["long_chau"]

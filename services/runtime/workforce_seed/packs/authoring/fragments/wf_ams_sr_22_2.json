@@ -7,7 +7,8 @@
     "1.0.3 (#2259): s03e_handoff pins workflow_handoff@1.2.0 with item_key ${issue_key}:conclusion, item_version ${s00a_jira_get_issue.updated?}, single_card true, business_keys [assignee, pl, monitor] (spec ams-w1-02-single-card R-5).",
     "1.1.1 (#2333): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
     "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
-    "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate."
+    "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate.",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
   ],
   "workflow": {
     "data_classes": [
@@ -536,6 +537,15 @@
           "labels": {
             "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
           }
+        },
+        {
+          "step": "s00r_required",
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          }
         }
       ],
       "steps": [
@@ -605,9 +615,26 @@
           "type": "ai_generated"
         },
         {
+          "id": "s00r_required_agent_comments",
+          "type": "ai_generated",
+          "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
           "depends_on": [
             "s00a_jira_get_issue",
             "s00p_chat_inputs"
+          ],
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "inputs": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00p_chat_inputs",
+            "s00r_required_agent_comments"
           ],
           "id": "s00r_required",
           "inputs": {
@@ -622,13 +649,14 @@
                 },
                 "required": "${table.ams_required_fields}",
                 "summary": "${s00a_jira_get_issue.summary?}",
-                "use_case": "SR-22.2"
+                "use_case": "SR-22.2",
+                "agent_comment_times": "${s00r_required_agent_comments.rows}"
               }
             ]
           },
           "skill_ref": {
             "skill_id": "ams_ticket_required_check",
-            "version": "1.1.0"
+            "version": "1.2.0"
           },
           "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-22.2 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
           "type": "ai_generated"
@@ -1216,6 +1244,10 @@
                 "expr": "join_text([r['code'] + (' (' + r['name'] + ')' if r['name'] != '' else '') + ': ' + r['result'] for r in col['code_rows']], ' | ')"
               },
               {
+                "as": "promo_lines",
+                "expr": "[('- ' + r['code'] + ((' (' + r['name'] + ')') if r['name'] != '' else '') + ': ' + ((('hiệu lực ' + dt) if dt != '' else '') + ((', ' if dt != '' else '') + 'trạng thái ' + stt + ' (hiện tại)' if stt != '' else '') if dt != '' or stt != '' else r['result']) + (' — có áp trên đơn' if r['on_order'] == 'có' else (' — không áp trên đơn' if r['on_order'] in ['', 'không'] else (' — ' + r['on_order']))) + '.') for r in col['code_rows'] for dt in [cell_text(first_text([x['required'] for x in col['cond_rows'] if x['code'] == r['code'] and x['condition'] == 'Ngày giờ hiệu lực']))] for stt in [cell_text(first_text([x['required'] for x in col['cond_rows'] if x['code'] == r['code'] and x['condition'] == 'Trạng thái CTKM (lúc chạy)']))]]"
+              },
+              {
                 "as": "unread_count",
                 "expr": "len([x for x in col['promos'] if x['found'] == 0])"
               }
@@ -1376,6 +1408,10 @@
               {
                 "as": "people_text",
                 "expr": "join_text([cell_text(map_value('step_label', r)) + ': ' + cell_text(map_value('employee_code', r)) + ' lúc ' + cell_text(map_value('ts_vn', r)) for r in (map_value('records', col['people'], col['people']) or [])], '; ') or 'chưa có'"
+              },
+              {
+                "as": "people_short",
+                "expr": "join_text([cell_text(map_value('step_label', r)) + ' ' + cell_text(map_value('employee_code', r)) for r in (map_value('records', col['people'], col['people']) or [])], ', ') or 'chưa có'"
               },
               {
                 "as": "finish_substitute",
@@ -1798,7 +1834,29 @@
                 "evidence_filename": "promotion-evidence-${run_id}.png",
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                 "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}",
-                "finish_text": "${s02g_check.rows_derived.0.finish_text?}"
+                "finish_text": "${s02g_check.rows_derived.0.finish_text?}",
+                "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
+                "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
+                "finish_time": "${s02g_check.rows_derived.0.finish_time?}",
+                "people_short": "${s02g_check.rows_derived.0.people_short?}",
+                "promo_lines": "${s02d_promo_conditions.rows_derived.0.promo_lines?}",
+                "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
+                "team_names": {
+                  "rsa_offline": "RSA Offline"
+                },
+                "result_by_check": {
+                  "missing_info": "ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn",
+                  "order_not_found": "RSA Thuốc không trả được đơn — AMS kiểm lại mã đơn rồi phản hồi Requester",
+                  "info_incomplete": "ticket chưa đủ thông tin — hỏi Requester bổ sung phần còn thiếu",
+                  "mismatch_found": "CTKM requester nêu không được áp trên đơn",
+                  "not_compared": "chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất, hoặc trùng mã giảm giá / voucher)",
+                  "conditions_not_met": "có điều kiện CTKM không đạt (theo cấu hình hiện tại)",
+                  "promotion_not_read": "chưa đọc được cấu hình CTKM trên Promotion Thuốc",
+                  "conditions_met": "các điều kiện CTKM đối chiếu được đều đạt (theo cấu hình hiện tại)"
+                },
+                "completed": "${s01b_order_facts.rows_derived.0.completed?}",
+                "finish_sub": "${s02g_check.rows_derived.0.finish_substitute?}",
+                "monitor": "${monitor}"
               }
             ]
           },
@@ -1834,16 +1892,52 @@
                 "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
               },
               {
+                "as": "to_monitor",
+                "expr": "1 if cell_text(col['check_id']) in ['missing_info', 'order_not_found', 'info_incomplete'] else 0"
+              },
+              {
                 "as": "handoff_assignee",
-                "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                "expr": "(cell_text(col['monitor']) or None) if col['to_monitor'] == 1 else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None)"
               },
               {
                 "as": "conclusion_sentence",
                 "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
               },
               {
+                "as": "handoff_team",
+                "expr": "cell_text(col['team_row']) if col['has_pl'] == 1 and cell_text(col['team_row']) != '' else None"
+              },
+              {
+                "as": "handoff_confirmed",
+                "expr": "False if col['to_monitor'] == 1 else None"
+              },
+              {
+                "as": "order_line",
+                "expr": "(('Đơn ' + cell_text(col['order_code']) + ': ' + (cell_text(col['status_name']) or 'chưa có trạng thái') + '; tạo ' + (cell_text(col['created_vn']) or 'chưa có') + ((', hoàn tất ' + cell_text(col['finish_time']) + ((' (giờ ' + cell_text(col['finish_sub']) + ')') if cell_text(col['finish_sub']) != '' else '')) if num(col['completed']) == 1 and cell_text(col['finish_time']) != '' else '') + '; user thao tác: ' + (cell_text(col['people_short']) or 'chưa có') + '.') if num(col['order_found']) == 1 else cell_text(col['order_sentence']))"
+              },
+              {
+                "as": "promo_block",
+                "expr": "join_text(['CTKM trên đơn' + (' (tham khảo, ticket chưa đủ thông tin)' if col['check_id'] == 'info_incomplete' else '') + ':'] + [cell_text(x) for x in (col['promo_lines'] or [])] + (['- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).'] if (num(col['promo_more']) or 0) > 0 else []), '\\n') if num(col['has_promo']) == 1 and len(col['promo_lines'] or []) > 0 else ''"
+              },
+              {
+                "as": "detail_sentence",
+                "expr": "('Chi tiết từng điều kiện CTKM: ảnh đính kèm.' if cell_text(col['evidence_ref']) != '' else (('Chi tiết điều kiện: ' + cell_text(col['promo_summary']) + '.') if cell_text(col['promo_summary']) != '' else '')) if cell_text(col['promo_block']) != '' else ''"
+              },
+              {
+                "as": "result_sentence",
+                "expr": "('Kết quả: ' + cell_text(map_value(cell_text(col['check_id']), col['result_by_check'] or {}, cell_text(col['reason']))) + '.') if cell_text(col['check_id']) != '' else ''"
+              },
+              {
+                "as": "route_sentence",
+                "expr": "('Chuyển ' + cell_text(col['handoff_pl']) + ((' — team ' + cell_text(map_value(col['handoff_team'], col['team_names'] or {}, col['handoff_team']))) if cell_text(col['handoff_team']) != '' else '') + ': nhờ kiểm tra và phản hồi Requester.') if col['has_pl'] == 1 else ''"
+              },
+              {
+                "as": "monitor_note",
+                "expr": "join_text([x for x in [('Ticket chưa có mã đơn Long Châu 23 chữ số' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + '.') if col['code_valid'] == 0 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Thông tin cần bổ sung: ' + join_text(col['missing'], '; ') + '.') if col['ticket_unread'] != 1 and len(col['missing'] or []) > 0 else '', ('RSA Thuốc không trả đơn ' + cell_text(col['order_code']) + ' — nhờ Requester kiểm lại mã đơn.') if col['check_id'] == 'order_not_found' else '', ('Chi tiết từng điều kiện CTKM: ảnh đính kèm.' if cell_text(col['evidence_ref']) != '' and num(col['has_promo']) == 1 else '')] if cell_text(x) != ''], '\\n')"
+              },
+              {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_sentence'], col['people_sentence'], col['finish_sentence'], col['promo_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "col['monitor_note'] if col['to_monitor'] == 1 else join_text([x for x in [col['missing_sentence'], col['order_line'], col['promo_block'], col['detail_sentence'], col['result_sentence'], col['route_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -1871,11 +1965,15 @@
             ],
             "business_keys": [
               "assignee",
+              "assignee_team",
               "pl",
-              "monitor"
+              "monitor",
+              "confirmed"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+              "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
+              "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}",
               "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
@@ -1926,7 +2024,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.1"
+    "version": "1.1.6"
   },
   "external_tables": [
     "ams_required_fields"

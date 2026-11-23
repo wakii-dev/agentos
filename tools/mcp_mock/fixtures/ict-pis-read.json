@@ -1,0 +1,520 @@
+{
+  "server_key": "ict-pis-read",
+  "display_name": "FPTShop — trạng thái giao dịch PIS (aegis ict-pis-read)",
+  "_comment": [
+    "aegis ict-pis-read (spec ams-inc-12-1-aegis AD-3 / AD-4 / AD-5, T-2: aegis MR kong-routes/apis/ict-pis-app-service, not delivered yet): ONE tool, getTransactionStatusByOrderCode(orderCode), upstream PIS app GET /api/v3/transaction/{orderCode}/status — the source of the mRSA / RSA Ecom order screen (kênh bán, trạng thái NCC) and of PIM › Quản lý tình trạng đơn hàng. No tools/list probe yet: the name and inputSchema follow the spec (+ additionalProperties false, which the mock contract requires). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant fsh ⇒ the call carries the runner's own token.",
+    "SYNTHETIC. output_schema = the AD-4 allowlist of the aegis response.select (detail.* flattened into each transaction): every field optional and nullable (GJSON multipath omits a missing field). CUT at aegis, so never here: customer name / phone / address / code, shop name / address, creator / modifier, contract, IMEI, cards (PIN / serial), sims, software keys, bills, payments, vouchers, provider name.",
+    "No transaction ⇒ PIS answers HTTP 403 with error.code PISCoreAPI:00404 (AD-5) — the aegis tool error text below; any other 403 code is a real refusal.",
+    "Keyed on orderCode (fixture_by_argument) — the wf_ams_inc_12_1 golden orders (mRSA shop 11201 ⇒ branch INC-12.1, online shop 30298 ⇒ branch INC-12.3): -1210001/-1210002/-1210007/-1210009 = one 'Đang xử lý' (2) card top-up; -1210003 = 'Hoàn tất' (3); -1210004 = 'Thất bại' (9); -1210005 = pending, the order is code 103; -1210006 / -1210010 = 403 PISCoreAPI:00404; -1210008 = channel RSAEcom on a shop order + a second transaction 'Hoàn tất' (statuses differ); -1210012 = the order with 0 transactions; -1210013 = pending (its log: the PIS integration answered HTTP 500); 30298-…-1230001/2 = pending travel SIM; -1230003 = done; -1230004 = channel RSA on an online order. Any other code answers the default (one pending card top-up, so the contract trial sees every field). Mode __timeout__ = the tool error (HTTP 504, the lookup_error branch). Codes are <shop>-MOCK-ORDER-<7 digits> (24 characters like a real SO, no run of 9+ digits); SKU / provider codes are placeholders."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-pis-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getTransactionStatusByOrderCode",
+      "description": "Đọc trạng thái giao dịch PIS của một đơn hàng FPTShop theo mã đơn: kênh bán, số đơn, trạng thái đơn trên PIS, mã shop và từng giao dịch (loại dịch vụ, mã giao dịch, trạng thái NCC, sản phẩm, nhà cung cấp, số tiền đã trả). Không có giao dịch ⇒ lỗi 403 PISCoreAPI:00404. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "internalReferenceSystem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kênh bán: RSA (mRSA, đơn tại shop) | RSAEcom (đơn online)"
+          },
+          "internalReferenceCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số đơn hàng (mã đơn)"
+          },
+          "internalReferenceStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Trạng thái đơn trên PIS (mã số)"
+          },
+          "internalReferenceStatusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái đơn trên PIS"
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã shop"
+          },
+          "transactions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Loại dịch vụ PIS (master-data-type: 3 Thẻ nạp, 4 Topup, 5 Thu hộ, 9 Key phần mềm, 14 SIM du lịch, …)"
+                },
+                "transactionClassification": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Phân loại giao dịch (mã số của PIS)"
+                },
+                "transactionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch PIS (khoá tra log NCC)"
+                },
+                "transactionStatus": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Trạng thái NCC (master-data-status: 1 Đã tạo, 2 Đang xử lý, 3 Hoàn tất, 9 Thất bại, …)"
+                },
+                "transactionStatusName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên trạng thái NCC"
+                },
+                "lastModificationTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ sửa giao dịch lần cuối"
+                },
+                "sku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã sản phẩm / dịch vụ (detail.sku)"
+                },
+                "skuName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên sản phẩm / dịch vụ (detail.skuName, không phải dữ liệu cá nhân)"
+                },
+                "providerCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhà cung cấp (detail.providerCode)"
+                },
+                "totalPaid": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã trả của giao dịch (detail.totalPaid)"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng (detail.quantity)"
+                }
+              }
+            },
+            "description": "Các giao dịch của đơn (aegis response.select AD-4: detail.* làm phẳng vào từng giao dịch)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "MOCK-ORDER-0000",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "MOCK-",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-0000",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "11201-MOCK-ORDER-1210001": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210001",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210001",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210002": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210002",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210002",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210003": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210003",
+          "internalReferenceStatus": 3,
+          "internalReferenceStatusName": "Hoàn tất",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210003",
+              "transactionStatus": 3,
+              "transactionStatusName": "Hoàn tất",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210004": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210004",
+          "internalReferenceStatus": 9,
+          "internalReferenceStatusName": "Thất bại",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210004",
+              "transactionStatus": 9,
+              "transactionStatusName": "Thất bại",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210005": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210005",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210005",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210006": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"PISCoreAPI:00404\",\"message\":\"Không tìm thấy thông tin Giao dịch với mã (mẫu)\",\"details\":null}}"
+        },
+        "11201-MOCK-ORDER-1210007": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210007",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210007",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210008": {
+          "internalReferenceSystem": "RSAEcom",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210008",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210008",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            },
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210008B",
+              "transactionStatus": 3,
+              "transactionStatusName": "Hoàn tất",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201np-MOCK-ORDER-1210009": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201np-MOCK-ORDER-1210009",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210009",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210010": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"PISCoreAPI:00404\",\"message\":\"Không tìm thấy thông tin Giao dịch với mã (mẫu)\",\"details\":null}}"
+        },
+        "11201-MOCK-ORDER-1210012": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210012",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": []
+        },
+        "11201-MOCK-ORDER-1210013": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210013",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 3,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1210013",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-121",
+              "skuName": "Thẻ nạp mẫu 100.000đ",
+              "providerCode": "MOCKNCC",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "30298-MOCK-ORDER-1230001": {
+          "internalReferenceSystem": "RSAEcom",
+          "internalReferenceCode": "30298-MOCK-ORDER-1230001",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "30298",
+          "transactions": [
+            {
+              "type": 14,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1230001",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-123",
+              "skuName": "SIM du lịch mẫu 7 ngày",
+              "providerCode": "MOCKSIM",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "30298-MOCK-ORDER-1230002": {
+          "internalReferenceSystem": "RSAEcom",
+          "internalReferenceCode": "30298-MOCK-ORDER-1230002",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "30298",
+          "transactions": [
+            {
+              "type": 14,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1230002",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-123",
+              "skuName": "SIM du lịch mẫu 7 ngày",
+              "providerCode": "MOCKSIM",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "30298-MOCK-ORDER-1230003": {
+          "internalReferenceSystem": "RSAEcom",
+          "internalReferenceCode": "30298-MOCK-ORDER-1230003",
+          "internalReferenceStatus": 3,
+          "internalReferenceStatusName": "Hoàn tất",
+          "shopCode": "30298",
+          "transactions": [
+            {
+              "type": 14,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1230003",
+              "transactionStatus": 3,
+              "transactionStatusName": "Hoàn tất",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-123",
+              "skuName": "SIM du lịch mẫu 7 ngày",
+              "providerCode": "MOCKSIM",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        },
+        "30298-MOCK-ORDER-1230004": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "30298-MOCK-ORDER-1230004",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "30298",
+          "transactions": [
+            {
+              "type": 14,
+              "transactionClassification": 1,
+              "transactionCode": "PIS-MOCK-1230004",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-18T03:10:00Z",
+              "sku": "MOCK-SKU-123",
+              "skuName": "SIM du lịch mẫu 7 ngày",
+              "providerCode": "MOCKSIM",
+              "totalPaid": 100000,
+              "quantity": 1
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

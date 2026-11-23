@@ -228,7 +228,10 @@ def all_derive_hosts(tenant_id: str | None) -> frozenset[str]:
     return frozenset(hosts)
 
 
-_WORKFLOW_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}")
+#: The workflow-id shape — one source for this reader and the admin row
+#: (``intent_admin_settings.TICKET_INTAKE_WORKFLOW_SETTING``).
+WORKFLOW_ID_PATTERN = r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}"
+_WORKFLOW_ID = re.compile(WORKFLOW_ID_PATTERN)
 _INTAKE_OFF_LOGGED: set[str] = set()
 
 
@@ -311,7 +314,7 @@ __all__ = [
     "DEFAULT_CARD_LANGUAGE_MODE", "KEY_CARD_LANGUAGE_MODE", "card_language_modes",
     "DEFAULT_DECISION_ENABLED", "DEFAULT_SLOT_MODEL_FILL", "KEY_DECISION_ENABLED",
     "KEY_SLOT_MODEL_FILL", "KEY_DERIVE_HOSTS_PREFIX", "all_derive_hosts", "derive_hosts",
-    "KEY_TICKET_INTAKE_WORKFLOW", "ticket_intake_workflow",
+    "KEY_TICKET_INTAKE_WORKFLOW", "WORKFLOW_ID_PATTERN", "ticket_intake_workflow",
     "derive_host_entries", "is_derive_hosts_name",
     "DEFAULT_EFFECTFUL_MARGIN", "KEY_EFFECTFUL_MARGIN",
     "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_T1_CLARIFY_FLOOR",

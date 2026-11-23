@@ -1,0 +1,18 @@
+{
+  "_comment": [
+    "pack_lint user_text (#2361, spec ams-use-case-contract R-12): what a person reading an approval card or an evidence image must not be shown. Case-insensitive Python regex. 'scope' text = the literal text a step writes; 'ref' = the body of a ${...} reference. Ratchet: scripts/.user-text-baseline.tsv."
+  ],
+  "forbidden": [
+    {"label": "mã lượt chạy", "scope": "text", "pattern": "\\brun_[0-9a-f]{8,}"},
+    {"label": "run_id", "scope": "ref", "pattern": "^\\s*run_id\\b"},
+    {"label": "API", "scope": "text", "pattern": "\\bapi\\b"},
+    {"label": "RSA", "scope": "text", "pattern": "\\brsa\\b"},
+    {"label": "OMS", "scope": "text", "pattern": "\\boms\\b"},
+    {"label": "isPayment", "scope": "text", "pattern": "ispayment"},
+    {"label": "customfield", "scope": "text", "pattern": "\\bcustomfield_\\d+"},
+    {"label": "mã bước", "scope": "text", "pattern": "\\bs\\d{2}[a-z]?_[a-z0-9_]+"},
+    {"label": "tên tool / trường", "scope": "text", "pattern": "\\b[a-z][a-z0-9]*_[a-z0-9]+(?:_[a-z0-9]+)*\\b|\\b[a-z]+(?:-[a-z]+)+\\.[a-z][A-Za-z]+\\b"},
+    {"label": "(bước N)", "scope": "text", "pattern": "\\(\\s*bước\\s*\\d+\\s*\\)"},
+    {"label": "tên múi giờ", "scope": "text", "pattern": "\\(\\s*(?:asia|europe|america|utc)[/\\w+-]*\\s*\\)"}
+  ]
+}

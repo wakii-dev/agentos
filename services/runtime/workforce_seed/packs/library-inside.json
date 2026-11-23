@@ -585,10 +585,10 @@
       }
     },
     {
-      "skill_id": "mcp_lc_inside_hr_get_long_leave_employees",
+      "skill_id": "mcp_lc_hr_long_leave_get_long_leave_employees",
       "version": "1.0.0",
       "status": "published",
-      "mcp_server": "lc-inside-hr",
+      "mcp_server": "lc-hr-long-leave",
       "tools": [
         "getLongLeaveEmployees"
       ],
@@ -607,10 +607,10 @@
         }
       ],
       "spec": {
-        "skill_id": "mcp_lc_inside_hr_get_long_leave_employees",
+        "skill_id": "mcp_lc_hr_long_leave_get_long_leave_employees",
         "name": "Đọc danh sách nhân viên nghỉ ốm dài ngày / không lương theo tháng (aegis)",
         "skill_type": "fetch",
-        "mission": "Đọc danh sách nhân viên nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng và năm chạy trên Inside qua aegis (lc-inside-hr), kèm loại nghỉ, tổng số ngày nghỉ, ngày bắt đầu nghỉ, dữ liệu BHXH (số sổ, tỷ lệ đóng), mức lương vị trí positionSalary, chức danh, cửa hàng, mã phường — chỉ đọc.",
+        "mission": "Đọc danh sách nhân viên nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng và năm chạy trên Inside qua aegis (lc-hr-long-leave), kèm loại nghỉ, tổng số ngày nghỉ, ngày bắt đầu nghỉ, dữ liệu BHXH (số sổ, tỷ lệ đóng), mức lương vị trí positionSalary, chức danh, cửa hàng, mã phường — chỉ đọc.",
         "inputs": [
           {
             "name": "run_month",
@@ -639,10 +639,10 @@
           {
             "id": "call_get_long_leave_employees",
             "kind": "fetch",
-            "description": "Đọc danh sách nhân viên nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng và năm chạy trên Inside qua aegis (lc-inside-hr), kèm loại nghỉ, tổng số ngày nghỉ, ngày bắt đầu nghỉ, dữ liệu BHXH (số sổ, tỷ lệ đóng), mức lương vị trí positionSalary, chức danh, cửa hàng, mã phường — chỉ đọc.",
+            "description": "Đọc danh sách nhân viên nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng và năm chạy trên Inside qua aegis (lc-hr-long-leave), kèm loại nghỉ, tổng số ngày nghỉ, ngày bắt đầu nghỉ, dữ liệu BHXH (số sổ, tỷ lệ đóng), mức lương vị trí positionSalary, chức danh, cửa hàng, mã phường — chỉ đọc.",
             "params": {
               "source": "mcp",
-              "server": "lc-inside-hr",
+              "server": "lc-hr-long-leave",
               "tool": "getLongLeaveEmployees",
               "idempotency": "none",
               "arguments": {
@@ -655,7 +655,7 @@
         "acceptance_criteria": [],
         "version": 1,
         "provenance": {
-          "library_key": "mcp:lc-inside-hr.getLongLeaveEmployees"
+          "library_key": "mcp:lc-hr-long-leave.getLongLeaveEmployees"
         }
       }
     },

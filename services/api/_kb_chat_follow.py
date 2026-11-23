@@ -61,14 +61,15 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Pr
     """Compose + write the message for the run as it stands; the ``done`` data."""
     from services.runtime.ai import kb_answer_store, kb_run_message
 
-    from ._kb_chat_viewer import viewer_cards
+    from ._kb_chat_viewer import asker_may_decide, viewer_cards
     from ._kb_db import kb_connection
 
     store, run_id = prepared["store"], str(prepared["run_id"])
     run = store.get_run(run_id) or {}
     with kb_connection() as conn:
         message = kb_run_message.message_for(conn, store, run, turn_id=turn_id,
-                                             tool_reply=reply, approval_card=approval)
+                                             tool_reply=reply, approval_card=approval,
+                                             may_decide=asker_may_decide(store, principal))
         if not state.get("conversation_id"):
             state["conversation_id"] = kb_answer_store.create_conversation(
                 conn, tenant_id, principal.username, title=message.title or _TITLE_FALLBACK)
@@ -88,13 +89,14 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Pr
             "cards": viewer_cards(message.cards, principal, store=store)}
 
 
-async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str
-                       ) -> AsyncIterator[dict[str, Any]]:
+async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
+                       principal: Principal) -> AsyncIterator[dict[str, Any]]:
     """The started run's relay, then its hand-off children's while time is left: one window
     for the whole chain, not one per run. Ends on the run the chain now points at."""
     from services.runtime.ai import chat_stream
     from services.runtime.ai.chat_run_chain import chain_from_store, definition_of
 
+    from ._kb_chat_viewer import asker_may_decide
     from .routes_chat_gateway import _pending_approval
 
     store, root_id = prepared["store"], str(prepared["run_id"])
@@ -116,13 +118,18 @@ async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str
         if loop.time() >= deadline:
             return
 
-        def _next() -> tuple[Mapping[str, Any], int]:
-            target = chain_from_store(store, store.get_run(root_id) or {}).effective
-            if str(target.get("run_id") or "") in followed:
-                return target, 0
-            return target, len((definition_of(store, target) or {}).get("steps") or ())
+        def _next() -> tuple[Mapping[str, Any], int, bool]:
+            chain = chain_from_store(store, store.get_run(root_id) or {},
+                                     may_decide=asker_may_decide(store, principal))
+            target = chain.effective
+            borrowed = str(target.get("run_id") or "") in chain.borrowed
+            if borrowed or str(target.get("run_id") or "") in followed:
+                return target, 0, borrowed
+            return target, len((definition_of(store, target) or {}).get("steps") or ()), False
 
-        target, steps_total = await asyncio.to_thread(_next)
+        target, steps_total, borrowed = await asyncio.to_thread(_next)
+        if borrowed:  # #2372: another person's run — no progress cards; the message shows its
+            return    # pending card, re-gated by ``message_for`` (never relayed, never polled)
         run_id, workflow_id = str(target.get("run_id") or ""), str(target.get("workflow_id") or "")
         if not run_id or run_id in followed:
             return
@@ -137,7 +144,7 @@ async def follow_stream(prepared: Mapping[str, Any], *, principal: Principal,
     approval: dict[str, Any] | None = None
     record = {"principal": principal, "tenant_id": tenant_id, "turn_id": turn_id}
     try:
-        async for card in _relay_chain(prepared, tenant_id=tenant_id):
+        async for card in _relay_chain(prepared, tenant_id=tenant_id, principal=principal):
             if card.get("card") == "approval":
                 approval = card  # shown in the final message, after the guard
                 continue

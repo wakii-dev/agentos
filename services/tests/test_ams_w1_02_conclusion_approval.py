@@ -8,8 +8,9 @@ which can never be auto-approved (R-A7: it has ``editable_inputs``). Now:
 * ``s00_run_inputs.conclusion_run`` — handed off (``_handoff.parent_run_id``), a real PL (after
   the placeholder filter) or an ``assignee_team``, not ``monitor_only`` / ``fields_only`` /
   ``transition_only``. Only hand-off inputs that already exist; no use-case code.
-* ``s02h_ticket_state.conclusion_lane`` — plus a well-formed run Monitor and no Monitor outside
-  AMS (those need the editable card: degrade-to-resolvable).
+* ``s02h_ticket_state.conclusion_lane`` — plus a well-formed Monitor ON THE TICKET that is in
+  the AMS team (#2366, spec ams-w1-02-aegis R-22: it no longer reads the run's ``monitor``;
+  a Monitor outside AMS or none on the ticket needs the editable card: degrade-to-resolvable).
 * the lane gets ``s05c_conclusion_approval`` (no ``editable_inputs``, ``auto_approve_allowed``,
   no ``auto_approve_from_parent``), its own writes ``s06ka/kb/kc`` + ``s07ka/kb/kc`` and reject
   steps ``s05kr_*``; ``s05_approval`` and its branch carry ``not conclusion_lane``. Each write
@@ -41,12 +42,12 @@ OLD_BRANCH = ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_up
               "s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
 NEW_BRANCH = ("s06ka_jira_add_attachment", "s06kb_jira_add_comment", "s06kc_jira_update_issue",
               "s07ka_jira_get_transitions", "s07kb_transition", "s07kc_jira_transition")
-OLD_REJECT = ("s05r_rejecter", "s05r_jira_add_comment", "s05r_jira_update_issue")
-NEW_REJECT = ("s05kr_rejecter", "s05kr_jira_add_comment", "s05kr_jira_update_issue")
+OLD_REJECT = ("s05r_rejecter", "s05r_jira_update_issue")
+NEW_REJECT = ("s05kr_rejecter", "s05kr_jira_update_issue")
 OLD_WRITES = ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06c_jira_update_issue",
-              "s07c_jira_transition", "s05r_jira_add_comment", "s05r_jira_update_issue")
+              "s07c_jira_transition", "s05r_jira_update_issue")
 NEW_WRITES = ("s06ka_jira_add_attachment", "s06kb_jira_add_comment", "s06kc_jira_update_issue",
-              "s07kc_jira_transition", "s05kr_jira_add_comment", "s05kr_jira_update_issue")
+              "s07kc_jira_transition", "s05kr_jira_update_issue")
 #: old step id → new step id, for the references the copied branch makes
 RENAME = {"s07a_jira_get_transitions": "s07ka_jira_get_transitions",
           "s07b_transition": "s07kb_transition", "s05r_rejecter": "s05kr_rejecter",
@@ -96,10 +97,12 @@ def _resolve(value, vars_: dict):
     return _resolve_value(value, vars_, fail_loud=True)
 
 
-def _run_vars(*, handoff: bool = True, status: str = "0. OPEN", ticket_monitor: str = "",
+def _run_vars(*, handoff: bool = True, status: str = "0. OPEN", ticket_monitor: str = MONITOR,
               rejected: str | None = None, **inputs) -> dict:
     """The W1-02 blackboard up to the cards for a run with ``inputs`` — ``s00_run_inputs`` and
-    ``s02h_ticket_state`` built from the pack's own bindings (tables bound), the rest preset."""
+    ``s02h_ticket_state`` built from the pack's own bindings (tables bound), the rest preset.
+    #2366: ``ticket_monitor`` (the Monitor ON THE TICKET, an AMS user by default) decides the
+    conclusion lane; the run's own ``monitor`` input no longer does."""
     run = {"monitor": MONITOR, "pl": "PL1.2", "confirmed": True, **inputs}
     base = {"issue_key": KEY, "table": _tables(), **run}
     if handoff:
@@ -147,8 +150,11 @@ LANES = [
     ("transition_only", {"transition_only": True}, (False, False)),
     ("placeholder_pl_only", {"pl": "Yet to assign"}, (False, False)),
     ("no_pl_no_team", {"pl": ""}, (False, False)),
-    ("no_monitor", {"monitor": ""}, (True, False)),
-    ("malformed_monitor", {"monitor": "a b"}, (True, False)),
+    # #2366: the lane reads the Monitor on the TICKET — the run's own monitor input is irrelevant
+    ("no_run_monitor", {"monitor": ""}, (True, True)),
+    ("malformed_run_monitor", {"monitor": "a b"}, (True, True)),
+    ("no_ticket_monitor", {"ticket_monitor": ""}, (True, False)),
+    ("malformed_ticket_monitor", {"ticket_monitor": "a b"}, (True, False)),
     ("monitor_outside_ams", {"ticket_monitor": "nhanvienmau01"}, (True, False)),
 ]
 
@@ -181,7 +187,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
     for key in ("approver_role", "visible_to_roles", "depends_on"):
         assert card[key] == old[key], key
     assert card["payload"]["ticket_view"] == old["payload"]["ticket_view"]
-    assert card["payload"]["title"] == "${s02g_card_title.rows_derived.0.card_title}"
+    assert card["payload"]["title"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
     assert card["guard"] == "s02h_ticket_state.rows_derived.0.conclusion_lane"
     # the writes keep the Monitor's own PAT (R-20)
     assert definition["mcp_server_strategies"] == {"jira-write": "item_actor_pat",
@@ -189,16 +195,15 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.29.1"  # #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241
+    assert _wf()["version"] == "1.43.1"  # #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
-    assert s00["card_title_run"] == ("[AUTO ASSIGN][" + KEY + "] Gắn PL theo kết luận và "
-                                     "chuyển team dự án (bước 5)")
+    assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
         s00 = _run_vars(**inputs)["s00_run_inputs"]["rows_derived"][0]
         assert s00["card_title_run"] == s00["card_title"]  # scan / manual title unchanged
-        assert "Gắn trường monitor" in s00["card_title_run"]
-    row = _steps()["s02g_card_title"]["inputs"]["rows"][0]
-    assert row["card_title_base"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
+        assert "Gắn Monitor" in s00["card_title_run"]
+    assert KEY in s00["card_title_run"]  # #2310 owner decision b: the key stays, the summary goes
+    assert "s02g_card_title" not in _steps()  # #2310: step removed, the card reads s00 directly
 
 
 # ── R-18: exactly one card per run ───────────────────────────────────────────
@@ -231,7 +236,7 @@ def test_the_two_branches_never_both_run():
     lane = _run_vars()
     assert _verdicts(lane, NEW_BRANCH) == dict.fromkeys(NEW_BRANCH, True)
     assert _verdicts(lane, OLD_BRANCH) == dict.fromkeys(OLD_BRANCH, False)
-    for inputs in ({"handoff": False}, {"monitor": ""}, {"ticket_monitor": "nhanvienmau01"}):
+    for inputs in ({"handoff": False}, {"ticket_monitor": ""}, {"ticket_monitor": "nhanvienmau01"}):
         other = _run_vars(**inputs)
         assert _verdicts(other, OLD_BRANCH) == dict.fromkeys(OLD_BRANCH, True), inputs
         assert _verdicts(other, NEW_BRANCH) == dict.fromkeys(NEW_BRANCH, False), inputs
@@ -354,7 +359,7 @@ def test_a_rejection_runs_only_the_reject_steps_of_the_card_that_ran():
     assert _verdicts(approved, NEW_REJECT) == dict.fromkeys(NEW_REJECT, False)
 
 
-def test_the_rejecter_comment_reads_the_new_card():
+def test_the_rejecter_reads_the_new_card_and_writes_no_comment():
     step = _steps()["s05kr_rejecter"]
     vars_ = {CARD: {"decided_by": "AMS Mẫu", "reason_note": "PL chưa đúng"},
              "s02a_jira_get_issue": {"reporter_name": "nv.mau02"},
@@ -362,8 +367,7 @@ def test_the_rejecter_comment_reads_the_new_card():
              "table": {"ams_monitors": [{"username": "amsmau", "label": "amsmau - AMS Mẫu"}]}}
     row = _derive(step, _resolve(step["inputs"]["rows"][0], vars_))
     assert row["rejecter_username"] == "amsmau"
-    assert row["comment_body"].startswith("[~nv.mau02] AMS đã từ chối xử lý ticket này")
-    assert "Lý do: PL chưa đúng." in row["comment_body"]
+    assert "comment_body" not in row  # B 2026-11-20: a rejection never comments
 
 
 # ── R-20: a system:auto decision of the new card stands for its enabler ──────

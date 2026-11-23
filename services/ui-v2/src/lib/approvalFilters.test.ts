@@ -9,6 +9,9 @@ import {
   filtersToParams,
   filtersToQuery,
   isFilterActive,
+  displayDate,
+  sortFromParams,
+  sortToParams,
   tabHasDecider,
   type ApprovalFilters,
 } from "@/lib/approvalFilters";
@@ -184,5 +187,26 @@ describe("filtersToParams", () => {
     });
     const back = filtersFromParams(new URLSearchParams(filtersToParams(f, "approved").toString()), "approved");
     expect(back).toEqual(f);
+  });
+});
+
+describe("sort (spec approvals-filter-v2 R-5)", () => {
+  it("sortFromParams: oldest ⇒ oldest; vắng hoặc giá trị lạ ⇒ newest", () => {
+    expect(sortFromParams(new URLSearchParams("sort=oldest"))).toBe("oldest");
+    expect(sortFromParams(new URLSearchParams(""))).toBe("newest");
+    expect(sortFromParams(new URLSearchParams("sort=sideways"))).toBe("newest");
+    expect(sortFromParams(new URLSearchParams("sort=OLDEST"))).toBe("newest");
+  });
+
+  it("sortToParams: mặc định (newest) bị bỏ khỏi URL, oldest được ghi", () => {
+    expect(sortToParams("newest")).toBeNull();
+    expect(sortToParams("oldest")).toBe("oldest");
+  });
+});
+
+describe("displayDate", () => {
+  it("yyyy-mm-dd ⇒ dd/mm/yyyy; chuỗi khác giữ nguyên", () => {
+    expect(displayDate("2026-11-17")).toBe("17/11/2026");
+    expect(displayDate("zzz")).toBe("zzz");
   });
 });

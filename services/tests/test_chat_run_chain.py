@@ -103,8 +103,20 @@ def seams(monkeypatch):
 # ── the walk ─────────────────────────────────────────────────────────────────
 
 def test_the_limits_are_the_engine_s_own():
-    assert chain_mod.MAX_DEPTH == engine_handoff.MAX_DEPTH
+    assert chain_mod.MAX_DEPTH == engine_handoff.MAX_CHAIN_DEPTH
     assert chain_mod.HANDOFF_INITIATOR == engine_handoff.INITIATOR
+
+
+def test_the_chain_reaches_the_uc_and_w1_04_through_the_reentry_boundary():
+    """#2373: W1-01 → W1-02 → W1-01' → use case → W1-02 → W1-04 is 5 hand-offs deep; the walk
+    follows all of them (RED with the old limit 3: it stops at the 4th run)."""
+    assert MAX_DEPTH == engine_handoff.MAX_CHAIN_DEPTH == 6
+    names = ["w101", "w102", "w101b", "uc", "w102b", "w104"]
+    rows = {n: _run(n, to={"h": names[i + 1]} if i + 1 < len(names) else None,
+                    parent=names[i - 1] if i else None, initiator=USER if i == 0 else "handoff")
+            for i, n in enumerate(names)}
+    chain = _walk(rows, "w101")
+    assert _ids(chain) == names and chain.stopped is None
 
 
 def test_a_run_with_no_handoff_reads_nothing_more():
@@ -306,7 +318,7 @@ def test_over_the_limit_the_message_says_so_and_links_the_run(seams):
                  parent=names[i - 1] if i else None,
                  initiator=USER if i == 0 else "handoff") for i, n in enumerate(names)]
     message = _message(_Store(*rows), rows[0])
-    assert f"dài hơn {MAX_DEPTH} nấc" in message.text and "/runs/r3" in message.text
+    assert f"dài hơn {MAX_DEPTH} nấc" in message.text and f"/runs/r{MAX_DEPTH}" in message.text
 
 
 def test_the_tables_of_the_run_that_handed_on_stay_in_the_message(monkeypatch, seams):
@@ -583,3 +595,106 @@ def test_request_rows_show_a_list_input_as_a_person_reads_it():
     rows = chat_run_followup.request_rows(definition, {
         "order_codes": ["26111000001", "26111000002"], "note": [None, ""]})
     assert rows == [("Các mã đơn hàng", "26111000001, 26111000002")]
+
+
+# ── #2372: a REUSED child of another chain, waiting on an approval the asker may decide ──
+
+def _reused_rows(child_status: str = "awaiting_approval", **child_extra) -> dict:
+    parent = _run("p", to={"h": "c"}, initiator=USER)
+    parent["outputs_json"]["h"].update(reused=True)
+    child = _run("c", child_status, parent="scanner_run", inputs_json={
+        "_on_behalf_of": "factory.admin", "ticket_note": "bí mật"}, **child_extra)
+    return {"p": parent, "c": child}
+
+
+def _borrow(rows: dict, allow=lambda run: True) -> RunChain:
+    return walk(rows["p"], read_run=rows.get, read_definition=lambda r: None, may_decide=allow)
+
+
+def test_a_reused_child_waiting_on_an_approval_the_asker_may_decide_is_in_the_chain():
+    """RED when ``_borrowable`` is removed: the card of FADS-52384 (run_92ad…) never reaches the chat."""
+    chain = _borrow(_reused_rows())
+    assert _ids(chain) == ["p", "c"] and chain.borrowed == {"c"} and chain.stopped is None
+    assert chain.effective["run_id"] == "c"
+
+
+def test_a_reused_child_the_asker_may_not_decide_stays_unreadable():
+    chain = _borrow(_reused_rows(), allow=lambda run: False)
+    assert _ids(chain) == ["p"] and chain.stopped == STOP_UNREADABLE and not chain.borrowed
+    rows = _reused_rows()
+    assert _ids(walk(rows["p"], read_run=rows.get, read_definition=lambda r: None)) == ["p"]
+
+
+@pytest.mark.parametrize("child_extra", [
+    {"tenant": "long_chau"}, {"initiator": "someone"}, {"wf": "wf_other"}])
+def test_a_reused_child_failing_the_platform_checks_stays_unreadable(child_extra):
+    assert _ids(_borrow(_reused_rows(**child_extra))) == ["p"]
+
+
+def test_only_a_waiting_reused_child_is_borrowed_and_never_one_not_reused():
+    assert _ids(_borrow(_reused_rows("failed", error="bí mật"))) == ["p"]
+    assert _ids(_borrow(_reused_rows("succeeded"))) == ["p"]
+    rows = _reused_rows()
+    rows["p"]["outputs_json"]["h"].pop("reused")      # same child, but not a REUSE
+    assert _ids(_borrow(rows)) == ["p"]
+
+
+def test_a_borrowed_child_shows_only_its_status_and_pending_card(seams):
+    rows = _reused_rows()
+    store = _Store(rows["p"], rows["c"], approvals=(_approval("c"),))
+    message = kb_run_message.message_for(_Conn(), store, rows["p"], turn_id=None,
+                                         may_decide=lambda run: True)
+    assert [c["card"] for c in message.cards] == ["run_status", "approval"]
+    assert message.run_id == "c" and message.cards[1]["approval_id"] == "appr_1"
+    assert "bí mật" not in json.dumps(message.cards, ensure_ascii=False) + message.text
+    assert "•" not in message.text and "chuyển tiếp từ" not in message.text
+
+
+def test_a_borrowed_run_quotes_no_skip_reason_of_the_other_chain():
+    """RED when ``compose`` calls ``skip_notice`` for a borrowed run: the reason, interpolated
+    from the other person's step outputs, would ride on the «chờ duyệt» headline."""
+    definition = {"steps": [
+        {"id": "s01_read", "type": "transform", "inputs": {}},
+        {"id": "s02_check", "type": "transform", "inputs": {}, "depends_on": ["s01_read"],
+         "guard": "s01_read.ok",
+         "degrade_when_skipped": {"reason": "Chưa tra được.", "cases": [
+             {"when": "not s01_read.ok",
+              "reason": "Chưa tra được (${s01_read.error}) — AMS kiểm tra lại."}]}}]}
+    rows = [{"step_id": "s01_read", "status": "succeeded",
+             "outputs_json": {"ok": False, "error": "Mã nội bộ của người khác ZZ-9"}}]
+    run = _run("c", "awaiting_approval", inputs_json={})
+
+    def text(borrowed):
+        ctx = chain_mod.ChainContext(borrowed=borrowed, run_ids=("p", "c"))
+        return compose(run=run, steps=rows, definition=definition, name="n", turn_id=None,
+                       guard=lambda t: None, chain=ctx).text
+
+    assert "ZZ-9" in text(False)          # the own-chain path still says it (control)
+    assert "ZZ-9" not in text(True) and "Chưa tra được" not in text(True)
+
+
+def test_the_stream_never_relays_the_progress_of_a_borrowed_run(monkeypatch, seams):
+    """RED when ``_next`` hands a borrowed run to ``relay_run_status``: its phase and
+    ``degraded_reason`` (another person's error) would stream. Only the message shows it."""
+    from services.api import _kb_chat_viewer
+
+    rows = _reused_rows()
+    rows["c"]["error"] = "bí mật của người khác"
+    store = _Store(rows["p"], rows["c"], approvals=(_approval("c"),))
+    monkeypatch.setattr(_kb_chat_viewer, "asker_may_decide", lambda s, p: lambda run: True)
+    frames = _follow(monkeypatch, store, rows["p"])
+    assert [(d["run_id"], d["phase"]) for n, d in frames if n == "card"] == [("p", "succeeded")]
+    done = frames[-1][1]
+    assert [c["card"] for c in done["cards"]] == ["run_status", "approval"]
+    assert "bí mật" not in json.dumps(frames, ensure_ascii=False)
+
+
+def test_a_borrowed_run_whose_gate_closes_is_not_followed_or_shown(monkeypatch, seams):
+    from services.api import _kb_chat_viewer
+
+    rows = _reused_rows()
+    store = _Store(rows["p"], rows["c"], approvals=(_approval("c"),))
+    monkeypatch.setattr(_kb_chat_viewer, "asker_may_decide", lambda s, p: lambda run: False)
+    frames = _follow(monkeypatch, store, rows["p"])
+    assert all(d.get("run_id") != "c" for _, d in frames if "run_id" in d)
+    assert frames[-1][1]["cards"][0]["run_id"] == "p"

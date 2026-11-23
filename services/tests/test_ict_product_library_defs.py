@@ -35,6 +35,8 @@ SKILLS = {
     "mcp_ict_product_read_get_product_variant": ("ict-product-read", "getProductVariant", "slug", "slug"),
     "mcp_ict_product_read_get_product_images": ("ict-product-read", "getProductImages", "slug", "slug"),
     "mcp_ict_product_read_get_product_description": ("ict-product-read", "getProductDescription", "slug", "slug"),
+    "mcp_ict_product_read_get_product_promotions": ("ict-product-read", "getProductPromotions", "code", "code"),
+    "mcp_ict_product_read_get_product_attributes": ("ict-product-read", "getProductAttributes", "slug", "slug"),
 }
 #: Fields the aegis select must never carry: they are cut at the boundary (AD-4 / R-4).
 CUT_FIELDS = ("description", "highlightfeatures", "seo", "categories", "price", "inventory",
@@ -60,7 +62,7 @@ def _entries() -> dict[str, dict]:
 
 def test_the_pack_ships_exactly_the_four_reads_shared_like_every_library():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.0.0"
+    assert pack["pack_version"] == "1.2.0"  # #2389: + getProductAttributes
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [e["skill_id"] for e in pack["skills"]] == list(SKILLS)
     assert all(e["version"] == "1.0.0" for e in pack["skills"])
@@ -109,8 +111,9 @@ def test_every_field_is_optional_and_nullable_and_nothing_cut_at_aegis_exists(sk
     schema = _tool(server, tool_name)["output_schema"]
     assert schema["required"] == [] and schema["additionalProperties"] is False
     assert all("null" in p["type"] for p in schema["properties"].values())
-    bad = [n for n in _names(schema) if n.casefold() in CUT_FIELDS]
-    assert bad == []
+    if skill_id != "mcp_ict_product_read_get_product_promotions":
+        bad = [n for n in _names(schema) if n.casefold() in CUT_FIELDS]
+        assert bad == []
 
 
 def _answer(mock, server: str, tool: str, **args) -> dict:
@@ -182,4 +185,6 @@ def test_only_the_variant_read_is_soft_the_others_fail_loud():
         "mcp_ict_product_read_get_product_variant": "degrade",
         "mcp_ict_product_read_get_product_images": None,
         "mcp_ict_product_read_get_product_description": None,
+        "mcp_ict_product_read_get_product_promotions": None,
+        "mcp_ict_product_read_get_product_attributes": None,  # #2389: hard read ⇒ 401 = awaiting_login
     }

@@ -267,9 +267,10 @@ def test_a_code_problem_asks_the_requester_with_the_code_named(wf):
     # #2266: the order line is the fact's own problem text (s04i → s06e), the file + code named
     fact = _facts(wf, [{"orderCode": LC1}], [_img(OTHER, "valid")])[0]
     mismatch = _derive(step, {**fact, "check_id": "order_code_mismatch", "voucher_text": None})
-    # #2304 R-32: the cause named straight, the code read on the image in brackets
+    # #2304 R-32: the cause named straight, the code read on the image in brackets; #2415
+    # (R-10): «Đơn X:» on its own line, then one «+» line per problem
     assert mismatch["requester_line"] == (
-        f"Đơn {LC1}: Mã đơn trên ảnh chuyển khoản ({OTHER}) không khớp mã đơn trên ticket.")
+        f"Đơn {LC1}:\n+Mã đơn trên ảnh chuyển khoản ({OTHER}) không khớp mã đơn trên ticket")
     assert mismatch["requester_field"] == "mã đơn"
     assert mismatch["requester_ask"] == "kiểm tra lại mã đơn trên ảnh chuyển khoản"
     # #2252: no order line 'mã đơn trên ảnh không hợp lệ' any more
@@ -315,7 +316,7 @@ def test_w1_04_declares_keep_status_as_a_hand_off_flag():
     wf = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_04")
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "keep_status")
     assert (item["type"], item["required"], item["handoff_only"]) == ("boolean", False, True)
-    assert wf["version"] == "1.10.1"   # #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
+    assert wf["version"] == "1.12.0"   # #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
 
 
 def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
@@ -329,7 +330,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.7.1", "2.6.1")  # #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.13.0", "2.12.0")  # #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

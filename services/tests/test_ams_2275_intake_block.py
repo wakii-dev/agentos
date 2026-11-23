@@ -49,7 +49,7 @@ TABLE = "ams_required_fields"  # #2333: renamed, owned by W1 (was W2 ams_ticket_
 if str(ROOT / "scripts") not in sys.path:  # _pack_from_template_blocks (the finisher's rule)
     sys.path.insert(0, str(ROOT / "scripts"))
 IB = ["ib_run", "ib_get_issue", "ib_detect", "ib_route", "ib_route_lookup",
-      "ib_use_case_check", "ib_use_case_approval", "ib_required", "ib_fields_plan",
+      "ib_use_case_check", "ib_use_case_approval", "ib_required_agent_comments", "ib_required", "ib_fields_plan",
       "ib_fields_handoff", "ib_gate"]
 MANUAL_ONLY = {"ib_detect", "ib_route", "ib_route_lookup", "ib_use_case_check",
                "ib_use_case_approval", "ib_fields_plan", "ib_fields_handoff"}
@@ -136,7 +136,7 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.11.2" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0
+    assert wf["version"] == "1.11.5" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     ids = [s["id"] for s in wf["definition"]["steps"]]
     assert ids[:4] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes",
                        "s00b_ticket_facts"]                       # #2297: s00n before s00b
@@ -194,7 +194,7 @@ def _walk(parent: str | None, *, matched: int, plan: dict | None = None) -> dict
 def test_an_auto_run_only_reads_checks_and_gates():
     got = _walk("run_parent_1", matched=0, plan={"applies": 1, "status_open": True,
                                                  "monitor_in_ams": False})
-    assert {s for s, v in got.items() if v == "ran"} == {"ib_run", "ib_get_issue", "ib_required",
+    assert {s for s, v in got.items() if v == "ran"} == {"ib_run", "ib_get_issue", "ib_required_agent_comments", "ib_required",
                                                         "ib_gate"}
     assert all(got[s] == "skipped" for s in MANUAL_ONLY)   # no card even with mismatch data
 
@@ -343,7 +343,7 @@ def _new_s00c(case: dict, order: str) -> dict:
     """ib_required (library skill on the shipped table) → ib_gate → the new s00c."""
     steps = _steps()
     checked = _skill("ams_ticket_required_check", [{
-        "use_case": USE_CASE, "required": _table(_w1(), TABLE)["rows"], "summary": "",
+        "agent_comment_times": [], "use_case": USE_CASE, "required": _table(_w1(), TABLE)["rows"], "summary": "",
         "description": case.get("description"), "comments": case.get("comments"),
         "attachments": case.get("attachments"),
         "provided": {"order_code": case.get("order_code", order),
@@ -374,7 +374,7 @@ def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
 def test_the_table_carries_source_and_the_inc151_rows():
     table = _table(_w1(), TABLE)
     # #2333: 1.7.0 — + column ask (W1-01 s03b_ask_reasons; the skill does not read it)
-    assert table["version"] == "1.0.0" and "#2275" in table["description"]  # #2333: = W2 1.7.0
+    assert table["version"] == "1.1.0" and "#2275" in table["description"]  # #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
     assert [c["name"] for c in table["columns"]] == ["use_case", "field", "label", "pattern",
                                                      "source", "ask"]
     mine = [r for r in table["rows"] if r["use_case"] == USE_CASE]

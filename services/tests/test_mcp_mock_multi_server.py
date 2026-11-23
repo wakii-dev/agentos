@@ -112,7 +112,7 @@ def test_every_co_hosted_key_keeps_its_service_and_it_selects_the_one_pod():
     (the Host the dispatcher reads — ``multi.SERVICE_HOST_PREFIX``) on port 8000 that
     selects exactly that Deployment's pods (no leftover per-key pod behind it). Two list
     Deployments: the Atlassian family, and lc-inside-hr co-hosting lc-hr-profile (spec
-    hr-07a-econtract-import-prep AD-27)."""
+    hr-07a-econtract-import-prep AD-27) and lc-hr-long-leave (spec hr-12f, GitLab #2401)."""
     docs = _docs()
     deploys = [d for d in docs if d["kind"] == "Deployment"]
     services = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Service"}
@@ -120,7 +120,7 @@ def test_every_co_hosted_key_keeps_its_service_and_it_selects_the_one_pod():
     assert sorted(lists) == ["mcp-mock-atlassian", "mcp-mock-lc-inside-hr"]
     assert multi.parse_servers(_server_arg(lists["mcp-mock-atlassian"])) == ATLASSIAN
     assert multi.parse_servers(_server_arg(lists["mcp-mock-lc-inside-hr"])) == (
-        "lc-inside-hr", "lc-hr-profile")
+        "lc-inside-hr", "lc-hr-profile", "lc-hr-long-leave")
     for name, deploy in lists.items():
         assert deploy["spec"]["replicas"] == 1  # the ledger is per process
         for key in multi.parse_servers(_server_arg(deploy)):

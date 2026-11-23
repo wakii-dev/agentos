@@ -11,7 +11,9 @@ at the interpreter seam every skill runs through (trial == run):
 * an op of a table kind whose PRIMARY input is an untyped-empty table is NOT executed — its output
   is the same untyped-empty table, and the step records a note (trace + warning) saying so;
 * the emptiness chains: the skipped op's output is untyped-empty too, so the next op skips as well;
-* a table WITH columns and 0 rows is NOT touched (the ops already handle it);
+* a table WITH columns and 0 rows is NOT touched (the ops already handle it) — except as the
+  LEFT side of a left/inner join whose reference is untyped-empty (hr-07b T-9): no left row ⇒
+  provably no result row, yet the op would fail on the reference's missing key column;
 * only a declared ``table`` input counts — an uploaded ``file`` that came out empty stays loud
   (an empty upload is a user error, not "no data today");
 * a fetch that FAILS (403, timeout) never reaches here — it raises before any table exists.
@@ -38,6 +40,22 @@ _EMPTY_LEFT_JOINS = frozenset({"left", "inner"})
 _TABLE_TYPES = frozenset({"table", "dataframe", "frame"})
 
 
+def _no_rows(value: Any) -> bool:
+    """True for a DataFrame with no rows (with or without columns)."""
+    shape = getattr(value, "shape", None)
+    return hasattr(value, "columns") and bool(shape) and shape[0] == 0
+
+
+def _join_without_left_rows(op: dict, zero: set[str], empty: set[str]) -> bool:
+    """A left/inner join whose fact table has no row and whose reference is untyped-empty."""
+    ref = op.get("input_ref")
+    refs = [str(r) for r in ref] if isinstance(ref, list) else []
+    params = op.get("params") or {}
+    return (op.get("kind") == "merge" and params.get("mode") == "join"
+            and params.get("join_how", "inner") in _EMPTY_LEFT_JOINS and len(refs) > 1
+            and refs[0] in zero and any(r in empty for r in refs[1:]))
+
+
 def is_untyped_empty(value: Any) -> bool:
     """True for a DataFrame with no rows and no columns."""
     shape = getattr(value, "shape", None)
@@ -62,12 +80,16 @@ def plan_empty_passthrough(spec: dict, operations: list, namespace: dict[str, An
         str(ref) for ref, value in namespace.items()
         if declared.get(ref) in _TABLE_TYPES and is_untyped_empty(value)
     }
+    zero = {
+        str(ref) for ref, value in namespace.items()
+        if declared.get(ref) in _TABLE_TYPES and _no_rows(value)
+    }
     skipped: set[str] = set()
     for op in operations:
         if op.get("kind") not in PASSTHROUGH_KINDS:
             continue
         refs = _primary_refs(op)
-        if refs and all(ref in empty for ref in refs):
+        if (refs and all(ref in empty for ref in refs)) or _join_without_left_rows(op, zero, empty):
             skipped.add(op["id"])
             empty.update((op["id"], f"{op['id']}.output"))
     return skipped

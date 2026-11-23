@@ -50,4 +50,10 @@ async def approval_file(approval_id: str, file_id: str,
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
+# approvals-rejected-block-failed-runs (#2352) R-2/R-4/R-5: "Chạy lỗi" rows + "Cho quét lại",
+# mounted through this sub-router because routes_approvals.py sits at its size ceiling.
+from .routes_approval_failed_runs import router as _failed_runs_router  # noqa: E402
+
+router.include_router(_failed_runs_router)
+
 __all__ = ["approval_file", "router"]

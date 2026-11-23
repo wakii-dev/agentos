@@ -45,7 +45,7 @@ const CATALOG: AutoApprovalCatalog = { workers: [{ worker_key: "wk_ams_w1", name
       server_name: "Jira (ghi)", skill_id: "mcp_jira_write_add_comment", level: "L3" }],
     tenants: [tenant("fptshop", true, "approver"),
       { ...tenant("long_chau", false, "item"), policy: { id: 4, mode: "auto", fallback: null, status: "needs_attention",
-        status_reason: "pat_missing", set_by: "admin.platform", set_at: "2026-11-18T08:00:00Z", stale: false } }],
+        status_reason: "pat_missing", set_by: "admin.platform", set_at: "2026-11-18T08:00:00Z", stale: false, initiator_may_decide: false } }],
   }] },
   { flow_key: "wf_ams_w1_02", name: "Phân loại ticket", steps: [{
     step_id: "s05_approval", title: "AMS xác nhận đề xuất phân loại", meaning: "", eligible: false,
@@ -139,8 +139,17 @@ describe("AutoApprovalPanel", () => {
     fireEvent.click(within(region).getByRole("button", { name: `Lưu bước ${STEP}` }));
     await waitFor(() => expect(adminAutoApprovalApi.setStep).toHaveBeenCalledTimes(1));
     expect(adminAutoApprovalApi.setStep).toHaveBeenCalledWith("wf_ams_w1_04", "s03_approval",
-      { tenants: ["long_chau"], mode: "inherit_parent", fallback: "require", confirm_own_pat: false });
+      { tenants: ["long_chau"], mode: "inherit_parent", fallback: "require", confirm_own_pat: false, initiator_may_decide: false });
     expect(await within(region).findByText(`Đã lưu bước ${STEP} cho: ${LC}.`)).toBeTruthy();
+  });
+
+  it("ticking 'let the requester decide' saves the flag with the unchanged mode (#2364)", async () => {
+    const region = await openFlow("Phản hồi requester");
+    fireEvent.click(within(region).getByLabelText(`${STEP} ở ${LC}: cho người khởi chạy tự quyết`));
+    fireEvent.click(within(region).getByRole("button", { name: `Lưu bước ${STEP}` }));
+    await waitFor(() => expect(adminAutoApprovalApi.setStep).toHaveBeenCalledTimes(1));
+    expect(adminAutoApprovalApi.setStep).toHaveBeenCalledWith("wf_ams_w1_04", "s03_approval",
+      { tenants: ["long_chau"], mode: "auto", fallback: null, confirm_own_pat: false, initiator_may_decide: true });
   });
 
   it("sends one PUT per distinct mode when tenants change to different modes", async () => {
@@ -150,8 +159,8 @@ describe("AutoApprovalPanel", () => {
     fireEvent.click(within(region).getByRole("button", { name: `Lưu bước ${STEP}` }));
     await waitFor(() => expect(adminAutoApprovalApi.setStep).toHaveBeenCalledTimes(2));
     expect(vi.mocked(adminAutoApprovalApi.setStep).mock.calls.map((c) => c[2])).toEqual([
-      { tenants: ["fptshop"], mode: "inherit_parent", fallback: "require", confirm_own_pat: false },
-      { tenants: ["long_chau"], mode: "require", fallback: null, confirm_own_pat: false },
+      { tenants: ["fptshop"], mode: "inherit_parent", fallback: "require", confirm_own_pat: false, initiator_may_decide: false },
+      { tenants: ["long_chau"], mode: "require", fallback: null, confirm_own_pat: false, initiator_may_decide: false },
     ]);
   });
 
@@ -164,7 +173,7 @@ describe("AutoApprovalPanel", () => {
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(adminAutoApprovalApi.setStep).toHaveBeenCalledWith("wf_ams_w1_04", "s03_approval",
-      { tenants: ["fptshop"], mode: "auto", fallback: null, confirm_own_pat: true }));
+      { tenants: ["fptshop"], mode: "auto", fallback: null, confirm_own_pat: true, initiator_may_decide: false }));
   });
 
   it("does not ask for the PAT confirmation on an item-actor tenant", async () => {
@@ -188,7 +197,7 @@ describe("AutoApprovalPanel", () => {
     fireEvent.click(within(region).getByRole("button", { name: `Lưu lại chế độ của bước ${STEP} ở chuỗi ${LC}` }));
     fireEvent.click(within(region).getByRole("button", { name: `Lưu bước ${STEP}` }));
     await waitFor(() => expect(adminAutoApprovalApi.setStep).toHaveBeenCalledWith("wf_ams_w1_04", "s03_approval",
-      { tenants: ["long_chau"], mode: "auto", fallback: null, confirm_own_pat: false }));
+      { tenants: ["long_chau"], mode: "auto", fallback: null, confirm_own_pat: false, initiator_may_decide: false }));
   });
 
   it("shows the server's refusal and the reason in the tenant's cell", async () => {

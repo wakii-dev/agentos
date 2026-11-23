@@ -1,7 +1,8 @@
 {
   "_comment": [
     "INC-19.1 «Đơn hàng huỷ cọc không chi tiền» Long Châu (spec ams-inc-19-1-aegis, #2219): hand-written workflow on the INC-07.1 2.0.3 frame (orders one by one, Monitor SSO, one hand-off to WF-W1-02). Moved from W3 (the template's worker cell) because W2 already holds the LC aegis reads and INC-14.1's PL1.1 / team payment route (B 18/11).",
-    "AMS v02 Bước 4.1 (RSA: cancelled ⇔ orderStatus in the step data [2], unverified on a real cancelled deposit: spec T-0) and Bước 4.4 (AR «Danh sách hoàn tiền» = lc-refund-read.getRefundByOrderCode; {} or no refundCode ⇒ no slip). Bước 4.2–4.3 (BCQ image) replaced by the payment lines of the order + the slip in the ticket note (B 18/11: data, no image)."
+    "AMS v02 Bước 4.1 (RSA: cancelled ⇔ orderStatus in the step data [2], unverified on a real cancelled deposit: spec T-0) and Bước 4.4 (AR «Danh sách hoàn tiền» = lc-refund-read.getRefundByOrderCode; {} or no refundCode ⇒ no slip). Bước 4.2–4.3 (BCQ image) replaced by the payment lines of the order + the slip in the ticket note (B 18/11: data, no image).",
+    "#2414: + ô voucher_code (chỉ nhận chuyển giao): W1-01 truyền ô này cho mọi đích, thiếu thì lượt chuyển giao W1-01 → INC-19.1 bị từ chối lúc chạy (pack_lint [handoff])."
   ],
   "workflow": {
     "data_classes": [
@@ -176,6 +177,15 @@
           "handoff_only": true,
           "label": "SĐT khách hàng",
           "name": "customer_phone",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
           "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
@@ -460,7 +470,7 @@
         "lc-refund-read": "item_actor_sso",
         "lc-rsa-order-read": "item_actor_sso"
       },
-      "name": "Đơn hàng huỷ cọc không chi tiền",
+      "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
       "result_steps": [
         {
           "columns": [
@@ -1053,7 +1063,7 @@
         "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
       ]
     },
-    "name": "Đơn hàng huỷ cọc không chi tiền",
+    "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1",
     "status": "published",
     "triggers": [
@@ -1061,7 +1071,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.1.0"
+    "version": "2.1.3"
   },
   "mcp_servers": [
     {

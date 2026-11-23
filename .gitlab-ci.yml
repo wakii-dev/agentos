@@ -308,12 +308,8 @@ bff-checks:
 # fmt + clippy -D warnings + tests, the same three gates the crate's own exit
 # gate uses, so local and CI cannot disagree.
 #
-# SCOPE NOTE (deliberate, not an oversight): apps/cowork/src-tauri is NOT built
-# here. A Tauri desktop crate needs the GTK/WebKit system libraries on Linux to
-# even `cargo check`, and this job must not guess at that dependency list. The
-# pre-commit hook DOES run fmt+clippy for apps/cowork/src-tauri on the
-# developer's machine. Closing the CI side is tracked as TD-0423 and belongs to
-# the cowork owner, who knows the real dep set.
+# apps/cowork/src-tauri is NOT built here: it needs the GTK/WebKit system libraries and a channel
+# matrix, so it has its own job `cowork-tauri-checks` below (TD-0423).
 #
 # musl-dev: the C toolchain the build scripts need on alpine (same base the
 # release image uses, infra/docker/edge-gateway.Dockerfile).
@@ -339,6 +335,21 @@ rust-checks:
         - infra/docker/edge-gateway.Dockerfile
         - .gitlab-ci.yml
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Cowork Tauri crate on Linux (TD-0423 / #423, spec cowork-release-pipeline R-2, AD-15). fmt + clippy
+# -D warnings + tests per channel build configuration read from apps/cowork/release-channels/*.json,
+# then `cowork-release.sh --check-version`. The SAME script is stage 1 of the Jenkins job
+# `cowork-release-ci`; it installs the Debian packages itself. MR gate, opt-in only (RUN_CI=true);
+# a push to `ci` creates no such job (Jenkins checks after merge). No shared runners: tag `agentos`
+# (#1593). No cache, like rust-checks. Not under .assurance-required.
+cowork-tauri-checks:
+  stage: test
+  image: rust:1.99.1-trixie
+  tags: [agentos]
+  script:
+    - bash scripts/ci/cowork-tauri-checks.sh
+  rules:
+    - if: '$RUN_CI == "true"'
 
 # Contract codegen drift (contracts/ is the source of truth; the TS/Python/Rust
 # clients under contracts/generated/ are machine-written and committed).

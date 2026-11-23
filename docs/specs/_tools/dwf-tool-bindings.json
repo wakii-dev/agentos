@@ -1337,42 +1337,163 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
-  "INC-12.1#1": {
-   "skill": "Tra Web RSA Ecom: SĐT KH; loại giao dịch; số tiền; trạng thái giao dịch",
+  "INC-12.1#0": {
+   "skill": "Đọc ticket Jira: tiêu đề, mô tả (mã shop, mã đơn), tệp đính kèm, Monitor",
    "tools": {
-    "rsa-ecom": [
-     "list_bill_payments"
+    "jira-requester-read": [
+     "jira_get_issue"
     ]
    },
-   "verdict_pass1": "wrong_tool",
-   "note": "Tìm giao dịch thu hộ theo SĐT; get_customer chỉ trả profile"
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-1 / R-12 / R-15 (AD-11, AD-12, AD-17): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) — bản đọc mềm mcp_jira_requester_read_jira_get_issue@1.1.0 (on_tool_error degrade): ticket không đọc được không làm đỏ lượt. Bước column_derive ngay sau (tất định) là cổng đầu vào: mã shop + mã đơn (SO) nhập khi chạy / W1-01 chuyển thắng, không có thì regex trên tiêu đề + mô tả cả dạng bảng ||*SO/Chứng từ*|…| lẫn văn 'ĐH <mã>' (mã thanh toán <hex6>-<số> không phải mã đơn), nhánh Bước 1.1 (30298 ⇒ INC-12.3), danh sách ảnh (bỏ trùng theo tên tệp), lý do khi ticket không đọc được; bỏ chữ ticket khỏi output. Tiếp nhận chạy tay (Monitor / Assignee, R-15) là khối dùng chung ams_ticket_fields (bước ib_*, overlay include_blocks), không phải bước của dòng này. Workbook cần thêm dòng TT 0 của INC-12.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Cổng đầu vào: mã shop + mã đơn (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả, cả bảng lẫn văn), nhánh INC-12.1 / INC-12.3 (Bước 1.1), ảnh đính kèm, lý do khi chưa đọc được ticket"
+     }
+    ]
+   }
+  },
+  "INC-12.1#1": {
+   "skill": "Kiểm tra: Mã shop hoặc mã đơn hàng có 5 số đầu 30298 (INC-12.3) hay không (INC-12.1)",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-2 (AD-2): Bước 1.1 đọc tiêu đề + mô tả và rẽ nhánh — trùng bước cổng đầu vào của #0 (nhánh tính ở đó, ghi trong output branch), không thêm bước.",
+   "no_step": true
   },
   "INC-12.1#2": {
-   "skill": "Tra PIM: Mã đơn từ Bước 4.1; loại/số tiền/trạng thái giao dịch trên PIM",
+   "skill": "Kiểm tra: Mã shop; mã đơn hàng; ảnh trạng thái giao dịch đang pending; ảnh check với đối tác",
    "tools": {
-    "pim": [
-     "get_transaction"
-    ]
-   },
-   "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_transaction"
-  },
-  "INC-12.1#3": {
-   "skill": "Quyết định: Trạng thái PIM; ảnh trạng thái trên portal NCC do Requester đính kèm",
-   "tools": {
-    "jira-confluence": [
+    "jira-files": [
      "jira_get_attachment"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống; ảnh/file requester đính kèm trên ticket",
-   "verdict_pass2": "fixed"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-3 / R-11 (AD-9): mã shop / mã đơn kiểm ở cổng #0; ảnh theo chuỗi của INC-03.1 2.5.0 — tải từng ảnh PNG/JPEG ≤ 3 MB (jira-files, for_each, lỗi từng ảnh không dừng), đọc chữ (document_text_extract, tier vision tự host), gom chữ theo tệp, trích đúng 7 trường (document_field_extract: image_kind pending_status / partner_check / other, order_suffix, order_code, is_partner, partner_handler, pending_txn_code, partner_result — không SĐT, tên cá nhân, serial / PIN, key), chuẩn hoá từng ảnh. Ảnh đạt hay chưa được quyết sau khi đọc PIS (#4), vì mã GD pending trên ảnh đối tác được so cả với transactionCode của PIS.",
+   "after": {
+    "jira-files.jira_get_attachment": [
+     {
+      "definition": "document_text_extract",
+      "suffix": "image_ocr",
+      "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_text",
+      "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh tải lỗi / OCR lỗi / không có chữ nêu riêng)"
+     },
+     {
+      "definition": "document_field_extract",
+      "suffix": "image_fields",
+      "title": "Trích từ mỗi ảnh: loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã GD pending, kết quả đối tác (chỉ 7 trường)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_rows",
+      "title": "Chuẩn hoá từng ảnh: loại, 7 số đơn (đúng 7 chữ số), mã đơn, mã GD pending, kết quả đối tác (che dãy ≥ 9 chữ số, ≤ 300 ký tự)"
+     }
+    ]
+   }
+  },
+  "INC-12.1#3": {
+   "skill": "Tra mRSA ICT: Kênh bán hàng; trạng thái đơn hàng; trạng thái NCC; mã, tên, số lượng sản phẩm",
+   "tools": {
+    "ict-order-read": [
+     "getOrderCheckSnapshot",
+     "getOrderByOrderCode"
+    ]
+   },
+   "verdict_pass1": "ok",
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-4 / R-5 (OQ-4): nhánh INC-12.1 (mRSA) đọc trạng thái đơn + dòng hàng bằng ict-order-read.getOrderCheckSnapshot; nhánh INC-12.3 (RSA Ecom, đơn 30298 trên OMS) đọc trạng thái đơn bằng ict-order-read.getOrderByOrderCode — mỗi lượt đúng một trong hai (guard theo nhánh), token của người chạy. Kênh bán + trạng thái NCC của màn chi tiết đơn lấy ở ict-pis-read (#4, cùng lời gọi màn này làm). Bước column_derive sau (tất định) gom trạng thái đơn (bảng ams_w3_order_status), dòng hàng, đơn không có, lỗi tra.",
+   "after": {
+    "ict-order-read.getOrderByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Đơn của lượt: trạng thái (bảng ams_w3_order_status), dòng hàng, không có đơn / lỗi tra"
+     }
+    ]
+   }
   },
   "INC-12.1#4": {
+   "skill": "Tra PIM ICT: Loại dịch vụ; dịch vụ; trạng thái; số đơn hàng (7 số cuối); nhà cung cấp",
+   "tools": {
+    "ict-pis-read": [
+     "getTransactionStatusByOrderCode"
+    ],
+    "ict-log-read": [
+     "searchPisPartnerCallLogs"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận.",
+   "after": {
+    "ict-pis-read.getTransactionStatusByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "pis_facts",
+      "title": "PIM: kênh bán, số đơn (7 số cuối), loại dịch vụ, dịch vụ, trạng thái NCC, nhà cung cấp từng giao dịch; không có giao dịch PIS; trạng thái lệch giữa các giao dịch"
+     }
+    ],
+    "ict-log-read.searchPisPartnerCallLogs": [
+     {
+      "definition": "column_derive",
+      "suffix": "log_rows",
+      "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "facts",
+      "title": "Kiểm ảnh requester (ảnh pending, ảnh đối tác đủ 3 thông tin, đúng mã) và dữ kiện kết luận của lượt (một dòng)"
+     }
+    ]
+   }
+  },
+  "INC-12.1#5": {
+   "skill": "Báo: Ảnh thông tin đã check ở bước 4.1 và 4.2 lên ticket",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-8 / R-9: Bước 4.3 là thao tác GHI (đính kèm ảnh lên Jira) — không phát lại. Ảnh bằng chứng sinh từ dữ liệu đọc của lượt (table_evidence_image ở #6) và chỉ lên ticket qua WF-W1-02 / WF-W1-04 sau khi AMS duyệt; không thêm bước.",
+   "no_step": true
+  },
+  "INC-12.1#6": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-7 / R-8 / R-14 (AD-16, AD-18): bảng luật trên dòng dữ kiện; PL + hướng phản hồi tra ở ams_w3_conclusions; bảng kết quả; ảnh bằng chứng (thay Bước 4.3); ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ICT5 ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02'), thiếu thông tin / không khớp luật ⇒ WF-W1-04 (Bước 8, keep_status, evidence_files khi đã tra).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + hướng phản hồi theo kết luận (bảng ams_w3_conclusions)"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Bước 8: chuyển WF-W1-04 phản hồi requester (thiếu thông tin hoặc kết quả kiểm tra không khớp luật), giữ nguyên trạng thái ticket"
+     }
+    ]
+   }
   },
   "INC-13.1#1": {
    "skill": "Giám sát: Mail 'Compare Báo cáo quỹ Long Châu ngày …'; số lượng giao dịch lệch",
@@ -1492,43 +1613,169 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-02.1#0": {
+   "skill": "Đọc ticket Jira: Link/mã sản phẩm, mã CTKM, mã đơn/giao dịch (nếu có), tệp đính kèm",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-02-1-aegis R-1: đọc ticket bằng PAT của người chạy, kiểm bắt buộc ảnh/clip đính kèm và tách link/SKU, mã CTKM, mã đơn/giao dịch. Workbook cần thêm dòng TT 0 của INC-02.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "inputs_extract",
+      "title": "Chuẩn hoá link/SKU sản phẩm, mã CTKM, mã đơn/giao dịch từ đầu vào và ticket"
+     }
+    ]
+   }
+  },
   "INC-02.1#2": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
    "tools": {},
-   "verdict_pass1": "added",
-   "note": "Duyệt trên AgentOS, không gọi MCP"
+   "no_step": true,
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-2: bỏ duyệt thừa trước khi tra — chỉ đọc, xác nhận chuyển giao qua W1-02 / W1-04"
   },
   "INC-02.1#6": {
    "skill": "Tra Promotion: Cơ cấu KM: kênh áp dụng, điều kiện input, điều kiện output, thời gian hiệu lực",
    "tools": {
-    "promotion": [
-     "get_promotion"
+    "ict-promotion-read": [
+     "getPromotionByCode",
+     "getPromotionRulesByCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_promotion"
+   "note": "Spec ams-inc-02-1-aegis R-4: đọc cấu hình hiện tại và quy tắc CTKM trên Portal Promotion qua aegis"
   },
   "INC-02.1#8": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Spec ams-inc-02-1-aegis R-6/R-7: kết luận tất định, ảnh bằng chứng, ghi chú và chuyển giao",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Chọn cột kết quả gửi W1"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Sinh ảnh bằng chứng kết quả đối chiếu"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_note",
+      "title": "Dựng ghi chú ticket và danh sách tệp bằng chứng"
+     }
+    ]
+   }
+  },
+  "INC-02.2#0": {
+   "skill": "Đọc ticket Jira: link / SKU / UPC sản phẩm, thông số nêu hoặc mô tả lỗi, kênh web / app, ảnh đính kèm, Monitor",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-1 / R-4 (AD-2, AD-21): đọc ticket bằng kết nối Jira của chủ quy trình (bản đọc mềm 1.1.0: ticket không đọc được ⇒ ticket_unreadable). Cổng đầu vào đủ 3 mục (link / SKU, ảnh / clip, thông số nêu hoặc mô tả lỗi — bảng tên thông số + regex lỗi là dữ liệu của bước); input product_ref / sku thắng chữ ticket; ticket chỉ có UPC ⇒ đọc UPC + danh sách SKU trên PIM portal bằng Monitor (cùng cổng, trước khi đọc trang web) để chọn SKU, nhiều SKU ⇒ hỏi requester. Workbook cần thêm dòng TT 0 của INC-02.2 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov), ảnh đọc được, Monitor"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "inputs",
+      "title": "Cổng đầu vào: link / SKU / UPC, thông số nêu hoặc mô tả lỗi, kênh web / app (nhập / W1-01 thắng chữ ticket)"
+     },
+     {
+      "definition": "mcp_ict_pim_portal_read_get_upc_by_upc",
+      "suffix": "get_upc_only",
+      "title": "Ticket chỉ có UPC: đọc UPC trên PIM portal (bằng Monitor)"
+     },
+     {
+      "definition": "mcp_ict_pim_portal_read_get_skus_by_product_id",
+      "suffix": "get_upc_skus",
+      "title": "Ticket chỉ có UPC: danh sách SKU con của UPC trên PIM portal (bằng Monitor)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "target",
+      "title": "SKU của lượt (nhập / ticket, hoặc SKU duy nhất của UPC), mục tra mang Monitor"
+     }
+    ]
+   }
   },
   "INC-02.2#2": {
    "skill": "Đối chiếu: Cấu hình chi tiết sản phẩm trên CMS",
    "tools": {
-    "cms": [
-     "get_product_config"
+    "ict-pim-portal-read": [
+     "getSkuBySku",
+     "getUpcByUpc",
+     "getSpecTemplate"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_product_config"
+   "note": "Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-4 / R-5 (AD-15, AD-18..AD-21; owner OQ-7 / OQ-8 / OQ-14): nguồn BE là PIM portal (không CMS), chỉ GET qua aegis ict-pim-portal-read bằng Monitor — get-by-sku (thông số kỹ thuật cấp SKU) → get-by-upc (danh mục cấp 1 / 2, giá trị cấp UPC; SKU thắng) → template type=SKU (nhãn / nhóm, không giá trị); sku/filter chỉ khi ticket chỉ có UPC (ở cổng #0). Sau cùng so thông số BE ↔ FE web / ảnh App tất định (column_derive): trạng thái từng thông số + dữ kiện cấp ticket. Thay mock cms (planned).",
+   "after": {
+    "ict-pim-portal-read.getUpcByUpc": [
+     {
+      "definition": "column_derive",
+      "suffix": "pim_scope",
+      "title": "Danh mục cấp 1 / 2 của UPC ⇒ các bước khung thông số cần đọc"
+     }
+    ],
+    "ict-pim-portal-read.getSpecTemplate": [
+     {
+      "definition": "column_derive",
+      "suffix": "spec_compare",
+      "title": "So thông số PIM ↔ trang web / ảnh App theo propertyName: trạng thái từng thông số, dữ kiện cấp ticket"
+     }
+    ]
+   }
   },
   "INC-02.2#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-6 / R-8..R-11 (AD-4..AD-7): bảng kết luận cấp ticket (dữ liệu, xét từ trên xuống, luật bắt-hết cuối); bảng so thông số; ảnh bằng chứng sinh từ dữ liệu lượt; ghi chú ticket + câu phản hồi; đúng một thẻ mỗi lượt — lệch / chưa đối chiếu ⇒ WF-W1-02 (bước sinh từ '→ WF-W1-02', PL chỉ từ input), khớp / thiếu thông tin / lỗi tra ⇒ WF-W1-04 (keep_status).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Bảng so thông số gửi W1 (tên, nhóm, PIM, web, ảnh, trạng thái)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Sinh ảnh bằng chứng từ dữ liệu so thông số của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_note",
+      "title": "Ghi chú ticket, câu phản hồi requester / Monitor (kết quả, nguyên nhân, việc cần làm)"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Bước 8 / thiếu thông tin / lỗi tra: chuyển WF-W1-04 phản hồi requester hoặc Monitor, giữ nguyên trạng thái ticket"
+     }
+    ]
+   }
   },
   "INC-02.3#2": {
    "skill": "Đối chiếu: Config hình ảnh sản phẩm trên CMS",
@@ -2980,63 +3227,94 @@
   },
   "INC-02.1#1": {
    "skill": "Tra Web/App FPTShop: Thông tin theo mô tả của Requester",
-   "tools": {
-    "fptshop-web": [
-     "get_product_page"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "tools": {},
+   "no_step": true,
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis: dòng tiêu đề của nhóm Bước 4, không phải thao tác riêng"
   },
   "INC-02.1#3": {
    "skill": "Thực hiện: Sản phẩm, luồng mua theo ticket",
-   "tools": {
-    "fptshop-web": [
-     "reproduce_purchase_flow"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "tools": {},
+   "no_step": true,
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-2 (AD-4): Bước 4.1 tạo đơn trên Web/App là thao tác GHI — không phát lại (writes: 0)"
   },
   "INC-02.1#4": {
    "skill": "Tra Web/App FPTShop: Trang chi tiết sản phẩm → Mua ngay",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductVariant"
     ]
    },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-3: đổi SKU sang slug (getProductsBySkus) và đọc trang sản phẩm (getProductVariant) qua aegis"
   },
   "INC-02.1#5": {
    "skill": "Tra Web/App FPTShop: Danh sách khuyến mãi hiển thị cho sản phẩm",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "ict-product-read": [
+     "getProductPromotions"
     ]
    },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "verdict_pass1": "ok",
+   "note": "Spec ams-inc-02-1-aegis R-3: đọc danh sách khuyến mãi hiển thị trên Web/App theo SKU qua aegis"
   },
   "INC-02.1#7": {
    "skill": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
-   "tools": {
-    "fptshop-web": [
-     "get_product_page"
-    ]
-   },
-   "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "tools": {"ict-order-read": ["getOrderByOrderCode"], "ict-payment-read": ["getPaymentByTransCode"]},
+   "verdict_pass1": "ok",
+   "note": "Bước 4.2 không phát lại thao tác chọn PTTT; đọc đơn (ict-order-read) và giao dịch cổng thanh toán (ict-payment-read) khi ticket có mã — spec ams-inc-02-1-aegis AD-4, AD-21"
   },
   "INC-02.2#1": {
    "skill": "Tra Web/App FPTShop: Tên/mã sản phẩm; thông tin chi tiết hiển thị trên UI",
    "tools": {
-    "fptshop-web": [
-     "get_product_page"
+    "ict-product-search": [
+     "getProductsBySkus"
+    ],
+    "ict-product-read": [
+     "getProductVariant",
+     "getProductAttributes"
+    ],
+    "jira-files": [
+     "jira_get_attachment"
     ]
    },
    "verdict_pass1": "added",
-   "note": "S3i-gen (B 2026-10-25): MCP Web/App FPTShop do đội FPTShop cung cấp (planned) — đọc như khách, không tạo đơn"
+   "note": "Spec ams-inc-02-2-aegis (#2389, B duyệt 2026-11-23) R-3 / R-14 (AD-11, AD-14, AD-17): Bước 4.1 kênh web qua aegis bằng Monitor — SKU ⇒ slug (getProductsBySkus), link không ?sku= ⇒ SKU mặc định (getProductVariant, đọc mềm), thông số trang (getProductAttributes, BFF product/attribute?slug=<slug>?sku=<SKU>). Kênh App (không có API) qua ảnh requester theo chuỗi INC-03.1: tải ảnh PNG/JPEG ≤ 3 MB (jira-files, kết nối chủ quy trình, ≤ 10 ảnh), OCR, đọc trên ảnh (document_image_extract 1.1.0, đối chiếu chữ OCR cùng ảnh): loại màn, tên sản phẩm, các cặp tên thông số / giá trị. Thay mock fptshop-web (planned) bằng tool aegis.",
+   "after": {
+    "ict-product-read.getProductVariant": [
+     {
+      "definition": "column_derive",
+      "suffix": "fe_target",
+      "title": "SKU đối chiếu và slug gửi trang thông số (kèm ?sku=), sản phẩm có trên web"
+     }
+    ],
+    "jira-files.jira_get_attachment": [
+     {
+      "definition": "document_text_extract",
+      "suffix": "image_ocr",
+      "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_text",
+      "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh tải lỗi / OCR lỗi / không chữ nêu riêng)"
+     },
+     {
+      "definition": "document_image_extract",
+      "suffix": "image_fields",
+      "title": "Đọc trên từng ảnh (vision tự host, đối chiếu chữ OCR): loại màn, tên sản phẩm, các cặp tên thông số / giá trị"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_specs",
+      "title": "Thông số đọc được trên ảnh App (chỉ màn chi tiết sản phẩm), ảnh mờ / lỗi"
+     }
+    ]
+   }
   },
   "INC-02.3#0": {
    "skill": "Đọc ticket Jira: tệp đính kèm",

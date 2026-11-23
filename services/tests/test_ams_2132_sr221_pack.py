@@ -31,7 +31,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, SR223, SR231, UC = "wf_ams_sr_22_1", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "SR-22.1"
-STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
+STEPS = ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
          "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text",
          "s03e_handoff"]
 NOTE = "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
@@ -90,7 +90,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.0.0", "published")
+    assert (_wf()["version"], _wf()["status"]) == ("1.0.5", "published")
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -128,7 +128,9 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
     assert {c["column"] for r in rules for c in r["conditions"]} == {"code_valid", "order_found", "complete"}
     rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC]
     assert rows == [{"use_case": UC, "project": "TADS", "conclusion": "order_read", "pl": "PL1.1",
-                     "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": ""}]
+                     "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
+                     # #2334: columns epic + requester_reply_* (empty: SR-22.1 sends no reply yet)
+                     "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]
     w1_tbl = next(t for t in _load(W1)["tables"] if t["name"] == "ams_assignee_by_pl")
     assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
 
@@ -289,8 +291,8 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.49.0"  # #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
-    assert _w1_table("ams_use_case_keywords")["version"] == "1.12.0"  # #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.60.4"  # #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert _w1_table("ams_use_case_keywords")["version"] == "1.15.0"  # #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")

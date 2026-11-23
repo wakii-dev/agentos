@@ -60,6 +60,7 @@ def decidable_pending(store: Any, p: Any, *, tenant: str, cutoff: datetime
             if r.get("can_decide") is not False
             and (feed.as_utc(r.get("created_at")) or cutoff) >= cutoff]
     meta = feed.run_meta(store, (r.get("run_id") for r in rows))
+    from ..runtime.approval_step_policy import approval_self_decision
     from ..runtime.run_waits import run_has_ended
 
     me = str(getattr(p, "username", "") or "").strip()
@@ -67,8 +68,9 @@ def decidable_pending(store: Any, p: Any, *, tenant: str, cutoff: datetime
     for row in rows:
         run = meta.get(str(row.get("run_id") or ""), {})
         initiator = str(run.get("initiator") or "").strip()
-        if initiator and initiator == me:
+        if initiator and initiator == me and not approval_self_decision(store, row):
             continue  # separation of duties (TD-0465): never decides their own request
+            # (unless the step's policy lets the initiator, #2364)
         if row.get("run_id") and run_has_ended(run):
             continue  # #2111: the decide route answers 409 — nothing left to decide
         if _role_allows(store, row, p):

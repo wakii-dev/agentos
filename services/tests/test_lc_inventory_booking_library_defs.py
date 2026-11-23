@@ -105,7 +105,8 @@ def _canned(tool: dict) -> list:
 
 
 def _is_error(answer) -> bool:
-    return isinstance(answer, dict) and set(answer) == {"$tool_error"}
+    # a canned error: the text, optionally with its contract code (#2352: ``$tool_error_code``, e.g. the 403 of shop 99248, #2377)
+    return isinstance(answer, dict) and "$tool_error" in answer and set(answer) <= {"$tool_error", "$tool_error_code"}
 
 
 def _item_props(tool: dict) -> dict:
@@ -143,7 +144,7 @@ def test_each_definition_is_one_aegis_read_with_the_platform_labels(
     assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
         "published", "1.0.0", "required", "L0")
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
-    assert t["verified_against"] is None
+    assert t["verified_against"] == "2026-11-20"  # #2369: first real call on CI (TADS-67323)
     spec = e["spec"]
     assert spec["skill_id"] == sid and spec["skill_type"] == "fetch"
     assert spec["provenance"] == {"library_key": f"mcp:{server}.{tool}"}

@@ -201,6 +201,37 @@ def _v2_with_v1_workflow(doc):
     doc["workflow"] = {"id": "wf_x", "definition": {"steps": [{"id": "a"}]}}
 
 
+#: spec hr-07b-econtract-signing-reminder R-21: a pack-level web portal (pack_portals).
+_PORTAL = {"source_system": "econtract_fpt_com", "display_name": "eContract FPT",
+           "login_url": "https://econtract.fpt.com/app/",
+           "success_pattern": "econtract\\.fpt\\.com/app/(?!login)", "entities": ["HNI"]}
+
+
+def _with_portal(doc, **over):
+    doc["portals"] = [{**copy.deepcopy(_PORTAL), **over}]
+
+
+def _portal_http(doc):
+    _with_portal(doc, login_url="http://econtract.fpt.com/app/")
+
+
+def _portal_bad_slug(doc):
+    _with_portal(doc, source_system="eContract-FPT")
+
+
+def _portal_extra_key(doc):
+    _with_portal(doc, base_url="https://econtract.fpt.com/")
+
+
+def _portal_without_pattern(doc):
+    _with_portal(doc)
+    doc["portals"][0].pop("success_pattern")
+
+
+def _portal_empty_name(doc):
+    _with_portal(doc, display_name="")
+
+
 #: Provenance fields of spec wf-readiness R-5 (all optional, fail-soft): a table and a
 #: file input say where their sample comes from; `declared_gaps` is the one channel for a
 #: gap the pack cannot infer. Owner = a team/role, never a person.
@@ -279,6 +310,11 @@ INVALID = {
     "declared_gap_kind_outside_set": _gap_unknown_kind,
     "declared_gap_without_text": _gap_without_text,
     "declared_gap_extra_key": _gap_extra_key,
+    "portal_login_url_not_https": _portal_http,
+    "portal_source_system_not_a_slug": _portal_bad_slug,
+    "portal_extra_key": _portal_extra_key,
+    "portal_without_success_pattern": _portal_without_pattern,
+    "portal_empty_display_name": _portal_empty_name,
 }
 
 
@@ -311,6 +347,24 @@ def test_aegis_server_on_an_aegis_server_validates(validator):
     doc = _v2_pack()
     doc["mcp_servers"][0].update(transport="aegis", aegis_server="jira")
     assert _errors(validator, doc) == []
+
+
+def test_pack_portals_validate_in_schema_generated_python_and_loader(validator, generated):
+    """hr-07b R-21: a pack-level ``portals[]`` entry validates in the contract, survives the
+    generated Python (producer == consumer) and passes the loader's own check; the shipped
+    HR pack (which declares one) validates too. The schema's slug pattern IS the loader's."""
+    from services.runtime.workforce_seed.pack_portals import SLUG_PATTERN, check_portals
+
+    doc = _v2_pack()
+    _with_portal(doc)
+    assert _errors(validator, doc) == []
+    model = generated.WorkerPack.model_validate(copy.deepcopy(doc))
+    dumped = model.model_dump(by_alias=True, exclude_none=True, mode="json")
+    assert dumped["portals"] == [_PORTAL]
+    assert check_portals(dumped["portals"], "portals")[0]["host"] == "econtract.fpt.com"
+    assert _errors(validator, _load(PACK_DIR / "hr-h5-labor-contract-review.json")) == []
+    portal_def = _load(PACK_SCHEMA)["$defs"]["WorkerPackPortal"]
+    assert portal_def["properties"]["source_system"]["pattern"] == SLUG_PATTERN.pattern
 
 
 def test_library_skill_needs_a_skill_spec(validator):

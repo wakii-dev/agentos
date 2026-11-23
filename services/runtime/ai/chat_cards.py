@@ -25,7 +25,7 @@ from .chat_card_schema import (
     CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_ERROR_RECOVERY,
     CARD_HELD, CARD_NEXT_STEPS, CARD_PERMISSION_REQUEST, CARD_RUN_RESULT,
     CARD_RUN_STATUS, CARD_SHEET_PREVIEW, CARD_THINKING, CARD_WORK_PLAN,
-    MANAGER_SOURCES, RUN_PHASES, SHEET_PREVIEW_MAX_SAMPLE_ROWS, card_clarify_reason,
+    MANAGER_SOURCES, RUN_PHASES, SHEET_PREVIEW_MAX_SAMPLE_ROWS, WAIT_KINDS, card_clarify_reason,
     validate_card,
 )
 # The typed form (plan §2.4) is built in ``chat_card_form`` — one builder, re-exported.
@@ -52,6 +52,15 @@ _PHASE_TEXT: dict[str, str] = {
     "failed": "Việc chạy không thành công.",
     "cancelled": "Việc đã bị huỷ.",
 }
+#: ``awaiting_login`` whose cause is the person's own lapsed sign-in (``wait_kind="session"``,
+#: #2374): nothing to register — reopening Portal resumes the run by itself.
+SESSION_WAIT_TEXT = ("Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, "
+                     "việc sẽ tự chạy tiếp.")
+#: ``wait_kind="session"`` on ANOTHER person's sign-in (#2418): the run reads as the chosen
+#: Monitor (``item_actor_sso``), so only that person can resume it — say who, not "anh chị".
+SESSION_WAIT_FOR_TEXT = ("Đang chờ {person} đăng nhập lại Portal — phiên đăng nhập của người đứng tên "
+                         "tra cứu ({person}) đã hết hạn. Nhờ {person} mở Portal và đăng nhập, việc sẽ "
+                         "tự chạy tiếp; anh chị không cần đăng ký kết nối.")
 #: ``degraded`` for a BUSINESS stop (GitLab #1828): the run reached its conclusion and a
 #: declared step stops before hand-off — a person takes it from here; nothing to sign in
 #: to and re-run. The plain ``degraded`` text above stays for a cause the person can fix
@@ -386,7 +395,8 @@ def run_status(
     *, run_id: str, workflow_id: str, phase: str, step_index: int = 0,
     steps_total: int = 0, step_id: str | None = None,
     status_text: str = "", degraded_reason: str | None = None,
-    artifacts: Sequence[str] = (),
+    artifacts: Sequence[str] = (), wait_kind: str | None = None,
+    wait_for: str | None = None,
 ) -> dict[str, Any]:
     """One live card for the whole run (plan AD-5 folds progress + result).
 
@@ -397,12 +407,18 @@ def run_status(
     from .chat_run_chain import public_reason  # one rule for what the chat quotes (#2113)
 
     normalised = phase if phase in RUN_PHASES else "running"
+    kind = wait_kind if normalised == "awaiting_login" and wait_kind in WAIT_KINDS else None
+    person = str(wait_for or "").strip() if kind == "session" else ""
+    default_text = (SESSION_WAIT_FOR_TEXT.format(person=person) if person
+                    else SESSION_WAIT_TEXT if kind == "session" else _PHASE_TEXT.get(normalised, ""))
     return validate_card({
+        **({"wait_kind": kind} if kind else {}),
+        **({"wait_for": person} if person else {}),
         "card": CARD_RUN_STATUS, "run_id": str(run_id),
         "workflow_id": str(workflow_id), "phase": normalised,
         "step_index": max(0, int(step_index)),
         "steps_total": max(0, int(steps_total)), "step_id": step_id,
-        "status_text": str(status_text or _PHASE_TEXT.get(normalised, "")),
+        "status_text": str(status_text or default_text),
         "degraded_reason": (public_reason(degraded_reason) or None)
         if normalised == "degraded" else None,
         "artifacts": [str(a) for a in artifacts]})

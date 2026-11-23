@@ -222,10 +222,12 @@ def test_a_picture_is_usable_when_its_amount_is_read(wf):
     got = _run(wf, [_order(CODE, 700000)],
                [_pic("a.png", "700.000 đ"), _pic("b.png", "", ref="TF-1")], [{}])
     assert [i["file"] for i in got["s02e"]["usable"]] == ["a.png"]
-    # #2305 (document-image-read R-6): a clear transfer whose amount was not read is no
-    # unclear picture — the Monitor looks at it (was «gửi lại ảnh b.png rõ nét hơn», #2266)
-    assert got["s02e"]["unusable_text"] == ""
-    assert [(u["file"], u["field"]) for u in got["s02e"]["unconfirmed"]] == [("b.png", "amount")]
+    # #2354 (document-image-read R-9): a transfer whose amount was NOT READ (empty, not an
+    # unverified read) is asked of the reporter naming the field (was the Monitor, #2305)
+    assert got["s02e"]["unusable_text"] == "gửi lại ảnh b.png thấy rõ số tiền"
+    assert got["s02e"]["unconfirmed"] == []
+    assert [(u["file"], u["cause"]) for u in got["s02e"]["unusable"]] == [
+        ("b.png", "Ảnh chuyển khoản b.png chưa thấy số tiền")]
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -388,10 +390,10 @@ def test_the_versions_and_the_changelog_follow_the_change():
     # #2323: 2.7.1 / 2.6.1 (cross_text bound); #2305: 2.7.0 / 2.6.0 (pictures read on the image); #2304: 2.6.0 / 2.5.0 (image kind by
     # rule); #2266: 2.5.0 / 2.4.0 (evidence per order);
     # #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card; 2.4.1 = #2253 intent (INC-20.1 merged) on ci
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.7.1", "2.6.1")
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.13.0", "2.12.0")  # #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.7.1", "2.6.1")
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.13.0", "2.12.0")  # #2420; #2415; #2367 (code in name)
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")

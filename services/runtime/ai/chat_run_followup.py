@@ -303,15 +303,17 @@ def compose(
     run_id = str(run.get("run_id") or "")
     phase = str(run.get("status") or "pending")
     terminal = phase in TERMINAL_RUN_PHASES
-    notice = None if terminal else skip_notice(definition, run, steps)
-    offer_recheck = recheck_offered(definition, run, steps)
+    borrowed = bool(chain and chain.borrowed)  # another person's run (#2372): no derived text
+    notice = None if terminal or borrowed else skip_notice(definition, run, steps)
+    offer_recheck = False if borrowed else recheck_offered(definition, run, steps)
     failure = chain.failure_reason if chain else None
     because = f" Lý do: {failure}" if failure else ""
     lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}{because}"]
     if chain and chain.from_name:
         lines.append(f"Việc này được chuyển tiếp từ «{chain.from_name}».")
-    lines += [f"• {label}: {value}" for label, value in
-              request_rows(definition, run.get("inputs_json") or run.get("inputs"))]
+    if not borrowed:  # another person's run: its inputs are theirs (#2372)
+        lines += [f"• {label}: {value}" for label, value in
+                  request_rows(definition, run.get("inputs_json") or run.get("inputs"))]
     if tool_reply:
         lines.append(str(tool_reply))
     chip_offered = offer_recheck and not (chain and chain.handed)

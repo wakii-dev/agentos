@@ -123,9 +123,8 @@ def card_clarify_reason(reason: str) -> str:
 NEXT_STEP_KINDS: tuple[str, ...] = ("chip", "link")
 #: ``run_status.phase`` is ``runs.status`` VERBATIM — the same values the
 #: ``chk_runs_status`` CHECK admits (``migrations/_status_vocab.py``). A phase the
-#: DB cannot hold would be a card about a run that cannot exist.
-#: ``partially_failed`` (spec cowork-sheet-row-enrich H6/H10): a collected map step
-#: ended with ≥1 row ok and ≥1 row failed — finished, with per-row reasons.
+#: DB cannot hold would be a card about a run that cannot exist. ``partially_failed``
+#: (spec cowork-sheet-row-enrich H6/H10): a map step ended with ≥1 row ok, ≥1 failed.
 RUN_PHASES: tuple[str, ...] = (
     "pending", "running", "awaiting_approval", "awaiting_login", "degraded",
     "succeeded", "partially_failed", "failed", "cancelled",
@@ -133,12 +132,12 @@ RUN_PHASES: tuple[str, ...] = (
 #: Terminal phases — the turn's stream ends when the run reaches one.
 TERMINAL_RUN_PHASES: frozenset[str] = frozenset(
     {"degraded", "succeeded", "partially_failed", "failed", "cancelled"})
-#: Non-terminal phases that still END the turn: the run has PARKED waiting for a
-#: person, so the client reconnects to the run stream rather than holding HTTP
-#: open. ``awaiting_approval`` waits for a manager; ``awaiting_login`` waits for
-#: the person the run acts for to sign in (v3-teach-byot O-5). Keeping both in one
-#: set is why a new park state cannot be left out of the relay's exit condition.
+#: Non-terminal phases that still END the turn: the run PARKED waiting for a person, so
+#: the client reconnects to the run stream instead of holding HTTP open
+#: (``awaiting_approval``: a manager; ``awaiting_login``: the run's person signs in,
+#: v3-teach-byot O-5). One set ⇒ a new park state cannot miss the relay's exit condition.
 PARKED_RUN_PHASES: frozenset[str] = frozenset(_PARKED)  # ONE source: _status_vocab
+WAIT_KINDS: tuple[str, ...] = ("session", "connection")  # why awaiting_login waits (#2374)
 #: ``approval.state`` — the subset of ``approvals.status`` a requester sees
 #: (``withdrawn`` is an admin lifecycle value, never pushed to a chat card).
 APPROVAL_STATES: tuple[str, ...] = ("pending", "approved", "rejected")
@@ -298,6 +297,7 @@ _CARDS: dict[str, dict[str, Any]] = {
          "steps_total": {"type": "integer", "minimum": 0},
          "step_id": _STR_OR_NULL, "status_text": _STR,
          "degraded_reason": _STR_OR_NULL,
+         "wait_kind": _enum(WAIT_KINDS), "wait_for": _STR,  # #2418: who must sign in again
          "artifacts": {"type": "array", "items": _STR}},
         ("card", "run_id", "workflow_id", "phase", "step_index", "steps_total",
          "step_id", "status_text", "degraded_reason", "artifacts")),
@@ -495,6 +495,6 @@ __all__ = [
     "MANAGER_SOURCES", "NARRATIVE_STATUSES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES",
     "PERMISSION_LEVELS", "PERMISSION_REQUEST_LEVELS", "PERMISSION_SCOPES",
     "RECOVERY_ACTION_KINDS", "RUN_PHASES", "SHEET_COLUMN_KINDS",
-    "SHEET_PREVIEW_MAX_SAMPLE_ROWS", "TERMINAL_RUN_PHASES", "WORK_PLAN_BADGES",
+    "SHEET_PREVIEW_MAX_SAMPLE_ROWS", "TERMINAL_RUN_PHASES", "WAIT_KINDS", "WORK_PLAN_BADGES",
     "card_clarify_reason", "card_schema", "chat_card_schema", "validate_card",
 ]
