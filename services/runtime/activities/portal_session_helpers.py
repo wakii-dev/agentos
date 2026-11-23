@@ -11,6 +11,8 @@ import base64
 import json
 import numbers
 import re
+from email.utils import parsedate_to_datetime
+from http.cookies import CookieError, SimpleCookie
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -244,6 +246,78 @@ def cookie_header(cookies: list[dict], host: str, *, token: dict | None = None) 
     return "; ".join(parts)
 
 
+def _cookie_expiry(morsel: Any, now: float) -> float:
+    """Playwright ``expires`` (epoch seconds, ``-1`` = session cookie) of a Set-Cookie."""
+    max_age = str(morsel.get("max-age") or "").strip()
+    if max_age:
+        try:
+            return now + int(max_age)
+        except ValueError:
+            pass
+    raw = str(morsel.get("expires") or "").strip()
+    if raw:
+        try:
+            return parsedate_to_datetime(raw).timestamp()
+        except (TypeError, ValueError, IndexError):
+            pass
+    return -1.0
+
+
+#: Set-Cookie ``SameSite`` → Playwright's spelling (absent / unknown ⇒ the browser default).
+_SAME_SITE = {"strict": "Strict", "lax": "Lax", "none": "None"}
+
+
+def _same_cookie(a: dict, b: dict) -> bool:
+    return (a.get("name") == b.get("name")
+            and str(a.get("domain") or "").lstrip(".").lower()
+            == str(b.get("domain") or "").lstrip(".").lower()
+            and (a.get("path") or "/") == (b.get("path") or "/"))
+
+
+def merge_set_cookies(state: dict, set_cookies: list[str], *, host: str, now: float) -> bool:
+    """Merge the ``Set-Cookie`` lines of a portal response into ``state["cookies"]`` (R-3:
+    a gateway portal renews its token server-side this way). Only cookies of ``host``
+    (no ``Domain`` = host-only, or a ``Domain`` that domain-matches ``host``) are kept —
+    a cookie for another domain is ignored, never stored. Same name + domain + path ⇒
+    replaced; ``Max-Age <= 0`` or a past ``Expires`` ⇒ removed. ``True`` when the cookie
+    jar changed. Values never reach a log or an error."""
+    cookies = [c for c in (state.get("cookies") or []) if isinstance(c, dict)]
+    changed = False
+    for line in set_cookies or []:
+        jar = SimpleCookie()
+        try:
+            jar.load(str(line))
+        except CookieError:
+            continue
+        for name, morsel in jar.items():
+            domain = str(morsel.get("domain") or "").strip()
+            if domain and not domain_match(host, domain):
+                continue
+            new = {"name": name, "value": morsel.value,
+                   "domain": "." + domain.lstrip(".") if domain else host,
+                   "path": morsel.get("path") or "/",
+                   "expires": _cookie_expiry(morsel, now),
+                   "httpOnly": bool(morsel.get("httponly")),
+                   "secure": bool(morsel.get("secure")),
+                   "sameSite": _SAME_SITE.get(str(morsel.get("samesite") or "").lower(),
+                                              "Lax")}
+            old = next((c for c in cookies if _same_cookie(c, new)), None)
+            gone = 0 <= new["expires"] <= now
+            if gone:
+                if old is not None:
+                    cookies.remove(old)
+                    changed = True
+                continue
+            if old is None:
+                cookies.append(new)
+                changed = True
+            elif old.get("value") != new["value"]:
+                cookies[cookies.index(old)] = {**old, **new}
+                changed = True
+    state["cookies"] = cookies
+    return changed
+
+
 def host_storage_state(state: dict, *, host: str, origin_url: str) -> dict:
     """``state`` narrowed to the portal: cookies that domain-match ``host`` (same rule
     as :func:`cookie_header`) and ``origins`` entries on ``origin_url``'s origin. A
@@ -259,6 +333,7 @@ def host_storage_state(state: dict, *, host: str, origin_url: str) -> dict:
 
 __all__ = [
     "FRESH_MARGIN_S", "PortalSessionError", "cookie_header", "domain_match",
-    "encode_query", "fill_claims", "fill_path", "host_storage_state", "more_rows",
-    "path_slots", "pick_token_cookie", "rows_at", "same_origin", "token_claims", "token_fresh",
+    "encode_query", "fill_claims", "fill_path", "host_storage_state", "merge_set_cookies",
+    "more_rows", "path_slots", "pick_token_cookie", "rows_at", "same_origin", "token_claims",
+    "token_fresh",
 ]

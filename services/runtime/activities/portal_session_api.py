@@ -10,12 +10,17 @@ into ``fetch_data[op_id]`` — no new op kind, no new resolver. Flow per call:
 2. the session is the runner's OWN session of that portal (``own_portal_session_key``),
    read through the runtime session API on the runner's behalf — none ⇒ the shift parks
    ``awaiting_login`` ("Cần đăng nhập <cổng>");
-3. the JWT cookie ``token_cookie`` is checked offline (``exp`` > now + 5 min); expired ⇒
-   ONE browser refresh (``portal_session_refresh``), written back with the read
-   ``credential_generation`` (a 409 ⇒ re-read once); still no fresh token ⇒ awaiting_login;
+3. R-3 (2026-11-23): NO refresh ahead of time by the JWT ``exp`` — a gateway portal
+   (eContract: JHipster gateway + UAA) renews the token SERVER-side when a request carries
+   a live refresh cookie, and answers it in ``Set-Cookie``. Every non-logged-out response's
+   ``Set-Cookie`` of the portal host is merged into the session (``merge_set_cookies``) and,
+   when the jar changed, written back at once with the read ``credential_generation``
+   (a 409 ⇒ re-read); later requests use the new cookies. The token's claims still fill
+   the query (decoded offline, expired or not);
 4. ``GET`` page by page through ``tools/http_gateway`` (host allowlist = the portal host,
    no redirect, byte cap), cookies of THAT host only; 401/403 or an HTML 200 (a login
-   page) ⇒ the same single refresh, then awaiting_login.
+   page) ⇒ ONE browser refresh (``portal_session_refresh``, written back the same way),
+   then the request again; logged out again or no fresh token ⇒ awaiting_login.
 5. per row (R-22, ``each_input``): the step input table (read through the one table door
    ``perf.table_transport.maybe_resolve``) gives one ``GET`` per row, ``path`` slots
    ``{column}`` filled from it (one safe path segment each), every URL checked same-origin
@@ -46,7 +51,7 @@ from ._db_uow import activity_audit
 from .live_fetch import _resolve_run_chain
 from .portal_session_helpers import (
     FRESH_MARGIN_S, PortalSessionError, cookie_header, encode_query, fill_claims, fill_path,
-    host_storage_state, more_rows, path_slots, pick_token_cookie, rows_at, same_origin,
+    host_storage_state, merge_set_cookies, more_rows, path_slots, pick_token_cookie, rows_at, same_origin,
     token_claims, token_fresh,
 )
 
@@ -166,7 +171,8 @@ class _PortalRead:
         self.ctx, self.p, self.api = ctx, params, api
         self._refresh, self._client_factory = refresh, client_factory
         self._sleep = sleep or asyncio.sleep
-        self.refreshed, self.pages = False, 0
+        self.refreshed, self.pages = False, 0  # refreshed: a new token by any path (metric)
+        self.browser_refreshed = False  # the single browser refresh of this call is spent
         self.items: int | None = None  # R-22: rows read per row; None = a list read
         self.key: str | None = None
         self.owner: str | None = None
@@ -209,8 +215,6 @@ class _PortalRead:
         if not self.key:
             await self._park()
         self._load(await self._read())
-        if not token_fresh(self.claims, now=time.time()):
-            await self._renew()
         if targets is not None:
             return await self._each_rows(targets, limits[0], limits[2])
         return await self._all_pages(*limits)
@@ -299,35 +303,60 @@ class _PortalRead:
             raise self._session_failed(exc, "đọc") from exc
 
     async def _renew(self) -> None:
-        """The single refresh of this call; a second need parks ``awaiting_login``."""
-        from ..runtime_session_client import RuntimeSessionError
-        if self.refreshed:
+        """The single BROWSER refresh of this call (after a logged-out answer); a second
+        need, or no fresh token from it, parks ``awaiting_login``."""
+        if self.browser_refreshed:
             await self._park()
-        self.refreshed = True
-        generation = self.generation
-        if isinstance(generation, bool) or not isinstance(generation, int):
-            raise PortalSessionError(f"{ACCESS_METHOD}: phiên thiếu credential_generation")
+        self.browser_refreshed = True
         new_state = await self._refresh(self.state, url=self.p["refresh_url"],
                                         token_cookie=self.p["token_cookie"], host=self.host)
         if not new_state:
             await self._park()
-        # Only the portal's own cookies/origins are kept: the browser context also
-        # holds e.g. IdP cookies, which the session write refuses (422).
+        await self._store(new_state)
+        self.refreshed = True
+        if not token_fresh(self.claims, now=time.time()):
+            await self._park()
+
+    async def _store(self, new_state: dict) -> None:
+        """Write ``new_state`` back as the session (R-4) and use it. Only the portal's own
+        cookies/origins are kept: a browser context also holds e.g. IdP cookies, which the
+        session write refuses (422). A 409 = rewritten meanwhile ⇒ read theirs and use it."""
+        from ..runtime_session_client import RuntimeSessionError
+        generation = self.generation
+        if isinstance(generation, bool) or not isinstance(generation, int):
+            raise PortalSessionError(f"{ACCESS_METHOD}: phiên thiếu credential_generation")
         new_state = host_storage_state(new_state, host=self.host, origin_url=self.login_url)
         try:
-            await asyncio.to_thread(self.api.write, self.key, chain=self.chain,
-                                    on_behalf_of=self.owner, expected_generation=generation,
-                                    storage_state=new_state)
+            written = await asyncio.to_thread(
+                self.api.write, self.key, chain=self.chain, on_behalf_of=self.owner,
+                expected_generation=generation, storage_state=new_state)
         except RuntimeSessionError as exc:
             if exc.status != 409 or exc.code != GENERATION_CONFLICT:
                 raise self._session_failed(exc, "ghi") from exc
             logger.info("%s: session of %s was rewritten meanwhile — reading it again",
                         ACCESS_METHOD, self.portal)
             self._load(await self._read())  # someone else refreshed first: use theirs
-        else:
-            self._load({"storage_state": new_state, "credential_generation": None})
-        if not token_fresh(self.claims, now=time.time()):
-            await self._park()
+            return
+        self._load({"storage_state": new_state,
+                    "credential_generation": (written or {}).get("credential_generation")})
+
+    async def _harvest(self, res: Any) -> None:
+        """R-3: the portal host's ``Set-Cookie`` of a (not logged-out) answer merged into
+        the session; a changed jar is written back at once, a new token counts as a
+        refresh. Values are never logged."""
+        get_list = getattr(res.headers, "get_list", None)
+        lines = list(get_list("set-cookie")) if callable(get_list) else []
+        if not lines:
+            return
+        state = {**self.state, "cookies": list(self.state.get("cookies") or [])}
+        if not merge_set_cookies(state, lines, host=self.host, now=time.time()):
+            return
+        old_token = self.token.get("value")
+        await self._store(state)
+        if self.token.get("value") != old_token:
+            self.refreshed = True
+            logger.info("%s: %s renewed the token server-side (Set-Cookie)", ACCESS_METHOD,
+                        self.portal)
 
     async def _park(self) -> NoReturn:
         from ..session_resume import (
@@ -401,6 +430,7 @@ class _PortalRead:
         while True:
             res = await self._get(client, page, size, url)
             if not _logged_out(res.status_code, res.content_type):
+                await self._harvest(res)
                 break
             await self._renew()  # parks when this call already refreshed once
         if res.status_code != 200:

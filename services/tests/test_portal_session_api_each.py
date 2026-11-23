@@ -197,13 +197,23 @@ class _ListOfIds(Detail):
         return httpx.Response(200, json=[{"id": "same-name-as-slot"}])
 
 
-def test_expired_token_refreshed_once_for_all_rows():
-    api, refresh, portal = (FakeSessionApi([_payload(EXPIRED, 7)]),
-                            FakeRefresh(_state(FRESH2)), Detail())
+class _RenewOnFirst(Detail):
+    """The gateway renews the expired token on the first call (``Set-Cookie``)."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        res = super().__call__(request)
+        if len(self.requests) == 1:
+            res.headers["set-cookie"] = f"access_token={FRESH2}; Path=/"
+        return res
+
+
+def test_expired_token_renewed_server_side_once_for_all_rows():
+    api, refresh, portal = (FakeSessionApi([_payload(EXPIRED, 7)]), FakeRefresh(None),
+                            _RenewOnFirst())
     _run([{"envelope_id": "E1"}, {"envelope_id": "E2"}], portal=portal, api=api,
          refresh=refresh)
-    assert len(refresh.calls) == 1 and len(api.writes) == 1
-    assert all(f"access_token={FRESH2}" in r.headers["cookie"] for r in portal.requests)
+    assert refresh.calls == [] and len(api.writes) == 1
+    assert f"access_token={FRESH2}" in portal.requests[1].headers["cookie"]
 
 
 def test_logged_out_mid_list_refreshes_once_then_parks():
