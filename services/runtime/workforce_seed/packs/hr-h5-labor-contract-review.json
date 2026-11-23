@@ -13,7 +13,8 @@
     ]
   },
   "intent_labels": [
-    "workflow:wf_hr_07a"
+    "workflow:wf_hr_07a",
+    "workflow:wf_hr_07b"
   ],
   "mcp_servers": [
     {
@@ -3723,6 +3724,1074 @@
         }
       ],
       "version": "1.7.0"
+    },
+    {
+      "data_classes": [
+        "employee_personal_data",
+        "labor_contract"
+      ],
+      "data_purpose": "Nhắc nhân viên ký hợp đồng lao động đang chờ ký trên eContract: đọc tên tài liệu, trạng thái và ngày ký của các bên, email người ký và trường mẫu Ngày ký của hồ sơ; gửi tin FPT Chat theo mẫu cố định của BU tới chính người ký. Không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+      "definition": {
+        "domain": "hr",
+        "form": {
+          "columns": 2
+        },
+        "inputs": [
+          {
+            "advanced": false,
+            "default": {
+              "relative": "D"
+            },
+            "label": "Ngày chạy",
+            "name": "run_date",
+            "note": "Mặc định hôm nay. Nhắc lần 1 khi ngày chạy là D+2, lần 2 khi D+3 hoặc D+4 (D = ngày công ty hoàn thành đóng dấu); từ D+5 vào bảng Quá hạn.",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+            "required": true,
+            "type": "date"
+          },
+          {
+            "advanced": false,
+            "default": "test",
+            "label": "Cách gửi",
+            "name": "send_mode",
+            "note": "test = Gửi thử: mọi tin tới Người nhận thử; real = Gửi thật tới người ký.",
+            "required": true,
+            "type": "enum",
+            "values": [
+              "test",
+              "real"
+            ]
+          },
+          {
+            "advanced": false,
+            "label": "Người nhận thử (email)",
+            "name": "test_recipient",
+            "note": "Bắt buộc khi Gửi thử; để trống thì không gửi tin nào, mọi hồ sơ cần nhắc vào bảng Lỗi dữ liệu.",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
+        "result_steps": [
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "email",
+              "ngay_dong_dau",
+              "ngay_ky_hdld",
+              "han_ky"
+            ],
+            "labels": {
+              "email": "Email người ký",
+              "han_ky": "Hạn ký (18h00)",
+              "ngay_dong_dau": "Ngày đóng dấu",
+              "ngay_ky_hdld": "Ngày ký HĐLĐ",
+              "ten_tai_lieu": "Tên tài liệu"
+            },
+            "step": "s09a_da_nhac_lan1"
+          },
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "email",
+              "ngay_dong_dau",
+              "ngay_ky_hdld",
+              "han_ky"
+            ],
+            "labels": {
+              "email": "Email người ký",
+              "han_ky": "Hạn ký (18h00)",
+              "ngay_dong_dau": "Ngày đóng dấu",
+              "ngay_ky_hdld": "Ngày ký HĐLĐ",
+              "ten_tai_lieu": "Tên tài liệu"
+            },
+            "step": "s09b_da_nhac_lan2"
+          },
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "email",
+              "ngay_dong_dau",
+              "han_ky"
+            ],
+            "labels": {
+              "email": "Email người ký",
+              "han_ky": "Hạn ký (18h00)",
+              "ngay_dong_dau": "Ngày đóng dấu",
+              "ten_tai_lieu": "Tên tài liệu"
+            },
+            "step": "s09c_qua_han"
+          },
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "email",
+              "ly_do"
+            ],
+            "labels": {
+              "email": "Email người ký",
+              "ly_do": "Lý do",
+              "ten_tai_lieu": "Tên tài liệu"
+            },
+            "step": "s09e_loi_du_lieu"
+          },
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "email",
+              "error"
+            ],
+            "labels": {
+              "email": "Email người ký",
+              "error": "Lỗi gửi",
+              "ten_tai_lieu": "Tên tài liệu"
+            },
+            "step": "s09f_loi_gui_lan1"
+          },
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "email",
+              "error"
+            ],
+            "labels": {
+              "email": "Email người ký",
+              "error": "Lỗi gửi",
+              "ten_tai_lieu": "Tên tài liệu"
+            },
+            "step": "s09g_loi_gui_lan2"
+          },
+          {
+            "columns": [
+              "ten_tai_lieu",
+              "ngay_tao",
+              "vai_tro"
+            ],
+            "labels": {
+              "ngay_tao": "Ngày tạo",
+              "ten_tai_lieu": "Tên tài liệu",
+              "vai_tro": "Vai trò của HR"
+            },
+            "step": "s09h_cho_xu_ly"
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00_cau_hinh",
+            "inputs": {
+              "rows": [
+                {
+                  "k": "1",
+                  "ngay_chay": "${run_date}",
+                  "send_mode": "${send_mode?}",
+                  "test_recipient": "${test_recipient?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "che_do",
+                  "expr": "'real' if cell_text(send_mode) == 'real' else 'test'"
+                },
+                {
+                  "as": "nguoi_nhan_thu",
+                  "expr": "cell_text(test_recipient)"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Cách gửi, người nhận thử và ngày chạy của lượt này",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s01a_cho_phan_hoi",
+            "params": {
+              "max_pages": 20,
+              "max_rows": 1000,
+              "page_size": 50,
+              "path": "/app/services/envelope/api/envelope/status/processing",
+              "portal": "econtract_fpt_com",
+              "query": {
+                "search": {
+                  "orgIn": "{{session.claim.ui.orgIn}}",
+                  "owner": "{{session.claim.ui.login}}"
+                },
+                "sort": "createdDate,desc"
+              },
+              "refresh_url": "https://econtract.fpt.com/app/",
+              "rows_path": ".",
+              "token_cookie": "access_token"
+            },
+            "skill_ref": {
+              "skill_id": "portal_session_read",
+              "version": "1.0.0"
+            },
+            "title": "Đọc danh sách Chờ phản hồi trên eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s01c_cho_xu_ly",
+            "params": {
+              "max_pages": 20,
+              "max_rows": 1000,
+              "page_size": 50,
+              "path": "/app/services/notify/api/notifications/tasks/all",
+              "portal": "econtract_fpt_com",
+              "query": {
+                "search": {
+                  "id": null,
+                  "terms": {
+                    "envelopeStatus": "processing",
+                    "status": "processing"
+                  }
+                },
+                "sort": "createdDate,desc"
+              },
+              "refresh_url": "https://econtract.fpt.com/app/",
+              "rows_path": ".",
+              "token_cookie": "access_token"
+            },
+            "skill_ref": {
+              "skill_id": "portal_session_read",
+              "version": "1.0.0"
+            },
+            "title": "Đọc danh sách Chờ xử lý của HR trên eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01a_cho_phan_hoi"
+            ],
+            "id": "s02_ho_so",
+            "inputs": {
+              "rows": "${s01a_cho_phan_hoi.rows}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "k",
+                  "expr": "'1'"
+                },
+                {
+                  "as": "envelope_id",
+                  "expr": "cell_text(id)"
+                },
+                {
+                  "as": "ten_tai_lieu",
+                  "expr": "cell_text(name)"
+                },
+                {
+                  "as": "dong_dau_xong",
+                  "expr": "'1' if len([r for p in parties if p['type'] == 'my-organization' for r in p['recipients'] if r['role'] == 'stamper']) > 0 and all([r['status'] == 'accepted' and not_null(r['signDate']) for r in [r for p in parties if p['type'] == 'my-organization' for r in p['recipients'] if r['role'] == 'stamper']]) else ''"
+                },
+                {
+                  "as": "ngay_dong_dau",
+                  "expr": "'' if dong_dau_xong != '1' else (max([r['signDate'] for r in [r for p in parties if p['type'] == 'my-organization' for r in p['recipients'] if r['role'] == 'stamper']]) if len(set([r['signDate'][-5:] for r in [r for p in parties if p['type'] == 'my-organization' for r in p['recipients'] if r['role'] == 'stamper']])) == 1 else '?')"
+                },
+                {
+                  "as": "ngay_dong_dau_goc",
+                  "expr": "ngay_dong_dau"
+                },
+                {
+                  "as": "email",
+                  "expr": "first_text([r['contact']['email'] for r in [r for p in parties if p['type'] == 'individual' for r in p['recipients'] if r['role'] == 'signer']])"
+                },
+                {
+                  "as": "da_ky",
+                  "expr": "'1' if any([r['status'] == 'accepted' for r in [r for p in parties if p['type'] == 'individual' for r in p['recipients'] if r['role'] == 'signer']]) else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Làm phẳng hồ sơ: ngày đóng dấu, email và trạng thái của người ký",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_ho_so",
+              "s00_cau_hinh"
+            ],
+            "id": "s03_ghep_cau_hinh",
+            "inputs": {
+              "reference": "${s00_cau_hinh.rows_derived}",
+              "rows": "${s02_ho_so.rows_derived}"
+            },
+            "params": {
+              "left_on": [
+                "k"
+              ],
+              "right_on": [
+                "k"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Gắn cách gửi và ngày chạy vào từng hồ sơ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_ghep_cau_hinh"
+            ],
+            "id": "s04_moc",
+            "inputs": {
+              "rows": "${s03_ghep_cau_hinh.rows_mapped}"
+            },
+            "params": {
+              "column_formats": {
+                "ngay_chay": "yyyy-MM-dd",
+                "ngay_dong_dau": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "d0",
+                  "expr": "dt_at_time(dt_in_zone(ngay_dong_dau, 'Asia/Ho_Chi_Minh'), '00:00:00')"
+                },
+                {
+                  "as": "so_ngay",
+                  "expr": "dt_days_between(d0, ngay_chay)"
+                },
+                {
+                  "as": "nhom",
+                  "expr": "'' if is_null(so_ngay) or da_ky == '1' else ('lan1' if so_ngay == 2 else ('lan2' if so_ngay in [3, 4] else ('qua_han' if so_ngay >= 5 else '')))"
+                },
+                {
+                  "as": "ngay_dong_dau_text",
+                  "expr": "dt_text(d0, 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "han_lan1",
+                  "expr": "dt_text(dt_add_days(d0, 3), 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "han_lan2",
+                  "expr": "dt_text(dt_add_days(d0, 4), 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "email_gui",
+                  "expr": "nguoi_nhan_thu if che_do == 'test' else email"
+                },
+                {
+                  "as": "ly_do_loi",
+                  "expr": "'Ngày đóng dấu trên eContract không đọc được (múi giờ khác nhau hoặc sai dạng)' if ngay_dong_dau_goc != '' and is_null(d0) and da_ky != '1' else '' if nhom not in ['lan1', 'lan2'] else ('Hồ sơ không có email người ký trên eContract' if email == '' else ('Chế độ thử nhưng chưa nhập người nhận thử' if email_gui == '' else ''))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Tính mốc D+2, D+3, D+4 theo ngày lịch và chia nhóm nhắc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_moc"
+            ],
+            "id": "s05_can_nhac",
+            "inputs": {
+              "rows": "${s04_moc.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "nhom",
+                      "op": "in",
+                      "value": [
+                        "lan1",
+                        "lan2"
+                      ]
+                    },
+                    {
+                      "column": "ly_do_loi",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "can_nhac",
+                  "reason": "Cần nhắc",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Hồ sơ cần nhắc (lần 1 hoặc 2, đủ dữ liệu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_moc"
+            ],
+            "id": "s05x_loi_dau",
+            "inputs": {
+              "rows": "${s04_moc.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ly_do_loi",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "loi",
+                  "reason": "Lỗi dữ liệu",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Hồ sơ cần nhắc nhưng thiếu dữ liệu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_moc"
+            ],
+            "id": "s05q_qua_han",
+            "inputs": {
+              "rows": "${s04_moc.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "nhom",
+                      "op": "==",
+                      "value": "qua_han"
+                    }
+                  ],
+                  "id": "qua_han",
+                  "reason": "Quá hạn",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Hồ sơ quá hạn ký (từ D+5), chỉ báo HR",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_can_nhac"
+            ],
+            "id": "s06_chi_tiet",
+            "inputs": {
+              "rows": "${s05_can_nhac.matched}"
+            },
+            "params": {
+              "each_input": "rows",
+              "max_items": 200,
+              "path": "/app/services/envelope/api/envelope/v2/model/{envelope_id}",
+              "portal": "econtract_fpt_com",
+              "refresh_url": "https://econtract.fpt.com/app/",
+              "rows_path": "header.fields",
+              "token_cookie": "access_token"
+            },
+            "skill_ref": {
+              "skill_id": "portal_session_read",
+              "version": "1.0.0"
+            },
+            "title": "Đọc chi tiết từng hồ sơ cần nhắc (trường mẫu của hồ sơ)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_chi_tiet"
+            ],
+            "id": "s06b_ngay_ky",
+            "inputs": {
+              "rows": "${s06_chi_tiet.rows}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "name",
+                      "op": "==",
+                      "value": "Ngày ký"
+                    }
+                  ],
+                  "id": "ngay_ky",
+                  "reason": "Ngày ký",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Lấy trường Ngày ký của hồ sơ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_ngay_ky"
+            ],
+            "id": "s06c_ngay_ky_cot",
+            "inputs": {
+              "rows": "${s06b_ngay_ky.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "envelope_id",
+                  "field": "envelope_id"
+                },
+                {
+                  "as": "ngay_ky_hdld",
+                  "field": "value"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột ngày ký HĐLĐ theo hồ sơ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_can_nhac",
+              "s06c_ngay_ky_cot"
+            ],
+            "id": "s06d_ghep_ngay_ky",
+            "inputs": {
+              "reference": "${s06c_ngay_ky_cot.rows_templated}",
+              "rows": "${s05_can_nhac.matched}"
+            },
+            "params": {
+              "left_on": [
+                "envelope_id"
+              ],
+              "right_on": [
+                "envelope_id"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Gắn ngày ký HĐLĐ vào hồ sơ cần nhắc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_ghep_ngay_ky"
+            ],
+            "id": "s06e_kiem_ngay_ky",
+            "inputs": {
+              "rows": "${s06d_ghep_ngay_ky.rows_mapped}"
+            },
+            "params": {
+              "column_formats": {
+                "ngay_ky_hdld": "dd-MM-yyyy"
+              },
+              "derivations": [
+                {
+                  "as": "ngay_ky_text",
+                  "expr": "dt_text(ngay_ky_hdld, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ly_do_loi",
+                  "expr": "'Thiếu hoặc sai Ngày ký (ngày ký HĐLĐ) trên eContract' if ngay_ky_text == '' else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Kiểm ngày ký HĐLĐ (dd-MM-yyyy)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06e_kiem_ngay_ky"
+            ],
+            "id": "s06f_tach",
+            "inputs": {
+              "rows": "${s06e_kiem_ngay_ky.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ly_do_loi",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "loi",
+                  "reason": "Lỗi dữ liệu",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Tách hồ sơ thiếu ngày ký HĐLĐ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f_tach"
+            ],
+            "id": "s06g_lan1",
+            "inputs": {
+              "rows": "${s06f_tach.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "nhom",
+                      "op": "==",
+                      "value": "lan1"
+                    }
+                  ],
+                  "id": "lan1",
+                  "reason": "Nhắc lần 1",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Danh sách nhắc lần 1",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f_tach"
+            ],
+            "id": "s06h_lan2",
+            "inputs": {
+              "rows": "${s06f_tach.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "nhom",
+                      "op": "==",
+                      "value": "lan2"
+                    }
+                  ],
+                  "id": "lan2",
+                  "reason": "Nhắc lần 2",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Danh sách nhắc lần 2",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.approver",
+            "auto_approve_allowed": true,
+            "depends_on": [
+              "s06g_lan1",
+              "s06h_lan2"
+            ],
+            "guard": "s06f_tach.unmatched.0.envelope_id",
+            "id": "s07_duyet",
+            "payload": {
+              "approver_hint": "Tin gửi tới email người ký trên eContract (chế độ thử: người nhận thử); mỗi mốc chỉ gửi một lần cho một hồ sơ",
+              "summary": "Xác nhận gửi tin FChat nhắc ký cho các hồ sơ ở bảng Nhắc lần 1 / Nhắc lần 2 — mỗi hồ sơ một tin, đúng mẫu của BU; chế độ thử ⇒ mọi tin tới người nhận thử",
+              "title": "Nhắc nhân viên ký HĐLĐ trên eContract"
+            },
+            "title": "HR xác nhận gửi tin nhắc ký",
+            "type": "approval"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "digest": {
+                "line": "\nBan Nhân sự đã gửi đến Anh/Chị Hợp đồng lao động có hiệu lực kể từ ngày {ngay_ky_text} dưới dạng ký kết điện tử thông qua tin nhắn SMS từ đầu số [CTY FRT] hoặc qua email [FPT.eContract]. Tuy nhiên đến hiện tại Anh/Chị vẫn chưa hoàn tất việc ký kết Hợp đồng lao động.\nBằng thông báo này, Ban Nhân sự nhắc nhở Anh/Chị vui lòng hoàn tất việc ký kết Hợp đồng lao động trước 18h00 ngày {han_lan1} để Ban Nhân sự có cơ sở về việc chi trả lương, thưởng, chế độ….\n\nLưu ý: Hợp đồng lao động là tài sản cá nhân, vì vậy sau khi hoàn tất việc ký kết, Anh/Chị lưu ý tải Hợp đồng lao động điện tử để lưu trữ cho các trường hợp ThAnh/Chị/Kiểm tra hoặc sử dụng cho mục đích cá nhân.",
+                "max_recipients": 200,
+                "once_key": "{envelope_id}:{email_gui}:lan1",
+                "per_item": true,
+                "recipient_field": "email_gui",
+                "report_field": "envelope_id",
+                "run_link": false,
+                "title": "Chào Anh/Chị,"
+              },
+              "on_failure": "report"
+            },
+            "depends_on": [
+              "s07_duyet"
+            ],
+            "guard": "s06g_lan1.matched.0.envelope_id",
+            "id": "s08a_gui_lan1",
+            "inputs": {
+              "items": "${s06g_lan1.matched}"
+            },
+            "title": "Gửi FChat nhắc ký lần 1",
+            "type": "activity"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "channel": "fptchat",
+              "digest": {
+                "line": "\nCăn cứ theo Thông báo nhắc nhở ký Hợp đồng lao động đã được gửi ngày {ngay_ky_text}. Tuy nhiên đến hiện tại Anh/Chị vẫn chưa hoàn tất việc ký kết Hợp đồng lao động.\n\nBằng thông báo này, Ban Nhân sự nhắc nhở lần 2 đến Anh/Chị vui lòng hoàn tất việc ký kết Hợp đồng lao động trước 18h00 ngày {han_lan2} để Ban Nhân sự có cơ sở về việc chi trả lương, thưởng, chế độ….\nSau lần thông báo này nếu Anh/Chị vẫn chưa ký kết Hợp đồng lao động, Ban Nhân sự được hiểu Anh/Chị từ chối hợp tác và sẽ tiến hành chấm dứt hợp tác theo đúng Quy định của Luật lao động.\n\nLưu ý: Hợp đồng lao động là tài sản cá nhân, vì vậy sau khi hoàn tất việc ký kết, Anh/Chị lưu ý tải Hợp đồng lao động điện tử để lưu trữ cho các trường hợp ThAnh/Chị/Kiểm tra hoặc sử dụng cho mục đích cá nhân.",
+                "max_recipients": 200,
+                "once_key": "{envelope_id}:{email_gui}:lan2",
+                "per_item": true,
+                "recipient_field": "email_gui",
+                "report_field": "envelope_id",
+                "run_link": false,
+                "title": "Chào Anh/Chị,"
+              },
+              "on_failure": "report"
+            },
+            "depends_on": [
+              "s07_duyet"
+            ],
+            "guard": "s06h_lan2.matched.0.envelope_id",
+            "id": "s08b_gui_lan2",
+            "inputs": {
+              "items": "${s06h_lan2.matched}"
+            },
+            "title": "Gửi FChat nhắc ký lần 2",
+            "type": "activity"
+          },
+          {
+            "depends_on": [
+              "s06g_lan1"
+            ],
+            "id": "s09a_da_nhac_lan1",
+            "inputs": {
+              "rows": "${s06g_lan1.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "email",
+                  "field": "email"
+                },
+                {
+                  "as": "ngay_dong_dau",
+                  "field": "ngay_dong_dau_text"
+                },
+                {
+                  "as": "ngay_ky_hdld",
+                  "field": "ngay_ky_text"
+                },
+                {
+                  "as": "han_ky",
+                  "field": "han_lan1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Đã nhắc lần 1",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06h_lan2"
+            ],
+            "id": "s09b_da_nhac_lan2",
+            "inputs": {
+              "rows": "${s06h_lan2.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "email",
+                  "field": "email"
+                },
+                {
+                  "as": "ngay_dong_dau",
+                  "field": "ngay_dong_dau_text"
+                },
+                {
+                  "as": "ngay_ky_hdld",
+                  "field": "ngay_ky_text"
+                },
+                {
+                  "as": "han_ky",
+                  "field": "han_lan2"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Đã nhắc lần 2",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05q_qua_han"
+            ],
+            "id": "s09c_qua_han",
+            "inputs": {
+              "rows": "${s05q_qua_han.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "email",
+                  "field": "email"
+                },
+                {
+                  "as": "ngay_dong_dau",
+                  "field": "ngay_dong_dau_text"
+                },
+                {
+                  "as": "han_ky",
+                  "field": "han_lan2"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Quá hạn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05x_loi_dau",
+              "s06f_tach"
+            ],
+            "id": "s09d_loi_gop",
+            "inputs": {
+              "first": "${s05x_loi_dau.matched}",
+              "second": "${s06f_tach.matched}"
+            },
+            "skill_ref": {
+              "skill_id": "table_union",
+              "version": "1.0.0"
+            },
+            "title": "Gộp hồ sơ lỗi dữ liệu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09d_loi_gop"
+            ],
+            "id": "s09e_loi_du_lieu",
+            "inputs": {
+              "rows": "${s09d_loi_gop.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "email",
+                  "field": "email"
+                },
+                {
+                  "as": "ly_do",
+                  "field": "ly_do_loi"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Lỗi dữ liệu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08a_gui_lan1"
+            ],
+            "guard": "s06g_lan1.matched.0.envelope_id",
+            "id": "s09f_loi_gui_lan1",
+            "inputs": {
+              "reference": "${s06g_lan1.matched}",
+              "rows": "${s08a_gui_lan1.notify_receipt.failed_rows}"
+            },
+            "params": {
+              "left_on": [
+                "envelope_id"
+              ],
+              "right_on": [
+                "envelope_id"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Lỗi gửi lần 1",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08b_gui_lan2"
+            ],
+            "guard": "s06h_lan2.matched.0.envelope_id",
+            "id": "s09g_loi_gui_lan2",
+            "inputs": {
+              "reference": "${s06h_lan2.matched}",
+              "rows": "${s08b_gui_lan2.notify_receipt.failed_rows}"
+            },
+            "params": {
+              "left_on": [
+                "envelope_id"
+              ],
+              "right_on": [
+                "envelope_id"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Lỗi gửi lần 2",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_cho_xu_ly"
+            ],
+            "id": "s09h_cho_xu_ly",
+            "inputs": {
+              "rows": "${s01c_cho_xu_ly.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "resourceName"
+                },
+                {
+                  "as": "ngay_tao",
+                  "field": "createdDate"
+                },
+                {
+                  "as": "vai_tro",
+                  "field": "role"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chờ xử lý của HR",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_07b"
+      },
+      "description": "Mỗi ngày đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR chạy (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu, nhắc người ký bên nhân viên qua FPT Chat theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4, từ D+5 chỉ báo HR (bảng Quá hạn). Mỗi hồ sơ một tin, mỗi mốc gửi một lần; ngày ký HĐLĐ lấy từ trường mẫu Ngày ký của hồ sơ. Một bước duyệt (Tự duyệt được) trước khi gửi. Không bước LLM.",
+      "domain": "hr",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_07b.jsonl",
+      "id": "wf_hr_07b",
+      "intent": {
+        "examples": [
+          "nhắc nhân viên ký hợp đồng trên eContract",
+          "nhắc ký HĐLĐ eContract hôm nay",
+          "gửi nhắc ký hợp đồng lao động cho nhân viên chưa ký",
+          "chạy nhắc ký eContract",
+          "nhắc ký hợp đồng lần 2 trên eContract",
+          "nhân viên chưa ký HĐLĐ trên eContract, nhắc giúp",
+          "gửi FChat nhắc ký hợp đồng eContract",
+          "nhắc ký hợp đồng đã đóng dấu mà nhân viên chưa ký"
+        ],
+        "negative_examples": [
+          "chuẩn bị file import hợp đồng eContract cho đợt ký",
+          "tạo file import eContract cho danh sách ký hợp đồng",
+          "báo giảm BHXH cho nhân viên nghỉ việc"
+        ]
+      },
+      "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
+      "source_ref": "docs/specs/hr-07b-econtract-signing-reminder.html",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "cron": "0 12 * * *",
+          "inputs": {
+            "notify_on": [
+              "failed"
+            ],
+            "run_date": {
+              "format": "yyyy-MM-dd",
+              "relative": "D"
+            },
+            "skip_if_manual_success": "day"
+          },
+          "kind": "schedule",
+          "test_cron": "*/5 * * * *",
+          "time_zone": "Asia/Ho_Chi_Minh"
+        }
+      ],
+      "version": "1.0.0"
     }
   ]
 }

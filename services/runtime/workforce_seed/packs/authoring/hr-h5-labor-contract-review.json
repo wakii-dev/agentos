@@ -14,7 +14,8 @@
     "2026-11-23 (spec hr-07a-econtract-import-prep AD-36, B: file \"Rule chặn loại HĐLD hr07a.xlsx\" — \"làm theo như bảng\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.7.0 — HĐ ký tiếp phải hợp với HĐ hiện tại trên Inside (currentContract): 0018 / 0004 ⇒ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ thêm 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được; mã hiện tại ngoài bảng ⇒ loại; nhân viên chưa có HĐ ⇒ không áp. pack_version giữ 1.5.0 (chặt hơn bản đã ký, như AD-35 trước khi ký): A xem lại RAI."
   ],
   "include_workflows": [
-    "wf_hr_07a"
+    "wf_hr_07a",
+    "wf_hr_07b"
   ],
   "pack": {
     "_comment": [

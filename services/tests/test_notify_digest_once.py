@@ -426,6 +426,43 @@ def test_bad_config_types_listed():
     assert digest_config_problems(good) == []
 
 
+def test_report_field_lists_every_row_not_told(env):
+    """B 2026-11-23: ``report_field`` ⇒ ``failed_rows`` names the rows NOT told (refused
+    send, over-long, domain refused, empty key) by that column, never the address."""
+    from services.integrations.fptchat.client import _MAX_MESSAGE_LEN
+
+    env["outcomes"] = ["sent", "http_error"]
+    title_len = len("Có 1 hồ sơ chờ ký\n• E4 — ")
+    rows = ROWS + [
+        {"envelope_id": "E3", "ten_tai_lieu": "HĐLĐ C", "email": "c@other.test"},
+        {"envelope_id": "E4", "ten_tai_lieu": "x" * (_MAX_MESSAGE_LEN + 1 - title_len),
+         "email": "d@corp.test"},
+        {"ten_tai_lieu": "HĐLĐ E", "email": "e@corp.test"}]
+    out = _digest(_Store(), rows, on_failure="report", per_item=True, run_link=False,
+                  once_key="{envelope_id}:lan1", report_field="envelope_id")
+    got = {(r["envelope_id"], r["error"].split(":")[0]) for r in out["failed_rows"]}
+    assert got == {("E2", "NOTIFY_SEND_FAILED"), ("E3", "NOTIFY_RECIPIENT_REFUSED"),
+                   ("E4", "NOTIFY_MESSAGE_TOO_LONG"), (None, "NOTIFY_ONCE_KEY_EMPTY")}
+    assert "@" not in str(out["failed_rows"])
+    assert [s["to"] for s in env["sends"]] == [["a@corp.test"], ["b@corp.test"]]
+
+
+def test_report_field_absent_keeps_receipt_shape_and_empty_list_when_all_sent(env):
+    out = _digest(_Store(), ROWS, per_item=True, once_key="{envelope_id}:lan1")
+    assert "failed_rows" not in out
+    out = _digest(_Store(), ROWS, run_id="run-2", per_item=True,
+                  once_key="{envelope_id}:lan2", report_field="envelope_id")
+    assert out["status"] == "sent" and out["failed_rows"] == []
+
+
+def test_report_field_must_be_a_column_name():
+    from services.runtime.activities.notify_digest import digest_config_problems
+
+    step = {"id": "n", "inputs": {"items": "${s.rows}"},
+            "config": {"digest": {"recipient_field": "email", "report_field": " "}}}
+    assert any("report_field" in p for p in digest_config_problems(step))
+
+
 # ── PG (real pg_store) ───────────────────────────────────────────────────────
 
 class TestNotifyOncePg:
