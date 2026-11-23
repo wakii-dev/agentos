@@ -450,7 +450,9 @@ assurance-selftest:
     # pytest-xdist: pyproject addopts carry `-n auto --dist loadgroup` (#1613, guarded by
     # scripts/ci/tests/test_ci_pytest_job_plugins.py). PyYAML/psycopg/pydantic: imported by
     # the helm/contract tests and scripts/seed_db.py. Specs mirror services/requirements.txt.
-    - pip install --no-cache-dir pytest pytest-subtests 'pytest-xdist>=3.5' 'PyYAML>=6.0.3,<7' 'psycopg[binary]>=3.2' pydantic pydantic-settings
+    # ruff: test_dc_check runs scripts/dc/check.sh, which exits early without it (#2436).
+    # Same pin as be-checks.
+    - pip install --no-cache-dir ruff==0.16.0 pytest pytest-subtests 'pytest-xdist>=3.5' 'PyYAML>=6.0.3,<7' 'psycopg[binary]>=3.2' pydantic pydantic-settings
   script:
     # MANDATORY — no `|| true`. If the gates that decide which jobs are required are
     # broken, every other result in this pipeline is worth less.
