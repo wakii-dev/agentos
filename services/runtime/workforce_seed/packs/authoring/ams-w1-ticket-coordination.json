@@ -5,6 +5,7 @@
     "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input.",
     "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — version only in this overlay (it holds no step titles, no ticket_view, no s02g_card_title). W1-02 1.39.0: card title drops the ticket summary (s02g_card_title removed; titles from s00 card_title_run, key kept per #2361 R-12); ticket_view.description; W1-03 1.10.5 issue_keys — all edited in the finished pack like #2190; this overlay's W1-03 version (1.10.0) was already behind the pack and is left as is.",
     "#2378 (2026-11-20): W1-02 1.40.0 — nhãn tracking (bảng ams_ticket_tracking_labels, bước s02e_transform: tracking_labels / labels_final) chỉ sửa ở finished pack; overlay chỉ nâng version.",
+    "#2420 (owner, aegis#311): W1-01 1.60.0 — tenant_params fptshop / long_chau image_max_bytes 300000, image_max_px 1600; s08a image_max_bytes / image_max_px và s08d (jira_get_attachment@1.1.0, ghim ở draft, + max_bytes / max_px) chỉ sửa ở finished pack (overlay không có s08a / s08d); overlay nâng version + tenant_params.",
     "#2383 phần B (2026-11-20): W1-02 1.41.0 — s04e_comment_text tag người phụ trách vào team_comment: chỗ giữ «{assignee}» ⇒ [~username đã ghi] (username = s02f_assignee_line.assignee_written), không có username ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước. Bước s04e chỉ có ở pack thành phẩm (như #2360); overlay chỉ nâng version.",
     "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify): W1-02 1.42.0 — nhãn tracking chỉ ở lượt có kết luận (s02e_transform: fields_only_run, labels_final), W1-01 1.58.0 ghim ams_use_case_route@1.1.0 / ams_ticket_fields_plan@1.3.0 và bảng ams_use_case_keywords 1.15.0 (cột none_of) — chỉ sửa ở finished pack (overlay không có các bước / bảng đó, như #2378); overlay chỉ nâng version W1-02 (version W1-01 ở overlay không theo finished pack từ #2154).",
     "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-10 / AD-6): W1-04 1.12.0 — một dòng trống trước phần requester_action của comment (s01b_reply_check.reply_text, chỉ ở finished pack như #2266); overlay chỉ nâng version.",
@@ -790,11 +791,15 @@
     "tenant_params": {
       "fptshop": {
         "ams_projects": "FADS",
-        "ams_scan_since": "2026-01-01"
+        "ams_scan_since": "2026-01-01",
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
       },
       "long_chau": {
         "ams_projects": "TADS, VADS, LADS, ADS247",
-        "ams_scan_since": "2026-01-01"
+        "ams_scan_since": "2026-01-01",
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
       }
     },
     "worker": {
@@ -1598,7 +1603,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.59.0",
+      "version": "1.60.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

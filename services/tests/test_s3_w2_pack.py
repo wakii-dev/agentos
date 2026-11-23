@@ -186,9 +186,9 @@ def test_only_author_data_differs_from_the_generator_draft():
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"], SR222: ["long_chau"],
         "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"], "wf_ams_sr_24_1": ["long_chau"], "wf_ams_inc_06_1": ["long_chau"]},  # #2132, #2219, #2293, #2205, #2025
-        # #2132: Log Center LC keeps 7 days too — the one log line of SR-22.1 reads the same key
-        "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"},
-                          "long_chau": {"sr021_log_retention_days": "7"}}}
+        # #2132 Log Center 7 days (SR-22.1); #2420 aegis image shrink limits (jira_get_attachment)
+        "tenant_params": {t: {"image_max_bytes": "300000", "image_max_px": "1600",
+                              "sr021_log_retention_days": "7"} for t in ("fptshop", "long_chau")}}
     assert pack["deployment"] == authored
 
 
