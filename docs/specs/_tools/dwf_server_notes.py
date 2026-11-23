@@ -41,6 +41,7 @@ SERVER_NOTES: dict[str, str] = {
     "dsms-master-data": "qua aegis (server dsms-master-data, lc-master-data-api), chỉ đọc; service không tự kiểm token (A0), Kong AI là chốt duy nhất",
     "dsms-shop-read": "qua aegis (server dsms-shop-read, lc-master-data-be), chỉ đọc, allowlist trường; chỉ chuỗi Long Châu (templateId cố định)",
     "dsms-shop-write": "qua aegis (server dsms-shop-write, lc-master-data-be), ghi dữ liệu dùng chung; chưa gửi lệnh ghi nào lên DSMS (OQ-3)",
+    "ict-pos-order-read": "qua aegis (server ict-pos-order-read, REST agentos-mcps servers/ict-pos-order GET /v1/ict/pos/orders/{orderCode}/status: DB POS chỉ đọc, 2 câu SELECT cố định SyncOms2PosLog → ORDR / ORDR_BK_ARCHIVE, đích DB theo POS_ENV ci | prod; allowlist R-5, chỉ cờ doc_entry_present; prod chờ login chỉ đọc OQ-20), chỉ đọc — spec ams-inc-18-1-aegis AD-17 / AD-18 / AD-23",
     "dsms": "legacy: hợp đồng mock cũ (get_shop, upsert_shop, create_warehouses, get_region) trước ams-dsms-aegis; không workflow nào dùng sau thay đổi này, xoá cùng fixture khi dọn",
     "jira-confluence": "server MCP của AgentOS, code port/copy từ AI Context Engine (AIN)",
     "rsa-by-project": "alias: dispatch sang 1 trong 4 server RSA, cùng hợp đồng",

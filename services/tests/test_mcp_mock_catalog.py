@@ -328,6 +328,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-loyalty-point-read", "lc-rsa-order-invoice-read",
                        "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read",
                        "vac-order-read", "lc-loyalty-exchange-read",
+                       "ict-pos-order-read",  # ams-inc-18-1-aegis AD-17: POS order status
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",

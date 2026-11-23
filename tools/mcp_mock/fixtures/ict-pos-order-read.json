@@ -1,0 +1,666 @@
+{
+  "server_key": "ict-pos-order-read",
+  "display_name": "FPTShop — trạng thái đơn trên POS (aegis ict-pos-order-read)",
+  "_comment": [
+    "aegis ict-pos-order-read (spec ams-inc-18-1-aegis AD-17 / AD-18 / AD-19, R-5, T-3; aegis route not delivered yet): ONE tool, getPosOrderStatus(orderCode, shop_code?, created_after?), upstream agentos-mcps servers/ict-pos-order GET /v1/ict/pos/orders/{orderCode}/status (DB POS read only: 2 fixed SELECTs, dbo.SyncOms2PosLog by OrderCode, then dbo.ORDR by DocEntry, fallback dbo.ORDR_BK_ARCHIVE). Contract = spec R-5 + the service's answer model (servers/ict-pos-order/src/ict_pos_order/schemas.py, lookup.py — openapi.json not generated yet); no tools/list probe yet, so the argument names follow the OpenAPI parameters (orderCode path, shop_code / created_after query) + additionalProperties false. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant fsh ⇒ the call carries the runner's own token.",
+    "SYNTHETIC. output_schema = the R-5 allowlist: every field optional and nullable (GJSON multipath omits a missing field). Never here: Phone, Request, Response, CardName, CardCode, LicTradNum, address, IMEI, employee, the DocEntry number (only doc_entry_present), host / DB name (target is the logic name). Not found (no sync row) ⇒ {found: false, target: null, sync_rows: [], sync_completed_at: null, pos: {}, doc_entry_present: false} — the service answers pos null, the aegis response.select (kong-routes/apis/ict-pos-order/tools.yaml, field for field this allowlist) turns it into {} (gjson drops the missing keys of a nested object), so a consumer tests pos.doc_status empty / found, never pos == null (pos also accepts null).",
+    "Keyed on orderCode (fixture_by_argument), codes ICTMOCKPOSORDER18NNNN (21 characters, letters + digits like the service's ^[A-Za-z0-9]{20,32}$, no run of 9+ digits), shop 11201, target hni: -0001 = RSA 4 ↔ POS F, khớp (R-6 case 1); -0002 = found false — POS chưa nhận đơn (case 2); -0003 = cọc 6 rồi hoàn tất 4, POS F; sync_completed_at = dòng 4 (case 3); -0004 = chỉ dòng cọc 6 (khi RSA 4 ⇒ POS chưa nhận lần hoàn tất, case 4); -0005 = POS T đã trả hàng (RSA 3); -0006 = POS W đang trả hàng (RSA 5 khớp + ghi chú; RSA 4 lệch); -0007 = POS C huỷ (RSA 2); -0008 = RSA 6 ↔ POS D (case 11); -0009 = POS N chưa hoàn tất (RSA 1, case 13); -0010 = POS O chưa hoàn tất (RSA 1); -0011 = POS S chưa hoàn tất (RSA 1); -0012 = POS A chưa hoàn tất (RSA 1); -0013 = chỉ có ở ORDR_BK_ARCHIVE (case 6); -0014 = mã POS lạ X, status_label null (case 15); -0015 = DocEntry không có ở ORDR lẫn archive: source none; -0016 = dòng đồng bộ không có DocEntry: doc_entry_present false, source none; -0017 = lỗi tool 504 theo mã (như mode __timeout__). ICT-MOCK-POS-BAD-0001 (not the pattern) = the service's 422 invalid_arguments (case 8). Any other code answers the default (= -0001, so the contract trial sees every field). Modes: __timeout__ = 504 upstream_timeout (the lookup_error branch), __unreachable__ = 502 upstream_unreachable, __unconfigured__ = 503 target_unconfigured."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-pos-order-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getPosOrderStatus",
+      "description": "Đọc trạng thái đơn FPTShop trên POS theo mã đơn RSA (DB POS chỉ đọc qua agentos-mcps ict-pos-order): lịch sử đồng bộ OMS → POS (tối đa 10 dòng), lần hoàn tất, trạng thái chứng từ POS (ORDR, dự phòng archive). Không có dòng đồng bộ ⇒ found false. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn RSA nguyên văn: 20–32 ký tự chữ hoặc số (sai ⇒ lỗi 422 trước khi chạm DB)"
+          },
+          "shop_code": {
+            "type": "string",
+            "description": "Mã shop 5 chữ số bên RSA, tuỳ chọn; chỉ để đối chiếu, không lọc"
+          },
+          "created_after": {
+            "type": "string",
+            "description": "Thời điểm tạo đơn bên RSA, ISO-8601 có múi giờ, tuỳ chọn; service đọc dòng đồng bộ từ 1 ngày trước mốc này"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Có dòng đồng bộ OMS → POS của đơn trên một đích DB POS"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên logic của đích DB POS trả lời (vd hni); null khi found false"
+          },
+          "sync_rows": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "order_status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Trạng thái RSA lúc đồng bộ (4 = hoàn tất, 6 = hoàn tất cọc)"
+                },
+                "order_status_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên trạng thái RSA lúc đồng bộ"
+                },
+                "doc_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại đơn OMS đồng bộ (01, 02, 03, 05)"
+                },
+                "doc_type_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên loại đơn"
+                },
+                "order_channel": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Kênh đơn (OrderChanel)"
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm đồng bộ, ISO-8601 (+07:00)"
+                }
+              }
+            },
+            "description": "Lịch sử đồng bộ OMS → POS, tối đa 10 dòng, mới nhất trước"
+          },
+          "sync_completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "created_at của dòng order_status = 4 mới nhất, null nếu chưa có"
+          },
+          "pos": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "doc_status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ORDR.DocStatus (N, O, F, D, S, T, W, C, A)"
+              },
+              "status_label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nhãn của doc_status; mã ngoài bảng ⇒ null"
+              },
+              "doc_type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ORDR.DocType"
+              },
+              "doc_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Ngày chứng từ, YYYY-MM-DD"
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ISO-8601 (+07:00)"
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ISO-8601 (+07:00)"
+              },
+              "shop_code": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã shop trên chứng từ POS (U_ShpCod)"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ordr",
+                  "archive",
+                  "none",
+                  null
+                ],
+                "description": "Bảng chứa chứng từ: ordr | archive (ORDR_BK_ARCHIVE) | none (không có ở cả hai)"
+              }
+            },
+            "description": "Chứng từ POS (ORDR, dự phòng ORDR_BK_ARCHIVE); found false ⇒ {} qua aegis (service trả null)"
+          },
+          "doc_entry_present": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Dòng đồng bộ được chọn có DocEntry (chỉ cờ, không trả số)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "F",
+            "status_label": "Hoàn tất",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"code\":\"upstream_timeout\",\"transient\":true}"
+        },
+        "__unreachable__": {
+          "$tool_error": "call failed, status: 502, response: {\"code\":\"upstream_unreachable\",\"transient\":true}"
+        },
+        "__unconfigured__": {
+          "$tool_error": "call failed, status: 503, response: {\"code\":\"target_unconfigured\"}"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "ICTMOCKPOSORDER180001": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "F",
+            "status_label": "Hoàn tất",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180002": {
+          "found": false,
+          "target": null,
+          "sync_rows": [],
+          "sync_completed_at": null,
+          "pos": {},
+          "doc_entry_present": false
+        },
+        "ICTMOCKPOSORDER180003": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            },
+            {
+              "order_status": 6,
+              "order_status_name": "Hoàn tất cọc",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "F",
+            "status_label": "Hoàn tất",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180004": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 6,
+              "order_status_name": "Hoàn tất cọc",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "D",
+            "status_label": "Hoàn tất thu cọc",
+            "doc_type": "I",
+            "doc_date": "2026-11-17",
+            "created_at": "2026-11-17T15:20:03+07:00",
+            "updated_at": "2026-11-17T15:20:03+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180005": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "T",
+            "status_label": "Đã trả hàng",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-19T09:30:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180006": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "W",
+            "status_label": "Đang trả hàng",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-19T09:30:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180007": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 6,
+              "order_status_name": "Hoàn tất cọc",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "C",
+            "status_label": "Hủy",
+            "doc_type": "I",
+            "doc_date": "2026-11-17",
+            "created_at": "2026-11-17T15:20:03+07:00",
+            "updated_at": "2026-11-18T08:00:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180008": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 6,
+              "order_status_name": "Hoàn tất cọc",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "D",
+            "status_label": "Hoàn tất thu cọc",
+            "doc_type": "I",
+            "doc_date": "2026-11-17",
+            "created_at": "2026-11-17T15:20:03+07:00",
+            "updated_at": "2026-11-17T15:20:03+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180009": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 1,
+              "order_status_name": "Cần xử lý",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "N",
+            "status_label": "Chờ xử lý",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180010": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 1,
+              "order_status_name": "Cần xử lý",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "O",
+            "status_label": "Mở",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180011": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 1,
+              "order_status_name": "Cần xử lý",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "S",
+            "status_label": "Lưu",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180012": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 1,
+              "order_status_name": "Cần xử lý",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-17T15:20:00+07:00"
+            }
+          ],
+          "sync_completed_at": null,
+          "pos": {
+            "doc_status": "A",
+            "status_label": "Đã duyệt",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180013": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-10-02T11:00:00+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-10-02T11:00:00+07:00",
+          "pos": {
+            "doc_status": "F",
+            "status_label": "Hoàn tất",
+            "doc_type": "I",
+            "doc_date": "2026-10-02",
+            "created_at": "2026-10-02T11:00:04+07:00",
+            "updated_at": "2026-10-02T11:00:04+07:00",
+            "shop_code": "11201",
+            "source": "archive"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180014": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "X",
+            "status_label": null,
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-18T10:05:12+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180015": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": null,
+            "status_label": null,
+            "doc_type": null,
+            "doc_date": null,
+            "created_at": null,
+            "updated_at": null,
+            "shop_code": null,
+            "source": "none"
+          },
+          "doc_entry_present": true
+        },
+        "ICTMOCKPOSORDER180016": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": null,
+            "status_label": null,
+            "doc_type": null,
+            "doc_date": null,
+            "created_at": null,
+            "updated_at": null,
+            "shop_code": null,
+            "source": "none"
+          },
+          "doc_entry_present": false
+        },
+        "ICTMOCKPOSORDER180017": {
+          "$tool_error": "call failed, status: 504, response: {\"code\":\"upstream_timeout\",\"transient\":true}"
+        },
+        "ICT-MOCK-POS-BAD-0001": {
+          "$tool_error": "call failed, status: 422, response: {\"code\":\"invalid_arguments\",\"field\":\"orderCode\",\"reason\":\"string_pattern_mismatch\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

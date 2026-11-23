@@ -16,6 +16,7 @@
 #                     ict-payment-read, ict-boom-read, ict-pim-category-read,
 #                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write.
+#                     + ict-pos-order-read (ams-inc-18-1-aegis, DB POS chỉ đọc qua agentos-mcps).
 #                     lc-hr-profile is co-hosted by the lc-inside-hr pod
 #                     (`--server lc-inside-hr,lc-hr-profile`) behind its own Service.
 #   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin`
@@ -2316,5 +2317,66 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: atlassian }  # the co-hosting pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ict-pos-order-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-pos-order-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the INC-18.1 pack points at (ams-inc-18-1-aegis AD-17).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: ict-pos-order-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: ict-pos-order-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ict-pos-order-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-pos-order-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-pos-order-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ict-pos-order-read }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }

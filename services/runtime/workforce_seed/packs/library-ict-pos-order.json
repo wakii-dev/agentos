@@ -1,0 +1,125 @@
+{
+  "pack_id": "library-ict-pos-order",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definition for the FPTShop POS order status read served by aegis (spec ams-inc-18-1-aegis AD-17 / AD-18, R-5, T-3, #2307): ict-pos-order-read.getPosOrderStatus — agentos-mcps servers/ict-pos-order GET /v1/ict/pos/orders/{orderCode}/status, DB POS read only (dbo.SyncOms2PosLog → dbo.ORDR / dbo.ORDR_BK_ARCHIVE, 2 fixed SELECTs). Its own pack (not library-ict-sales) because it is another upstream (the DB POS service, not ict-be-rsa-v2-service).",
+    "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case; tool contract = tools/mcp_mock/fixtures/ict-pos-order-read.json (the R-5 allowlist = the service's answer model; openapi.json / aegis response.select not delivered yet ⇒ unverified on CI until T-3 aegis). snake-case inputs → the OpenAPI argument names (order_code → orderCode path; shop_code, created_after query, optional: absent ⇒ not sent).",
+    "Read only (L0); auth lc-sso-user tenant fsh ⇒ credential required = the runner's own token (the pack's mcp_servers row says transport aegis). Every output is OPTIONAL (GJSON omits): the tool's output_schema has required [] and nullable types; a consumer reads a field through a guard / ${ref?}. found false ⇒ pos is {} through aegis (gjson; the service says null): read pos.doc_status (absent / null ⇒ no POS document), never pos == null.",
+    "No on_tool_error (like mcp_ict_order_read_get_order_by_order_code): step 4.3 is the business read of INC-18.1 — a failure (422 wrong code, 502 / 503 / 504) is the workflow's lookup_error branch, never a silent degrade. A soft variant would be a NEW version.",
+    "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-18.1 = fptshop).",
+    "Contract test: services/tests/test_ict_pos_order_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_ict_pos_order_read_get_pos_order_status",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-pos-order-read",
+      "tools": [
+        "getPosOrderStatus"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng FPTShop (RSA), 20–32 ký tự chữ hoặc số",
+          "required": true
+        },
+        {
+          "name": "shop_code",
+          "description": "Mã shop 5 chữ số bên RSA (chỉ để đối chiếu với pos.shop_code)",
+          "required": false
+        },
+        {
+          "name": "created_after",
+          "description": "Thời điểm tạo đơn bên RSA, ISO-8601 có múi giờ (giới hạn dưới lịch sử đồng bộ)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_pos_order_read_get_pos_order_status",
+        "name": "Đọc trạng thái đơn FPTShop trên POS theo mã đơn (DB POS chỉ đọc, aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái đơn hàng FPTShop trên POS theo mã đơn RSA (aegis ict-pos-order-read, REST agentos-mcps ict-pos-order — DB POS chỉ đọc, 2 câu SELECT cố định): found (có dòng đồng bộ OMS → POS không), target (tên logic đích DB POS), sync_rows (lịch sử đồng bộ tối đa 10 dòng, mới nhất trước: order_status / order_status_name RSA lúc đồng bộ, doc_type / doc_type_name, order_channel, created_at), sync_completed_at (dòng order_status = 4 mới nhất, null nếu chưa), pos (chứng từ POS: doc_status N / O / F / D / S / T / W / C / A + status_label, doc_type, doc_date, created_at, updated_at, shop_code, source ordr | archive | none; found false ⇒ {} qua aegis, có thể null — xét pos.doc_status rỗng, không xét pos == null), doc_entry_present (chỉ cờ). Không có dòng đồng bộ ⇒ found false (không phân biệt «chưa nhận» với «đồng bộ lỗi»). Mã đơn sai định dạng (ngoài 20–32 chữ / số) ⇒ lỗi công cụ 422 trước khi chạm DB. shop_code (5 chữ số) chỉ để đối chiếu, không lọc; created_after (ngày tạo đơn bên RSA) giới hạn dưới lịch sử đồng bộ. Không có SĐT, tên / mã khách, MST, địa chỉ, IMEI, nhân viên, số DocEntry. Chỉ đọc.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng FPTShop (RSA), 20–32 ký tự chữ hoặc số"
+          },
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã shop 5 chữ số bên RSA (chỉ để đối chiếu với pos.shop_code)"
+          },
+          {
+            "name": "created_after",
+            "type": "string",
+            "required": false,
+            "description": "Thời điểm tạo đơn bên RSA, ISO-8601 có múi giờ (giới hạn dưới lịch sử đồng bộ)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "found",
+            "type": "boolean"
+          },
+          {
+            "name": "target",
+            "type": "string"
+          },
+          {
+            "name": "sync_rows",
+            "type": "array"
+          },
+          {
+            "name": "sync_completed_at",
+            "type": "string"
+          },
+          {
+            "name": "pos",
+            "type": "object"
+          },
+          {
+            "name": "doc_entry_present",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_pos_order_status",
+            "kind": "fetch",
+            "description": "Đọc trạng thái đơn hàng FPTShop trên POS theo mã đơn RSA (aegis ict-pos-order-read, REST agentos-mcps ict-pos-order — DB POS chỉ đọc, 2 câu SELECT cố định): found (có dòng đồng bộ OMS → POS không), target (tên logic đích DB POS), sync_rows (lịch sử đồng bộ tối đa 10 dòng, mới nhất trước: order_status / order_status_name RSA lúc đồng bộ, doc_type / doc_type_name, order_channel, created_at), sync_completed_at (dòng order_status = 4 mới nhất, null nếu chưa), pos (chứng từ POS: doc_status N / O / F / D / S / T / W / C / A + status_label, doc_type, doc_date, created_at, updated_at, shop_code, source ordr | archive | none; found false ⇒ {} qua aegis, có thể null — xét pos.doc_status rỗng, không xét pos == null), doc_entry_present (chỉ cờ). Không có dòng đồng bộ ⇒ found false (không phân biệt «chưa nhận» với «đồng bộ lỗi»). Mã đơn sai định dạng (ngoài 20–32 chữ / số) ⇒ lỗi công cụ 422 trước khi chạm DB. shop_code (5 chữ số) chỉ để đối chiếu, không lọc; created_after (ngày tạo đơn bên RSA) giới hạn dưới lịch sử đồng bộ. Không có SĐT, tên / mã khách, MST, địa chỉ, IMEI, nhân viên, số DocEntry. Chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-pos-order-read",
+              "tool": "getPosOrderStatus",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}",
+                "shop_code": "${shop_code}",
+                "created_after": "${created_after}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-pos-order-read.getPosOrderStatus"
+        }
+      }
+    }
+  ]
+}
