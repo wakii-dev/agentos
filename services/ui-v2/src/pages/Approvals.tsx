@@ -26,7 +26,7 @@ import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { useApprovalFilters } from "@/lib/useApprovalFilters";
 import { useApprovalDeepLink } from "@/lib/useApprovalDeepLink";
 import { dateRangeInvalid, isFilterActive } from "@/lib/approvalFilters";
-import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalFilterBar } from "@/components/approvals/ApprovalFilterBar";
 import { FILTER_MSG } from "@/components/approvals/ApprovalFilterBar.messages";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
@@ -67,8 +67,7 @@ const MSG = defineMessages({
   loading: { id: "work.approvals.page.loading", defaultMessage: "Đang tải phiếu duyệt…", description: "Spinner khi tải danh sách phiếu" },
   emptyHint: { id: "work.approvals.page.empty-hint", defaultMessage: "Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy.", description: "Gợi ý khi danh sách trống" },
   emptyFiltered: { id: "work.approvals.page.empty-filtered", defaultMessage: "Không có phiếu nào khớp bộ lọc.", description: "Trống vì bộ lọc/ô tìm đang bật loại hết phiếu (khác với chưa có phiếu nào)" },
-  emptyFilteredHint: { id: "work.approvals.page.empty-filtered-hint", defaultMessage: "Thử bỏ bớt bộ lọc hoặc đổi từ khoá tìm kiếm.", description: "Gợi ý dưới thông báo không có phiếu khớp bộ lọc" },
-  clearFilters: { id: "work.approvals.page.clear-filters", defaultMessage: "Xoá bộ lọc", description: "Nút xoá mọi bộ lọc và ô tìm khi không có phiếu nào khớp" },
+  emptyFilteredHint: { id: "work.approvals.page.empty-filtered-hint", defaultMessage: "Thử bỏ bớt bộ lọc, đổi từ khoá tìm kiếm hoặc bấm Xoá lọc.", description: "Gợi ý dưới thông báo không có phiếu khớp bộ lọc" },
 });
 
 const TABS = [
@@ -85,7 +84,7 @@ const FACETS_STALE_MS = 30_000;
 
 export function ApprovalsPage() {
   const tabStripRef = useTabStrip();
-  const { tab, setTab, filters, applied, patch, clear } = useApprovalFilters();
+  const { tab, setTab, filters, applied, patch, clear, sort, setSort } = useApprovalFilters();
   const [selected, setSelected] = useState<Approval | null>(null);
   const [notice, setNotice] = useState<string>("");
   const capability = useCapability("approvals.decide");
@@ -97,8 +96,8 @@ export function ApprovalsPage() {
   const filterActive = isFilterActive(applied);
 
   const list = useQuery({
-    queryKey: ["approvals", tab, applied],
-    queryFn: () => approvalsApi.list(tabStatus, applied),
+    queryKey: ["approvals", tab, applied, sort],
+    queryFn: () => approvalsApi.list(tabStatus, applied, sort),
     // Đổi bộ lọc: giữ danh sách cũ tới khi có dữ liệu mới (không nhấp nháy). ĐỔI TAB thì KHÔNG giữ
     // (tránh hiện phiếu của tab khác). Khoảng ngày sai (Từ > Đến) ⇒ KHÔNG gọi server (sẽ 422) — thanh lọc báo lỗi tại ô.
     // Tab "Chạy lỗi" không phải trạng thái phiếu ⇒ không gọi (FailedRunsPanel tự nạp dòng của nó).
@@ -155,6 +154,8 @@ export function ApprovalsPage() {
   const current = items.find((a) => a.approval_id === selected?.approval_id) ?? selected;
   const activeTab = TABS.find((item) => item.id === tab) ?? TABS[0];
   const count = pendingCount.data;
+  // Dòng đếm: chỉ khi có số thật (không đang tải / lỗi / khoảng ngày sai); vùng live luôn có trong DOM.
+  const showCount = !loading && !list.isError && !rangeInvalid && list.data !== undefined;
 
   return (
     <>
@@ -210,10 +211,17 @@ export function ApprovalsPage() {
             tab={tab}
             filters={filters}
             facets={facets.data}
+            sort={sort}
             onChange={patch}
             onClear={clear}
+            onSort={setSort}
           />
         </div>
+      )}
+      {!onFailedTab && (
+        <p role="status" className="mb-3 min-h-5 text-sm text-muted">
+          {showCount ? t(FILTER_MSG.count, { count: items.length }) : ""}
+        </p>
       )}
 
       {notice && (
@@ -230,10 +238,7 @@ export function ApprovalsPage() {
             {rangeInvalid && <ErrorNote message={t(FILTER_MSG.dateOrder)} />}
             {!loading && !list.isError && !rangeInvalid && items.length === 0 && (
               filterActive ? (
-                <div className="flex flex-col items-center gap-3">
-                  <EmptyState title={t(MSG.emptyFiltered)} hint={t(MSG.emptyFilteredHint)} />
-                  <Button type="button" variant="ghost" onClick={clear}>{t(MSG.clearFilters)}</Button>
-                </div>
+                <EmptyState title={t(MSG.emptyFiltered)} hint={t(MSG.emptyFilteredHint)} />
               ) : (
                 <EmptyState
                   title={t(activeTab.empty)}

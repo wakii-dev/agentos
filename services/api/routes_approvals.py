@@ -46,16 +46,16 @@ def _visible_rows(store, p: Principal, status: str | None) -> list[dict]:
 
 
 @router.get("/approvals")
-async def list_approvals(status: str | None = None, p: Principal = Depends(current_principal),
-                         priority: QueryList = None, project: QueryList = None,
-                         decided_by: QueryList = None, created_from: str | None = None,
-                         created_to: str | None = None, ticket: str | None = None,
-                         creds: HTTPAuthorizationCredentials | None = Depends(bearer)
-                         ) -> list[dict]:
-    f = parse_filter_params(priority=priority, project=project, decided_by=decided_by,
+async def list_approvals(
+        status: str | None = None, p: Principal = Depends(current_principal),
+        priority: QueryList = None, project: QueryList = None, sort: str | None = None,
+        decided_by: QueryList = None, created_from: str | None = None,
+        created_to: str | None = None, ticket: str | None = None,
+        creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> list[dict]:
+    f = parse_filter_params(priority=priority, project=project, decided_by=decided_by, sort=sort,
                             created_from=created_from, created_to=created_to, ticket=ticket)
     store = _get_store()
-    rows = with_scan_labels(store, p, f.apply(_visible_rows(store, p, status)))  # R-12
+    rows = with_scan_labels(store, p, f.select(_visible_rows(store, p, status)))  # R-12 + v2 R-5
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
     rows = with_editable_inputs(store, rows)
     from .authz_evaluator import authorize

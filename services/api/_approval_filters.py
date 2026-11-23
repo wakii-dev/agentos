@@ -29,6 +29,8 @@ from services.runtime.approval_ticket import ISSUE_KEY_RE  # a Jira key; project
 NONE_TOKEN = "__none__"
 #: Longest ``ticket`` search text accepted (longer ⇒ 422).
 MAX_TICKET_LEN = 100
+#: ``sort`` values accepted (anything else ⇒ 422); an absent / blank ``sort`` keeps the historical order.
+SORT_ORDERS = ("newest", "oldest")
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,8 @@ class FilterParams:
     created_from: datetime | None = None
     created_to: datetime | None = None
     ticket: str = ""
+    #: Display order (approvals-filter-v2 R-5): ``None`` = absent = the historical order. NOT a filter.
+    sort: str | None = None
 
     @property
     def active(self) -> bool:
@@ -51,6 +55,13 @@ class FilterParams:
     def apply(self, rows: list[dict]) -> list[dict]:
         """``rows`` narrowed to the matching ones (the very list when no filter is on)."""
         return [r for r in rows if approval_matches(r, self)] if self.active else rows
+
+    def select(self, rows: list[dict]) -> list[dict]:
+        """``rows`` filtered, THEN put in the asked display order (approvals-filter-v2 R-5). Run on
+        the visible rows, i.e. after the cross-tenant merge. No ``sort`` = the historical order."""
+        from ._approval_sort import sort_approvals  # lazy: that module reads instant_of from here
+
+        return sort_approvals(self.apply(rows), self.sort)
 
 
 # ── reading a row ─────────────────────────────────────────────────────────────
@@ -88,7 +99,7 @@ def project_of(row: Mapping[str, Any]) -> str | None:
     return key.partition("-")[0].upper()
 
 
-def _instant(value: Any) -> datetime | None:
+def instant_of(value: Any) -> datetime | None:
     """``value`` as an aware datetime (a naive one is read as UTC); ``None`` if unreadable."""
     if isinstance(value, datetime):
         at = value
@@ -122,7 +133,7 @@ def approval_matches(row: Mapping[str, Any], params: FilterParams) -> bool:
     if params.deciders and row.get("decided_by") not in params.deciders:
         return False
     if params.created_from is not None or params.created_to is not None:
-        at = _instant(row.get("created_at"))
+        at = instant_of(row.get("created_at"))
         if at is None:  # no readable date can't be shown to be inside the range
             return False
         if params.created_from is not None and at < params.created_from:
@@ -213,10 +224,11 @@ def parse_filter_params(*, priority: Sequence[str] | None = None,
                         project: Sequence[str] | None = None,
                         decided_by: Sequence[str] | None = None,
                         created_from: str | None = None, created_to: str | None = None,
-                        ticket: str | None = None) -> FilterParams:
+                        ticket: str | None = None, sort: str | None = None) -> FilterParams:
     """Validate the raw query values; raises the canonical 422 ``VALIDATION_ERROR`` problem
     (``fields`` = parameter → reason) for a datetime that is not ISO-8601 with an offset,
-    ``created_from`` after ``created_to``, or a ``ticket`` over :data:`MAX_TICKET_LEN`."""
+    ``created_from`` after ``created_to``, a ``ticket`` over :data:`MAX_TICKET_LEN`, or a ``sort``
+    that is not one of :data:`SORT_ORDERS` (blank = absent)."""
     bad: dict[str, str] = {}
     start = _query_instant("created_from", created_from, bad)
     end = _query_instant("created_to", created_to, bad)
@@ -224,6 +236,9 @@ def parse_filter_params(*, priority: Sequence[str] | None = None,
         bad["created_to"] = "before_created_from"
     if ticket is not None and len(ticket) > MAX_TICKET_LEN:
         bad["ticket"] = "too_long"
+    order = _text(sort)
+    if order is not None and order not in SORT_ORDERS:
+        bad["sort"] = "unknown_value"
     if bad:
         raise _invalid(bad)
     return FilterParams(
@@ -231,7 +246,7 @@ def parse_filter_params(*, priority: Sequence[str] | None = None,
         projects=_group(project, str.upper),
         deciders=frozenset(v for v in (decided_by or ()) if _text(v) is not None),
         created_from=start, created_to=end,
-        ticket=(_text(ticket) or "").casefold())
+        ticket=(_text(ticket) or "").casefold(), sort=order)
 
 
 #: A repeatable query parameter (``?priority=High&priority=Low``) — a real ``None`` default,
@@ -239,5 +254,5 @@ def parse_filter_params(*, priority: Sequence[str] | None = None,
 QueryList = Annotated[list[str] | None, Query()]
 
 
-__all__ = ["FilterParams", "MAX_TICKET_LEN", "NONE_TOKEN", "QueryList", "approval_facets",
-           "approval_matches", "parse_filter_params", "priority_of", "project_of"]
+__all__ = ["FilterParams", "MAX_TICKET_LEN", "NONE_TOKEN", "QueryList", "SORT_ORDERS", "approval_facets",
+           "approval_matches", "instant_of", "parse_filter_params", "priority_of", "project_of"]
