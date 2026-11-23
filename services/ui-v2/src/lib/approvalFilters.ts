@@ -25,6 +25,26 @@ export interface ApprovalFilters {
 
 export const EMPTY_FILTERS: ApprovalFilters = { q: "", priority: [], project: [], from: "", to: "", by: [] };
 
+/** Thứ tự danh sách (spec approvals-filter-v2 R-5): khoá sắp do server quyết định theo từng phiếu. */
+export type ApprovalSort = "newest" | "oldest";
+export const DEFAULT_SORT: ApprovalSort = "newest";
+
+/** `?sort=oldest` ⇒ oldest; vắng / giá trị lạ ⇒ mặc định (link cũ vẫn mở được). */
+export function sortFromParams(p: URLSearchParams): ApprovalSort {
+  return p.get("sort") === "oldest" ? "oldest" : DEFAULT_SORT;
+}
+
+/** Giá trị ghi lên URL; mặc định (newest) trả null ⇒ khoá bị bỏ khỏi URL. */
+export function sortToParams(sort: ApprovalSort): string | null {
+  return sort === DEFAULT_SORT ? null : sort;
+}
+
+/** `2026-11-17` → `17/11/2026`; chuỗi không đúng dạng giữ nguyên (không đoán). */
+export function displayDate(iso: string): string {
+  const m = YMD_RE.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
 /** Option của bộ lọc từ `GET /approvals/facets` (cùng tập phiếu người đọc được thấy). */
 export interface ApprovalFacets {
   priorities: string[];

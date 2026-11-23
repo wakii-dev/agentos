@@ -1,6 +1,6 @@
 /**
  * Trạng thái bộ lọc trang Phiếu duyệt ↔ URL (spec approvals-filter R-9, OQ-5): một nguồn sự thật là
- * `?tab=&q=&priority=&project=&from=&to=&by=`. Tải lại / gửi link giữ nguyên tab + lọc; tham số sai bị bỏ
+ * `?tab=&q=&priority=&project=&from=&to=&by=&sort=`. Tải lại / gửi link giữ nguyên tab + lọc; tham số sai bị bỏ
  * (xem `filtersFromParams`). Gõ chữ ghi URL bằng `replace` (không làm đầy lịch sử); đổi tab thì `push`.
  *
  * `filters` đổi ngay theo từng phím (đưa vào ô nhập); `applied` giống `filters` nhưng `q` trễ 250ms —
@@ -11,7 +11,10 @@ import { useSearchParams } from "react-router-dom";
 import {
   filtersFromParams,
   filtersToParams,
+  sortFromParams,
+  sortToParams,
   type ApprovalFilters,
+  type ApprovalSort,
   type ApprovalTabId,
 } from "@/lib/approvalFilters";
 
@@ -77,5 +80,18 @@ export function useApprovalFilters() {
     }, { replace: true });
   }, [setParams]);
 
-  return { tab, setTab, filters, applied, patch, clear };
+  const sort = sortFromParams(params);
+
+  /** Đổi thứ tự (replace). Mặc định bị bỏ khỏi URL; `clear`/`setTab`/`patch` không đụng khoá này. */
+  const setSort = useCallback((next: ApprovalSort) => {
+    setParams((prev) => {
+      const out = new URLSearchParams(prev);
+      const value = sortToParams(next);
+      if (value === null) out.delete("sort");
+      else out.set("sort", value);
+      return out;
+    }, { replace: true });
+  }, [setParams]);
+
+  return { tab, setTab, filters, applied, patch, clear, sort, setSort };
 }
