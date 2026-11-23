@@ -340,7 +340,8 @@ def test_no_pack_declares_or_reads_the_old_w2_table_name():
     readers = {w["id"] for p in (W1, W2) for w in _load(p)["workflows"]
                if TABLE in table_refs(w["definition"]["steps"])}
     assert readers == {"wf_ams_w1_01", "wf_ams_inc_15_1", "wf_ams_sr_22_1", "wf_ams_sr_22_2",
-                       "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "wf_ams_inc_21_1"}
+                       "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "wf_ams_inc_21_1",
+                       "wf_ams_sr_13_1"}
 
 
 # ── review P1: ONE evaluation — W1-01 s03r verdict == the use case's own Bước 4.1 verdict ──────

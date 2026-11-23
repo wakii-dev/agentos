@@ -79,6 +79,9 @@
       <tr><td>2026-11-18</td><td>Đưa nhánh lên <code>ci</code> 72f19c5d. Overlay W2 giữ cả comment #2260 lẫn #2172; pack W2 hoàn chỉnh = bản của <code>ci</code> + đúng phần SR-13.1 do bộ sinh xuất (workflow 13_1, nhãn intent, bảng <code>ams_w2_conclusions</code> 1.20.0); tài liệu hợp đồng sinh lại. Theo #2259 (một phiếu W1-02 mỗi ticket), <code>s06b_handoff_project</code> dùng <code>workflow_handoff</code> 1.3.0 với <code>item_key</code> <code>${issue_key}:conclusion</code>, <code>single_card</code>, <code>business_keys</code> [assignee, pl]. EKS (10 file): 7 failed / 522 passed / 2 skipped; 7 test đỏ giống hệt trên <code>ci</code> sạch 72f19c5d (7 failed / 93 passed cho 3 file đó), không có đỏ mới.</td></tr>
       <tr><td>2026-11-19</td><td>Đưa nhánh lên <code>ci</code> f031d097. INC-19.1 (#2219) đã dùng <code>ams_w2_conclusions</code> 1.20.0 nên hai dòng SR-13.1 vào 1.21.0; fragment SR-13.1 đứng sau fragment INC-19.1; bộ sinh giữ <code>BLOCKS.check_servers</code> của #2275 cạnh luật thay bản nháp. Spec bỏ tên host PTT (chỉ ghi «PTT (Budibase)»).</td></tr>
       <tr><td>2026-11-19</td><td>MR !638 xung đột với <code>ci</code> c1eb466e (INC-13.1 #2293 chuyển sang W2, lấy <code>ams_w2_conclusions</code> 1.21.0): merge <code>ci</code> vào nhánh, hai dòng SR-13.1 vào 1.22.0, fragment SR-13.1 đứng sau INC-13.1; pack W2 hoàn chỉnh = bản của <code>ci</code> + phần SR-13.1; tài liệu hợp đồng sinh lại (kèm phần INC-13.1 mà #2293 chưa sinh).</td></tr>
+      <tr><td>2026-11-23</td><td><b>2.1.0, chuẩn INC-08.1</b> (#2172 tiếp, PTT phương án A). Tái hiện live trên ci (Pha 1, 3 ticket <code>[AI TEST]</code> TADS-67453/54/55): hub từ chối lượt UC vì <code>customer_phone</code> bắt buộc mà W1-01 trích ra rỗng (<code>run_f5b436f41db0451a</code>, lượt W1-01 chết im); UC tự ghi Jira hỏi bổ sung. Sửa: UC đọc ticket bằng tài khoản người chạy (<code>s00a</code>), SĐT theo dòng của bảng W1 <code>ams_required_fields</code> (<code>s00r</code>, cùng kỹ năng <code>ams_ticket_required_check</code> 1.2.0 với W1-01), ngày + giờ đọc từ ticket (<code>s00c</code>), nhập khi chạy thắng; thiếu ⇒ <code>need_info</code>, dừng degraded, <b>không ghi Jira</b> (bỏ <code>s01_jira_add_comment</code>); MỘT phiếu W1-02 (<code>s06_handoff</code>, <code>workflow_handoff</code> 1.3.0) cho cả <code>system_sent</code> và <code>not_sent</code>, kèm <code>reply_result</code> / <code>reply_cause</code>, Monitor của ticket, <code>item_version</code> và ảnh bằng chứng (<code>s05h_evidence</code>, <code>table_evidence_image</code> 1.0.0); bỏ bàn giao W1-04 trực tiếp. <code>ams_w2_conclusions</code> 1.31.0 (+2 dòng <code>system_sent</code> TADS/VADS, không PL). Golden 9 ca + <code>_broken</code>.</td></tr>
+      <tr><td>2026-11-23</td><td><b>2.1.0 sau REVIEW</b> (rebase lên ci cf8254d4). <code>need_info</code> tới người: MỘT thẻ WF-W1-02 không PL (W1-02 giữ trạng thái, #2393), không ảnh, <code>reply_result</code> / <code>reply_cause</code> nhờ Requester bổ sung (bảng <code>ams_w2_conclusions</code> 1.31.0 +2 dòng <code>need_info</code> TADS/VADS); ticket nêu ≥ 2 ngày khác nhau mà không nhập ngày lúc chạy ⇒ <code>need_info</code> nêu các ngày; ngày không năm sau ngày tạo ticket ⇒ năm trước; chữ người đọc bỏ «(FROMSYS)», «Kết luận:», «lượt», «không phải ảnh chụp màn hình», trạng thái tin bằng tiếng Việt; chú thích ảnh «tối đa 20 tin». Golden 11 ca. <code>.ticket-note-baseline.tsv</code>: bỏ dòng SR-13.1 <code>s06b_handoff_project</code> (bước không còn); 4 dòng INC-15.x thừa do ci tự dọn (sau rebase lên ebef180b nhánh không còn đụng tới).</td></tr>
+      <tr><td>2026-11-23</td><td><b>Rebase MR !746 + REVIEW f298f435</b>. Rebase lên ci ebef180b: ci đã dùng <code>ams_w2_conclusions</code> 1.31.0 (SR-22.2 #2433) ⇒ SR-13.1 lên <b>1.32.0</b> (chỉ 4 dòng <code>system_sent</code> / <code>need_info</code> TADS/VADS). <code>s00c</code>: bỏ ngày đầu tiên đúng MỘT lần (ngày 5/11 không còn ăn đuôi 15/11); chữ ticket đã bỏ dấu nên mẫu ngày nhận cả «ngay» / «hom» (trước đây «ngày 5.10» không đọc được); hai giờ khác nhau hoặc giờ trơn («9h») ⇒ tra cả ngày; SĐT +84 / 84 ⇒ 0; hai SĐT khác nhau trên ticket (không nhập lúc chạy) ⇒ <code>need_info</code> «Ticket nêu nhiều SĐT khác nhau»; ngày không có thật (31/11) ⇒ «Ngày nhận tin không hợp lệ (31/11)». Golden 14 ca; ca đọc SĐT từ chữ ticket ghim ở pytest (SĐT đọc được nằm nguyên trong bản ghi golden ⇒ cổng PII đếm).</td></tr>
     </table>
   </section>
 
@@ -95,7 +98,7 @@
     <table>
       <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
       <tr><td>R-1</td><td>Phạm vi: ticket TADS và VADS (AMS, sr-13.1-Q-2a). FADS ngoài phạm vi.</td><td>Ticket project khác ⇒ workflow dừng ở bước đầu với lý do "SR-13.1 chỉ áp dụng TADS, VADS", không tra PTT.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-2</td><td>Đầu vào bắt buộc: SĐT khách + ngày nhận tin. Giờ nhận tin, kênh, nội dung là tuỳ chọn.</td><td>Thiếu SĐT hoặc ngày ⇒ comment hỏi bổ sung (qua duyệt, như bản hiện tại), không tra PTT. Thiếu kênh / loại tin / ảnh <b>không</b> chặn (lệch template Bước 2.1, xem bảng điểm lệch).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Đầu vào bắt buộc: SĐT khách + ngày nhận tin. Giờ nhận tin, kênh, nội dung là tuỳ chọn.</td><td>Thiếu SĐT hoặc ngày ⇒ không tra PTT. <i>Từ 2.1.0:</i> W1-01 hỏi Requester (bảng dữ liệu bắt buộc chung); UC đọc SĐT / ngày / giờ từ ticket khi không được nhập, thiếu (hoặc ticket nêu nhiều ngày khác nhau) thì <code>need_info</code>: không tra PTT, không tự comment, MỘT thẻ WF-W1-02 nhờ Requester bổ sung (sau khi AMS duyệt). Thiếu kênh / loại tin / ảnh <b>không</b> chặn (lệch template Bước 2.1, xem bảng điểm lệch).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-3</td><td>Khung tra cứu: có giờ ⇒ giờ khách báo ± 2 tiếng (AMS, sr-13.1-Q-1). Chỉ có ngày ⇒ cả ngày đó (00:00–23:59, giờ VN).</td><td>Golden: giờ 09:33 ⇒ tra 07:33–11:33; chỉ ngày ⇒ tra 00:00:00–23:59:59 cùng ngày. Khung tràn sang ngày khác vẫn đúng (vd 23:10 ⇒ tới 01:10 hôm sau).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-4</td><td>Tra log PTT thật, chỉ đọc, bằng quyền của Monitor ticket.</td><td>Lời gọi đi qua <code>agentos-mcp-gateway</code> → aegis → PTT. Khoá PTT là của Monitor, gửi theo từng lời gọi, không lưu trong repo / log. Tool chỉ có thao tác search.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Hợp đồng <code>list_messages</code> trả đủ thông tin AMS dùng: giờ gửi, kênh, nguồn gửi, trạng thái.</td><td>Output mỗi tin có <code>at</code>, <code>channel</code>, <code>from_sys</code>, <code>status</code> (+ <code>template</code> nếu PTT có). Input nhận khung giờ (<code>from</code>/<code>to</code> dạng date-time). Mock + skill library + tài liệu hợp đồng đổi cùng lúc.</td><td><span class="pill p1">Must</span></td></tr>
@@ -130,6 +133,35 @@
       </div>
       <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
     </div>
+    <h3>Luồng 2.1.0 (chuẩn INC-08.1, 2026-11-23)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">s00a đọc ticket</span><span class="d">tài khoản người chạy; Monitor, updated</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s00r + s00c</span><span class="d">SĐT theo dòng W1; ngày dd/mm[/yyyy], giờ; nhập tay thắng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s00d khung</span><span class="d">±2h hoặc cả ngày (giờ VN)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s02 PTT → s03 quyết định</span><span class="d">đếm tin trong khung</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">need_info / ngoài phạm vi</span><span class="d">need_info: một thẻ W1-02 nhờ Requester bổ sung (không PL, không ảnh); ngoài phạm vi: dừng degraded; UC không ghi Jira</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode good"><span class="t">s05 chữ + s05h ảnh</span><span class="d">reply_result / reply_cause / ticket_note; bảng tin, không SĐT</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s06 MỘT phiếu W1-02</span><span class="d">system_sent: không PL · not_sent: PL2.3 + VietHQ3</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Thẻ nghiệp vụ SR-13.1 (đề xuất, chờ AMS xác nhận)</h3>
+    <ul>
+      <li><b>Mục tiêu.</b> Khách báo không thao tác mà vẫn nhận SMS/ZNS/OTP: kiểm PTT hệ thống có gửi tin tới SĐT đó không, tin từ nguồn nào.</li>
+      <li><b>Dữ liệu.</b> Bắt buộc: SĐT khách, ngày nhận tin (W1-01 hỏi Requester khi thiếu SĐT theo bảng chung). Tuỳ chọn: giờ (có ⇒ ± 2 tiếng, không ⇒ cả ngày, giờ VN). Phạm vi: TADS, VADS.</li>
+      <li><b>Đọc / ghi.</b> Đọc ticket (tài khoản người chạy) và PTT (chỉ đọc). UC không ghi; mọi ghi Jira qua phiếu W1-02 sau khi Monitor duyệt.</li>
+      <li><b>Quy tắc.</b> ≥ 1 tin ⇒ <code>system_sent</code> (trả Requester giờ · kênh · nguồn, không SĐT; phiếu không PL). 0 tin ⇒ <code>not_sent</code> (PL2.3, VietHQ3, TADS và VADS như nhau). PTT lỗi ⇒ dừng báo rõ.</li>
+      <li><b>Ca nghiệm thu</b> (= golden): giờ 09:33 + 6 tin ⇒ khung 07:33–11:33, system_sent · chỉ ngày + 1 tin ⇒ cả ngày · không tin ⇒ not_sent PL2.3/VietHQ3 · 23:10 ⇒ tới 01:10 hôm sau · ngày + giờ đọc từ chữ ticket «9h15 ngày 19/10» ⇒ 07:15–11:15 · thiếu ngày ⇒ need_info, 0 lời gọi PTT, 0 ghi, một thẻ W1-02 hỏi Requester · «đơn 15/10 … nhận tin 19/10» ⇒ need_info nêu hai ngày · «25/12» trên ticket tạo 20/10/2026 ⇒ 2025-12-25 · FADS ⇒ ngoài phạm vi · PTT lỗi ⇒ failed.</li>
+    </ul>
 
     <h3>Harness component (G0)</h3>
     <table>
@@ -174,6 +206,8 @@
       <tr><td>Bằng chứng Bước 4.2</td><td>Ảnh chụp màn PTT</td><td>Bảng log trong comment</td><td>Ticket mẫu không có file đính kèm; AMS trả bằng chữ.</td></tr>
       <tr><td>SĐT trong comment</td><td>AMS có ghi SĐT</td><td>Không ghi</td><td>SĐT đã có trong ticket; bớt dữ liệu cá nhân, không đổi nghĩa. Quyết định tự chọn.</td></tr>
       <tr><td>Câu hỏi IP đăng nhập (TADS-66905)</td><td>AMS không trả</td><td>Không làm</td><td>Ngoài SR-13.1.</td></tr>
+      <tr><td>Có tin (Bước 8)</td><td>AMS trả Requester thẳng</td><td>Một phiếu W1-02 không PL (Monitor duyệt) → W1-04 trả Requester</td><td>Chuẩn INC-08.1 (một phiếu mỗi ticket). Chờ AMS (OQ-A).</td></tr>
+      <tr><td>Bằng chứng khi không có tin</td><td>Ảnh PTT trống</td><td>Ảnh bảng một dòng «Không có tin trong khung»</td><td>Dựng từ dữ liệu lượt. Chờ AMS (OQ-B).</td></tr>
     </table>
 
     <h3>Autonomous Decisions</h3>
@@ -187,10 +221,18 @@
       <li>Bàn giao W1-04 mang <code>result</code> = tối đa 20 tin (giờ · kênh · nguồn · trạng thái, không SĐT); W1-02 mang <code>ticket_note</code> một câu «không có tin trong khung» + PL + người phụ trách. Bằng chứng R-9 là bảng chữ, chưa có ảnh.</li>
       <li>Ticket chỉ có ngày ⇒ tra cả ngày (theo đề nghị trong phiên 2026-11-18).</li>
       <li>Comment không ghi SĐT.</li>
-      <li>Trả mã nguồn (FROMSYS) nguyên văn, không map sang tên thao tác: 3 ticket mẫu AMS cũng chỉ trả mã và Requester đã nhận.</li>
+      <li>Trả mã nguồn gửi nguyên văn, không map sang tên thao tác: 3 ticket mẫu AMS cũng chỉ trả mã và Requester đã nhận. Chữ người đọc không ghi tên cột kỹ thuật (FROMSYS); trạng thái tin map sang tiếng Việt (delivered «đã tới máy khách», sent «đã gửi», failed / error «gửi lỗi», pending «đang chờ gửi», giá trị khác giữ nguyên).</li>
       <li>Review pass 1: W1-04 nhận thêm <code>cause</code> = «Hệ thống phát tin đã gửi các tin trên tới số khách; nguồn gửi: &lt;các mã FROMSYS, sắp xếp, không trùng&gt;» (dựng từ tin của lượt, không do model viết) vì cổng trả lời của W1-04 (<code>s01b_reply_check</code>) chặn khi thiếu nguyên nhân. <code>keep_status</code> không đặt: sau khi Monitor duyệt comment, ticket chuyển trạng thái như mọi bàn giao W1-04 bình thường.</li>
       <li>Review pass 1: <code>s02b_count</code> đọc <code>${s02_list_messages.messages}</code> không có <code>?</code> (bước chỉ chạy sau <code>s02</code> nhờ guard), để câu trả lời thiếu danh sách tin dừng lượt thay vì đếm thành 0 tin ⇒ <code>not_sent</code>.</li>
       <li>Rebase lên <code>ci</code> 72f19c5d (#2259): bàn giao W1-02 xin một phiếu mỗi ticket (<code>item_key</code> <code>${issue_key}:conclusion</code>, <code>single_card</code>, <code>business_keys</code> [assignee, pl], <code>workflow_handoff</code> 1.3.0). Không có <code>item_version</code> vì workflow không đọc ticket Jira, không có <code>monitor</code> vì lượt không chọn Monitor; giống SR-02.1 / SR-03.1.</li>
+      <li><b>2.1.0 (2026-11-23).</b> PTT giữ <code>skill_owner_secret</code> (phương án A, chủ duyệt): PTT chưa có trên aegis, khoá là khoá Budibase của Monitor (OQ-3), không phải SSO; server <code>ptt-notify</code> dùng chung với INC-10.1 / SR-15.1 nên không đổi. Khi aegis có server PTT thì đặt <code>mcp_server_strategies</code> theo transport thật.</li>
+      <li>Ngày / giờ đọc ngay trong UC (<code>s00c</code>), không thêm dòng ngày vào bảng W1 <code>ams_required_fields</code> (bảng W1 do người khác giữ; đề xuất diff W1 đang chờ chủ). SĐT dùng đúng dòng SR-13.1 của bảng W1 (pattern ở dữ liệu, không trong biểu thức). Năm vắng ⇒ năm của <code>created</code>; ngày không có thật (vd 31/02) ⇒ coi như thiếu.</li>
+      <li>Pattern ngày <code>(?&lt;!\d)(0?[1-9]|[12]\d|3[01])\s*[/.\-]\s*(0?[1-9]|1[0-2])(?:\s*[/.\-]\s*(\d{4}|\d{2}))?(?!\d)</code>; giờ <code>(?&lt;![\d:])([01]?\d|2[0-3])\s*(?:h|:|g)\s*([0-5]\d)(?!\d)</code>: lookbehind <code>[\d:]</code> để «10:20:30» không đọc thêm «20:30». Giới hạn đã biết: giờ trong timestamp ISO «…T08:30» vẫn khớp (chữ ticket hiếm có). Ngày nhập tay: dạng ISO <code>yyyy-MM-dd</code> trước, rồi dd/mm[/yyyy] (W1-01 chuyển cả hai dạng); ngày nhập tay coi là chữ (<code>dt_text</code> trên cột chữ bị engine từ chối ⇒ tách <code>s00c</code> chữ ISO và <code>s00d</code> có <code>column_formats</code>).</li>
+      <li>Trạng thái mới <code>need_info</code> thay <code>missing_info</code>: UC không tự comment; W1-01 hỏi khi thiếu dòng của bảng W1 (hiện chỉ SĐT). Ngày chưa có dòng ở bảng W1 (U4 chờ chủ) nên W1-01 coi ticket đủ ⇒ UC phải tự đưa <code>need_info</code> tới người: MỘT thẻ WF-W1-02 (khuôn INC-21.1 need_info: không PL ⇒ W1-02 giữ trạng thái, ghi chú + phản hồi Requester sau khi AMS duyệt, không ảnh vì chưa tra PTT). Câu nêu đúng phần thiếu («SĐT khách hàng», «ngày nhận tin», hoặc «ngày khách nhận tin (ticket nêu nhiều ngày: 15/10, 19/10)»).</li>
+      <li>Ngày đọc từ ticket: dd/mm luôn là ngày; «-» / «.» chỉ là ngày khi có năm hoặc đứng sau «ngày» / «hôm» (không đọc «2-3 tin», «1-2 lần», «3.5»). Mẫu ≤ 200 ký tự (trần <code>regex_extract</code>, quá thì trả rỗng im lặng — test ghim). Quét mọi ngày dạng dd/mm (tách theo «/») và ba ngày đầu dạng bất kỳ: có ≥ 2 ngày khác nhau mà không nhập ngày lúc chạy ⇒ need_info «Chưa rõ ngày khách nhận tin (ticket nêu nhiều ngày: …)». Ngày không ghi năm: năm tạo ticket, hoặc năm trước nếu ngày/tháng sau ngày tạo ticket.</li>
+      <li>SĐT có trong bản ghi lượt ở bước đọc / trích (<code>s00a</code>, <code>s00r</code>, <code>s00c</code>) vì chữ ticket có SĐT, như W1-01. Ghim lại: SĐT không vào bước soạn chữ (<code>s05</code>), ảnh (<code>s05h</code>), phiếu (<code>s06</code>). Golden dùng SĐT che <code>090****131</code> nên ca «SĐT đọc từ ticket» chỉ có test pattern, không có ca golden (cổng PII của golden quét cả bản ghi lượt).</li>
+      <li>Tiêu đề ảnh là chuỗi tĩnh «Log gửi tin PTT trong khung giờ khách báo» (<code>pack_lint user_text</code> quét đệ quy chữ phụ thuộc của tiêu đề); <code>ticket_note</code> không có «người phụ trách» (ghi chú ticket chuẩn).</li>
+      <li>Có tin ⇒ <code>system_sent</code> vẫn qua phiếu W1-02 (không PL, W1-02 giữ trạng thái như #2393) thay vì bàn giao W1-04 trực tiếp: một phiếu mỗi ticket, Monitor duyệt trước khi trả Requester. Hai dòng <code>system_sent</code> trong <code>ams_w2_conclusions</code> 1.31.0 để lượt tra được dòng bảng cho cả hai kết luận.</li>
     </ul>
 
     <h3>Technology verification</h3>
@@ -214,6 +256,8 @@
       <tr><td>T-6</td><td>Golden <code>wf_ams_sr_13_1.jsonl</code> (6 ca ở §Design) + test pack W2 chạy trên EKS (<code>scripts/test-eks.sh</code>).</td><td>M</td><td>T-5</td><td>🔄 golden 7 ca + test pack ✅ offline; chạy trên EKS chờ kubeconfig</td></tr>
       <tr><td>T-7</td><td>Chuyển <code>ptt-notify</code> từ mock sang aegis trên CI; E2E qua ingress trên TADS-67171, TADS-67172.</td><td>M</td><td>T-3, T-6</td><td>⬜</td></tr>
       <tr><td>T-8</td><td>Senior review (G8), scan (G9), MR vào <code>ci</code>.</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>2.1.0 chuẩn INC-08.1: đọc ticket + bảng W1, <code>need_info</code> không ghi Jira, một phiếu W1-02, ảnh bằng chứng, bảng 1.32.0 (rebase lên ci ebef180b, trên 2.0.2 #2367 và bảng 1.31.0 #2433), golden 14 ca, test pack; sửa REVIEW (need_info → thẻ W1-02, nhiều ngày, năm, chữ người đọc; f298f435: SĐT +84 / nhiều SĐT, giờ trơn / nhiều giờ, ngày lồng, ngày không hợp lệ).</td><td>M</td><td>T-6</td><td>🔄 code + golden + test xanh offline; MR !746 (Draft); pytest EKS chưa chạy lại (máy thiếu RAM). R-2 ❌ cho tới khi chủ duyệt U4 (dòng ngày nhận tin ở bảng W1 <code>ams_required_fields</code>): trong lúc chờ, ngày thiếu đi thẻ W1-02 của UC thay vì W1-01 hỏi trước. Giữ MR tới khi U4 chốt.</td></tr>
+      <tr><td>T-10</td><td>Kịch bản E2E #3 (chưa Monitor ⇒ duyệt ⇒ sang UC): HỎNG ở W1 — sau khi duyệt thẻ gắn Monitor, W1-02 ghi nhãn <code>Oshin</code>, W1-01 chạy lại dừng «Ticket đã giao team dự án (nhãn Oshin) — không tự chạy lại …» (<code>run_7c511a1bbe1c403c</code>, <code>run_3c0eededc390426d</code>). Phạm vi W1, chờ chủ.</td><td>W1 owner</td><td>—</td><td>❌</td></tr>
     </table>
     <p class="muted">T-4…T-6 làm được ngay trên mock. T-7 bị chặn bởi T-1…T-3. Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -225,6 +269,15 @@
       <li>R-4, R-5: <code>tools/list</code> + một lời gọi <code>list_messages</code> qua aegis CI bằng khoá Monitor; kiểm output không có SĐT, không có nội dung OTP.</li>
       <li>R-7…R-9: E2E qua ingress <code>ci-agentos.frt.vn</code> trên 2 ticket test, đọc lại comment W1-04 / W1-02 trên Jira.</li>
     </ul>
+    <h3>Tái hiện live trên ci (Pha 1, 2026-11-23, bản 2.0.1 đang deploy)</h3>
+    <table>
+      <tr><th>Ticket [AI TEST]</th><th>W1-01</th><th>Quan sát</th></tr>
+      <tr><td>TADS-67453 (đủ SĐT + ngày)</td><td><code>run_b7ac2301f7e24255</code></td><td>Trích được SĐT + ngày; dừng «Ticket chưa có Monitor»; thẻ W1-02 <code>run_3a15fafa5d044779</code> duyệt (gắn Monitor test) ⇒ W1-01 chạy lại <code>run_7c511a1bbe1c403c</code> dừng «Ticket đã giao team dự án (nhãn Oshin) — không tự chạy lại …», UC không chạy (T-10).</td></tr>
+      <tr><td>TADS-67454 (thiếu ngày)</td><td><code>run_b616a1a93ba14639</code></td><td><code>customer_phone</code> trích ra rỗng dù có trong mô tả; thẻ <code>run_8b8f8ddf33814798</code> duyệt ⇒ <code>run_3c0eededc390426d</code> dừng như trên.</td></tr>
+      <tr><td>TADS-67455 (chưa Monitor)</td><td><code>run_25f112bedbf140e3</code></td><td>SĐT + ngày trích rỗng dù đủ chữ; thẻ <code>run_f0fac685b9654274</code> chưa duyệt.</td></tr>
+    </table>
+    <p class="muted">Lỗi gốc 2.0.1 (E2E 2026-11-19, <code>run_f5b436f41db0451a</code>): hub từ chối «thiếu đầu vào bắt buộc 'customer_phone'», lượt W1-01 không comment. 2.1.0 bỏ bắt buộc và tự đọc ticket.</p>
+
     <h3>So với AMS làm tay</h3>
     <table>
       <tr><th>Ticket test</th><th>Dựng từ</th><th>Kết quả AMS trên ticket gốc</th><th>Hệ thống phải ra</th></tr>
@@ -242,6 +295,9 @@
       <tr><td>OQ-2</td><td>Project và Assignee</td><td>TADS + VADS; VADS cùng PL (PL2.3) và Assignee với TADS (AMS, sr-13.1-Q-2)</td><td>2026-11-18</td></tr>
       <tr><td>OQ-3</td><td>Tài khoản PTT của Monitor có tạo được khoá API Budibase không? (Budibase có thể giới hạn khoá API theo vai trò người dùng.) Không được thì cần chủ PTT cấp khoá chỉ đọc cho tài khoản dịch vụ.</td><td>—</td><td>—</td></tr>
       <tr><td>OQ-4</td><td>B ký điểm lệch "đầu vào bắt buộc chỉ SĐT + ngày" (bảng điểm lệch).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-A</td><td>Có tin (<code>system_sent</code>): phiếu W1-02 không PL, giữ trạng thái, Monitor duyệt rồi mới trả Requester — đúng ý AMS?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-B</td><td>Không có tin: ảnh bằng chứng là bảng một dòng «Không có tin trong khung &lt;khung&gt;» — AMS có cần ảnh này không?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-C</td><td>Ngày dạng ISO trong chữ ticket hay «hôm qua» có cần nhận không? (Hiện: chỉ dd/mm[/yyyy] trong chữ; ISO chỉ khi nhập tay.)</td><td>—</td><td>—</td></tr>
     </table>
   </section>
 
@@ -273,6 +329,9 @@
     </table>
     <p><b>Đã kiểm, không có lỗi:</b> khung ±2 tiếng, cả ngày 00:00:00–23:59:59, qua nửa đêm (23:10 ⇒ 21:10 … 01:10 hôm sau); PTT lỗi ⇒ bước <code>s02</code> hỏng, lượt <code>failed</code>, không thành <code>not_sent</code>; SĐT chỉ có ở lời gọi PTT (test), không ở comment, <code>derive</code>, bàn giao; phạm vi / PL / người phụ trách là dữ liệu bảng (test); bộ sinh chỉ cho fragment thay workflow nháp khi overlay đã <code>deploy: false</code> (pack 20 workflow, chỉ <code>wf_ams_sr_13_1</code> đổi, thứ tự các workflow khác giữ); <code>list_messages</code> 1.1.0 giữ hợp đồng I/O của 1.0.0, <code>wf_ams_inc_10_1</code> và <code>wf_ams_sr_15_1</code> không đổi hành vi (golden SR-15.1 chỉ thêm <code>from_sys: WebVaccine</code> vì golden so cả danh sách tin mà mock mặc định nay có <code>from_sys</code>: đúng, giữ); khoá bảng <code>use_case, project, conclusion</code> ↔ cột bảng; đầu vào W1-02 (<code>assignee, issue_key, issue_type, pl, project_key, ticket_note</code>) đều được khai báo.</p>
     <p><b>Kết quả test (offline, <code>--noconftest</code>):</b> xem bảng trong báo cáo review; không có đỏ mới so với nền sạch.</p>
+  
+    <h3>Pass 3 - 2026-11-23 (M tự rà trước REVIEW)</h3>
+    <p class="muted">Phạm vi: 2.1.0. Đã kiểm bằng lệnh: golden <code>wf_ams_sr_13_1.jsonl</code> 11 ca trên engine giả lập (fptshop + long_chau) strict 1.0, PII 0, evidence 1.0; <code>_broken</code> exit 1; <code>test_ams_2172_sr131_pack.py</code> 28 passed; <code>pack_lint</code> 0 finding; <code>check_pack_versions</code> rc 0. Biên W1-02: mọi khoá bàn giao nằm trong đầu vào khai báo của W1-02 (test). Lần chạy golden đầu bắt được <code>s00c</code> dùng <code>dt_text</code> trên cột chữ (engine từ chối, lượt <code>failed</code>) ⇒ sửa thành đọc chữ ISO + dd/mm. Senior review độc lập: chờ (ask REVIEW).</p>
   </section>
 
   <section class="card">
@@ -288,7 +347,32 @@
       <tr><td>G-6</td><td>Đã kiểm</td><td><code>test_s3_w2_pack.py</code>: danh sách thứ tự (<code>[:-7]</code>, 7 fragment), chú thích bảng 1.21.0 giữ đủ lịch sử, <code>own</code> có INC-19.1 và SR-13.1, tập <code>assignee</code> chốt đúng 2 dòng SR-13.1. Spec không còn tên máy PTT (chỉ còn <code>ci-agentos.frt.vn</code>, máy dev của AgentOS).</td><td>Không lỗi.</td></tr>
     </table>
     <p><b>Kết quả test (offline, <code>--noconftest</code>):</b> <code>test_ams_2172_sr131_pack.py</code> 13 passed · <code>test_2259_w1_02_handoff_keys.py</code> 4 passed · <code>test_2259_handoff_single_card.py</code> 36 passed + 36 error (thiếu fixture <code>pg_store</code> vì <code>--noconftest</code>, cần PG trên EKS) · <code>test_s3_w2_pack.py</code> 29 passed, 1 skipped, 1 failed + 2 error (đúng danh sách đỏ đã biết) · <code>test_s1d_finish.py</code> 55 passed, 1 skipped, 4 failed (đúng 4 đỏ đã biết) · <code>test_s3_w2_golden.py -k sr_13_1</code> 3 passed · ruff sạch trên <code>_pack_from_template_finish.py</code>, <code>_pack_from_template_include.py</code>, <code>test_s3_w2_pack.py</code>, <code>test_s1d_finish.py</code>. Không có đỏ mới. Không sửa mã trong lượt này.</p>
-  </section>
+      <h3>Pass 4 - 2026-11-23 (REVIEW e4c10613, sửa)</h3>
+    <ul>
+      <li>[P2] Rebase lên ci cf8254d4 (#2420 #2427 #2428 #2429); bảng ci vẫn 1.30.0 ⇒ giữ 1.31.0. Comment SR-13.1 bỏ «Kết luận:» theo #2428 / #2429.</li>
+      <li>[P1] <code>test_ams_2333_required_data.py</code>: thêm <code>wf_ams_sr_13_1</code> vào danh sách workflow đọc <code>ams_required_fields</code>.</li>
+      <li>[P1] R-2: ticket có SĐT, thiếu ngày ⇒ W1-01 coi đủ, UC dừng im. Sửa trong UC: <code>need_info</code> → <code>s06_handoff</code> (guard thêm need_info; <code>s05h_evidence</code> chỉ khi đã tra PTT), +2 dòng bảng <code>SR-13.1 · need_info</code>. R-2 vẫn ❌ tới khi chủ duyệt U4.</li>
+      <li>[P2] Ngày: tìm ngày khác ngày đầu trong chữ (tối đa 3 lượt bóc) ⇒ nhiều ngày khác nhau ⇒ need_info; golden <code>two_dates_in_ticket_need_info</code>.</li>
+      <li>[P2] Chữ người đọc: bỏ «(FROMSYS)», «Kết luận:», «lượt», «không phải ảnh chụp màn hình»; trạng thái tin tiếng Việt.</li>
+      <li>[P3] Ảnh «tối đa 20 tin»; năm trước khi ngày sau ngày tạo (golden <code>date_after_created_is_last_year</code>); bỏ «(#2403)» khỏi tiêu đề bước.</li>
+    </ul>
+    <h3>Pass 5 - 2026-11-23 (REVIEW pass 2 của điều phối viên @ 9f7f5e6c: PASS, 0 P0–P1)</h3>
+    <ul>
+      <li>[P2] Mẫu ngày bắt nhầm khoảng / số thập phân («2-3 tin», «1-2 lần», «3.5») ⇒ «-» / «.» cần năm hoặc «ngày» / «hôm»; thêm 5 ca vào <code>DATE_FIXTURES</code> + test trần 200 ký tự.</li>
+      <li>[P2] Ghi chú need_info bỏ «rồi chạy lại».</li>
+      <li>[P3] Quét hết ngày dd/mm (không chỉ 3); phản hồi need_info bỏ «để AMS tra log»; ca mơ hồ viết «Chưa rõ ngày …» thay «thiếu ngày» (cột <code>need_text</code>).</li>
+      <li>Ghi chú MR: <code>scripts/.ticket-note-baseline.tsv</code> chỉ bỏ dòng SR-13.1 <code>s06b_handoff_project</code>; 4 dòng INC-15.x thừa đã do ci dọn (sửa ở Pass 6).</li>
+    </ul>
+    <h3>Pass 6 - 2026-11-23 (senior review của điều phối viên @ f298f435: 0 P0–P1, 5 P2 + 2 P3 — đã sửa)</h3>
+    <ul>
+      <li>[P2] <code>rest_1</code> / <code>rest_2</code>: <code>text_replace(…, 1)</code> — «ngày 5/11 … ngày 15/11» không còn ra 2026-11-05. Phát hiện kèm: khoá ticket đã bỏ dấu nên <code>(?&lt;=[Nn]gày )</code> không bao giờ khớp ⇒ mẫu ngày thêm «ngay» / «hom» (181 ký tự, trần 200).</li>
+      <li>[P2] Giờ: so giờ thứ nhất với giờ thứ hai, cộng mẫu giờ trơn <code>bare_hour_pattern</code> («9h», «9 giờ», «9 gio») ⇒ <code>time_unclear</code> ⇒ không giờ ⇒ s00d tra cả ngày.</li>
+      <li>[P2] SĐT: chuẩn hoá bỏ khoảng / chấm / gạch / «+», «84» + 9 số ⇒ «0» + 9 số; đọc tới 3 SĐT trên ticket, ≥ 2 số khác nhau (sau chuẩn hoá) và không nhập lúc chạy ⇒ <code>phone_conflict</code> ⇒ <code>need_info</code>, câu không chứa số.</li>
+      <li>[P2] Test: <code>_s00c</code> chạy derivations thật (<code>derive_column</code>) — 4 dạng SĐT, hai SĐT, ngày lồng (3 dạng), hai giờ / giờ trơn, ngày không hợp lệ; golden +3 ca (ngày lồng, giờ trơn, 31/9).</li>
+      <li>[P3] Ngày có số mà không có thật ⇒ «Ngày nhận tin không hợp lệ (d/m)» thay «chưa có ngày».</li>
+      <li>[P3] Changelog + Pass 5 sửa câu dọn baseline cho đúng diff.</li>
+    </ul>
+</section>
 
 </div>
 </body>

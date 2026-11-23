@@ -101,7 +101,7 @@ def test_the_person_conclusions_carry_the_developer_as_data_the_others_carry_nob
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("PL1.1", DEV_ASSIGNEE)
     for cid in ("missing_info", "no_book", "book_has_transactions"):  # ask back / tell the requester (the book is real, the sheet needs no clear): comment only, nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", "")
-    assert _table("ams_w2_conclusions")["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.26.0: INC-03.x epic TADS-18205 (#2383); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); ci already ships 1.22.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
+    assert _table("ams_w2_conclusions")["version"] == "1.32.0"  # 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.26.0: INC-03.x epic TADS-18205 (#2383); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); ci already ships 1.22.0 (SR-13.1, after 1.21.0 INC-13.1, 1.20.0 INC-19.1)
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 # ------------------------------------------------------------------------------- the golden (R-14)
 def test_the_golden_has_a_case_per_conclusion_and_runs_offline():
