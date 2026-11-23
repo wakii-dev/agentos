@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # scripts/ci/prod-env.sh — SOURCE (không chạy) ở before_script của mọi job prod-* trên runner
-# `agentos-prod-deploy` (.gitlab/ci/prod-cd.yml, docs/devops-deployment/prod-cd-gitlab.md).
+# `agentos-prod-deploy` (.gitlab/ci/prod-cd.yml).
 # Dựng môi trường cho scripts/deploy/*.sh; không chứa logic deploy.
 #
 #   1. env contract prod (scripts/deploy/lib/helm-args.sh) ← biến File AGENTOS_PROD_ENV_FILE

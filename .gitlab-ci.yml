@@ -23,7 +23,7 @@
 # only the post-merge jobs below — `close-merged-issues` (#1572) and `deploy-eks` (#1570). Every
 # other job's rules need RUN_CI, an MR event, the default branch, a schedule or a tag.
 #
-# Prod CD (docs/devops-deployment/prod-cd-gitlab.md): while the protected project variable
+# Prod CD (.gitlab/ci/prod-cd.yml): while the protected project variable
 # PROD_CD_ENABLED is "true", a push to protected `main` (= a merged MR ci → main) creates a
 # RUN_CI=true pipeline: the whole assurance suite + the prod-* jobs of the include below (every
 # one of them gated on the same rule; checked by scripts/ci/assurance_ci.py). Switch unset ⇒ a

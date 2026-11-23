@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # CD prod AgentOS v3 (EKS han1a-prod-agentos).
-# Tài liệu: docs/devops-deployment/prod-cd-gitlab.md · RBAC: infra/eks/prod-ci-deployer.yaml.
+# RBAC: infra/eks/prod-ci-deployer.yaml (DevOps). Biến CI, công tắc, rollback: header file này + MR mô tả.
 #
 # Nạp bằng `include: - local: .gitlab/ci/prod-cd.yml` trong .gitlab-ci.yml, kèm rule workflow
 # đầu tiên (push `main` protected + PROD_CD_ENABLED ⇒ RUN_CI=true). Hợp đồng assurance
@@ -127,7 +127,7 @@ prod-render:
     expire_in: 30 days
 
 # Preflight chỉ-đọc trên cluster prod; quét CRITICAL theo đúng digest sẽ deploy.
-# CÒN MỞ (docs/devops-deployment/prod-cd-gitlab.md §4): Role DevOps (infra/eks/prod-ci-deployer.yaml)
+# CÒN MỞ: Role DevOps (infra/eks/prod-ci-deployer.yaml)
 # không có quyền cho 5 check của preflight.sh — CRD ESO (:121), SecretStore (:145), StorageClass
 # (:155), pod istio-system (:167), Gateway istio-system (:192) — và preflight.sh không có cờ skip
 # (chỉ --skip-images). Job này (và deploy-prod.sh --apply, :154) FAIL tới khi DevOps cấp quyền tối

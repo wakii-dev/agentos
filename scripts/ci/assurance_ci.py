@@ -28,7 +28,7 @@ RUN_CONDITION = '$RUN_CI == "true"'
 # The ONE workflow exception (rules P8, #1570/#1572): a push to `ci` (= a merged MR) creates a
 # pipeline for the post-merge jobs. It may only ever admit jobs whose OWN rules decide to run.
 POST_MERGE_CONDITION = '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
-# Prod CD (D3, docs/devops-deployment/prod-cd-gitlab.md) — the ONE owner-approved widening:
+# Prod CD (D3, .gitlab/ci/prod-cd.yml) — the ONE owner-approved widening:
 # exactly one local include, and a workflow rule that turns a push to protected `main` into a
 # RUN_CI=true pipeline only while the PROD_CD_ENABLED switch is on. Everything else stays closed.
 PROD_CD_INCLUDE = ".gitlab/ci/prod-cd.yml"
