@@ -79,7 +79,7 @@ def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusi
     seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
             for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
     assert seen == CONCLUSIONS
-    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media"}
+    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "read_error"}
 
 
 def test_every_case_seeds_a_ticket_of_its_own_with_or_without_media():
@@ -307,8 +307,7 @@ def _unresolved_goes_on(steps):
     (_case_sensitive, {"inc023_uppercase_jpg_continues"}),
     (_empty_slug_beats_the_lookup, {"inc023_data_ok_sku", "inc023_web_image_missing_by_sku"}),
     (_variants_images_ignored, {"inc023_data_ok_images_only_under_variants"}),
-    (_unresolved_goes_on, {"inc023_unresolved_unknown_sku", "inc023_unresolved_unknown_link",
-                           "inc023_unresolved_name_only", "inc023_unresolved_category_link"}),
+    (_unresolved_goes_on, {"inc023_unresolved_unknown_sku", "inc023_unresolved_name_only"}),
     (_link_host_not_anchored, {"inc023_unresolved_foreign_host"}),
     (_no_conclusion_guard, set(NO_MEDIA)),
     (_no_lookup_guard, {"inc023_data_ok_link", "inc023_data_ok_link_with_sku_and_slash"}),
@@ -392,7 +391,8 @@ def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product
     assert files["inc023_data_ok_link"] == ["web", "cms"]
     assert files["inc023_web_image_missing"] == ["web", "cms"]
     assert files["inc023_unresolved_unknown_sku"] == ["web"]
-    assert set(files) == {c for c in cases if c not in NO_MEDIA}
+    # no media and a read error (degraded, nothing concluded) produce no evidence image
+    assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c}
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
@@ -430,15 +430,13 @@ def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unres
     assert run["approvals"] == []
 
 
-def test_the_lookup_blocked_flag_blocks_every_read_error_but_an_unknown_product():
-    """An unknown product is a 404, which the gateway reports as `http` (the golden unresolved cases): that stays
-    product_unresolved (AD-18). Every other reason of the variant read (sso_relogin, sso_required, auth, timeout,
-    policy, …) blocks the conclusion: a read that did not happen is never "the product does not exist"."""
-    from services.runtime.tools.mcp_requester_identity import SIGN_IN_REASONS
+def test_every_read_error_of_the_variant_read_blocks_the_conclusion_http_included():
+    """#2447 (FADS-52532): the hub reports a 404, a 5xx and an expired session alike as tool_error `http`. Letting
+    `http` through made an unreadable page the conclusion product_unresolved, commented to the requester. Every
+    tool_error blocks (the run is degraded with the reason); product_unresolved needs a read that SUCCEEDED."""
     facts = _steps(load_pack(PACK_ID))["s02b_facts"]["params"]["derivations"]
     expr = next(d["expr"] for d in facts if d["as"] == "lookup_blocked")
-    assert expr == "cell_text(col['variant_error']) not in ['', 'http']"
-    assert "http" not in SIGN_IN_REASONS and SIGN_IN_REASONS  # the two sign-in reasons are covered by "not http"
+    assert expr == "cell_text(col['variant_error']) != ''"
     detect = _steps(load_pack(PACK_ID))["s03a_detect"]
     assert "lookup_blocked" in detect["guard"]
     assert detect["degrade_when_skipped"]["unless"] == "not " + HAS_MEDIA
