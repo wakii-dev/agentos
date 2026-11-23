@@ -215,7 +215,7 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.29.0"  # 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
+    assert extension["version"] == table["version"] == "1.30.0"  # 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

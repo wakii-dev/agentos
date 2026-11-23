@@ -137,7 +137,7 @@ def test_the_rules_conclude_exactly_once_per_state():
 
 def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_the_monitor():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.29.0"  # 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
+    assert table["version"] == "1.30.0"  # 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"]) for r in table["rows"]
             if r["use_case"] == "INC-13.1"] == [
         ("ready", "PL1.1", "payment", ["PayNT"], "TADS-1079"), ("data_mismatch", "PL1.1", "payment", ["PayNT"], "TADS-1079"),

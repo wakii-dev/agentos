@@ -32,7 +32,8 @@
     "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho.",
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
     "#2414 (2026-11-23, E2E TADS-67442 + Kiro rà luật mới): wf_ams_inc_06_1 2.1.0 — thêm trạng thái order_shipment_mismatch (Bước 4.2: đơn RSA Completed mà vận đơn shipment chưa delivered, hoặc Cancelled mà vận đơn chưa huỷ / hoàn) ⇒ Bước 5, ams_w2_conclusions 1.28.0 thêm dòng TADS · INC-06.1 order_shipment_mismatch (chưa PL / đội, AMS chọn); INC-07.1 2.1.2 / INC-14.1 2.0.5 / INC-19.1 2.1.2 khai ô voucher_code (handoff_only) vì WF-W1-01 truyền voucher_code cho mọi đích — thiếu ô thì lượt chuyển từ W1-01 bị từ chối (chỉ chạy được từ chat).",
-    "#2416 (2026-11-23, vận hành test luồng tay INC-13.1 TADS-67484): ams_w2_conclusions 1.29.0 — TADS · INC-13.1 ready / data_mismatch ⇒ pl PL1.1 + epic TADS-1079 «1.3.AMS. Lệch quỹ»; missing_fields (trả Monitor) ⇒ epic TADS-1079, không PL. wf_ams_inc_13_1 2.1.0 truyền epic sang WF-W1-02."
+    "#2416 (2026-11-23, vận hành test luồng tay INC-13.1 TADS-67484): ams_w2_conclusions 1.29.0 — TADS · INC-13.1 ready / data_mismatch ⇒ pl PL1.1 + epic TADS-1079 «1.3.AMS. Lệch quỹ»; missing_fields (trả Monitor) ⇒ epic TADS-1079, không PL. wf_ams_inc_13_1 2.1.0 truyền epic sang WF-W1-02.",
+    "#2417 (2026-11-23): GỠ luật order_shipment_mismatch của #2414 (giả định của dev, chưa qua AMS) — E2E CI TADS-67485: đơn LCD đang giao (RSA Completed, vận đơn inDelivered — luồng bình thường) bị báo lệch. wf_ams_inc_06_1 2.2.0 trở về so RSA hiển thị ↔ vận đơn; ams_w2_conclusions 1.30.0 bỏ dòng TADS · INC-06.1 order_shipment_mismatch. Luật lệch thêm chờ AMS trả lời (hỏi group 23/11)."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -214,7 +215,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.29.0",
+        "version": "1.30.0",
         "columns": [
           {
             "name": "team",
@@ -1030,20 +1031,6 @@
             "use_case": "INC-06.1",
             "project": "TADS",
             "conclusion": "shipment_missing",
-            "pl": null,
-            "in_masterdata": false,
-            "labels": [],
-            "team": null,
-            "priority": null,
-            "assignee": null,
-            "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
-          },
-          {
-            "use_case": "INC-06.1",
-            "project": "TADS",
-            "conclusion": "order_shipment_mismatch",
             "pl": null,
             "in_masterdata": false,
             "labels": [],
