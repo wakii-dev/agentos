@@ -22,8 +22,20 @@
 # ONE exception (rules P8.1/P8.2): a push to `ci` (= a merged MR) creates a pipeline that holds
 # only the post-merge jobs below — `close-merged-issues` (#1572) and `deploy-eks` (#1570). Every
 # other job's rules need RUN_CI, an MR event, the default branch, a schedule or a tag.
+#
+# Prod CD (docs/devops-deployment/prod-cd-gitlab.md): while the protected project variable
+# PROD_CD_ENABLED is "true", a push to protected `main` (= a merged MR ci → main) creates a
+# RUN_CI=true pipeline: the whole assurance suite + the prod-* jobs of the include below (every
+# one of them gated on the same rule; checked by scripts/ci/assurance_ci.py). Switch unset ⇒ a
+# push to `main` still creates no pipeline.
+include:
+  - local: .gitlab/ci/prod-cd.yml
+
 workflow:
   rules:
+    - if: '$PROD_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      variables:
+        RUN_CI: "true"
     - if: '$RUN_CI == "true"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
     - when: never
