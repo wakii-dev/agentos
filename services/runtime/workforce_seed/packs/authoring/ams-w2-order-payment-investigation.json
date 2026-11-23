@@ -12590,6 +12590,7 @@
               "monitor": "${monitor}",
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
+              "team_comment": "${s04d_ticket_text.rows_derived.0.ticket_note}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
@@ -12902,7 +12903,7 @@
               },
               {
                 "as": "block",
-                "expr": "join_text([x for x in [col['order_sentence'], col['voucher_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['order_sentence'], col['voucher_sentence'], col['points_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "keeps_w1_02",
@@ -12941,7 +12942,7 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id"
         }
       },
-      "version": "1.11.4",
+      "version": "1.11.5",
       "include_blocks": [
         {
           "block": "ams_ticket_intake",
@@ -13779,7 +13780,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['order_sentence'], col['exchange_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], col['order_sentence'], col['exchange_sentence'], col['points_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -13800,6 +13801,7 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
+              "team_comment": "${s04d_ticket_text.rows_derived.0.ticket_note}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
@@ -13821,7 +13823,7 @@
           "omit": true
         }
       },
-      "version": "2.2.7",
+      "version": "2.2.8",
       "result_steps": [
         {
           "step": "s04a_detect",
