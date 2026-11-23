@@ -221,7 +221,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.31.0",
+        "version": "1.32.0",
         "columns": [
           {
             "name": "team",
@@ -1020,6 +1020,62 @@
             "epic": "",
             "requester_reply_result": "",
             "requester_reply_cause": ""
+          },
+          {
+            "use_case": "SR-13.1",
+            "project": "TADS",
+            "conclusion": "system_sent",
+            "pl": "",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
+          },
+          {
+            "use_case": "SR-13.1",
+            "project": "VADS",
+            "conclusion": "system_sent",
+            "pl": "",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
+          },
+          {
+            "use_case": "SR-13.1",
+            "project": "TADS",
+            "conclusion": "need_info",
+            "pl": "",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chưa đủ thông tin để kiểm tra log gửi tin SMS / ZNS / OTP.",
+            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách)."
+          },
+          {
+            "use_case": "SR-13.1",
+            "project": "VADS",
+            "conclusion": "need_info",
+            "pl": "",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chưa đủ thông tin để kiểm tra log gửi tin SMS / ZNS / OTP.",
+            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách)."
           },
           {
             "use_case": "INC-06.1",
