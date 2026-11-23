@@ -2941,7 +2941,7 @@
             "derivations": [
               {
                 "as": "has_media",
-                "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['ticket_attachments'] or []) if a])"
+                "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), '^product-(web|cms)-run_') for a in (col['ticket_attachments'] or []) if a])"
               }
             ]
           }
@@ -2951,8 +2951,7 @@
             "rows": [
               {
                 "desc": "${s00a_jira_get_issue.output.description || ''}",
-                "ref": "${product_ref || ''}",
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
+                "ref": "${product_ref || ''}"
               }
             ]
           },
@@ -2990,18 +2989,6 @@
               {
                 "as": "resolvable",
                 "expr": "col['link_slug'] != '' or col['sku'] != ''"
-              },
-              {
-                "as": "monitor_email_text",
-                "expr": "cell_text(col['monitor_email'])"
-              },
-              {
-                "as": "has_monitor",
-                "expr": "1 if col['monitor_email_text'] != '' else 0"
-              },
-              {
-                "as": "lookup",
-                "expr": "[{'monitor_email': col['monitor_email_text']}] if col['has_monitor'] == 1 else []"
               }
             ]
           }
@@ -3010,52 +2997,24 @@
           "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.need_lookup",
           "params": {
             "sku": "${s00c_product_ref.rows_derived.0.sku}"
-          },
-          "for_each": {
-            "over": "${s00c_product_ref.rows_derived.0.lookup}",
-            "as": "mon",
-            "actor_from": "${mon.monitor_email}",
-            "max_items": 1,
-            "on_item_error": "fail"
           }
         },
         "s01b_get_product_variant": {
-          "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.items.0.slug)",
+          "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.slug)",
           "params": {
-            "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.items.0.slug}"
-          },
-          "for_each": {
-            "over": "${s00c_product_ref.rows_derived.0.lookup}",
-            "as": "mon",
-            "actor_from": "${mon.monitor_email}",
-            "max_items": 1,
-            "on_item_error": "fail"
+            "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.slug}"
           }
         },
         "s01c_get_product_images": {
-          "guard": "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug",
+          "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug",
           "params": {
-            "slug": "${s01b_get_product_variant.items.0.slug}"
-          },
-          "for_each": {
-            "over": "${s00c_product_ref.rows_derived.0.lookup}",
-            "as": "mon",
-            "actor_from": "${mon.monitor_email}",
-            "max_items": 1,
-            "on_item_error": "fail"
+            "slug": "${s01b_get_product_variant.slug}"
           }
         },
         "s02a_get_product_description": {
-          "guard": "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug",
+          "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug",
           "params": {
-            "slug": "${s01b_get_product_variant.items.0.slug}"
-          },
-          "for_each": {
-            "over": "${s00c_product_ref.rows_derived.0.lookup}",
-            "as": "mon",
-            "actor_from": "${mon.monitor_email}",
-            "max_items": 1,
-            "on_item_error": "fail"
+            "slug": "${s01b_get_product_variant.slug}"
           }
         },
         "s02b_facts": {
@@ -3072,13 +3031,13 @@
           "inputs": {
             "rows": [
               {
-                "attrs": "${s01c_get_product_images.items.0.variant.variantAttributes?}",
-                "multi": "${s01c_get_product_images.items.0.variants?}",
-                "primary": "${s01c_get_product_images.items.0.primaryImage?}",
-                "published": "${s02a_get_product_description.items.0.isPublished?}",
-                "variant_code": "${s01b_get_product_variant.items.0.code?}",
-                "variant_error": "${s01b_get_product_variant.items.0.tool_error?}",
-                "variant_slug": "${s01b_get_product_variant.items.0.slug?}"
+                "attrs": "${s01c_get_product_images.variant.variantAttributes?}",
+                "multi": "${s01c_get_product_images.variants?}",
+                "primary": "${s01c_get_product_images.primaryImage?}",
+                "published": "${s02a_get_product_description.isPublished?}",
+                "variant_code": "${s01b_get_product_variant.code?}",
+                "variant_error": "${s01b_get_product_variant.tool_error?}",
+                "variant_slug": "${s01b_get_product_variant.slug?}"
               }
             ]
           },
@@ -3120,20 +3079,16 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "Ticket chưa có Monitor — chưa tra Web/App FPTShop và CMS (các lần tra dùng phiên đăng nhập của Monitor). AMS gắn Monitor ở phiếu WF-W1-02 rồi chạy lại.",
-                "when": "s00b_media_check.rows_derived.0.has_media and not s00c_product_ref.rows_derived.0.has_monitor"
-              },
-              {
-                "reason": "Chưa đọc được trang sản phẩm ${product_ref} bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, chưa đăng nhập, hoặc hệ thống đọc báo lỗi), nên chưa kết luận — không phải sản phẩm không có trên web. Monitor đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
+                "reason": "Chưa đọc được trang sản phẩm ${product_ref} bằng phiên đăng nhập SSO (tài khoản công ty) của người chạy lượt này (phiên hết hạn, lượt tự động chưa có phiên, hoặc hệ thống đọc báo lỗi), nên chưa kết luận — không phải sản phẩm không có trên web. AMS đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại lượt này trong chat; nếu vẫn lỗi, báo quản trị hệ thống.",
                 "recheck": true,
                 "when": "s02b_facts.rows_derived.0.lookup_blocked"
               }
             ],
-            "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop bằng phiên đăng nhập SSO của Monitor ticket nên chưa kết luận. Monitor đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop), sau đó chạy lại.",
+            "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop bằng phiên đăng nhập SSO (tài khoản công ty) của người chạy lượt này nên chưa kết luận. AMS đăng nhập bằng tài khoản công ty (Đăng nhập FPTShop) rồi chạy lại lượt này trong chat.",
             "recheck": true,
             "unless": "not s00b_media_check.rows_derived.0.has_media"
           },
-          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and not s02b_facts.rows_derived.0.lookup_blocked",
+          "guard": "s00b_media_check.rows_derived.0.has_media and not s02b_facts.rows_derived.0.lookup_blocked",
           "inputs": {
             "facts": [
               {
@@ -3286,46 +3241,7 @@
               {
                 "as": "ticket_note",
                 "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text']"
-              },
-              {
-                "as": "image_title",
-                "expr": "'Kiểm tra sản phẩm trên web và CMS'"
               }
-            ]
-          }
-        },
-        "s03d_evidence": {
-          "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
-          "inputs": {
-            "filename": "product-evidence-${run_id}.png",
-            "rows": "${s03c_ticket_text.rows_derived}",
-            "source_note": "Nguồn: Web/App FPTShop và CMS",
-            "title": "${s03c_ticket_text.rows_derived.0.image_title}"
-          },
-          "params": {
-            "column_map": [
-              {
-                "as": "Sản phẩm",
-                "from": "product_text"
-              },
-              {
-                "as": "Tìm thấy trên web",
-                "from": "found_text"
-              },
-              {
-                "as": "Ảnh trên web",
-                "from": "web_text"
-              },
-              {
-                "as": "Cấu hình ảnh trên CMS",
-                "from": "cms_text"
-              }
-            ],
-            "columns": [
-              "Sản phẩm",
-              "Tìm thấy trên web",
-              "Ảnh trên web",
-              "Cấu hình ảnh trên CMS"
             ]
           }
         },
@@ -3335,8 +3251,7 @@
             "handoff_inputs": {
               "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
               "epic": "${s03b_conclusion.rows_mapped.0.epic?}",
-              "evidence_filename": "product-evidence-${run_id}.png",
-              "evidence_ref": "${s03d_evidence.report.ref?}",
+              "evidence_files": "${s03d_evidence_files.rows_derived.0.files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
@@ -3358,9 +3273,93 @@
             "reason": "Chưa chuyển WF-W1-02: không tra được câu trả lời theo kết luận trong bảng ams_w4_inc_02_3_conclusions; AMS bổ sung bảng rồi chạy lại.",
             "unless": "not s03a_detect.decisions.0.check_id"
           }
+        },
+        "s03d_evidence_web": {
+          "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
+          "inputs": {
+            "filename": "product-web-${run_id}.png",
+            "rows": "${s03c_ticket_text.rows_derived}",
+            "source_note": "Nguồn: Web/App FPTShop",
+            "title": "Thông tin sản phẩm trên Web/App FPTShop"
+          },
+          "params": {
+            "column_map": [
+              {
+                "as": "Sản phẩm",
+                "from": "product_text"
+              },
+              {
+                "as": "Tìm thấy trên web",
+                "from": "found_text"
+              },
+              {
+                "as": "Ảnh sản phẩm trên web",
+                "from": "web_text"
+              }
+            ],
+            "columns": [
+              "Sản phẩm",
+              "Tìm thấy trên web",
+              "Ảnh sản phẩm trên web"
+            ]
+          }
+        },
+        "s03d_evidence_cms": {
+          "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result and s02b_facts.rows_derived.0.found == 'yes'",
+          "inputs": {
+            "filename": "product-cms-${run_id}.png",
+            "rows": "${s03c_ticket_text.rows_derived}",
+            "source_note": "Nguồn: CMS FPTShop",
+            "title": "Cấu hình hình ảnh sản phẩm trên CMS"
+          },
+          "params": {
+            "column_map": [
+              {
+                "as": "Sản phẩm",
+                "from": "product_text"
+              },
+              {
+                "as": "Cấu hình ảnh trên CMS",
+                "from": "cms_text"
+              }
+            ],
+            "columns": [
+              "Sản phẩm",
+              "Cấu hình ảnh trên CMS"
+            ]
+          }
+        },
+        "s03d_evidence_files": {
+          "guard": "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result",
+          "inputs": {
+            "rows": [
+              {
+                "web_ref": "${s03d_evidence_web.report.ref?}",
+                "cms_ref": "${s03d_evidence_cms.report.ref?}",
+                "run": "${run_id}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "web_ref_text",
+                "expr": "cell_text(col['web_ref'])"
+              },
+              {
+                "as": "cms_ref_text",
+                "expr": "cell_text(col['cms_ref'])"
+              },
+              {
+                "as": "files",
+                "expr": "([{'ref': col['web_ref_text'], 'filename': 'product-web-' + cell_text(col['run']) + '.png'}] if col['web_ref_text'] != '' else []) + ([{'ref': col['cms_ref_text'], 'filename': 'product-cms-' + cell_text(col['run']) + '.png'}] if col['cms_ref_text'] != '' else [])"
+              }
+            ]
+          }
         }
       },
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [

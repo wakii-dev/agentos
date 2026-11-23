@@ -267,9 +267,9 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required" in steps["s03_evaluator"]["depends_on"]
-    assert _wf()["version"] == "1.60.2"  # #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.60.3"  # #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.1.4" and "ask" in [c["name"] for c in table["columns"]]
+    assert table["version"] == "1.1.5" and "ask" in [c["name"] for c in table["columns"]]
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():
@@ -310,7 +310,7 @@ def test_media_rows_follow_the_use_case_workflows_own_media_check():
     rows = _rows()
     media = {r["use_case"] for r in rows if r["source"] == "media_attachment"}
     image = {r["use_case"] for r in rows if r["source"] == "image_attachment"}
-    assert media == {"INC-08.1", "INC-11.1", "INC-21.1"}            # W2 accepts mp4 / mov
+    assert media == {"INC-02.3", "INC-08.1", "INC-11.1", "INC-21.1"}  # W2 / W4 accept mp4 / mov (INC-02.3: #2425)
     assert {"INC-03.1", "INC-03.2", "INC-07.1", "INC-14.1"} <= image  # sheet: image only
     skill = next(e for e in _load(PACKS / "library-ams-intake.json")["skills"]
                  if e["skill_id"] == "ams_ticket_required_check")
@@ -434,3 +434,43 @@ def test_one_ticket_text_feeds_the_verdict_and_the_facts(lib, case, uc, descript
         return  # a chat input exists only on the use case's own (MANUAL) run
     w1 = _run(lib, uc, text=description, comments=comments)["s03r_required"]["rows_derived"][0]
     assert int(w1["complete"]) == complete, case
+
+LINK_023 = ("||*Tên/mã sản phẩm*|https://fptshop.com.vn/may-tinh-xach-tay/"
+            "macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb|\n||*Mô tả*|lệch padding|")
+
+
+def test_inc_02_3_asks_the_reporter_once_for_the_error_media_and_the_product(lib):
+    """#2425 (sheet INC-02.3 inputs: «Tên/mã sản phẩm; ảnh chụp lỗi UI»): the data gate of W1-01 asks, not the use case.
+    The product test is the one s00c uses: a fptshop.com.vn link or a 6-12 digit SKU; a bare name is not enough."""
+    ok = _run(lib, "INC-02.3", text=LINK_023, attachments=IMG)
+    assert ok["s03r_required"]["rows_derived"][0]["complete"] == 1
+    assert ok["s03_evaluator"]["verdict"]["blocked"] == 0 and _guard("s07c_action", ok) is True
+    assert _run(lib, "INC-02.3", text="||*Tên/mã sản phẩm*|00930909|", attachments=IMG)[
+        "s03r_required"]["rows_derived"][0]["complete"] == 1
+
+    def missing(**kw):
+        got = _run(lib, "INC-02.3", **kw)
+        assert got["s03_evaluator"]["verdict"]["blocked"] == 1 and _guard("s07c_action", got) is False
+        assert [_guard(s, got) for s in ASK_STEPS] == [True, True]
+        return got["s03r_required"]["rows_derived"][0]["missing_text"]
+
+    assert missing(text=LINK_023) == "ảnh/clip lỗi đính kèm"
+    assert missing(text="||*Tên/mã sản phẩm*|iPhone 18 Pro 256GB|", attachments=IMG) == \
+        "link trang sản phẩm hoặc mã SKU trong dòng «Tên/mã sản phẩm»"
+    # review of !750 (P1): the gate must say what s00c can resolve — the VALUE OF THE «Tên/mã sản phẩm» ROW. A phone
+    # number, an order number or a ticket code elsewhere in the text is not a product reference
+    row_missing = "link trang sản phẩm hoặc mã SKU trong dòng «Tên/mã sản phẩm»"
+    for text in ("Đơn 31438240921793592086099 lệch padding",                                  # 23 digits
+                 "SĐT khách 0901234567, trang sản phẩm lệch padding",                       # phone, 10 digits
+                 "Đơn 31438240921 lệch padding",                                            # order, 11 digits
+                 "Ticket liên quan FADS-52313, mã 00930909 lệch padding",                   # SKU outside the row
+                 "||*Mô tả*|xem fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14|",          # link outside the row
+                 "||*Tên/mã sản phẩm*|fptshop.com.vn/may-tinh-xach-tay/macbook-pro-14|",    # no scheme: s00c refuses it
+                 "||*Tên/mã sản phẩm*|https://example.com/may-tinh-xach-tay/macbook|",      # foreign host
+                 "||*Tên/mã sản phẩm*|0901234567 lỗi padding|"):                            # more than the SKU
+        assert missing(text=text, attachments=IMG) == row_missing, text
+    # the label's Jira markup variants (h3, _, +, *) still count, as in the chat derive of the use case
+    for text in ("|h3. +_*Tên/mã sản phẩm*_+|00930909|", "||_Tên/mã sản phẩm_|00930909|",
+                 "||*Tên/mã  sản phẩm* |  00930909  |", "||*TÊN/MÃ SẢN PHẨM*|00930909|"):
+        assert _run(lib, "INC-02.3", text=text, attachments=IMG)["s03r_required"]["rows_derived"][0][
+            "complete"] == 1, text
