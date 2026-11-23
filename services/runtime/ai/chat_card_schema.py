@@ -297,7 +297,7 @@ _CARDS: dict[str, dict[str, Any]] = {
          "steps_total": {"type": "integer", "minimum": 0},
          "step_id": _STR_OR_NULL, "status_text": _STR,
          "degraded_reason": _STR_OR_NULL,
-         "wait_kind": _enum(WAIT_KINDS),
+         "wait_kind": _enum(WAIT_KINDS), "wait_for": _STR,  # #2418: who must sign in again
          "artifacts": {"type": "array", "items": _STR}},
         ("card", "run_id", "workflow_id", "phase", "step_index", "steps_total",
          "step_id", "status_text", "degraded_reason", "artifacts")),
