@@ -68,6 +68,11 @@ done
 DEPLOYED="$(helm get values agentos-api -n agentos --kube-context "$PROD_KUBE_CONTEXT" -o json 2>/dev/null \
   | python3 -c 'import json,sys; v=json.load(sys.stdin) or {}; print((v.get("image") or {}).get("tag") or "")' || true)"
 OLD12="${DEPLOYED%%@*}"; OLD12="${OLD12#dev-}"; OLD12="${OLD12#prod-}"
+# Thư mục build của shell runner dùng lại giữa các job (prod-build clone GIT_DEPTH 1): GIT_DEPTH 0
+# không chắc unshallow ⇒ tự unshallow. Lỗi thì MIG=unknown (fail-safe: prod-deploy đòi PROD_BACKUP_ACK).
+if [ "$(git -C "$ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
+  git -C "$ROOT" fetch --quiet --unshallow origin 2>/dev/null || say "không unshallow được — migration có thể = unknown"
+fi
 git -C "$ROOT" fetch --quiet origin ci 2>/dev/null || say "không fetch được origin/ci — so migration trên lịch sử main"
 OLD=""
 [[ "$OLD12" =~ ^[0-9a-f]{7,40}$ ]] && OLD="$(git -C "$ROOT" rev-parse --verify --quiet "$OLD12^{commit}" || true)"

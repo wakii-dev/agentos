@@ -80,6 +80,9 @@ prod-build:
     action: prepare
   resource_group: agentos-prod-build
   timeout: 120m                  # edge-gateway (Rust, cargo build --release) là phần lâu nhất
+  retry:                         # chỉ lỗi hạ tầng runner; build lại an toàn (tag đã push ⇒ dùng lại digest)
+    max: 1
+    when: [runner_system_failure]
   variables:
     PROD_NEEDS_KUBE: "0"         # build không cần cluster
     PROD_ECR_LOGIN: docker
@@ -153,6 +156,12 @@ prod-preflight:
 # Điểm hội tụ của CỔNG CHẤT LƯỢNG: needs liệt kê tên từng job, KHÔNG optional — job vắng mặt
 # làm pipeline lỗi khi tạo, không bao giờ bị coi là xanh. Mọi job dưới đây có rule RUN_CI=true
 # nên luôn được tạo trên pipeline này (bff/rust/contracts/error-contract: rule đầu là RUN_CI).
+# Cố ý KHÔNG có trong needs (không phải sót):
+#   pages, keycloak-provision — job deploy/manual của nhánh mặc định, không phải cổng chất lượng;
+#   perf-gate, chaos-weekly, redteam-24x7 — chỉ tạo khi pipeline schedule, không có ở đây;
+#   close-merged-issues, deploy-eks — chỉ push `ci`;
+#   cowork-tauri-checks (hiện chỉ có trên `ci`, chưa có trên main) — app desktop, không thuộc chart
+#   prod; khi job này về main vẫn để ngoài (Jenkins cowork-release-ci kiểm sau merge).
 prod-plan:
   stage: deploy
   extends: .prod-runner
