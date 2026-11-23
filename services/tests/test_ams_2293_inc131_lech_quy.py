@@ -75,7 +75,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_jira_only():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.2" and wf["status"] == "published"  # #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: epic to W1-02, PL1.1 (#2416); #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     w3 = _pack(W3)
     assert all(w["id"] != WF for w in w3["workflows"]) and "workflow:" + WF not in w3["intent_labels"]
@@ -137,23 +137,24 @@ def test_the_rules_conclude_exactly_once_per_state():
 
 def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_the_monitor():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.28.0"  # 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
-    assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-13.1"] == [
-        ("ready", None, "payment", ["PayNT"]), ("data_mismatch", None, "payment", ["PayNT"]),
-        ("missing_fields", None, None, [])]
+    assert table["version"] == "1.29.0"  # 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
+    assert [(r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"]) for r in table["rows"]
+            if r["use_case"] == "INC-13.1"] == [
+        ("ready", "PL1.1", "payment", ["PayNT"], "TADS-1079"), ("data_mismatch", "PL1.1", "payment", ["PayNT"], "TADS-1079"),
+        ("missing_fields", None, None, [], "TADS-1079")]  # #2416: ops TADS-67484 — PL1.1 + Epic «1.3.AMS. Lệch quỹ»
     base = {"issue_key": "TADS-1", "issue_type": "Incident", "monitor": "90005", "project": "TADS", "max_lines": 20,
             "compare_date": "2026-11-14", "compare_time": "2026-11-15 12:10:59", "n_match_text": "1",
             "n_diff_text": "1", "txs": []}
     for check_id, row, want in (
-        ("ready", {"team": "payment", "labels": ["PayNT"]}, (None, "payment", ["PayNT"])),
-        ("data_mismatch", {"team": "payment", "labels": ["PayNT"]}, (None, "payment", ["PayNT"])),
+        ("ready", {"team": "payment", "labels": ["PayNT"], "pl": "PL1.1"}, (None, "payment", ["PayNT"])),
+        ("data_mismatch", {"team": "payment", "labels": ["PayNT"], "pl": "PL1.1"}, (None, "payment", ["PayNT"])),
         ("missing_fields", {"team": None, "labels": []}, ("90005", None, [])),
     ):
         d = {"check_id": check_id, "missing_text": "Chi tiết lệch", "mismatch_text": "x", "n_tx": 1}
         got = _derive("s01c_ticket_text", {**base, "decisions": [d],
                                            "mapped": [{**d, "conclusion": check_id, "pl": None, **row}]})
         assert (got["handoff_assignee"], got["handoff_team"], got["handoff_labels"]) == want, check_id
-        assert got["handoff_pl"] is None
+        assert got["handoff_pl"] == (None if check_id == "missing_fields" else "PL1.1"), check_id  # back to the Monitor: no PL
 
 
 def test_one_hand_off_to_w1_02_single_card():
@@ -161,6 +162,7 @@ def test_one_hand_off_to_w1_02_single_card():
     assert hand["target_workflow"] == "wf_ams_w1_02" and hand["item_key"] == "${issue_key}:conclusion"
     assert hand["single_card"] is True and hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor"]
     assert hand["handoff_inputs"]["monitor"] == "${monitor}"
+    assert hand["handoff_inputs"]["epic"] == "${s01b_conclusion.rows_mapped.0.epic?}"  # #2416, like INC-03.x (#2383)
     assert hand["handoff_inputs"]["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
 
 
@@ -198,3 +200,14 @@ def test_the_golden_is_red_when_the_count_check_is_dropped(tmp_path):
                                  tenant="long_chau")
     assert code == 1
     assert {"e_count_off", "f_tx_no_id"} <= {c["id"] for c in scores["cases"] if not c["strict"]}
+
+
+def test_the_chat_examples_cover_the_way_operations_type_the_mail_subject():
+    """#2416: «TADS-67460: mail Compare Báo Cáo Quỹ Long Châu Ngày 2026-11-22 có giao dịch lệch nhờ team kiểm tra giúp» was
+    offered SR-02.1 / SR-13.1 / INC-18.1, not INC-13.1."""
+    import json as _json
+    frag = _json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring/fragments"
+                        / "wf_ams_inc_13_1.json").read_text("utf-8"))
+    examples = frag["workflow"]["intent"]["examples"]
+    assert any("có giao dịch lệch nhờ team kiểm tra giúp" in e for e in examples)
+    assert sum("Compare Báo Cáo Quỹ" in e for e in examples) >= 3
