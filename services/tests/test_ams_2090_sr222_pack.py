@@ -55,7 +55,7 @@ def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
     wf = _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     # 1.1.0: Monitor do người chạy chọn (khuôn #2218); #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert wf["status"] == "published" and wf["version"] == "1.1.4"  # 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["status"] == "published" and wf["version"] == "1.1.5"  # 1.1.5: Bước 8 trả Monitor (#2441); 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
     assert f"workflow:{WF}" in pack["intent_labels"]
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")
@@ -149,3 +149,23 @@ def test_the_comment_is_the_short_operations_template():
         assert gone not in note, gone
     for kept in ("order_line", "promo_block", "detail_sentence", "result_sentence", "route_sentence"):
         assert kept in note, kept
+
+
+def test_step_8_goes_back_to_the_monitor_without_confirm_and_a_short_ask():
+    """#2441 (vận hành FB-0053, TADS-67527): nhánh Bước 8 (thiếu thông tin / mã đơn sai / RSA không trả đơn)
+    gán Assignee = Monitor, không chuyển «1. Confirm» (confirmed=false) và comment chỉ nêu thông tin cần bổ
+    sung + dòng chi tiết ở ảnh. Đỏ khi hoàn lại: assignee rỗng / thiếu confirmed / comment dài."""
+    steps = _steps(_pack())
+    hand = steps["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["confirmed"] == "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}"
+    assert "confirmed" in hand["business_keys"]
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
+    cases = {c["id"]: c["expect"]["decisions"] for c in map(json.loads, golden.read_text("utf-8").splitlines())
+             if "expect" in c}
+    key = "outputs.s03d_ticket_text.rows_derived.0."
+    for cid in ("a_missing_info", "b_order_not_found", "c_info_incomplete"):
+        assert cases[cid][key + "handoff_confirmed"] is False, cid
+        assert cases[cid][key + "handoff_assignee"], cid
+    note = cases["c_info_incomplete"][key + "ticket_note"]
+    assert note.startswith("Thông tin cần bổ sung: ") and "Đơn " not in note and "Kết quả" not in note
+    assert cases["d_conditions_met"][key + "handoff_confirmed"] is None
