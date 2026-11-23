@@ -1205,12 +1205,12 @@
         {
           "assignee": null,
           "conclusion": "ready",
-          "epic": "",
+          "epic": "TADS-1079",
           "in_masterdata": true,
           "labels": [
             "PayNT"
           ],
-          "pl": null,
+          "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
           "requester_reply_cause": "",
@@ -1221,12 +1221,12 @@
         {
           "assignee": null,
           "conclusion": "data_mismatch",
-          "epic": "",
+          "epic": "TADS-1079",
           "in_masterdata": true,
           "labels": [
             "PayNT"
           ],
-          "pl": null,
+          "pl": "PL1.1",
           "priority": null,
           "project": "TADS",
           "requester_reply_cause": "",
@@ -1237,7 +1237,7 @@
         {
           "assignee": null,
           "conclusion": "missing_fields",
-          "epic": "",
+          "epic": "TADS-1079",
           "in_masterdata": false,
           "labels": [],
           "pl": null,
@@ -1389,7 +1389,7 @@
           "use_case": "INC-06.1"
         }
       ],
-      "version": "1.28.0"
+      "version": "1.29.0"
     },
     {
       "columns": [
@@ -36769,7 +36769,8 @@
                 "monitor": "${monitor}",
                 "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
-                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}"
+                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}",
+                "epic": "${s01b_conclusion.rows_mapped.0.epic?}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -36807,7 +36808,12 @@
           "kiểm ticket báo cáo quỹ có giao dịch lệch MISS",
           "mail compare báo cáo quỹ báo số dòng lệch, kiểm ticket AMS vừa log",
           "chuyển ticket lệch quỹ cho team Payment",
-          "ticket compare báo cáo quỹ thiếu chi tiết lệch"
+          "ticket compare báo cáo quỹ thiếu chi tiết lệch",
+          "TADS-12345: mail Compare Báo Cáo Quỹ Long Châu Ngày 2026-11-22 có giao dịch lệch nhờ team kiểm tra giúp",
+          "mail Compare Báo Cáo Quỹ Long Châu có giao dịch lệch, nhờ kiểm tra giúp",
+          "Compare Báo Cáo Quỹ Long Châu Ngày 2026-11-20 bị lệch giao dịch",
+          "báo cáo quỹ Long Châu lệch giao dịch MISS, nhờ team Payment kiểm tra",
+          "kiểm tra giúp ticket lệch quỹ từ mail so sánh báo cáo quỹ"
         ],
         "negative_examples": [
           "đơn hàng thiếu phiếu thu trên Bravo",
@@ -36823,7 +36829,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.2"
+      "version": "2.1.0"
     },
     {
       "data_classes": [
