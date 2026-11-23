@@ -160,7 +160,7 @@ def _s02e(epic: str, editable: bool = True, monitor_only: str = "") -> dict:
     row (the other fields preset empty, as on a run that writes only the Epic)."""
     from services.runtime.specs.expr_engine import evaluate
 
-    col = {"epic": epic, "monitor_only": monitor_only, "due_write": None, "labels": None,
+    col = {"epic": epic, "monitor_only": monitor_only, "due_write": None, "start_write": None, "labels": None,  # #2443
            "team_given": False, "team_person": "", "assignee_final": "", "pl_options": [],
            "chain_option": None, "monitor_ok": False, "monitor": "",
            "ef": {"customfield_10101": {"id": "customfield_10101"}} if editable else {}}
