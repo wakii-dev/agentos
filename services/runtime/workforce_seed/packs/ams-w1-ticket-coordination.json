@@ -72,7 +72,9 @@
     "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version.",
     "#2383 phần B (2026-11-20, issue #2383): W1-02 1.41.0 — comment team_comment tag người phụ trách vừa gắn. s04e_comment_text nhận thêm hai ô vào: assignee = ${s02f_assignee_line.rows_derived.0.assignee_written?} (username Jira W1-02 ghi vào fields.assignee.name, cùng giá trị ghi lên ticket) và assignee_placeholder = «{assignee}» (hằng dữ liệu của pack, không phải logic theo use case) + depends_on s02f_assignee_line. Khi team_comment chứa chỗ giữ «{assignee}»: có username hợp lệ (^[A-Za-z0-9._-]{2,64}$) ⇒ thay bằng [~username] (Jira tag); không có (PL nhiều người phụ trách không gắn ai, quy trình không chỉ định) ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước nó, ra «Dear anh/chị,». team_comment không có chỗ giữ, hoặc không có team_comment (comment cũ #2335) ⇒ không đổi. Sửa ở pack thành phẩm như #2360 / #2335; overlay chỉ nâng version.",
     "#2375 (2026-11-22, spec ams-ticket-content-version R-1…R-5, R-7, OQ-6; B approve 2026-11-20): W1-01 1.57.0 — (1) s03v_requester_version ghim ams_requester_version@1.1.0 với mode = content (phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, TRỪ phần AgentOS tự ghi theo sổ tool_invocations và tệp bằng chứng khớp evidence_file_pattern — cùng mẫu tên ảnh bằng chứng của W2 #2360); dòng vào thêm summary / description của s01a; Re-Open ⇒ <băm>@<updated> (AD-11: chạy lại một lần, lần quét sau khi rời Re-Open không chạy thêm). (2) s01t_tracking mới (column_derive): ticket mang nhãn của bảng ams_ticket_tracking_labels (Oshin, #2378 — dữ liệu, không viết cứng) mà không ở trạng thái của ams_reopen_statuses và không phải lượt chat ⇒ skip = 1; s04_approval / s05_jira_add_comment / s07c_action / s07e_fields_handoff / s07f_transition_handoff thêm «not s01t_tracking.rows_derived.0.skip» vào guard (không hỏi lại, không giao, không phiếu; thiếu giá trị ⇒ chạy như trước, s01t lỗi thì lượt lỗi); s07c_action.degrade_when_skipped thêm case đầu nêu lý do, các case khác thêm điều kiện not skip. (3) s07c_action ghim workflow_handoff@1.6.0 + rerun_limit_per_day = 10: quá 10 lần tự chạy lại / ticket / use case / ngày ⇒ bước chuyển giao lỗi mã rerun_limit, lượt W1-01 kết thúc failed ⇒ hiện ở tab Chạy lỗi (#2352), không comment Jira. Sửa ở pack thành phẩm như #2190 / #2345; overlay chỉ ghi chú.",
-    "#2414 (2026-11-23, Kiro rà luật mới P1): ams_use_case_fields 1.24.0 thêm TADS · INC-06.1 monitor_only + monitor_ams_required (INC-06.1 2.0.0 tra aegis bằng Monitor như INC-19.1 / INC-13.1 nhưng !655 quên dòng) ⇒ W1-01 1.57.1 để worker đã cài đọc bảng mới."
+    "#2414 (2026-11-23, Kiro rà luật mới P1): ams_use_case_fields 1.24.0 thêm TADS · INC-06.1 monitor_only + monitor_ams_required (INC-06.1 2.0.0 tra aegis bằng Monitor như INC-19.1 / INC-13.1 nhưng !655 quên dòng) ⇒ W1-01 1.57.1 để worker đã cài đọc bảng mới.",
+    "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-10 / AD-6): W1-04 1.12.0 — s01b_reply_check.reply_text để đúng MỘT dòng trống trước phần việc requester cần làm (requester_action): «…Nguyên nhân: …\\n\\nNhờ anh/chị …» theo mẫu comment AMS; không có requester_action ⇒ như cũ. Chỉ W1-04 đổi; sửa ở pack thành phẩm như #2266 / #2158; overlay chỉ nâng version.",
+    "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-1…R-7; trace TADS-67441): (1) #2411 — W1-02 1.42.0: s02e_transform nhận thêm fields_only_run (= s00_run_inputs.fields_only_run, gồm fields_only / transition_only / assign_only) và labels_final chỉ cộng tracking_labels khi lượt KHÔNG phải monitor_only / fields_only / transition_only / assign_only (nhãn đang có trên ticket + labels_in giữ nguyên) ⇒ lượt chỉ gắn Monitor không ghi «Oshin» nữa, nên luật dừng của s01t_tracking (#2375) không chặn lượt W1-01 chuyển tiếp; lượt có kết luận vẫn ghi như #2378. (2) #2412 — W1-01 1.58.0: s07d_fields ghim ams_ticket_fields_plan@1.3.0 — ticket không route (s07b_route không có workflow_id) cũng có assignee_from_monitor = true ⇒ W1-02 gắn Assignee = Monitor của phiếu (Monitor AMS chọn / sửa trên s05_approval chạy lại s00_run_inputs → s02e_transform, nên Assignee theo Monitor cuối cùng ghi lên ticket); ticket có route: như 1.2.0; W1-02 không đổi biểu thức cho phần này (chỉ ghi chú input assignee_from_monitor). (3) #2413 — W1-01 s07a_project_key ghim ams_use_case_route@1.1.0 (none_of, so khớp không dấu cho ticket viết không dấu, chuẩn hoá mã INC3.1 → INC-03.1); ams_use_case_keywords 1.15.0: cột none_of (mọi dòng, [] = như cũ), INC-03.1 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm none_of voucher, các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) none_of voucher; INC-03.2 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + voucher 3 điểm; INC-05.1 «không đẩy» thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1). Golden phân loại: services/tests/test_ams_2411_2413_w1_label_assignee_classify.py. Khối W2 ams_ticket_intake giữ route@1.0.0 / fields_plan@1.1.0 (bỏ qua none_of). Sửa ở pack thành phẩm như #2378; overlay chỉ nâng version W1-02. Rebase lên ci có #2367 (mã use case đầu tên): W1-01 1.58.0 / W1-02 1.42.0 / W1-04 1.12.0 nằm trên 1.57.3 / 1.41.1 / 1.11.1 của ci."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -1223,6 +1225,10 @@
           "type": "array"
         },
         {
+          "name": "none_of",
+          "type": "array"
+        },
+        {
           "name": "weight",
           "type": "number"
         },
@@ -1231,7 +1237,7 @@
           "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2. #2302 (spec ams-inc-12-1-aegis AD-2, R-10; G8 pass 1 F-8): INC-12.3 (đơn online shop 30298) cùng workflow wf_ams_inc_12_1 với INC-12.1 — mỗi từ khoá của INC-12.1 có một dòng INC-12.3 CÙNG trọng số 1 = từ khoá đó và DẤU HIỆU shop 30298 (mã shop 30298 sau chữ shop / cửa hàng, tiền tố tiêu đề [30298], hoặc SO 22–32 ký tự bắt đầu 30298; một dãy số bất kỳ chứa 30298 không phải dấu hiệu), còn dòng INC-12.1 thêm điều kiện KHÔNG có dấu hiệu ⇒ ticket có dấu hiệu chuyển nguyên điểm INC-12.1 sang INC-12.3, so điểm với mọi use case khác giữ như trước #2302; workflow tự rẽ nhánh lại theo mã shop / SO đọc từ ticket.",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2. #2302 (spec ams-inc-12-1-aegis AD-2, R-10; G8 pass 1 F-8): INC-12.3 (đơn online shop 30298) cùng workflow wf_ams_inc_12_1 với INC-12.1 — mỗi từ khoá của INC-12.1 có một dòng INC-12.3 CÙNG trọng số 1 = từ khoá đó và DẤU HIỆU shop 30298 (mã shop 30298 sau chữ shop / cửa hàng, tiền tố tiêu đề [30298], hoặc SO 22–32 ký tự bắt đầu 30298; một dãy số bất kỳ chứa 30298 không phải dấu hiệu), còn dòng INC-12.1 thêm điều kiện KHÔNG có dấu hiệu ⇒ ticket có dấu hiệu chuyển nguyên điểm INC-12.1 sang INC-12.3, so điểm với mọi use case khác giữ như trước #2302; workflow tự rẽ nhánh lại theo mã shop / SO đọc từ ticket. #2413 (spec ams-w1-monitor-label-uc-classify R-3 / R-6): cột none_of (mảng regex, [] = không loại trừ) — dòng không tính khi chữ ticket khớp BẤT KỲ mẫu none_of nào (skill ams_use_case_route 1.1.0; bản 1.0.0 của khối W2 bỏ qua cột này). INC-03.2 thắng ticket nhắc (TTOL | thanh toán online | chuyển khoản | CK) + voucher (dòng 3 điểm); INC-03.1 có dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm, và các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) mang none_of voucher — dòng chung với 03.2 (TTOL, không đẩy đơn, isPayment) giữ nguyên nên ticket có voucher luôn về 03.2 khi có từ thanh toán. INC-05.1: «không đẩy» trần thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1: chưa có xác nhận của B, chọn phương án an toàn).",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -1239,6 +1245,7 @@
           "all_of": [
             "(?i)TTOL"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1246,6 +1253,9 @@
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)thanh\\ toán\\ online"
+          ],
+          "none_of": [
+            "(?i)voucher"
           ],
           "weight": 1,
           "project": ""
@@ -1255,6 +1265,9 @@
           "all_of": [
             "(?i)chuyển\\ khoản"
           ],
+          "none_of": [
+            "(?i)voucher"
+          ],
           "weight": 1,
           "project": ""
         },
@@ -1263,6 +1276,7 @@
           "all_of": [
             "(?i)không\\ đẩy\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1270,6 +1284,9 @@
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)ghi\\ nhận\\ tiền"
+          ],
+          "none_of": [
+            "(?i)voucher"
           ],
           "weight": 1,
           "project": ""
@@ -1279,6 +1296,7 @@
           "all_of": [
             "(?i)isPayment"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1288,6 +1306,9 @@
             "(?i)thanh\\ toán",
             "(?i)(chưa|không)\\ đẩy\\ (đơn|shop)"
           ],
+          "none_of": [
+            "(?i)voucher"
+          ],
           "weight": 2,
           "project": ""
         },
@@ -1296,7 +1317,20 @@
           "all_of": [
             "(?i)không\\ map\\ tiền"
           ],
+          "none_of": [],
           "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)TTOL|thanh\\s+toán\\s+online|chuyển\\s+khoản|\\bCK\\b",
+            "(?i)(chưa|không)\\s+(đẩy|về)\\s+(đơn|shop)"
+          ],
+          "none_of": [
+            "(?i)voucher"
+          ],
+          "weight": 2,
           "project": ""
         },
         {
@@ -1304,6 +1338,7 @@
           "all_of": [
             "(?i)TTOL"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1312,6 +1347,7 @@
           "all_of": [
             "(?i)chuyển\\ khoản\\ \\+\\ voucher"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1320,6 +1356,7 @@
           "all_of": [
             "(?i)không\\ đẩy\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1328,6 +1365,7 @@
           "all_of": [
             "(?i)isPayment"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1336,7 +1374,18 @@
           "all_of": [
             "(?i)voucher\\ used/unused"
           ],
+          "none_of": [],
           "weight": 1,
+          "project": ""
+        },
+        {
+          "use_case": "INC-03.2",
+          "all_of": [
+            "(?i)TTOL|thanh\\s+toán\\s+online|chuyển\\s+khoản|\\bCK\\b",
+            "(?i)voucher"
+          ],
+          "none_of": [],
+          "weight": 3,
           "project": ""
         },
         {
@@ -1344,6 +1393,7 @@
           "all_of": [
             "(?i)Đơn\\ hàng\\ của\\ bạn\\ có\\ đính\\ kèm\\ danh\\ sách\\ voucher"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1352,6 +1402,7 @@
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1360,6 +1411,7 @@
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1368,6 +1420,7 @@
           "all_of": [
             "(?i)đã\\ được\\ ghi\\ nhận\\ thanh\\ toán\\ bằng\\ Phương\\ thức\\ đã\\ chọn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1376,6 +1429,7 @@
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1384,6 +1438,7 @@
           "all_of": [
             "(?i)isPayment"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1392,6 +1447,7 @@
           "all_of": [
             "(?i)voucher\\ ORCA"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1400,6 +1456,7 @@
           "all_of": [
             "(?i)không\\ nhận\\ voucher"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1408,6 +1465,7 @@
           "all_of": [
             "(?i)đủ\\ điều\\ kiện"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1416,6 +1474,7 @@
           "all_of": [
             "(?i)PTT"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1424,6 +1483,7 @@
           "all_of": [
             "(?i)tin\\ nhắn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1432,6 +1492,7 @@
           "all_of": [
             "(?i)Pay_Core\\.0090x"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1440,6 +1501,7 @@
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1448,6 +1510,7 @@
           "all_of": [
             "(?i)isPayment"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1456,6 +1519,7 @@
           "all_of": [
             "(?i)Thanh\\ toán\\ không\\ thành\\ công!\\ Vui\\ lòng\\ thử\\ lại"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1464,6 +1528,7 @@
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1472,6 +1537,7 @@
           "all_of": [
             "(?i)Fsell"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1480,6 +1546,7 @@
           "all_of": [
             "(?i)hoàn\\ điểm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1488,6 +1555,7 @@
           "all_of": [
             "(?i)đơn\\ huỷ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1496,6 +1564,7 @@
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1504,6 +1573,7 @@
           "all_of": [
             "(?i)Outbound"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1512,6 +1582,7 @@
           "all_of": [
             "(?i)Fsell"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1520,6 +1591,7 @@
           "all_of": [
             "(?i)điểm\\ bị\\ book"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1528,6 +1600,7 @@
           "all_of": [
             "(?i)đơn\\ huỷ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1536,6 +1609,7 @@
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1546,6 +1620,7 @@
             "(?i)(không|chưa)\\s+in|không\\s+hi(ển\\s+thị|ện)|không\\s+tìm\\s+thấy|không\\s+có\\s+thông\\s+tin|trắng\\s+thông\\s+tin",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
+          "none_of": [],
           "weight": 2,
           "project": ""
         },
@@ -1555,6 +1630,7 @@
             "(?i)(^|[^a-zà-ỹ])in\\s+bo{1,2}m([^a-zà-ỹ]|$)|bo{1,2}m\\s+(giá\\s+)?(hot\\s*-?\\s*sale|cấu\\s+hình)",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1563,6 +1639,7 @@
           "all_of": [
             "(?i)kiểm\\ tra\\ đơn\\ hàng"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "FADS"
         },
@@ -1571,6 +1648,7 @@
           "all_of": [
             "(?i)log\\ thao\\ tác"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "FADS"
         },
@@ -1579,6 +1657,7 @@
           "all_of": [
             "(?i)thời\\ gian\\ tạo/hoàn\\ tất"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "FADS"
         },
@@ -1587,6 +1666,7 @@
           "all_of": [
             "(?i)h(oá|óa)\\ đơn\\ điện\\ tử"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1595,6 +1675,7 @@
           "all_of": [
             "(?i)HĐĐT"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1603,6 +1684,7 @@
           "all_of": [
             "(?i)xuất\\ h(oá|óa)\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1611,6 +1693,7 @@
           "all_of": [
             "(?i)cấp\\ phát\\ h(oá|óa)\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1619,6 +1702,7 @@
           "all_of": [
             "(?i)thông\\ tin\\ xuất\\ h(oá|óa)\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1627,6 +1711,7 @@
           "all_of": [
             "(?i)log\\ cấp\\ phát"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1635,6 +1720,7 @@
           "all_of": [
             "(?i)log\\ thao\\ tác"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1643,6 +1729,7 @@
           "all_of": [
             "(?i)lịch\\ sử\\ thao\\ tác"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1651,6 +1738,7 @@
           "all_of": [
             "(?i)user\\ thao\\ tác"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1659,6 +1747,7 @@
           "all_of": [
             "(?i)tên\\ đơn\\ vị\\ mua"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1667,6 +1756,7 @@
           "all_of": [
             "(?i)\\bMST\\b|mã\\ số\\ thuế"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": "TADS"
         },
@@ -1675,6 +1765,7 @@
           "all_of": [
             "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b|c[ơo]\\ c[ấa]u\\ (KM|khuy[ếe]n\\ m[ãa]i)|m[ãa]\\ (KM|CTKM)"
           ],
+          "none_of": [],
           "weight": 0.2,
           "project": "FADS"
         },
@@ -1683,6 +1774,7 @@
           "all_of": [
             "(?i)(ki[ểe]m\\ tra|check|xem|x[áa]c\\ nh[ậa]n|tra\\ c[ứu]u)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ )?(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "FADS"
         },
@@ -1691,6 +1783,7 @@
           "all_of": [
             "(?i)(kh[ôo]ng\\ (được\\ |đc\\ )?[áa]p|[áa]p\\ (sai|nh[ầa]m))[^.\\n]{0,20}(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "FADS"
         },
@@ -1699,6 +1792,7 @@
           "all_of": [
             "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)[^.\\n]{0,30}(kh[ôo]ng\\ [áa]p\\ (được|đc)|kh[ôo]ng\\ được\\ [áa]p|[áa]p\\ sai)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "FADS"
         },
@@ -1707,6 +1801,7 @@
           "all_of": [
             "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)\\ n[àa]o|c[óo]\\ [áa]p[^.?\\n]{0,40}kh[ôo]ng\\s*\\?"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "FADS"
         },
@@ -1715,6 +1810,7 @@
           "all_of": [
             "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b|c[ơo]\\ c[ấa]u\\ (KM|khuy[ếe]n\\ m[ãa]i)|m[ãa]\\ (KM|CTKM)"
           ],
+          "none_of": [],
           "weight": 0.2,
           "project": "TADS"
         },
@@ -1723,6 +1819,7 @@
           "all_of": [
             "(?i)(ki[ểe]m\\ tra|check|xem|x[áa]c\\ nh[ậa]n|tra\\ c[ứu]u)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ )?(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -1731,6 +1828,7 @@
           "all_of": [
             "(?i)(kh[ôo]ng\\ (được\\ |đc\\ )?[áa]p|[áa]p\\ (sai|nh[ầa]m))[^.\\n]{0,20}(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -1739,6 +1837,7 @@
           "all_of": [
             "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)[^.\\n]{0,30}(kh[ôo]ng\\ [áa]p\\ (được|đc)|kh[ôo]ng\\ được\\ [áa]p|[áa]p\\ sai)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -1747,6 +1846,7 @@
           "all_of": [
             "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)\\ n[àa]o|c[óo]\\ [áa]p[^.?\\n]{0,40}kh[ôo]ng\\s*\\?"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -1755,6 +1855,7 @@
           "all_of": [
             "(?i)(b[ỏo]\\ tick|g[ỡo])\\ (CTKM|KM|khuy[ếe]n\\ m[ãa]i)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -1763,6 +1864,7 @@
           "all_of": [
             "(?i)ch[ọo]n\\ khuy[ếe]n\\ m[ãa]i"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -1771,6 +1873,7 @@
           "all_of": [
             "(?i)\\bPMH\\b|phi[ếe]u\\ mua\\ h[àa]ng"
           ],
+          "none_of": [],
           "weight": 0.5,
           "project": "TADS"
         },
@@ -1780,6 +1883,7 @@
             "(?i)voucher",
             "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b"
           ],
+          "none_of": [],
           "weight": 0.5,
           "project": "TADS"
         },
@@ -1788,6 +1892,7 @@
           "all_of": [
             "(?i)(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
           ],
+          "none_of": [],
           "weight": 0.2,
           "project": "FADS"
         },
@@ -1796,6 +1901,7 @@
           "all_of": [
             "(?i)(ki[ểe]m\\ tra|check|xem|tra\\ c[ứu]u|x[áa]c\\ nh[ậa]n)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ |log\\ (c[ấa]p\\ ph[áa]t\\ )?)?(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "FADS"
         },
@@ -1804,6 +1910,7 @@
           "all_of": [
             "(?i)c[ấa]p\\ ph[áa]t\\ h(o[áa]|óa|oa)\\ [đd][ơo]n"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "FADS"
         },
@@ -1812,6 +1919,7 @@
           "all_of": [
             "(?i)(ch[ưu]a|kh[ôo]ng)\\ (được\\ |đc\\ )?(xu[ấa]t|c[óo]|c[ấa]p|nh[ậa]n|l[êe]n|ph[áa]t\\ h[àa]nh)\\ (được\\ |đc\\ )?(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
           ],
+          "none_of": [],
           "weight": 0.05,
           "project": "FADS"
         },
@@ -1820,6 +1928,7 @@
           "all_of": [
             "(?i)(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)[^.?\\n]{0,30}(ch[ưu]a\\ (xu[ấa]t|c[óo]|c[ấa]p|l[êe]n|ph[áa]t)|b[ịi]\\ l[ỗo]i|\\bsai\\b|\\bl[ỗo]i\\b|ch[ưu]a\\s*\\?)"
           ],
+          "none_of": [],
           "weight": 0.05,
           "project": "FADS"
         },
@@ -1828,6 +1937,7 @@
           "all_of": [
             "(?i)\\bINC\\b"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1836,6 +1946,7 @@
           "all_of": [
             "(?i)điểm\\ thưởng"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1844,6 +1955,7 @@
           "all_of": [
             "(?i)incentive\\ nhân\\ viên"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1852,6 +1964,7 @@
           "all_of": [
             "(?i)SMS"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1860,6 +1973,7 @@
           "all_of": [
             "(?i)ZNS"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1868,6 +1982,7 @@
           "all_of": [
             "(?i)OTP"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1876,6 +1991,7 @@
           "all_of": [
             "(?i)không\\ nhận\\ tin\\ nhắn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1884,6 +2000,7 @@
           "all_of": [
             "(?i)thiếu\\ phiếu\\ thu"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1892,6 +2009,7 @@
           "all_of": [
             "(?i)Bravo"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1900,6 +2018,7 @@
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1908,6 +2027,7 @@
           "all_of": [
             "(?i)COD"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1916,6 +2036,7 @@
           "all_of": [
             "(?i)chuyển\\ khoản"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1924,6 +2045,7 @@
           "all_of": [
             "(?i)thẻ"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1932,6 +2054,7 @@
           "all_of": [
             "(?i)ví\\ điện\\ tử"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1940,6 +2063,7 @@
           "all_of": [
             "(?i)voucher"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -1948,6 +2072,7 @@
           "all_of": [
             "(?i)phiếu\\ thu"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1956,6 +2081,7 @@
           "all_of": [
             "(?i)phiếu\\ chi"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1964,14 +2090,17 @@
           "all_of": [
             "(?i)Bravo"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
-            "(?i)không\\ đẩy"
+            "(?i)không\\ đẩy",
+            "(?i)phiếu\\s+thu|phiếu\\s+chi|Bravo|quỹ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1980,6 +2109,7 @@
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1988,6 +2118,7 @@
           "all_of": [
             "(?i)Vaccine"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -1997,6 +2128,7 @@
             "(?i)thu\\ hộ",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2006,6 +2138,7 @@
             "(?i)thẻ\\ nạp",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2015,6 +2148,7 @@
             "(?i)topup",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2024,6 +2158,7 @@
             "(?i)nộp\\ tiền\\ ngân\\ hàng",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2033,6 +2168,7 @@
             "(?i)Đang\\ xử\\ lý",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2042,6 +2178,7 @@
             "(?i)SIM/eSIM\\ du\\ lịch",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2051,6 +2188,7 @@
             "(?i)chưa\\ trả\\ kết\\ quả",
             "(?is)^(?!.*(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-])))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2060,6 +2198,7 @@
             "(?i)thu\\ hộ",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2069,6 +2208,7 @@
             "(?i)thẻ\\ nạp",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2078,6 +2218,7 @@
             "(?i)topup",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2087,6 +2228,7 @@
             "(?i)nộp\\ tiền\\ ngân\\ hàng",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2096,6 +2238,7 @@
             "(?i)Đang\\ xử\\ lý",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2105,6 +2248,7 @@
             "(?i)SIM/eSIM\\ du\\ lịch",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2114,6 +2258,7 @@
             "(?i)chưa\\ trả\\ kết\\ quả",
             "(?i)(?:(?<![^\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\t|*_:#.-]*30298(?![0-9])|^\\s*\\[30298\\]|(?<![A-Za-z0-9_-])30298[A-Za-z0-9_-]{17,27}(?![A-Za-z0-9_-]))"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2122,6 +2267,7 @@
           "all_of": [
             "(?i)double\\ phiếu\\ thu"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2130,6 +2276,7 @@
           "all_of": [
             "(?i)Bravo"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2138,6 +2285,7 @@
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2146,6 +2294,7 @@
           "all_of": [
             "(?i)double\\ phiếu\\ chi"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2154,6 +2303,7 @@
           "all_of": [
             "(?i)trả\\ hàng"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2162,6 +2312,7 @@
           "all_of": [
             "(?i)Bravo"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2170,6 +2321,7 @@
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2178,6 +2330,7 @@
           "all_of": [
             "(?i)huỷ\\ cọc"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2186,6 +2339,7 @@
           "all_of": [
             "(?i)không\\ chi\\ tiền"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2194,6 +2348,7 @@
           "all_of": [
             "(?i)\\bAR\\b"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2202,6 +2357,7 @@
           "all_of": [
             "(?i)compare\\s+báo\\s+cáo\\s+quỹ"
           ],
+          "none_of": [],
           "weight": 3,
           "project": "TADS"
         },
@@ -2210,6 +2366,7 @@
           "all_of": [
             "(?i)boltech"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2218,6 +2375,7 @@
           "all_of": [
             "(?i)bảo\\ hành"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2226,6 +2384,7 @@
           "all_of": [
             "(?i)trả\\ hàng"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2234,6 +2393,7 @@
           "all_of": [
             "(?i)Hủy\\ hợp\\ đồng\\ boltech\\ thất\\ bại"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2242,6 +2402,7 @@
           "all_of": [
             "(?i)lệch\\ trạng\\ thái\\ đơn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2250,6 +2411,7 @@
           "all_of": [
             "(?i)RSA"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2258,6 +2420,7 @@
           "all_of": [
             "(?i)\\bPOS\\b"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2266,6 +2429,7 @@
           "all_of": [
             "(?i)mã\\ TCQG"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2274,6 +2438,7 @@
           "all_of": [
             "(?i)tiêm\\ chủng\\ quốc\\ gia"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2282,6 +2447,7 @@
           "all_of": [
             "(?i)cập\\ nhật\\ profile"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2290,6 +2456,7 @@
           "all_of": [
             "(?i)gỡ\\ mã"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2298,6 +2465,7 @@
           "all_of": [
             "(?i)inactive\\ khách\\ hàng"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2306,6 +2474,7 @@
           "all_of": [
             "(?i)gộp\\ mã\\ KH"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2314,6 +2483,7 @@
           "all_of": [
             "(?i)ẩn\\ lịch\\ sử\\ mua\\ hàng"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2322,6 +2492,7 @@
           "all_of": [
             "(?i)xoá\\ lịch\\ sử"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2330,6 +2501,7 @@
           "all_of": [
             "(?i)khiếu\\ nại"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2338,6 +2510,7 @@
           "all_of": [
             "(?i)SĐT"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2346,6 +2519,7 @@
           "all_of": [
             "(?i)xoá\\ tài\\ khoản\\ gia\\ đình"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2354,6 +2528,7 @@
           "all_of": [
             "(?i)family"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2362,6 +2537,7 @@
           "all_of": [
             "(?i)huỷ\\ tài\\ khoản"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2370,6 +2546,7 @@
           "all_of": [
             "(?i)Lỗi\\ đẩy\\ tiêm\\ TCQG"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2378,6 +2555,7 @@
           "all_of": [
             "(?i)đẩy\\ mũi\\ tiêm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2386,6 +2564,7 @@
           "all_of": [
             "(?i)cổng\\ TCQG"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2394,6 +2573,7 @@
           "all_of": [
             "(?i)kiểm\\ tra\\ thông\\ tin\\ KH"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2402,6 +2582,7 @@
           "all_of": [
             "(?i)mã\\ LCV"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2410,6 +2591,7 @@
           "all_of": [
             "(?i)lịch\\ sử\\ tiêm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2418,6 +2600,7 @@
           "all_of": [
             "(?i)lịch\\ hẹn\\ tiêm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2426,6 +2609,7 @@
           "all_of": [
             "(?i)lịch\\ nhắc\\ hẹn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2434,6 +2618,7 @@
           "all_of": [
             "(?i)ZNS"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2442,6 +2627,7 @@
           "all_of": [
             "(?i)SMS"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2450,6 +2636,7 @@
           "all_of": [
             "(?i)cuộc\\ gọi"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2458,6 +2645,7 @@
           "all_of": [
             "(?i)account\\ tiêm\\ chủng\\ quốc\\ gia"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2466,6 +2654,7 @@
           "all_of": [
             "(?i)account\\ shop"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2474,6 +2663,7 @@
           "all_of": [
             "(?i)TCQG"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2482,6 +2672,7 @@
           "all_of": [
             "(?i)cập\\ nhật\\ mũi\\ tiêm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2490,6 +2681,7 @@
           "all_of": [
             "(?i)xoá\\ lịch\\ sử\\ mũi\\ tiêm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2498,6 +2690,7 @@
           "all_of": [
             "(?i)Yêu\\ cầu\\ không\\ hợp\\ lệ"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2506,6 +2699,7 @@
           "all_of": [
             "(?i)đồng\\ bộ\\ mũi\\ tiêm"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2514,6 +2708,7 @@
           "all_of": [
             "(?i)cổng\\ TCQG"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2522,6 +2717,7 @@
           "all_of": [
             "(?i)ePayment"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2530,6 +2726,7 @@
           "all_of": [
             "(?i)không\\ tìm\\ thấy\\ Manager\\ phê\\ duyệt"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2538,6 +2735,7 @@
           "all_of": [
             "(?i)FIM"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2546,6 +2744,7 @@
           "all_of": [
             "(?i)ePayment"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2554,6 +2753,7 @@
           "all_of": [
             "(?i)không\\ tìm\\ thấy\\ đơn\\ vị\\ phê\\ duyệt"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2562,6 +2762,7 @@
           "all_of": [
             "(?i)group\\ mail\\ FLC@"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2570,6 +2771,7 @@
           "all_of": [
             "(?i)tạo\\ shop"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2578,6 +2780,7 @@
           "all_of": [
             "(?i)tạo\\ kho"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2586,6 +2789,7 @@
           "all_of": [
             "(?i)DSMS"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2594,6 +2798,7 @@
           "all_of": [
             "(?i)mã\\ shop"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2602,6 +2807,7 @@
           "all_of": [
             "(?i)KSNH"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2610,6 +2816,7 @@
           "all_of": [
             "(?i)phân\\ quyền\\ IAM"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2618,6 +2825,7 @@
           "all_of": [
             "(?i)role"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2626,6 +2834,7 @@
           "all_of": [
             "(?i)permission"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2634,6 +2843,7 @@
           "all_of": [
             "(?i)phân\\ quyền\\ Confluence"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2642,6 +2852,7 @@
           "all_of": [
             "(?i)Confluence"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2650,6 +2861,7 @@
           "all_of": [
             "(?i)Jira"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2658,6 +2870,7 @@
           "all_of": [
             "(?i)tailieu"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2666,6 +2879,7 @@
           "all_of": [
             "(?i)space"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2674,6 +2888,7 @@
           "all_of": [
             "(?i)project"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2682,6 +2897,7 @@
           "all_of": [
             "(?i)NCC"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2690,6 +2906,7 @@
           "all_of": [
             "(?i)\\bPO\\b"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2698,6 +2915,7 @@
           "all_of": [
             "(?i)phân\\ quyền\\ nhãn"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2706,6 +2924,7 @@
           "all_of": [
             "(?i)Outside"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2714,6 +2933,7 @@
           "all_of": [
             "(?i)MRP"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2722,6 +2942,7 @@
           "all_of": [
             "(?i)thay\\ đổi\\ khu\\ vực"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2730,6 +2951,7 @@
           "all_of": [
             "(?i)tỉnh\\ thành"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2738,6 +2960,7 @@
           "all_of": [
             "(?i)shop"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2746,6 +2969,7 @@
           "all_of": [
             "(?i)DSMS"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2754,6 +2978,7 @@
           "all_of": [
             "(?i)xuất\\ data"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2762,6 +2987,7 @@
           "all_of": [
             "(?i)export"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2770,6 +2996,7 @@
           "all_of": [
             "(?i)chuỗi\\ ICT"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2778,6 +3005,7 @@
           "all_of": [
             "(?i)template\\ excel"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2786,6 +3014,7 @@
           "all_of": [
             "(?i)xuất\\ data"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2794,6 +3023,7 @@
           "all_of": [
             "(?i)export"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2802,6 +3032,7 @@
           "all_of": [
             "(?i)chuỗi\\ Vaccine"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2810,6 +3041,7 @@
           "all_of": [
             "(?i)template\\ excel"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2818,6 +3050,7 @@
           "all_of": [
             "(?i)xuất\\ data"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2826,6 +3059,7 @@
           "all_of": [
             "(?i)export"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": ""
         },
@@ -2834,6 +3068,7 @@
           "all_of": [
             "(?i)chuỗi\\ Nhà\\ thuốc"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2842,6 +3077,7 @@
           "all_of": [
             "(?i)template\\ excel"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2851,6 +3087,7 @@
             "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
             "(?i)confluence|\\bconflu|\\bjira\\b|tài\\s*liệu|tailieu"
           ],
+          "none_of": [],
           "weight": 3,
           "project": ""
         },
@@ -2859,6 +3096,7 @@
           "all_of": [
             "(?i)\\bconflu"
           ],
+          "none_of": [],
           "weight": 1,
           "project": ""
         },
@@ -2868,6 +3106,7 @@
             "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
             "(?i)\\bIAM\\b"
           ],
+          "none_of": [],
           "weight": 3,
           "project": ""
         },
@@ -2876,6 +3115,7 @@
           "all_of": [
             "(?i)(không|chưa)\\ (thấy|tìm\\ thấy|có|tìm\\ được)\\ (giao\\ dịch|phiếu|lệnh|chứng\\ từ)(\\ nào)?\\ book\\b"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -2885,6 +3125,7 @@
             "(?i)không\\ (thấy|tìm\\ thấy)\\ lệnh",
             "(?i)\\bMSP\\b|tồn\\ kho"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -2893,6 +3134,7 @@
           "all_of": [
             "(?i)\\b(check|kiểm\\ tra)\\ book\\b"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -2901,6 +3143,7 @@
           "all_of": [
             "(?i)\\b(giao\\ dịch|phiếu|lệnh|chứng\\ từ)(\\ đang)?\\ book\\b"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -2909,6 +3152,7 @@
           "all_of": [
             "(?i)\\bMSP\\b[^.\\n]{0,60}\\bbị\\ book\\b"
           ],
+          "none_of": [],
           "weight": 2,
           "project": "TADS"
         },
@@ -2917,6 +3161,7 @@
           "all_of": [
             "(?i)đã\\ đặt\\ \\(book\\)"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "TADS"
         },
@@ -2925,6 +3170,7 @@
           "all_of": [
             "(?i)l[ỗo]i\\ UI\\b"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "FADS"
         },
@@ -2933,6 +3179,7 @@
           "all_of": [
             "(?i)\\bpadding\\b"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "FADS"
         },
@@ -2942,6 +3189,7 @@
             "(?i)\\blayout\\b",
             "(?i)(\\bpadding\\b|\\btitle\\b|l[ỗo]i\\ UI\\b)"
           ],
+          "none_of": [],
           "weight": 1,
           "project": "FADS"
         },
@@ -2951,6 +3199,7 @@
             "(?i)\\btitle\\b",
             "(?i)(\\bpadding\\b|\\blayout\\b|l[ỗo]i\\ UI\\b)"
           ],
+          "none_of": [],
           "weight": 0.25,
           "project": "FADS"
         },
@@ -2959,11 +3208,12 @@
           "all_of": [
             "(?i)h[ìi]nh\\ [ảa]nh\\ s[ảa]n\\ ph[ẩa]m"
           ],
+          "none_of": [],
           "weight": 0.5,
           "project": "FADS"
         }
       ],
-      "version": "1.14.0"
+      "version": "1.15.0"
     },
     {
       "columns": [
@@ -4133,7 +4383,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_route",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
             "title": "Chuyển sang workflow use case tương ứng (7.1)",
@@ -4193,7 +4443,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -5540,7 +5790,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.57.3"
+      "version": "1.58.0"
     },
     {
       "data_classes": [
@@ -5630,7 +5880,7 @@
             "name": "assignee_from_monitor",
             "required": false,
             "type": "boolean",
-            "note": "Quy trình chuyển giao (W1-01) đặt true khi use case có luật Assignee = Monitor ⇒ Assignee = Monitor đang có trên phiếu (kể cả Monitor AMS vừa chọn); input assignee có giá trị vẫn thắng."
+            "note": "Quy trình chuyển giao (W1-01) đặt true khi use case có luật Assignee = Monitor, hoặc khi ticket chưa nhận diện được use case (#2412) ⇒ Assignee = Monitor đang có trên phiếu (kể cả Monitor AMS vừa chọn); input assignee có giá trị vẫn thắng."
           },
           {
             "advanced": true,
@@ -6089,6 +6339,7 @@
                   "epic": "${epic || ''}",
                   "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
                   "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}",
+                  "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run?}",
                   "pl_rows": "${s01_mapping.rows_mapped?}",
                   "pl_dropped": "${s00_run_inputs.rows_derived.0.pl_dropped?}",
                   "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}"
@@ -6222,7 +6473,7 @@
                 },
                 {
                   "as": "labels_final",
-                  "expr": "[k for k in dict([[cell_text(v), 1] for v in ((map_value('ticket_labels', col, []) or []) + (col['labels'] or []) + col['tracking_labels']) if cell_text(v)])]"
+                  "expr": "[k for k in dict([[cell_text(v), 1] for v in ((map_value('ticket_labels', col, []) or []) + (col['labels'] or []) + ([] if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] or cell_text(map_value('fields_only_run', col, '')) in ['True', 'true', '1'] else col['tracking_labels'])) if cell_text(v)])]"
                 },
                 {
                   "as": "fields",
@@ -8439,7 +8690,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.41.1"
+      "version": "1.42.0"
     },
     {
       "data_classes": [
@@ -8740,7 +8991,7 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "((col['greeting_text'] + '\\n') if col['greeting_text'] != '' else '') + ('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n' + col['action_text']) if col['action_text'] != '' else '')) if col['ready'] == 1 else ''"
+                  "expr": "((col['greeting_text'] + '\\n') if col['greeting_text'] != '' else '') + ('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n\\n' + col['action_text']) if col['action_text'] != '' else '')) if col['ready'] == 1 else ''"
                 },
                 {
                   "as": "stop_reason",
@@ -9186,7 +9437,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.1"
+      "version": "1.12.0"
     }
   ]
 }

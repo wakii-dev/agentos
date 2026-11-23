@@ -43,8 +43,11 @@ LIFTED = {
 }
 CHECK = "ams_ticket_required_check"
 #: #2332 (spec ams-use-case-contract R-1): ams_ticket_fields_plan 1.1.0 — applies = has a route;
-#: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key
-VERSION = {"ams_ticket_fields_plan": "1.2.0",
+#: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key;
+#: #2412 / #2413 (spec ams-w1-monitor-label-uc-classify): fields_plan 1.3.0 (assignee from the
+#: Monitor without a route), use_case_route 1.1.0 (none_of, no-diacritics match, code norm)
+VERSION = {"ams_ticket_fields_plan": "1.3.0",
+           "ams_use_case_route": "1.1.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
            "ams_ticket_required_check": "1.2.0",
            # #2375 (AD-12): + optional mode / evidence_file_pattern
@@ -53,8 +56,10 @@ VERSION = {"ams_ticket_fields_plan": "1.2.0",
 #: evidence-file pattern) — not an op-chain edit; every other definition declares none (AD-1).
 PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}
 #: Older versions the pack still ships because a usage pins them (W2 INC-15.1 ib_fields_plan and
-#: the block ams_ticket_intake: 1.1.0 — their chatbot branch always has a route, #2357 AD-1).
-KEPT = {("ams_ticket_fields_plan", "1.1.0")}
+#: the block ams_ticket_intake: fields plan 1.1.0 and route 1.0.0 — their chatbot branch always
+#: has a route, #2357 AD-1); fields plan 1.2.0 is kept for the #2357 / #2412 comparison tests.
+KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0"),
+        ("ams_use_case_route", "1.0.0")}
 #: Operation count per skill: one job each (P1.2). #2403: the required check is still ONE job
 #: (has the ticket every required field?), built as a fixed 7-op pipeline: one row per comment,
 #: parse each comment's created as UTC, drop the ones in the AgentOS ledger, group back to one

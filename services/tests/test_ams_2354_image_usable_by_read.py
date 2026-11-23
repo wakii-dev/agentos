@@ -217,9 +217,9 @@ def test_b_a_small_detail_without_its_amount_names_the_field_and_asks_the_origin
     assert (route["check"], route["ticket"]) == ("image_unclear", "needs_requester")
     assert route["ran"] == {"s06i_handoff": False, "s06j_handoff": True}
     text = route["text"]
-    assert text["reply_cause"] == (
+    assert text["reply_cause"] == (     # #2415 (R-10): «Đơn X:» then one «+» line per problem
         "Còn thiếu hoặc lệch bằng chứng của từng đơn:\n"
-        f"- Đơn {CODE}: Ảnh chi tiết đơn hàng {D_SMALL_NO_AMOUNT} chưa thấy số tiền.")
+        f"Đơn {CODE}:\n+Ảnh chi tiết đơn hàng {D_SMALL_NO_AMOUNT} chưa thấy số tiền")
     assert text["reply_action"] == (
         f"Nhờ anh/chị gửi lại ảnh {D_SMALL_NO_AMOUNT} thấy rõ số tiền (gửi ảnh gốc, không "
         "cắt/thu nhỏ).")

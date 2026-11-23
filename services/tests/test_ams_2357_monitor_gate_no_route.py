@@ -64,7 +64,7 @@ def test_a_ticket_without_a_route_and_without_a_monitor_goes_to_w1_02():
     got = _fields("", "")
     assert (got["applies"], got["monitor"], got["monitor_only"]) == (1, "", False)
     assert (got["pl"], got["epic"], got["assignee"], got["assignee_from_monitor"]) == \
-        ("", "", "", False)
+        ("", "", "", True)   # #2412 (fields_plan 1.3.0): W1-02 writes Assignee = the card Monitor
     assert got["fields_note"] == ""                      # no route ⇒ no configuration to report
     assert got["monitor_source"] == "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02"
     vars_ = _vars(got, "")

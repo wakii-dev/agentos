@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -12,7 +12,8 @@
     "1.2.0 (#2357, 2026-11-20, spec ams-w1-monitor-gate-no-route R-1..R-3): ams_ticket_fields_plan@1.2.0 — applies = the ticket belongs to a project (cell_text(project_key) != ''), no longer «the use case has a route»: W1-01's Monitor gate (s07e_fields_handoff, s07f, s05a, s07c guards) now runs for EVERY AMS ticket, also one that cannot be classified (s07b_route gives no workflow_id), which used to get no Monitor and no owner. PL / Epic / monitor_only / monitor_ams_required / assignee still come from uc_rows (empty without a route) ⇒ blank; fields_note only with a route (without one there is no configuration to report missing). Ticket with a route: output identical to 1.1.0 (pinned by services/tests/test_ams_2357_monitor_gate_no_route.py). Minor, not patch: behaviour change with unchanged inputs / outputs (precedent 1.1.0). 1.1.0 is KEPT: W2 wf_ams_inc_15_1 (ib_fields_plan) and block ams_ticket_intake still pin it (their chatbot branch always has a route); only W1-01 s07d_fields moves to 1.2.0.",
     "1.3.0 (#2345, 2026-11-20, spec ams-use-case-contract R-4, B approve 2026-11-20): + ams_requester_version@1.0.0 (op requester_version) — the item version of a ticket hand-off = the moment of the last change the REQUESTER made (comment / attachment of the reporter, the same rule comment_staleness uses; Re-Open status ⇒ ticket updated; none yet ⇒ ticket created; undeterminable ⇒ updated, FAIL-SAFE). Jira `updated` moves on every AgentOS / AMS write (comment, assignee, PL, Monitor, priority), so a ticket already handed to a use case re-ran on an assignee edit (FADS-52361 run_15bd1eedb7c74c1f ⇒ duplicate INC-08.1). Declares no parameters; W1-01 s03v_requester_version binds it.",
     "#2403: ams_ticket_required_check 1.2.0 — lọc bình luận từ sổ tool_invocations theo UTC, giữ mili giây, báo unresolved và trùng thời điểm; ticket_agent_comments 1.0.0 fetch live, tenant fail-closed, audit.",
-    "1.5.0 (#2375, 2026-11-22, spec ams-ticket-content-version R-1 / R-2 / R-3, AD-12): ams_requester_version@1.1.0 — two OPTIONAL usage parameters, mode (requester = the 1.0.0 behaviour, default | content) and evidence_file_pattern. They choose WHICH version rule the op applies, not an op-chain edit, so this definition is the one exception to AD-1 «declare no parameters». mode content = sha256 of summary + description + attachment ids + (id, body) of comments, without what AgentOS wrote (ledger tool_invocations, read through the run's store — fail-closed) and without files matching evidence_file_pattern; Re-Open ⇒ <fingerprint>@<updated> (AD-11). 1.0.0 dropped: its only pin (W1-01 s03v_requester_version) moves to 1.1.0 (W1-01 1.57.0). Contract case (mode requester, no store in a trial): packs/trials/library-ams-intake.json; mode content: services/tests/test_ams_2375_content_version.py (PG)."
+    "1.5.0 (#2375, 2026-11-22, spec ams-ticket-content-version R-1 / R-2 / R-3, AD-12): ams_requester_version@1.1.0 — two OPTIONAL usage parameters, mode (requester = the 1.0.0 behaviour, default | content) and evidence_file_pattern. They choose WHICH version rule the op applies, not an op-chain edit, so this definition is the one exception to AD-1 «declare no parameters». mode content = sha256 of summary + description + attachment ids + (id, body) of comments, without what AgentOS wrote (ledger tool_invocations, read through the run's store — fail-closed) and without files matching evidence_file_pattern; Re-Open ⇒ <fingerprint>@<updated> (AD-11). 1.0.0 dropped: its only pin (W1-01 s03v_requester_version) moves to 1.1.0 (W1-01 1.57.0). Contract case (mode requester, no store in a trial): packs/trials/library-ams-intake.json; mode content: services/tests/test_ams_2375_content_version.py (PG).",
+    "1.6.0 (#2412 / #2413, 2026-11-23, spec ams-w1-monitor-label-uc-classify R-2..R-5): ams_ticket_fields_plan@1.3.0 — assignee_from_monitor is also true for a ticket of a project WITHOUT a route (applies = 1, uc_rows empty): W1-02's Monitor card for an unclassified ticket writes Assignee = the Monitor that card writes (b1, B 2026-11-23); assignee stays blank (assign_pending unchanged), every routed use case gets the 1.2.0 output (services/tests/test_ams_2411_2413_w1_label_assignee_classify.py). ams_use_case_route@1.1.0 — kw_hit_rules: a rule also needs NO match of its optional none_of patterns (R-3; a row without none_of behaves as before); a ticket written without diacritics (kw_plain: fold_text of the text = the text, case aside) is matched on fold_text of the text AND of each pattern (R-4; the upper-case regex escapes \\W \\S \\D \\B \\A \\Z are kept through the fold); a ticket with diacritics is matched as in 1.0.0, because folding it would merge different words (thẻ / thể, tràn / trạng). use_case_code_norm: a code written INC3.1 / inc-3.1 / INC 03.1 / SR10.1 becomes INC-03.1 / SR-10.1 before the route lookup (R-5); another text is kept as is. 1.0.0 (route) and 1.1.0 / 1.2.0 (fields plan) are KEPT: the block ams_ticket_intake and W2 pin route 1.0.0 and fields plan 1.1.0; only W1-01 s07a_project_key / s07d_fields move (W1-01 1.58.0)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -381,6 +382,132 @@
       }
     },
     {
+      "skill_id": "ams_use_case_route",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_use_case_route",
+        "name": "Xác định use case AMS của ticket theo mã và bảng từ khoá",
+        "skill_type": "transform",
+        "mission": "Từ một dòng ticket (key, text, mã use case đã trích, bảng từ khoá) tính project key, use case (mã ghi trên ticket đã chuẩn hoá dạng INC-0N.N / SR-NN.N, không có thì từ khoá điểm cao nhất duy nhất), lý do chưa chọn được quy trình, và các dữ kiện phân quyền / ảnh đính kèm cho bước sau — tất định, không dùng mô hình. Một luật từ khoá tính khi chữ ticket khớp MỌI mẫu all_of và KHÔNG khớp mẫu none_of nào; ticket viết không dấu thì so trên chữ và mẫu đã bỏ dấu. Hoà điểm hoặc không có từ khoá ⇒ use case rỗng kèm lý do (AMS chọn tay).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, text (tiêu đề + mô tả + chữ đính kèm), use_case_code, target_user, comments, attachments ({filename, mime_type}), kw_rules (dòng bảng ams_use_case_keywords: use_case, all_of, none_of?, weight, project?)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính project_key, kw_scores, use_case, route_reason, route_note, access_username, check_jira, image_count theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "project_key",
+                  "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+                },
+                {
+                  "as": "kw_text",
+                  "expr": "fold_text(cell_text(col['text']))"
+                },
+                {
+                  "as": "kw_plain",
+                  "expr": "upper_text(col['kw_text']) == upper_text(cell_text(col['text']))"
+                },
+                {
+                  "as": "kw_hit_rules",
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and len([t for t in r['all_of'] if not (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0 and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0]"
+                },
+                {
+                  "as": "kw_scores",
+                  "expr": "[[u, sum([num(r['weight']) for r in col['kw_hit_rules'] if r['use_case'] == u])] for u in sorted(set([r['use_case'] for r in col['kw_hit_rules']]))]"
+                },
+                {
+                  "as": "kw_top",
+                  "expr": "max([p[1] for p in col['kw_scores']] + [0])"
+                },
+                {
+                  "as": "kw_hits",
+                  "expr": "[p[0] for p in col['kw_scores'] if p[1] == col['kw_top']]"
+                },
+                {
+                  "as": "use_case_code_norm",
+                  "expr": "(upper_text(regex_extract(cell_text(col['use_case_code']), '(?i)^\\s*(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\.([0-9]{1,2})\\s*$', 1)) + '-' + ('0' + regex_extract(cell_text(col['use_case_code']), '(?i)^\\s*(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\.([0-9]{1,2})\\s*$', 2))[-2:] + '.' + regex_extract(cell_text(col['use_case_code']), '(?i)^\\s*(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\.([0-9]{1,2})\\s*$', 3)) if regex_match(cell_text(col['use_case_code']), '(?i)^\\s*(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\.([0-9]{1,2})\\s*$') else cell_text(col['use_case_code'])"
+                },
+                {
+                  "as": "use_case",
+                  "expr": "col['use_case_code_norm'] or (col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else '')"
+                },
+                {
+                  "as": "route_reason",
+                  "expr": "'' if col['use_case'] else (('mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' (điểm từ khoá bằng nhau)') if col['kw_top'] > 0 else 'không ghi mã use case và không có từ khoá nào chỉ ra quy trình')"
+                },
+                {
+                  "as": "route_note",
+                  "expr": "(' · Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.') if col['route_reason'] else ''"
+                },
+                {
+                  "as": "ticket_username",
+                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or regex_extract(cell_text(col['target_user']), '(?i)^\\s*(?:user(?:name)?|tài khoản|tai khoan|account|tk)\\s*[:：]?\\s*([A-Za-z0-9._@-]+)\\s*$', 1) or col['target_user']"
+                },
+                {
+                  "as": "ticket_project",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*project\\s*:\\s*([A-Z][A-Z0-9_]*)\\s*$', 1)"
+                },
+                {
+                  "as": "ticket_role",
+                  "expr": "regex_extract(col['text'], '(?im)^\\s*vai trò\\s*:\\s*(\\S.*?)\\s*$', 1)"
+                },
+                {
+                  "as": "access_username",
+                  "expr": "cell_text(col['ticket_username']) if regex_match(cell_text(col['ticket_username']), '^[A-Za-z0-9._@-]{1,128}$') else ''"
+                },
+                {
+                  "as": "asks_jira",
+                  "expr": "1 if regex_match(col['text'], '(?i)(^|[^a-z0-9])jira([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "asks_confluence",
+                  "expr": "1 if regex_match(col['text'], '(?i)confluence|(^|[^a-z0-9])conflu([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "check_jira",
+                  "expr": "1 if col['asks_jira'] == 1 or col['asks_confluence'] == 0 else 0"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len([a for a in (col['attachments'] or []) if regex_match(cell_text(a['mime_type'] if 'mime_type' in a else ''), '(?i)^image/') or regex_match(cell_text(a['filename'] if 'filename' in a else ''), '(?i)\\.(jpe?g|png|webp|heic)$')])"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
       "skill_id": "ams_ticket_fields_plan",
       "version": "1.1.0",
       "status": "published",
@@ -609,6 +736,144 @@
                 {
                   "as": "assignee_from_monitor",
                   "expr": "not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
+                },
+                {
+                  "as": "assign_pending",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
+                },
+                {
+                  "as": "assign_only",
+                  "expr": "bool(col['assign_pending']) and bool(col['monitor_in_ams'])"
+                },
+                {
+                  "as": "pl_hold",
+                  "expr": "[fold_text(cell_text(map_value('value', r, ''))) for r in (map_value('pl_hold_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "ticket_pl_real",
+                  "expr": "[p for p in split_text(col['ticket_pl'], '\\n') if fold_text(p) not in col['pl_hold']]"
+                },
+                {
+                  "as": "pl",
+                  "expr": "'' if col['monitor_only'] else (join_text(col['ticket_pl_real'], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
+                },
+                {
+                  "as": "pl_source",
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text(col['ticket_pl_real'], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "epic",
+                  "expr": "cell_text(map_value('epic', col['cfg'], ''))"
+                },
+                {
+                  "as": "fields_note",
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if col['applies'] == 1 and cell_text(col['route']) != '' and not col['cfg'] else ''"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.3.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "ams_ticket_fields_plan",
+        "name": "Lập đề xuất Monitor, Assignee, PL, Epic cho ticket AMS",
+        "skill_type": "transform",
+        "mission": "Từ use case đã định tuyến và các bảng cấu hình (trường theo use case, đội Monitor AMS, trạng thái mở, PL giữ chỗ) đề xuất Monitor, Assignee, PL, Epic cho ticket và lý do của từng giá trị — giữ giá trị đang có trên ticket khi hợp lệ, không ghi Jira (bước gắn trường làm việc đó sau khi AMS duyệt). Ticket chưa nhận diện được use case: Assignee = Monitor AMS gắn ở phiếu.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Một dòng ticket: key, project_key, use_case, route, ticket_monitor, ticket_pl, ticket_assignee, status, fields_cfg (ams_use_case_fields), ams_team (ams_monitors), open_cfg (ams_open_statuses), pl_hold_cfg (ams_pl_placeholders)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_derived",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "derive",
+            "kind": "derive_column",
+            "input_ref": "rows",
+            "description": "Tính applies, monitor, monitor_source, handoff_monitor, assignee, assign_only, pl, pl_source, epic, fields_note theo thứ tự khai; biểu thức lỗi ⇒ dừng.",
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "uc_rows",
+                  "expr": "[r for r in (col['fields_cfg'] or []) if cell_text(col['route']) != '' and cell_text(r['use_case']) == cell_text(col['use_case'])]"
+                },
+                {
+                  "as": "cfg",
+                  "expr": "([r for r in col['uc_rows'] if cell_text(r['project']) == cell_text(col['project_key'])] or [None])[0]"
+                },
+                {
+                  "as": "applies",
+                  "expr": "1 if cell_text(col['project_key']) != '' else 0"
+                },
+                {
+                  "as": "monitor_only",
+                  "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
+                },
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_ams_required",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if map_value('monitor_ams_required', r, False) in [True, 'true', 'True']]) > 0"
+                },
+                {
+                  "as": "monitor_reassign",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams'] and (col['status_open'] or col['monitor_ams_required'])"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "(cell_text(col['ticket_monitor']) if not col['monitor_reassign'] else '') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "monitor_prev",
+                  "expr": "cell_text(col['ticket_monitor']) if col['monitor_reassign'] else ''"
+                },
+                {
+                  "as": "monitor_source",
+                  "expr": "(('Monitor ' + col['monitor_prev'] + ' không thuộc đội AMS, ticket đang ' + cell_text(map_value('status', col, '')) + ' — AMS gắn lại Monitor ở phiếu W1-02') if col['monitor_reassign'] else 'giữ Monitor đang có trên ticket' if cell_text(col['ticket_monitor']) else 'ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02') if col['applies'] == 1 else ''"
+                },
+                {
+                  "as": "handoff_monitor",
+                  "expr": "col['monitor'] if col['monitor_ams_required'] else None"
+                },
+                {
+                  "as": "assignee",
+                  "expr": "col['monitor'] if not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
+                },
+                {
+                  "as": "assignee_from_monitor",
+                  "expr": "not col['monitor_only'] and col['applies'] == 1 and (cell_text(col['route']) == '' or len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0)"
                 },
                 {
                   "as": "assign_pending",
