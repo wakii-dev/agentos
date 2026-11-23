@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS W1 — nhãn tracking, Assignee khi gắn Monitor, phân loại INC-03</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:880px; margin:0 auto; }
+  h1 { font-size:30px; margin:0 0 4px; } .sub { color:var(--muted); font-size:15px; margin-bottom:32px; }
+  h2 { font-size:22px; margin:40px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); } h3 { font-size:17px; margin:24px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 28px; margin-bottom:20px; overflow-x:auto; }
+  code,pre { font-family:ui-monospace,Menlo,Consolas,monospace; } code { background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  pre { background:var(--code-bg); padding:14px 16px; border-radius:10px; overflow-x:auto; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; }
+  .pill { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; } .p1 { background:rgba(178,80,0,.14); color:var(--warn); }
+  .ok { color:var(--ok); font-weight:600; } .muted { color:var(--muted); }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; margin:16px 0; } .fnode { flex:1 1 0; min-width:120px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; }
+  .fnode .t { font-weight:600; display:block; } .fnode .d { color:var(--muted); font-size:12px; } .fnode.bad { border-color:var(--err); } .fnode.good { border-color:var(--ok); } .fnode.act { border-color:var(--accent); }
+  .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 10px; } .flabel { font-size:11px; color:var(--muted); text-transform:uppercase; margin:8px 0 2px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); } .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:middle; }
+  .l-ok::before { background:var(--ok); } .l-err::before { background:var(--err); } .l-accent::before { background:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS W1 — nhãn tracking đúng lượt, Assignee khi gắn Monitor, phân loại INC-03.1 / 03.2</h1>
+  <div class="sub">Spec slug <code>ams-w1-monitor-label-uc-classify</code> · Issue <code>#2411</code> · <code>#2412</code> · <code>#2413</code> · <code>#2415</code> · Born 2026-11-23</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-23</td><td>R-11: đảo luật chặn nhãn Oshin của W1-01 (B: «trạng thái reopen mới chặn còn các trạng thái khác phải chạy», chọn «Đảo ngược»). Thay R-7 / OQ-6 của spec ams-ticket-content-version.</td></tr>
+    <tr><td>2026-11-23</td><td>Thêm #2415 (INC-03, ticket TADS-67440): R-8..R-10, T-7..T-8 — B yêu cầu sửa trong cùng MR («fix trong cùng mr này lun nhé»).</td></tr>
+    <tr><td>2026-11-23</td><td>Approved (B: «approve»).</td></tr>
+    <tr><td>2026-11-23</td><td>Initial draft từ trace ticket TADS-67441 (run W1-01 <code>run_95db4cccd1e1402a</code>, W1-02 <code>run_af31e922f3b143d1</code>, W1-01 chuyển tiếp <code>run_c9da59a4121249e1</code>).</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Ticket TADS-67441 («Đơn TTOL thành công… đã map tiền vào đơn nhưng chưa đẩy đơn») trên EKS ngày 23/11:</p>
+    <div class="flow">
+      <div class="fnode bad"><span class="t">W1-01 08:33</span><span class="d">điểm từ khoá INC-03.1 = 03.2 = 05.1 = 1 ⇒ không route</span></div><span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">W1-02 08:33</span><span class="d">gắn Monitor, không Assignee, ghi nhãn Oshin</span></div><span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">W1-01 chuyển tiếp</span><span class="d">thấy Oshin ⇒ dừng «không tự chạy lại» — ticket kẹt</span></div>
+    </div>
+    <h3>#2411 — nhãn tracking ghi ở mọi lượt W1-02</h3>
+    <p><b>Failure:</b> lượt chỉ gắn Monitor (<code>fields_only</code>) ghi <code>Oshin</code>. <b>Root:</b> <code>wf_ams_w1_02.s02e_transform.labels_final</code> cộng <code>tracking_labels</code> không điều kiện (#2378), trong khi <code>due_write</code> đã chặn lượt <code>monitor_only</code>. Kết hợp luật dừng khi có nhãn tracking (#2375) ⇒ ticket không tới lượt kết luận. <b>Why not caught:</b> test #2378 chỉ phủ lượt có kết luận và lượt từ chối.</p>
+    <h3>#2412 — gắn Monitor cho ticket không route nhưng không gắn Assignee</h3>
+    <p><b>Failure:</b> Assignee trống sau khi gắn Monitor. <b>Root:</b> <code>ams_ticket_fields_plan@1.2.0</code> (#2357) cho ticket không route đi qua cổng Monitor, nhưng <code>monitor_only</code> / <code>assignee_from_monitor</code> vẫn tra theo <code>uc_rows</code> ⇒ rỗng ⇒ W1-02 không có cờ gắn Assignee. #2357 cố ý để ngoài phạm vi.</p>
+    <h3>#2413 — không nhận diện được INC-03.1 / 03.2</h3>
+    <p><b>Failure:</b> <code>kw_scores = [INC-03.1:1, INC-03.2:1, INC-05.1:1]</code>. <b>Root:</b> bảng <code>ams_use_case_keywords</code> chép cụm mô tả template: 03.2 trùng gần hết từ khoá 03.1 (TTOL, không đẩy đơn, isPayment), từ riêng của 03.2 là cụm template (<code>chuyển khoản + voucher</code>, <code>voucher used/unused</code>); luật 03.1 chỉ bắt «không đẩy đơn», không bắt «chưa đẩy đơn» / «không đẩy shop»; 05.1 có <code>không đẩy</code> trần. Luật chỉ có <code>all_of</code>, không có cách loại trừ; regex chạy trên chữ có dấu; mã UC người dùng ghi <code>[INC3.1]</code> không khớp <code>INC-03.1</code> (<code>s07b_route</code> left_only). <b>Why not caught:</b> không có golden phân loại cho ticket viết tự nhiên.</p>
+    <h3>#2415 — INC-03: mã đơn OCR thiếu số, ảnh chi tiết bị bỏ im lặng, mẫu comment</h3>
+    <p>Ticket TADS-67440, run INC-03.1 <code>run_0c0e8241a0564e79</code>. <b>Failure 1:</b> Lời nhắn ảnh chuyển khoản OCR ra <code>8000623978179488242925</code> (22 số) trong khi mã đơn ticket là <code>80006239781794888242925</code> — OCR gộp một chữ <code>8</code> lặp ⇒ <code>s02e_image_rows.code_pattern</code> (đúng 23 số) không khớp ⇒ «chưa có mã đơn», đòi requester gửi lại. <b>Root:</b> không có bước đọc lại khi chữ OCR có dãy gần trùng mã đơn của ticket; lỗi đọc bị đẩy thành lỗi của requester. <b>Failure 2:</b> ảnh màn chi tiết đơn (phần Phương thức thanh toán, không có mã/số đơn) ⇒ <code>doc_type = other</code> ⇒ không vào nhóm nào (<code>usable</code>/<code>details</code>/<code>unusable</code>/<code>unconfirmed</code> rỗng) ⇒ «Thiếu ảnh chi tiết đơn». <b>Root:</b> silent-drop ảnh loại <code>other</code> (G0 inv. 4). <b>Failure 3:</b> mẫu comment khác mẫu AMS.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1 (#2411)</td><td>Nhãn tracking (bảng <code>ams_ticket_tracking_labels</code>) chỉ ghi ở lượt W1-02 có kết luận use case — cùng lần ghi PL / Due date / Assignee.</td><td>Lượt <code>monitor_only</code>, <code>fields_only</code>, <code>transition_only</code>, <code>assign_only</code>: <code>fields.labels</code> không có nhãn tracking (nhãn cũ của ticket không bị xoá). Lượt kết luận: có, như #2378. Test đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2 (#2412)</td><td>Ticket không route mà W1-01 chuyển W1-02 gắn Monitor ⇒ gắn luôn Assignee = Monitor (B chọn b1, 2026-11-23).</td><td>Assignee = Monitor thật sự ghi lên Jira (kể cả khi AMS đổi Monitor ở phiếu). Ticket có route: hành vi như cũ. Test đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3 (#2413)</td><td>Luật từ khoá có <code>none_of</code>: luật bị loại khi chữ ticket khớp bất kỳ mẫu nào trong <code>none_of</code>.</td><td>Ở skill chung (<code>kw_hit_rules</code>), áp mọi UC; luật không có <code>none_of</code> chạy như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4 (#2413)</td><td>So khớp từ khoá trên chữ đã bỏ dấu.</td><td>«thanh toan online», «chuyen khoan» khớp như có dấu; mẫu trong bảng vẫn viết có dấu (gấp dấu cả mẫu và chữ).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5 (#2413)</td><td>Chuẩn hoá mã UC người dùng ghi: <code>INC3.1</code>, <code>inc-3.1</code>, <code>INC 03.1</code> → <code>INC-03.1</code> (tương tự SR).</td><td>Trước khi tra route; mã không có trong bảng vẫn báo như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6 (#2413)</td><td>Dữ liệu bảng: 03.2 thắng khi (TTOL | thanh toán online | chuyển khoản | CK) + voucher; 03.1 thắng khi có ý TTOL / không đẩy (đơn|shop) và không nhắc voucher; <code>không đẩy</code> của 05.1 chỉ tính khi có phiếu thu / phiếu chi / Bravo / quỹ.</td><td>Golden phân loại (R-7) xanh.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7 (#2413)</td><td>Golden phân loại: ticket thật (TADS-67441, 67440, 67364, 67370…) + biến thể có/không voucher, có/không dấu, chưa/không đẩy, có mã UC tay.</td><td>Test chạy luật trên toàn bảng: mỗi ca ra đúng UC, không hoà; các ca UC khác đang có trong golden W1-01 không đổi kết quả.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8 (#2415)</td><td>INC-03.1 / 03.2: chữ OCR của ảnh có dãy 20–25 số lệch ≤ 2 chữ số (khoảng cách sửa) so với một mã đơn của ticket ⇒ đọc lại vùng/ảnh đó bằng đường đọc ảnh có sẵn (vision extraction) và chỉ nhận mã khi lần đọc lại TRÙNG ĐÚNG mã đơn của ticket.</td><td>Không bao giờ nhận mã chỉ vì «gần giống». Đọc lại không trùng đúng ⇒ ảnh vào <code>read_unconfirmed</code> («Chưa đọc chắc ảnh» — Monitor xác nhận), không hỏi requester. Không có đường đọc lại trong engine ⇒ chỉ làm nhánh <code>read_unconfirmed</code> và báo SPEC-QUESTION. Test đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9 (#2415)</td><td>Ảnh loại <code>other</code> (không nhận ra là ảnh chuyển khoản / chi tiết đơn) luôn được nêu trong kết quả và comment, kèm lý do (vd «ảnh … chưa thấy mã đơn / số đơn nên chưa nhận là ảnh chi tiết đơn»).</td><td>Không ảnh nào của ticket biến mất khỏi mọi nhóm của <code>s02e_image_rows</code>. Ca TADS-67440 ⇒ dòng nêu <code>pasted_image_161451_1_135KB.jpg</code>, không chỉ «Thiếu ảnh chi tiết đơn hàng».</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-10 (#2415)</td><td>Mẫu comment phản hồi requester (INC-03.1 / 03.2 → WF-W1-04).</td><td>Đúng mẫu: <pre>Dear anh/chị &lt;reporter&gt;,
+Kết quả: Chưa xác nhận được thanh toán của đơn &lt;mã&gt;.
+Nguyên nhân: Còn thiếu hoặc lệch bằng chứng của từng đơn:
+Đơn &lt;mã&gt;:
++Ảnh chuyển khoản &lt;file&gt; chưa có mã đơn hàng
++Thiếu ảnh chi tiết đơn hàng
+
+Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment xác nhận ảnh chuyển khoản là của đơn nào (ghi đúng mã đơn 23 số trong comment; mỗi comment xác nhận chỉ áp cho đơn có mã trong comment đó) và gửi ảnh chi tiết đơn hàng trên hệ thống.</pre>Mỗi lỗi một dòng <code>+</code>; phần Nguyên nhân không chen lời nhờ; câu nhờ ghép các việc bằng «và», chỉ nêu việc ứng với lỗi thật có.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-11 (#2413)</td><td>W1-01 <code>s01t_tracking</code>: ticket có nhãn tracking (Oshin) ở trạng thái Re-Open (bảng <code>ams_reopen_statuses</code>) ⇒ chạy tự động bị CHẶN; có nhãn ở mọi trạng thái khác ⇒ chạy như ticket không nhãn (luật phiên bản nội dung + 10 lần/ngày). Chạy từ chat không bị chặn.</td><td><code>skip = 1</code> khi có nhãn tracking VÀ đang Re-Open VÀ không phải chat; ngược lại 0. Lý do skip nói rõ «Re-Open + nhãn». Test đỏ khi revert. Thay R-7 / OQ-6 của <code>ams-ticket-content-version</code> (B 2026-11-23).</td><td><span class="pill p1">Must</span></td></tr>
+  </table>
+  <p class="muted">Ngoài phạm vi: gỡ nhãn Oshin đã ghi sai trên ticket cũ (AMS gỡ tay / Re-Open); đổi bộ phân loại sang LLM; luật từ khoá UC khác ngoài 03.1 / 03.2 / 05.1.</p></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau sửa — ticket TTOL không nhắc voucher</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Phân loại</span><span class="d">bỏ dấu + none_of ⇒ INC-03.1 thắng</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">W1-02 gắn Monitor</span><span class="d">Assignee = Monitor, không nhãn tracking</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">W1-01 chuyển tiếp</span><span class="d">không bị chặn ⇒ chạy INC-03.1</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Kết luận</span><span class="d">PL / Due / nhãn Oshin cùng một lần ghi</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Kết quả mới</span></div>
+
+    <h3>Thay đổi (theo tiền lệ #2357 / #2378: skill version mới trong library, finished pack ghim version)</h3>
+    <ul>
+      <li><code>packs/library-ams-intake.json</code> (+ <code>packs/trials/library-ams-intake.json</code>): <code>ams_ticket_fields_plan</code> <b>1.3.0</b> — <code>assignee_from_monitor</code> đúng cả khi không route (applies = 1, <code>uc_rows</code> rỗng); skill phân loại chứa <code>kw_hit_rules</code> bản mới — gấp dấu (<code>fold_text</code>) cả chữ và mẫu, hỗ trợ <code>none_of</code>, chuẩn hoá <code>use_case_code</code>. Giữ bản cũ (block W2 ghim bản cũ).</li>
+      <li><code>packs/ams-w1-ticket-coordination.json</code>: W1-01 ghim skill mới + version W1-01 tăng; bảng <code>ams_use_case_keywords</code> sửa dòng 03.1 / 03.2 / 05.1 (R-6); W1-02 <code>s02e_transform.labels_final</code> chỉ cộng <code>tracking_labels</code> khi lượt không phải <code>monitor_only</code> / <code>fields_only</code> / <code>transition_only</code> / <code>assign_only</code>; Assignee của lượt gắn Monitor = Monitor cuối cùng ghi lên ticket; version W1-02 tăng; <code>_comment</code> ghi #2411–#2413.</li>
+      <li><code>packs/authoring/ams-w1-ticket-coordination.json</code>: nâng version + chú thích (overlay không giữ các bước này, như #2378).</li>
+      <li>#2415: <code>packs/ams-w2-order-payment-investigation.json</code> (+ authoring/drafts nếu bước có ở đó) — <code>wf_ams_inc_03_1</code> và <code>wf_ams_inc_03_2</code>: bước đọc ảnh (<code>s02b..s02e</code>) thêm nhánh đọc lại mã gần trùng (R-8), <code>s02e_image_rows</code> giữ ảnh <code>other</code> trong nhóm có lý do (R-9), <code>s06f_ticket_text</code> dựng câu theo mẫu (R-10); tăng version hai workflow. Test mới <code>services/tests/test_ams_2415_inc03_near_code_other_image_reply.py</code> + golden INC-03.</li>
+      <li>Test mới <code>services/tests/test_ams_2411_2413_w1_label_assignee_classify.py</code> + cập nhật ghim version trong test cũ + golden W1-01 / W1-02.</li>
+    </ul>
+
+    <h3>Ảnh hưởng</h3>
+    <table>
+      <tr><th>Flow</th><th>Ảnh hưởng</th></tr>
+      <tr><td>W1-01</td><td>Phân loại đổi cho ticket viết tự nhiên / không dấu / có mã UC tay; ticket không route có Assignee = Monitor.</td></tr>
+      <tr><td>W1-02</td><td>Lượt chỉ gắn Monitor không còn ghi nhãn tracking.</td></tr>
+      <tr><td>W2 (block <code>ams_ticket_intake</code>)</td><td>Giữ bản skill cũ.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: R-6 05.1 — câu hỏi xác nhận ngữ cảnh «không đẩy» của 05.1 chưa được B trả lời; chọn phương án an toàn: luật trần <code>không đẩy</code> thành <code>all_of [không đẩy, (phiếu thu|phiếu chi|Bravo|quỹ)]</code>; các từ riêng của 05.1 (phiếu thu, Bravo, báo cáo quỹ…) giữ nguyên.</li>
+      <li>AD-4 (SPEC-QUESTION Kiro, R-4): gấp dấu toàn bộ chữ + mẫu cho mọi ticket làm luật khớp sai âm thầm (<code>thẻ</code>→<code>the</code> khớp «có thể»; <code>tràn</code>→<code>tran</code> khớp «trạng»; <code>\W</code> thành <code>\w</code> sau khi hạ chữ hoa). Chọn: chỉ gấp dấu khi chữ ticket hoàn toàn không dấu (cột <code>kw_plain</code>), ticket có dấu so như 1.0.0; escape chữ hoa giữ nguyên. Vẫn thoả tiêu chí R-4. Ticket lẫn có dấu/không dấu chưa phủ — ghi nhận.</li>
+      <li>AD-5: các assertion ghim đúng hành vi R-1/R-2/R-6 cố ý đổi (<code>test_ams_2378</code>, <code>test_ams_2357</code>, <code>test_ams_2332</code>, <code>test_library_ams_intake</code>, <code>test_ams_w1_inc031_monitor_first</code>, <code>test_ams_2293</code>) được cập nhật theo spec, không phải nới test.</li>
+      <li>AD-6 (SPEC-QUESTION Kiro #2415): (1) bước đọc lại R-8 (skill <code>document_image_extract</code> có sẵn) thêm vào pack thành phẩm + overlay — tiền lệ #2378 / #2360 (bước chỉ có ở pack thành phẩm). (2) Dòng trống trước «Nhờ anh/chị…» của R-10: WF-W1-04 <code>s01b_reply_check</code> nối các phần bằng một xuống dòng ⇒ sửa W1-04 trong cùng MR để có một dòng trống trước câu nhờ. (3) Phạm vi R-8: chỉ dãy số có độ dài ≠ 23 (OCR thừa / thiếu chữ số) mới vào luật gần trùng; dãy đúng 23 số khác mã ticket giữ <code>code_mismatch</code> như cũ (không đổi hành vi với requester).</li>
+      <li>AD-3: #2415 thêm vào cùng MR theo yêu cầu của B (2026-11-23); file W2 không chồng file W1 ⇒ Kiro chạy song song.</li>
+      <li>AD-2: ba issue sửa chung các file pack W1 ⇒ một nhánh (<code>fix/2413-…</code>), một MR đóng cả ba.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; dùng hàm biểu thức có sẵn của engine (<code>fold_text</code>, <code>regex_match</code>). <span class="ok">N/A</span></p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>W1-02 nhãn tracking chỉ ở lượt kết luận (R-1)</td><td>M</td><td>—</td><td>✅ W1-02 labels_final chặn lượt monitor_only/fields_only/transition_only/assign_only; test_ams_2411_2413 + test_ams_2378</td></tr>
+    <tr><td>T-2</td><td><code>ams_ticket_fields_plan</code> 1.3.0 + W1-02 Assignee = Monitor cuối ở lượt gắn Monitor không route (R-2)</td><td>M</td><td>—</td><td>✅ ams_ticket_fields_plan 1.3.0, W1-01 ghim; test_ams_2411_2413 + test_ams_2357</td></tr>
+    <tr><td>T-3</td><td>Skill phân loại: <code>none_of</code>, bỏ dấu, chuẩn hoá mã UC (R-3..R-5)</td><td>M</td><td>—</td><td>✅ ams_use_case_route 1.1.0 (none_of, gấp dấu khi ticket không dấu — AD-4, chuẩn hoá mã UC)</td></tr>
+    <tr><td>T-4</td><td>Dữ liệu <code>ams_use_case_keywords</code> 03.1 / 03.2 / 05.1 (R-6)</td><td>M</td><td>T-3</td><td>✅ bảng ams_use_case_keywords 03.1/03.2/05.1 (+ cột none_of)</td></tr>
+    <tr><td>T-5</td><td>Test + golden phân loại + ghim version (R-1..R-7)</td><td>M</td><td>T-1..T-4</td><td>✅ test mới + golden W1-02; golden phân loại TADS-67441 + biến thể</td></tr>
+    <tr><td>T-7</td><td>INC-03.1 / 03.2: đọc lại mã gần trùng, ảnh <code>other</code> có lý do, mẫu comment (R-8..R-10)</td><td>M</td><td>—</td><td>✅ INC-03.1 2.12.0 / 03.2 2.11.0: đọc lại document_image_extract (độ dài ≠ 23), ảnh other có lý do, mẫu comment; W1-04 1.12.0 dòng trống</td></tr>
+    <tr><td>T-8</td><td>Test + golden INC-03 (R-8..R-10)</td><td>M</td><td>T-7</td><td>✅ test_ams_2415 + golden INC-03 / W1-04</td></tr>
+    <tr><td>T-9</td><td>W1-01 <code>s01t_tracking</code> đảo luật Oshin + lý do skip + test (R-11)</td><td>M</td><td>—</td><td>⬜</td></tr>
+    <tr><td>T-6</td><td>EKS: pytest nhánh vs merge-base; sau merge seed không <code>seeding failed</code></td><td>M</td><td>T-5</td><td>🔄 pytest EKS 140 file AMS: nhánh 70 đỏ / 4333 xanh, baseline ci 76 đỏ — 0 đỏ mới, 6 đỏ cũ hết. Chưa E2E trên ci-agentos; seed kiểm sau merge</td></tr>
+  </table><p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1: lượt <code>fields_only</code> / <code>monitor_only</code> không có nhãn tracking; lượt kết luận có. Đỏ khi revert.</li>
+    <li>R-2: ticket không route ⇒ handoff có <code>assignee_from_monitor</code>, W1-02 <code>fields.assignee = monitor</code>; Monitor đổi ở phiếu ⇒ Assignee theo Monitor mới.</li>
+    <li>R-3..R-7: golden phân loại xanh; TADS-67441 ⇒ INC-03.1; biến thể có voucher ⇒ INC-03.2; không dấu cho kết quả như có dấu; <code>[INC3.1]</code> ⇒ INC-03.1.</li>
+    <li>R-8..R-10: ca TADS-67440 — OCR 22 số + đọc lại trùng đúng ⇒ nhận mã; đọc lại khác ⇒ <code>read_unconfirmed</code>; ảnh <code>other</code> có dòng lý do; comment khớp mẫu từng dòng.</li>
+    <li>Pytest trên EKS (<code>scripts/test-eks.sh</code>): danh sách đỏ của nhánh ⊆ merge-base.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Gắn Assignee khi chưa phân loại: ngay lúc gắn Monitor (b1) hay đợi kết luận (b2)?</td><td>b1 (B).</td><td>2026-11-23</td></tr>
+    <tr><td>OQ-2</td><td>Có làm <code>none_of</code> hay chỉ căn trọng số?</td><td>Làm <code>none_of</code> (B: «làm cả 3»).</td><td>2026-11-23</td></tr>
+    <tr><td>OQ-3</td><td>«không đẩy» của INC-05.1 luôn đi kèm phiếu thu/chi, Bravo, quỹ?</td><td>Chưa trả lời — AD-1.</td><td>—</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>#2357 (<code>docs/specs/ams-w1-monitor-gate-no-route.html</code>), #2373, #2375, #2378, #2157</li>
+    <li><code>services/runtime/workforce_seed/packs/library-ams-intake.json</code>, <code>ams-w1-ticket-coordination.json</code></li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-11-23</h3><p>Draft, chờ duyệt.</p><h3>Pass 2 — 2026-11-23</h3><p>B duyệt; thêm #2415 theo yêu cầu B.</p><h3>Pass 4 — 2026-11-23</h3><p>B đổi luật Oshin (R-11), thêm T-9 vào cùng MR !731.</p><h3>Pass 3 — 2026-11-23</h3><p>Claude chấm diff Kiro: chấp nhận khung bước trong draft W2 + version W1-04 ở overlay W1 (test pack bắt buộc, tiền lệ #2218/#2297). Test fixture r8 sửa (OCR double tự in mã 23 số). 0 đỏ mới so với ci.</p></section>
+</div>
+</body>
+</html>

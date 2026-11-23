@@ -46,7 +46,7 @@ OLD_BODY = ("${s04k_conclusion_narrative.text || s04_narrative.text || ''}"
 DRAFTS = ("s04_narrative", "s04k_conclusion_narrative")
 COMMENT_STEPS = ("s06b_jira_add_comment", "s06kb_jira_add_comment")
 CARDS = ("s05_approval", "s05c_conclusion_approval")
-GOLDEN_FIELDS = {"duedate": "2026-10-29", "labels": ["Data_Bravo"],
+GOLDEN_FIELDS = {"duedate": "2026-10-29", "labels": ["Data_Bravo", "Oshin"],
                  "assignee": {"name": "TrungTM7"}, "customfield_10530": [{"id": "31002"}]}
 
 
@@ -108,7 +108,7 @@ def test_team_comment_is_a_declared_optional_advanced_handoff_only_text_input():
         item = next(i for i in inputs if i["name"] == "team_comment")
         assert (item["type"], item["required"], item["advanced"], item["handoff_only"]) == (
             "string", False, True, True)
-    assert wf["version"] == "1.34.0"
+    assert wf["version"] == "1.42.0"  # #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
     check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
                                              "issue_type": "Incident", "pl": "PL1.2",
                                              "team_comment": TEAM_COMMENT})
@@ -123,7 +123,8 @@ def test_both_comment_steps_post_the_one_derived_text_and_both_cards_wait_for_it
     for sid in CARDS:  # the card previews the comment, so the text exists before it
         assert STEP in steps[sid]["depends_on"], sid
     step = steps[STEP]
-    assert step["depends_on"] == ["s04_narrative", "s04k_conclusion_narrative"]
+    assert step["depends_on"] == ["s02f_assignee_line", "s04_narrative",
+                                  "s04k_conclusion_narrative"]  # #2383: + the assignee line
     assert step["inputs"]["rows"][0]["old_body"] == OLD_BODY  # the comment of #2335, unchanged
     assert "Đề xuất của nhân viên số AgentOS" not in json.dumps(step, ensure_ascii=False)
     assert step["inputs"]["rows"][0]["team_comment"] == "${team_comment || ''}"

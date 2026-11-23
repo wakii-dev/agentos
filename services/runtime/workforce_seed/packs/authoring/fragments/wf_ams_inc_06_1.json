@@ -1,7 +1,9 @@
 {
   "_comment": [
+    "#2417 (2026-11-23): 2.2.0 — GỠ luật order_shipment_mismatch của #2414 (giả định của dev, không qua AMS): E2E CI đơn LCD …1874 / TADS-67485 lúc shipper đang giao (RSA Completed, vận đơn inDelivered — luồng bình thường) ra «lệch» ⇒ báo nhầm. Trở về so RSA hiển thị ↔ vận đơn như bản AMS duyệt; luật lệch thêm chờ AMS trả lời (hỏi group 23/11).",
     "INC-06.1 «Lệch trạng thái giao hàng ĐH ↔ NVC» Long Châu (spec ams-inc-06-1, #2025) 2.0.0: hand-written workflow on the INC-19.1 2.1.0 frame (orders one by one, Monitor SSO, one hand-off to WF-W1-02), Monitor step from the shared block ams_monitor_chosen (#2303). Moved from W4 (1.0.3, mock rsa-by-project + replay_web) to W2: W2 holds the LC aegis reads, the Monitor pattern and the conclusion table.",
-    "Sources (aegis MR !347, merged 19/11/2026, conditions aegis #350): RSA getOrderHistory.shipment (statusCodeCurrent = the delivery status RSA shows, planningId) → lc-shipment-read.getShipmentBooking(planningId) (the booking shipment holds, read from its search index). The carrier itself (Long Châu Delivery, lc-delivery-read) is switched OFF at aegis (the API answers only an SM or the driver) ⇒ RSA = shipment concludes carrier_unverified (AMS checks the carrier portal). PL of a mismatch: spec OQ-2 open ⇒ the table row carries none, AMS picks it on the W1-02 card (typed pl wins)."
+    "Sources (aegis MR !347, merged 19/11/2026, conditions aegis #350): RSA getOrderHistory.shipment (statusCodeCurrent = the delivery status RSA shows, planningId) → lc-shipment-read.getShipmentBooking(planningId) (the booking shipment holds, read from its search index). The carrier itself (Long Châu Delivery, lc-delivery-read) is switched OFF at aegis (the API answers only an SM or the driver) ⇒ RSA = shipment concludes carrier_unverified (AMS checks the carrier portal). PL of a mismatch: spec OQ-2 open ⇒ the table row carries none, AMS picks it on the W1-02 card (typed pl wins).",
+    "#2414 (E2E CI 23/11 run_641ced09d7e24300, TADS-67442): 2.1.0 — đơn …7248 Completed mà vận đơn inDelivered ra «Khớp» vì chỉ so statusCodeCurrent ↔ booking. + luật order_shipment_mismatch: trạng thái ĐƠN có trong bảng order_ship_ok (dữ liệu bước s02b: Completed ⇒ delivered; Cancelled ⇒ canceled / return / inReturn) mà vận đơn không thuộc danh sách ⇒ Bước 5 (ams_w2_conclusions 1.28.0)."
   ],
   "workflow": {
     "data_classes": [
@@ -469,7 +471,7 @@
         "lc-rsa-order-read": "item_actor_sso",
         "lc-shipment-read": "item_actor_sso"
       },
-      "name": "Lệch trạng thái giao hàng ĐH ↔ NVC",
+      "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
       "result_steps": [
         {
           "columns": [
@@ -1004,7 +1006,7 @@
         "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
       ]
     },
-    "name": "Lệch trạng thái giao hàng ĐH ↔ NVC",
+    "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1",
     "status": "published",
     "triggers": [
@@ -1012,7 +1014,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.1"
+    "version": "2.2.0"
   },
   "include_blocks": [
     {

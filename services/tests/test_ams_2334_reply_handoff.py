@@ -70,8 +70,8 @@ def test_the_conclusion_lane_hands_w1_04_the_reply_once_keeping_the_status():
         "requester_action": None, "greeting": None, "keep_status": True}
 
 
-@pytest.mark.parametrize("inputs", [{"monitor": ""}, {"ticket_monitor": "nhanvienmau01"}],
-                         ids=["no_monitor", "monitor_outside_ams"])
+@pytest.mark.parametrize("inputs", [{"ticket_monitor": ""}, {"ticket_monitor": "nhanvienmau01"}],
+                         ids=["no_ticket_monitor", "monitor_outside_ams"])
 def test_the_editable_card_lane_hands_w1_04_after_its_own_transition(inputs):
     assert _both(_reply_vars(**inputs)) == (True, False)
     old, new = _steps()[OLD_LANE], _steps()[CARD_LANE]
@@ -165,7 +165,8 @@ def _s02e(epic: str, editable: bool = True, monitor_only: str = "") -> dict:
            "chain_option": None, "monitor_ok": False, "monitor": "",
            "ef": {"customfield_10101": {"id": "customfield_10101"}} if editable else {}}
     for d in _steps()["s02e_transform"]["params"]["derivations"]:
-        if d["as"] in ("epic_ok", "note_epic", "epic_card_note", "fields"):
+        if d["as"] in ("epic_ok", "note_epic", "epic_card_note", "tracking_labels", "labels_final",
+                       "fields"):
             col[d["as"]] = evaluate(d["expr"], {"col": col})
     return col
 
@@ -198,15 +199,23 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string"} in table["columns"], name
-    assert table["rows"] and all(r["epic"] == "" for r in table["rows"])
+    # #2383 (R-16): the epic is data per use case — only the INC-03.1 / INC-03.2 rows carry
+    # TADS-18205 (the #2334 «all empty» assertion was the state before B named it)
+    assert table["rows"] and {(r["use_case"], r["epic"]) for r in table["rows"]
+                              if r["epic"] != ""} == {("INC-03.1", "TADS-18205"),
+                                                      ("INC-03.2", "TADS-18205"),
+                                                      ("INC-13.1", "TADS-1079")}  # #2416
+    assert sum(1 for r in table["rows"] if r["epic"] == "TADS-18205") == 7
     filled = {r["conclusion"] for r in table["rows"] if r[REQUESTER[0]] and r[REQUESTER[1]]}
-    assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid"}
-    assert all(r["use_case"] == "INC-08.1" for r in table["rows"] if r[REQUESTER[0]])
+    assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid",
+                      "need_info", "boom_shown", "no_stock", "no_hotsale_promotion",
+                      "no_masterdata"}  # + INC-21.1 (#2395)
+    assert all(r["use_case"] in ("INC-08.1", "INC-21.1") for r in table["rows"] if r[REQUESTER[0]])
     overlay = json.loads((PACKS / "authoring" / W2.name).read_text("utf-8"))
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.25.0"
+    assert extension["version"] == table["version"] == "1.30.0"  # 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

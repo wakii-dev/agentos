@@ -168,7 +168,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout role"><b>Quyền.</b> Đăng nhập qua tài khoản công ty (SSO); quyền truy cập từng màn hình và từng thao tác được kiểm soát bằng vai trò (ví dụ Người duyệt, Trưởng nhóm, Kiểm toán, Quản trị nền tảng) và ma trận <b>Quyền theo vai trò</b> — xem <a href="#roles-matrix">Vai trò &amp; quyền</a>. Không có quyền phù hợp thì nút/màn hình tương ứng sẽ không khả dụng — đây là thiết kế bảo mật, không phải lỗi.</div></section><section id="login" class="feature"><h2>Đăng nhập, điều hướng &amp; cá nhân hoá</h2>
 <p class="meta">Vị trí: <b>Điều hướng chính</b> · Đường dẫn <code>/login</code> · Vai trò: <b>Mọi người dùng</b></p>
-<p class="lead">Đăng nhập an toàn vào AgentOS, di chuyển giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh ngôn ngữ, thông báo ở trang Cài đặt (giao diện sáng/tối đi theo hệ điều hành).</p>
+<p class="lead">Đăng nhập an toàn vào AgentOS, di chuyển giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh ngôn ngữ, giao diện sáng/tối và thông báo ở trang Cài đặt.</p>
 
 <h3>Đăng nhập vào hệ thống</h3>
 <p>Cách đăng nhập chính là <b>tài khoản công ty (SSO)</b> — xem <a href="#login-sso">Đăng nhập bằng tài khoản công ty</a>. Form <b>Tài khoản</b> / <b>Mật khẩu</b> chỉ dành cho <b>tài khoản nội bộ</b> do quản trị AgentOS cấp (tài khoản quản trị, tài khoản kiểm thử); đừng nhập tài khoản công ty vào form này.</p>
@@ -201,6 +201,8 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <ol class="steps">
   <li>Trên điện thoại / màn hình hẹp, menu bên không có nút mở/đóng: các mục chính xếp thành <b>một hàng ngang ở đầu trang</b> — vuốt ngang để xem hết các mục.</li>
   <li>Trên màn hình lớn, quan sát danh sách các mục chính ở cột bên trái.</li>
+  <li id="sidebar-collapse">Muốn rộng chỗ làm việc, bấm nút <b>Thu gọn thanh bên</b> ở góc trái của thanh trên cùng: menu bên thu thành một cột biểu tượng hẹp. Rê chuột vào một biểu tượng, hoặc dùng phím Tab để chuyển tới nó, sẽ hiện tên mục; mục đang xem vẫn được tô đậm. Bấm nút <b>Mở rộng thanh bên</b> (cùng vị trí) để trở lại đầy đủ. Trạng thái được nhớ theo trình duyệt này, nên lần sau mở lại vẫn giữ nguyên. Nút này chỉ có trên màn hình lớn; điện thoại và màn hình hẹp vẫn dùng hàng ngang ở đầu trang như trên.</li>
+  <li>Thanh trên cùng (cao 48px) còn có <b>chuông thông báo</b> và <b>ảnh đại diện</b> ở góc phải; bấm ảnh đại diện để mở <b>menu tài khoản</b> (xem <a href="#logout">Đăng xuất</a>).</li>
   <li>Bấm vào mục bạn muốn mở; mục đang xem sẽ được tô đậm.</li>
   <li>Trên màn hình lớn, menu bên được <b>ghim cố định</b> theo màn hình: khi bạn cuộn trang xuống, menu vẫn hiển thị đầy đủ ở cột bên trái (tự cuộn riêng nếu danh sách dài).</li>
 </ol>
@@ -241,26 +243,31 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 <div class="callout role"><b>Quyền.</b> Ai đăng nhập Portal được thì xem được, không cần quyền riêng. Chưa đăng nhập, hoặc phiên đã hết hạn, thì văn phòng không mở mà chuyển về trang <b>Đăng nhập</b>. Ở chế độ Live, số hiện ra theo đúng quyền của tài khoản bạn trên Portal.</div>
 
-<h3>Giao diện sáng / tối</h3>
-<p>Ứng dụng không có nút bật/tắt sáng–tối. Giao diện <b>tự đi theo cài đặt sáng/tối của hệ điều hành</b> (hoặc trình duyệt) trên máy bạn; muốn đổi, hãy đổi chế độ ở hệ điều hành. <b>Cài đặt</b> chỉ ghi chú điều này, không có công tắc riêng.</p>
+<h3 id="theme">Giao diện sáng / tối</h3>
+<ol class="steps">
+  <li>Mở <b>Cài đặt</b> trong menu bên, tìm thẻ <b>Ngôn ngữ &amp; giao diện</b>.</li>
+  <li>Ở ô chọn <b>Giao diện</b>, chọn <b>Sáng</b>, <b>Tối</b> hoặc <b>Theo hệ thống</b>.</li>
+  <li>Giao diện đổi ngay, không cần tải lại trang. Lựa chọn được lưu theo trình duyệt này; máy hoặc trình duyệt khác vẫn dùng mặc định cho đến khi bạn chọn lại.</li>
+</ol>
+<p>Mặc định là <b>Theo hệ thống</b>: giao diện đi theo chế độ sáng/tối của hệ điều hành (hoặc trình duyệt) và tự đổi khi bạn đổi chế độ ở hệ điều hành. Chọn <b>Sáng</b> hoặc <b>Tối</b> thì giữ cố định, bất kể hệ điều hành.</p>
 
 <h3>Chỉnh cài đặt cá nhân</h3>
 <ol class="steps">
   <li>Bấm mục <b>Cài đặt</b> trong menu bên.</li>
   <li>Trang gồm các thẻ:</li>
   <li><b>Tài khoản</b>: chỉ đọc — Họ tên, Tên đăng nhập, Email và Vai trò của bạn (vai trò hiện bằng tên, ví dụ “Quản trị nền tảng”, “Xuất bản quy trình”; mã vai trò chỉ hiện sau khi bấm <b>Hiện mã</b>).</li>
-  <li><b>Ngôn ngữ &amp; giao diện</b>: chọn <b>Tiếng Việt</b> / <b>English</b>, có hiệu lực ngay và lưu trên trình duyệt này. Thẻ này chỉ ghi chú rằng sáng/tối đi theo hệ điều hành.</li>
+  <li><b>Ngôn ngữ &amp; giao diện</b>: chọn <b>Tiếng Việt</b> / <b>English</b>, có hiệu lực ngay và lưu trên trình duyệt này; và chọn <b>Giao diện</b>: <b>Sáng</b> / <b>Tối</b> / <b>Theo hệ thống</b> (mặc định), cũng có hiệu lực ngay và lưu trên trình duyệt này (xem <a href="#theme">Giao diện sáng / tối</a>).</li>
   <li><b>Thông báo</b>: tick/bỏ tick <b>Thông báo trong ứng dụng</b> và <b>Thông báo qua email</b> (lưu ngay khi bạn tick). <b>FPT Chat</b> chỉ hiển thị trạng thái <b>Đang bật</b>/<b>Đang tắt</b> — do quản trị cấu hình theo chuỗi, bạn không tự bật/tắt.</li>
   <li><b>Bảo mật</b>: mật khẩu, xác thực hai bước (MFA) và danh sách phiên đăng nhập được quản lý ở hệ thống định danh; bấm <b>Mở trang quản lý tài khoản ↗</b> để sang đó (môi trường nào không có trang này sẽ hiện ghi chú thay cho liên kết).</li>
 </ol>
 
-<h3>Đăng xuất</h3>
+<h3 id="logout">Đăng xuất</h3>
 <ol class="steps">
-  <li>Trên máy tính, nhìn xuống <b>chân thanh điều hướng bên trái</b>: phía trên có thẻ tên của bạn, bên dưới là nút <b>Đăng xuất</b> (biểu tượng cửa ra). Nút luôn hiện sẵn, không nằm trong menu nào.</li>
+  <li>Trên máy tính, bấm <b>ảnh đại diện</b> ở góc phải thanh trên cùng để mở <b>Menu tài khoản</b>: menu hiện tên của bạn, dòng <b>Phiên làm việc an toàn</b> và nút <b>Đăng xuất</b>. Thẻ tên và nút <b>Đăng xuất</b> không còn ở chân thanh điều hướng bên trái.</li>
   <li>Bấm <b>Đăng xuất</b>.</li>
   <li>Hệ thống xoá phiên đăng nhập và đưa bạn về <code>/login</code>.</li>
   <li>Nếu bạn đăng nhập bằng SSO, hệ thống đăng xuất luôn khỏi tài khoản công ty; lần vào sau bạn phải đăng nhập SSO lại.</li>
-  <li>Trên điện thoại / màn hình hẹp, nút <b>Đăng xuất</b> nằm ngay dưới thanh điều hướng ở đầu trang (không cần mở menu); thẻ tên chỉ hiện trên máy tính.</li>
+  <li>Trên điện thoại / màn hình hẹp, nút <b>Đăng xuất</b> vẫn nằm ngay dưới thanh điều hướng ở đầu trang (không cần mở menu); thẻ tên chỉ hiện trên máy tính.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Trên máy dùng chung hoặc nơi công cộng, hãy luôn <b>đăng xuất</b> khi xong việc. Thông tin đăng nhập được lưu trong trình duyệt, nên thiết bị không tin cậy có thể bị truy cập lại nếu bạn quên đăng xuất.</div>
 
@@ -269,8 +276,9 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <tbody>
     <tr><td><b>Nút Đăng nhập</b></td><td>Gửi tài khoản và mật khẩu để xác thực; thành công thì đưa bạn về trang đang mở dở trước đó, nếu không có thì vào <b>Chạy quy trình</b> (<code>/workflows</code>).</td></tr>
     <tr><td><b>Menu bên (Điều hướng chính)</b></td><td>Cột bên trái (máy tính) hoặc hàng ngang ở đầu trang (điện thoại) với các mục chuyển trang; mục đang xem được tô đậm.</td></tr>
-    <tr><td><b>Nút Đăng xuất</b> (chân thanh điều hướng)</td><td>Thoát phiên và về trang đăng nhập; hiện sẵn cả trên máy tính lẫn điện thoại, không cần mở menu. Thẻ tên của bạn nằm ngay phía trên (chỉ trên máy tính).</td></tr>
-    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Tài khoản (chỉ đọc), Ngôn ngữ &amp; giao diện, Thông báo, Bảo mật; người có quyền quản trị còn thấy thẻ Quản trị hệ thống.</td></tr>
+    <tr><td><b>Ảnh đại diện</b> → <b>Menu tài khoản</b></td><td>Trên máy tính: mở menu có tên bạn, dòng <b>Phiên làm việc an toàn</b> và nút <b>Đăng xuất</b> (thoát phiên và về trang đăng nhập). Trên điện thoại, nút <b>Đăng xuất</b> nằm ngay dưới thanh điều hướng ở đầu trang.</td></tr>
+    <tr><td><b>Thu gọn thanh bên</b> / <b>Mở rộng thanh bên</b></td><td>Nút ở góc trái thanh trên cùng (chỉ trên màn hình lớn): thu menu bên thành cột biểu tượng hoặc mở rộng lại; trạng thái được nhớ theo trình duyệt.</td></tr>
+    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Tài khoản (chỉ đọc), Ngôn ngữ &amp; giao diện (gồm Giao diện sáng/tối), Thông báo, Bảo mật; người có quyền quản trị còn thấy thẻ Quản trị hệ thống.</td></tr>
   </tbody>
 </table>
 
@@ -728,6 +736,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ul>
   <li><b>Lỗi</b> (khung đỏ): <i>“Ca làm này bị lỗi: … Chưa có kết quả tin cậy.”</i> Phần sau dấu hai chấm là thông báo lỗi của hệ thống. Xem thêm diễn biến từng bước ở thẻ <b>Nhật ký</b> bên dưới; muốn thử lại thì chạy một ca làm mới từ <b>Chạy quy trình</b>.</li>
   <li><b>Chờ đăng nhập</b> hoặc <b>Dừng có lý do</b> (khung cam): hiện nguyên câu hướng dẫn. Ví dụ ca làm thiếu PAT báo <i>“Anh/chị … chưa đăng ký PAT Jira … Vào Kết nối của tôi → Jira để đăng ký; quy trình sẽ tự chạy tiếp từ bước này.”</i> Làm theo câu đó, tại <a href="#my-connections">Kết nối của tôi</a>.</li>
+  <li><b>Phiên đăng nhập đã hết hạn</b> (thẻ trong chat và ca làm đang chờ): khi lượt chạy do một lượt khác chuyển giao và phiên đăng nhập của anh chị không còn hiệu lực, thẻ báo <i>“Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, việc sẽ tự chạy tiếp.”</i> và <b>không</b> hiện hướng dẫn đăng ký kết nối. Anh chị đã có kết nối (PAT) thì không phải đăng ký lại — chỉ cần mở lại Portal / đăng nhập lại, ca làm tự chạy tiếp. Khi lượt cha còn phiên hợp lệ của chính anh chị, lượt con dùng luôn phiên đó nên thường không phải chờ.</li>
   <li><b>Bị từ chối duyệt</b> (khung cam): <i>“Ca làm dừng lại vì bị từ chối duyệt bởi … ở bước «…»: lý do Các bước sau đó không chạy.”</i> Ca làm này <b>kết thúc bình thường</b>, không phải <b>Lỗi</b>. Tên người duyệt, bước và lý do chỉ hiện khi có.</li>
 </ul>
 
@@ -805,14 +814,56 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <p>Phiếu gắn huy hiệu <b>Chỉ xem</b> là phiếu anh chị <b>thấy nhưng không phải người duyệt</b> (anh chị giữ vai trò được xem phiếu của phòng, nhưng người duyệt là người khác). Hộp của phiếu này không có nút <b>Đồng ý</b> / <b>Từ chối</b> và nêu rõ vì sao chỉ xem được.</p>
 
 <h3 id="approvals-filter">Tìm và lọc phiếu</h3>
-<p>Giữa hàng tab và danh sách có một hàng gồm ô tìm (<b>Mã ticket, ví dụ TADS-123</b>) và nút <b>Bộ lọc</b>. Khi có <b>n</b> nhóm lọc đang bật, nút ghi <b>Bộ lọc (n)</b>. Việc lọc chạy ở máy chủ nên áp lên toàn bộ phiếu của tab, không chỉ phần đang hiện trên màn hình.</p>
+<p>Giữa hàng tab và danh sách có một thanh lọc nằm ngang: ô tìm (<b>Mã ticket, ví dụ TADS-123</b>), các nút <b>Priority</b>, <b>Project</b>, <b>Ngày tạo</b>, <b>Người duyệt</b>, nút <b>Sắp xếp</b> và nút <b>Xoá lọc</b>. Mỗi nút nhóm mở một menu nhỏ ngay dưới nút; chọn xong là bộ lọc áp ngay, không có nút “Áp dụng”. Việc lọc chạy ở máy chủ nên áp lên toàn bộ phiếu của tab, không chỉ phần đang hiện trên màn hình. Dưới thanh lọc có dòng <b>N phiếu</b> cho biết số phiếu của tab sau khi lọc.</p>
 <ul>
   <li><b>Tìm theo mã ticket:</b> gõ một phần mã (ví dụ <code>tads-12</code>), không phân biệt hoa/thường; tiêu đề ticket cũng được tìm. Danh sách cập nhật sau một nhịp ngắn khi bạn ngừng gõ.</li>
-  <li><b>Bộ lọc</b> (bấm <b>Bộ lọc</b> để mở): <b>Priority</b> và <b>Project</b> (chọn được nhiều giá trị — phiếu khớp khi có một trong các giá trị đã chọn; project là phần đầu của mã ticket, ví dụ <code>TADS</code> trong <code>TADS-123</code>), <b>Ngày tạo</b> (chọn nhanh <b>Hôm nay</b> / <b>7 ngày</b> / <b>30 ngày</b> hoặc tự chọn <b>Từ ngày</b> – <b>Đến ngày</b>; ngày cuối được tính trọn ngày, theo giờ địa phương của bạn) và <b>Người duyệt</b>. <b>Người duyệt</b> chỉ có ở tab <b>Đã duyệt</b>, <b>Đã từ chối</b> và <b>Tất cả</b>, vì phiếu còn ở <b>Chờ duyệt</b> chưa có người duyệt. Các nhóm lọc khác nhau kết hợp theo kiểu “và”. Các lựa chọn là những giá trị có trên phiếu bạn được phép xem; <b>Không xác định</b> giữ lại các phiếu không có priority hoặc không có ticket để chúng không biến mất âm thầm. Nếu <b>Từ ngày</b> sau <b>Đến ngày</b>, hộp lọc báo lỗi và bộ lọc ngày chưa được áp dụng.</li>
-  <li><b>Chip bộ lọc:</b> mỗi bộ lọc đang bật hiện thêm thành một chip dưới hàng này; bấm chip để gỡ riêng bộ lọc đó, hoặc bấm <b>Xoá tất cả</b> để gỡ hết. Bấm <kbd>Esc</kbd> hoặc <b>Xong</b> để đóng hộp lọc.</li>
-  <li><b>Không có phiếu khớp:</b> khi lọc xong không còn phiếu nào, trang ghi <b>Không có phiếu nào khớp bộ lọc.</b> kèm nút <b>Xoá bộ lọc</b> — khác với thông báo “chưa có phiếu” thông thường của tab.</li>
+  <li><b>Các nhóm lọc:</b> <b>Priority</b> và <b>Project</b> (tích nhiều giá trị — phiếu khớp khi có một trong các giá trị đã chọn; project là phần đầu của mã ticket, ví dụ <code>TADS</code> trong <code>TADS-123</code>), <b>Ngày tạo</b> (chọn nhanh <b>Hôm nay</b> / <b>7 ngày</b> / <b>30 ngày</b> hoặc tự nhập <b>Từ ngày</b> – <b>Đến ngày</b> theo dạng <code>dd/mm/yyyy</code>, bấm biểu tượng lịch để chọn; ngày cuối được tính trọn ngày, theo giờ địa phương của bạn) và <b>Người duyệt</b> (có ô tìm theo tên). <b>Người duyệt</b> chỉ có ở tab <b>Đã duyệt</b>, <b>Đã từ chối</b> và <b>Tất cả</b>, vì phiếu còn ở <b>Chờ duyệt</b> chưa có người duyệt. Các nhóm lọc khác nhau kết hợp theo kiểu “và”. Nút của nhóm đang lọc được tô đậm và ghi số lựa chọn (ví dụ <b>Priority · 2</b>). <b>Không xác định</b> giữ lại các phiếu không có priority hoặc không có ticket để chúng không biến mất âm thầm. Nếu <b>Từ ngày</b> sau <b>Đến ngày</b>, menu báo lỗi và bộ lọc ngày chưa được áp dụng. Chỉ một menu mở cùng lúc; bấm <kbd>Esc</kbd>, bấm ra ngoài hoặc <kbd>Tab</kbd> ra khỏi menu để đóng.</li>
+  <li><b>Sắp xếp:</b> nút <b>Sắp xếp: Mới nhất</b> cho chọn <b>Mới nhất</b> hoặc <b>Cũ nhất</b>. Phiếu đã quyết định được xếp theo <b>ngày duyệt</b>, phiếu chưa quyết định theo ngày phiếu được đưa ra, nên tab <b>Tất cả</b> trộn hai loại trên một dòng thời gian. <b>Xoá lọc</b> và đổi tab không đặt lại cách sắp xếp.</li>
+  <li><b>Chip bộ lọc:</b> mỗi giá trị đang lọc hiện thành một chip ngay dưới thanh lọc; bấm chip để gỡ riêng giá trị đó. Nút <b>Xoá lọc</b> (chỉ hiện khi có lọc, kể cả ô tìm) gỡ hết.</li>
+  <li><b>Không có phiếu khớp:</b> khi lọc xong không còn phiếu nào, trang ghi <b>Không có phiếu nào khớp bộ lọc.</b> và <b>0 phiếu</b> — khác với thông báo “chưa có phiếu” thông thường của tab. Dùng nút <b>Xoá lọc</b> ở thanh lọc để quay lại.</li>
   <li>Số trên tab <b>Chờ duyệt</b> luôn là tổng số phiếu đang chờ, không đổi theo bộ lọc.</li>
-  <li><b>Gửi link cho người khác:</b> tab đang chọn và các bộ lọc được lưu ngay trên địa chỉ trang (ví dụ <code>/approvals?tab=approved&amp;priority=High&amp;project=TADS&amp;from=2026-11-01</code>), nên tải lại trang hoặc gửi link là mở đúng chế độ xem đó. Phần nào của địa chỉ không hợp lệ thì bị bỏ qua.</li>
+  <li><b>Gửi link cho người khác:</b> tab, bộ lọc và cách sắp xếp được lưu ngay trên địa chỉ trang (ví dụ <code>/approvals?tab=approved&amp;priority=High&amp;project=TADS&amp;from=2026-11-01&amp;sort=oldest</code>), nên tải lại trang hoặc gửi link là mở đúng chế độ xem đó. Phần nào của địa chỉ không hợp lệ thì bị bỏ qua.</li>
+</ul>
+
+<h3 id="approvals-rejected-block">Ticket bị từ chối: dừng quét và nút «Cho quét lại»</h3>
+<p>Khi người duyệt <b>Từ chối</b> một phiếu của ca làm sinh ra từ luồng <b>tự quét ticket</b> (quy trình chính hoặc quy trình con được chuyển giao), ticket đó bị <b>dừng quét</b>: tính theo <b>mã ticket trong pháp nhân của anh chị</b>, áp cho mọi quy trình quét ticket của pháp nhân, nên ticket cập nhật lần sau sẽ không sinh ca làm mới và phiếu mới. Chặn không có hạn tự hết. Một số điểm cần nhớ:</p>
+<ul>
+  <li>Phiếu <b>Đã huỷ</b> (ca làm kết thúc trước khi ai quyết định) <b>không</b> tạo chặn; ca làm anh chị khởi chạy tay cũng không tạo chặn.</li>
+  <li>Chỉ lần từ chối xảy ra <b>sau khi tính năng này lên</b> mới tạo chặn; phiếu bị từ chối trước đó không bị tính lại.</li>
+  <li>Ở tab <b>Đã từ chối</b> (và <b>Tất cả</b>), phiếu của ticket đang bị chặn có nhãn <b>Đang dừng quét ticket</b> ở chân dòng. Ai thấy phiếu cũng thấy nhãn. Nhãn là của <b>ticket</b>: mọi phiếu bị từ chối của cùng ticket mang cùng nhãn.</li>
+  <li>Nút <kbd>Cho quét lại</kbd> chỉ hiện với <b>quản trị viên</b>, <b>trưởng nhóm (lead) của mảng</b> và <b>người đã từ chối phiếu đó</b>. Người khác không thấy nút; nếu cố gọi API, máy chủ từ chối.</li>
+</ul>
+<ol class="steps">
+  <li>Ở tab <b>Đã từ chối</b>, bấm <kbd>Cho quét lại</kbd> trên dòng phiếu. Hộp thoại <b>Cho quét lại ticket &lt;mã ticket&gt;</b> mở ra.</li>
+  <li>Đọc lời giải thích: <b>Cho quét lại chỉ mở chặn</b>, ticket được quét khi nó <b>cập nhật trên Jira lần sau</b>, <b>không chạy ngay</b>.</li>
+  <li>Điền <b>Ghi chú (không bắt buộc)</b> nếu muốn (tối đa 500 ký tự), rồi bấm <kbd>Cho quét lại</kbd>. <kbd>Huỷ</kbd> hoặc <kbd>Esc</kbd> để đóng mà không làm gì.</li>
+  <li>Nhãn đổi thành <b>Đã cho quét lại bởi &lt;tài khoản&gt; lúc &lt;thời điểm&gt;</b> và nút biến mất. Bấm lần thứ hai (từ trang mở sẵn) không đổi gì. Nếu phiếu không còn ở trạng thái bị từ chối hoặc chặn đã đổi, hộp báo lỗi và danh sách được tải lại.</li>
+</ol>
+
+<h3 id="approvals-failed-runs">Tab «Chạy lỗi» — xem và chạy lại lần chạy tự động bị lỗi hệ thống</h3>
+<p>Khi một lần chạy tự động của ticket gặp <b>lỗi hệ thống</b> (công cụ hoặc hệ thống bên ngoài hỏng, trả dữ liệu sai lược đồ, hết phiên đăng nhập, thiếu PAT…), nền tảng <b>không</b> viết kết luận “Chưa tra được” hay comment vào ticket, <b>không</b> chuyển trạng thái, <b>không</b> chuyển ticket sang quy trình khác: ca làm dừng ở trạng thái lỗi và dòng lỗi hiện ở tab <b>Chạy lỗi</b> — tab thứ năm sau <b>Tất cả</b>, kèm số dòng đang mở. Lỗi nghiệp vụ (ví dụ không tìm thấy đơn, không đủ quyền xem đơn) vẫn được trả lời cho người gửi như trước.</p>
+<ul>
+  <li><b>Một dòng gồm:</b> mã ticket (bấm để mở ticket trên Jira, trong tab mới, khi môi trường có cấu hình đường dẫn; không thì chỉ hiện mã), tên quy trình, thời điểm, huy hiệu <b>Lỗi hệ thống</b> hoặc <b>Chờ người xử lý</b>, và một câu tóm tắt viết sẵn theo mã lỗi, ví dụ <i>Bước s03a_get_order_history gọi lc-rsa-order-read.getOrderHistory: dữ liệu trả về sai lược đồ.</i> Câu này do nền tảng ghép, không chép câu của hệ thống bên ngoài.</li>
+  <li><b>Lỗi chờ người</b> (huy hiệu <b>Chờ người xử lý</b>) có thêm <b>hướng dẫn xử lý</b> ngay trên dòng. Thiếu hoặc hết hạn PAT: <i>&lt;tài khoản&gt; thêm hoặc cập nhật PAT cho &lt;hệ thống&gt; ở Kết nối của tôi</i>, trong đó <b>Kết nối của tôi</b> là liên kết tới <a href="#my-connections">Kết nối của tôi</a> đã chọn sẵn hệ thống. Hết phiên đăng nhập công ty: <i>Đăng xuất rồi đăng nhập lại bằng tài khoản công ty.</i> Tên tài khoản chỉ hiện khi hệ thống biết ai cần làm.</li>
+  <li><b>Chi tiết:</b> mở hộp <b>Chi tiết lỗi — &lt;mã ticket&gt;</b>. Ai thấy dòng cũng mở được hộp này. Hộp có ba khối để anh chị biết ticket đang ở đâu và làm tay phần còn lại:
+    <ul>
+      <li><b>Đã tra được</b>: các bước gọi công cụ đã chạy xong trước khi lỗi — mã bước, <code>server.tool</code> và tóm tắt kết quả (ví dụ <code>{"orderCode": "B-0002", "isPayment": true}</code> nghĩa là đơn B đã thanh toán). Kết quả đã được che dữ liệu nhạy cảm và cắt ở 500 ký tự. Bước ghi đã gửi đi trước khi lỗi mang huy hiệu <b>Đã gửi ra ngoài</b>.</li>
+      <li><b>Lỗi</b>: bảng <b>Lỗi từng bước</b> (<b>Bước</b>, <b>Công cụ</b> dạng <code>server.tool</code>, <b>Nhóm lỗi</b>, <b>Mã lỗi</b>, <b>Lúc</b>); không có lỗi bước thì hiện <b>Thông báo của hệ thống</b> của ca làm.</li>
+      <li><b>Hệ thống đã giữ lại (chưa gửi)</b>: các lệnh nền tảng đã <b>không gửi</b> vì lỗi hệ thống. Lệnh ghi hiện <i>Bước &lt;mã&gt; — lệnh ghi &lt;server.tool&gt;</i> kèm từng tham số, ví dụ <code>comment_body</code> là <b>nguyên văn câu comment lẽ ra ghi lên Jira</b>: anh chị chọn, sao chép và dán tay lên ticket nếu cần. Chuyển giao hiện <i>Bước &lt;mã&gt; — chuyển giao sang quy trình &lt;mã quy trình&gt;</i> kèm dữ liệu lẽ ra gửi cho quy trình đó. Nội dung đã che dữ liệu nhạy cảm; chuỗi quá dài bị cắt và có ghi chú <b>Nội dung dài nên đã được cắt bớt</b>.</li>
+    </ul>
+    Mỗi khối hiện tối đa 50 mục (nhiều hơn thì có câu <b>Chỉ hiện 50 mục đầu tiên.</b>). Bên dưới là liên kết <b>Xem ca làm →</b> tới ca làm bị lỗi và <b>Lịch sử của ticket này</b> (các lần lỗi trước, ai đóng, ghi chú).</li>
+  <li><b>Ai thấy dòng nào:</b> quản trị viên thấy tất cả; trưởng nhóm và kiểm toán viên của mảng <code>ams</code> thấy dòng của mảng đó trong pháp nhân của mình (theo quyền <code>approvals.view_domain</code>, chỉnh được ở <code>/admin/rbac</code>); người khác chỉ thấy dòng của ticket mà mình là <b>Monitor</b>. Tab <b>Chờ duyệt</b> không đổi. Tab này không có ô tìm và bộ lọc.</li>
+</ul>
+
+<h4>Chạy lại và Đã xử lý tay</h4>
+<p>Hai nút này <b>chỉ hiện</b> khi anh chị thấy dòng <b>và</b> có quyền xử lý (quyền <code>approvals.failed_runs.act</code>); thiếu quyền mà gọi API thì máy chủ từ chối. Người chỉ xem vẫn có nút <kbd>Chi tiết</kbd>.</p>
+<ul>
+  <li><kbd>Chạy lại</kbd> chạy lại <b>chính quy trình của lần lỗi</b> với đúng dữ liệu đã lưu, ngay lúc bấm. Trang báo <b>Đã yêu cầu chạy lại ticket &lt;mã&gt;. Nếu chạy lại vẫn lỗi, một dòng mới sẽ hiện ở tab này.</b> và dòng cũ ẩn khỏi tab. Ca làm mới chạy dưới danh nghĩa người mà lần lỗi đã chạy thay, <b>không phải người bấm</b>; người bấm được ghi ở nhật ký. Chạy lại qua ⇒ dòng được ghi <i>Chạy lại thành công</i>; lỗi lại ⇒ dòng mới ở tab này.</li>
+  <li>Nếu quy trình đích chưa phát hành hoặc thiếu thông tin đăng nhập cần thiết, nền tảng <b>không chạy</b> và báo nguyên nhân ngay trên trang; dòng giữ nguyên để anh chị xử lý rồi bấm lại. Nếu hệ thống điều phối chưa sẵn sàng, trang báo thử lại sau ít phút; bấm lại dùng đúng ca làm đã tạo, không sinh hai ca. Nếu dòng đã được người khác chạy lại hoặc xử lý, trang báo <b>Mục này đã được xử lý hoặc đã có lần mới thay thế</b> và tải lại danh sách.</li>
+  <li><b>Ticket đang bị dừng quét:</b> nếu một phiếu duyệt của ticket này đã bị <b>Từ chối</b> (ticket đang mang nhãn <b>Đang dừng quét ticket</b>, xem <a href="#approvals-rejected-block">Ticket bị từ chối</a>), <kbd>Chạy lại</kbd> bị từ chối với câu <i>Ticket này đang dừng quét vì một phiếu duyệt của nó đã bị từ chối. Bấm «Cho quét lại» ở phiếu bị từ chối trước, rồi chạy lại.</i> Không có ca làm nào được tạo và dòng vẫn ở tab. Lý do: chạy lại khi đó sẽ đi vòng quyết định “không” của người duyệt. Người có quyền mở <b>Đã từ chối</b>, bấm <kbd>Cho quét lại</kbd> ở phiếu đó, rồi quay lại tab <b>Chạy lỗi</b> bấm <kbd>Chạy lại</kbd>.</li>
+  <li><kbd>Đã xử lý tay</kbd> mở hộp <b>Đã xử lý tay — &lt;mã ticket&gt;</b>: anh chị phải điền <b>Ghi chú</b> (ô có dấu <b>(bắt buộc)</b>, tối đa 500 ký tự; để trống thì hộp báo <b>Cần ghi chú, tối đa 500 ký tự.</b>), rồi bấm <kbd>Xác nhận đã xử lý</kbd>. Dòng ẩn khỏi tab, người xử lý, thời điểm và ghi chú được lưu và hiện ở <b>Lịch sử của ticket này</b>.</li>
+  <li>Dòng không ai xử lý thì giữ nguyên ở tab. Khi ticket được quét lại và lỗi lần nữa, dòng cũ chuyển sang <i>Đã có lần lỗi mới hơn thay thế</i> và dòng mới hiện lên.</li>
+  <li>Địa chỉ <code>/approvals?tab=failed</code> mở thẳng tab này.</li>
 </ul>
 
 <h3 id="approvals-actor-pat">Phiếu vàng — Monitor chưa đăng ký PAT</h3>
@@ -834,7 +885,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ul>
 
 <h3 id="approvals-conclusion-card">Phiếu «Gắn PL theo kết luận» (lượt W1-02 có kết luận)</h3>
-<p>Khi quy trình use case đã kết luận PL / đội và chuyển ticket sang W1-02, phiếu có tiêu đề <i>mã ticket · Gắn PL và chuyển team dự án — tóm tắt</i> (không còn thẻ <i>[AUTO ASSIGN]</i> hay “(bước 5)”). Phần tóm tắt kết thúc bằng gợi ý <i>Duyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.</i> (phiếu chỉ chuyển trạng thái: <i>Duyệt để chuyển trạng thái ticket; Từ chối nếu chưa nên chuyển.</i>; phiếu chỉ gắn người phụ trách: <i>Duyệt để gắn người phụ trách; Từ chối nếu chưa đúng người.</i>); những trường hệ thống chưa ghi vì thiếu cấu hình không hiện trên phiếu (quản trị xem ở nhật ký lượt chạy). Nội dung như phiếu W1-02 thường (thông tin ticket, ảnh bằng chứng, PL, người phụ trách, hạn xử lý, các việc ghi Jira) nhưng <b>không có ô sửa</b>: PL, người phụ trách và hạn xử lý lấy từ dữ liệu (kết luận và bảng tra cứu).</p>
+<p>Khi quy trình use case đã kết luận PL / đội và chuyển ticket sang W1-02, phiếu có tiêu đề <i>mã ticket · Gắn PL và chuyển team dự án</i> (không còn thẻ <i>[AUTO ASSIGN]</i> hay “(bước 5)”). Phần tóm tắt kết thúc bằng gợi ý <i>Duyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.</i> (phiếu chỉ chuyển trạng thái: <i>Duyệt để chuyển trạng thái ticket; Từ chối nếu chưa nên chuyển.</i>; phiếu chỉ gắn người phụ trách: <i>Duyệt để gắn người phụ trách; Từ chối nếu chưa đúng người.</i>); những trường hệ thống chưa ghi vì thiếu cấu hình không hiện trên phiếu (quản trị xem ở nhật ký lượt chạy). Nội dung như phiếu W1-02 thường (thông tin ticket, ảnh bằng chứng, PL, người phụ trách, hạn xử lý, các việc ghi Jira) nhưng <b>không có ô sửa</b>: PL, người phụ trách và hạn xử lý lấy từ dữ liệu (kết luận và bảng tra cứu).</p>
 <ul>
   <li>Vì không có ô sửa, quản trị nền tảng <b>đặt được</b> tự duyệt cho bước này ở <a href="#admin-auto-approval">Quản trị hệ thống → Tự duyệt</a>. Mặc định vẫn có người duyệt; ghi Jira vẫn đứng tên Monitor của ticket.</li>
   <li>Thấy PL sai: bấm <kbd>Từ chối</kbd> — ticket nhận comment lý do và được gán cho người từ chối như phiếu thường — rồi chạy tay W1-02.</li>
@@ -842,7 +893,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ul>
 
 <h3 id="approvals-ticket-view">Khối “Thông tin ticket”</h3>
-<p>Phiếu duyệt của W1-02 (Gắn trường monitor &amp; chuyển team dự án) có thêm khối <b>Thông tin ticket</b>, đặt ngay trên khối <b>Nếu duyệt, hệ thống sẽ</b>. Khối chỉ để xem — không có ô sửa hay nút — gồm <b>Tiêu đề</b>, <b>Mức ưu tiên</b>, <b>Người tạo</b>, <b>Trạng thái</b> (trạng thái hiện tại của ticket) và <b>Mã ticket</b> (và dòng <b>Monitor</b> — tài khoản Monitor đã gắn — khi ca làm có), lấy từ chính ticket Jira mà ca làm đã đọc. Trường nào Jira không trả thì dòng đó ghi <b>chưa có</b>. Hạn xử lý, người phụ trách và việc chuyển trạng thái vẫn nằm ở khối <b>Nếu duyệt, hệ thống sẽ</b>. Phiếu của quy trình khác không có khối này. Ngay ở <b>danh sách phiếu duyệt</b>, mỗi phiếu loại này cũng hiện thêm một dòng <b>mức ưu tiên · mã ticket · tiêu đề ticket</b> dưới tên phiếu để biết ticket đang là gì và gấp tới đâu mà chưa cần mở phiếu (phiếu có Monitor đã gắn còn hiện thêm dòng <b>Monitor: tài khoản</b> bên dưới); phiếu có mức ưu tiên thì biểu tượng mức ưu tiên giống Jira (mũi tên lên cho Highest/High, dấu bằng cho Medium, mũi tên xuống cho Low/Lowest) thay cho biểu tượng trạng thái ở đầu tên phiếu — trạng thái vẫn ở nhãn bên phải.</p>
+<p>Mọi phiếu duyệt AMS có gắn ticket (ví dụ W1-02 Gắn trường monitor &amp; chuyển team dự án, W2, W6) có thêm khối <b>Thông tin ticket</b>, đặt ngay trên khối <b>Nếu duyệt, hệ thống sẽ</b>. Khối chỉ để xem — không có ô sửa hay nút — gồm <b>Tiêu đề</b>, <b>Mức ưu tiên</b>, <b>Người tạo</b>, <b>Trạng thái</b> (trạng thái hiện tại của ticket) và <b>Mã ticket</b> (và dòng <b>Monitor</b> — tài khoản Monitor đã gắn — khi ca làm có), lấy từ chính ticket Jira mà ca làm đã đọc. Trường nào Jira không trả thì dòng đó ghi <b>chưa có</b>. Hạn xử lý, người phụ trách và việc chuyển trạng thái vẫn nằm ở khối <b>Nếu duyệt, hệ thống sẽ</b>. Phiếu không gắn ticket nào thì không có khối này. Tiêu đề phiếu không còn lặp tên ticket (ví dụ <i>TADS-1 · Gắn PL và chuyển team dự án</i>, vẫn có mã ticket): tên ticket và các thông tin khác nằm ở khối này. Khối có thêm dòng <b>Mô tả</b> lấy từ ticket Jira: đây là bản chụp lúc tạo phiếu, tối đa 2000 ký tự, hiện nguyên văn; mô tả dài được thu gọn và có nút <b>Xem thêm</b> / <b>Thu gọn</b>. Cuối khối có dòng <b>Dữ liệu ticket ghi nhận lúc …</b> (giờ địa phương); rê chuột vào dòng này sẽ thấy chú thích <i>Bản chụp lúc tạo phiếu, có thể đã đổi trên Jira</i>, nghĩa là ticket trên Jira có thể đã khác so với những gì phiếu hiện. Phiếu tạo trước bản này không có <b>Mô tả</b> và không có dòng ghi nhận. Phiếu gom nhiều ticket (ví dụ nhắc SLA của W1-03) chỉ hiện dòng <b>Các ticket</b> dạng <i>N ticket: mã, mã…</i>, không có <b>Mô tả</b> và không có các dòng Tiêu đề, Mức ưu tiên, Người tạo, Trạng thái, Mã ticket. Ở danh sách, phiếu chưa có tiêu đề ticket hiện dòng <b>mức ưu tiên · mã ticket</b> (chỉ mã nếu cũng chưa có mức ưu tiên). Ngay ở <b>danh sách phiếu duyệt</b>, mỗi phiếu loại này cũng hiện thêm một dòng <b>mức ưu tiên · mã ticket · tiêu đề ticket</b> (phiếu gom nhiều ticket hiện tập mã) dưới tên phiếu để biết ticket đang là gì và gấp tới đâu mà chưa cần mở phiếu (phiếu có Monitor đã gắn còn hiện thêm dòng <b>Monitor: tài khoản</b> bên dưới); phiếu có mức ưu tiên thì biểu tượng mức ưu tiên giống Jira (mũi tên lên cho Highest/High, dấu bằng cho Medium, mũi tên xuống cho Low/Lowest) thay cho biểu tượng trạng thái ở đầu tên phiếu — trạng thái vẫn ở nhãn bên phải.</p>
 
 <h3 id="approvals-planned">Khối “Nếu duyệt, hệ thống sẽ”</h3>
 <p>Khi phiếu khai trước các việc sẽ chạy sau khi duyệt, hộp thoại hiện khối <b>Nếu duyệt, hệ thống sẽ</b>. Mỗi việc gồm:</p>
@@ -1809,6 +1860,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Đọc câu trả lời và mục <b>Căn cứ</b>. Đường dẫn (URL) trong câu trả lời và trong đoạn trích <b>bấm được</b>, mở ở tab mới.</li>
   <li>Bấm <b>Xem văn bản</b> để mở bản gốc; nút <b>Tải về</b> chỉ hiện khi văn bản được phép tải.</li>
 </ol>
+<h3 id="kb-chat-history">Lịch sử hội thoại: danh sách, tìm kiếm, ẩn/hiện</h3>
+<ol>
+  <li>Cột bên trái liệt kê các hội thoại của bạn. Ô <b>Tìm hội thoại</b> lọc theo tên; bấm một hội thoại để mở lại và hỏi tiếp.</li>
+  <li>Mỗi mục hiện tiêu đề tối đa 2 dòng, phạm vi áp dụng nằm ở một dòng riêng bên dưới, rồi đến thời điểm cập nhật dạng <code>dd/mm/yyyy · hh:mm</code> (giờ của máy, 24 giờ). Rê chuột vào mục để thấy tiêu đề đầy đủ.</li>
+  <li>Cần thêm chỗ cho khung chat? Bấm <b>Ẩn lịch sử hội thoại</b> (nút cạnh nhãn <b>Tìm hội thoại</b>). Cột lịch sử biến mất và khung chat rộng ra.</li>
+  <li>Khi cột đang ẩn, phía trên khung chat có một hàng hai nút: <b>Lịch sử</b> (mở lại cột lịch sử) và <b>Câu hỏi mới</b> (bắt đầu hội thoại mới).</li>
+  <li>Lựa chọn ẩn/hiện được nhớ theo trình duyệt này. Trên màn hình hẹp, cột lịch sử nằm phía trên khung chat; hai nút trên hoạt động như nhau.</li>
+</ol>
 <h3>Khi Tím hỏi lại</h3>
 <p>Câu hỏi khớp nhiều mục quy định thì Tím đưa danh sách mục để anh chị chọn. Nếu không mục nào đúng, bấm lựa chọn cuối <b>"Không phải mấy trường hợp trên — Tím trả lời theo mục sát nhất nha"</b>: Tím trả lời theo mục gần nhất thay vì hỏi lại mãi.</p>
 <h3 id="kb-chat-form">Giao việc qua chat: điền nốt thông tin ngay trong chat</h3>
@@ -1865,6 +1924,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Không được phép quyết định (không có quyền, không phải người được giao, hoặc chính anh chị chạy trực tiếp việc đó) thì thẻ chỉ đọc và nêu lý do.</li>
   <li>Phiếu đã được quyết ở nơi khác: thẻ tự cập nhật theo trạng thái thật. Mở hộp mà phiếu không còn chờ thì Portal báo <b>"Phiếu này không còn chờ duyệt."</b> Trang Phiếu duyệt và thẻ trong chat cùng đọc một phiếu, quyết định ở đâu cũng được ghi nhật ký như nhau.</li>
 </ol>
+<p><b>Phiếu của lượt chạy dùng lại.</b> Nếu một lượt chạy khác (ví dụ máy quét ticket) đã chuyển giao sang quy trình con của cùng ticket và lượt đó đang chờ duyệt, việc chuyển giao của anh chị dùng lại lượt con ấy. Khi anh chị được phép quyết định phiếu đó, thẻ <b>Chờ duyệt</b> vẫn hiện trong chat với đúng nút <b>Xem và duyệt</b> (kể cả ô cho sửa như Monitor). Chat chỉ cho thấy trạng thái và thẻ phiếu, không cho thấy dữ liệu đầu vào, kết quả hay lỗi của lượt chạy của người khác; không được phép quyết định thì chat không hiện gì thêm như trước.</p>
 <p><b>Người khởi chạy tự quyết (nếu quản trị bật).</b> Mặc định người khởi một lượt chạy không tự duyệt được phiếu của chính lượt đó. Với một bước đã được quản trị bật <b>Cho người khởi chạy tự quyết</b> (<a href="#admin-auto-approval">Tự duyệt</a>), người khởi vẫn có nút <b>Xem và duyệt</b> trên thẻ trong chat (ví dụ AMS dán ticket vào chat rồi tự bấm duyệt) với điều kiện giữ đúng vai trò của bước. Mỗi lần như vậy ghi nhật ký <code>approval.self_decided</code>.</p>
 <h3>Câu trả lời bị giữ lại</h3>
 <p>Nếu câu trả lời không xác minh được với văn bản gốc, Tím <b>không</b> đưa nội dung chưa chắc: bóng chat hiện nhãn <b>Không xác minh được</b> kèm đầu mối liên hệ. Câu hỏi về việc riêng của anh chị (ví dụ số ngày phép còn lại) hiện nhãn <b>Việc cần thao tác</b> — kho văn bản không trả lời thay hệ thống nhân sự.</p>
@@ -2186,11 +2246,11 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ol>
 
 <h3>Ngôn ngữ &amp; giao diện</h3>
-<p class="lead">Đổi ngôn ngữ giao diện.</p>
+<p class="lead">Đổi ngôn ngữ và giao diện sáng/tối.</p>
 <ol class="steps">
   <li>Tìm thẻ <b>Ngôn ngữ &amp; giao diện</b>.</li>
   <li>Mở ô <b>Ngôn ngữ</b> rồi chọn <b>Tiếng Việt</b> hoặc <b>English</b>. Giao diện đổi ngay, không cần tải lại trang; trang đang mở và dữ liệu đang xem vẫn giữ nguyên.</li>
-  <li>Đọc ghi chú bên dưới: giao diện sáng/tối <b>đi theo cài đặt của hệ điều hành</b> — ứng dụng chưa có công tắc chủ đề riêng. Muốn đổi sáng/tối, hãy đổi ở cài đặt của hệ điều hành hoặc trình duyệt.</li>
+  <li>Mở ô <b>Giao diện</b> rồi chọn <b>Sáng</b>, <b>Tối</b> hoặc <b>Theo hệ thống</b> (mặc định: đi theo chế độ sáng/tối của hệ điều hành). Giao diện đổi ngay và được lưu trên trình duyệt này (xem <a href="#theme">Giao diện sáng / tối</a>).</li>
 </ol>
 <div class="callout tip"><b>Chọn ngôn ngữ giao diện.</b> Lựa chọn có hiệu lực ngay và được lưu <b>trên trình duyệt này</b> — máy hoặc trình duyệt khác vẫn dùng ngôn ngữ mặc định (Tiếng Việt) cho tới khi bạn chọn lại. Chữ của ứng dụng (menu, nút, nhãn) và thông báo do máy chủ trả về đổi theo ngôn ngữ đã chọn; còn <b>nội dung</b> như văn bản trong kho, câu trả lời hỏi đáp, tên quy trình hay tên nhân viên số mà người dùng đặt thì giữ nguyên ngôn ngữ gốc.</div>
 
@@ -2226,7 +2286,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <tbody>
     <tr><td><b>Tài khoản</b></td><td>Thẻ chỉ đọc: Họ tên, Tên đăng nhập, Email, Vai trò.</td></tr>
     <tr><td><b>Ngôn ngữ</b></td><td>Chọn Tiếng Việt hoặc English — có hiệu lực ngay, không cần tải lại trang; lưu trên trình duyệt này.</td></tr>
-    <tr><td><b>Ghi chú giao diện sáng/tối</b></td><td>Chỉ là ghi chú: sáng/tối đi theo hệ điều hành, chưa có công tắc chủ đề riêng trong ứng dụng.</td></tr>
+    <tr><td><b>Giao diện</b></td><td>Chọn Sáng, Tối hoặc Theo hệ thống (mặc định) — có hiệu lực ngay, không cần tải lại trang; lưu trên trình duyệt này.</td></tr>
     <tr><td><b>Thông báo trong ứng dụng</b></td><td>Ô đánh dấu — bật/tắt thông báo hiện trong ứng dụng (lưu trên máy chủ).</td></tr>
     <tr><td><b>Thông báo qua email</b></td><td>Ô đánh dấu — bật/tắt thông báo qua email (lưu lựa chọn trên máy chủ).</td></tr>
     <tr><td><b>FPT Chat (kênh của tổ chức)</b></td><td>Khung chỉ đọc, hiển thị Đang bật / Đang tắt (kèm “· chưa cấu hình” nếu bật mà chưa cấu hình) — người dùng không tự bật/tắt.</td></tr>

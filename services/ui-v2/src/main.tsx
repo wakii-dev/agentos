@@ -3,6 +3,7 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { initLocale, useLocale } from "@/lib/i18n";
+import { initTheme } from "@/lib/theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import App from "./App";
 import "./styles.css";
@@ -20,6 +21,9 @@ function LocaleRoot() {
     </ErrorBoundary>
   );
 }
+
+// Đồng bộ theme (thuộc tính + listener hệ thống) trước initLocale và trước createRoot.
+initTheme();
 
 // Khôi phục ngôn ngữ đã lưu TRƯỚC lần render đầu ⇒ màn đầu và request đầu đã đúng ngôn ngữ.
 void initLocale().finally(() => {

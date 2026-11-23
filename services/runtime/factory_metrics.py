@@ -23,7 +23,7 @@ from prometheus_client import Counter
 
 TRIGGERS: tuple[str, ...] = ("chat", "schedule", "ticket", "handoff", "manual")
 RUN_OUTCOMES: tuple[str, ...] = ("started", "refused", "succeeded", "failed",
-                                 "skipped_open_run", "skipped_no_key")
+                                 "skipped_open_run", "skipped_no_key", "skipped_rejected")
 DECISIONS: tuple[str, ...] = ("accepted", "edited", "rejected")
 OTHER = "other"
 _EPHEMERAL_PREFIX = "wf_eph_"
@@ -80,6 +80,24 @@ def record_suggestion(*, workflow: object, decision: object) -> None:
         return
 
 
+#: Reject-blocks-ticket (spec approvals-rejected-block-failed-runs R-1/R-2/R-7): what happened
+#: to a ticket's scan block. Closed label set.
+SCAN_BLOCK_EVENTS: tuple[str, ...] = ("blocked", "kept", "released", "error")
+TICKET_SCAN_BLOCKS = Counter(
+    "agentos_ticket_scan_blocks_total",
+    "Ticket scan blocks by event (blocked, kept, released, error)",
+    ["event"],
+)
+
+
+def record_scan_block(event: object) -> None:
+    """Count one scan-block event. Never raises."""
+    try:
+        TICKET_SCAN_BLOCKS.labels(_enum(event, SCAN_BLOCK_EVENTS)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 #: Pack sync after deploy (spec pack-sync-after-deploy R-4): one count per pack per pass.
 PACK_SYNC_OUTCOMES: tuple[str, ...] = ("synced", "pending_publish", "waiting_library",
                                        "failed", "skipped")
@@ -98,8 +116,27 @@ def record_pack_sync(*, pack: object, outcome: object) -> None:
         return
 
 
+#: Automatic re-hands of an item whose version is a content fingerprint (#2375, spec
+#: ams-ticket-content-version R-5): the content changed, a Re-Open, or refused by the daily cap.
+HANDOFF_RERUN_REASONS: tuple[str, ...] = ("content_changed", "reopen", "limit")
+HANDOFF_RERUN = Counter(
+    "agentos_handoff_rerun_total",
+    "Automatic re-hands of a fingerprinted item by reason (content_changed, reopen, limit)",
+    ["reason"],
+)
+
+
+def record_handoff_rerun(reason: object) -> None:
+    """Count one re-hand (or one refused by the daily cap). Never raises."""
+    try:
+        HANDOFF_RERUN.labels(_enum(reason, HANDOFF_RERUN_REASONS)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
+
 __all__ = [
-    "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "PACK_SYNC", "PACK_SYNC_OUTCOMES",
-    "RUN_OUTCOMES", "TRIGGERS", "record_pack_sync", "record_run", "record_suggestion",
-    "run_labels",
+    "DECISIONS", "FACTORY_RUNS", "FACTORY_SUGGESTIONS", "HANDOFF_RERUN", "HANDOFF_RERUN_REASONS",
+    "PACK_SYNC", "PACK_SYNC_OUTCOMES", "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS",
+    "TRIGGERS", "record_handoff_rerun", "record_pack_sync", "record_run", "record_scan_block",
+    "record_suggestion", "run_labels",
 ]

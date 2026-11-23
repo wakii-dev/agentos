@@ -71,7 +71,7 @@
             "advanced": false,
             "label": "Danh sách ký HĐLĐ (file 9 cột)",
             "name": "contract_list",
-            "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ, thời hạn; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại). Mã mẫu: HDTV, HD12T, HD24T hoặc HD24T_PLBN. Tối đa 500 dòng.",
+            "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ, thời hạn; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại; HĐ ký tiếp phải hợp với HĐ hiện tại trên Inside). Mã mẫu: HDTV, HD12T, HD24T hoặc HD24T_PLBN. Tối đa 500 dòng.",
             "owner": "HR QHLĐ",
             "provenance": "real",
             "required": true,
@@ -550,6 +550,14 @@
                 {
                   "as": "chan_2hd",
                   "expr": "map_value(ma_hd_ky, {'0018': 'Không', '0004': 'Không', '0024': 'Có', '0005': 'Có', '0006': 'Có', '0007': 'Có', '0008': 'Không'}, '')"
+                },
+                {
+                  "as": "ma_hd_hien_tai",
+                  "expr": "regex_extract(cell_text(currentContract), '^[ ]*(.*[^ ])[ ]*$', 1)"
+                },
+                {
+                  "as": "ky_tiep_chan",
+                  "expr": "'' if (ma_hd_hien_tai == '' or thoi_han == '') else ('TV' if (ma_hd_hien_tai in ['0018', '0004'] and not (ma_hd_ky in ['0024', '0005', '0006', '0007'])) else ('XDTH' if (ma_hd_hien_tai in ['0024', '0005', '0006', '0007'] and not (ma_hd_ky in ['0024', '0005', '0006', '0007', '0008'])) else ('KXDTH' if ma_hd_hien_tai == '0008' else ('LA' if not (ma_hd_hien_tai in ['0018', '0004', '0024', '0005', '0006', '0007', '0008', '0012', '0014', '0017']) else ''))))"
                 },
                 {
                   "as": "ky_hieu_ten_tl",
@@ -1640,6 +1648,74 @@
                       "value": "both"
                     },
                     {
+                      "column": "ky_tiep_chan",
+                      "op": "==",
+                      "value": "TV"
+                    }
+                  ],
+                  "id": "v6_ky_tiep_thu_viec",
+                  "reason": "HĐ hiện tại trên Inside là §ma_hd_hien_tai§ (thử việc): HĐ ký tiếp phải là 0024, 0005, 0006 hoặc 0007, file ghi §ma_hd_ky§",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "ky_tiep_chan",
+                      "op": "==",
+                      "value": "XDTH"
+                    }
+                  ],
+                  "id": "v6_ky_tiep_co_thoi_han",
+                  "reason": "HĐ hiện tại trên Inside là §ma_hd_hien_tai§ (có thời hạn): HĐ ký tiếp phải là 0024, 0005, 0006, 0007 hoặc 0008, file ghi §ma_hd_ky§",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "ky_tiep_chan",
+                      "op": "==",
+                      "value": "KXDTH"
+                    }
+                  ],
+                  "id": "v6_ky_tiep_khong_thoi_han",
+                  "reason": "HĐ hiện tại trên Inside là 0008 (không xác định thời hạn): không được ký tiếp",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "ky_tiep_chan",
+                      "op": "==",
+                      "value": "LA"
+                    }
+                  ],
+                  "id": "v6_ky_tiep_ma_la",
+                  "reason": "Mã HĐ hiện tại trên Inside §ma_hd_hien_tai§ chưa có trong luật chặn loại HĐ ký tiếp",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
                       "column": "jobCode",
                       "op": "!=",
                       "value": ""
@@ -2228,7 +2304,7 @@
               "derivations": [
                 {
                   "as": "ly_do_loi",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai))"
                 },
                 {
                   "as": "canh_bao",
@@ -3647,7 +3723,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "data_classes": [

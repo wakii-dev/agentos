@@ -102,6 +102,122 @@
       }
     },
     {
+      "skill_id": "ams_use_case_route",
+      "version": "1.1.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-111",
+            "text": "Don huy chua hoan diem cho khach",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "none_of": [],
+                "weight": 2
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "phiếu thu"
+                ],
+                "weight": 1
+              }
+            ]
+          },
+          {
+            "key": "MOCK-112",
+            "text": "Đơn huỷ chưa hoàn điểm, khách dùng voucher",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "none_of": [
+                  "voucher"
+                ],
+                "weight": 2
+              },
+              {
+                "use_case": "UC-B",
+                "all_of": [
+                  "voucher"
+                ],
+                "none_of": [],
+                "weight": 1
+              }
+            ]
+          },
+          {
+            "key": "MOCK-113",
+            "text": "Ticket mẫu",
+            "use_case_code": "inc3.1",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": []
+          },
+          {
+            "key": "MOCK-114",
+            "text": "Không rõ yêu cầu",
+            "use_case_code": "",
+            "target_user": "",
+            "comments": [],
+            "attachments": [],
+            "kw_rules": [
+              {
+                "use_case": "UC-A",
+                "all_of": [
+                  "hoàn điểm"
+                ],
+                "weight": 2
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "project_key": "MOCK",
+            "kw_plain": true,
+            "use_case": "UC-A",
+            "route_reason": ""
+          },
+          {
+            "project_key": "MOCK",
+            "kw_plain": false,
+            "use_case": "UC-B",
+            "route_reason": ""
+          },
+          {
+            "project_key": "MOCK",
+            "use_case_code_norm": "INC-03.1",
+            "use_case": "INC-03.1",
+            "route_reason": ""
+          },
+          {
+            "project_key": "MOCK",
+            "use_case": "",
+            "image_count": 0,
+            "route_reason": "không ghi mã use case và không có từ khoá nào chỉ ra quy trình"
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_ticket_fields_plan",
       "version": "1.1.0",
       "params": {},
@@ -319,6 +435,139 @@
       }
     },
     {
+      "skill_id": "ams_ticket_fields_plan",
+      "version": "1.3.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "project_key": "MOCK",
+            "use_case": "UC-A",
+            "route": "wf_mau",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-102",
+            "project_key": "MOCK",
+            "use_case": "UC-B",
+            "route": "wf_mau_b",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          },
+          {
+            "key": "MOCK-103",
+            "project_key": "MOCK",
+            "use_case": "",
+            "route": "",
+            "ticket_monitor": "",
+            "ticket_pl": "",
+            "ticket_assignee": "",
+            "status": "Open",
+            "fields_cfg": [
+              {
+                "use_case": "UC-A",
+                "project": "MOCK",
+                "assignee": "monitor",
+                "pl": "PL mẫu",
+                "epic": "EP-1"
+              }
+            ],
+            "ams_team": [
+              {
+                "username": "nv.ams"
+              }
+            ],
+            "open_cfg": [
+              {
+                "status": "Open"
+              }
+            ],
+            "pl_hold_cfg": []
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": true,
+            "pl": "PL mẫu",
+            "epic": "EP-1",
+            "pl_source": "PL mặc định của use case",
+            "fields_note": ""
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "assignee_from_monitor": false,
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": "chưa có cấu hình PL/Epic cho project MOCK — không ghi PL, Epic"
+          },
+          {
+            "applies": 1,
+            "monitor": "",
+            "monitor_source": "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02",
+            "assignee": "",
+            "assignee_from_monitor": true,
+            "assign_pending": false,
+            "pl": "",
+            "epic": "",
+            "pl_source": "",
+            "fields_note": ""
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_requester_ask_text",
       "version": "1.0.0",
       "params": {},
@@ -365,7 +614,7 @@
     },
     {
       "skill_id": "ams_ticket_required_check",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "params": {},
       "inputs": {
         "rows": [
@@ -419,7 +668,8 @@
             ],
             "provided": {
               "order_code": "ORD-MOCK-1"
-            }
+            },
+            "agent_comment_times": []
           },
           {
             "use_case": "UC-MAU",
@@ -467,7 +717,8 @@
             ],
             "provided": {
               "order_code": ""
-            }
+            },
+            "agent_comment_times": []
           },
           {
             "use_case": "UC-KHONG-CO",
@@ -508,7 +759,8 @@
             "description": "y",
             "comments": null,
             "attachments": null,
-            "provided": null
+            "provided": null,
+            "agent_comment_times": []
           },
           {
             "use_case": "UC-MAU",
@@ -536,7 +788,8 @@
             ],
             "provided": {
               "order_code": "ORD-MOCK-1"
-            }
+            },
+            "agent_comment_times": []
           },
           {
             "use_case": "UC-MAU",
@@ -564,7 +817,8 @@
             ],
             "provided": {
               "order_code": "ORD-MOCK-1"
-            }
+            },
+            "agent_comment_times": []
           }
         ]
       },
@@ -619,8 +873,10 @@
     },
     {
       "skill_id": "ams_requester_version",
-      "version": "1.0.0",
-      "params": {},
+      "version": "1.1.0",
+      "params": {
+        "mode": "requester"
+      },
       "inputs": {
         "rows": [
           {
@@ -732,6 +988,32 @@
           "match": "not inputs declared by the definition"
         }
       ]
+    },
+    {
+      "skill_id": "ticket_agent_comments",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "issue_key": "FADS-2403"
+      },
+      "expect": {
+        "rows": [
+          {
+            "created": "2026-11-22T04:18:38.713000Z",
+            "id": "1603855",
+            "unresolved": 0
+          }
+        ]
+      },
+      "fetch_data": {
+        "read_comments": [
+          {
+            "created": "2026-11-22T04:18:38.713000Z",
+            "id": "1603855",
+            "unresolved": 0
+          }
+        ]
+      }
     }
   ]
 }

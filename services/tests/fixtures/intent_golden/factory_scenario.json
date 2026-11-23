@@ -6,79 +6,79 @@
   "workflows": [
     {
       "id": "wf_ams_inc_01_1",
-      "name": "Đẩy thiếu phiếu thu qua Bravo",
+      "name": "INC-01.1 - Đẩy thiếu phiếu thu qua Bravo",
       "description": "Các loại thiếu phiếu thu của các hình thức thanh toán: COD, Chuyển khoản / Thẻ, Ví điện tử, Voucher – thiếu phiếu thu, Bravo, báo cáo quỹ, COD, chuyển khoản, thẻ, ví điện tử, voucher. Đầu vào: Mã đơn hàng; hình thức thanh toán; ảnh/báo cáo Bravo thiếu phiếu thu. Kết quả: Bước 5: PL=Data, Label=Data_Bravo, DataPlatform; Bước 5: PL=PL1.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_05_1",
-      "name": "Không đẩy số phiếu thu/chi sang Bravo",
+      "name": "INC-05.1 - Không đẩy số phiếu thu/chi sang Bravo",
       "description": "Các hình thức thanh toán: COD, Chuyển khoản, Ví điện tử, Voucher – phiếu thu, phiếu chi, Bravo, không đẩy, báo cáo quỹ, Vaccine. Đầu vào: Mã đơn hàng; ảnh báo cáo Bravo. Kết quả: Bước 5: PL=Data, Label=Data_Bravo, Data_Platform; Bước 5: PL=PL1.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_13_1",
-      "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+      "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
       "description": "Lệch quỹ — ticket «Compare Báo Cáo Quỹ Long Châu Ngày …» AMS log từ mail monitor D-1. Đầu vào: Mã ticket, Monitor. Kết quả: đủ 5 thông tin hoặc dữ liệu mail sai ⇒ team Payment (KhiemHT), label PayNT; thiếu / trống dòng nào ⇒ trả Monitor sửa mô tả.",
       "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_ams_inc_16_1",
-      "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
+      "name": "INC-16.1 - Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
       "description": "Double phiếu thu sang Bravo – double phiếu thu, Bravo, báo cáo quỹ. Đầu vào: Mã đơn hàng; ảnh Bravo. Kết quả: Bước 5: 'PL1: Payment'; Bước 5: PL=Data; Bước 5: '1 Payment'.",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_16_2",
-      "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
+      "name": "INC-16.2 - Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
       "description": "Double phiếu chi sang Bravo – double phiếu chi, trả hàng, Bravo, báo cáo quỹ. Đầu vào: Mã đơn trả hàng; ảnh Bravo. Kết quả: Bước 5: 'PL1: Trả hàng'; Bước 5: '1 Payment'; Bước 5: PL=Data (chỉ double ở Bravo).",
       "pack": "ams-w3-finance-reconciliation"
     },
     {
       "id": "wf_ams_inc_19_1",
-      "name": "Đơn hàng huỷ cọc không chi tiền",
+      "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
       "description": "Đơn hàng huỷ cọc không chi tiền — đơn huỷ cọc, không chi tiền, không hiện hình thức chi tiền, không thấy line chi ở BCQ. Đầu vào: Mã đơn hàng. Kết quả: Bước 5: PL=PL1.1, SM KhiemHT (AR không có phiếu chi tiền); Bước 8: phản hồi Requester (đã có phiếu chi / đơn chưa huỷ / không tìm thấy đơn).",
       "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_ams_sr_06_1",
-      "name": "Hỗ trợ xuất data của chuỗi ICT",
+      "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
       "description": "xuất data, export, chuỗi ICT, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_07_1",
-      "name": "Hỗ trợ xuất data của chuỗi VACCINE",
+      "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
       "description": "xuất data, export, chuỗi Vaccine, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_08_1",
-      "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
+      "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
       "description": "xuất data, export, chuỗi Nhà thuốc, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_09_1",
-      "name": "Phân quyền IAM",
+      "name": "SR-09.1 - Phân quyền IAM",
       "description": "phân quyền IAM, role, permission. Đầu vào: User cần phân quyền; quyền/role yêu cầu; confirm trưởng bộ phận/owner hệ thống. Kết quả: Tài liệu phân quyền được cập nhật + quyền IAM được cấp.",
       "pack": "ams-w6-access-config-admin"
     },
     {
       "id": "wf_ams_sr_10_1",
-      "name": "Phân quyền Confluence, Jira, tailieu",
+      "name": "SR-10.1 - Phân quyền Confluence, Jira, tailieu",
       "description": "phân quyền Confluence, Jira, tailieu, space, project. Đầu vào: User; link/space/project cần phân quyền. Kết quả: User được add group vào Space/Project.",
       "pack": "ams-w6-access-config-admin"
     },
     {
       "id": "wf_ams_sr_13_1",
-      "name": "Kiểm tra SMS/ZNS/OTP",
+      "name": "SR-13.1 - Kiểm tra SMS/ZNS/OTP",
       "description": "SMS, ZNS, OTP, không nhận tin nhắn. Đầu vào: SĐT KH; thời gian nhận tin; kênh; nội dung tin. Kết quả: Bước 8: báo user tin đến từ thao tác nào; Bước 5: chuyển dự án kiểm tra.",
       "pack": "ams-w2-order-payment-investigation"
     },
     {
       "id": "wf_ams_inc_15_1",
-      "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
+      "name": "INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
       "description": "Đơn hàng đã hủy nhưng điểm không hoàn – Fsell, hoàn điểm, đơn huỷ, voucher đổi điểm, Outbound. Đầu vào: Mã đơn hàng; SĐT KH. Kết quả: Bước 8: phản hồi Requester (voucher đã Huỷ); Bước 5: gán PL (trạng thái khác).",
       "pack": "ams-w2-order-payment-investigation"
     },

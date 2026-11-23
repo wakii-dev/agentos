@@ -46,7 +46,7 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     assert json.dumps(_wf(), ensure_ascii=False, sort_keys=True) == json.dumps(gen, ensure_ascii=False, sort_keys=True)
     assert [w["id"] for w in _pack()["workflows"]].count(WF) == 1
     assert f"workflow:{WF}" in _pack()["intent_labels"]
-    assert _wf()["version"] == "2.0.1"  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert _wf()["version"] == "2.0.2"  # #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():

@@ -2,7 +2,14 @@
   "_comment": [
     "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack.",
     "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng.",
-    "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input."
+    "#2360 (2026-11-20): W1-02 1.30.0 — input team_comment (comment dựng sẵn do quy trình kiểm tra chuyển sang; có ⇒ comment đúng nguyên văn, không kèm tóm tắt mô hình / khối Đề xuất / khối Tóm tắt kết quả kiểm tra). Bước s04e_comment_text và hai ô đọc nó (s06b, s06kb) chỉ có ở pack thành phẩm (overlay chưa có các bước đó, như #2157 / #2226 / #2259); overlay chỉ nâng version + khai input.",
+    "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — version only in this overlay (it holds no step titles, no ticket_view, no s02g_card_title). W1-02 1.39.0: card title drops the ticket summary (s02g_card_title removed; titles from s00 card_title_run, key kept per #2361 R-12); ticket_view.description; W1-03 1.10.5 issue_keys — all edited in the finished pack like #2190; this overlay's W1-03 version (1.10.0) was already behind the pack and is left as is.",
+    "#2378 (2026-11-20): W1-02 1.40.0 — nhãn tracking (bảng ams_ticket_tracking_labels, bước s02e_transform: tracking_labels / labels_final) chỉ sửa ở finished pack; overlay chỉ nâng version.",
+    "#2420 (owner, aegis#311): W1-01 1.60.0 — tenant_params fptshop / long_chau image_max_bytes 300000, image_max_px 1600; s08a image_max_bytes / image_max_px và s08d (jira_get_attachment@1.1.0, ghim ở draft, + max_bytes / max_px) chỉ sửa ở finished pack (overlay không có s08a / s08d); overlay nâng version + tenant_params.",
+    "#2383 phần B (2026-11-20): W1-02 1.41.0 — s04e_comment_text tag người phụ trách vào team_comment: chỗ giữ «{assignee}» ⇒ [~username đã ghi] (username = s02f_assignee_line.assignee_written), không có username ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước. Bước s04e chỉ có ở pack thành phẩm (như #2360); overlay chỉ nâng version.",
+    "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify): W1-02 1.42.0 — nhãn tracking chỉ ở lượt có kết luận (s02e_transform: fields_only_run, labels_final), W1-01 1.58.0 ghim ams_use_case_route@1.1.0 / ams_ticket_fields_plan@1.3.0 và bảng ams_use_case_keywords 1.15.0 (cột none_of) — chỉ sửa ở finished pack (overlay không có các bước / bảng đó, như #2378); overlay chỉ nâng version W1-02 (version W1-01 ở overlay không theo finished pack từ #2154).",
+    "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-10 / AD-6): W1-04 1.12.0 — một dòng trống trước phần requester_action của comment (s01b_reply_check.reply_text, chỉ ở finished pack như #2266); overlay chỉ nâng version.",
+    "#2413 R-11 (2026-11-23, spec ams-w1-monitor-label-uc-classify): W1-01 1.59.0 — s01t_tracking đảo luật Oshin: chỉ ticket có nhãn tracking VÀ đang Re-Open mới bị chặn tự chạy (mọi trạng thái khác chạy như ticket không nhãn); lý do skip ở s07c_action nói «đang Re-Open». Chỉ sửa ở finished pack (overlay không có s01t_tracking); overlay chỉ nâng version W1-01 lên 1.59.0."
   ],
   "pack": {
     "_comment": [
@@ -28,7 +35,10 @@
       "#2333 (2026-11-19, spec ams-use-case-contract R-2, option iii): bảng ams_required_fields (dữ liệu bắt buộc của MỌI use case, chủ duy nhất là pack W1; W2 SR-22.x / SR-23.x / INC-15.1 đọc theo tên qua external_tables) và W1-01 1.49.0 (s03r_required, s03b_ask_reasons, s03_evaluator một check missing_fields) CHỈ có ở finished pack packs/ams-w1-ticket-coordination.json, sửa ở đó như #2154/#2160 — overlay này cũ hơn; lần --finish kế tiếp phải mang bảng + các bước này vào overlay trước, nếu không sẽ mất bảng (W2 cài không được) và cổng dữ liệu bắt buộc.",
       "#2334 (2026-11-20, spec ams-use-case-contract R-3 / K4, T-3a): W1-02 1.30.0 sửa ở finished pack (như #2226 / #2259; overlay này chưa có s00_run_inputs / s02h / s05c / s07k*): một đường kết thúc UC → W1-02 → W1-04. Inputs reply_result / reply_cause / reply_action / reply_greeting (handoff_only); s00_run_inputs reply_run (lượt chuyển giao, không monitor_only / fields_only / transition_only / assign_only, có kết quả hoặc nguyên nhân), reply_missing, reply_ready; hai bước workflow_handoff → wf_ams_w1_04 theo hai nhánh #2226: s08_reply_handoff sau s07c (nhánh thẻ thường) và s08k_reply_handoff sau s07kc (nhánh kết luận) — item_key ${issue_key}:reply, single_card + business_keys result / cause / requester_action, item_version = s02a.updated, keep_status = true (ticket giữ trạng thái cho đội dự án). Thiếu nguyên nhân / kết quả ⇒ không chuyển, lượt degraded có lý do. s02e_transform.epic_card_note: Epic rỗng ⇒ thẻ s05 / s05c ghi «Epic: kết luận chưa có — AMS gắn nếu ticket chưa có Epic» (W1-02 không đọc Epic hiện có của ticket), không ghi customfield_10101. Version ở đây nâng theo để khớp finished pack.",
       "#2335 (2026-11-20, spec ams-use-case-contract R-5 / R-6, K6): W1-02 1.31.0 sửa ở finished pack (như #2334): comment s06b / s06kb = đoạn tóm tắt s04_narrative + ticket_note_block (bỏ hẳn khối cố định «Đề xuất của nhân viên số AgentOS — PL · Chuỗi · Hạn xử lý · Người phụ trách · Epic · Trường chưa ghi» — thông tin của dự án đã ở trường Jira); prompt s04_narrative chỉ ba ý vấn đề / dữ liệu đã kiểm / kết luận và nêu bốn mục AMS bỏ. Thẻ s05 / s05c bỏ ticket_note_block (Mã đơn, trùng với dòng comment của planned_actions) và giữ s02e.card_plan_note (PL · Hạn xử lý · trường chưa ghi) + epic_card_note (Epic có mà không ghi được ⇒ nói rõ). Không còn dòng Epic nào trong comment. Version ở đây nâng theo. Quyết định điều phối (G0, R-6 tất định): ngữ cảnh s04_narrative chỉ còn issue_key, summary, description và conclusion {result, cause} = reply_result / reply_cause của UC (câu cho requester, không nhãn hệ thống) — bỏ due, PL, labels, assignee (s01_mapping), scope, ticket_note_block: mô hình không còn dữ liệu để viết bốn mục AMS bỏ. Thay hợp đồng ngữ cảnh của #2139 / #2241 / #2317. s02f_assignee_line không còn bước nào đọc (chỉ giữ thứ tự DAG) — dọn ở MR sau.",
-      "#2335 rà K6 (P1/P2): ticket_note_block bỏ tiêu đề «Tóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):» (ghi chú UC nối thẳng sau đoạn tóm tắt). Đoạn tóm tắt tách hai bước: s04_narrative (lượt chưa có kết luận — reply_ready sai: chỉ vấn đề, ngữ cảnh issue_key / summary / description) và s04k_conclusion_narrative (có kết luận: thêm conclusion {result, cause}); comment đọc ${s04k_conclusion_narrative.text || s04_narrative.text}. Overlay này chưa có s00 / s04k / s05c (như #2226) — chỉ mang s04_narrative + tiêu đề ghi chú."
+      "#2335 rà K6 (P1/P2): ticket_note_block bỏ tiêu đề «Tóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):» (ghi chú UC nối thẳng sau đoạn tóm tắt). Đoạn tóm tắt tách hai bước: s04_narrative (lượt chưa có kết luận — reply_ready sai: chỉ vấn đề, ngữ cảnh issue_key / summary / description) và s04k_conclusion_narrative (có kết luận: thêm conclusion {result, cause}); comment đọc ${s04k_conclusion_narrative.text || s04_narrative.text}. Overlay này chưa có s00 / s04k / s05c (như #2226) — chỉ mang s04_narrative + tiêu đề ghi chú.",
+      "#2302 (2026-11-19, spec ams-inc-12-1-aegis AD-18): W1-04 1.11.0 — input evidence_files (array, advanced, handoff_only, không bắt buộc). Ở overlay này: version + input evidence_files (overlay W1-04 chưa có các bước từ 1.7.0, như #2158 / #2266). Finished pack (sửa tay như #2266): s01d_evidence_check, s03a_evidence_items, s03b_jira_add_attachment chép cơ chế W1-02 1.29.0 (s02d / s04d / s06a), s04_jira_add_comment chờ s03b, mcp_server_strategies jira-files-write = item_actor_pat. W1-01 1.55.1 (bảng routes / keywords / fields INC-12.3, INC-12.1) chỉ ở finished pack như #2293.",
+      "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
+      "#2375 (2026-11-22, spec ams-ticket-content-version): W1-01 1.57.0 — s03v_requester_version → ams_requester_version@1.1.0 mode content (+ summary / description, evidence_file_pattern), bước mới s01t_tracking (nhãn ams_ticket_tracking_labels, trừ Re-Open / chat) gác s04 / s05 / s07c / s07e / s07f, s07c_action → workflow_handoff@1.6.0 + rerun_limit_per_day 10. Sửa ở finished pack như #2190 / #2345 (overlay này chưa có s03v / s07e / s07f / s00_run_mode); version W1-01 ở đây không theo finished pack từ #2154 nên không nâng. Đưa về template trước khi --finish lại."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -781,16 +791,21 @@
     "tenant_params": {
       "fptshop": {
         "ams_projects": "FADS",
-        "ams_scan_since": "2026-01-01"
+        "ams_scan_since": "2026-01-01",
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
       },
       "long_chau": {
         "ams_projects": "TADS, VADS, LADS, ADS247",
-        "ams_scan_since": "2026-01-01"
+        "ams_scan_since": "2026-01-01",
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
       }
     },
     "worker": {
       "owner_sub": "khoipd"
-    }
+    },
+    "name_code_prefix": true
   },
   "workflows": {
     "wf_ams_w1_01": {
@@ -1588,7 +1603,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.31.0",
+      "version": "1.60.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -1698,6 +1713,15 @@
           "advanced": true,
           "handoff_only": true,
           "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "AMS đã duyệt ở phiếu chat",
+          "name": "chat_decided",
+          "required": false,
+          "type": "boolean",
+          "note": "#2380: W1-01 đặt true khi AMS đã duyệt phiếu xác nhận chat (kể cả chọn Monitor trên phiếu đó) ⇒ phiếu duyệt đề xuất ở W1-02 là s05h_chat_approval (không ô sửa, có thể tự duyệt theo người duyệt phiếu cha) thay s05_approval. Trống ⇒ như cũ (máy quét không đặt)."
         }
       ],
       "intent": {
@@ -2004,7 +2028,7 @@
         }
       },
       "status": "published",
-      "version": "1.34.0"
+      "version": "1.42.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -2080,7 +2104,7 @@
         }
       ],
       "status": "published",
-      "version": "1.6.2"
+      "version": "1.10.7"
     },
     "wf_ams_w1_04": {
       "data_classes": [
@@ -2104,6 +2128,15 @@
           "note": "#2266: dòng mở đầu comment do quy trình chuyển giao đặt khi hỏi lại requester (vd INC-03.x: «Dear anh/chị [~reporter],»). Có ⇒ là dòng đầu của phản hồi, được kiểm tên trạng thái Jira nội bộ như các trường khác; trống ⇒ phản hồi như cũ (ghi chú cho Monitor không có lời chào).",
           "required": false,
           "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Danh sách ảnh bằng chứng",
+          "name": "evidence_files",
+          "note": "#2302 (spec ams-inc-12-1-aegis AD-18): danh sách {ref, filename} do quy trình chuyển giao truyền vào (mỗi ảnh một tệp của nền tảng do lượt gọi tạo); có ⇒ sau khi AMS duyệt, đính kèm từng ảnh lên ticket (đứng tên Monitor) trước comment, bỏ qua ảnh ticket đã có tệp cùng tên. Thiếu ref/tên tệp, hoặc hai ảnh khác nhau trùng tên ⇒ bước đính kèm lỗi, không comment, không chuyển trạng thái. Trống ⇒ như 1.10.1.",
+          "required": false,
+          "type": "array"
         }
       ],
       "intent": {
@@ -2216,7 +2249,7 @@
         }
       },
       "status": "published",
-      "version": "1.10.0"
+      "version": "1.12.0"
     }
   }
 }

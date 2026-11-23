@@ -2,7 +2,11 @@
   "_comment": [
     "DRAFT generated from AMS-Top20-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
     "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
-    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
+    "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
+    "#2398 P2/P3 (2026-11-22): INC-21.1 1.6.2→1.6.3 — BoomGia giữ lookahead [/,-] trên key đã fold (boom giá / hotsale = nhóm hotsale); phân nhóm trực tiếp trên key đã fold của s00r, giữ vị trí token; presence chỉ theo dòng W1 print_type. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket.",
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
+    "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-8 / AD-6): + bước s02d2_code_reread (document_image_extract@1.1.0) trong wf_ams_inc_03_1 / wf_ams_inc_03_2, giữa s02d_image_fields và s02e_image_rows (s02e depends_on s02d2) — thêm tay như s00m_monitor_email (#2218) / s00n_order_codes (#2297); giá trị ở overlay."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -440,7 +444,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.1",
             "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
@@ -496,6 +500,22 @@
           {
             "depends_on": [
               "s02d_image_fields"
+            ],
+            "id": "s02d2_code_reread",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
+            "title": "Đọc lại mã đơn trên ảnh có dãy số gần trùng mã đơn của ticket (#2415)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d2_code_reread"
             ],
             "id": "s02e_image_rows",
             "params": {
@@ -1023,7 +1043,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.1",
             "title": "Đối chiếu: Mã đơn trên ticket; ảnh đơn báo lỗi (2.1)",
@@ -1079,6 +1099,22 @@
           {
             "depends_on": [
               "s02d_image_fields"
+            ],
+            "id": "s02d2_code_reread",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
+            "title": "Đọc lại mã đơn trên ảnh có dãy số gần trùng mã đơn của ticket (#2415)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d2_code_reread"
             ],
             "id": "s02e_image_rows",
             "params": {
@@ -4555,6 +4591,9 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-boom-read": "item_actor_sso"
+        },
         "name": "Không in được boom giá / boom hotsale / boom cấu hình",
         "steps": [
           {
@@ -4569,6 +4608,48 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.1",
             "title": "Đọc ticket Jira: mã shop, mã sản phẩm, loại boom, ảnh lỗi (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "id": "s00r_required_agent_comments",
+            "type": "ai_generated",
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "inputs": {
+              "issue_key": "${issue_key}"
+            }
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {},
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "INC-21.1",
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Kiểm mã shop và loại in bom trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1",
             "type": "ai_generated"
           },
           {
@@ -4590,19 +4671,170 @@
           },
           {
             "depends_on": [
-              "s00b_media_check"
+              "s00b_media_check",
+              "s00r_required"
             ],
             "id": "s00c_ticket_fields",
+            "inputs": {
+              "rows": [
+                {
+                  "groups_typed": "${boom_groups?}",
+                  "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "print_typed": "${print_issue?}",
+                  "shop_typed": "${shop_code?}",
+                  "sku_typed": "${sku?}",
+                  "skus_typed": "${skus?}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "text": "${s00r_required.rows_derived.0.text}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
+                  "req_present": "${s00r_required.rows_derived.0.present}"
+                }
+              ]
+            },
             "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "shop_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'shop']"
+                },
+                {
+                  "as": "shop_index",
+                  "expr": "col['shop_indices'][0] if len(col['shop_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã shop']"
+                },
+                {
+                  "as": "print_type_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'print_type']"
+                },
+                {
+                  "as": "print_type_index",
+                  "expr": "col['print_type_indices'][0] if len(col['print_type_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng loại in bom']"
+                },
+                {
+                  "as": "shop_ticket",
+                  "expr": "regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 1) or regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 2)"
+                },
+                {
+                  "as": "shop_present",
+                  "expr": "col['req_present'][col['shop_index']] == 1 and regex_match(col['shop_ticket'], '^\\\\d{5}$')"
+                },
+                {
+                  "as": "print_type_present",
+                  "expr": "col['req_present'][col['print_type_index']] == 1"
+                },
+                {
+                  "as": "sku_indices",
+                  "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'sku']"
+                },
+                {
+                  "as": "sku_index",
+                  "expr": "col['sku_indices'][0] if len(col['sku_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã sản phẩm']"
+                },
+                {
+                  "as": "sku_pattern",
+                  "expr": "col['req_rules'][col['sku_index']]['pattern']"
+                },
+                {
+                  "as": "group_words",
+                  "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale'], ['BoomCauHinh', 'cau\\\\s*hinh']]"
+                },
+                {
+                  "as": "all_groups",
+                  "expr": "['BoomGia', 'BoomGia_Hotsale', 'BoomCauHinh']"
+                },
+                {
+                  "as": "print_pattern",
+                  "expr": "'(?i)(?<![\\\\wÀ-ỹ])(in ra|in)\\\\s*(nhưng\\\\s*)?(không có|không ra|trắng|rỗng)|không ra file'"
+                },
+                {
+                  "as": "max_skus",
+                  "expr": "10"
+                },
+                {
+                  "as": "shop_typed_trimmed",
+                  "expr": "regex_extract(cell_text(col['shop_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "shop",
+                  "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
+                },
+                {
+                  "as": "typed_all",
+                  "expr": "[m for x in (col['skus_typed'] or []) + [col['sku_typed']] for m in regex_findall(cell_text(x), col['sku_pattern'])]"
+                },
+                {
+                  "as": "typed_skus",
+                  "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
+                },
+                {
+                  "as": "skus",
+                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                },
+                {
+                  "as": "sku_count",
+                  "expr": "len(col['skus'])"
+                },
+                {
+                  "as": "groups_asked",
+                  "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['key'], w[1])]"
+                },
+                {
+                  "as": "groups_wanted",
+                  "expr": "col['groups_asked'] if len(col['groups_asked']) > 0 else col['all_groups']"
+                },
+                {
+                  "as": "groups_named",
+                  "expr": "1 if len(col['groups_asked']) > 0 else 0"
+                },
+                {
+                  "as": "print_symptom",
+                  "expr": "(1 if col['print_typed'] == True else 0) if col['print_typed'] in [True, False] else (1 if regex_match(col['text'], col['print_pattern']) else 0)"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if len(col['missing']) == 0 and col['has_monitor'] == 1 else 0"
+                },
+                {
+                  "as": "run_skus",
+                  "expr": "col['skus'] if col['ready'] == 1 else []"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'sku': c, 'monitor_email': col['monitor_email']} for c in col['run_skus']]"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing'], ', ')"
+                },
+                {
+                  "as": "skus_text",
+                  "expr": "join_text(col['skus'], ', ')"
+                },
+                {
+                  "as": "source",
+                  "expr": "'nhập khi chạy' if len(col['typed_skus']) > 0 else 'đọc từ tiêu đề + mô tả ticket'"
+                }
+              ]
             },
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
-            "title": "Gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu",
+            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
             "type": "ai_generated"
           },
           {
@@ -4849,7 +5081,18 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_21_1"
+        "workflow_id": "wf_ams_inc_21_1",
+        "result_steps": [
+          {
+            "step": "s00r_required",
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            }
+          }
+        ]
       },
       "description": "In boom giá / boom hotsale / boom cấu hình không được hoặc không hiện trên màn In Bom – không in được boom, boom hotsale, boom cấu hình, không hiển thị boom. Đầu vào: Mã shop; mã sản phẩm; ảnh lỗi. Kết quả: Bước 8: phản hồi Requester; Bước 5/6: chuyển dự án PL ICT1.",
       "domain": "ams",
@@ -4862,7 +5105,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.6.5"
     },
     {
       "data_classes": [],

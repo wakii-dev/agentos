@@ -154,13 +154,13 @@ def test_every_usage_pins_the_current_definition():
     """One definition: W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan and the intake block bind
     the library's (only) ``ams_ticket_fields_plan`` version; changed workflows moved forward."""
     entries = [e for e in _load(LIB)["skills"] if e["skill_id"] == SKILL]
-    assert [e["version"] for e in entries] == ["1.1.0", "1.2.0"]
+    assert [e["version"] for e in entries] == ["1.1.0", "1.2.0", "1.3.0"]
     w1 = _wf(_load(W1), "wf_ams_w1_01")
     inc151 = _wf(_load(W2), "wf_ams_inc_15_1")
     pins = [s["skill_ref"] for s in [*w1["definition"]["steps"], *inc151["definition"]["steps"],
                                      *_load(BLOCK)["steps"]]
             if (s.get("skill_ref") or {}).get("skill_id") == SKILL]
-    assert pins == [{"skill_id": SKILL, "version": "1.2.0"},
+    assert pins == [{"skill_id": SKILL, "version": "1.3.0"},
                     {"skill_id": SKILL, "version": "1.1.0"},
-                    {"skill_id": SKILL, "version": "1.1.0"}]   # W1-01 @1.2.0 (#2357); W2 + block @1.1.0
-    assert (w1["version"], inc151["version"]) == ("1.53.0", "1.11.3")  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+                    {"skill_id": SKILL, "version": "1.1.0"}]   # W1-01 @1.3.0 (#2412); W2 + block @1.1.0
+    assert (w1["version"], inc151["version"]) == ("1.60.0", "1.11.5")  # #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)

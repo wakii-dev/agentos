@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.12.0",
+  "pack_version": "1.14.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -14,11 +14,13 @@
     "1.6.0 (spec ams-inc-08-1-aegis T-19, AD-34): + mcp_jira_files_write_jira_add_attachment (write L3) on the server jira-files-write: the input file_ref is a platform ref; the tool's content_base64 is declared agentos-object-content, so the hub reads the ref and sends the base64 right before the call (tools/mcp_file_input.py). The tool takes no link by design (aegis) and base64 never reaches a step.",
     "1.8.0 (spec ams-inc-08-1-aegis R-14, owner OQ-16 = B 2026-11-09): + mcp_jira_requester_read_jira_get_issue — the SAME jira_get_issue contract on the server jira-requester-read (aegis client-pat jira, token_strategy runner_pat, generator workflow_inputs.read_servers): a ticket read with the PAT of the person who runs, so a workflow that only reads the ticket (INC-08.1's image/clip entry check) needs no owner credential and stays read-only (L1).",
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
-    "Contract test: services/tests/test_atlassian_aegis_library_defs.py.",
     "1.9.0 (spec ams-w1-auto-access-monitor R-25, aegis !127): jira_get_issue answers pl (mcp_jira_jira_get_issue 1.0.3, mcp_jira_requester_read_jira_get_issue 1.0.1) — the PL values (customfield_10530) already on the ticket; absent/empty = none.",
     "1.10.0 (spec ams-w1-auto-access-monitor R-28, aegis !130): jira_get_user_access answers last_login (Jira lastLoginTime) — empty = never signed in to Jira (an AD-synced account); mcp_jira_jira_get_user_access 1.0.2.",
     "1.11.0 (#2085 review F-2, SR-22.3 / SR-23.2 / SR-23.3): mcp_jira_jira_get_issue@1.1.0 APPENDED = 1.0.3 + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_ict_order_read_get_order_check_snapshot@1.1.0): a ticket that cannot be read (Jira 404 / no permission / 5xx / timeout) ends the step with {tool_error, degraded} instead of failing the whole run, so the workflow can still read the order and the e-invoice it already has the code of and say «chưa đọc được ticket» (OQ-3: missing information ⇒ «chưa đủ thông tin»). The published 1.0.3 is untouched: every other usage keeps its hard read. A transient failure (http / timeout) still takes the activity's own retries first.",
-    "1.12.0 (spec ams-sr10-access-split R-2/R-7/R-8, aegis #307, owner D-8): + four confluence reads (mcp_confluence_confluence_get_space_permissions, _get_user_by_username, _get_page_read_restrictions, _get_page_relevant_view_restrictions) and the confluence-admin write mcp_confluence_admin_confluence_grant_user_space_permissions (L3): a direct space grant to one userKey, root-array body, only the D-8 operations; a 204 is a receipt, the workflow verifies by reading the space permissions filtered by subject.type=user + userKey."
+    "1.12.0 (spec ams-sr10-access-split R-2/R-7/R-8, aegis #307, owner D-8): + four confluence reads (mcp_confluence_confluence_get_space_permissions, _get_user_by_username, _get_page_read_restrictions, _get_page_relevant_view_restrictions) and the confluence-admin write mcp_confluence_admin_confluence_grant_user_space_permissions (L3): a direct space grant to one userKey, root-array body, only the D-8 operations; a 204 is a receipt, the workflow verifies by reading the space permissions filtered by subject.type=user + userKey.",
+    "1.13.0 (spec ams-inc-12-1-aegis AD-12, #2302): mcp_jira_requester_read_jira_get_issue@1.1.0 APPENDED = 1.0.1 + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): a ticket the runner's PAT cannot read (404 / no permission / no PAT / 5xx / timeout) ends the step with {tool_error, degraded} instead of failing the run, so wf_ams_inc_12_1 still reads the order, the PIS transaction and the provider call log of a typed code and says «chưa đọc được ticket». The published 1.0.1 is untouched: every other usage keeps its hard read.",
+    "1.14.0 (#2420, aegis#311 MR !316): mcp_jira_files_jira_get_attachment@1.1.0 APPENDED = 1.0.0 + optional integer inputs max_px (64–8192) / max_bytes (10000–3000000) bound to the tool's own arguments (an absent one is left out of the call, skill_library.apply_params) and outputs resized / original_size_bytes: a PNG/JPEG/WebP picture comes back shrunk (JPEG) so a 1,57 MB photo no longer hits the gateway's size cut (aegis#269, TADS-67492). The published 1.0.0 is untouched (W1-01 s01c reads text attachments with it). New tool errors read by status (mcp_aegis_result.CALL_STATUS_REASONS): 422 image_* ⇒ code invalid_arguments, 503 image_busy ⇒ code upstream_unavailable.",
+    "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2230,6 +2232,265 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:confluence-admin.confluence_grant_user_space_permissions"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_requester_read_jira_get_issue",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "jira-requester-read",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue, ví dụ AMS-123",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_requester_read_jira_get_issue",
+        "name": "Đọc ticket Jira (PAT của người hỏi)",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis bằng PAT Jira của chính người chạy — chỉ đọc, không cần credential của chủ nhân viên số. Đọc mềm (bản 1.1.0, on_tool_error = degrade): ticket không đọc được (404, không quyền, thiếu PAT, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được ticket và vẫn tra theo mã đã nhập.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "summary",
+            "type": "string"
+          },
+          {
+            "name": "issuetype",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "type": "string"
+          },
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "reporter",
+            "type": "string"
+          },
+          {
+            "name": "assignee_name",
+            "type": "string"
+          },
+          {
+            "name": "reporter_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor",
+            "type": "string"
+          },
+          {
+            "name": "monitor_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor_email",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "array"
+          },
+          {
+            "name": "created",
+            "type": "string"
+          },
+          {
+            "name": "updated",
+            "type": "string"
+          },
+          {
+            "name": "duedate",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "array"
+          },
+          {
+            "name": "description",
+            "type": "string"
+          },
+          {
+            "name": "comments",
+            "type": "array"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          },
+          {
+            "name": "links",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_issue",
+            "kind": "fetch",
+            "description": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) bằng PAT của người chạy — chỉ đọc. Đọc mềm (bản 1.1.0, on_tool_error = degrade): ticket không đọc được (404, không quyền, thiếu PAT, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được ticket và vẫn tra theo mã đã nhập.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-requester-read",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-requester-read.jira_get_issue"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_files_jira_get_attachment",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "jira-files",
+      "tools": [
+        "jira_get_attachment"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "attachment_id",
+          "description": "Id tệp đính kèm (từ jira_get_issue.attachments[].id)",
+          "required": true
+        },
+        {
+          "name": "max_px",
+          "description": "Chỉ cho ảnh PNG/JPEG/WebP: cạnh dài tối đa của ảnh trả về (pixel, 64–8192)",
+          "required": false
+        },
+        {
+          "name": "max_bytes",
+          "description": "Chỉ cho ảnh PNG/JPEG/WebP: số byte tối đa của ảnh trả về, trước base64 (10000–3000000)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_files_jira_get_attachment",
+        "name": "Đọc nội dung tệp đính kèm Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc nội dung một tệp đính kèm Jira theo id qua aegis — chỉ đọc; tệp văn bản trả text, tệp khác trả base64; ảnh PNG/JPEG/WebP được thu nhỏ theo max_px / max_bytes khi bước truyền hai tham số này.",
+        "inputs": [
+          {
+            "name": "attachment_id",
+            "type": "string",
+            "required": true,
+            "description": "Id tệp đính kèm (từ jira_get_issue.attachments[].id)"
+          },
+          {
+            "name": "max_px",
+            "type": "integer",
+            "required": false,
+            "description": "Chỉ cho ảnh PNG/JPEG/WebP: cạnh dài tối đa của ảnh trả về (pixel, 64–8192); bỏ trống là không giới hạn cạnh"
+          },
+          {
+            "name": "max_bytes",
+            "type": "integer",
+            "required": false,
+            "description": "Chỉ cho ảnh PNG/JPEG/WebP: số byte tối đa của ảnh trả về, trước base64 (10000–3000000); bỏ trống là không giới hạn riêng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "attachment_id",
+            "type": "string"
+          },
+          {
+            "name": "filename",
+            "type": "string"
+          },
+          {
+            "name": "mime_type",
+            "type": "string"
+          },
+          {
+            "name": "size_bytes",
+            "type": "integer"
+          },
+          {
+            "name": "encoding",
+            "type": "string"
+          },
+          {
+            "name": "text",
+            "type": "string"
+          },
+          {
+            "name": "base64",
+            "type": "string"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          },
+          {
+            "name": "resized",
+            "type": "boolean"
+          },
+          {
+            "name": "original_size_bytes",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_attachment",
+            "kind": "fetch",
+            "description": "Đọc nội dung một tệp đính kèm Jira theo id qua aegis — chỉ đọc; ảnh PNG/JPEG/WebP được thu nhỏ theo max_px / max_bytes khi bước truyền hai tham số này.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-files",
+              "tool": "jira_get_attachment",
+              "idempotency": "none",
+              "arguments": {
+                "attachment_id": "${attachment_id}",
+                "max_px": "${max_px}",
+                "max_bytes": "${max_bytes}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-files.jira_get_attachment"
         }
       }
     }

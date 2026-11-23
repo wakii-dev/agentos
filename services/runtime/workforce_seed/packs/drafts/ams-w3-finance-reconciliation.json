@@ -41,15 +41,6 @@
   "mcp_servers": [
     {
       "allow_tools": [
-        "get_deposit_refund"
-      ],
-      "delegation_level": "L0",
-      "display_name": "AR (công nợ)",
-      "server_key": "ar",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "list_receipt_vouchers"
       ],
       "delegation_level": "L0",
@@ -59,7 +50,6 @@
     },
     {
       "allow_tools": [
-        "get_daily_fund_compare",
         "list_fund_lines"
       ],
       "delegation_level": "L0",
@@ -69,12 +59,48 @@
     },
     {
       "allow_tools": [
-        "jira_create_issue",
+        "searchPisPartnerCallLogs"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — tra log thao tác (Log Center)",
+      "server_key": "ict-log-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getOrderByOrderCode",
+        "getOrderCheckSnapshot"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc đơn hàng và thanh toán",
+      "server_key": "ict-order-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getTransactionStatusByOrderCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — trạng thái giao dịch PIS (thẻ nạp, thu hộ, SIM, key)",
+      "server_key": "ict-pis-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "jira_get_attachment"
       ],
-      "delegation_level": "L2",
+      "delegation_level": "L0",
       "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_get_attachment"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Jira — tệp đính kèm",
+      "server_key": "jira-files",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -95,39 +121,12 @@
     },
     {
       "allow_tools": [
-        "search_messages"
-      ],
-      "delegation_level": "L0",
-      "display_name": "Outlook / Mail công ty",
-      "server_key": "mail",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "get_transaction"
-      ],
-      "delegation_level": "L0",
-      "display_name": "PIM (thu hộ / thẻ nạp)",
-      "server_key": "pim",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "get_order",
         "get_return_order"
       ],
       "delegation_level": "L0",
       "display_name": "RSA theo dự án của ticket",
       "server_key": "rsa-by-project",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "list_bill_payments"
-      ],
-      "delegation_level": "L0",
-      "display_name": "RSA Ecom / RSAECOM (đơn web/app)",
-      "server_key": "rsa-ecom",
       "token_strategy": "skill_owner_secret"
     }
   ],
@@ -880,58 +879,255 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_list_bill_payments",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "from": "TODO_AUTHOR",
-              "phone": "TODO_AUTHOR",
-              "to": "TODO_AUTHOR"
+              "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_list_bill_payments",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#1",
-            "title": "Tra Web RSA Ecom: SĐT KH; loại giao dịch; số tiền; trạng thái giao dịch",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#0.1",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả (mã shop, mã đơn), tệp đính kèm, Monitor (0.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_list_bill_payments"
+              "s00a_jira_get_issue"
             ],
-            "id": "s02_get_transaction",
+            "id": "s00b_ticket_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#0.2",
+            "title": "Cổng đầu vào: mã shop + mã đơn (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả, cả bảng lẫn văn), nhánh INC-12.1 / INC-12.3 (Bước 1.1), ảnh đính kèm, lý do khi chưa đọc được ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "id": "s02a_jira_get_attachment",
+            "params": {
+              "attachment_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.1",
+            "title": "Kiểm tra: Mã shop; mã đơn hàng; ảnh trạng thái giao dịch đang pending; ảnh check với đối tác (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_attachment"
+            ],
+            "id": "s02b_image_ocr",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.2",
+            "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_image_ocr"
+            ],
+            "id": "s02c_image_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.3",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp (ảnh tải lỗi / OCR lỗi / không có chữ nêu riêng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_image_text"
+            ],
+            "id": "s02d_image_fields",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_field_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.4",
+            "title": "Trích từ mỗi ảnh: loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã GD pending, kết quả đối tác (chỉ 7 trường)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_image_fields"
+            ],
+            "id": "s02e_image_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.5",
+            "title": "Chuẩn hoá từng ảnh: loại, 7 số đơn (đúng 7 chữ số), mã đơn, mã GD pending, kết quả đối tác (che dãy ≥ 9 chữ số, ≤ 300 ký tự)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_image_rows"
+            ],
+            "id": "s03a_get_order_check_snapshot",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_pim_get_transaction",
-              "version": "1.0.0"
+              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2",
-            "title": "Tra PIM: Mã đơn từ Bước 4.1; loại/số tiền/trạng thái giao dịch trên PIM",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#3.1",
+            "title": "Tra mRSA ICT: Kênh bán hàng; trạng thái đơn hàng; trạng thái NCC; mã, tên, số lượng sản phẩm (3.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_get_transaction"
+              "s03a_get_order_check_snapshot"
             ],
-            "id": "s03_jira_get_attachment",
+            "id": "s03b_get_order_by_order_code",
             "params": {
-              "attachment_id": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR"
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_attachment",
-              "version": "1.0.0"
+              "skill_id": "mcp_ict_order_read_get_order_by_order_code",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#3",
-            "title": "Quyết định: Trạng thái PIM; ảnh trạng thái trên portal NCC do Requester đính kèm",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#3.2",
+            "title": "Tra mRSA ICT: Kênh bán hàng; trạng thái đơn hàng; trạng thái NCC; mã, tên, số lượng sản phẩm (3.2)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_jira_get_attachment"
+              "s03b_get_order_by_order_code"
             ],
-            "id": "s04a_detect",
+            "id": "s03c_order_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#3.3",
+            "title": "Đơn của lượt: trạng thái (bảng ams_w3_order_status), dòng hàng, không có đơn / lỗi tra",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_order_facts"
+            ],
+            "id": "s04a_get_transaction_status_by_order_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pis_read_get_transaction_status_by_order_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.1",
+            "title": "Tra PIM ICT: Loại dịch vụ; dịch vụ; trạng thái; số đơn hàng (7 số cuối); nhà cung cấp (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_get_transaction_status_by_order_code"
+            ],
+            "id": "s04b_pis_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.2",
+            "title": "PIM: kênh bán, số đơn (7 số cuối), loại dịch vụ, dịch vụ, trạng thái NCC, nhà cung cấp từng giao dịch; không có giao dịch PIS; trạng thái lệch giữa các giao dịch",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_pis_facts"
+            ],
+            "id": "s04c_search_pis_partner_call_logs",
+            "params": {
+              "from": "TODO_AUTHOR",
+              "phrase": "TODO_AUTHOR",
+              "size": "TODO_AUTHOR",
+              "to": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_log_read_search_pis_partner_call_logs",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.3",
+            "title": "Tra PIM ICT: Loại dịch vụ; dịch vụ; trạng thái; số đơn hàng (7 số cuối); nhà cung cấp (4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_search_pis_partner_call_logs"
+            ],
+            "id": "s04d_log_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.4",
+            "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04d_log_rows"
+            ],
+            "id": "s04e_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.5",
+            "title": "Kiểm ảnh requester (ảnh pending, ảnh đối tác đủ 3 thông tin, đúng mã) và dữ kiện kết luận của lượt (một dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04e_facts"
+            ],
+            "id": "s06a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
             },
@@ -939,15 +1135,99 @@
               "skill_id": "rule_table_decision",
               "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.1)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04a_detect"
+              "s06a_detect"
             ],
-            "id": "s04b_handoff",
+            "id": "s06b_conclusion",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.2",
+            "title": "Tra PL + hướng phản hồi theo kết luận (bảng ams_w3_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_conclusion"
+            ],
+            "id": "s06c_result",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.3",
+            "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_result"
+            ],
+            "id": "s06d_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.4",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_evidence"
+            ],
+            "id": "s06e_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.5",
+            "title": "Ghi chú ticket, câu phản hồi requester (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06e_ticket_text"
+            ],
+            "id": "s06f_reply_handoff",
+            "params": {
+              "allowed_targets": "TODO_AUTHOR",
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.6",
+            "title": "Bước 8: chuyển WF-W1-04 phản hồi requester (thiếu thông tin hoặc kết quả kiểm tra không khớp luật), giữ nguyên trạng thái ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f_reply_handoff"
+            ],
+            "id": "s06g_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -964,8 +1244,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.7)",
             "type": "ai_generated"
           }
         ],

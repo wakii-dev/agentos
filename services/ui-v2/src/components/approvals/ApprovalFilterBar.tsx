@@ -1,84 +1,80 @@
 /**
- * Thanh lọc trang Phiếu duyệt (spec approvals-filter R-1…R-8, R-11): MỘT hàng = ô tìm mã ticket + nút
- * "Bộ lọc (n)"; bộ lọc đang bật hiện thành chip gỡ nhanh ở hàng dưới (không có chip ⇒ không có hàng).
- * Thuần trình bày: không lấy dữ liệu, không đụng URL — state + facets do trang/hook cấp, thay đổi đi
- * lên qua `onChange`. `filters.q` là giá trị đang gõ (người gọi tự debounce trước khi gọi API).
+ * Thanh lọc trang Phiếu duyệt (spec approvals-filter-v2 R-1, R-2, R-5): MỘT hàng = ô tìm mã ticket + các
+ * nút nhóm (Priority · Project · Ngày tạo · Người duyệt) mỗi nút mở một menu nhỏ neo dưới nút + nút
+ * Sắp xếp + MỘT nút Xoá lọc; bộ lọc đang bật hiện thành chip ngay dưới (không lọc ⇒ không có hàng chip).
+ * Thuần trình bày: không lấy dữ liệu, không đụng URL — state + facets do trang/hook cấp, thay đổi đi lên
+ * qua `onChange` / `onSort`. `filters.q` là giá trị đang gõ (người gọi tự debounce trước khi gọi API).
  */
-import { useId, useState } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { SearchBox } from "@/components/SearchBox";
-import { Button } from "@/components/ui";
-import { ApprovalFilterPopover } from "@/components/approvals/ApprovalFilterPopover";
+import { ApprovalChoiceMenu } from "@/components/approvals/ApprovalChoiceMenu";
+import { ApprovalDateMenu } from "@/components/approvals/ApprovalDateMenu";
+import { ApprovalFilterChips, dateRangeLabel, type FilterGroup } from "@/components/approvals/ApprovalFilterChips";
 import { FILTER_MSG } from "@/components/approvals/ApprovalFilterBar.messages";
+import { ApprovalSortMenu, sortLabel } from "@/components/approvals/ApprovalSortMenu";
+import { FilterMenu } from "@/components/approvals/FilterMenu";
 import { deciderLabel } from "@/lib/approvalDecider";
 import {
-  UNSET_TOKEN, activeFilterCount,
-  type ApprovalFacets, type ApprovalFilters, type ApprovalTabId,
+  isFilterActive, tabHasDecider,
+  type ApprovalFacets, type ApprovalFilters, type ApprovalSort, type ApprovalTabId,
 } from "@/lib/approvalFilters";
 import { t } from "@/lib/i18n";
 
-interface Chip {
-  key: string;
-  label: string;
-  /** Phần bộ lọc đổi đi khi gỡ chip này. */
-  patch: Partial<ApprovalFilters>;
-}
+type MenuKey = FilterGroup | "sort";
 
-/** `2026-11-17` → `17/11/2026`; chuỗi không đúng dạng giữ nguyên (không đoán). */
-function displayDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
-}
-
-function buildChips(f: ApprovalFilters): Chip[] {
-  const valueLabel = (v: string) => (v === UNSET_TOKEN ? t(FILTER_MSG.unset) : v);
-  const chips: Chip[] = [
-    ...f.priority.map((v) => ({
-      key: `priority:${v}`, label: t(FILTER_MSG.chipPriority, { value: valueLabel(v) }),
-      patch: { priority: f.priority.filter((x) => x !== v) },
-    })),
-    ...f.project.map((v) => ({
-      key: `project:${v}`, label: t(FILTER_MSG.chipProject, { value: valueLabel(v) }),
-      patch: { project: f.project.filter((x) => x !== v) },
-    })),
-  ];
-  if (f.from || f.to) {
-    const label = f.from && f.to
-      ? t(FILTER_MSG.chipDateRange, { from: displayDate(f.from), to: displayDate(f.to) })
-      : f.from
-        ? t(FILTER_MSG.chipDateFrom, { from: displayDate(f.from) })
-        : t(FILTER_MSG.chipDateTo, { to: displayDate(f.to) });
-    chips.push({ key: "date", label, patch: { from: "", to: "" } });
-  }
-  chips.push(...f.by.map((v) => ({
-    key: `by:${v}`, label: t(FILTER_MSG.chipDecider, { value: deciderLabel(v) ?? v }),
-    patch: { by: f.by.filter((x) => x !== v) },
-  })));
-  return chips;
-}
-
-export function ApprovalFilterBar({ tab, filters, facets, onChange, onClear }: {
+export function ApprovalFilterBar({ tab, filters, facets, sort, onChange, onClear, onSort }: {
   tab: ApprovalTabId;
   filters: ApprovalFilters;
   facets: ApprovalFacets | null | undefined;
+  sort: ApprovalSort;
   onChange: (patch: Partial<ApprovalFilters>) => void;
   onClear: () => void;
+  onSort: (next: ApprovalSort) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const uid = useId();
-  const triggerId = `${uid}-trigger`;
-  const popoverId = `${uid}-popover`;
-  const count = activeFilterCount(filters);
-  const chips = buildChips(filters);
+  const [openKey, setOpenKey] = useState<MenuKey | null>(null);
+  const buttonId = (key: MenuKey) => `${uid}-btn-${key}`;
+  const hasDecider = tabHasDecider(tab);
+  const groups: FilterGroup[] = hasDecider ? ["priority", "project", "date", "decider"] : ["priority", "project", "date"];
 
-  const focusTrigger = () => document.getElementById(triggerId)?.focus();
-  const close = () => {
-    setOpen(false);
-    focusTrigger();
+  /** Trả focus về nút nhóm; nút đó không còn trong thanh ⇒ nút nhóm đầu tiên. */
+  const focusGroup = (group: FilterGroup) => {
+    const target = groups.includes(group) ? group : groups[0];
+    document.getElementById(buttonId(target))?.focus();
   };
 
+  const counts: Record<FilterGroup, number> = {
+    priority: filters.priority.length,
+    project: filters.project.length,
+    date: filters.from || filters.to ? 1 : 0,
+    decider: filters.by.length,
+  };
+  const names: Record<FilterGroup, string> = {
+    priority: t(FILTER_MSG.groupPriority),
+    project: t(FILTER_MSG.groupProject),
+    date: t(FILTER_MSG.groupDate),
+    decider: t(FILTER_MSG.groupDecider),
+  };
+  const label = (g: FilterGroup) => (counts[g] > 0 ? t(FILTER_MSG.groupCount, { name: names[g], count: counts[g] }) : names[g]);
+  const toggle = (key: MenuKey) => (open: boolean) => setOpenKey(open ? key : (cur) => (cur === key ? null : cur));
+
+  const menu = (g: FilterGroup, children: ReactNode, title?: string) => (
+    <FilterMenu
+      key={g}
+      buttonId={buttonId(g)}
+      label={label(g)}
+      title={title}
+      panelLabel={names[g]}
+      active={counts[g] > 0}
+      open={openKey === g}
+      onOpenChange={toggle(g)}
+    >
+      {children}
+    </FilterMenu>
+  );
+
   return (
-    <div className="relative flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <SearchBox
           className="min-w-0 flex-1 basis-60"
@@ -88,66 +84,64 @@ export function ApprovalFilterBar({ tab, filters, facets, onChange, onClear }: {
           value={filters.q}
           onChange={(q) => onChange({ q })}
         />
-        <Button
-          id={triggerId}
-          type="button"
-          variant="ghost"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? popoverId : undefined}
-          onClick={() => (open ? close() : setOpen(true))}
-        >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          {count > 0 ? t(FILTER_MSG.triggerCount, { count }) : t(FILTER_MSG.trigger)}
-        </Button>
-      </div>
-      {chips.length > 0 && (
-        <ul aria-label={t(FILTER_MSG.activeRegion)} className="flex flex-wrap items-center gap-2">
-          {chips.map((c) => {
-            const remove = t(FILTER_MSG.chipRemove, { label: c.label });
-            return (
-              <li key={c.key}>
-                <button
-                  type="button"
-                  aria-label={remove}
-                  title={remove}
-                  onClick={() => {
-                    onChange(c.patch);
-                    focusTrigger();
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full bg-status-info-bg px-2.5 py-1 text-xs font-semibold text-status-info transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  {c.label}
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </li>
-            );
-          })}
-          <li>
+        <div className="flex flex-wrap items-center gap-2">
+          {menu("priority", (
+            <ApprovalChoiceMenu
+              values={facets?.priorities ?? []}
+              selected={filters.priority}
+              caseInsensitive
+              hasUnset={facets?.has_no_priority === true}
+              onChange={(priority) => onChange({ priority })}
+            />
+          ))}
+          {menu("project", (
+            <ApprovalChoiceMenu
+              values={facets?.projects ?? []}
+              selected={filters.project}
+              caseInsensitive
+              hasUnset={facets?.has_no_project === true}
+              onChange={(project) => onChange({ project })}
+            />
+          ))}
+          {menu("date", <ApprovalDateMenu filters={filters} onChange={onChange} />, dateRangeLabel(filters) ?? undefined)}
+          {hasDecider && menu("decider", (
+            <ApprovalChoiceMenu
+              values={facets?.deciders ?? []}
+              selected={filters.by}
+              caseInsensitive={false}
+              hasUnset={false}
+              searchable
+              format={(v) => deciderLabel(v) ?? v}
+              onChange={(by) => onChange({ by })}
+            />
+          ))}
+          <FilterMenu
+            buttonId={buttonId("sort")}
+            label={t(FILTER_MSG.sortButton, { value: sortLabel(sort) })}
+            panelLabel={t(FILTER_MSG.sortMenu)}
+            active={false}
+            align="right"
+            open={openKey === "sort"}
+            onOpenChange={toggle("sort")}
+          >
+            <ApprovalSortMenu tab={tab} sort={sort} onChange={onSort} />
+          </FilterMenu>
+          {isFilterActive(filters) && (
             <button
               type="button"
               onClick={() => {
                 onClear();
-                focusTrigger();
+                setOpenKey(null);
+                focusGroup(groups[0]);
               }}
-              className="rounded px-1 text-xs font-semibold text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="rounded px-1 text-sm font-semibold text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              {t(FILTER_MSG.clearAll)}
+              {t(FILTER_MSG.clear)}
             </button>
-          </li>
-        </ul>
-      )}
-      {open && (
-        <ApprovalFilterPopover
-          id={popoverId}
-          tab={tab}
-          filters={filters}
-          facets={facets}
-          onChange={onChange}
-          onClear={onClear}
-          onClose={close}
-        />
-      )}
+          )}
+        </div>
+      </div>
+      <ApprovalFilterChips tab={tab} filters={filters} onChange={onChange} onRemoved={focusGroup} />
     </div>
   );
 }

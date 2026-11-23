@@ -88,16 +88,7 @@ def store_user_token(
     )
 
 
-def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
-                    worker_id: str | None = None) -> str | None:
-    """The requester's token for ``run_id``, or ``None`` when absent/expired.
-
-    ``None`` (never a platform fallback) so the hub's ``user`` strategy fails
-    closed with a message naming the tool, instead of calling a system of record
-    under the wrong identity.
-    """
-    if vault is None or not run_id:
-        return None
+def _own_slot(vault: Any, *, tenant_id: str, run_id: str, worker_id: str | None) -> str | None:
     try:
         return load_cached_token(
             vault, tenant_id=tenant_id, op_ref=token_op_ref(run_id),
@@ -110,6 +101,58 @@ def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
     except Exception as exc:  # noqa: BLE001 - absence is a normal answer here
         logger.warning("requester token lookup failed (run=%s): %s", run_id, exc)
         return None
+
+
+def load_user_token(vault: Any, *, tenant_id: str, run_id: str,
+                    worker_id: str | None = None, store: Any = None,
+                    actor: str | None = None) -> str | None:
+    """The requester's token for ``run_id``, or ``None`` when absent/expired.
+
+    ``None`` (never a platform fallback) so the hub's ``user`` strategy fails
+    closed with a message naming the tool, instead of calling a system of record
+    under the wrong identity.
+
+    A HANDOFF child is minted with no slot of its own (nobody holds the person's
+    request at that moment), so when the run's own slot is empty and ``store`` +
+    ``actor`` are given, the slot of the nearest ancestor (``runs.parent_run_id``, at
+    most ``handoff.MAX_CHAIN_DEPTH`` hops — the whole chain, across a #2373 boundary) is read instead — only an ancestor of the SAME
+    tenant that acts for the SAME ``actor`` and whose bearer is still live (#2374). No
+    match ⇒ ``None`` as before (the step parks ``awaiting_login``). Nothing is copied.
+    """
+    if vault is None or not run_id:
+        return None
+    own = _own_slot(vault, tenant_id=tenant_id, run_id=run_id, worker_id=worker_id)
+    if own or store is None or not actor:
+        return own
+    return _lineage_slot(vault, store, tenant_id=tenant_id, run_id=run_id, actor=actor)
+
+
+def _lineage_slot(vault: Any, store: Any, *, tenant_id: str, run_id: str,
+                  actor: str) -> str | None:
+    from ..activities.handoff import MAX_CHAIN_DEPTH, _inputs_of, _run_row, acting_subject
+    from .mcp_person_session import bearer_expired
+
+    try:
+        row = _run_row(store, run_id)
+        cursor = row.get("parent_run_id") if row else None
+        seen = {run_id}
+        for _ in range(MAX_CHAIN_DEPTH + 1):
+            if not cursor or cursor in seen:
+                return None
+            seen.add(cursor)
+            anc = _run_row(store, cursor)
+            if (anc is None or str(anc.get("tenant_id") or "") != tenant_id
+                    or acting_subject(anc) != actor):
+                return None
+            # the slot is bound to the worker the ANCESTOR ran under (its stamped input)
+            worker = _inputs_of(anc.get("inputs_json")).get("worker_id") or None
+            token = _own_slot(vault, tenant_id=tenant_id, run_id=cursor, worker_id=worker)
+            if token and not bearer_expired(token):
+                return token
+            cursor = anc.get("parent_run_id")
+    except Exception as exc:  # noqa: BLE001 - lineage is best-effort; absence ⇒ old behaviour
+        logger.warning("requester token lineage lookup failed (run=%s): %s", run_id, exc)
+    return None
 
 
 #: Variant prefix of an APPROVER's bearer for one approval of the run (spec

@@ -38,6 +38,18 @@ export function fmtDateTime(iso: string | null | undefined): string {
 }
 
 /**
+ * Thời điểm ISO → `dd/mm/yyyy · hh:mm`: giờ địa phương của trình duyệt, 24 giờ, đệm số 0, không phụ thuộc
+ * locale (vi = en). Rỗng / không hợp lệ ⇒ `—`.
+ */
+export function fmtConversationTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
  * Ngày (không giờ) theo ngôn ngữ đang chọn: `2026-10-26` → `26/10/2026` (vi-VN và en-GB cùng ngày/tháng/năm).
  * Chuỗi chỉ-ngày (`YYYY-MM-DD`) được đọc theo UTC để múi giờ không làm lệch sang ngày hôm trước; chuỗi
  * không phải ngày đầy đủ (nhãn tuần/tháng tuỳ ý) trả nguyên văn thay vì `—` hay "Invalid Date".

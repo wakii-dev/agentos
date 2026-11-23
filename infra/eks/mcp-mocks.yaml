@@ -6,7 +6,7 @@
 #   mcp-mock-inside   Golden 2 ("Xin nghỉ phép") keeps its own Inside + SSC Deployments
 #   mcp-mock-ssc      until golden2 moves to the shared mock (spec Design §Mock chung).
 #   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
-#                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read,
+#                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read, ict-pis-read,
 #                     ict-product-read, ict-product-search,
 #                     lc-rsa-order-read, lc-rsa-order-customer-read,
 #                     lc-rsa-order-invoice-read, lc-rsa-order-invoice-buyer-read,
@@ -17,8 +17,8 @@
 #                     ict-payment-read, ict-boom-read, ict-pim-category-read,
 #                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-shipment-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write.
-#                     lc-hr-profile is co-hosted by the lc-inside-hr pod
-#                     (`--server lc-inside-hr,lc-hr-profile`) behind its own Service.
+#                     lc-hr-profile and lc-hr-long-leave are co-hosted by the lc-inside-hr pod
+#                     (`--server lc-inside-hr,lc-hr-profile,lc-hr-long-leave`), each behind its own Service.
 #   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin`
 #                     (need X-Jira-Token / X-Confluence-Token): one process so a read-back
 #                     reflects the grant of the same run (R-21, AD-11). Each key keeps its
@@ -385,6 +385,8 @@ spec:
   # tool moved to its own aegis server; base_url of hr-h5-labor-contract-review) in the same
   # process (tools/mcp_mock/multi.py): each key keeps its wire path /mcp/<key> and its own
   # Service (mcp-mock-lc-hr-profile below), whose Host routes the root controls to that key.
+  # lc-hr-long-leave rides the same way (spec hr-12f, GitLab #2401: aegis MR !348 moved
+  # getLongLeaveEmployees to its own server because the data is health data [pii, phi]).
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-hr }
@@ -401,7 +403,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "lc-inside-hr,lc-hr-profile", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -443,6 +445,18 @@ metadata:
   name: mcp-mock-lc-hr-profile
   namespace: agentos
   labels: { app: mcp-mock, server: lc-hr-profile, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-hr-long-leave
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-hr-long-leave, role: mock-only }
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
@@ -507,6 +521,67 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: ict-order-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ict-pis-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-pis-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the ams-w3-finance-reconciliation pack points at (ams-inc-12-1-aegis).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: ict-pis-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: ict-pis-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ict-pis-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-pis-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-pis-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ict-pis-read }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

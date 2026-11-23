@@ -14,7 +14,7 @@
  * raw fetch ngoài lib).
  */
 import { ApiError, call, isPermissionDenied, noPermissionMessage, qs } from "@/lib/http";
-import { filtersToQuery, type ApprovalFacets, type ApprovalFilters } from "@/lib/approvalFilters";
+import { filtersToQuery, type ApprovalFacets, type ApprovalFilters, type ApprovalSort } from "@/lib/approvalFilters";
 import { t, type MessageDescriptor } from "@/lib/i18n";
 import type { StatusLabel } from "@/lib/labels";
 import { APPROVALS_API_MSG as M } from "@/lib/approvalsApi.messages";
@@ -111,6 +111,19 @@ export interface Approval {
   can_decide?: boolean;
   /** Lý do backend viết vì sao phiếu này chỉ xem (hiện khi `can_decide === false`). */
   decide_blocked_reason?: string | null;
+  /** Chặn quét lại của TICKET sau lần từ chối (spec approvals-rejected-block-failed-runs R-2); vắng ⇒ không hiện gì. */
+  scan_block?: ApprovalScanBlock | null;
+}
+
+/** `scan_block` của `GET /approvals` — cấp ticket: mọi phiếu bị từ chối của cùng ticket mang cùng nhãn. */
+export interface ApprovalScanBlock {
+  status: "active" | "released";
+  item_key: string;
+  blocked_at: string;
+  /** Nút «Cho quét lại» chỉ hiện khi `true` (server quyết; luôn `false` khi đã `released`). */
+  can_release: boolean;
+  released_by?: string;
+  released_at?: string;
 }
 
 /** Chữ do chính phiếu mang (`payload.title`, rồi `payload.summary`); `null` khi không có. */
@@ -138,6 +151,16 @@ export function approvalTitle(approval: Approval, workflowName?: string | null):
  * cần ghi chú; Từ chối phải nói rõ vì sao. Ghi chú chỉ lưu ở nhật ký duyệt, không đăng lên Jira.
  */
 export const REASON_NOTE_MIN = 10;
+
+/** Kết quả `POST /approvals/{id}/scan-block/release`. */
+export interface ReleaseScanBlockResult {
+  status: "released";
+  released_by: string;
+  released_at: string;
+}
+
+/** Ghi chú của «Cho quét lại»: tối đa 500 ký tự sau trim (khớp backend; quá ⇒ 422). */
+export const SCAN_BLOCK_NOTE_MAX = 500;
 
 export interface ApprovalDecisionBody {
   status: "approved" | "rejected";
@@ -262,6 +285,11 @@ function serverMessage(problem: ProblemDetail | null): string {
   return [problem.detail, problem.resolution?.detail].filter(Boolean).join(" ");
 }
 
+/** Lời canonical của backend cho lỗi GHI (rỗng khi lỗi legacy) — cùng luật `serverMessage`; dùng cho tab Chạy lỗi / Cho quét lại. */
+export function problemMessageOf(error: unknown): string {
+  return serverMessage(problemOf(error));
+}
+
 /**
  * Thông điệp tiếng Việt cho lỗi khi quyết định phiếu. Ưu tiên lời backend đã viết
  * (backend là nơi DUY NHẤT biết vì sao bị chặn — FE chỉ hiện lại, không tự diễn
@@ -295,8 +323,8 @@ export function listLoadErrorMessage(error: unknown): string {
 
 export const approvalsApi = {
   /** `GET /approvals?status=&…bộ lọc` — mảng phẳng, mới nhất trước; lọc ở server (spec approvals-filter). */
-  list(status?: ApprovalStatus | string, filters?: ApprovalFilters): Promise<Approval[]> {
-    return call(`/approvals${qs({ status, ...(filters ? filtersToQuery(filters) : {}) })}`);
+  list(status?: ApprovalStatus | string, filters?: ApprovalFilters, sort?: ApprovalSort): Promise<Approval[]> {
+    return call(`/approvals${qs({ status, ...(filters ? filtersToQuery(filters) : {}), sort })}`);
   },
   /** `GET /approvals/facets?status=` — giá trị có thật cho option bộ lọc; không áp bộ lọc hiện tại. */
   facets(status?: ApprovalStatus | string): Promise<ApprovalFacets> {
@@ -306,6 +334,15 @@ export const approvalsApi = {
   /** `POST /approvals/{id}/decide` — xem `ApprovalDecisionResult` về hai hình dạng trả về. */
   decide(approvalId: string, body: ApprovalDecisionBody): Promise<ApprovalDecisionResult> {
     return call(`/approvals/${encodeURIComponent(approvalId)}/decide`, { method: "POST", body });
+  },
+
+  /** `POST /approvals/{id}/scan-block/release` — «Cho quét lại»: chỉ mở chặn của ticket, không chạy ngay (OQ-5); `note` tuỳ chọn. */
+  releaseScanBlock(approvalId: string, note?: string): Promise<ReleaseScanBlockResult> {
+    const text = (note ?? "").trim();
+    return call(`/approvals/${encodeURIComponent(approvalId)}/scan-block/release`, {
+      method: "POST",
+      body: text ? { note: text } : {},
+    });
   },
 
   /**

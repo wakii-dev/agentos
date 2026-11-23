@@ -29,6 +29,7 @@ function conversation(over: Partial<KbConversationBrief> = {}): KbConversationBr
 function renderList(over: Partial<ComponentProps<typeof ConversationList>> = {}) {
   const onSearch = vi.fn();
   const onSelect = vi.fn();
+  const onHide = vi.fn();
   render(
     <ConversationList
       items={[conversation()]}
@@ -44,10 +45,11 @@ function renderList(over: Partial<ComponentProps<typeof ConversationList>> = {})
       onLoadMore={vi.fn()}
       onRetry={vi.fn()}
       onSearch={onSearch}
+      onHide={onHide}
       {...over}
     />,
   );
-  return { onSearch, onSelect };
+  return { onSearch, onSelect, onHide };
 }
 
 const type = (value: string) =>
@@ -191,5 +193,63 @@ describe("#1641 — lỗi tải trang đầu ≠ danh sách rỗng", () => {
     expect(screen.queryByText("Chưa có hội thoại nào.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Thử tải lại hội thoại" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("R-4 — ẩn lịch sử + mục hội thoại gọn", () => {
+  it("nút ẩn có tên 'Ẩn lịch sử hội thoại', cùng hàng với nhãn 'Tìm hội thoại', bấm gọi onHide", () => {
+    const { onHide } = renderList();
+
+    const hide = screen.getByRole("button", { name: "Ẩn lịch sử hội thoại" });
+    const label = screen.getByText("Tìm hội thoại");
+    expect(hide.parentElement).toBe(label.parentElement);
+    expect(label.parentElement?.className).toContain("justify-between");
+    fireEvent.click(hide);
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it("tiêu đề tối đa 2 dòng, ngắt chữ dài, không còn truncate; nút có title = tiêu đề đầy đủ", () => {
+    const long = "Tiêu đề rất dài ".repeat(8).trim();
+    renderList({ items: [conversation({ title: long })] });
+
+    const title = screen.getByText(long);
+    expect(title.className).toContain("line-clamp-2");
+    expect(title.className).toContain("break-words");
+    expect(title.className).not.toContain("truncate");
+    expect(title.closest("button")?.getAttribute("title")).toBe(long);
+    expect(title.closest("button")?.querySelector("[role=tooltip]")).toBeNull();
+  });
+
+  it("có scope_label ⇒ phạm vi nằm một dòng riêng, không dính dòng ngày giờ", () => {
+    renderList({ items: [conversation({ scope_label: "FPTShop · Toàn công ty" })] });
+
+    const scope = screen.getByText("FPTShop · Toàn công ty");
+    expect(scope.className).toContain("truncate");
+    expect(scope.className).toContain("text-muted");
+    expect(scope.textContent).not.toMatch(/\d{2}:\d{2}|\d{4}/);
+    expect(scope.nextElementSibling?.textContent).toMatch(/2026/);
+  });
+
+  it("dòng ngày giờ là dd/mm/yyyy · hh:mm theo giờ máy, giống nhau ở vi và en (R-4c)", async () => {
+    const iso = new Date(2026, 10, 17, 14, 5).toISOString();
+    renderList({ items: [conversation({ updated_at: iso })] });
+    expect(screen.getAllByText("17/11/2026 · 14:05")).toHaveLength(1);
+
+    const { setLocale } = await import("@/lib/i18n");
+    await setLocale("en");
+    try {
+      renderList({ items: [conversation({ id: "kbc_en", updated_at: iso })] });
+      expect(screen.getAllByText("17/11/2026 · 14:05")).toHaveLength(2);
+    } finally {
+      await setLocale("vi");
+    }
+  });
+
+  it("scope_label rỗng/null ⇒ không render dòng phạm vi (chỉ còn tiêu đề + ngày giờ)", () => {
+    renderList({ items: [conversation({ scope_label: null }), conversation({ id: "kbc_2", scope_label: "" })] });
+
+    for (const btn of screen.getAllByTitle("Công tác phí đi tỉnh")) {
+      expect(btn.querySelectorAll("span.block")).toHaveLength(1);
+    }
   });
 });

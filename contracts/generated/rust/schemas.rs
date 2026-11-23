@@ -233,6 +233,10 @@ pub enum ChatCard {
         step_id: ::std::option::Option<::std::string::String>,
         step_index: u64,
         steps_total: u64,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        wait_for: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        wait_kind: ::std::option::Option<ChatCardWaitKind>,
         workflow_id: ::std::string::String,
     },
     #[serde(rename = "approval")]
@@ -2110,6 +2114,57 @@ pub struct ChatCardSummary {
     pub ok: u64,
     pub partial: u64,
     pub total: u64,
+}
+#[doc = "`ChatCardWaitKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardWaitKind {
+    #[serde(rename = "session")]
+    Session,
+    #[serde(rename = "connection")]
+    Connection,
+}
+impl ::std::fmt::Display for ChatCardWaitKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Session => f.write_str("session"),
+            Self::Connection => f.write_str("connection"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardWaitKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "session" => Ok(Self::Session),
+            "connection" => Ok(Self::Connection),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardWaitKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardWaitKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

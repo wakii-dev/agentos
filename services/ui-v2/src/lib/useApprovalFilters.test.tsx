@@ -46,6 +46,15 @@ describe("useApprovalFilters — URL ↔ state", () => {
     expect(result.current.h.filters.by).toEqual([]);
   });
 
+  it("accepts ?tab=failed (tab Chạy lỗi) and setTab writes it to the URL", () => {
+    const { result } = setup("/approvals?tab=failed");
+    expect(result.current.h.tab).toBe("failed");
+    const other = setup("/approvals");
+    act(() => other.result.current.h.setTab("failed"));
+    expect(other.result.current.search.get("tab")).toBe("failed");
+    expect(other.result.current.h.tab).toBe("failed");
+  });
+
   it("patch writes the URL with replace, merges groups and keeps foreign params + tab", () => {
     const { result } = setup("/approvals?tab=all&foo=1");
     act(() => result.current.h.patch({ priority: ["High"] }));
@@ -148,5 +157,39 @@ describe("useApprovalFilters — debounce of q", () => {
     const before = result.current.h.applied;
     rerender();
     expect(result.current.h.applied).toBe(before);
+  });
+});
+
+describe("useApprovalFilters — sort (spec approvals-filter-v2 R-5, R-6)", () => {
+  it("link cũ không có sort vẫn mở được ⇒ newest", () => {
+    const { result } = setup("/approvals?tab=approved&priority=High");
+    expect(result.current.h.sort).toBe("newest");
+  });
+
+  it("đọc ?sort=oldest; giá trị lạ ⇒ newest", () => {
+    expect(setup("/approvals?sort=oldest").result.current.h.sort).toBe("oldest");
+    expect(setup("/approvals?sort=zzz").result.current.h.sort).toBe("newest");
+  });
+
+  it("setSort('oldest') ghi URL bằng replace; setSort('newest') xoá khỏi URL", () => {
+    const { result } = setup("/approvals?tab=approved");
+    act(() => result.current.h.setSort("oldest"));
+    expect(result.current.search.get("sort")).toBe("oldest");
+    expect(result.current.nav).toBe("REPLACE");
+    expect(result.current.search.get("tab")).toBe("approved");
+    act(() => result.current.h.setSort("newest"));
+    expect(result.current.search.has("sort")).toBe(false);
+  });
+
+  it("patch / clear / setTab giữ sort", () => {
+    const { result } = setup("/approvals?sort=oldest&priority=High");
+    act(() => result.current.h.patch({ project: ["TADS"] }));
+    expect(result.current.search.get("sort")).toBe("oldest");
+    act(() => result.current.h.setTab("approved"));
+    expect(result.current.search.get("sort")).toBe("oldest");
+    act(() => result.current.h.clear());
+    expect(result.current.search.get("sort")).toBe("oldest");
+    expect(result.current.search.has("priority")).toBe(false);
+    expect(result.current.h.sort).toBe("oldest");
   });
 });

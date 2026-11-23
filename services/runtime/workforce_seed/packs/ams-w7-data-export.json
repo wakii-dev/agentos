@@ -509,7 +509,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ xuất data của chuỗi ICT",
+        "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
         "steps": [
           {
             "depends_on": [],
@@ -676,7 +676,7 @@
           "đơn hàng ICT bị thiếu phiếu thu"
         ]
       },
-      "name": "Hỗ trợ xuất data của chuỗi ICT",
+      "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
       "status": "published",
       "triggers": [
@@ -684,7 +684,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -1105,7 +1105,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ xuất data của chuỗi VACCINE",
+        "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
         "steps": [
           {
             "depends_on": [],
@@ -1272,7 +1272,7 @@
           "lỗi đẩy mũi tiêm lên cổng TCQG"
         ]
       },
-      "name": "Hỗ trợ xuất data của chuỗi VACCINE",
+      "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1",
       "status": "published",
       "triggers": [
@@ -1280,7 +1280,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -1701,7 +1701,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
+        "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
         "steps": [
           {
             "depends_on": [],
@@ -1867,7 +1867,7 @@
           "phân quyền IAM cho dược sĩ mới"
         ]
       },
-      "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
+      "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1",
       "status": "published",
       "triggers": [
@@ -1875,7 +1875,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     }
   ]
 }

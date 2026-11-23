@@ -9,8 +9,8 @@
  * `useKbChat` nạp trang kế (`fetchNextPage`) và truyền trạng thái xuống.
  */
 import { useEffect, useState } from "react";
-import { MessageSquare, Plus } from "lucide-react";
-import { cn, fmtDateTime } from "@/lib/format";
+import { MessageSquare, PanelLeftClose, Plus } from "lucide-react";
+import { cn, fmtConversationTime } from "@/lib/format";
 import type { KbConversationBrief } from "@/lib/kbTypes";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { SearchBox } from "@/components/SearchBox";
@@ -30,6 +30,7 @@ const MSG = defineMessages({
   moreError: { id: "kb.conversation-list.more-error", defaultMessage: "Không tải được thêm hội thoại.", description: "Lỗi" },
   retryAria: { id: "kb.conversation-list.retry-aria", defaultMessage: "Thử tải lại hội thoại", description: "aria-label" },
   retry: { id: "kb.conversation-list.retry", defaultMessage: "Thử lại", description: "Nút" },
+  hide: { id: "kb.conversation-list.hide", defaultMessage: "Ẩn lịch sử hội thoại", description: "aria-label/tooltip nút ẩn cột lịch sử" },
   loadError: { id: "kb.conversation-list.load-error", defaultMessage: "Không tải được lịch sử hội thoại.", description: "Lỗi tải trang đầu — khác với danh sách rỗng" },
 });
 
@@ -65,11 +66,15 @@ export interface ConversationListProps {
   onRetry: () => void;
   /** Người dùng gõ xong (đã debounce + trim). Chuỗi rỗng = bỏ lọc. */
   onSearch: (q: string) => void;
+  /** Ẩn cột lịch sử (trang giữ cờ nhớ trạng thái). */
+  onHide: () => void;
+  /** Cột vừa được mở lại bằng nút "Lịch sử" (nút đó đã biến mất) ⇒ đưa focus sang nút ẩn. */
+  focusHide?: boolean;
 }
 
 export function ConversationList({
   items, activeId, loading, loadError, hasMore, loadingMore, loadMoreError, query,
-  onSelect, onCreate, onLoadMore, onRetry, onSearch,
+  onSelect, onCreate, onLoadMore, onRetry, onSearch, onHide, focusHide,
 }: ConversationListProps) {
   const [term, setTerm] = useState(query);
 
@@ -94,7 +99,24 @@ export function ConversationList({
       {/* R-28: tìm lại hội thoại cũ. Khớp tiêu đề + chữ trong câu hỏi của chính
           mình; việc bỏ dấu do backend làm (`kb_unaccent`), FE KHÔNG tự xử lý
           chuỗi — gõ "cong tac phi" vẫn ra "công tác phí". */}
-      <SearchBox label={t(MSG.search)} value={term} onChange={setTerm} placeholder={t(MSG.searchPh)} />
+      <SearchBox
+        label={t(MSG.search)}
+        value={term}
+        onChange={setTerm}
+        placeholder={t(MSG.searchPh)}
+        labelAction={(
+          <button
+            type="button"
+            onClick={onHide}
+            aria-label={t(MSG.hide)}
+            title={t(MSG.hide)}
+            autoFocus={focusHide}
+            className="grid h-6 w-6 place-items-center rounded-md text-muted transition hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      />
 
       {loading && <Spinner label={t(MSG.loading)} />}
       {!loading && loadError && (
@@ -128,6 +150,7 @@ export function ConversationList({
               <button
                 type="button"
                 onClick={() => onSelect(c.id)}
+                title={c.title || t(MSG.untitled)}
                 aria-current={c.id === activeId ? "true" : undefined}
                 className={cn(
                   "w-full rounded-xl px-3 py-2 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
@@ -136,12 +159,12 @@ export function ConversationList({
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate text-sm font-medium" data-i18n="user-content">{c.title || t(MSG.untitled)}</span>
+                  <span className="line-clamp-2 min-w-0 break-words text-sm font-medium" data-i18n="user-content">{c.title || t(MSG.untitled)}</span>
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-muted">
-                  {c.scope_label ? `${c.scope_label} · ` : ""}
-                  {fmtDateTime(c.updated_at)}
-                </span>
+                {c.scope_label ? (
+                  <span className="mt-0.5 block truncate text-xs text-muted">{c.scope_label}</span>
+                ) : null}
+                <span className="mt-0.5 block truncate text-xs text-muted">{fmtConversationTime(c.updated_at)}</span>
               </button>
             </li>
           ))}

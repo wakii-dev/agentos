@@ -169,6 +169,14 @@ INC031_IMAGES: dict[str, dict] = {
                                          "content": "9900100000000 0000000335"}},
     # TADS-67273: a shrunk picture (480 × 229 px) the OCR reads as «Trống (…)»
     "e2e-trong-0305.png": {"screen": "blank", "size": (480, 229)},
+    # #2420 (TADS-67492 shape): a 1,57 MB photo aegis answers shrunk to JPEG (max_px 1600,
+    # max_bytes 300000) — the same screens as ck-ma-don-0330.png / chi-tiet-don-0330.png, read
+    # at the shrunk size (long edge 1600 ≥ 800: still not «small»)
+    "ck-ma-don-lon-0330.jpg": {"screen": "transfer", "order_code": C0300,
+                               "amount": "700.000 đ", "paid_at": "09:04 04/11/2026",
+                               "transaction_ref": "TF-MOCK-0300-1", "size": (1600, 764)},
+    "chi-tiet-don-lon-0330.jpg": {"screen": "detail", "order_number": "0000330",
+                                  "amount": "700.000 đ", "size": (1600, 900)},
 }
 
 

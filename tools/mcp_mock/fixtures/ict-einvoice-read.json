@@ -212,7 +212,8 @@
           "total": 5680000
         },
         "__grant_revoked__": {
-          "$tool_error": "Cổng MCP từ chối thông tin đăng nhập (HTTP 403). Lý do từ cổng: UC-AO-001 not allowed on tools ict-einvoice-read"
+          "$tool_error": "Cổng MCP từ chối thông tin đăng nhập (HTTP 403). Lý do từ cổng: UC-AO-001 not allowed on tools ict-einvoice-read",
+          "$tool_error_code": "forbidden"
         },
         "__error__": {
           "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":null,\"message\":\"Mock: no e-invoice for this transaction code\",\"details\":null,\"data\":{},\"validationErrors\":null}}"
@@ -510,7 +511,8 @@
           "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":null,\"message\":\"Mock: no e-invoice for this transaction code\",\"details\":null,\"data\":{},\"validationErrors\":null}}"
         },
         "__grant_revoked__": {
-          "$tool_error": "Cổng MCP từ chối thông tin đăng nhập (HTTP 403). Lý do từ cổng: UC-AO-001 not allowed on tools ict-einvoice-read"
+          "$tool_error": "Cổng MCP từ chối thông tin đăng nhập (HTTP 403). Lý do từ cổng: UC-AO-001 not allowed on tools ict-einvoice-read",
+          "$tool_error_code": "forbidden"
         }
       },
       "fixture_by_argument": "orderCode",

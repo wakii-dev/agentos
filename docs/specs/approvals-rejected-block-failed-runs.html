@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ticket bị từ chối thôi quét lại · Tab "Chạy lỗi" trên trang Phiếu duyệt</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .new { font-size: 11px; font-weight: 700; color: var(--ok); border: 1px solid var(--ok); border-radius: 6px; padding: 0 6px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+
+  /* ── Inline SVG diagrams: mọi màu đi qua CSS var (light/dark) ── */
+  .diagram { margin: 20px 0; }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram .box { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.2; }
+  .diagram .box-new { fill: var(--code-bg); stroke: var(--ok); stroke-width: 1.6; }
+  .diagram .box-chg { fill: var(--code-bg); stroke: var(--accent); stroke-width: 1.6; }
+  .diagram .box-bad { fill: var(--code-bg); stroke: var(--err); stroke-width: 1.6; }
+  .diagram .t { fill: var(--ink); font-size: 13px; font-weight: 600; }
+  .diagram .d { fill: var(--muted); font-size: 11.5px; }
+  .diagram .lbl { fill: var(--muted); font-size: 11px; }
+  .diagram .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .diagram .edge-ok { stroke: var(--ok); stroke-width: 1.4; fill: none; }
+  .diagram .edge-err { stroke: var(--err); stroke-width: 1.4; fill: none; }
+  .diagram .head { fill: var(--muted); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  /* ── Wireframe tab Chạy lỗi ── */
+  .wf { background: var(--code-bg); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 14px 0; font-size: 13px; }
+  .wf .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .wf .tabs span { padding: 5px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+  .wf .tabs span.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .wf .item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 8px 0; }
+  .wf .lnk { color: var(--accent); font-weight: 600; }
+  .wf .btn { display: inline-block; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; font-weight: 600; font-size: 12px; }
+  .wf .chip { background: rgba(196,38,74,.12); color: var(--err); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .wf .chip-warn { background: rgba(178,80,0,.14); color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ticket bị từ chối thôi quét lại · Tab "Chạy lỗi" trên trang Phiếu duyệt</h1>
+  <div class="sub">Spec slug <code>approvals-rejected-block-failed-runs</code> · Issue <code>#2352</code> · Nhánh <code>feat/2352-feat-ticket-tab</code> · Owner <code>B</code> · Born 2026-11-20</div>
+
+  <!-- ═══════════════════════ CHANGELOG ═══════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-20</td><td>Bản nháp đầu, viết từ yêu cầu B đã chốt (R1–R4 trong issue #2352). Mọi path/symbol trong §Design đã grep/đọc trên worktree <code>tmp/wt-2352</code>; cái chưa có ghi <span class="new">mới</span>. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE (<code>approve spec approvals-rejected-block-failed-runs</code>)</span></td></tr>
+      <tr><td>2026-11-20</td><td>Chốt OQ theo câu trả lời của B (#2352): <b>OQ-1</b> Monitor lấy đúng cách W1-01 (bước <code>s01a_jira_get_issue</code>, trường <code>monitor_email</code>/<code>monitor_name</code>), bỏ khoá <code>monitor_field</code> (D-4, B-7, data model); <b>OQ-2</b> lỗi chờ người là lỗi hệ thống, dòng Chạy lỗi kèm hướng dẫn xử lý (<code>/my-connections?system=…</code> hoặc đăng nhập lại), <code>invalid_arguments</code>/<code>conflict</code> = business (D-2, D-3, R-3, R-4); <b>OQ-3</b> degrade không tính; <b>OQ-5</b> chỉ mở chặn; <b>OQ-6</b> ai thấy/bấm nút nào (R-2, R-5, API thêm <code>can_release</code>/<code>can_act</code>); <b>OQ-7, OQ-8, OQ-10, OQ-11</b> giữ mặc định; <b>OQ-9</b> ca thật là <code>TADS-67321</code>, đổi tên ca từ "INC-03.1" thành <b>INC-06.1</b> (<code>wf_ams_inc_06_1</code>, bước <code>s02a_get_shipment_booking</code>, đúng pack) và thêm ca hồi quy S6 vào §Verification <i>(sai — sửa ở dòng kế tiếp)</i>; <b>OQ-4</b> vẫn chờ B, dùng mặc định <i>(B đã chốt — dòng kế tiếp)</i>. Không thêm phạm vi.</td></tr>
+      <tr><td>2026-11-20</td><td><b>OQ-9 sửa lại:</b> <code>TADS-67321</code> thuộc <b>INC-03.1</b> (<code>wf_ams_inc_03_1</code>, "Đơn hàng TTOL thành công không đẩy thẳng shop"), không phải INC-06.1. Lỗi "Kết quả trả về không đạt lược đồ tại shipment: Additional properties … (<code>carrierCode</code>, <code>deliveryId</code>, <code>planningId</code>, <code>statusCodeCurrent</code>)" ở bước <code>s03a_get_order_history</code>, tool <code>lc-rsa-order-read.getOrderHistory</code> (đọc pack + <code>library-lc.json</code>); DB dev EKS có 7 run <code>wf_ams_inc_03_1.long_chau</code> cho ticket (đa số <code>degraded</code>, một <code>awaiting_login</code> = ca minh hoạ OQ-2). Sửa Context, R-3(d), wireframe, T-2 (fixture), §Verification R-3 + V-9, OQ-2, OQ-9, References. <b>OQ-4</b> B chốt phương án A: sau lỗi hệ thống dừng mọi lệnh ghi MCP + handoff (không comment, không chuyển trạng thái, không chuyển ticket); bỏ trạng thái "chờ B" ở R-3(a), D-2, OQ-4. Không thêm phạm vi.</td></tr>
+      <tr><td>2026-11-20</td><td><b>Sửa chữ nguồn Monitor</b> (D-4, B-7, OQ-1, T-2) theo kiểm DB dev EKS (<code>docs/_handoff/approvals-rejected-block-failed-runs-db-checks.md</code>): <code>run_steps.skill_id</code>/<code>inputs_json</code> NULL ở mọi dòng bước MCP, nên <code>step_id</code> tìm qua <code>tool_invocations</code> rồi đọc <code>run_steps.outputs_json</code>. Khớp với code T-2 (<code>auto_run_failure.monitor_of</code>); không đổi thiết kế. T-4 (S4 API): ô Status → 🔶.</td></tr>
+      <tr><td>2026-11-20</td><td><b>Sửa theo senior review pass 1</b> (<code>docs/_handoff/approvals-rejected-block-failed-runs-review-1.md</code>): P1-1 (cửa giữ lệnh ghi bỏ qua lần thử còn được lặp; lệnh ghi đã thành công được dùng lại, không bị giữ), P2-1 (thứ tự nhận dòng của «Chạy lại»), P2-2 (409 <code>ticket_scan_blocked</code>, ghi ở Autonomous Decisions), P2-3 (run cha lỗi không có lỗi riêng giữ dòng của run con), P2-5 (khoá theo key khi ghi dòng lỗi), P2-6 (metric + audit của chặn quét phát sau commit), P3-1 (domain của dòng lỗi lấy theo định nghĩa đã ghim, chung hàm với phiếu duyệt), P3-3, P3-4. Không thêm phạm vi.</td></tr>
+      <tr><td>2026-11-20</td><td><b>B chốt bổ sung (#2352):</b> giữ OQ-4 = A (lỗi hệ thống ⇒ không comment / ghi / chuyển giao gì), nhưng hộp chi tiết của dòng «Chạy lỗi» phải đủ để AMS biết hiện trạng và làm tay: ba khối <b>Đã tra được</b> (lời gọi công cụ thành công), <b>Lỗi</b> (<code>faults[]</code>), <b>Hệ thống đã giữ lại (chưa gửi)</b> (lệnh ghi MCP + chuyển giao bị giữ, tham số đã redact — vd nguyên văn câu comment lẽ ra ghi lên Jira). Thêm bảng <code>run_held_writes</code> (ghi lúc cửa giữ, D-3, Data model), <code>GET /approvals/failed-runs/{id}</code> trả thêm <code>read_results[]</code> + <code>held_writes[]</code> (+ cờ cắt), FE 3 khối, i18n, user guide VN/EN (mục Chạy lỗi: 3 khối + câu 409 «ticket đang bị chặn» khi Chạy lại). Sửa R-3 (e), R-4, R-5 (h), D-3, Data model / API, T-7, Autonomous Decisions. Ba test pack đổi kỳ vọng theo luật A (run <code>failed</code>, 0 comment / chuyển giao, lệnh bị giữ được lưu đúng nội dung).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ CONTEXT ═══════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hai vấn đề AMS gặp hằng ngày trên luồng tự quét ticket.</b></p>
+    <ol>
+      <li><b>Ticket đã bị từ chối vẫn bị quét lại.</b> Luồng auto (<code>services/runtime/triggers/ticket_poll.py::poll_once</code>) mint một run cho mỗi (ticket, version) qua <code>spawn.mint_spawned_run</code>. Khi người duyệt từ chối phiếu của ticket đó (ở W1 hay ở luồng con được chuyển giao), ticket cập nhật lần sau lại sinh run mới, lại ra phiếu mới. Hiện không có chỗ nào nhớ "ticket này đã bị từ chối": <code>open_spawned_run</code> chỉ giữ version mới chờ run cũ kết thúc (R-8 của ams-w1), không chặn sau khi run đã kết thúc.</li>
+      <li><b>Lỗi hệ thống bị viết thành kết luận nghiệp vụ và comment vào ticket.</b> Các pack W2 gom lỗi tra cứu của từng đơn (<code>step_for_each</code> <code>report[].reason</code>/<code>.code</code>, #2082) thành kết luận <code>lookup_error</code> rồi chuyển giao W1-04 để comment cho Monitor. Ví dụ đã đọc trong <code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code>: kết luận "Chưa tra được — RSA Long Châu chưa trả được đơn hoặc isPayment …" (dòng 5244) và nhãn <code>"lookup_error": "Chưa tra được"</code> (dòng 3719); changelog #2158 ghi "EVERY stop … lookup_error … hands WF-W1-04 a note FOR THE MONITOR". Ca thật B nêu: ticket <code>TADS-67321</code> (https://reqs.frt.vn/browse/TADS-67321), use case <b>INC-03.1</b> "Đơn hàng TTOL thành công không đẩy thẳng shop" (thanh toán online CK; <code>wf_ams_inc_03_1</code> trong pack W2). Bước <code>s03a_get_order_history</code> (skill <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code>, server <code>lc-rsa-order-read</code>, tool <code>getOrderHistory</code>, <code>for_each</code> theo từng đơn, <code>on_item_error: "continue"</code>, phiên của Monitor) nhận câu trả lời có trường con <code>shipment</code> mang 4 trường <code>carrierCode</code>, <code>deliveryId</code>, <code>planningId</code>, <code>statusCodeCurrent</code> mà lược đồ output đã lưu của tool đóng (<code>additionalProperties: false</code>) ⇒ hub báo "Kết quả trả về không đạt lược đồ tại shipment: Additional properties …" (<code>tools/mcp_arg_validate.py::validate_schema</code>, <code>reason="schema"</code>) ⇒ ticket nhận comment "Chưa tra được". Trên DB dev EKS có 7 run <code>wf_ams_inc_03_1</code> (tenant <code>long_chau</code>) cho ticket này: đa số kết thúc <code>degraded</code>, một run <code>awaiting_login</code> (ca minh hoạ OQ-2). (Bản sửa ngày 2026-11-20 lần 2 từng đổi nhầm ca này sang INC-06.1 <code>s02a_get_shipment_booking</code>; lỗi nằm ở trường <code>shipment</code> của <code>getOrderHistory</code>, không phải ở <code>lc-shipment-read</code>.) Người gửi ticket thấy một câu trả lời mà thực ra là sự cố của nền tảng; AMS không có chỗ nào để thấy và chạy lại.</li>
+    </ol>
+    <p><b>Nguyên nhân gốc theo tầng (G0, G4.3):</b></p>
+    <table>
+      <tr><th>Vấn đề</th><th>Tầng gốc</th><th>Vì sao thiết kế hiện tại để lọt</th></tr>
+      <tr><td>Quét lại ticket bị từ chối</td><td><b>Governance</b> — quyết định "không" của người duyệt (<code>Store.decide_approval</code> → <code>approvals.status='rejected'</code>) không có hiệu lực ngược về cửa vào (<code>ticket_poll</code>).</td><td>Sổ <code>run_spawns</code> chỉ chống trùng theo (ticket, version); không có trạng thái theo ticket.</td></tr>
+      <tr><td>Lỗi hệ thống thành comment</td><td><b>Validation</b> — không có lớp chung phân biệt "công cụ hỏng" với "câu trả lời của nghiệp vụ"; từng pack tự gấp <code>report[].reason</code> vào bảng kết luận.</td><td>Ledger <code>tool_invocations</code> ghi <code>error_reason</code> nhưng không ghi <code>code</code>, và không cửa ghi nào (MCP write, handoff) đọc lại ledger trước khi ghi ra ngoài.</td></tr>
+      <tr><td>Không thấy/không chạy lại được lượt lỗi</td><td><b>Observability</b></td><td>Run <code>failed</code> của luồng auto chỉ nằm trong <code>/runs</code>, không gắn ticket, không có vòng đời xử lý.</td></tr>
+    </table>
+    <p><b>Harness (G0):</b> R1 = Governance; R2 = Validation (phân loại deterministic theo mã lỗi) + Governance (giữ lại lệnh ghi ra ngoài); R3 = Observability; R4 = Governance (quyền xem). Sửa ở tầng chung, ca INC-03.1 (<code>TADS-67321</code>) là test, không sửa pack.</p>
+    <p><b>Outcome đo được:</b> (a) số comment kết luận được ghi vào ticket sau một lỗi hệ thống trong cùng run = <b>0</b> (đếm từ <code>tool_invocations</code>: run có lỗi lớp hệ thống mà vẫn có lời gọi ghi thành công); (b) số run mới cho ticket đang bị chặn = <b>0</b> (metric <code>agentos_factory_runs_total{outcome="skipped_rejected"}</code> tăng thay vì <code>started</code>); (c) thời gian từ lúc dòng "Chạy lỗi" mở tới lúc đóng (MTTR) đọc được từ <code>auto_run_failures</code>.</p>
+  </section>
+
+  <!-- ═══════════════════════ REQUIREMENTS ═══════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Chặn quét lại ticket bị từ chối.</b> Một phiếu duyệt chuyển sang <code>rejected</code> trong một run thuộc chuỗi luồng auto (W1 hoặc luồng con, truy ngược qua <code>runs.parent_run_id</code> tới run gốc có dòng <code>run_spawns</code> <code>origin='ticket'</code>) ⇒ ticket đó bị chặn theo <b>(tenant, mã ticket)</b>, không theo luồng.</td><td>(a) Lần poll sau của <b>mọi</b> trigger ticket của tenant đó gặp ticket bị chặn: không mint run, đếm <code>skipped_rejected</code>, ghi vào audit <code>trigger.ticket.polled</code> (<code>skipped_rejected</code>). (b) Phiếu <code>cancelled</code> (run kết thúc, <code>run_waits.close_open_approvals</code>, kiểm ở <code>_approval_run_ended.py</code>) KHÔNG tạo chặn. (c) Chỉ lần từ chối xảy ra sau khi tính năng lên mới tạo chặn: không backfill. (d) Không có hạn tự hết. (e) Run khởi động tay (không có dòng <code>run_spawns</code> ticket ở gốc) không tạo chặn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>"Cho quét lại"</b> trên tab Đã từ chối.</td><td>Phiếu bị từ chối có chặn đang hiệu lực hiện nhãn "Đang dừng quét ticket" (ai thấy phiếu cũng thấy nhãn). Nút "Cho quét lại" <b>chỉ hiện</b> với admin, lead của domain, và người đã từ chối phiếu đó (OQ-6); người khác gọi API ⇒ 403. Bấm ⇒ chặn chuyển <code>released</code> với người bấm + thời điểm (+ ghi chú tuỳ chọn), audit <code>trigger.ticket.unblocked</code>; nhãn đổi thành "Đã cho quét lại bởi … lúc …". Chỉ mở chặn, không chạy ngay: ticket được quét lại khi nó cập nhật trên Jira (OQ-5). Bấm lần hai là no-op (200, không ghi gì thêm).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Lỗi hệ thống không comment vào ticket.</b> Lỗi hệ thống của lượt auto = lỗi bước tool/MCP có mã thuộc lớp hệ thống (vd <code>McpCallActivityError</code> reason <code>timeout</code>/<code>http</code>/<code>schema</code>; <b>kể cả</b> lỗi chờ người: chưa đăng nhập, thiếu PAT, hết phiên — OQ-2), hoặc run <code>failed</code>. Phân loại deterministic theo <code>reason</code>+<code>code</code>, không theo câu chữ, ở tầng chung.</td><td>(a) Sau ≥1 lỗi lớp hệ thống trong một run, mọi lời gọi MCP <b>ghi</b> và mọi bước <b>handoff</b> sau đó của run bị giữ lại: không gửi, run kết thúc <code>failed</code> với mã <code>SystemFaultHeld</code> (OQ-4, B chốt 2026-11-20 phương án A: dừng mọi lệnh ghi MCP + handoff — không comment, không chuyển trạng thái, không chuyển ticket; không có cờ miễn trừ). (b) Kết luận nghiệp vụ (kể cả UC muốn báo lỗi cho người gửi, vd <code>not_permitted</code>/<code>upstream_forbidden</code> ⇒ <code>order_unviewable</code>, <code>not_found</code>, <code>invalid_arguments</code>, <code>conflict</code>) vẫn comment như cũ. (c) Đọc khai báo degrade không tính là lỗi hệ thống (OQ-3). (d) Ca INC-03.1 / <code>TADS-67321</code> (bước <code>s03a_get_order_history</code>, <code>lc-rsa-order-read.getOrderHistory</code> trả <code>shipment</code> sai lược đồ, <code>reason=schema</code>) là test hồi quy: không có comment, không chuyển trạng thái, có dòng Chạy lỗi. (e) Mỗi lệnh ghi / chuyển giao bị giữ được <b>lưu lại</b> lúc giữ (<code>run_held_writes</code>: bước, server.tool hoặc quy trình đích, tham số <b>đã redact</b> theo đường <code>request_redacted</code> của ledger, lúc giữ) — vẫn không gửi gì; lưu lỗi không bao giờ làm lệnh đi ra (B chốt 2026-11-20).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Tab "Chạy lỗi"</b> trên <code>/approvals</code>.</td><td>Mỗi dòng: mã ticket (link Jira), luồng (tên quy trình), lỗi tóm tắt 1 câu (sinh từ mã lỗi, không chép câu của upstream), thời điểm, nút "Chi tiết" (danh sách lỗi từng bước: bước, server.tool, reason, code, lúc; link sang run). <b>Chi tiết có ba khối</b> (B chốt 2026-11-20): <b>Đã tra được</b> (lời gọi công cụ thành công của run: bước, server.tool, tóm tắt kết quả đã redact ≤ 500 ký tự; lệnh ghi đã đi ra trước lỗi có nhãn riêng), <b>Lỗi</b> (như trên), <b>Hệ thống đã giữ lại (chưa gửi)</b> (mỗi lệnh ghi / chuyển giao bị giữ: bước, server.tool hoặc quy trình đích, tham số nguyên văn đã redact để AMS sao chép làm tay; chuỗi dài bị cắt có đánh dấu); mỗi khối tối đa 50 mục, nhiều hơn thì nói rõ. Lỗi chờ người (OQ-2) có thêm <b>hướng dẫn xử lý</b> ngay trên dòng: thiếu/hết hạn PAT ⇒ "Thêm hoặc cập nhật PAT cho &lt;hệ thống&gt; ở Kết nối của tôi" + link <code>/my-connections?system=&lt;server&gt;</code>; cần phiên đăng nhập công ty ⇒ "Đăng xuất rồi đăng nhập lại bằng tài khoản công ty"; nêu tên người cần làm nếu biết.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Vòng đời dòng lỗi</b> (mọi "xoá" là ẩn, lịch sử ở DB).</td><td>(a) Lỗi ⇒ dòng <code>open</code>. (b) Auto quét lại (ticket cập nhật) mà lỗi nữa ⇒ dòng cũ <code>superseded</code>, dòng mới <code>open</code>. (c) Lượt sau qua (run <code>succeeded</code>, 0 lỗi hệ thống) ⇒ dòng cũ <code>resolved_rerun</code>, lý do "Chạy lại thành công". (d) Nút "Chạy lại" ⇒ dòng <code>rerun_requested</code> (ẩn) + run mới chạy ngay; lỗi ⇒ dòng mới; qua ⇒ dòng đó ghi <code>resolved_rerun</code>. (e) Nút "Đã xử lý tay" (bắt buộc ghi chú) ⇒ <code>resolved_manual</code> + người/lúc/ghi chú. (f) Không ai làm gì ⇒ dòng giữ mãi. (g) Nút "Chạy lại" và "Đã xử lý tay" chỉ hiện với người thấy dòng đó (gồm admin) và có quyền <code>approvals.failed_runs.act</code> (OQ-6); thiếu quyền gọi API ⇒ 403. (h) Chi tiết của một dòng (mọi trạng thái, cả dòng đã ẩn) vẫn đọc được ba khối của R-4 cho run của dòng đó: lệnh bị giữ lưu theo run, không theo dòng, nên dòng <code>superseded</code> / <code>resolved_*</code> vẫn cho biết lần đó đã không gửi gì.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Quyền xem</b> các tab đã quyết + Chạy lỗi.</td><td>(a) Admin: tất cả. (b) <code>ams.lead</code>, <code>ams.auditor</code>: phiếu Đã duyệt/Đã từ chối và dòng Chạy lỗi của mảng <code>ams</code> trong tenant của mình (quyền mới <code>approvals.view_domain</code>, sửa được ở <code>/admin/rbac</code>). (c) Người khác: chỉ phiếu Đã duyệt/Đã từ chối do chính mình quyết (<code>decided_by</code> = mình) và dòng Chạy lỗi của ticket mình là Monitor (Monitor lấy như W1-01: trường <code>monitor_email</code> của bước đọc ticket <code>s01a_jira_get_issue</code> trong run gốc — D-4). (d) Tab <b>Chờ duyệt giữ nguyên</b> (<code>membership.visible_approvals</code> + <code>_approval_visibility.readmit_by_role</code>). (e) Facets (<code>GET /approvals/facets</code>) tính trên cùng tập đó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Fail-loud, audit, metric.</td><td>Lỗi khi ghi chặn hoặc ghi dòng lỗi không bao giờ làm hỏng quyết định duyệt / status run đã ghi (ghi log + metric lỗi); không có nhánh "nuốt lỗi rồi coi như không bị chặn" ở poll: đọc bảng chặn lỗi ⇒ poll lỗi (retry của activity), không mint.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>i18n, a11y, tài liệu, budget.</td><td>Chữ qua <code>t()</code>, EN/VI cân bằng (<code>npm run check:i18n</code>); nút có <code>aria-label</code>, hộp thoại trap focus; cập nhật <code>docs/guide/user-guide.html</code> + <code>docs/guide/agentops-user-guide.html</code>; <code>routes_approvals.py</code> ≤ 400 dòng, <code>Approvals.tsx</code> ≤ 300 dòng.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted">Ngoài phạm vi: hết hạn phiếu / hết hạn chặn; chặn luồng con đang chạy dở khi ticket vừa bị chặn; sửa từng pack (bảng kết luận <code>lookup_error</code> vẫn còn trong pack, chỉ không còn tới được cửa ghi); phân trang tab Chạy lỗi; bộ lọc của <code>approvals-filter</code> trên tab Chạy lỗi.</p>
+  </section>
+
+  <!-- ═══════════════════════ DESIGN ═══════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+
+    <h3>D-1. Chặn ticket bị từ chối (R-1, R-2) — Governance</h3>
+    <div class="diagram" role="img" aria-label="Luồng chặn quét lại khi phiếu bị từ chối">
+      <svg viewBox="0 0 900 250" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ah1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <rect class="box-chg" x="10" y="20" width="200" height="74" rx="12"/>
+        <text class="t" x="24" y="44">Store._apply_decision</text>
+        <text class="d" x="24" y="62">phiếu → rejected (terminal)</text>
+        <text class="d" x="24" y="80">cùng transaction</text>
+
+        <rect class="box-new" x="250" y="20" width="200" height="74" rx="12"/>
+        <text class="t" x="264" y="44">ticket_scan_block</text>
+        <text class="d" x="264" y="62">block_on_rejection()</text>
+        <text class="d" x="264" y="80">truy run gốc của chuỗi</text>
+
+        <rect class="box" x="490" y="20" width="190" height="74" rx="12"/>
+        <text class="t" x="504" y="44">runs.parent_run_id ↑</text>
+        <text class="d" x="504" y="62">run_spawns origin='ticket'</text>
+        <text class="d" x="504" y="80">→ tenant, item_key</text>
+
+        <rect class="box-new" x="720" y="20" width="170" height="74" rx="12"/>
+        <text class="t" x="734" y="44">ticket_scan_blocks</text>
+        <text class="d" x="734" y="62">status = active</text>
+        <text class="d" x="734" y="80">1 dòng / (tenant, ticket)</text>
+
+        <path class="edge" d="M210,57 L248,57" marker-end="url(#ah1)"/>
+        <path class="edge" d="M450,57 L488,57" marker-end="url(#ah1)"/>
+        <path class="edge" d="M680,57 L718,57" marker-end="url(#ah1)"/>
+
+        <rect class="box-chg" x="490" y="150" width="190" height="74" rx="12"/>
+        <text class="t" x="504" y="174">ticket_poll.poll_once</text>
+        <text class="d" x="504" y="192">is_blocked(tenant, key)</text>
+        <text class="d" x="504" y="210">⇒ skipped_rejected</text>
+        <path class="edge" d="M805,94 L805,187 L682,187" marker-end="url(#ah1)"/>
+        <text class="lbl" x="700" y="180">đọc mỗi poll</text>
+
+        <rect class="box-new" x="720" y="150" width="170" height="74" rx="12"/>
+        <text class="t" x="734" y="174">"Cho quét lại"</text>
+        <text class="d" x="734" y="192">→ released + audit</text>
+        <text class="d" x="734" y="210">released_by / _at</text>
+
+        <rect class="box" x="10" y="150" width="200" height="74" rx="12"/>
+        <text class="t" x="24" y="174">cancelled (run kết thúc)</text>
+        <text class="d" x="24" y="192">run_waits.close_open_approvals</text>
+        <text class="d" x="24" y="210">KHÔNG đi qua _apply_decision</text>
+        <path class="edge-err" d="M110,150 L110,100" stroke-dasharray="5 4"/>
+        <text class="lbl" x="118" y="130">không tạo chặn</text>
+      </svg>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Sửa nhỏ</span><span class="l-err">Không đi vào</span></div>
+    </div>
+    <ul>
+      <li><b>Điểm ghi (canonical):</b> <code>Store._apply_decision</code> (<code>services/runtime/store.py:743</code>) là chỗ duy nhất đổi <code>approvals.status</code> theo một quyết định; mọi đường từ chối (route <code>/approvals/{id}/decide</code>, thẻ duyệt trong chat, <code>executor_governance</code>) đều qua <code>Store.decide_approval</code> → <code>_apply_decision</code>. Khi <code>terminal</code> và <code>outcome["status"] == "rejected"</code>, gọi <code>ticket_scan_block.block_on_rejection(store, c, current)</code> <b>trong cùng transaction</b> (SAVEPOINT riêng như <code>run_waits.close_open_approvals</code>: lỗi chặn được log + đếm, không lăn ngược quyết định — R-7). <code>cancelled</code> do <code>run_waits.close_open_approvals</code> ghi bằng UPDATE riêng nên tự nhiên không đi vào đây.</li>
+      <li><b>Truy run gốc:</b> từ <code>approvals.run_id</code> đi lên <code>runs.parent_run_id</code> (cùng khuôn với <code>activities/handoff.py::ancestor_workflows</code>, giới hạn <code>handoff.MAX_DEPTH + 1</code> bước, chống vòng bằng tập đã gặp) tới run đầu tiên có dòng <code>run_spawns</code> (<code>migrations/trigger_cursor.py::TABLE_SPAWNS</code>) với <code>origin='ticket'</code> và <code>run_id</code> = run đó. Lấy <code>tenant_id</code>, <code>item_key</code> (mã ticket), <code>source_ref</code> (trigger_key). Không tìm thấy ⇒ không chặn (run tay).</li>
+      <li><b>Điểm đọc:</b> trong vòng <code>for it in kept:</code> của <code>poll_once</code>, TRƯỚC <code>open_spawned_run</code>: một truy vấn theo lô cho cả batch (<code>blocked_keys(store, tenant_id, [it.key …])</code>), ticket bị chặn ⇒ <code>record_run(outcome="skipped_rejected")</code> + đưa vào <code>skipped_rejected</code> của audit. Watermark vẫn tiến như ticket bị lọc tiền tố (<code>summary_prefix_matcher</code>), nên ticket chỉ được đọc lại khi nó cập nhật trên Jira sau lúc "Cho quét lại" (OQ-5, B chốt 2026-11-20: chỉ mở chặn, không chạy ngay). Phiếu <code>pending_spawns</code> đã mint từ trước khi chặn vẫn dispatch như cũ (ngoài phạm vi).</li>
+      <li><b>Nhiều lần từ chối cùng ticket:</b> chỉ một dòng <code>active</code> mỗi (tenant, ticket) (unique index một phần); lần từ chối sau khi đang chặn ⇒ không thêm dòng, audit <code>trigger.ticket.block_kept</code>. Sau khi <code>released</code>, lần từ chối mới tạo dòng mới.</li>
+    </ul>
+
+    <h3>D-2. Phân loại lỗi + giữ lệnh ghi (R-3) — Validation + Governance</h3>
+    <div class="diagram" role="img" aria-label="Phân loại lỗi bước tool và giữ lệnh ghi ra ngoài">
+      <svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <rect class="box-chg" x="10" y="20" width="200" height="80" rx="12"/>
+        <text class="t" x="24" y="44">mcp_call (activity)</text>
+        <text class="d" x="24" y="62">McpCallError → _finish()</text>
+        <text class="d" x="24" y="80">+ error_code, degraded</text>
+
+        <rect class="box-chg" x="250" y="20" width="190" height="80" rx="12"/>
+        <text class="t" x="264" y="44">tool_invocations</text>
+        <text class="d" x="264" y="62">run_id, step_id, status,</text>
+        <text class="d" x="264" y="80">error_reason, error_code</text>
+
+        <rect class="box-new" x="480" y="20" width="200" height="80" rx="12"/>
+        <text class="t" x="494" y="44">run_faults.system_faults</text>
+        <text class="d" x="494" y="62">classify(reason, code)</text>
+        <text class="d" x="494" y="80">system (+needs_person) | business</text>
+
+        <path class="edge" d="M210,60 L248,60" marker-end="url(#ah2)"/>
+        <path class="edge" d="M440,60 L478,60" marker-end="url(#ah2)"/>
+
+        <rect class="box-chg" x="480" y="150" width="200" height="80" rx="12"/>
+        <text class="t" x="494" y="174">Cửa ghi ra ngoài</text>
+        <text class="d" x="494" y="192">mcp_call (policy ghi)</text>
+        <text class="d" x="494" y="210">handoff.start_handoff</text>
+        <path class="edge" d="M580,100 L580,148" marker-end="url(#ah2)"/>
+        <text class="lbl" x="588" y="128">assert_no_system_fault(run)</text>
+
+        <rect class="box-bad" x="720" y="110" width="170" height="70" rx="12"/>
+        <text class="t" x="734" y="134">≥1 lỗi hệ thống</text>
+        <text class="d" x="734" y="152">không gửi · SystemFaultHeld</text>
+        <text class="d" x="734" y="168">run → failed</text>
+        <path class="edge-err" d="M680,175 L718,150" marker-end="url(#ah2)"/>
+
+        <rect class="box" x="720" y="200" width="170" height="70" rx="12"/>
+        <text class="t" x="734" y="224">0 lỗi hệ thống</text>
+        <text class="d" x="734" y="242">ghi / chuyển giao như cũ</text>
+        <text class="d" x="734" y="258">(kết luận nghiệp vụ)</text>
+        <path class="edge-ok" d="M680,205 L718,232" marker-end="url(#ah2)"/>
+
+        <rect class="box-new" x="10" y="150" width="200" height="80" rx="12"/>
+        <text class="t" x="24" y="174">auto_run_failure</text>
+        <text class="d" x="24" y="192">on_run_finished()</text>
+        <text class="d" x="24" y="210">từ run_waits.after_run_finished</text>
+
+        <rect class="box-chg" x="250" y="150" width="190" height="80" rx="12"/>
+        <text class="t" x="264" y="174">Store.set_run_status</text>
+        <text class="d" x="264" y="192">writer DUY NHẤT của status</text>
+        <text class="d" x="264" y="210">(cả hai engine)</text>
+        <path class="edge" d="M250,190 L212,190" marker-end="url(#ah2)"/>
+        <path class="edge-err" d="M805,180 L805,290 L345,290 L345,232" marker-end="url(#ah2)"/>
+        <text class="lbl" x="560" y="284">run failed</text>
+      </svg>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Sửa nhỏ</span><span class="l-err">Giữ lại / lỗi</span></div>
+    </div>
+    <p><b>Nguồn sự thật = ledger <code>tool_invocations</code>.</b> Mỗi lời gọi MCP của một run đã được ghi ở đó (claim trước, <code>_finish</code> sau; <code>activities/mcp_call.py::_claim_or_reuse</code> / <code>_finish</code>), kể cả từng item của <code>for_each</code> (<code>step_id</code> = <code>&lt;id&gt;[i]</code>, khoá riêng). Lần thử lại thành công đè lên cùng khoá ⇒ chỉ lỗi cuối cùng còn <code>failed</code>. Thiếu: <code>code</code> (hiện chỉ ghi <code>error_reason</code>) và dấu "đọc khai báo degrade". Thêm 2 cột <span class="new">mới</span>: <code>error_code TEXT</code>, <code>degraded BOOLEAN NOT NULL DEFAULT FALSE</code>; <code>_finish</code> nhận thêm <code>error_code</code>/<code>degraded</code>; nhánh <code>except McpCallError</code> của <code>mcp_call</code> tính <code>degrade_now(...)</code> trước <code>_finish</code> rồi truyền vào.</p>
+    <p><b>Bảng phân loại (một hằng ở <code>services/runtime/run_faults.py</code> <span class="new">mới</span>, test ghim bằng <code>workflow_step_policy.MCP_CALL_REASONS</code> / <code>MCP_CALL_CODES</code> để không lệch bộ mã của hub):</b></p>
+    <table>
+      <tr><th>Lớp</th><th>Điều kiện (xét <code>code</code> trước, rồi <code>reason</code>)</th><th>Hệ quả</th></tr>
+      <tr><td><b>business</b> — câu trả lời của hệ thống nguồn</td><td><code>code</code> ∈ {<code>not_found</code>, <code>upstream_forbidden</code>, <code>forbidden</code>, <code>invalid_arguments</code>, <code>conflict</code>}; hoặc <code>reason = not_permitted</code></td><td>Không phải lỗi. Pack kết luận như cũ (vd <code>order_unviewable</code>, #2158), vẫn comment. <code>invalid_arguments</code>/<code>conflict</code> = dữ liệu ticket sai (OQ-2, B chốt).</td></tr>
+      <tr><td><b>system</b> — công cụ/nền tảng hỏng</td><td><code>code</code> ∈ {<code>upstream_unavailable</code>, <code>upstream_timeout</code>, <code>upstream_bad_response</code>, <code>upstream_rate_limited</code>, <code>internal</code>, <code>egress_blocked</code>, <code>outcome_unknown</code>}; hoặc <code>reason</code> ∈ {<code>http</code>, <code>timeout</code>, <code>schema</code>, <code>ssrf</code>, <code>policy</code>} khi <code>code</code> không thuộc lớp business</td><td>Giữ mọi lệnh ghi + handoff sau đó; dòng Chạy lỗi.</td></tr>
+      <tr><td><b>system</b>, nhóm phụ <code>needs_person</code> — chờ người (đăng nhập, PAT)</td><td><code>reason</code> ∈ {<code>auth</code>, <code>sso_required</code>, <code>sso_relogin</code>}; <code>code</code> ∈ {<code>pat_missing</code>, <code>session_expired</code>, <code>unauthenticated</code>, <code>upstream_unauthorized</code>}</td><td>Lỗi hệ thống (OQ-2, B chốt): giữ lệnh ghi + handoff như hàng trên; dòng Chạy lỗi kèm <b>hướng dẫn xử lý</b> theo nhóm (D-3).</td></tr>
+    </table>
+    <p>Đọc khai báo degrade (<code>tools/mcp_soft_read.py</code>, <code>on_tool_error = "degrade"</code>: pack nói rõ "chi tiết phụ, mất cũng được") <b>không</b> tính là lỗi hệ thống (<code>degraded = TRUE</code> bị loại) — OQ-3, B chốt 2026-11-20. Một mã ngoài cả bảng (giá trị mới của hub) ⇒ <b>system</b> (fail-closed: thà giữ lại một comment còn hơn comment sai).</p>
+    <p><b>Cửa giữ lại (hai cửa, cả hai engine đều đi qua)</b> — phạm vi "mọi lệnh ghi MCP + mọi handoff, không có cờ miễn trừ" là phương án A của <b>OQ-4, B chốt 2026-11-20</b>: sau lỗi hệ thống không comment, không chuyển trạng thái, không chuyển ticket:</p>
+    <ul>
+      <li><code>activities/mcp_call.py::mcp_call</code> — trước lần claim ledger của một lời gọi có tác dụng ghi (cùng nguồn chính sách <code>tools/mcp_policy.resolve_tool_policy(...).is_write</code> mà <code>ticket_poll._search</code> dùng): <code>run_faults.assert_no_system_fault(store, conn, run_id)</code> ⇒ <code>McpCallActivityError(reason="policy", code="", non_retryable=True)</code> với câu "Đã giữ lại lệnh ghi vì bước … lỗi hệ thống (…)". Không có lời gọi nào ra ngoài, không có dòng ledger cho lời gọi bị giữ (lệnh bị giữ được ghi ở <code>run_held_writes</code> cho hộp chi tiết — D-3).</li>
+      <li><code>activities/handoff.py::start_handoff</code> — ngay sau khi đọc run cha (bước 1 trong docstring): cùng hàm, raise <code>targets.SpawnRefused(code="SystemFaultHeld")</code> (<code>application_error</code> ⇒ non-retryable vì <code>retryable</code> mặc định False); thêm <code>"SystemFaultHeld"</code> vào <code>triggers/workflows.py::NON_RETRYABLE</code>.</li>
+      <li>Phạm vi kiểm: <b>chính run đó</b>. Run con chỉ được tạo qua cửa handoff đã kiểm, nên lỗi của run cha luôn bị chặn trước khi có run con; không cần đọc ngược chuỗi.</li>
+      <li>Bước giữ lại làm run kết thúc <code>failed</code> theo đường lỗi bước hiện có (S2 chứng minh bằng test trên cả <code>RunWorkflow</code> và dev <code>Executor</code>; một bước khai <code>on_error</code> tiếp tục thì vẫn không gửi — dòng Chạy lỗi vẫn mở theo D-3).</li>
+    </ul>
+
+    <h3>D-3. Dòng "Chạy lỗi" và vòng đời (R-4, R-5) — Observability</h3>
+    <div class="diagram" role="img" aria-label="Trạng thái của một dòng Chạy lỗi">
+      <svg viewBox="0 0 900 230" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <rect class="box-bad" x="330" y="80" width="170" height="64" rx="12"/>
+        <text class="t" x="344" y="106">open (hiện)</text>
+        <text class="d" x="344" y="124">run auto lỗi hệ thống</text>
+
+        <rect class="box" x="20" y="10" width="200" height="56" rx="12"/>
+        <text class="t" x="34" y="34">superseded (ẩn)</text>
+        <text class="d" x="34" y="52">lượt sau lỗi nữa → dòng mới</text>
+
+        <rect class="box" x="20" y="160" width="200" height="56" rx="12"/>
+        <text class="t" x="34" y="184">resolved_rerun (ẩn)</text>
+        <text class="d" x="34" y="202">"Chạy lại thành công"</text>
+
+        <rect class="box" x="660" y="10" width="220" height="56" rx="12"/>
+        <text class="t" x="674" y="34">rerun_requested (ẩn)</text>
+        <text class="d" x="674" y="52">nút Chạy lại · rerun_run_id</text>
+
+        <rect class="box" x="660" y="160" width="220" height="56" rx="12"/>
+        <text class="t" x="674" y="184">resolved_manual (ẩn)</text>
+        <text class="d" x="674" y="202">"Đã xử lý tay" + ghi chú</text>
+
+        <path class="edge" d="M330,98 L222,45" marker-end="url(#ah3)"/>
+        <path class="edge-ok" d="M330,128 L222,185" marker-end="url(#ah3)"/>
+        <path class="edge" d="M500,98 L658,45" marker-end="url(#ah3)"/>
+        <path class="edge" d="M500,128 L658,185" marker-end="url(#ah3)"/>
+        <path class="edge-ok" d="M660,58 C 560,120 300,150 222,190" stroke-dasharray="5 4" marker-end="url(#ah3)"/>
+        <text class="lbl" x="420" y="168">run chạy lại qua</text>
+        <text class="lbl" x="540" y="74">run chạy lại lỗi ⇒ dòng open mới</text>
+      </svg>
+    </div>
+    <ul>
+      <li><b>Điểm ghi (canonical):</b> <code>Store.set_run_status</code> là writer duy nhất của status run trên cả hai engine và đã gọi <code>run_waits.after_run_finished</code> sau khi status terminal commit. Thêm một lời gọi <code>auto_run_failure.on_run_finished(store, run_id, status)</code> trong <code>after_run_finished</code> (bọc try/log như <code>close_login_waits</code>: không bao giờ hoàn tác status — R-7). Không đụng <code>store.py</code> cho R-5.</li>
+      <li><b>Run thuộc luồng auto?</b> Cùng hàm truy gốc của D-1 (<code>run_lineage.ticket_root</code> <span class="new">mới</span>, dùng chung cho D-1 và D-3). Không có gốc ticket ⇒ bỏ qua.</li>
+      <li><b>Lỗi</b> = status ∈ {<code>failed</code>, <code>partially_failed</code>} hoặc <code>run_faults.system_faults(run)</code> khác rỗng. <b>Qua</b> = <code>succeeded</code> và 0 lỗi hệ thống. <code>cancelled</code>/<code>degraded</code> không có lỗi hệ thống ⇒ không đổi dòng nào.</li>
+      <li><b>Khoá một dòng hiện:</b> (tenant, mã ticket, trigger gốc <code>source_ref</code>) — unique index một phần <code>WHERE status='open'</code> (OQ-11, B chấp nhận mặc định 2026-11-20). Lỗi: trong một transaction, dòng <code>open</code> cũ ⇒ <code>superseded</code>, chèn dòng mới. Qua: dòng <code>open</code> cùng khoá và cùng <code>workflow_id</code> ⇒ <code>resolved_rerun</code>; nếu run này là <code>rerun_run_id</code> của một dòng <code>rerun_requested</code> thì dòng đó cũng ghi <code>resolved_rerun</code>.</li>
+      <li><b>Tóm tắt 1 câu</b> không chép chữ upstream: dòng lưu <code>summary_code</code> (code, else reason; run lỗi không do tool ⇒ <code>run_failed</code>; bị giữ ⇒ mã lỗi gốc đã gây giữ), <code>summary_step</code>, <code>summary_tool</code>; FE ghép câu từ bảng nhãn i18n theo mã. Chi tiết = <code>faults</code> JSONB (bước, server, tool, reason, code, <code>identity_sub</code> của lời gọi — cột có sẵn của <code>tool_invocations</code>, <code>migrations/worker_service_grants.py</code>, lúc) + <code>runs.error</code> (đã redact ở <code>mcp_call</code>) + link <code>/runs/&lt;run_id&gt;</code>.</li>
+      <li><b>Hướng dẫn xử lý cho lỗi chờ người (OQ-2):</b> dòng lưu <code>hint_code</code> (<code>pat</code> khi <code>code</code> ∈ {<code>pat_missing</code>, <code>upstream_unauthorized</code>, <code>unauthenticated</code>} hoặc <code>reason = auth</code>; <code>sso</code> khi <code>reason</code> ∈ {<code>sso_required</code>, <code>sso_relogin</code>} hoặc <code>code = session_expired</code>; rỗng cho lỗi hệ thống khác), <code>hint_system</code> (= server của lời gọi lỗi) và <code>hint_person</code> (= <code>identity_sub</code> của lời gọi, nếu có). FE hiện: <code>pat</code> ⇒ "&lt;người&gt; thêm hoặc cập nhật PAT cho &lt;hệ thống&gt; ở Kết nối của tôi" + link dựng bằng <code>connectionsPathFor(hint_system)</code> có sẵn (<code>services/ui-v2/src/lib/approvalActorReadiness.ts:68</code> ⇒ <code>/my-connections?system=&lt;server&gt;</code>, route <code>App.tsx:91</code>); <code>sso</code> ⇒ "&lt;người&gt; đăng xuất rồi đăng nhập lại bằng tài khoản công ty" (cùng hướng dẫn với câu của <code>tools/mcp_requester_identity.py</code> cho <code>sso_required</code>/<code>sso_relogin</code>). Sau khi người đó xử lý xong, AMS bấm "Chạy lại".</li>
+      <li><b>Link ticket:</b> <code>services/api/config_integrations.get_ticket_browse_url()</code> (cùng nguồn với <code>tools/approval_preview.py</code>, thay <code>{key}</code>); trống ⇒ chỉ hiện mã, không link.</li>
+      <li><b>Chi tiết ba khối (R-4, R-5 h; B chốt 2026-11-20, #2352)</b> — module <span class="new">mới</span> <code>services/runtime/run_held_writes.py</code>:
+        <ul>
+          <li><b>Ghi lúc giữ.</b> <code>run_faults.assert_no_system_fault</code> nhận thêm <code>held=</code> (một hàm dựng <code>HeldWrite</code>, chỉ gọi khi cửa thật sự giữ). Cửa <code>mcp_call</code> (<code>hold_write_after_fault(..., request=request_redacted)</code>) dựng bằng <code>held_write(step_id, server, tool, request_redacted)</code> — đúng tham số ledger sẽ lưu, đã qua <code>mcp_call._redact</code>; cửa handoff (<code>_hold_system_fault(store, run, tenant, payload)</code>) dựng bằng <code>held_handoff(step_id, target_workflow, inputs, tenant)</code> — inputs nghiệp vụ (<code>handoff._business_inputs</code>: bỏ <code>_*</code>, <code>chain</code>, <code>worker_id</code>) qua cùng <code>_redact</code>. <code>record()</code> ghi một dòng <code>run_held_writes</code> trên <b>connection riêng</b> (transaction của cửa rollback cùng lệnh từ chối), <code>INSERT … SELECT … WHERE EXISTS (run)</code> + <code>ON CONFLICT (tenant, run, step, kind) DO UPDATE</code>; lỗi ⇒ log + metric, <b>không raise</b> (cửa vẫn từ chối — R-7). Metric <span class="new">mới</span> <code>agentos_run_held_writes_total{kind, outcome}</code> (<code>recorded</code> | <code>no_run</code> | <code>error</code>).</li>
+          <li><b>Kích thước.</b> <code>clip()</code>: mỗi chuỗi ≤ <code>TEXT_MAX = 32 000</code> ký tự (comment Jira tối đa 32 767), ≤ <code>ITEMS_MAX = 200</code> khoá / phần tử mỗi tầng; cắt ⇒ đuôi <code> …[đã cắt]</code> + cột <code>payload_truncated</code>. Tóm tắt đọc: JSON gọn ≤ <code>SUMMARY_MAX = 500</code> ký tự, cờ <code>summary_truncated</code>. Mỗi khối ≤ <code>LIST_MAX = 50</code> mục, cờ <code>read_results_cut</code> / <code>held_writes_cut</code>.</li>
+          <li><b>Đọc.</b> <code>run_held_writes.detail(store, conn, tenant_id, run_id)</code> (gọi từ <code>routes_approval_failed_runs.failed_run_detail</code>): <code>read_results</code> = các dòng <code>tool_invocations</code> <code>status='succeeded'</code> của run (theo <code>finished_at</code>), tóm tắt từ <code>response_redacted</code> (bản đã redact của ledger, không đọc <code>run_steps.outputs_json</code>), <code>write</code> = <code>resolve_tool_policy(...).is_write</code> (công cụ không còn resolve ⇒ <code>null</code>); <code>held_writes</code> = các dòng <code>run_held_writes</code> của run (theo <code>held_at</code>).</li>
+          <li><b>FE.</b> <code>components/approvals/FailedRunEvidence.tsx</code> <span class="new">mới</span> (<code>ReadResults</code>, <code>HeldWrites</code>); <code>FailedRunDetailDialog.tsx</code> xếp «Đã tra được» → «Lỗi» → «Hệ thống đã giữ lại (chưa gửi)» → link ca làm → lịch sử. Mỗi tham số của lệnh bị giữ là một khối chữ chọn được (giữ xuống dòng) để sao chép.</li>
+          <li><b>Golden engine.</b> <code>services/tests/_golden_fake_faults.FaultLedger</code> gọi cùng <code>held_write</code> / <code>held_handoff</code> / <code>record</code> (store giả nhận đúng một câu INSERT, giữ dòng trong <code>.held</code>), nên test pack kiểm được nội dung bị giữ.</li>
+        </ul>
+      </li>
+      <li><b>Chạy lại:</b> <code>triggers/failed_run_rerun.py</code> <span class="new">mới</span> mint run mới cho <b>chính quy trình của run lỗi</b>, cùng inputs đã lưu (bỏ <code>_spawn_key</code>), qua <code>spawn.mint_spawned_run</code> với khoá <code>spawn_key(origin, tenant, source_ref, item_key, item_version, "rerun", &lt;failure_id&gt;)</code> (origin = origin của dòng <code>run_spawns</code> của run lỗi; <code>parent_run_id</code> giữ như run lỗi ⇒ chuỗi vẫn truy được gốc ticket) rồi start <code>RunWorkflow</code> bằng client Temporal của API (<code>services/api/app.py::_get_temporal_client</code>), cùng tham số với <code>triggers/workflows.py::dispatch_spawned</code> (<code>id=run_id</code>, <code>REJECT_DUPLICATE</code>, task queue <code>agentos-default</code>), rồi <code>spawn.mark_dispatched</code>. Bấm hai lần = cùng khoá ⇒ cùng run (idempotent). Kiểm sẵn sàng bằng <code>targets.assert_target_runnable</code> như poll; từ chối ⇒ 409, dòng giữ <code>open</code>. OQ-10 (B chấp nhận mặc định 2026-11-20).</li>
+    </ul>
+
+    <h3>D-4. Quyền xem (R-6) — Governance</h3>
+    <ul>
+      <li><b>Một hàm thuần</b> <code>services/api/_approval_scope.py</code> <span class="new">mới</span>: <code>scope_decided(store, p, rows)</code> cho phiếu có status ≠ <code>pending</code>, <code>failed_run_visible(p, row)</code> cho dòng Chạy lỗi. Phiếu <code>pending</code> đi đường cũ <code>_approval_visibility.only_assigned</code> nguyên vẹn.</li>
+      <li>Thay đổi duy nhất ở <code>routes_approvals.py::_visible_rows</code>: tách <code>rows</code> theo status, pending ⇒ <code>_only_assigned</code>, còn lại ⇒ <code>scope_decided</code>, giữ thứ tự gốc. Cô lập tenant (<code>tenant_of</code>) và <code>_approval_cross_tenant.merge</code> giữ nguyên ở trước — lọc chỉ thu hẹp hoặc mở trong tenant, không bao giờ qua tenant khác. List, facets và filters (<code>_approval_filters</code>) dùng chung <code>_visible_rows</code> nên tự nhất quán.</li>
+      <li>Quy tắc: <code>membership.is_admin(p)</code> ⇒ tất cả. Có quyền <span class="new">mới</span> <code>approvals.view_domain</code> (thêm vào <code>services/api/permissions.py::_PERMISSION_LIST</code>, mặc định <code>("ams.lead", "ams.auditor")</code>, sửa được ở <code>/admin/rbac</code>) ⇒ phiếu/dòng có <b>domain</b> ∈ domain của người xem lấy từ <code>authz_evaluator.principal_pairs(p)</code> với rank ∈ {<code>lead</code>, <code>auditor</code>} (map <code>legacy_role_map</code>: <code>ams.lead → ("ams","lead")</code>, <code>ams.auditor → ("ams","auditor")</code>) — cùng khuôn với <code>routes_feedback._lead_domains</code>; cộng phiếu do chính mình quyết. Còn lại ⇒ <code>decided_by == p.username</code> (phiếu) / <code>monitor_email</code> của dòng khớp <code>p.email</code> (dòng lỗi).</li>
+      <li><b>Domain của phiếu/dòng:</b> <code>workflows.domain</code> của quy trình của run (cột có sẵn, <code>migrations/_core_ddl_lifecycle.py</code>); pack W1 khai <code>definition.domain = "ams"</code> (đã đọc <code>ams-w1-ticket-coordination.json</code>). S3 kiểm trên DB dev rằng cột đã có giá trị <code>ams</code> cho các quy trình AMS; trống ⇒ đọc <code>definition.domain</code> của version đã pin (<code>_approval_visibility._definition_for</code>). Phiếu/dòng không xác định được domain chỉ admin và người quyết thấy (fail-closed).</li>
+      <li><b>"Ticket mình là Monitor" — lấy đúng cách W1-01 (OQ-1, B chốt 2026-11-20).</b> Đã đọc <code>ams-w1-ticket-coordination.json</code>: item <code>jira_search</code> của trigger W1-01 KHÔNG có Monitor (input <code>ticket</code> ghi "key, summary, status, priority, duedate, updated, assignee, reporter"), nên W1-01 đọc Monitor ở bước đầu tiên của chính nó:
+        <ul>
+          <li>Bước <code>s01a_jira_get_issue</code> (W1-01, <code>source_ref</code> <code>WF-W1-01#1.1</code>): skill <code>mcp_jira_jira_get_issue@1.0.3</code>, server <code>jira</code>, tool <code>jira_get_issue</code>, <code>params.issue_key = ${ticket.key}</code>. Output khai ở <code>library-atlassian-aegis.json</code>: <code>monitor_name</code> (username Jira = mã nhân viên, vd <code>110803</code> trong bảng <code>ams_monitors</code>) và <code>monitor_email</code>.</li>
+          <li>W1-01 truyền <code>${s01a_jira_get_issue.monitor_name || ''}</code> làm <code>ticket_monitor</code> cho <code>s07d_fields</code> (<code>ams_ticket_fields_plan@1.1.0</code>, <code>library-ams-intake.json</code>), và <code>${s01a_jira_get_issue.monitor_email || ''}</code> làm <code>ticket_monitor_email</code> cho <code>s05a_ask_text</code>; bước ghi <code>s05_jira_add_comment</code> đứng tên Monitor bằng <code>for_each.actor_from: "${item.monitor_email}"</code> + <code>mcp_server_strategies.jira-write = item_actor_pat</code>. Nền tảng đổi email đó ra người dùng AgentOS bằng <code>tools/mcp_actor_subject.actor_subject</code> → <code>directory_subject.subject_of</code> (email, vì username Jira có thể là mã nhân viên — spec ams-w1-03-monitor-pat-auto R-10).</li>
+        </ul>
+        Thiết kế: lúc mở dòng lỗi, <code>auto_run_failure</code> đọc <b>bản ghi bước đã chạy</b> của run gốc (không gọi lại Jira — lúc đó công cụ có thể đang hỏng), qua hai bước: (1) tìm <code>step_id</code> trong ledger <code>tool_invocations</code> của <code>root_run_id</code>: dòng đầu tiên (cũ nhất) có <code>skill_id = 'mcp_jira_jira_get_issue'</code>, <code>status='succeeded'</code> và <code>request_redacted-&gt;&gt;'issue_key' = item_key</code>; (2) đọc <code>outputs_json</code> của <code>run_steps</code> theo <code>(run_id, step_id)</code> đó ⇒ lưu <code>outputs_json.monitor_email</code> → <code>auto_run_failures.monitor_email</code>, <code>outputs_json.monitor_name</code> → <code>monitor_name</code> (chỉ để hiện). <b>Không</b> lọc theo <code>run_steps.skill_id</code> / <code>run_steps.inputs_json</code>: hai cột này NULL ở mọi dòng <code>run_steps</code> của bước MCP trên DB dev (đã kiểm 4127/4127 dòng, <code>docs/_handoff/approvals-rejected-block-failed-runs-db-checks.md</code>); chỉ <code>outputs_json</code> có <code>monitor_email</code>/<code>monitor_name</code>. Nguồn này là <b>một hằng</b> <code>TICKET_MONITOR_SOURCE</code> trong <code>auto_run_failure.py</code> (skill + 2 trường của hợp đồng output skill, không phải tên bước hay use case). Người xem khớp khi <code>lower(monitor_email) = lower(p.email)</code> (<code>Principal.email</code>, <code>services/api/auth.py:141</code>); cùng danh tính với <code>subject_of</code> (người dùng Keycloak giữ email đó) mà không cần gọi danh bạ ở đường đọc. Lấy giá trị lúc mở dòng; lần lỗi sau mở dòng mới với Monitor mới. Không đọc được (bước đọc ticket chưa chạy hoặc chính nó lỗi, email trống) ⇒ <code>monitor_email</code> NULL ⇒ dòng chỉ admin + lead/auditor thấy (fail-closed). Không dùng <code>s07d_fields.monitor</code> (bước đó xoá Monitor ngoài <code>ams_monitors</code> khi cần AMS gắn lại): "Monitor của ticket" là Monitor đang ghi trên ticket, đúng người mà W1-04 đứng tên ghi. Bỏ khoá <code>monitor_field</code> của bản nháp: không cần khai thêm gì trong pack.</li>
+      <li>Tab <b>Tất cả</b> = pending theo luật cũ ∪ đã quyết theo luật mới. Phiếu <code>cancelled</code> (<code>decided_by = system:run_ended</code>) theo luật "đã quyết": người thường không thấy, lead/auditor thấy theo domain (OQ-7, B chấp nhận mặc định 2026-11-20).</li>
+      <li><b>Ai bấm được nút nào (OQ-6, B chốt 2026-11-20):</b> server tính cờ, FE chỉ hiện nút khi cờ <code>true</code>, route kiểm lại (403). "Cho quét lại" ⇒ <code>scan_block.can_release</code> = admin, hoặc có <code>approvals.view_domain</code> với rank <code>lead</code> của domain phiếu, hoặc <code>decided_by == p.username</code> (auditor không). "Chạy lại"/"Đã xử lý tay" ⇒ <code>can_act</code> trên dòng = <code>failed_run_visible(p, row)</code> và (admin hoặc có <code>approvals.failed_runs.act</code>; mặc định <code>ams.lead</code>, <code>ams.operator</code>, <code>ams.approver</code>). Cả hai trong <code>_approval_scope.py</code>.</li>
+      <li><b>Phiếu từ chối tự động</b> (người quyết <code>system:*</code>) cũng tạo chặn (OQ-8, B chấp nhận mặc định).</li>
+    </ul>
+
+    <h3>Data model / API</h3>
+    <p><b>Migration</b> <span class="new">mới</span> <code>services/runtime/migrations/approvals_ticket_guard.py</code> (idempotent, <code>IF NOT EXISTS</code>; đăng ký trong <code>migrations/__init__.py</code> sau <code>_apply_trigger_cursor_postgres</code>; RLS bằng <code>_tenant_rls.tenant_rls_statements</code>; enum status khai ở <code>_status_vocab.py</code>):</p>
+    <pre>ticket_scan_blocks (
+  id BIGSERIAL PK, tenant_id TEXT NOT NULL, item_key TEXT NOT NULL,
+  source_ref TEXT NOT NULL,                       -- trigger_key của run gốc
+  approval_id TEXT NOT NULL REFERENCES approvals(approval_id),
+  run_id TEXT REFERENCES runs(run_id), root_run_id TEXT REFERENCES runs(run_id),
+  decided_by TEXT, reason TEXT,                   -- comment của phiếu
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','released')),
+  blocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  released_by TEXT, released_at TIMESTAMPTZ, release_note TEXT)
+UNIQUE INDEX (tenant_id, item_key) WHERE status = 'active'
+INDEX (approval_id)
+
+auto_run_failures (
+  id BIGSERIAL PK, tenant_id TEXT NOT NULL, item_key TEXT NOT NULL, source_ref TEXT NOT NULL,
+  root_run_id TEXT REFERENCES runs(run_id), run_id TEXT NOT NULL REFERENCES runs(run_id),
+  workflow_id TEXT NOT NULL REFERENCES workflows(id), domain TEXT NOT NULL DEFAULT '',
+  run_status TEXT NOT NULL, summary_code TEXT NOT NULL, summary_step TEXT, summary_tool TEXT,
+  faults JSONB NOT NULL DEFAULT '[]', monitor_email TEXT, monitor_name TEXT,
+  hint_code TEXT CHECK (hint_code IN ('pat','sso')), hint_system TEXT, hint_person TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN
+    ('open','superseded','rerun_requested','resolved_rerun','resolved_manual')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), closed_at TIMESTAMPTZ,
+  closed_by TEXT, close_note TEXT, rerun_run_id TEXT REFERENCES runs(run_id))
+UNIQUE INDEX (tenant_id, item_key, source_ref) WHERE status = 'open'
+INDEX (tenant_id, status, created_at DESC)
+
+ALTER TABLE tool_invocations ADD COLUMN IF NOT EXISTS error_code TEXT;
+ALTER TABLE tool_invocations ADD COLUMN IF NOT EXISTS degraded BOOLEAN NOT NULL DEFAULT FALSE;
+
+run_held_writes (                                  -- #2352, ghi lúc cửa giữ (D-3)
+  id BIGSERIAL PK, tenant_id TEXT NOT NULL, run_id TEXT NOT NULL REFERENCES runs(run_id),
+  step_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('mcp_write','handoff')),
+  server_key TEXT, tool_name TEXT, target_workflow TEXT,
+  payload_redacted JSONB NOT NULL DEFAULT '{}', payload_truncated BOOLEAN NOT NULL DEFAULT FALSE,
+  held_at TIMESTAMPTZ NOT NULL DEFAULT NOW())
+UNIQUE INDEX (tenant_id, run_id, step_id, kind)    + RLS (_tenant_rls)</pre>
+    <p><b>API</b> (file route <span class="new">mới</span> <code>services/api/routes_approval_failed_runs.py</code>, include vào <code>routes_approvals.router</code> như <code>routes_approval_files</code>; không prefix <code>/api</code> — P3.3; không đổi <code>contracts/</code>: đã grep, OpenAPI chưa có nhóm <code>/approvals</code>):</p>
+    <table>
+      <tr><th>Route</th><th>Quyền</th><th>Shape</th></tr>
+      <tr><td><code>GET /approvals/failed-runs</code></td><td>đăng nhập; lọc theo D-4</td><td><code>[{id, item_key, ticket_url, workflow_id, workflow_name, run_id, summary_code, summary_step, summary_tool, hint_code, hint_system, hint_person, can_act, created_at}]</code> — chỉ <code>status='open'</code>, mới nhất trước (không trả <code>monitor_email</code>)</td></tr>
+      <tr><td><code>GET /approvals/failed-runs/{id}</code></td><td>như trên; không thấy ⇒ 404</td><td>dòng + <code>faults[]</code> + <code>run_error</code> + <code>history[]</code> (các dòng ẩn cùng khoá) + <code>read_results[]</code> <code>{step_id, server, tool, status, write, summary, summary_truncated, at}</code> + <code>read_results_cut</code> + <code>held_writes[]</code> <code>{step_id, kind: mcp_write|handoff, server, tool, target_workflow, payload_redacted, payload_truncated, held_at}</code> + <code>held_writes_cut</code> (#2352)</td></tr>
+      <tr><td><code>POST /approvals/failed-runs/{id}/rerun</code></td><td>thấy dòng + (admin hoặc <code>approvals.failed_runs.act</code> <span class="new">mới</span>) — OQ-6; thiếu ⇒ 403</td><td>202 <code>{id, status:"rerun_requested", rerun_run_id}</code>; dòng không còn <code>open</code> ⇒ 409</td></tr>
+      <tr><td><code>POST /approvals/failed-runs/{id}/resolve</code> <code>{note}</code></td><td>như trên; <code>note</code> 1–500 ký tự bắt buộc ⇒ thiếu 422</td><td>200 <code>{id, status:"resolved_manual", closed_by, closed_at}</code></td></tr>
+      <tr><td><code>POST /approvals/{approval_id}/scan-block/release</code> <code>{note?}</code></td><td>thấy phiếu (D-4) và <code>can_release</code> (admin, lead của domain, hoặc người đã từ chối) — OQ-6; không ⇒ 403</td><td>200 <code>{status:"released", released_by, released_at}</code>; đã released ⇒ 200 no-op; chỉ mở chặn, không mint run (OQ-5)</td></tr>
+      <tr><td><code>GET /approvals</code> (sửa)</td><td>như cũ + D-4</td><td>mỗi phiếu <code>rejected</code> có thêm <code>scan_block: {status, item_key, blocked_at, released_by?, released_at?, can_release}</code> hoặc vắng (enrich theo lô ở <code>services/api/_approval_scan_block.py</code> <span class="new">mới</span>)</td></tr>
+    </table>
+
+    <h3>IA (P4 / G4.1)</h3>
+    <p>Không thêm trang, không thêm mục nav. Thêm một tab <b>"Chạy lỗi"</b> (id URL <code>failed</code>, <code>?tab=failed</code> qua <code>useApprovalFilters</code>) vào thanh tab sẵn có của <code>/approvals</code> (mục nav <code>src/lib/nav.ts:86</code>, nhóm và <code>capability</code> không đổi), đặt <b>sau "Tất cả"</b>. Người dùng đi tới từ mục nav Phiếu duyệt; ai cũng thấy tab, nội dung lọc theo D-4 (danh sách trống ⇒ empty state "Không có lượt chạy lỗi nào cần xử lý"). Thanh bộ lọc của approvals-filter ẩn ở tab này (không áp dụng cho dòng lỗi).</p>
+    <div class="wf" aria-hidden="true">
+      <div class="row tabs"><span>Chờ duyệt ③</span><span>Đã duyệt</span><span>Đã từ chối</span><span>Tất cả</span><span class="on">Chạy lỗi ②</span></div>
+      <div class="item">
+        <div class="row"><span class="lnk">TADS-67321 ↗</span><span class="muted">· Đơn hàng TTOL thành công không đẩy thẳng shop (INC-03.1) · 20/11 09:12</span></div>
+        <div class="row"><span class="chip">Lỗi hệ thống</span> Bước <code>s03a_get_order_history</code> gọi <code>lc-rsa-order-read.getOrderHistory</code>: dữ liệu trả về sai lược đồ.</div>
+        <div class="row"><span class="btn">Chi tiết</span><span class="btn">Chạy lại</span><span class="btn">Đã xử lý tay</span></div>
+      </div>
+      <div class="item">
+        <div class="row"><span class="lnk">TADS-67160 ↗</span><span class="muted">· Điều phối ticket (W1-04) · 20/11 10:03</span></div>
+        <div class="row"><span class="chip-warn">Chờ người xử lý</span> Bước <code>s04</code> ghi Jira: chưa có PAT. <span class="lnk">nv.monitor thêm PAT cho Jira ở Kết nối của tôi ↗</span></div>
+        <div class="row"><span class="btn">Chi tiết</span><span class="btn">Chạy lại</span><span class="btn">Đã xử lý tay</span></div>
+      </div>
+      <div class="row tabs" style="margin-top:14px"><span class="on">Đã từ chối</span></div>
+      <div class="item">
+        <div class="row"><span class="lnk">TADS-67139</span><span class="muted">· Từ chối bởi nv.duyet · 19/11</span></div>
+        <div class="row"><span class="chip-warn">Đang dừng quét ticket</span><span class="btn">Cho quét lại</span></div>
+      </div>
+    </div>
+    <p class="muted">Wireframe minh hoạ; mã ticket, bước, người là ví dụ (trừ ca <code>TADS-67321</code> / bước <code>s03a_get_order_history</code> của <code>wf_ams_inc_03_1</code> lấy từ pack và DB dev), không phải dữ liệu đã đo. Nút "Cho quét lại", "Chạy lại", "Đã xử lý tay" chỉ hiện khi cờ <code>can_release</code>/<code>can_act</code> = true.</p>
+
+    <h3>Boundary contracts (G4.1.4 — đọc cả hai phía, test cả hai)</h3>
+    <table>
+      <tr><th>#</th><th>Hợp đồng</th><th>Phía A</th><th>Phía B</th></tr>
+      <tr><td>B-1</td><td>Phiếu bị từ chối → chặn</td><td><code>Store._apply_decision</code> (<code>current</code> dict của approvals)</td><td><code>ticket_scan_block.block_on_rejection</code></td></tr>
+      <tr><td>B-2</td><td>Chặn → poll</td><td><code>ticket_scan_blocks</code></td><td><code>ticket_poll.poll_once</code> (<code>it.key</code> = <code>ticket_query.KEY_FIELDS</code> <code>key</code>/<code>id</code>, cùng giá trị với <code>run_spawns.item_key</code>)</td></tr>
+      <tr><td>B-3</td><td>Lỗi hub → ledger</td><td><code>McpCallError.reason/.code</code> (<code>tools/mcp_client_hub.py</code>)</td><td><code>mcp_call._finish(error_code=…)</code> → <code>tool_invocations</code></td></tr>
+      <tr><td>B-4</td><td>Ledger → phân loại → cửa ghi</td><td><code>tool_invocations</code></td><td><code>run_faults.system_faults</code> → <code>mcp_call</code> (ghi) / <code>start_handoff</code></td></tr>
+      <tr><td>B-5</td><td>Status run → dòng lỗi</td><td><code>run_waits.after_run_finished(store, run_id, status, closed)</code></td><td><code>auto_run_failure.on_run_finished</code></td></tr>
+      <tr><td>B-6</td><td>API ↔ FE</td><td>JSON của các route ở bảng API</td><td><code>services/ui-v2/src/lib/failedRunsApi.ts</code> <span class="new">mới</span> + kiểu <code>Approval.scan_block</code> trong <code>lib/approvalsApi.ts</code></td></tr>
+      <tr><td>B-7</td><td>Bước đọc ticket của run gốc → Monitor</td><td><code>tool_invocations</code> của run gốc (<code>skill_id='mcp_jira_jira_get_issue'</code>, <code>status='succeeded'</code>, <code>request_redacted-&gt;&gt;'issue_key' = item_key</code>) cho <code>step_id</code>; rồi <code>run_steps.outputs_json.monitor_email</code>/<code>monitor_name</code> của <code>(run_id, step_id)</code> đó (W1-01 <code>s01a_jira_get_issue</code>; output khai ở <code>library-atlassian-aegis.json</code>). <code>run_steps.skill_id</code>/<code>inputs_json</code> không dùng (NULL)</td><td><code>auto_run_failure</code> (<code>TICKET_MONITOR_SOURCE</code>) → <code>auto_run_failures.monitor_email</code> → <code>_approval_scope.failed_run_visible</code> so với <code>Principal.email</code></td></tr>
+    </table>
+
+    <h3>Canonical path (G4.1.3)</h3>
+    <ul>
+      <li>Status run: chỉ qua <code>Store.set_run_status</code> → <code>run_waits.after_run_finished</code>. Quyết định duyệt: chỉ qua <code>Store.decide_approval</code>.</li>
+      <li>Mint/dispatch run: chỉ qua <code>spawn.mint_spawned_run</code> + <code>mark_dispatched</code> (không <code>store.create_run</code> trực tiếp cho rerun).</li>
+      <li>Mã lỗi MCP: bộ đã có <code>workflow_step_policy.MCP_CALL_REASONS</code> / <code>MCP_CALL_CODES</code>; không parse câu chữ (luật #1916).</li>
+      <li>Quyền: ma trận <code>permissions.py</code> + <code>authz_evaluator</code>; không kiểm tên role cứng trong route.</li>
+      <li>FE: <code>approvalsApi</code>/<code>failedRunsApi</code> trên <code>lib/http.ts</code> + TanStack Query; token <code>@theme</code>; <code>components/ui</code> (<code>Button</code>, <code>EmptyState</code>, <code>ErrorNote</code>, <code>Spinner</code>), hộp thoại theo <code>ApprovalDecisionDialog</code>.</li>
+    </ul>
+
+    <h3>Mẫu đã đọc để làm theo (G4.1.2)</h3>
+    <ul>
+      <li>Migration + RLS: <code>services/runtime/migrations/trigger_cursor.py</code>. Ghi phụ trong transaction status: <code>run_waits.close_open_approvals</code>. Đi ngược chuỗi run: <code>activities/handoff.py::ancestor_workflows</code>.</li>
+      <li>Route con của /approvals: <code>routes_approval_files.py</code> (include ở <code>routes_approvals.py</code>). Hàm thuần cạnh route: <code>_approval_filters.py</code>, <code>_approval_visibility.py</code>, <code>_approval_run_ended.py</code>.</li>
+      <li>Quyền theo domain: <code>routes_feedback._lead_domains</code> + <code>Permission("feedback.view_domain", …)</code>.</li>
+      <li>FE: <code>components/approvals/ApprovalFilterBar.tsx</code> (+ <code>.messages.ts</code>), <code>ApprovalDecisionDialog.tsx</code>, test <code>pages/Approvals.test.tsx</code>.</li>
+    </ul>
+
+    <h3>Budget (G5)</h3>
+    <ul>
+      <li><code>services/api/routes_approvals.py</code> 384/400 (số B đưa): chỉ thêm include router + 1 dòng enrich + đổi <code>_visible_rows</code> (≤ 8 dòng ròng). Mọi logic sang file mới.</li>
+      <li><code>services/ui-v2/src/pages/Approvals.tsx</code> 244/300: thêm 1 tab + nhánh render <code>&lt;FailedRunsPanel/&gt;</code> (≤ 15 dòng). Danh sách, hộp chi tiết, hộp "Đã xử lý tay" ở file mới.</li>
+      <li><code>services/runtime/store.py</code> đang ở baseline (ceiling 956, <code>scripts/.code-health-size-baseline.tsv</code>): chỉ thêm 2–3 dòng gọi hook. S1 đo <code>wc -l</code>; vượt ceiling ⇒ trong cùng task tách một helper sẵn có của store ra module riêng để giữ/giảm (ratchet), không nâng ceiling.</li>
+      <li><code>activities/mcp_call.py</code>, <code>activities/handoff.py</code>, <code>triggers/ticket_poll.py</code>: không có trong baseline ⇒ ≤ 500; chỉ thêm vài dòng gọi hàm của module mới.</li>
+    </ul>
+
+    <h3>Metric (G5)</h3>
+    <ul>
+      <li><code>factory_metrics.RUN_OUTCOMES</code> thêm <code>"skipped_rejected"</code> (cùng counter của <code>record_run</code>).</li>
+      <li><span class="new">mới</span> <code>agentos_system_fault_held_total{door}</code> (<code>door</code> ∈ <code>mcp_write</code>, <code>handoff</code>), <code>agentos_auto_run_failures_total{event}</code> (<code>opened</code>, <code>superseded</code>, <code>resolved_rerun</code>, <code>resolved_manual</code>, <code>rerun_requested</code>), <code>agentos_ticket_scan_blocks_total{event}</code> (<code>blocked</code>, <code>kept</code>, <code>released</code>, <code>error</code>), <code>agentos_run_held_writes_total{kind, outcome}</code> (<code>kind</code> ∈ <code>mcp_write</code>, <code>handoff</code>; <code>outcome</code> ∈ <code>recorded</code>, <code>no_run</code>, <code>error</code> — #2352) — nhãn có tập đóng.</li>
+    </ul>
+
+    <h3>Vai trò & mức uỷ quyền (G11)</h3>
+    <p>B = owner yêu cầu (#2352) · M = agent · A = người review MR · D = chạy <code>deploy-fast.sh</code> trên dev EKS. Thay đổi nền tảng (không phải loại kỹ năng L3+) ⇒ review MR chuẩn; riêng D-2 đổi hành vi ghi ra ngoài của mọi pack ⇒ A đọc kỹ bảng phân loại trước merge.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Hook chặn ở <code>_apply_decision</code> thay vì ở route <code>/decide</code>: mọi đường từ chối đều tới đó.</li>
+      <li>Nguồn phân loại = ledger <code>tool_invocations</code> (đã có, đúng mỗi lời gọi) thay vì bảng lỗi riêng; chỉ thêm 2 cột.</li>
+      <li>Mã ngoài bảng ⇒ system (fail-closed). Tab "Chạy lỗi" ẩn thanh bộ lọc.</li>
+      <li>Rerun chạy lại quy trình của run lỗi (không chạy lại từ W1) — đỡ lặp các bước đã xong; B chấp nhận (OQ-10).</li>
+      <li>Nguồn Monitor (OQ-1) là một hằng <code>TICKET_MONITOR_SOURCE</code> theo hợp đồng output của skill đọc ticket (<code>mcp_jira_jira_get_issue</code>: <code>monitor_email</code>, <code>monitor_name</code>), không theo tên bước <code>s01a_jira_get_issue</code> hay use case, nên mọi pack đọc ticket bằng skill đó đều dùng được. Trigger ticket hiện chỉ có nguồn Jira; khi có nguồn ticket thứ hai thì chuyển hằng này thành dữ liệu của trigger (mở issue lúc đó, chưa làm bây giờ).</li>
+      <li>Khớp Monitor bằng email (<code>Principal.email</code>) thay vì gọi <code>directory_subject.subject_of</code> mỗi lần đọc danh sách: cùng người, không thêm lời gọi danh bạ vào đường đọc.</li>
+      <li>Lỗi chờ người dùng chung lớp system (giữ lệnh ghi) và chỉ khác ở <code>hint_code</code>; link PAT dùng lại <code>connectionsPathFor</code>, không thêm trang.</li>
+      <li><b>Chạy lại khi ticket đang bị chặn quét (review pass 1, P2-2):</b> nếu ticket của dòng lỗi có dòng <code>ticket_scan_blocks</code> <code>active</code> (một người đã từ chối phiếu của ticket), «Chạy lại» bị từ chối với <b>409</b> <code>RESOURCE_CONFLICT</code>, <code>reason="ticket_scan_blocked"</code>; không nhận dòng, không mint run, dòng vẫn <code>open</code>. Lý do: chạy lại sẽ đi vòng quyết định "không" của người duyệt (R-1). Người dùng mở «Cho quét lại» ở phiếu bị từ chối trước rồi chạy lại; tab Chạy lỗi hiện câu chỉ đường này (khoá i18n <code>work.approvals.failed.err-ticket-blocked</code>). Kiểm ở <code>failed_run_rerun.rerun</code> (<code>blocked_keys</code>, cùng hàm poll dùng), trước kiểm sẵn sàng của đích. Test: <code>test_rerun_is_refused_while_a_rejection_blocks_the_ticket</code>, vitest <code>FailedRunsPanel.messages.test.ts</code>.</li>
+      <li><b>Thứ tự của «Chạy lại» (review pass 1, P2-1):</b> review đề nghị nhận dòng trong cùng transaction với <code>mint_spawned_run</code>; hàm đó mở connection riêng (và <code>store.create_run</code> là writer duy nhất của <code>runs</code>), nên làm tương đương bằng thứ tự: nhận dòng (<code>open</code> → <code>rerun_requested</code>, một người thắng) → mint → ghi <code>rerun_run_id</code> → start; mint hoặc start lỗi ⇒ trả dòng về <code>open</code> (run đã mint được dùng lại lần bấm sau, cùng khoá). Run chạy lại xong ngay vẫn tìm thấy dòng đang chờ nó; «Đã xử lý tay» trong lúc đó gặp 409.</li>
+      <li><b>Lần thử chưa phải cuối (review pass 1, P1-1 a):</b> một lần gọi MCP lỗi tạm (<code>reason</code> <code>http</code>/<code>timeout</code>, lớp system, không phải vùng external, không <code>call_is_final</code>) mà Temporal còn lần thử (<code>activity.info().retry_policy</code>, không có thì mặc định MCP) được ghi <code>failed</code> nhưng <b>không</b> có <code>finished_at</code>; hai cửa giữ lệnh ghi bỏ qua dòng đó cho tới khi lần cuối ghi thời điểm. Không thêm cột (dùng <code>finished_at</code> sẵn có). Hook cuối run vẫn đếm mọi dòng <code>failed</code>. Rủi ro còn lại: trong khoảng chờ, một lệnh ghi ở nhánh song song có thể đi ra trước khi lần đọc cuối cùng lỗi.</li>
+      <li><b>Nơi lưu lệnh bị giữ (#2352):</b> bảng mới nhỏ <code>run_held_writes</code> thay vì (a) cột JSONB trên <code>auto_run_failures</code> — dòng lỗi chỉ được tạo lúc run kết thúc, còn lệnh bị giữ xảy ra giữa run; (b) dòng <code>tool_invocations</code> <code>status='held'</code> — khoá chính của ledger là khoá chống trùng của lời gọi (một dòng <code>held</code> dưới khoá đó buộc <code>_claim_or_reuse</code> và mọi nơi đọc ledger hiểu thêm một trạng thái), CHECK của <code>status</code> thuộc module khác (<code>mcp_schema_ddl</code>), và chuyển giao không phải lời gọi công cụ. Bảng riêng: một dòng mỗi (tenant, run, bước, loại), vocab <code>kind</code> ở <code>_status_vocab</code> (= <code>run_faults.DOORS</code>), cùng migration <code>approvals_ticket_guard</code>.</li>
+      <li><b>Ghi trên connection riêng, không bao giờ raise:</b> transaction của cửa rollback khi cửa raise (<code>store._conn</code> rollback-on-error), nên ghi chung sẽ mất; ghi lỗi không được làm hỏng việc giữ (R-7). <code>WHERE EXISTS (runs)</code> để một trial rollback-only (<code>activity_uow</code>) không để lại dòng của một run không tồn tại (đếm <code>no_run</code>).</li>
+      <li><b>«Đã tra được» lấy từ ledger</b> (<code>tool_invocations.response_redacted</code>, mọi lời gọi <code>succeeded</code> của run) chứ không từ <code>run_steps.outputs_json</code> (chưa redact). Ledger không lưu tác dụng của lời gọi, nên cờ <code>write</code> đọc lại chính sách hiện tại (<code>resolve_tool_policy</code>); lệnh ghi đã đi ra trước lỗi vẫn hiện ở khối này với nhãn «Đã gửi ra ngoài» để AMS không làm lại.</li>
+      <li><b>Quy trình đích của chuyển giao bị giữ</b> là giá trị bước khai (<code>target_workflow</code> trước <code>allowed_target</code> / <code>tenant_instance</code>), vì cửa giữ đứng trước bước phân giải đích (D-2: ngay sau khi đọc run cha).</li>
+    </ul>
+
+    <h3>Technology verification (G3)</h3>
+    <p>Không thêm thư viện. Phiên viết spec không chạy được shell nên chưa gọi <code>pip index versions</code> / <code>npm view</code> / Context7 ⇒ cột Latest ghi <b>unverified</b>; T-1 chạy lại và ghi số thật vào bảng này trước khi code.</p>
+    <table>
+      <tr><th>Library</th><th>Version used (đọc từ file khoá)</th><th>Latest</th><th>Pattern dùng</th><th>Status</th></tr>
+      <tr><td>temporalio</td><td>==1.36.1 (<code>services/requirements.txt:99</code>, ghi "latest per pip index 2026-11-18")</td><td>unverified</td><td><code>client.start_workflow</code> + <code>WorkflowIDReusePolicy.REJECT_DUPLICATE</code> như <code>dispatch_spawned</code></td><td class="warn">unverified</td></tr>
+      <tr><td>fastapi</td><td>&gt;=0.110</td><td>unverified</td><td><code>APIRouter</code> + <code>Depends</code>, body Pydantic v2 <code>field_validator</code></td><td class="warn">unverified</td></tr>
+      <tr><td>pydantic</td><td>&gt;=2.5</td><td>unverified</td><td>v2 API (không dùng <code>validator</code> v1)</td><td class="warn">unverified</td></tr>
+      <tr><td>psycopg</td><td>[binary]&gt;=3.2</td><td>unverified</td><td>tham số hoá, <code>conn.transaction()</code> SAVEPOINT</td><td class="warn">unverified</td></tr>
+      <tr><td>react</td><td>^19.3.1</td><td>unverified</td><td>function component + hook</td><td class="warn">unverified</td></tr>
+      <tr><td>@tanstack/react-query</td><td>^5.104.5</td><td>unverified</td><td><code>useQuery</code>/<code>useMutation</code> v5, <code>invalidateQueries</code></td><td class="warn">unverified</td></tr>
+      <tr><td>react-router-dom</td><td>^6.28.0</td><td>unverified</td><td><code>useSearchParams</code> (đã dùng ở <code>useApprovalFilters</code>)</td><td class="warn">unverified</td></tr>
+      <tr><td>vitest</td><td>^3.2.0</td><td>unverified</td><td>như test hiện có</td><td class="warn">unverified</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ TASKS ═══════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p><b>DAG:</b> Stage 1 = S1 ∥ S2 ∥ S3 (không chồng file; bảng dưới liệt kê file từng task) → Stage 2 = S4 (đọc handoff của S1–S3) → Stage 3 = S5 → Stage 4 = S6. Orchestrator: <code>docs/_handoff/approvals-rejected-block-failed-runs.md</code>; mỗi stage ghi <code>docs/_handoff/approvals-rejected-block-failed-runs-stage-N-done.md</code>. Migration (cả hai bảng + 2 cột ledger) do S1 sở hữu; S2 viết code dùng bảng <code>auto_run_failures</code>/cột mới, gate của S2 chạy sau khi file của S1 đã có trong worktree.</p>
+    <table>
+      <tr><th>ID</th><th>Task · FILES TO WRITE</th><th>Depends</th><th>Exit gate (lệnh)</th><th>Status</th></tr>
+      <tr><td>T-1<br><span class="tag">S1</span></td><td><b>Chặn ticket bị từ chối (R-1, R-7).</b> Freshness G3 (cập nhật bảng §Design). Files: <code>services/runtime/migrations/approvals_ticket_guard.py</code> <span class="new">mới</span>, <code>migrations/__init__.py</code>, <code>migrations/_status_vocab.py</code>, <code>services/runtime/run_lineage.py</code> <span class="new">mới</span> (<code>ticket_root</code>), <code>services/runtime/triggers/ticket_scan_block.py</code> <span class="new">mới</span> (<code>block_on_rejection</code>, <code>blocked_keys</code>, <code>release</code>), <code>services/runtime/store.py</code> (hook trong <code>_apply_decision</code>), <code>triggers/ticket_poll.py</code>, <code>factory_metrics.py</code>, test <code>services/tests/test_ticket_scan_block.py</code> <span class="new">mới</span>. Test: chặn khi từ chối ở run gốc và ở run con (handoff 2 tầng); không chặn khi <code>cancelled</code>, khi run tay, khi duyệt; poll bỏ ticket bị chặn ở trigger khác của cùng tenant; không ảnh hưởng tenant khác; từ chối lần 2 không thêm dòng; lỗi ghi chặn không lăn ngược quyết định; migration chạy 2 lần.</td><td>—</td><td><code>bash scripts/test-eks.sh services/tests/test_ticket_scan_block.py services/tests/test_dwf_trigger_ticket_poll.py services/tests/test_ticket_poll_open_run_dedupe.py services/tests/test_governance_policy_enforcement.py services/tests/test_fresh_db_migrate_pg.py -o addopts=''</code> xanh · <code>ruff check</code> các file trên sạch · <code>wc -l services/runtime/store.py</code> ≤ 956</td><td>🔶</td></tr>
+      <tr><td>T-2<br><span class="tag">S2</span></td><td><b>Ghi nhận + phân loại lỗi, giữ lệnh ghi, dòng lỗi (R-3, R-5 phía runtime).</b> Files: <code>services/runtime/run_faults.py</code> <span class="new">mới</span> (bảng phân loại, <code>system_faults</code>, <code>assert_no_system_fault</code>, metric held), <code>services/runtime/auto_run_failure.py</code> <span class="new">mới</span> (<code>on_run_finished</code>, <code>TICKET_MONITOR_SOURCE</code> đọc <code>run_steps</code> của run gốc, <code>hint_code</code>/<code>hint_system</code>/<code>hint_person</code>), <code>activities/mcp_call.py</code> (<code>_finish</code> + cửa ghi), <code>activities/handoff.py</code> (cửa handoff), <code>run_waits.py</code> (gọi hook), <code>triggers/workflows.py</code> (<code>NON_RETRYABLE</code>), test <code>services/tests/test_run_faults.py</code> + <code>test_auto_run_failure.py</code> <span class="new">mới</span>. Test: mỗi lớp của bảng (test ghim tập mã với <code>MCP_CALL_REASONS</code>/<code>MCP_CALL_CODES</code>; <code>invalid_arguments</code>/<code>conflict</code> ⇒ business; <code>pat_missing</code>/<code>sso_relogin</code> ⇒ system + đúng <code>hint_code</code>); ca INC-03.1 dựng lại bằng fixture theo shape của pack (<code>wf_ams_inc_03_1</code> bước <code>s03a_get_order_history</code>, <code>lc-rsa-order-read.getOrderHistory</code>, <code>for_each</code> <code>continue</code>; ledger có <code>step_id</code> <code>s03a_get_order_history[0]</code> <code>failed</code> <code>error_reason=schema</code>, câu "Kết quả trả về không đạt lược đồ tại shipment: …" → handoff W1-04 bị giữ, 0 lời gọi ghi, run <code>failed</code> thay vì <code>degraded</code> như run thật, 1 dòng <code>open</code>); run <code>awaiting_login</code> cùng ticket (OQ-2) ⇒ dòng có <code>hint_code</code>; <code>upstream_forbidden</code> → vẫn handoff; đọc degrade → không giữ; Monitor: run gốc có bước <code>mcp_jira_jira_get_issue</code> succeeded ⇒ dòng có <code>monitor_email</code>, bước đó lỗi/thiếu ⇒ NULL; vòng đời a–c; mỗi nhóm có test đỏ khi bỏ fix. Kiểm bằng một câu SQL qua Job trên DB dev rằng <code>run_steps.outputs_json.monitor_email</code> có giá trị cho bước <code>s01a_jira_get_issue</code> của một run W1-01 thật (đã kiểm 2026-11-20, <code>docs/_handoff/approvals-rejected-block-failed-runs-db-checks.md</code>: <code>run_steps.skill_id</code>/<code>inputs_json</code> NULL ở mọi dòng nên <code>step_id</code> tìm qua <code>tool_invocations</code>, D-4), ghi kết quả vào handoff (sai shape ⇒ dừng, báo B trước khi đổi nguồn). Chạy các test pack AMS hiện có và cập nhật kỳ vọng nào đang mã hoá "lỗi hệ thống ⇒ comment" (đổi hành vi theo spec, ghi từng test vào handoff).</td><td>T-1 (migration có trong worktree)</td><td><code>bash scripts/test-eks.sh services/tests/test_run_faults.py services/tests/test_auto_run_failure.py services/tests/test_mcp_call_activity.py services/tests/test_mcp_call_approval_audit.py services/tests/test_dwf_handoff.py services/tests/test_dwf_debt_handoff_executor.py -o addopts=''</code> xanh · <code>bash scripts/test-eks.sh services/tests -k "ams or handoff or for_each" -n 8</code>: danh sách đỏ ⊆ danh sách đỏ của merge-base · <code>ruff check</code> sạch</td><td>🔶</td></tr>
+      <tr><td>T-3<br><span class="tag">S3</span></td><td><b>Quyền xem (R-6).</b> Files: <code>services/api/_approval_scope.py</code> <span class="new">mới</span>, <code>services/api/permissions.py</code> (<code>approvals.view_domain</code>, <code>approvals.failed_runs.act</code>), <code>services/api/routes_approvals.py</code> (<code>_visible_rows</code>), test <code>services/tests/test_approval_scope.py</code> <span class="new">mới</span>, <code>services/tests/test_rbac_matrix.py</code>, <code>services/tests/test_approval_filters.py</code> (người xem đổi sang principal đúng R-6, assertion lọc giữ nguyên). Kiểm <code>workflows.domain</code> của quy trình AMS trên DB dev (một câu SQL đọc qua Job) và ghi kết quả vào handoff. Test: admin/lead/auditor/người thường × đã duyệt/đã từ chối/cancelled/pending; người thường thấy dòng lỗi khi <code>monitor_email</code> khớp <code>p.email</code> (không phân biệt hoa/thường), không thấy khi NULL; <code>can_release</code> (admin, lead domain, người từ chối = true; auditor, người khác = false) và <code>can_act</code>; tab Chờ duyệt không đổi (so kết quả với <code>only_assigned</code> cũ); facets không lộ phiếu ngoài phạm vi; không qua tenant.</td><td>—</td><td><code>bash scripts/test-eks.sh services/tests/test_approval_scope.py services/tests/test_rbac_matrix.py services/tests/test_approval_filters.py services/tests/test_approval_assigned_sub.py services/tests/test_approval_run_ended.py -o addopts=''</code> xanh (đỏ có sẵn trên <code>ci</code> phải trùng danh sách baseline) · <code>wc -l services/api/routes_approvals.py</code> ≤ 400</td><td>🔶</td></tr>
+      <tr><td>T-4<br><span class="tag">S4</span></td><td><b>API (R-2, R-4, R-5 nút).</b> Files: <code>services/api/routes_approval_failed_runs.py</code> <span class="new">mới</span>, <code>services/api/_approval_scan_block.py</code> <span class="new">mới</span>, <code>services/runtime/triggers/failed_run_rerun.py</code> <span class="new">mới</span>, <code>services/api/routes_approvals.py</code> (include + enrich), test <code>services/tests/test_routes_approval_failed_runs.py</code> + <code>test_approval_scan_block_api.py</code> <span class="new">mới</span>. Test: list/detail theo quyền (404 ngoài phạm vi); rerun/resolve/release không có quyền ⇒ 403; release không mint run; rerun idempotent (bấm 2 lần ⇒ 1 run), rerun khi đích chưa sẵn sàng ⇒ 409, dòng vẫn <code>open</code>; resolve thiếu note ⇒ 422; release ghi audit, lần 2 no-op; <code>scan_block</code> có trên phiếu rejected.</td><td>T-1, T-2, T-3</td><td><code>bash scripts/test-eks.sh services/tests/test_routes_approval_failed_runs.py services/tests/test_approval_scan_block_api.py services/tests/test_approval_scope.py -o addopts=''</code> xanh · <code>wc -l services/api/routes_approvals.py</code> ≤ 400 · <code>make contracts-check</code> xanh</td><td>🔶</td></tr>
+      <tr><td>T-5<br><span class="tag">S5</span></td><td><b>FE + i18n + user guide (R-2, R-4, R-5, R-8).</b> Files: <code>services/ui-v2/src/lib/failedRunsApi.ts</code> <span class="new">mới</span>, <code>lib/approvalsApi.ts</code> (kiểu <code>scan_block</code> + <code>releaseScanBlock</code>), <code>lib/approvalFilters.ts</code> (<code>ApprovalTabId</code> + <code>"failed"</code>), <code>lib/useApprovalFilters.ts</code> (<code>TAB_IDS</code>), <code>pages/Approvals.tsx</code>, <code>components/approvals/FailedRunsPanel.tsx</code> (+ <code>.messages.ts</code>), <code>FailedRunDetailDialog.tsx</code>, <code>FailedRunResolveDialog.tsx</code>, <code>TicketScanBlockAction.tsx</code> <span class="new">mới</span>, <code>components/approvals/ApprovalList.tsx</code> (gắn action), test vitest cạnh từng file, <code>src/i18n/en/work.json</code>, <code>src/i18n/vi.json</code> (<code>npm run i18n:extract</code>), <code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code>. Vitest: nút chỉ hiện khi <code>can_release</code>/<code>can_act</code>; dòng <code>hint_code=pat</code> có link <code>connectionsPathFor(hint_system)</code>, <code>hint_code=sso</code> có câu đăng nhập lại.</td><td>T-4</td><td><code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npx vitest run src/pages/Approvals.test.tsx src/components/approvals src/lib</code> xanh · <code>wc -l src/pages/Approvals.tsx</code> ≤ 300 · <code>wc -l</code> mỗi <code>.tsx</code> mới ≤ 300</td><td>🔶</td></tr>
+      <tr><td>T-7<br><span class="tag">S5b</span></td><td><b>Chi tiết ba khối: đã tra được · lỗi · đã giữ lại (R-3 e, R-4, R-5 h; B chốt 2026-11-20, #2352).</b> Files: <code>services/runtime/run_held_writes.py</code> <span class="new">mới</span>, <code>services/runtime/run_faults.py</code> (<code>held=</code>, <code>request=</code>), <code>activities/mcp_call.py</code> (truyền <code>request_redacted</code>, 0 dòng ròng), <code>activities/handoff.py</code> (<code>_hold_system_fault</code> nhận payload), <code>migrations/approvals_ticket_guard.py</code> + <code>_status_vocab.py</code> (bảng <code>run_held_writes</code>), <code>services/api/routes_approval_failed_runs.py</code> (detail), <code>services/tests/_golden_fake_faults.py</code> + <code>_golden_fake_engine.py</code> (ledger giả ghi lệnh bị giữ), test <code>services/tests/test_run_held_writes.py</code> <span class="new">mới</span>, <code>test_routes_approval_failed_runs.py</code>, ba test pack đổi kỳ vọng theo luật A (<code>test_ams_log_trace_oms_steps::test_a_failed_attachment_holds_the_comment_and_keeps_its_text_for_ams</code> — tên cũ <code>…_still_comments_and_says_it_is_not_attached</code>; <code>test_s3_w2_inc08_orders::test_a_failed_read_still_concludes_the_other_orders_but_holds_the_handoff_with_its_note</code> — tên cũ <code>…_is_one_unresolved_line_and_the_other_orders_still_conclude</code>; <code>::test_the_chat_conclusion_card_lists_every_order</code>) + <code>test_ams_2102_log_trace_followups.py</code> (chữ ký <code>_live</code>); FE <code>lib/failedRunsApi.ts</code>, <code>components/approvals/FailedRunEvidence.tsx</code> <span class="new">mới</span>, <code>FailedRunDetailDialog.tsx</code> (+ test), <code>FailedRunsPanel.messages.ts</code>, <code>FailedRunsPanel.test.tsx</code> (kiểu), <code>src/i18n/en/work.json</code>, <code>src/i18n/vi.json</code>, hai user guide (mục Chạy lỗi: ba khối + câu 409 <code>ticket_scan_blocked</code>).</td><td>T-5</td><td><code>bash scripts/test-eks.sh services/tests/test_run_held_writes.py services/tests/test_run_faults.py services/tests/test_routes_approval_failed_runs.py services/tests/test_ams_log_trace_oms_steps.py services/tests/test_ams_2102_log_trace_followups.py services/tests/test_s3_w2_inc08_orders.py services/tests/test_mcp_mock_aegis_grants.py services/tests/test_ticket_scan_block.py services/tests/test_fresh_db_migrate_pg.py -o addopts=''</code> xanh · <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npx vitest run src/components/approvals</code> xanh · <code>grep -c '^' services/runtime/activities/mcp_call.py</code> ≤ 500</td><td>🔶</td></tr>
+      <tr><td>T-6<br><span class="tag">S6</span></td><td><b>Real E2E + review + scan.</b> <code>./scripts/deploy-fast.sh api worker ui-v2</code>; E2E qua <code>https://ci-agentos.frt.vn</code> (đăng nhập thật qua BFF, không dev-auth): (1) từ chối phiếu của một ticket TEST ⇒ poll kế tiếp có <code>skipped_rejected</code> trong audit, không run mới; "Cho quét lại" ⇒ cập nhật ticket ⇒ có run mới; (2) dựng một lỗi hệ thống thật (vd tool mock trả sai lược đồ trên <code>mcp-mocks</code>) ⇒ không comment trên ticket, có dòng Chạy lỗi; Chạy lại / Đã xử lý tay; (3) đăng nhập 3 tài khoản (admin, ams.lead, nhân viên) so phạm vi xem và nút hiện; (4) ca hồi quy <code>TADS-67321</code> (§Verification V-9). Senior review G8 tới 0 P0–P3; secret scan G9; đồng bộ issue #2352 + §Tasks.</td><td>T-5</td><td><code>bash scripts/e2e-local.sh --only &lt;lane mới hoặc lane approvals&gt;</code> PASS · <code>bash scripts/dc/check.sh</code> xanh · <code>bash scripts/secret-scan.sh --all</code> sạch · <code>git diff --stat $(git merge-base origin/ci HEAD)</code> chỉ chứa file trong bảng này</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Không commit trong stage (G4.2); commit chỉ sau khi B test và xác nhận (P8.1).</p>
+  </section>
+
+  <!-- ═══════════════════════ VERIFICATION ═══════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Cách kiểm</th><th>Ở đâu</th></tr>
+      <tr><td>R-1</td><td>Test PG: từ chối ở run gốc và run con 2 tầng ⇒ 1 dòng <code>active</code>; <code>cancelled</code> / run tay / duyệt ⇒ 0; poll ⇒ không mint, <code>skipped_rejected</code> trong audit + metric. E2E bước (1).</td><td>T-1, T-6</td></tr>
+      <tr><td>R-2</td><td>Test API release + audit + no-op lần 2; vitest nút và nhãn; E2E bước (1).</td><td>T-4, T-5, T-6</td></tr>
+      <tr><td>R-3</td><td>Test bảng phân loại ghim với bộ mã của hub; ca INC-03.1 dựng lại: 0 lời gọi ghi trong <code>tool_invocations</code> sau lỗi <code>schema</code> ở <code>s03a_get_order_history</code>, run <code>failed</code> mã <code>SystemFaultHeld</code>; <code>upstream_forbidden</code>, <code>invalid_arguments</code> vẫn chuyển giao; lỗi chờ người bị giữ và có <code>hint_code</code>. Ca thật <code>TADS-67321</code>: V-9. Đo outcome (a) trên DB dev sau E2E: câu SQL đếm run có lỗi lớp system mà vẫn có lời gọi ghi <code>succeeded</code> sau thời điểm lỗi = 0.</td><td>T-2, T-6</td></tr>
+      <tr><td>R-4</td><td>Vitest <code>FailedRunsPanel</code> (link, câu tóm tắt theo mã, hướng dẫn xử lý <code>pat</code>/<code>sso</code>, chi tiết); E2E bước (2).</td><td>T-5, T-6</td></tr>
+      <tr><td>R-5</td><td>Test vòng đời a–f trên PG (lỗi → lỗi, lỗi → qua, chạy lại → lỗi/qua, xử lý tay, không làm gì); lịch sử còn đủ trong <code>auto_run_failures</code>.</td><td>T-2, T-4</td></tr>
+      <tr><td>R-6</td><td>Ma trận test 4 loại người xem × 4 status; so tab Chờ duyệt với kết quả <code>only_assigned</code> cũ (giống hệt); E2E bước (3).</td><td>T-3, T-6</td></tr>
+      <tr><td>R-7</td><td>Test: lỗi ghi chặn / ghi dòng lỗi (DB lỗi giả) ⇒ quyết định và status run vẫn còn, metric <code>error</code> tăng; đọc bảng chặn lỗi ⇒ poll raise, không mint.</td><td>T-1, T-2</td></tr>
+      <tr><td>R-8</td><td><code>npm run check:fe</code> (eslint, token, i18n cân bằng, tsc); <code>wc -l</code> theo budget; hai user guide có mục mới.</td><td>T-5</td></tr>
+    </table>
+    <p>Migration chạy 2 lần không lỗi (<code>test_fresh_db_migrate_pg.py</code>). Đỏ có sẵn trên <code>ci</code> so <b>danh sách</b> với baseline sạch, không so số (P2.2).</p>
+    <h3>V-9. Ca hồi quy thật <code>TADS-67321</code> (OQ-9, S6)</h3>
+    <p>Ticket <code>TADS-67321</code> (https://reqs.frt.vn/browse/TADS-67321), use case INC-03.1 <code>wf_ams_inc_03_1</code> "Đơn hàng TTOL thành công không đẩy thẳng shop", bị comment "Chưa tra được" vì bước <code>s03a_get_order_history</code> (<code>lc-rsa-order-read.getOrderHistory</code>) nhận <code>shipment</code> có 4 trường ngoài lược đồ đã lưu (<code>carrierCode</code>, <code>deliveryId</code>, <code>planningId</code>, <code>statusCodeCurrent</code>). Đã kiểm trên DB dev EKS (2026-11-20): 7 run <code>wf_ams_inc_03_1</code> tenant <code>long_chau</code> cho ticket này, đa số <code>degraded</code>, một <code>awaiting_login</code>. S6 làm tiếp trên dev EKS (Job đọc DB, <code>--context eks-agentos-dev</code>, chỉ đọc):</p>
+    <ol>
+      <li><b>Tra run thật:</b> <code>run_spawns</code> <code>origin='ticket'</code>, <code>item_key='TADS-67321'</code> ⇒ run gốc W1-01; đi xuống theo <code>runs.parent_run_id</code> tới 7 run <code>wf_ams_inc_03_1</code> và run W1-04 đã comment. Ghi run id vào handoff stage 4.</li>
+      <li><b>Xác nhận nguyên nhân khớp fixture:</b> <code>tool_invocations</code> của các run <code>degraded</code> có dòng <code>step_id</code> <code>s03a_get_order_history[i]</code>, server <code>lc-rsa-order-read</code>, tool <code>getOrderHistory</code>, <code>status='failed'</code>, <code>error_reason='schema'</code>; run W1-04 có lời gọi ghi comment <code>succeeded</code> sau thời điểm đó. Run thật kết thúc <code>degraded</code> (không phải <code>failed</code>) vì <code>on_item_error: "continue"</code>: bộ phân loại phải thấy lỗi từ ledger chứ không từ status run (D-3 "Lỗi = … hoặc <code>system_faults</code> khác rỗng"). Không khớp (vd lỗi là mã khác) ⇒ sửa fixture của T-2 theo dữ liệu thật và chạy lại gate T-2.</li>
+      <li><b>Chạy bộ phân loại trên dữ liệu thật:</b> <code>run_faults.system_faults(&lt;run INC-03.1 degraded&gt;)</code> trả ≥1 lỗi lớp system; <code>assert_no_system_fault</code> raise cho run đó (gọi hàm đọc, không gửi gì). Run <code>awaiting_login</code> của cùng ticket là ca minh hoạ OQ-2: lỗi chờ người ⇒ lớp system nhóm <code>needs_person</code>, có <code>hint_code</code>. Kiểm Monitor: <code>run_steps</code> bước <code>s01a_jira_get_issue</code> của run gốc có <code>outputs_json.monitor_email</code>.</li>
+      <li><b>Không bấm "Chạy lại" trên ticket thật</b> nếu chưa có B đồng ý: #2348 (spec <code>mcp-output-unknown-fields</code>, <code>mcp_arg_validate</code> bỏ trường thừa của tool đọc trước khi kiểm lược đồ, test <code>test_mcp_output_unknown_fields.py</code>) đã xử lý đúng loại lỗi này, nên lượt chạy lại có thể chạy qua và comment thật vào <code>TADS-67321</code> (thao tác khó hoàn tác). Đường đầu-cuối được chứng minh trên ticket TEST với <code>mcp-mocks</code> (T-6 bước 2).</li>
+    </ol>
+    <p class="muted">Không phải port ⇒ không có bảng "So với bản gốc".</p>
+  </section>
+
+  <!-- ═══════════════════════ OPEN QUESTIONS ═══════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất mặc định (bản nháp)</th><th>Kết luận</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td><b>"Monitor của ticket" lấy từ đâu?</b> Pack AMS đọc Monitor bằng <code>jira_get_issue.monitor_name</code> (username Jira). Chưa kiểm: item của <code>jira_search</code> (thứ nằm trong <code>inputs.ticket</code> của run gốc) có <code>monitor_name</code> không; username Jira có trùng username đăng nhập cổng không. Monitor đổi sau khi dòng mở thì sao?</td><td>Trigger khai <code>monitor_field: "monitor_name"</code>; khớp với username hoặc email người xem; lấy giá trị lúc mở dòng (lần lỗi sau cập nhật). Nếu <code>jira_search</code> không trả trường này: lấy từ output bước <code>jira_get_issue</code> đầu tiên của chuỗi (cần B đồng ý vì gắn với tên bước của pack).</td><td><span class="ok">Chốt:</span> lấy đúng cách W1-01 — bước <code>s01a_jira_get_issue</code> (skill <code>mcp_jira_jira_get_issue@1.0.3</code>, tool <code>jira.jira_get_issue</code>, <code>issue_key=${ticket.key}</code>), trường <code>monitor_email</code> (+ <code>monitor_name</code> để hiện), đọc từ <code>run_steps.outputs_json</code> của run gốc, tìm <code>step_id</code> qua <code>tool_invocations</code> theo skill (không theo tên bước, không dùng <code>run_steps.skill_id</code>/<code>inputs_json</code> vì NULL); khớp với <code>Principal.email</code>; giá trị lúc mở dòng. Item <code>jira_search</code> không có Monitor (đã đọc input <code>ticket</code> của W1-01). Bỏ <code>monitor_field</code>. D-4, B-7.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-2</td><td>Mã chờ người (<code>auth</code>, <code>sso_required</code>, <code>pat_missing</code>, <code>session_expired</code>…) và <code>invalid_arguments</code>/<code>conflict</code> thuộc lớp nào?</td><td>Chờ người ⇒ system (không comment, dòng lỗi nhãn "Thiếu đăng nhập / PAT"); <code>invalid_arguments</code>, <code>conflict</code> ⇒ business.</td><td><span class="ok">Chốt:</span> chưa đăng nhập / thiếu PAT / hết phiên ⇒ lỗi hệ thống (giữ lệnh ghi), dòng Chạy lỗi kèm hướng dẫn xử lý: PAT ⇒ link "Kết nối của tôi" <code>/my-connections?system=&lt;server&gt;</code> (<code>connectionsPathFor</code>); phiên công ty ⇒ "đăng xuất rồi đăng nhập lại bằng tài khoản công ty". <code>invalid_arguments</code>/<code>conflict</code> ⇒ business. D-2, D-3, R-3, R-4. Ca minh hoạ thật: run <code>wf_ams_inc_03_1</code> <code>awaiting_login</code> của <code>TADS-67321</code> (DB dev EKS, V-9).</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-3</td><td>Đọc khai báo degrade (<code>on_tool_error = "degrade"</code>) có tính là lỗi hệ thống không?</td><td>Không (pack đã khai là chi tiết phụ).</td><td><span class="ok">Chốt:</span> degrade KHÔNG tính lỗi hệ thống. R-3(c), D-2.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-4</td><td>Giữ lại MỌI lệnh ghi MCP + handoff sau lỗi hệ thống, hay chỉ comment vào ticket? Có bước nào cần được ghi dù có lỗi (vd chuyển trạng thái ticket)?</td><td>Mọi lệnh ghi + handoff; không có cờ miễn trừ cho tới khi B nêu ca cụ thể.</td><td><span class="ok">Chốt (phương án A):</span> sau lỗi hệ thống DỪNG mọi lệnh ghi MCP + handoff — không comment, không chuyển trạng thái, không chuyển ticket; không có cờ miễn trừ. R-3(a), D-2.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-5</td><td>"Cho quét lại" chỉ mở chặn (ticket chạy lại khi nó cập nhật trên Jira), hay mở chặn và chạy ngay?</td><td>Chỉ mở chặn.</td><td><span class="ok">Chốt:</span> chỉ mở chặn. R-2, D-1.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-6</td><td>Ai được bấm "Cho quét lại", "Chạy lại", "Đã xử lý tay"? <code>ams.auditor</code> chỉ xem?</td><td>"Cho quét lại": admin, lead của domain, người đã từ chối. "Chạy lại"/"Đã xử lý tay": người thấy dòng và có <code>approvals.failed_runs.act</code> (mặc định <code>ams.lead</code>, <code>ams.operator</code>, <code>ams.approver</code>; admin luôn được). Auditor chỉ xem.</td><td><span class="ok">Chốt:</span> "Cho quét lại" chỉ hiện với admin, lead, người đã từ chối (<code>scan_block.can_release</code>). "Chạy lại"/"Đã xử lý tay": chỉ người thấy dòng (gồm admin) và có quyền act như đề xuất (<code>can_act</code>). R-2, R-5(g), D-4, API.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-7</td><td>"Thấy của mọi người có vai ams.*" hiểu là phiếu/dòng thuộc <b>quy trình mảng ams</b> (<code>workflows.domain</code>)? Nền tảng không lưu role của người quyết. Tab "Tất cả" và phiếu <code>cancelled</code> theo luật nào?</td><td>Theo domain của quy trình; Tất cả = pending (luật cũ) ∪ đã quyết (luật mới); <code>cancelled</code> theo luật đã quyết.</td><td><span class="ok">Chốt:</span> chấp nhận mặc định.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-8</td><td>Phiếu bị từ chối tự động (người quyết <code>system:*</code>, nếu có đường như vậy) có tạo chặn không? Đã grep: đường tự động hiện thấy (<code>executor_governance</code>, <code>workflow.py:317</code>) chỉ <b>duyệt</b>.</td><td>Có — yêu cầu nói "phiếu status rejected", không phân biệt người quyết.</td><td><span class="ok">Chốt:</span> chấp nhận mặc định.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-9</td><td>Ca thật INC-03.1 "lỗi lược đồ shipment": cần run id / mã ticket để dựng fixture hồi quy. Changelog pack ghi <code>lc-shipment-read</code> thuộc INC-06.1 (#2025), còn INC-03.1 đọc <code>lc-payment-read</code>/<code>lc-rsa-order-read</code>.</td><td>S2 dựng fixture theo cơ chế (đọc trả <code>reason=schema</code> trong <code>for_each continue</code> → handoff W1-04); B gửi run id thật để S6 kiểm lại trên dữ liệu thật.</td><td><span class="ok">Chốt:</span> ca thật là <code>TADS-67321</code>, thuộc <b>INC-03.1</b> (<code>wf_ams_inc_03_1</code>, "Đơn hàng TTOL thành công không đẩy thẳng shop", thanh toán online CK) — đúng như câu hỏi gốc; kết luận ở Pass 2 đổi sang INC-06.1 là <b>sai</b>, đã sửa lại. Lỗi ở bước <code>s03a_get_order_history</code> (skill <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code>, <code>lc-rsa-order-read.getOrderHistory</code>, <code>for_each</code> <code>continue</code>): trường con <code>shipment</code> của output có <code>carrierCode</code>, <code>deliveryId</code>, <code>planningId</code>, <code>statusCodeCurrent</code> mà lược đồ đã lưu đóng (<code>additionalProperties: false</code>) ⇒ <code>reason=schema</code>. Đã kiểm DB dev EKS: 7 run <code>wf_ams_inc_03_1</code> tenant <code>long_chau</code> cho ticket này (đa số <code>degraded</code>, một <code>awaiting_login</code> = ca minh hoạ OQ-2). Đã sửa Context, R-3, wireframe, T-2, §Verification R-3 + V-9.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-10</td><td>"Chạy lại" chạy lại quy trình của run lỗi (vd W1-04 hoặc W2) hay chạy lại từ run gốc W1?</td><td>Quy trình của run lỗi, cùng inputs.</td><td><span class="ok">Chốt:</span> chấp nhận mặc định.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-11</td><td>Một dòng hiện cho mỗi (ticket, trigger gốc) hay mỗi ticket (gộp mọi trigger)?</td><td>Mỗi (tenant, ticket, trigger gốc).</td><td><span class="ok">Chốt:</span> chấp nhận mặc định.</td><td>2026-11-20</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ REFERENCES ═══════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue GitLab <code>#2352</code> (yêu cầu R1–R4 của B).</li>
+      <li>Runtime: <code>services/runtime/triggers/ticket_poll.py</code>, <code>triggers/spawn.py</code>, <code>triggers/workflows.py</code>, <code>triggers/targets.py</code>, <code>migrations/trigger_cursor.py</code>, <code>store.py</code> (<code>decide_approval</code>, <code>_apply_decision</code>, <code>set_run_status</code>), <code>run_waits.py</code>, <code>run_outcome.py</code>, <code>dag_scheduler.py::_settle_approval</code>, <code>step_for_each.py</code>, <code>workflow_step_policy.py</code> (<code>MCP_CALL_REASONS</code>, <code>MCP_CALL_CODES</code>, <code>item_error_fields</code>), <code>activities/mcp_call.py</code>, <code>activities/handoff.py</code>, <code>tools/mcp_soft_read.py</code>, <code>workers/membership.py</code> (<code>visible_approvals</code>, <code>is_admin</code>).</li>
+      <li>API: <code>services/api/routes_approvals.py</code>, <code>_approval_visibility.py</code>, <code>_approval_run_ended.py</code>, <code>_approval_filters.py</code>, <code>_approval_actor_ready.py</code>, <code>permissions.py</code>, <code>authz_evaluator.py::principal_pairs</code>, <code>legacy_role_map.py</code>, <code>routes_feedback.py</code>, <code>config_integrations.py::get_ticket_browse_url</code>.</li>
+      <li>FE: <code>services/ui-v2/src/pages/Approvals.tsx</code>, <code>lib/useApprovalFilters.ts</code>, <code>lib/approvalFilters.ts</code>, <code>lib/approvalsApi.ts</code>, <code>components/approvals/</code>, <code>lib/nav.ts</code>.</li>
+      <li>Pack: <code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> (changelog #2158, #2212; kết luận <code>lookup_error</code>), <code>ams-w1-ticket-coordination.json</code> (trigger ticket của W1-01, <code>definition.domain = "ams"</code>; bước <code>s01a_jira_get_issue</code> đọc Monitor, <code>s07d_fields</code>, <code>s05_jira_add_comment</code> <code>actor_from</code>), <code>library-atlassian-aegis.json</code> (output <code>monitor_name</code>, <code>monitor_email</code> của <code>mcp_jira_jira_get_issue</code>), <code>library-ams-intake.json</code> (<code>ams_ticket_fields_plan@1.1.0</code>), <code>authoring/fragments/wf_ams_inc_06_1.json</code> (INC-06.1 — chỉ để đối chiếu, không phải ca của OQ-9), <code>library-lc.json</code> (skill <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code>, output <code>shipment</code> kiểu object; changelog 1.8.0: <code>shipment</code> thêm 4 trường), <code>tools/mcp_mock/fixtures/lc-rsa-order-read.json</code> (lược đồ <code>getOrderHistory</code>), <code>tools/mcp_arg_validate.py</code> (câu "… không đạt lược đồ tại …", <code>reason="schema"</code>), <code>services/tests/test_mcp_output_unknown_fields.py</code> (#2348). Code Monitor ↔ người dùng: <code>tools/mcp_actor_subject.py::actor_subject</code>, <code>directory_subject.py::subject_of</code>, <code>step_for_each.py::actor_sub_of</code>; <code>services/api/auth.py::Principal.email</code>; FE <code>lib/approvalActorReadiness.ts::connectionsPathFor</code>; câu đăng nhập lại <code>tools/mcp_requester_identity.py</code>.</li>
+      <li>Spec liên quan: <code>approvals-filter.html</code>, <code>ams-w1-auto-access-monitor.html</code> (R-8, R-21), <code>ams-w1-02-single-card.html</code>, <code>ams-inc-03-1-aegis.html</code>, <code>digital-worker-factory.html</code> (T-5/T-6).</li>
+      <li>Rules: G0, G1, G2, G4, G5, G6 (fail-closed), G10, G11; P1, P3.3, P4, P8.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ REVIEWER LOG ═══════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-20</h3>
+    <p>M tự soát bản nháp (chưa có senior review, chưa có code). Đã kiểm bằng đọc/grep: mọi file, hàm, bảng, cột nêu "có sẵn" trong §Design tồn tại trên worktree; những thứ chưa có đều gắn nhãn "mới". Chưa kiểm được: phiên bản mới nhất của thư viện (shell không chạy được trong phiên này ⇒ <b>unverified</b>, T-1 làm); giá trị thật của <code>workflows.domain</code> trên DB dev (T-3); trường Monitor trong item <code>jira_search</code> (OQ-1); số dòng hiện tại của <code>store.py</code> so với ceiling 956 (T-1). Verdict: chờ B duyệt và trả lời OQ.</p>
+    <h3>Pass 2 — 2026-11-20</h3>
+    <p>M cập nhật theo câu trả lời của B cho OQ-1…OQ-11 (chỉ sửa spec). Đã kiểm bằng đọc/grep: W1-01 đọc Monitor ở <code>s01a_jira_get_issue</code> (<code>ams-w1-ticket-coordination.json</code>, truyền <code>monitor_name</code> cho <code>s07d_fields</code>, <code>monitor_email</code> cho <code>s05a_ask_text</code>); output <code>monitor_name</code>/<code>monitor_email</code> khai ở <code>library-atlassian-aegis.json</code>; <code>run_steps</code> có cột <code>skill_id</code>/<code>inputs_json</code>/<code>outputs_json</code>; <code>Principal.email</code> (<code>auth.py:141</code>); <code>connectionsPathFor</code> (<code>approvalActorReadiness.ts:68</code>), route <code>/my-connections</code> (<code>App.tsx:91</code>); mã chờ người có trong <code>MCP_CALL_REASONS</code>/<code>MCP_CALL_CODES</code>; <code>lc-shipment-read</code> chỉ có ở INC-06.1 (<code>wf_ams_inc_06_1</code>, <code>s02a_get_shipment_booking</code>). Chưa kiểm được: <code>run_steps.outputs_json</code> của bước MCP trên DB dev có đúng shape tool output không (T-2 kiểm bằng SQL); run thật của <code>TADS-67321</code> (V-9, S6). OQ-4 còn chờ B. Verdict: chờ <code>approve spec approvals-rejected-block-failed-runs</code>.</p>
+    <h3>Pass 3 — 2026-11-20</h3>
+    <p>M sửa theo B (chỉ sửa spec). <b>Sửa lỗi của Pass 2:</b> kết luận OQ-9 "INC-06.1 / <code>s02a_get_shipment_booking</code>" là sai — Pass 2 suy từ việc <code>lc-shipment-read</code> chỉ có ở INC-06.1 mà không đối chiếu câu lỗi thật. Câu lỗi chỉ đường dẫn <code>shipment</code> trong output, tức trường con của <code>getOrderHistory</code>. Đã kiểm bằng đọc: <code>wf_ams_inc_03_1</code> có bước <code>s03a_get_order_history</code> (<code>source_ref</code> <code>INC-03.1#3.1</code>, skill <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code>, <code>for_each</code> <code>on_item_error: "continue"</code>, <code>actor_from: ${order.monitor_email}</code>) trong <code>ams-w2-order-payment-investigation.json</code>; skill khai server <code>lc-rsa-order-read</code>, tool <code>getOrderHistory</code>, output <code>shipment</code> kiểu object (<code>library-lc.json</code>); fixture <code>lc-rsa-order-read.json</code> có <code>additionalProperties: false</code> và ghi aegis !347 thêm 4 trường vào <code>shipment</code>; câu lỗi sinh ở <code>mcp_arg_validate.validate_schema</code> với <code>reason="schema"</code>; <code>test_mcp_output_unknown_fields.py</code> (#2348) mô tả đúng loại lỗi này. Số run (7, đa số <code>degraded</code>, một <code>awaiting_login</code>) lấy từ kết quả B/orchestrator đã truy DB dev EKS; phiên này không chạy lại truy vấn. OQ-4 B chốt phương án A, đã bỏ "chờ B" ở R-3, D-2, OQ-4. Đã thêm vào V-9: run thật kết thúc <code>degraded</code> nên bộ phân loại phải đọc ledger, không dựa vào status run. Chưa kiểm được: dòng <code>tool_invocations</code> của các run thật (V-9 bước 2, S6). Verdict: mọi OQ đã chốt; chờ <code>approve spec approvals-rejected-block-failed-runs</code>.</p>
+  </section>
+
+</div>
+</body>
+</html>

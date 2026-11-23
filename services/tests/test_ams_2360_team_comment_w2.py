@@ -1,11 +1,14 @@
 """#2360 — W2 → WF-W1-02: the success comment for the project team (spec document-image-read
-R-13). INC-03.1 2.9.0 / INC-03.2 2.8.0, no further bump.
+R-13). INC-03.1 2.9.0 / INC-03.2 2.8.0; the TEXT is B's #2383 template since INC-03.1 2.11.0 /
+INC-03.2 2.10.0 (R-17: «Dear anh/chị {assignee}, nhờ anh/chị kiểm tra…», «- Kênh bán hàng»,
+«- Mã đơn hàng», [«- Voucher»], «- Hiện tượng», «- Em đã đính kèm…», «Em cảm ơn.») — the
+#2360 expectations below were updated with it; the rules of this file are unchanged.
 
 WF-W1-02 (part B) posts its optional input ``team_comment`` verbatim when it is not empty. W2
 writes it in ``s06f_ticket_text.team_comment`` ONLY for the ticket decisions in ``team_ids``
 (data): INC-03.1 ``paid``; INC-03.2 ``paid_voucher_used`` / ``paid_voucher_unused`` (it has no
 plain ``paid``). Every other decision ⇒ '' (W1-02 keeps its old comment). INC-03.2 adds one
-«*Voucher:*» line from the voucher reads (``s05b_voucher_facts.serial_rows``). ``s06i_handoff``
+«- Voucher:» line from the voucher reads (``s05b_voucher_facts.serial_rows``). ``s06i_handoff``
 hands it over.
 
 The pack's OWN expressions, overlay AND finished pack, both workflows, through
@@ -34,17 +37,18 @@ NOT_TEAM = {"wf_ams_inc_03_1": ["not_paid", "mixed", "needs_requester", "read_un
 PACKS = [(path, wf) for path in (W2, W2_OVERLAY) for wf in WORKFLOWS]
 
 
-def _expected(codes: str, who: str = "[~Nhân viên Mẫu]", voucher: str = "") -> str:
-    head = f"Dear anh/chị {who}," if who else "Dear anh/chị,"
-    return (head + " dưới đây là tóm tắt yêu cầu của ticket dành cho team dự án:\n\n"
-            "*Vấn đề:* Đơn hàng thanh toán trực tuyến (TTOL) thành công, hệ thống RSA đã ghi "
-            "nhận map tiền vào đơn nhưng chưa đẩy đơn sang shop.\n"
-            f"*Mã đơn hàng:* {codes}\n"
+def _expected(codes: str, who: str = "{assignee}", voucher: str = "") -> str:
+    """#2383 (R-17) replaced the #2360 text with B's template; the greeting carries the
+    placeholder «{assignee}» that WF-W1-02 1.38.0 turns into the tag of the assignee it set
+    (the #2360 «Dear anh/chị <reporter>» greeting is gone)."""
+    return (f"Dear anh/chị {who}, nhờ anh/chị kiểm tra giúp em trường hợp này\n"
+            "- Kênh bán hàng: Web NT Long Châu\n"
+            f"- Mã đơn hàng: {codes}\n"
             + (f"{voucher}\n" if voucher else "")
-            + "*Dữ liệu đã kiểm tra và bằng chứng:* Đã ghi nhận thanh toán và được đính kèm "
-            "bằng chứng trên ticket\n"
-            "*Việc cần team dự án làm:* Kiểm tra nguyên nhân và xử lý tình trạng đơn hàng đã "
-            "map tiền nhưng không đẩy được sang shop.")
+            + "- Hiện tượng: đơn thanh toán online (TTOL) đã thành công, RSA đã map tiền vào "
+            "đơn nhưng đơn chưa đẩy sang shop.\n"
+            "- Em đã đính kèm ảnh kiểm tra thanh toán trong ticket.\n"
+            "Em cảm ơn.")
 
 
 @pytest.fixture(params=PACKS, ids=[f"{p.parent.name}-{wf}" for p, wf in PACKS])
@@ -90,7 +94,7 @@ def test_the_team_comment_is_handed_to_w1_02_and_the_codes_come_from_s00b(pack):
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_overlay_and_the_finished_pack_say_the_same(wf):
-    names = {"team_ids", "voucher_states", "voucher_line", "team_comment"}
+    names = {"team_ids", "voucher_states", "voucher_line", "team_text", "team_comment"}
     exprs = [{d["as"]: d["expr"] for d in _wf_steps(p, wf)["s06f_ticket_text"]["params"][
         "derivations"] if d["as"] in names} for p in (W2, W2_OVERLAY)]
     assert set(exprs[0]) == names and exprs[0] == exprs[1]
@@ -111,10 +115,12 @@ def test_inc031_paid_two_orders_names_both_codes():
     assert _text(steps, "paid", [C1, C2])["team_comment"] == _expected(f"{C1}, {C2}")
 
 
-def test_no_reporter_name_greets_like_the_reply(pack):
+def test_the_greeting_no_longer_reads_the_reporter(pack):
+    # #2383 (R-17): the greeting names the ASSIGNEE (placeholder filled by WF-W1-02), so a
+    # missing reporter name changes nothing (was «Dear anh/chị, dưới đây…» under #2360)
     wf, steps = pack
     got = _text(steps, PAID[wf][0], [C1], reporter_name="", vouchers=[])
-    assert got["team_comment"].startswith("Dear anh/chị, dưới đây")
+    assert got["team_comment"].startswith("Dear anh/chị {assignee}, nhờ anh/chị")
 
 
 def test_every_other_decision_keeps_the_old_comment(pack):
@@ -131,7 +137,7 @@ def test_inc032_adds_the_voucher_line_after_the_codes(decision, state, said):
         steps = _wf_steps(path, "wf_ams_inc_03_2")
         got = _text(steps, decision, [C1], vouchers=[
             {"orderCode": C1, "serial": "VCMOCK2360", "state": state, "status_text": "x"}])
-        assert got["team_comment"] == _expected(C1, voucher=f"*Voucher:* VCMOCK2360: {said}")
+        assert got["team_comment"] == _expected(C1, voucher=f"- Voucher: VCMOCK2360: {said}")
 
 
 def test_inc032_two_serials_are_one_voucher_line():
@@ -139,7 +145,7 @@ def test_inc032_two_serials_are_one_voucher_line():
     got = _text(steps, "paid_voucher_used", [C1, C2], vouchers=[
         {"orderCode": C1, "serial": "VC1", "state": "used"},
         {"orderCode": C2, "serial": "VC2", "state": "used"}])
-    assert "\n*Voucher:* VC1: đã sử dụng; VC2: đã sử dụng\n" in got["team_comment"]
+    assert "\n- Voucher: VC1: đã sử dụng; VC2: đã sử dụng\n" in got["team_comment"]
 
 
 # ── red when reverted ────────────────────────────────────────────────────────
@@ -155,4 +161,4 @@ def test_red_when_the_voucher_line_is_dropped():
     off = _with(steps["s06f_ticket_text"], "voucher_line", "''")
     got = _text(steps, "paid_voucher_used", [C1], step=off,
                 vouchers=[{"serial": "VC1", "state": "used"}])
-    assert "*Voucher:*" not in got["team_comment"]
+    assert "- Voucher:" not in got["team_comment"]

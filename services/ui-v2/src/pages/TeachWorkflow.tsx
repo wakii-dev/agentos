@@ -32,6 +32,7 @@ import { useTeachSession } from "@/components/teach/useTeachSession";
 import { coworkTeachLink } from "@/lib/deviceStepApi";
 import { isValidSessionId } from "@/lib/sessionId";
 import { defineMessages, t } from "@/lib/i18n";
+import { SHELL_PAGE_HEIGHT_CLASS } from "@/lib/shellLayout";
 
 const MSG = defineMessages({
   title: { id: "teach.teach-workflow-page.title", defaultMessage: "Dạy việc", description: "Tiêu đề trang Dạy việc" },
@@ -106,7 +107,7 @@ export function TeachWorkflowPage() {
   });
 
   return (
-    <div className="flex flex-col lg:h-[calc(100dvh-4.5rem)] lg:overflow-hidden">
+    <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden`}>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}

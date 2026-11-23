@@ -255,7 +255,7 @@ async def record_governed_approval_step(
     from .tools.approval_preview import PREVIEW_REFS_KEY, attach_plan
 
     payload.pop(PREVIEW_REFS_KEY, None)  # only the platform names files the card may serve
-    base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    base_payload = await approval_payload(store, run_id, payload, summary=summary, step_id=step_id)
     if candidates:  # what approving will do, shown on the card (approval-preview + R-6 files)
         attach_plan(base_payload, store, run_id, candidates, step_id)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out

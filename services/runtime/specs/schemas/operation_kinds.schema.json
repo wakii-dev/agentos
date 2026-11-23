@@ -745,7 +745,10 @@
         "item_key": { "type": "string", "description": "Distinguishes several handoffs of ONE step in one run (e.g. `${ticket.key}`); default ''." },
         "item_version": { "type": "string", "description": "#2190: the item's version, an ISO-8601 moment (e.g. `${ticket.updated}`); optional. A live / succeeded hand of the same item_key is reused unless this version is after the moment that hand's whole chain ended (`activities/handoff_version.py`); absent ⇒ reuse as before." },
         "single_card": { "type": "boolean", "description": "#2259: one open card per (tenant, target, item_key) — a pending hand with the same `business_keys` is pushed to the top, a different one is cancelled and replaced; a finished hand is reused only when the business keys agree and the item was not updated after its chain ended (`activities/handoff_single_card.py`). Needs `item_key`." },
-        "business_keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "#2259: names of the target inputs compared by `single_card` (absent ⇒ every business input; when present, at least one non-blank name — the same rule as `handoff_compile.business_keys_problem`)." }
+        "rerun_on_target_upgrade": { "type": "boolean", "description": "#2379: start a fresh run when the hand that would be reused (chain ended) ran an OLDER version of the target than the one published now; live hands, rejected proposals and open single_card cards are still reused. Absent / false ⇒ the #2345 ticket lock as before." },
+        "allow_reentry": { "type": "boolean", "description": "#2373: this step is a continuation boundary — the run it mints roots a new hand-off segment (loop / depth checks count back only to the nearest boundary). At most one boundary per chain (a second is HandoffLoop). Absent/false ⇒ any target already in the chain is a HandoffLoop." },
+        "business_keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "#2259: names of the target inputs compared by `single_card` (absent ⇒ every business input; when present, at least one non-blank name — the same rule as `handoff_compile.business_keys_problem`)." },
+        "rerun_limit_per_day": { "type": "integer", "minimum": 1, "description": "#2375 (ams-ticket-content-version R-5): at most this many automatic hands of one item_key to the target per day (Asia/Ho_Chi_Minh) when item_version is a content fingerprint (`sha256:`); more ⇒ refused `rerun_limit`. Absent ⇒ 10 for a fingerprint version, no limit otherwise; a parent run started by a person is never limited; a `single_card` step and a `rerun_on_target_upgrade` re-run are not limited (`activities/handoff_rerun_limit.py`)." }
       },
       "if": { "properties": { "target_workflow": { "pattern": "^\\$\\{" } }, "required": ["target_workflow"] },
       "then": { "required": ["allowed_targets"] },
@@ -817,8 +820,11 @@
     },
     "params_requester_version": {
       "type": "object",
-      "description": "#2345 (ams-use-case-contract R-4): mốc thay đổi do requester làm trên ticket (comment/đính kèm của reporter; trạng thái Re-Open ⇒ updated; chưa có ⇒ created) — khoá phiên bản của workflow_handoff. Không tham số (operations/requester_version.py).",
-      "properties": {},
+      "description": "#2345 (ams-use-case-contract R-4): mốc thay đổi do requester làm trên ticket (comment/đính kèm của reporter; trạng thái Re-Open ⇒ updated; chưa có ⇒ created) — khoá phiên bản của workflow_handoff. #2375 (ams-ticket-content-version R-1/R-2): mode=content ⇒ phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, trừ phần AgentOS tự ghi (sổ tool_invocations; tệp khớp evidence_file_pattern); Re-Open ⇒ băm kèm @updated (AD-11) (operations/requester_version.py).",
+      "properties": {
+        "mode": { "type": "string", "enum": ["requester", "content"], "default": "requester", "description": "requester (mặc định, #2345) | content (#2375: dấu vân tay nội dung)." },
+        "evidence_file_pattern": { "type": "string", "description": "Regex (tìm ở bất kỳ đâu trong tên tệp) nhận tệp bằng chứng AgentOS tự đính kèm — tệp khớp không tính vào phiên bản (chỉ mode=content)." }
+      },
       "additionalProperties": false
     },
     "params_plan_time_slices": {

@@ -195,6 +195,8 @@ export type ChatCard =
       step_id: string | null;
       status_text: string;
       degraded_reason: string | null;
+      wait_kind?: "session" | "connection";
+      wait_for?: string;
       artifacts: string[];
     }
   | {
