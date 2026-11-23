@@ -137,7 +137,7 @@ def test_the_rules_conclude_exactly_once_per_state():
 
 def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_the_monitor():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.27.0"  # 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
+    assert table["version"] == "1.28.0"  # 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-13.1"] == [
         ("ready", None, "payment", ["PayNT"]), ("data_mismatch", None, "payment", ["PayNT"]),
         ("missing_fields", None, None, [])]

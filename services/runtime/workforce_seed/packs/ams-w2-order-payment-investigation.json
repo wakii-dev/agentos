@@ -1373,9 +1373,23 @@
           "requester_reply_result": "",
           "team": null,
           "use_case": "INC-06.1"
+        },
+        {
+          "assignee": null,
+          "conclusion": "order_shipment_mismatch",
+          "epic": "",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "priority": null,
+          "project": "TADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": null,
+          "use_case": "INC-06.1"
         }
       ],
-      "version": "1.27.0"
+      "version": "1.28.0"
     },
     {
       "columns": [
@@ -9592,6 +9606,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã sản phẩm",
             "name": "sku",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -10631,7 +10654,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.1"
+      "version": "2.1.2"
     },
     {
       "data_classes": [
@@ -14595,6 +14618,15 @@
           },
           {
             "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
             "note": "PL lấy theo kết luận ở bảng ams_w2_conclusions (isPayment = true ⇒ PL1.1, team Payment); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL.",
@@ -15850,7 +15882,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.4"
+      "version": "2.0.5"
     },
     {
       "data_classes": [
@@ -35046,6 +35078,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -35924,7 +35965,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.1"
+      "version": "2.1.2"
     },
     {
       "data_classes": [
@@ -39329,7 +39370,8 @@
                 "no_shipment": "Chưa có vận đơn",
                 "shipment_missing": "Shipment không có vận đơn",
                 "rsa_shipment_mismatch": "Lệch RSA ↔ shipment",
-                "carrier_unverified": "Khớp — chưa kiểm nhà vận chuyển"
+                "carrier_unverified": "Khớp — chưa kiểm nhà vận chuyển",
+                "order_shipment_mismatch": "Lệch trạng thái đơn ↔ vận đơn"
               }
             }
           }
@@ -39549,7 +39591,17 @@
                   "bk_items": "${s02a_get_shipment_booking.items?}",
                   "bk_report": "${s02a_get_shipment_booking.report?}",
                   "project": "${project_key}",
-                  "use_case": "INC-06.1"
+                  "use_case": "INC-06.1",
+                  "order_ship_ok": {
+                    "Completed": [
+                      "delivered"
+                    ],
+                    "Cancelled": [
+                      "canceled",
+                      "return",
+                      "inReturn"
+                    ]
+                  }
                 }
               ]
             },
@@ -39562,7 +39614,7 @@
                 },
                 {
                   "as": "facts",
-                  "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'state': ('read_failed' if (o['failed'] == 1 and o['refused'] == 0) or (not_null(r) and r['b_failed'] == 1) else 'order_not_found' if o['found'] == 0 else 'no_shipment' if o['planning_id'] == '' else 'shipment_missing' if (num(map_value('count', r['bk'] if not_null(r) else None)) or 0) == 0 else 'rsa_shipment_mismatch' if cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) != o['rsa_code'] else 'carrier_unverified'), 'status_name': o['status_name'], 'rsa_code': o['rsa_code'], 'ship_code': cell_text(map_value('statusCode', r['bk'])) if not_null(r) and not_null(r['bk']) else '', 'ship_at': text_replace(cell_text(map_value('statusLasttime', r['bk']))[:16], 'T', ' ') if not_null(r) and not_null(r['bk']) else '', 'carrier': o['carrier'], 'tracking': o['tracking']} for o in (col['orders'] or []) for r in [([x for x in col['bmap'] if x['order_code'] == o['order_code']] or [None])[0]]]"
+                  "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'state': ('read_failed' if (o['failed'] == 1 and o['refused'] == 0) or (not_null(r) and r['b_failed'] == 1) else 'order_not_found' if o['found'] == 0 else 'no_shipment' if o['planning_id'] == '' else 'shipment_missing' if (num(map_value('count', r['bk'] if not_null(r) else None)) or 0) == 0 else 'rsa_shipment_mismatch' if cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) != o['rsa_code'] else 'order_shipment_mismatch' if o['status_name'] in (col['order_ship_ok'] or {}) and cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) not in (map_value(o['status_name'], col['order_ship_ok']) or []) else 'carrier_unverified'), 'status_name': o['status_name'], 'rsa_code': o['rsa_code'], 'ship_code': cell_text(map_value('statusCode', r['bk'])) if not_null(r) and not_null(r['bk']) else '', 'ship_at': text_replace(cell_text(map_value('statusLasttime', r['bk']))[:16], 'T', ' ') if not_null(r) and not_null(r['bk']) else '', 'carrier': o['carrier'], 'tracking': o['tracking']} for o in (col['orders'] or []) for r in [([x for x in col['bmap'] if x['order_code'] == o['order_code']] or [None])[0]]]"
                 },
                 {
                   "as": "n_orders",
@@ -39575,7 +39627,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.2",
-            "title": "So trạng thái giao RSA đang hiển thị với vận đơn shipment (4.2): mỗi đơn đúng một trạng thái — chưa đọc được / không tìm thấy đơn / chưa có vận đơn / shipment không có vận đơn / lệch RSA ↔ shipment / khớp (nhà vận chuyển chưa kiểm được)",
+            "title": "So trạng thái giao RSA đang hiển thị với vận đơn shipment (4.2): mỗi đơn đúng một trạng thái — chưa đọc được / không tìm thấy đơn / chưa có vận đơn / shipment không có vận đơn / lệch RSA ↔ shipment / lệch trạng thái đơn ↔ vận đơn (bảng order_ship_ok là dữ liệu của bước) / khớp (nhà vận chuyển chưa kiểm được)",
             "type": "ai_generated"
           },
           {
@@ -39654,6 +39706,18 @@
                     {
                       "column": "state",
                       "op": "==",
+                      "value": "order_shipment_mismatch"
+                    }
+                  ],
+                  "id": "order_shipment_mismatch",
+                  "reason": "Bước 4.2 lệch: trạng thái đơn RSA không khớp vận đơn shipment (vd đơn đã hoàn tất mà vận đơn chưa giao xong, đơn đã huỷ mà vận đơn chưa huỷ / hoàn) — Bước 5: gán PL (AMS chọn)",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
                       "value": "carrier_unverified"
                     }
                   ],
@@ -39719,6 +39783,7 @@
                   "pl_in": "${pl?}",
                   "pl_rank": [
                     "rsa_shipment_mismatch",
+                    "order_shipment_mismatch",
                     "shipment_missing"
                   ]
                 }
@@ -39854,7 +39919,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.1.0"
     }
   ]
 }

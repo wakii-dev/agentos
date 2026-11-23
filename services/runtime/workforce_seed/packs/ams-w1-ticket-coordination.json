@@ -70,7 +70,8 @@
     "#2310 (2026-11-20, owner decision b 2026-11-21, spec ams-approval-card-ticket-info R-1 / R-6 / R-9, D-7): W1-02 1.39.0 — card title drops the ticket summary (step s02g_card_title removed; s05 / s05c / s05h titles come from s00_run_inputs card_title_run; the ticket key stays per #2361 R-12 of ams-use-case-contract; s05t / s05a titles unchanged); ticket_view.description in the 5 ticket_view blocks. W1-03 1.10.5 — s04_approval ticket_view.issue_keys = ${s03_stale.stale.*.key} (aggregate card lists its tickets; title unchanged). Edited in the finished pack only, like #2190; pack_version stays 0.1.0.",
     "#2378 (2026-11-20, tracking giai đoạn đầu AMS): W1-02 1.40.0 — gắn nhãn Jira «Oshin» cho mọi ticket hệ thống xử lý tới bước ghi PL / hạn xử lý / người phụ trách. s02e_transform nhận thêm ticket_labels (= s02a_jira_get_issue.labels, nhãn đang có trên ticket) và tracking_cfg (= bảng mới ams_ticket_tracking_labels 1.0.0, một dòng «Oshin» là DATA của pack, không viết cứng trong expr); derivation mới tracking_labels (nhãn của bảng, bỏ rỗng) và labels_final = ticket_labels + labels_in + tracking_labels, bỏ rỗng, bỏ trùng, giữ thứ tự; fields.labels dùng labels_final (Jira ghi labels kiểu thay cả danh sách nên phải gộp nhãn đang có). Bảng rỗng hoặc nhãn rỗng ⇒ không thêm nhãn tracking. s06c / s06kc ghi sau khi phiếu duyệt; nhánh từ chối (s05r_ / s05kr_) dùng fields riêng, không ghi nhãn. Sửa ở pack thành phẩm như #2226 / #2259 / #2373; overlay chỉ nâng version.",
     "#2383 phần B (2026-11-20, issue #2383): W1-02 1.41.0 — comment team_comment tag người phụ trách vừa gắn. s04e_comment_text nhận thêm hai ô vào: assignee = ${s02f_assignee_line.rows_derived.0.assignee_written?} (username Jira W1-02 ghi vào fields.assignee.name, cùng giá trị ghi lên ticket) và assignee_placeholder = «{assignee}» (hằng dữ liệu của pack, không phải logic theo use case) + depends_on s02f_assignee_line. Khi team_comment chứa chỗ giữ «{assignee}»: có username hợp lệ (^[A-Za-z0-9._-]{2,64}$) ⇒ thay bằng [~username] (Jira tag); không có (PL nhiều người phụ trách không gắn ai, quy trình không chỉ định) ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước nó, ra «Dear anh/chị,». team_comment không có chỗ giữ, hoặc không có team_comment (comment cũ #2335) ⇒ không đổi. Sửa ở pack thành phẩm như #2360 / #2335; overlay chỉ nâng version.",
-    "#2375 (2026-11-22, spec ams-ticket-content-version R-1…R-5, R-7, OQ-6; B approve 2026-11-20): W1-01 1.57.0 — (1) s03v_requester_version ghim ams_requester_version@1.1.0 với mode = content (phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, TRỪ phần AgentOS tự ghi theo sổ tool_invocations và tệp bằng chứng khớp evidence_file_pattern — cùng mẫu tên ảnh bằng chứng của W2 #2360); dòng vào thêm summary / description của s01a; Re-Open ⇒ <băm>@<updated> (AD-11: chạy lại một lần, lần quét sau khi rời Re-Open không chạy thêm). (2) s01t_tracking mới (column_derive): ticket mang nhãn của bảng ams_ticket_tracking_labels (Oshin, #2378 — dữ liệu, không viết cứng) mà không ở trạng thái của ams_reopen_statuses và không phải lượt chat ⇒ skip = 1; s04_approval / s05_jira_add_comment / s07c_action / s07e_fields_handoff / s07f_transition_handoff thêm «not s01t_tracking.rows_derived.0.skip» vào guard (không hỏi lại, không giao, không phiếu; thiếu giá trị ⇒ chạy như trước, s01t lỗi thì lượt lỗi); s07c_action.degrade_when_skipped thêm case đầu nêu lý do, các case khác thêm điều kiện not skip. (3) s07c_action ghim workflow_handoff@1.6.0 + rerun_limit_per_day = 10: quá 10 lần tự chạy lại / ticket / use case / ngày ⇒ bước chuyển giao lỗi mã rerun_limit, lượt W1-01 kết thúc failed ⇒ hiện ở tab Chạy lỗi (#2352), không comment Jira. Sửa ở pack thành phẩm như #2190 / #2345; overlay chỉ ghi chú."
+    "#2375 (2026-11-22, spec ams-ticket-content-version R-1…R-5, R-7, OQ-6; B approve 2026-11-20): W1-01 1.57.0 — (1) s03v_requester_version ghim ams_requester_version@1.1.0 với mode = content (phiên bản = sha256 của tiêu đề + mô tả + id đính kèm + (id, nội dung) comment, TRỪ phần AgentOS tự ghi theo sổ tool_invocations và tệp bằng chứng khớp evidence_file_pattern — cùng mẫu tên ảnh bằng chứng của W2 #2360); dòng vào thêm summary / description của s01a; Re-Open ⇒ <băm>@<updated> (AD-11: chạy lại một lần, lần quét sau khi rời Re-Open không chạy thêm). (2) s01t_tracking mới (column_derive): ticket mang nhãn của bảng ams_ticket_tracking_labels (Oshin, #2378 — dữ liệu, không viết cứng) mà không ở trạng thái của ams_reopen_statuses và không phải lượt chat ⇒ skip = 1; s04_approval / s05_jira_add_comment / s07c_action / s07e_fields_handoff / s07f_transition_handoff thêm «not s01t_tracking.rows_derived.0.skip» vào guard (không hỏi lại, không giao, không phiếu; thiếu giá trị ⇒ chạy như trước, s01t lỗi thì lượt lỗi); s07c_action.degrade_when_skipped thêm case đầu nêu lý do, các case khác thêm điều kiện not skip. (3) s07c_action ghim workflow_handoff@1.6.0 + rerun_limit_per_day = 10: quá 10 lần tự chạy lại / ticket / use case / ngày ⇒ bước chuyển giao lỗi mã rerun_limit, lượt W1-01 kết thúc failed ⇒ hiện ở tab Chạy lỗi (#2352), không comment Jira. Sửa ở pack thành phẩm như #2190 / #2345; overlay chỉ ghi chú.",
+    "#2414 (2026-11-23, Kiro rà luật mới P1): ams_use_case_fields 1.24.0 thêm TADS · INC-06.1 monitor_only + monitor_ams_required (INC-06.1 2.0.0 tra aegis bằng Monitor như INC-19.1 / INC-13.1 nhưng !655 quên dòng) ⇒ W1-01 1.57.1 để worker đã cài đọc bảng mới."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3096,6 +3097,15 @@
         },
         {
           "project": "TADS",
+          "use_case": "INC-06.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": true
+        },
+        {
+          "project": "TADS",
           "use_case": "INC-13.1",
           "pl": "",
           "epic": "",
@@ -3248,7 +3258,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.23.0"
+      "version": "1.24.0"
     },
     {
       "columns": [
@@ -5537,7 +5547,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.57.0"
+      "version": "1.57.1"
     },
     {
       "data_classes": [

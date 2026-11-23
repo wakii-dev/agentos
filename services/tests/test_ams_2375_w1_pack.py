@@ -208,4 +208,4 @@ def test_s07c_caps_the_automatic_reruns_at_ten_a_day():
 
 
 def test_w1_01_version():
-    assert _w1_01()["version"] == "1.57.0"  # #2375: content version, tracking stop, daily cap
+    assert _w1_01()["version"] == "1.57.1"  # #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap
