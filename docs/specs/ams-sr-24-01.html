@@ -446,6 +446,10 @@
           <td>2026-11-20</td>
           <td>Bản 4.12 (#2377, baobtg: "sửa mục A B C" sau khi đối chiếu <code>ams-e2e-flow-standard.md</code> và sheet; AMS xác nhận phiếu duyệt là bắt buộc cho mọi ticket nên mục "Không cần phê duyệt" của sheet không áp dụng cho bước ghi Jira). Đổi: R-10 (đường chuyển theo kết luận), R-14; thêm R-15 (<code>missing_info</code> và <code>read_failed</code> đi W1-04, không còn gán người), R-16 (<code>ams_required_fields</code> cho SR-24.01), R-17 (người giao dịch trong comment), AD-8, T-8a…T-8d. Workflow <code>wf_ams_sr_24_1</code> 1.0.1 → 1.1.0.</td>
         </tr>
+        <tr>
+          <td>2026-11-23</td>
+          <td>Bản 4.13 (#2377, baobtg: "theo sheet", commit <code>7a057e85</code>; cập nhật spec cho khớp mã). Đổi: R-10 (<code>orphan_book</code> và <code>book_has_transactions</code> cùng PL5.2, người nhận ca là assignee hiện tại của ticket, dự phòng <code>105671</code> từ dữ liệu tenant; thay quyết định PL1.1 / <code>105671</code> của AD-3, AD-5), R-14. Thêm R-18 (hỏi đủ tối thiểu 2 ảnh đính kèm), R-19 (đối soát số lượng book theo kho), R-20 (ảnh lưới giao dịch book gửi W1-02), AD-9, T-8e…T-8g, OQ-16, OQ-17. Phiên bản: <code>wf_ams_sr_24_1</code> 1.2.0, <code>ams_w2_conclusions</code> 1.30.0, pack W2 0.7.1, <code>ams_required_fields</code> 1.1.4, W1-01 1.57.4. Test offline xanh, chưa chạy trên EKS. Tên spec "sr-24-01-sheet-alignment" trong <code>_comment</code> của pack không có file trong <code>docs/specs/</code>: nội dung nằm ở bản này.</td>
+        </tr>
       </table>
     </section>
 
@@ -573,9 +577,15 @@
             <code>orphan_book</code>, <code>book_has_transactions</code>): chuyển sang <b>W1-02</b> kèm comment bằng
             chứng (tồn kho theo kho, giao dịch trong khoảng ngày, kết luận, lý do). W1-02 hiện phiếu cho AMS duyệt (bắt
             buộc cho mọi ticket) rồi comment, gắn PL / Assignee, chuyển "1. Confirm". Người nhận ca lấy từ cột
-            <code>assignee</code> của bảng kết luận (dữ liệu, không viết cứng) và chỉ có ở <code>orphan_book</code>
-            (clear book, kiểm lại tồn kho, báo Requester: sheet Bước 6 → Bước 8). Chưa kết luận: xem R-15
-            (bản 4.12: <code>missing_info</code> và <code>read_failed</code> không còn đi W1-02).</td>
+            <code>assignee</code> của bảng kết luận (dữ liệu, không viết cứng).
+            <b>Bản 4.13:</b> <code>orphan_book</code> và <code>book_has_transactions</code> dùng chung một luồng: PL5.2
+            (<code>in_masterdata</code> = false, chờ AMS xác nhận PL5.2 cho TADS), cột <code>assignee</code> của bảng
+            để trống, người nhận ca là assignee hiện tại của ticket (<code>assignee_name</code> của
+            <code>jira_get_issue</code>, là username), rỗng thì lấy
+            <code>tenant_params.long_chau.sr2401_fallback_assignee</code> (<code>105671</code>, dữ liệu tenant, không
+            nằm trong code workflow). Việc của người nhận ca: clear book, kiểm lại tồn kho, báo Requester (sheet Bước 6
+            → Bước 8). Chưa kết luận: xem R-15 (bản 4.12: <code>missing_info</code> và <code>read_failed</code> không
+            còn đi W1-02).</td>
           <td><span class="pill p1">Must</span></td>
         </tr>
         <tr>
@@ -615,7 +625,10 @@
             <code>_broken</code>
             rc ≠ 0; test pack đỏ khi bỏ luật R-13 (không kết luận khi đọc lỗi) hoặc khi đổi người nhận ca về rỗng cho
             <code>orphan_book</code>; từ bản 4.12 còn đỏ khi <code>missing_info</code> hoặc <code>read_failed</code>
-            quay về W1-02, hoặc khi <code>read_failed</code> lại gán người.
+            quay về W1-02, hoặc khi <code>read_failed</code> lại gán người. Bản 4.13: golden 22 ca (a…w, thiếu u) trong
+            <code>wf_ams_sr_24_1.jsonl</code>; test đỏ khi <code>orphan_book</code> / <code>book_has_transactions</code>
+            bỏ PL5.2 hoặc không giữ assignee của ticket, khi dữ liệu dự phòng bị viết cứng vào workflow, và khi W1-01
+            với workflow cho phán quyết "đủ / thiếu" khác nhau trên cùng ticket.
           </td>
           <td><span class="pill p1">Must</span></td>
         </tr>
@@ -643,6 +656,40 @@
           <td>Comment giao dịch book nêu người giao dịch (sheet Bước 6.2).</td>
           <td>Mỗi dòng giao dịch thêm mã người tạo (<code>createdBy</code>, chỉ mã nhân viên; aegis đã cắt tên người,
             AD-7). Để người clear book biết ai tạo giao dịch.</td>
+          <td><span class="pill p2">Should</span></td>
+        </tr>
+        <tr>
+          <td>R-18</td>
+          <td>Ticket phải có tối thiểu 2 ảnh đính kèm (sheet) trước khi tra RSA (bản 4.13).</td>
+          <td><code>s00b_ticket_facts</code> đếm ảnh (<code>image_count</code>, theo <code>mime_type</code> image/* hoặc
+            đuôi tệp ảnh, <b>không</b> tính tệp <code>book-grid-*.png</code> do chính workflow dựng) so với
+            <code>min_images</code> = 2 ⇒ <code>images_ok</code>. Thiếu ảnh: kết luận <code>missing_info</code>, không
+            gọi aegis, W1-04 hỏi lại requester nêu số ảnh hiện có và số cần. Không đọc được danh sách đính kèm
+            (<code>images_known</code> = 0): không chặn, ghi một câu "chưa kiểm số ảnh" vào ghi chú. Bảng
+            <code>ams_required_fields</code> 1.1.4 có thêm dòng SR-24.01 <code>image</code>
+            (<code>source: image_attachment</code>) để W1-01 hỏi trước khi vào use case.</td>
+          <td><span class="pill p1">Must</span></td>
+        </tr>
+        <tr>
+          <td>R-19</td>
+          <td>Đối soát số lượng book theo từng kho (sheet Bước 6, bản 4.13).</td>
+          <td>Khi còn book, <code>s02b_check</code> so tổng <code>quantityOrder</code> của từng kho (tồn kho) với tổng
+            <code>quantity</code> của các giao dịch cùng kho, ra <code>qty_status</code> thuộc
+            <code>n/a</code> · <code>match</code> · <code>mismatch</code> · <code>partial</code> (đọc đủ
+            <code>page_size</code> dòng nên có thể còn trang sau) · <code>missing_data</code> (thiếu số lượng hoặc mã
+            kho), kèm câu mô tả trong ghi chú. Thiếu dữ liệu hay đọc dở thì nói rõ "chưa đối soát được", không bao giờ
+            ra <code>match</code>. <code>page_size</code> là một cột của <code>s00b_ticket_facts</code> (200), dùng cả
+            cho lời gọi tool lẫn câu cảnh báo.</td>
+          <td><span class="pill p2">Should</span></td>
+        </tr>
+        <tr>
+          <td>R-20</td>
+          <td>Ảnh lưới giao dịch book làm bằng chứng gửi W1-02 (sheet Bước 6, bản 4.13).</td>
+          <td>Bước <code>s02c_evidence</code> (<code>table_evidence_image</code> 1.1.0, một việc) chỉ chạy khi
+            <code>ready</code> = 1 và <code>has_book</code> = 1: mỗi giao dịch một dòng (loại, mã, kho, số lượng, số
+            lượng theo đơn vị giao dịch, người tạo, ngày tạo), phần đầu ghi MSP, shop, khoảng ngày, book theo kho, câu
+            đối soát. Ảnh dựng từ dữ liệu đã đọc, không phải ảnh chụp màn hình. Dựng lỗi thì bỏ ảnh, vẫn chuyển W1-02,
+            ghi chú nêu "không dựng được ảnh bằng chứng" (không silent-wrong).</td>
           <td><span class="pill p2">Should</span></td>
         </tr>
       </table>
@@ -686,6 +733,9 @@
           <span class="l-accent">Tool đã có</span>
           <span class="l-ok">Tool mới (đã làm offline)</span>
         </div>
+        <p class="muted">Bản 4.13: hình vẽ chưa có hai thay đổi. Thứ nhất, bước 2 còn đếm ảnh đính kèm (tối thiểu 2, R-18).
+          Thứ hai, giữa bước 4 và bước 6 có bước <code>s02c_evidence</code> dựng ảnh lưới giao dịch book (R-20), chỉ
+          chạy khi tồn kho còn book; bước 6 kèm ảnh vào ghi chú. Bản vẽ sẽ cập nhật cùng lần sửa Design sau E2E.</p>
         <p class="muted">Sau bước 7, W1-02 hiện phiếu cho AMS duyệt rồi comment và gán Assignee. Người nhận ca clear
           book tay, kiểm lại tồn kho và báo user trên ticket. Hai việc này nằm ngoài workflow.</p>
       </div>
@@ -786,7 +836,7 @@
         </tr>
         <tr>
           <td>1</td>
-          <td>Ticket thiếu MSP hoặc mã shop</td>
+          <td>Ticket thiếu MSP, mã shop hoặc chưa đủ 2 ảnh đính kèm (R-18)</td>
           <td><code>missing_info</code></td>
           <td><b>W1-04</b> hỏi lại requester (tag reporter, giữ trạng thái). Không gọi aegis. Không gán, không PL (R-15).</td>
         </tr>
@@ -810,14 +860,16 @@
           <td>Có ít nhất một kho có <code>quantityOrder</code> khác 0 (không cộng bù giữa các kho), quét 90 ngày trước
             ngày tạo ticket (AD-6), không có giao dịch</td>
           <td><code>orphan_book</code></td>
-          <td>Comment bằng chứng (kho nào, book bao nhiêu, đã quét khoảng ngày nào). Gán người nhận ca.</td>
+          <td>W1-02, PL5.2, comment bằng chứng (kho nào, book bao nhiêu, đã quét khoảng ngày nào, đối soát số lượng) kèm ảnh
+            lưới giao dịch book (R-20). Người nhận ca: assignee hiện tại của ticket, dự phòng <code>105671</code> (AD-9).</td>
         </tr>
         <tr>
           <td>5</td>
           <td>Có ít nhất một kho có <code>quantityOrder</code> khác 0, có giao dịch book</td>
           <td><code>book_has_transactions</code></td>
-          <td>Comment danh sách giao dịch (loại, mã, số lượng, ngày, người tạo) để Requester kiểm tra đơn; không clear book
-            (sheet), không gán người nhận ca (bản 4.9).</td>
+          <td>Comment danh sách giao dịch (loại, mã, số lượng, ngày, người tạo) và ảnh lưới giao dịch book; không clear
+            book. Bản 4.13: cùng luồng với <code>orphan_book</code> (W1-02, PL5.2, người nhận ca theo AD-9); bản 4.9
+            từng không gán người và không PL.</td>
         </tr>
       </table>
       <ul>
@@ -951,7 +1003,7 @@
           <code>column_derive</code>, hai kỹ năng đọc đã làm, <code>rule_table_decision</code>,
           <code>template_columns_select</code>, <code>workflow_handoff</code>.
         </li>
-        <li><b>AD-3</b> Người nhận ca là dữ liệu: cột <code>assignee</code> trong <code>ams_w2_conclusions</code> cho
+        <li><b>AD-3 (phần PL1.1 và cột <code>assignee</code> bị AD-9 thay ở bản 4.13; phần còn lại giữ)</b> Người nhận ca là dữ liệu: cột <code>assignee</code> trong <code>ams_w2_conclusions</code> cho
           các
           kết luận <code>orphan_book</code> và <code>read_failed</code> (PL1.1); <code>missing_info</code>,
           <code>no_book</code> và <code>book_has_transactions</code> để trống (chỉ comment; bản 4.9 theo sheet: có giao
@@ -967,7 +1019,7 @@
           <code>ams_use_case_fields</code> thêm dòng TADS · SR-24.01 như SR-22.3. Chưa xác nhận cách aegis xác thực hai
           server này (OQ-8): giữ khuôn SR-22.3 tới khi T-A deliver.
         </li>
-        <li><b>AD-5</b> PL = <code>PL1.1</code> (TADS · RSA, giống SR-22.3). Sheet bản đọc được không ghi PL cho
+        <li><b>AD-5 (bị AD-9 thay ở bản 4.13: PL5.2)</b> PL = <code>PL1.1</code> (TADS · RSA, giống SR-22.3). Sheet bản đọc được không ghi PL cho
           SR-24.01. Chưa kiểm với AMS (OQ-15); sửa ở bảng, không cần đổi code.</li>
         <li><b>AD-6 (bản 4.7, theo sheet)</b> Khoảng ngày tra giao dịch: 90 ngày trước ngày tạo ticket (00:00) tới
           31/12 của năm tạo ticket, trang 1, 200 dòng mới nhất. Sheet ghi "không tìm thấy chứng từ nào book trong 90
@@ -997,6 +1049,18 @@
           <code>ams_w2_conclusions</code> của <code>read_failed</code> về PL và assignee rỗng (bảng 1.26.0).
           <code>missing_info</code> vẫn giữ trong workflow (lưới an toàn khi chạy tay có ô nhập thiếu), nhưng với
           ticket tự động thì W1-01 đã hỏi trước (R-16). Từ ci #2352 (<code>run_faults</code>): lỗi <b>hệ thống</b> (timeout, 5xx, cần đăng nhập) làm lượt <code>failed</code> và nền tảng giữ mọi handoff (tab «Chạy lỗi»); handoff W1-04 của <code>read_failed</code> chỉ ra ngoài khi nguồn <b>trả lời</b> (lỗi nghiệp vụ, ví dụ cổng từ chối 403) hoặc đọc được nhưng sai dạng. Golden: <code>e</code> (504) = <code>failed</code>, handoff bị giữ; <code>j</code> (403) = <code>succeeded</code>, W1-04 đi ra. Chưa kiểm: lượt W1-04 có kết thúc <code>degraded</code> hay không (chờ E2E).
+        </li>
+        <li><b>AD-9 (bản 4.13, baobtg 2026-11-23, theo sheet)</b> <code>orphan_book</code> và
+          <code>book_has_transactions</code> đi cùng một luồng: <code>pl</code> = PL5.2 (dev IMS của TADS),
+          <code>in_masterdata</code> = false cho tới khi AMS xác nhận PL5.2 cho SR-24.01 (OQ-15b còn mở),
+          <code>assignee</code> của bảng để trống. Bước <code>s03c_ticket_text</code> tính
+          <code>handoff_assignee</code> = assignee hiện tại của ticket (<code>assignee_name</code>, đúng username theo
+          hợp đồng <code>jira_get_issue</code>), rỗng thì lấy
+          <code>tenant_params.long_chau.sr2401_fallback_assignee</code> = <code>105671</code>. Số người nằm ở dữ liệu
+          tenant, không trong workflow (test đỏ nếu <code>105671</code> xuất hiện trong workflow). Lý do chọn assignee
+          của ticket: người đang cầm ticket là người clear book theo sheet; nếu ticket chưa có người thì dev RSA đã kiểm
+          trên Jira thật nhận ca. Thay quyết định PL1.1 / <code>105671</code> của bản 4.9 / AD-5. Rủi ro: assignee của
+          ticket có thể là AMS hay bot chứ không phải người clear book (chưa kiểm trên dữ liệu thật, OQ-17).
         </li>
       </ul>
     </section>
@@ -1167,6 +1231,27 @@
           <td>T-8a, T-8b, T-8c</td>
           <td>✅ pin phiên bản ở 15 file test, <code>pack_lint</code>, <code>check_pack_versions</code> rc 0, secret scan; ⬜ review G8 pass 3, test PG trên EKS, E2E</td>
         </tr>
+        <tr>
+          <td>T-8e</td>
+          <td>Hỏi đủ tối thiểu 2 ảnh: <code>s00b_ticket_facts</code> (<code>image_count</code>, <code>images_ok</code>), dòng <code>image</code> trong <code>ams_required_fields</code> 1.1.4, câu hỏi lại ở W1-04 (R-18).</td>
+          <td>M</td>
+          <td>T-8a, T-8b</td>
+          <td>✅ offline: wf 1.2.0, W1-01 1.57.4, golden k…p, test cùng phán quyết W1-01 và workflow (1 ảnh là xfail có chủ đích, OQ-16); E2E chưa</td>
+        </tr>
+        <tr>
+          <td>T-8f</td>
+          <td>Đối soát số lượng theo kho (<code>qty_status</code>) và ảnh lưới giao dịch book <code>s02c_evidence</code> gửi W1-02 (R-19, R-20).</td>
+          <td>M</td>
+          <td>T-8a</td>
+          <td>✅ offline: golden t, v, w; fixture mock <code>lc-booking-read.json</code> thêm ca; ⬜ ảnh dựng thật qua <code>table_evidence_image</code> trên CI và hiển thị ở phiếu W1-02</td>
+        </tr>
+        <tr>
+          <td>T-8g</td>
+          <td>PL5.2 + người nhận ca theo assignee ticket, dự phòng dữ liệu tenant (R-10, AD-9): <code>ams_w2_conclusions</code> 1.30.0, <code>tenant_params.long_chau.sr2401_fallback_assignee</code>, pack W2 0.7.1.</td>
+          <td>M</td>
+          <td>T-8a</td>
+          <td>✅ offline: golden q, r, s; test <code>test_the_fallback_assignee_is_tenant_data_for_long_chau_only</code>; ⬜ AMS xác nhận PL5.2 (OQ-15b), W1-02 gán thật</td>
+        </tr>
       </table>
       <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
     </section>
@@ -1189,6 +1274,10 @@
           cho mọi shop. Cần thêm Console cấp hai server cho use case AMS và Monitor đã đăng nhập SSO công ty. Kiểm sẵn
           sàng: <code>python scripts/wf_readiness.py --workflow wf_ams_sr_24_1</code> (offline).
         </li>
+        <li>R-18…R-20, AD-9 (bản 4.13): <code>test_ams_2377_sr2401_standard.py</code> và golden
+          <code>wf_ams_sr_24_1.jsonl</code> (22 ca) chạy offline xanh; còn phải chạy trên EKS
+          (<code>bash scripts/test-eks.sh services/tests/test_ams_2205_sr2401_pack.py services/tests/test_ams_2377_sr2401_standard.py</code>)
+          và E2E: ticket 1 ảnh, ticket 2 ảnh có book, ảnh lưới hiện ở phiếu W1-02, W1-02 gán đúng người.</li>
         <li>R-7: <code>python docs/specs/_tools/gen-dwf-inventory.py</code> chạy không lỗi với dòng SR-24.01.</li>
         <li>R-10: kiểm trong spec workflow (T-7): bảng kết luận 5 dòng, bốn dòng có ca mock (shop 99241 book mồ côi,
           99242 không còn book, 99243 có giao dịch, 99249 lỗi); <code>missing_info</code> có hai ca golden riêng.</li>
@@ -1347,6 +1436,25 @@
             kiểm, giả định ở AD-5; (c) B xác nhận luồng có AMS duyệt ở W1-02 (2026-11-17, "flow chuẩn rồi").</td>
           <td>—</td>
         </tr>
+        <tr>
+          <td>OQ-16</td>
+          <td>Một ảnh: bước kiểm của thư viện <code>ams_ticket_required_check</code> đếm ≥ 1 ảnh nên W1-01 cho qua, còn
+            workflow đòi 2 và hỏi lại ở W1-04. Có đưa số tối thiểu vào bảng <code>ams_required_fields</code> để hai nơi
+            cùng một phán quyết không?</td>
+          <td>Mở (K2, unverified). Test ghim hiện tại: <code>one_image</code> là <code>xfail(strict)</code>; khi thư viện
+            đổi thì test đỏ để nhắc sửa. Hệ quả hiện tại: ticket 1 ảnh vào workflow rồi mới bị hỏi, không có kết luận
+            sai.</td>
+          <td>2026-11-23</td>
+        </tr>
+        <tr>
+          <td>OQ-17</td>
+          <td>Assignee của ticket SR-24.01 lúc W1-02 chạy là ai (người clear book, AMS, hay chưa có)? Số lượng
+            <code>quantity</code> của giao dịch book cùng đơn vị với <code>quantityOrder</code> của tồn kho (đơn vị nhỏ
+            nhất) trên dữ liệu thật không (R-19)?</td>
+          <td>Mở. Mock và CI thử cho kết quả khớp, chưa có ca <code>orphan_book</code> hay dữ liệu nhiều đơn vị thật. Kiểm
+            ở E2E (T-5).</td>
+          <td>2026-11-23</td>
+        </tr>
       </table>
     </section>
 
@@ -1399,6 +1507,20 @@
         <code>sso_required</code> ⇒ <code>read_failed</code> gán dev, phần chữ phía aegis (MR aegis sau E2E).
         Chưa kiểm được: E2E qua ingress, tool aegis thật, test PG trên EKS, Console grant.
       </p>
+    </section>
+    <section class="card">
+      <h3>Pass 3 — 2026-11-23 (rà soát commit <code>7a057e85</code> so với spec, G8; chưa dùng reviewer độc lập)</h3>
+      <p>Đã chạy: 163 test pass và 1 xfail có chủ đích (<code>test_ams_2205_sr2401_pack</code>, <code>_routing</code>,
+        <code>test_ams_2377_sr2401_standard</code>, <code>test_lc_inventory_booking_library_defs</code>, offline,
+        <code>--noconftest</code>); <code>ruff</code> sạch; <code>pack_lint</code> W2 0 finding;
+        <code>check_pack_versions --base origin/ci</code> rc 0; secret scan CLEAN. Không có P0 hay P1.</p>
+      <p>Phát hiện: P2 spec chưa nói gì về 3 thay đổi của commit (đã sửa ở bản 4.13). P2 nhánh còn thiếu 45 commit của
+        <code>origin/ci</code> (chưa gộp, phải gộp rồi chạy lại test trước MR). P2 <code>_comment</code> của pack trỏ
+        tới spec "sr-24-01-sheet-alignment" không có trong <code>docs/specs/</code> (đã ghi ở changelog). P2 PL5.2 đặt
+        <code>in_masterdata</code> = false dù bảng <code>ams_assignee_by_pl</code> của W1 đã có dòng TADS PL5.2: cần
+        AMS xác nhận rồi bật. P2 số ảnh tối thiểu nằm ở workflow, còn W1-01 cho 1 ảnh qua (OQ-16). P3 hình luồng ở
+        Design chưa vẽ lại cho <code>s02c_evidence</code>. Chưa kiểm: đơn vị đối soát số lượng, assignee thật của ticket
+        (OQ-17), ảnh dựng thật, test PG trên EKS, E2E.</p>
     </section>
 
   </div>
