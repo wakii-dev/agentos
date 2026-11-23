@@ -98,6 +98,27 @@ def test_an_empty_reference_table_alone_is_not_a_pass_through():
         pass  # still loud, as before — the point is it was NOT passed through silently
 
 
+def test_a_join_with_no_left_row_and_an_untyped_empty_reference_passes_through():
+    """hr-07b T-9: 0 left rows (WITH columns) + an untyped-empty reference ⇒ no row out, a
+    note — the lookup would otherwise fail on the reference's missing key column."""
+    rows = pd.DataFrame({"shopCode": pd.Series([], dtype=object)})
+    result = _run(LOOKUP, {"rows": rows, "reference": pd.DataFrame()})
+    (out,) = result.outputs.values()
+    assert len(out) == 0
+    assert any(EMPTY_INPUT_NOTE in str(t) for t in result.trace)
+
+
+def test_a_join_with_left_rows_and_an_untyped_empty_reference_is_untouched(monkeypatch):
+    """The extension never drops a row: real left rows keep the lookup's own behaviour."""
+    plan = empty_passthrough.plan_empty_passthrough
+    spec = _skill(LOOKUP)
+    ops = spec["operations"]
+    assert plan(spec, ops, {"rows": pd.DataFrame({"shopCode": ["S1"]}),
+                            "reference": pd.DataFrame()}) == set()
+    assert plan(spec, ops, {"rows": pd.DataFrame({"shopCode": pd.Series([], dtype=object)}),
+                            "reference": SHOP_TABLE}) == set()
+
+
 def test_union_passes_through_only_when_both_sides_are_untyped_empty():
     (both,) = _run(UNION, {"first": pd.DataFrame(), "second": pd.DataFrame()}).outputs.values()
     assert is_untyped_empty(both)

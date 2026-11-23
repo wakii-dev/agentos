@@ -143,8 +143,8 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
-    assert [w["id"] for w in pack["workflows"]] == [WF]
-    assert pack["intent_labels"] == [f"workflow:{WF}"]
+    assert [w["id"] for w in pack["workflows"]] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
+    assert pack["intent_labels"] == [f"workflow:{WF}", "workflow:wf_hr_07b"]
     assert pack["deployment"]["tenants"] == ["long_chau"]
     assert wf["source_ref"] == "docs/specs/hr-07a-econtract-import-prep.html"
     assert wf == json.loads(FRAGMENT.read_text("utf-8"))["workflow"]  # verbatim

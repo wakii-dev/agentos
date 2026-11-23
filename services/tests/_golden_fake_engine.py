@@ -58,6 +58,8 @@ from services.tests._golden_fake_device import DEVICE_STORE, DeviceStore
 from services.tests._golden_fake_faults import (  # noqa: F401 - the PG helpers live there now
     HEADERS, MAINTAINER, SYNTHETIC_PAT, FaultLedger, bind_owner_credentials, install_libraries,
     publish, seed_cli, set_header_names, workflow_row)
+from services.tests._golden_fake_notify import notify_double
+from services.tests._golden_fake_portal import PORTAL_STORE, PortalStore, live_portal_ops
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -181,10 +183,11 @@ class GoldenMocks:
 
         if server == LEDGER_STORE:
             return self.states.setdefault(server, Ledger())
-        if server == DATASET_STORE:  # the platform dataset store, not an MCP mock
-            return self.states.setdefault(server, DatasetStore(server))
-        if server == DEVICE_STORE:  # machine steps (edge_dispatch replays), not an MCP mock
-            return self.states.setdefault(server, DeviceStore(server))
+        # the platform dataset store, machine steps (edge_dispatch replays) and a portal API
+        # read with a session (hr-07b) are no MCP mocks
+        store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore}
+        if server in store:
+            return self.states.setdefault(server, store[server](server))
         return self.states.setdefault(server, self._cls(server))
 
     def call(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict:
@@ -545,22 +548,7 @@ class GoldenEngine:
         return out
 
     def _notify(self, run: dict, step: dict) -> Any:
-        """``notify_send`` on the FPT Chat double; a refusal is the activity's LAST attempt
-        (no retry offline) and follows its rule 12 (``config.on_failure``)."""
-        from services.runtime.activities.notify_send import (
-            ON_FAILURE_REPORT, _on_failure, _receipt,
-        )
-
-        config = step.get("config") or {}
-        outcome = self.notify(self._state[run["run_id"]]["vars"]) if self.notify else "sent"
-        self.notified.append({"run_id": run["run_id"], "step_id": step["id"], **config,
-                              "outcome": outcome})
-        if outcome == "sent":
-            return None
-        if _on_failure(config) != ON_FAILURE_REPORT:
-            raise RuntimeError(f"NOTIFY_SEND_FAILED: {outcome}")
-        return _receipt("failed", channel=config.get("channel"), error="NOTIFY_SEND_FAILED",
-                        outcome=outcome, recipients_count=1, message_id=None)
+        return notify_double(self, run, step)
 
     def _execute(self, run: dict, state: dict, step: dict) -> Any:
         from services.runtime.executor import _resolve_value
@@ -622,6 +610,8 @@ class GoldenEngine:
             return _interpret(spec, {n: src(vars_) for n, src in wiring.items()},
                               run["run_id"], step["id"], self.extra)
         kinds = {op.get("kind") for op in spec.get("operations") or []}
+        if live_portal_ops(spec):  # the REAL portal_session_api over the golden's pages
+            return self.mocks.state(PORTAL_STORE).run_step(self, run, step, spec, vars_)
         if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
             # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
             from services.tests._golden_fake_prior_runs import fetch_data

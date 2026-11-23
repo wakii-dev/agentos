@@ -3,7 +3,8 @@
     "Contract cases of library-table (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
     "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
     "ams-inc-15-1-aegis #2297: table_row_window@1.1.0 — group_by windows each order's rows apart (A: a2 with 1 above, B: b3 with 1 above).",
-    "hr-16-work-assignment-decision #2343: table_group_summary@1.1.0 — join_unique merges one person's duplicate titles (same text once, different text on a new line); sort_groups=false keeps shop order of first appearance."
+    "hr-16-work-assignment-decision #2343: table_group_summary@1.1.0 — join_unique merges one person's duplicate titles (same text once, different text on a new line); sort_groups=false keeps shop order of first appearance.",
+    "hr-07b #2319: portal_session_read@1.0.0 — per-row read snapshot (a trial never reaches the portal)."
   ],
   "cases": [
     {
@@ -2193,6 +2194,58 @@
           }
         ]
       }
+    },
+    {
+      "skill_id": "portal_session_read",
+      "version": "1.0.0",
+      "params": {
+        "portal": "econtract_fpt_com",
+        "path": "/app/services/envelope/api/envelope/v2/model/{envelope_id}",
+        "rows_path": "header.fields",
+        "token_cookie": "access_token",
+        "refresh_url": "https://econtract.example.test/app/",
+        "each_input": "rows",
+        "max_items": 10
+      },
+      "inputs": {
+        "rows": [
+          {
+            "envelope_id": "ENV-MOCK-001"
+          }
+        ]
+      },
+      "fetch_data": {
+        "read": [
+          {
+            "name": "Ngày ký",
+            "type": "Date",
+            "value": "01-12-2026",
+            "envelope_id": "ENV-MOCK-001"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "name": "Ngày ký",
+            "value": "01-12-2026",
+            "envelope_id": "ENV-MOCK-001"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "portal": "econtract_fpt_com",
+            "path": "/x",
+            "rows_path": ".",
+            "token_cookie": "access_token",
+            "refresh_url": "https://econtract.example.test/app/",
+            "max_items": "ten"
+          },
+          "match": "max_items"
+        }
+      ]
     }
   ]
 }

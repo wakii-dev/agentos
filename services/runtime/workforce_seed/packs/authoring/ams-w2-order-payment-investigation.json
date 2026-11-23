@@ -17642,7 +17642,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_sentence'], col['invoice_sentence'], col['compare_sentence'], col['buyer_sentence'], col['who_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_sentence'], col['invoice_sentence'], col['compare_sentence'], col['buyer_sentence'], col['who_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -17670,6 +17670,7 @@
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "project_key": "${project_key}",
+              "team_comment": "${s03d_ticket_text.rows_derived.0.ticket_note}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
               "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
@@ -17767,7 +17768,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "result_steps": [
         {
           "step": "s03a_detect",
