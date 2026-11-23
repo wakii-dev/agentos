@@ -33767,7 +33767,7 @@
                 },
                 {
                   "as": "to_monitor",
-                  "expr": "1 if col['has_pl'] == 0 and cell_text(col['check_id']) != '' else 0"
+                  "expr": "1 if cell_text(col['check_id']) in ['missing_info', 'order_not_found', 'info_incomplete'] else 0"
                 },
                 {
                   "as": "handoff_assignee",
@@ -33905,7 +33905,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     {
       "data_classes": [
