@@ -79,7 +79,7 @@ def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusi
     seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
             for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
     assert seen == CONCLUSIONS
-    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media"}
+    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "read_error"}
 
 
 def test_every_case_seeds_a_ticket_of_its_own_with_or_without_media():
@@ -93,19 +93,16 @@ def test_every_case_seeds_a_ticket_of_its_own_with_or_without_media():
         assert any(media.search(n) for n in names) is (cid not in NO_MEDIA), (cid, names)
 
 
-def test_only_the_data_ok_conclusion_replies_to_the_requester():
-    """AD-7: the three problems go to WF-W1-02 (AMS chooses the PL), only data_ok to WF-W1-04."""
+def test_every_conclusion_goes_to_wf_w1_02():
+    """#2423: every conclusion (data_ok too) goes to WF-W1-02, which then replies to the requester with the
+    conclusion's own result / cause; the PL stays blank (AMS chooses it, spec AD-3)."""
     for cid, case in _cases().items():
         d = case["expect"]["decisions"]
         check = (d.get("outputs.s03a_detect.decisions") or [{}])[0].get("check_id")
-        if check == "data_ok":
-            assert d["outputs.s03c_handoff.target_workflow"] == "wf_ams_w1_04", cid
-            assert d["outputs.s03b_handoff"] == {"$present": False}, cid
-        elif check:
-            assert d["outputs.s03b_handoff.target_workflow"] == "wf_ams_w1_02", cid
-            assert d["outputs.s03c_handoff"] == {"$present": False}, cid
+        if check:
+            assert d["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02", cid
         else:
-            assert d["steps.s03b_handoff.status"] == d["steps.s03c_handoff.status"] == "skipped", cid
+            assert d["steps.s03e_handoff.status"] == "skipped", cid
         assert d["writes"] == 0, cid
 
 
@@ -135,6 +132,9 @@ def test_the_conclusion_text_never_claims_the_ui_matches():
     (("anh.webp",), True),
     (("clip.MOV",), True),
     (("bien-ban.pdf", "clip.mp4"), True),
+    # the evidence images WF-W1-02 attached by an earlier run are ours, not the requester's error media
+    (("product-web-run_1a2b.png", "product-cms-run_1a2b.png"), False),
+    (("product-web-run_1a2b.png", "loi.png"), True),
     (("ảnh lỗi trang sản phẩm.png",), True),
 ])
 def test_only_an_image_or_clip_extension_counts_as_media(tmp_path, filenames, media):
@@ -147,7 +147,7 @@ def test_only_an_image_or_clip_extension_counts_as_media(tmp_path, filenames, me
     # without media nothing is read and nothing is handed over, whatever the product is
     assert (steps["s03a_detect"], steps["s02b_facts"]) == (
         ("succeeded", "succeeded") if media else ("skipped", "skipped"))
-    assert steps["s03b_handoff"] == "skipped" or media
+    assert steps["s03e_handoff"] == "skipped" or media
     assert run["approvals"] == []
 
 
@@ -162,7 +162,10 @@ def test_no_media_runs_read_no_product_hand_nothing_over_and_say_one_reason(tmp_
     assert "đăng nhập" not in run["error"] and "ảnh" in run["error"]
     done = {s["step_id"]: s["status"] for s in run["steps"]}
     assert done["s00a_jira_get_issue"] == done["s00b_media_check"] == "succeeded"
-    assert all(done[s] == "skipped" for s in done if s[:3] in ("s01", "s02", "s03"))
+    # no media: the reads either skip or run nothing (no tool call: the golden pins calls.* == 0)
+    reads = ("s01a", "s01b", "s01c", "s02a")
+    assert all(done[s] in ("skipped", "succeeded") for s in done if s[:4] in reads)
+    assert all(done[s] == "skipped" for s in done if s[:3] in ("s02", "s03") and s[:4] not in reads)
 
 
 # ── what the workflow may call (R-1, R-2, AD-9, AD-12) ────────────────────────────────────────
@@ -186,8 +189,8 @@ def test_the_workflow_is_read_only_runs_on_aegis_and_needs_no_owner_credential()
     )
     assert servers["ict-product-search"]["allow_tools"] == ["getProductsBySkus"]
     assert all(servers[k]["delegation_level"] == "L0" for k in used)
-    # the planned mocks of INC-02.1 / INC-02.2 stay in the pack but this workflow no longer calls them
-    assert "fptshop-web" in servers and "cms" in servers and not {"fptshop-web", "cms"} & used
+    # the planned mocks fptshop-web / cms left the pack with INC-02.2 1.1.0 (#2389, spec ams-inc-02-2-aegis AD-12)
+    assert not {"fptshop-web", "cms"} & set(servers) and not {"fptshop-web", "cms"} & used
 
 
 def test_the_servers_are_not_planned_so_the_workflow_is_not_held():
@@ -205,12 +208,14 @@ def test_the_servers_are_not_planned_so_the_workflow_is_not_held():
 def test_the_other_w4_workflows_do_not_call_the_new_servers_and_kept_their_tools():
     pack = load_pack(PACK_ID)
     for wf in pack["workflows"]:
-        if wf["id"] in (WF, "wf_ams_inc_02_1"):
+        if wf["id"] in (WF, "wf_ams_inc_02_1", "wf_ams_inc_02_2"):
             continue
         text = json.dumps(wf["definition"]["steps"])
         assert "ict-product" not in text and "ict_product" not in text, wf["id"]
+    # #2389: INC-02.2 reads the product page spec table on aegis too (no planned fptshop-web tool)
     steps_02_2 = json.dumps(next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_02_2"))
-    assert "mcp_fptshop_web_get_product_page" in steps_02_2
+    assert "mcp_ict_product_read_get_product_attributes" in steps_02_2
+    assert "mcp_fptshop_web_get_product_page" not in steps_02_2
 
 
 # ── the guards (R-5, R-7) and red-on-revert ───────────────────────────────────────────────────
@@ -226,10 +231,15 @@ def test_the_guard_chain():
     assert s["s02b_facts"]["guard"] == HAS_MEDIA
     # s03a also waits for a readable page: a refused company sign-in must not read as "product not found"
     assert s["s03a_detect"]["guard"] == f"{HAS_MEDIA} and not s02b_facts.rows_derived.0.lookup_blocked"
-    # a skipped s03a has no check_id: the hand-off to W1-02 must still wait for a real conclusion
-    assert s["s03b_handoff"]["guard"] == (
-        "s03a_detect.decisions.0.check_id and s03a_detect.decisions.0.check_id != 'data_ok'")
-    assert s["s03c_handoff"]["guard"] == "s03a_detect.decisions.0.check_id == 'data_ok'"
+    # a skipped s03a has no check_id: nothing after it may run without a real conclusion
+    assert s["s03b_conclusion"]["guard"] == "s03a_detect.decisions.0.check_id"
+    # ...and a conclusion with no row in the table (other project, deleted row) must not hand over a blank reply
+    row = "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result"
+    for step in ("s03c_ticket_text", "s03d_evidence_web", "s03d_evidence_files", "s03e_handoff"):
+        assert s[step]["guard"] == row, step
+    # sheet 4.4: the CMS image only exists when the product was found (the CMS was read)
+    assert s["s03d_evidence_cms"]["guard"] == row + " and s02b_facts.rows_derived.0.found == 'yes'"
+    assert "ams_w4_inc_02_3_conclusions" in s["s03e_handoff"]["degrade_when_skipped"]["cases"][0]["reason"]
     case = s["s02b_facts"]["degrade_when_skipped"]["cases"][0]
     assert case["when"] == f"not {HAS_MEDIA}" and "${product_ref}" in case["reason"]
 
@@ -243,7 +253,7 @@ def _no_facts_guard(steps):
 
 
 def _handoff_ignores_a_skipped_conclusion(steps):
-    steps["s03b_handoff"]["guard"] = "s03a_detect.decisions.0.check_id != 'data_ok'"
+    steps["s03e_handoff"].pop("guard")
 
 
 def _everything_is_media(steps):
@@ -273,8 +283,12 @@ def _link_host_not_anchored(steps):
         steps, "s00c_product_ref", "link_slug")["expr"].replace("(?:[a-z0-9-]+\\\\.)*", "[^/]*")
 
 
-def _no_s03c_guard(steps):
-    steps["s03c_handoff"].pop("guard")
+def _blocked_flag_off(steps):
+    _expr(steps, "s02b_facts", "lookup_blocked")["expr"] = "False"
+
+
+def _no_conclusion_guard(steps):
+    steps["s03b_conclusion"].pop("guard")
 
 
 def _no_lookup_guard(steps):
@@ -293,11 +307,9 @@ def _unresolved_goes_on(steps):
     (_case_sensitive, {"inc023_uppercase_jpg_continues"}),
     (_empty_slug_beats_the_lookup, {"inc023_data_ok_sku", "inc023_web_image_missing_by_sku"}),
     (_variants_images_ignored, {"inc023_data_ok_images_only_under_variants"}),
-    (_unresolved_goes_on, {"inc023_unresolved_unknown_sku", "inc023_unresolved_unknown_link",
-                           "inc023_unresolved_name_only", "inc023_unresolved_category_link"}),
+    (_unresolved_goes_on, {"inc023_unresolved_unknown_sku", "inc023_unresolved_name_only"}),
     (_link_host_not_anchored, {"inc023_unresolved_foreign_host"}),
-    (_no_s03c_guard, {"inc023_web_image_missing", "inc023_cms_not_published",
-                      "inc023_unresolved_unknown_sku"}),
+    (_no_conclusion_guard, set(NO_MEDIA)),
     (_no_lookup_guard, {"inc023_data_ok_link", "inc023_data_ok_link_with_sku_and_slash"}),
 ])
 def test_the_golden_is_red_when_a_piece_is_reverted(tmp_path, mutate, red):
@@ -307,34 +319,80 @@ def test_the_golden_is_red_when_a_piece_is_reverted(tmp_path, mutate, red):
     assert red <= failed, failed
 
 
-def test_the_data_ok_handoff_gives_wf_w1_04_a_result_and_a_cause():
-    """#2053 (real run run_a8ed2c47eb834c55): WF-W1-04 composes the requester reply ONLY from `result` +
-    `cause` (blank => no reply, run stops and says so). The hand-over used to send `issue_key` alone, so every
-    data_ok run ended in that stop. Both texts are the spec's own reason (R-5 / AD-7), plain words for the
-    requester: no internal Jira status name, no step number, no template, and every key sent is a real input
-    of the target."""
-    handoff = _steps(load_pack(PACK_ID))["s03c_handoff"]["params"]
+def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_and_the_evidence():
+    """#2423 / #2424: one hand-over for every conclusion. W1-02 replies to the requester from `reply_result` +
+    `reply_cause` (blank => no reply), so both come from the conclusions table (AMS edits them as data); the PL
+    is the table's (blank: AMS chooses it, spec AD-3) and NEVER the raw check_id (a value Jira refuses:
+    FADS-52363 run_2bc45d9458ef4b81); the evidence image is attached; every key sent is a real input of W1-02."""
+    pack = load_pack(PACK_ID)
+    handoff = _steps(pack)["s03e_handoff"]["params"]
     sent = handoff["handoff_inputs"]
     target = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"]
                   if w["id"] == handoff["target_workflow"])
+    assert handoff["target_workflow"] == "wf_ams_w1_02" == handoff["allowed_targets"][0]
     assert set(sent) <= {i["name"] for i in target["definition"]["inputs"]}
-    assert sent["issue_key"] == "${issue_key}"
-    for key in ("result", "cause"):
-        text = sent[key]
-        assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, key
-    assert "dữ liệu" in sent["result"] and "không thấy lỗi" in sent["result"]
-    assert "ảnh trong ticket" in sent["cause"]
-    assert sent.get("keep_status") is True
-    assert sent.get("greeting") == "Dear anh/chị [~reporter],"
-    assert handoff.get("single_card") is True
-    assert handoff.get("item_key") == "${issue_key}:reply"
-    assert handoff.get("item_version") == "${s00a_jira_get_issue.updated?}"
-    assert handoff.get("business_keys") == ["result", "cause"]
+    assert "check_id" not in sent["pl"] and sent["pl"].endswith("rows_mapped.0.pl}")
+    # sheet 4.2 + 4.4: the images travel as ONE list built in a step (a hand-over key takes a path, not an expression)
+    assert sent["evidence_files"] == "${s03d_evidence_files.rows_derived.0.files}"
+    assert "evidence_ref" not in sent and "evidence_filename" not in sent
+    assert (handoff["item_key"], handoff["single_card"]) == ("${issue_key}:conclusion", True)
+    assert handoff["item_version"] == "${s00a_jira_get_issue.updated?}"
+    assert set(handoff["business_keys"]) == {"assignee_team", "pl", "monitor", "reply_cause", "reply_result"}
+    assert sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
+    assert {r["conclusion"] for r in table["rows"]} == CONCLUSIONS
+    for row in table["rows"]:
+        for key in ("requester_reply_result", "requester_reply_cause"):
+            text = row[key]
+            assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
+        assert row["pl"] == "" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
+    ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
+    assert "không thấy lỗi" in ok["requester_reply_result"] and "ảnh trong ticket" in ok["requester_reply_cause"]
 
-    s03b = _steps(load_pack(PACK_ID))["s03b_handoff"]["params"]
-    assert s03b["handoff_inputs"].get("monitor") == "${s00a_jira_get_issue.monitor_name?}"
-    assert "monitor" in s03b.get("business_keys", [])
-    assert s03b.get("single_card") is True
+
+def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_root_cause():
+    """Review of 716dc226: the finished pack kept a stale `data_ok` cause (the generator step replaced no
+    existing table). The pack table must equal the draft table; the cause that reaches the requester says the
+    error MAY be in the display (the workflow reads data only, spec AD-2), never that it is."""
+    draft = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/drafts"
+                        / f"{PACK_ID}.json").read_text(encoding="utf-8"))
+    want = next(t for t in draft["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
+    got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
+    assert got == want
+    cause = next(r for r in got["rows"] if r["conclusion"] == "data_ok")["requester_reply_cause"]
+    assert "có thể nằm" in cause and "không phải dữ liệu sản phẩm" not in cause
+
+
+def test_the_product_reads_use_the_runners_identity_not_a_monitor_lookup():
+    """#2437: the sheet (4.1 Web/App, 4.3 CMS read-only) asks for no person's session and the product data is public
+    (spec AD-9). item_actor_sso (copied from INC-08.1, where RSA needs it) made a chat run stop whenever the
+    ticket's Monitor had no aegis session (FADS-52513 run_c0d27ce7175e46db, reason=auth). The reads are plain steps
+    again: no for_each, no actor_from, no strategy override, no Monitor lookup."""
+    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)["definition"]
+    assert "mcp_server_strategies" not in wf
+    for step in wf["steps"]:
+        assert "for_each" not in step, step["id"]
+    derived = {d["as"] for d in next(s for s in wf["steps"] if s["id"] == "s00c_product_ref")["params"]["derivations"]}
+    assert not {"lookup", "has_monitor", "monitor_email_text"} & derived
+    servers = {s["server_key"]: s for s in load_pack(PACK_ID)["mcp_servers"]}
+    assert {servers[k]["token_strategy"] for k in ("ict-product-read", "ict-product-search")} == {"user"}
+
+
+def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product_was_found(tmp_path):
+    """#2438: sheet 4.2 attaches the web product info, 4.4 the CMS image config. Both travel to W1-02 as
+    evidence_files; a product that was not found has no CMS data to show, so only the web image goes."""
+    _code, _failed, engine = _run_golden(tmp_path)
+    cases = list(_cases())
+    files = {}
+    for cid, run in zip(cases, engine.runs.values()):
+        out = run["outputs"].get("s03d_evidence_files")
+        if out:
+            files[cid] = [f["filename"].split("-")[1] for f in out["rows_derived"]["records"][0]["files"]]
+    assert files["inc023_data_ok_link"] == ["web", "cms"]
+    assert files["inc023_web_image_missing"] == ["web", "cms"]
+    assert files["inc023_unresolved_unknown_sku"] == ["web"]
+    # no media and a read error (degraded, nothing concluded) produce no evidence image
+    assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c}
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
@@ -365,24 +423,69 @@ def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unres
     assert run["status"] == "degraded", run["status"]
     assert "đăng nhập lại" in run["error"] and case["trigger"]["inputs"]["product_ref"] in run["error"]
     assert " · " not in run["error"]  # ONE reason
-    assert done["s01b_get_product_variant"] == "succeeded"  # the soft read degraded, the run did not fail
-    for skipped in ("s01c_get_product_images", "s02a_get_product_description", "s03a_detect",
-                    "s03b_handoff", "s03c_handoff"):
+    assert done["s01b_get_product_variant"] in ("succeeded", "degraded")  # the read degraded, the run did not fail
+    for skipped in ("s01c_get_product_images", "s02a_get_product_description", "s03a_detect", "s03b_conclusion",
+                    "s03c_ticket_text", "s03d_evidence_web", "s03d_evidence_cms", "s03d_evidence_files", "s03e_handoff"):
         assert done[skipped] == "skipped", skipped
     assert run["approvals"] == []
 
 
-def test_the_lookup_blocked_flag_covers_only_the_two_sign_in_reasons():
-    """The flag keeps a 404 / unknown product as product_unresolved: only `sso_relogin` and
-    `sso_required` (mcp_requester_identity.SIGN_IN_REASONS) block the conclusion."""
-    from services.runtime.tools.mcp_requester_identity import SIGN_IN_REASONS
+def test_every_read_error_of_the_variant_read_blocks_the_conclusion_http_included():
+    """#2447 (FADS-52532): the hub reports a 404, a 5xx and an expired session alike as tool_error `http`. Letting
+    `http` through made an unreadable page the conclusion product_unresolved, commented to the requester. Every
+    tool_error blocks (the run is degraded with the reason); product_unresolved needs a read that SUCCEEDED."""
     facts = _steps(load_pack(PACK_ID))["s02b_facts"]["params"]["derivations"]
     expr = next(d["expr"] for d in facts if d["as"] == "lookup_blocked")
-    assert all(f"'{reason}'" in expr for reason in SIGN_IN_REASONS)
-    assert expr.count("==") == len(SIGN_IN_REASONS)
+    assert expr == "cell_text(col['variant_error']) != ''"
     detect = _steps(load_pack(PACK_ID))["s03a_detect"]
     assert "lookup_blocked" in detect["guard"]
     assert detect["degrade_when_skipped"]["unless"] == "not " + HAS_MEDIA
+    # the read runs as the person who runs the workflow (or the system account of a scanner run): say that
+    for text in (detect["degrade_when_skipped"]["reason"], detect["degrade_when_skipped"]["cases"][0]["reason"]):
+        assert "người chạy lượt này" in text and "Monitor" not in text
+
+
+@pytest.mark.parametrize(("server", "tool", "reason"), [
+    ("ict-product-search", "getProductsBySkus", "policy"), ("ict-product-read", "getProductImages", "policy"),
+    ("ict-product-read", "getProductDescription", "policy"),
+    # a scanner (system account) run has no SSO session: the hub refuses with `auth` before the call
+    ("ict-product-search", "getProductsBySkus", "auth")])
+def test_a_failed_read_fails_the_run_and_never_becomes_a_conclusion(tmp_path, monkeypatch, server, tool, reason):
+    """Independent review of #2422: with `on_item_error: continue` a failed read left an empty item and the
+    facts turned it into product_unresolved / web_image_missing / cms_not_published, which W1-02 relays.
+    The reads now fail the run (nothing is concluded, nothing is handed over)."""
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.tests import _golden_fake_engine as fake
+
+    real_run = fake.GoldenMocks.run
+
+    def broken(self, srv, tl, arguments, **kw):
+        if (srv, tl) == (server, tool):
+            raise McpCallError("lỗi hệ thống", reason=reason)
+        return real_run(self, srv, tl, arguments, **kw)
+
+    monkeypatch.setattr(fake.GoldenMocks, "run", broken)
+    head, *cases = _lines(f"{WF}.jsonl")
+    wanted = "inc023_data_ok_sku" if tool == "getProductsBySkus" else "inc023_data_ok_link"
+    case = copy.deepcopy(next(c for c in cases if c["id"] == wanted))
+    one = tmp_path / "one.jsonl"
+    one.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, case)), encoding="utf-8")
+    _code, _scores, engine = fake.run_golden(one, tmp_path / "run", compile_workflows(
+        load_pack(PACK_ID), TENANT), tenant=TENANT)
+    (run,) = engine.runs.values()
+    done = {x["step_id"]: x["status"] for x in run["steps"]}
+    assert run["status"] == "failed", (run["status"], run["error"])
+    assert done.get("s03e_handoff", "skipped") in ("skipped", "pending") and "s03a_detect" not in {
+        k for k, v in done.items() if v == "succeeded"}
+
+
+def test_the_evidence_image_does_not_claim_what_was_not_read():
+    """Review: for an unresolved product the web / CMS reads never ran, so the image says «Chưa kiểm», not
+    «Không» / «Chưa có hoặc chưa publish»."""
+    steps = _steps(load_pack(PACK_ID))["s03c_ticket_text"]["params"]["derivations"]
+    for name in ("web_text", "cms_text"):
+        expr = next(d["expr"] for d in steps if d["as"] == name)
+        assert expr.startswith("'Chưa kiểm' if col['found'] != 'yes'"), name
 
 
 # ── product_ref is read from the ticket (spec AD-21) ──────────────────────────────────────────

@@ -160,7 +160,7 @@ def _s02e(epic: str, editable: bool = True, monitor_only: str = "") -> dict:
     row (the other fields preset empty, as on a run that writes only the Epic)."""
     from services.runtime.specs.expr_engine import evaluate
 
-    col = {"epic": epic, "monitor_only": monitor_only, "due_write": None, "labels": None,
+    col = {"epic": epic, "monitor_only": monitor_only, "due_write": None, "start_write": None, "labels": None,  # #2443
            "team_given": False, "team_person": "", "assignee_final": "", "pl_options": [],
            "chain_option": None, "monitor_ok": False, "monitor": "",
            "ef": {"customfield_10101": {"id": "customfield_10101"}} if editable else {}}
@@ -215,7 +215,7 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.29.0"  # 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
+    assert extension["version"] == table["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────

@@ -56,6 +56,11 @@ _PHASE_TEXT: dict[str, str] = {
 #: #2374): nothing to register — reopening Portal resumes the run by itself.
 SESSION_WAIT_TEXT = ("Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, "
                      "việc sẽ tự chạy tiếp.")
+#: ``wait_kind="session"`` on ANOTHER person's sign-in (#2418): the run reads as the chosen
+#: Monitor (``item_actor_sso``), so only that person can resume it — say who, not "anh chị".
+SESSION_WAIT_FOR_TEXT = ("Đang chờ {person} đăng nhập lại Portal — phiên đăng nhập của người đứng tên "
+                         "tra cứu ({person}) đã hết hạn. Nhờ {person} mở Portal và đăng nhập, việc sẽ "
+                         "tự chạy tiếp; anh chị không cần đăng ký kết nối.")
 #: ``degraded`` for a BUSINESS stop (GitLab #1828): the run reached its conclusion and a
 #: declared step stops before hand-off — a person takes it from here; nothing to sign in
 #: to and re-run. The plain ``degraded`` text above stays for a cause the person can fix
@@ -391,6 +396,7 @@ def run_status(
     steps_total: int = 0, step_id: str | None = None,
     status_text: str = "", degraded_reason: str | None = None,
     artifacts: Sequence[str] = (), wait_kind: str | None = None,
+    wait_for: str | None = None,
 ) -> dict[str, Any]:
     """One live card for the whole run (plan AD-5 folds progress + result).
 
@@ -402,9 +408,12 @@ def run_status(
 
     normalised = phase if phase in RUN_PHASES else "running"
     kind = wait_kind if normalised == "awaiting_login" and wait_kind in WAIT_KINDS else None
-    default_text = SESSION_WAIT_TEXT if kind == "session" else _PHASE_TEXT.get(normalised, "")
+    person = str(wait_for or "").strip() if kind == "session" else ""
+    default_text = (SESSION_WAIT_FOR_TEXT.format(person=person) if person
+                    else SESSION_WAIT_TEXT if kind == "session" else _PHASE_TEXT.get(normalised, ""))
     return validate_card({
         **({"wait_kind": kind} if kind else {}),
+        **({"wait_for": person} if person else {}),
         "card": CARD_RUN_STATUS, "run_id": str(run_id),
         "workflow_id": str(workflow_id), "phase": normalised,
         "step_index": max(0, int(step_index)),

@@ -93,7 +93,7 @@ def _value(case: str, path: str):
 def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers():
     pack = _load(W2)
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.2.5", "published")  # #2259: 1.2.4 (W1-02 hand-off keyed + single_card); 1.1.0: #2082, 1.2.0: #2108,  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert (wf["version"], wf["status"]) == ("1.2.6", "published")  # #2259: 1.2.4 (W1-02 hand-off keyed + single_card); 1.1.0: #2082, 1.2.0: #2108,  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     # 1.2.1: #2110, 1.2.2: #2116 (giờ VN), 1.2.3: #2085 review F-2 (Jira unreadable degrades)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
@@ -315,3 +315,26 @@ def test_the_golden_covers_every_conclusion_and_the_lane_runs_it():
     assert CONCLUSIONS <= kinds and "no_monitor" in kinds
     lane = _load(ROOT / "scripts/e2e/fixtures/pack_goldens.json")
     assert {(r["workflow_id"], r["tenant"]) for r in lane["goldens"]} >= {(WF, "long_chau")}
+
+
+def test_the_comment_is_the_lean_note_alone_without_a_conclusion_line_nor_a_model_summary():
+    """#2434 (playbook / BU expect, as #2428 for INC-15.x): the ticket note carries no «Kết luận …
+    Chuyển PL …» line, and the hand-off sends the SAME text as ``team_comment`` so W1-02 comments it
+    verbatim (no model summary on top). The PL / assignee still go to the hand-off inputs."""
+    steps = _steps()
+    assert "conclusion_sentence" not in _derivation("s03d_ticket_text", "ticket_note")
+    inputs = steps["s03e_handoff"]["params"]["handoff_inputs"]
+    assert inputs["team_comment"] == inputs["ticket_note"]
+    assert inputs["pl"] and inputs["assignee"]
+    notes = [_value(c, "outputs.s03d_ticket_text.rows_derived.0.ticket_note") for c in _views()]
+    assert any(notes) and not any("Kết luận" in (n or "") for n in notes)
+
+
+def test_w1_01_gates_the_23_digit_order_code_of_sr_22_3_from_the_one_required_table():
+    """#2434 (spec ams-use-case-contract R-2): the one required-data table has the SR-22.3 order
+    code, same 23-digit pattern as INC-03.x / 07.1 / 19.1 — the only mandatory input of the sheet."""
+    table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_required_fields")
+    rows = [r for r in table["rows"] if r["use_case"] == "SR-22.3"]
+    assert [r["field"] for r in rows] == ["order_code"]
+    twin = next(r for r in table["rows"] if r["use_case"] == "INC-19.1" and r["field"] == "order_code")
+    assert rows[0]["pattern"] == twin["pattern"] and rows[0]["source"] == "text"

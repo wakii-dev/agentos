@@ -18,7 +18,7 @@ Step shape::
                            "line": "• {key} — {summary} (hạn {duedate})",
                            "max_recipients": 50,
                            "once_key": "{key}:lan1", "per_item": false,
-                           "run_link": true}}}
+                           "run_link": true, "report_field": "key"}}}
 
 ``title`` is formatted with ``{count}`` only, ``line`` and ``once_key`` with that item's
 own keys only (``str.format_map``, a missing key renders ``—``; never eval).
@@ -52,6 +52,11 @@ own keys only (``str.format_map``, a missing key renders ``—``; never eval).
   ``reported``, and the receipt is ``partial`` (``failed`` when nothing went out) with
   ``failed_keys`` — ledger keys (``<step_id>#<sha256[:12]>`` of the once key, or of the
   e-mail without one; ``<step_id>#row<i>`` for an empty key), never a raw key / address.
+* ``report_field`` (spec hr-07b, B 2026-11-23): the receipt also carries ``failed_rows`` —
+  ``[{<report_field>: <that column of the row>, "error": <code>}]`` for every row NOT told
+  (empty once key, over-long, refused send, recipient domain refused), always present
+  (``[]`` when none) so a result table can join it back to the rows. Name a business id
+  column (e.g. ``envelope_id``), never the recipient address.
 """
 from __future__ import annotations
 
@@ -67,7 +72,8 @@ DIGEST_KEY = "digest"
 DEFAULT_MAX_RECIPIENTS = 50
 MAX_RECIPIENTS_CEILING = 200
 MISSING = "—"
-ONCE_KEY, PER_ITEM, RUN_LINK = "once_key", "per_item", "run_link"
+ONCE_KEY, PER_ITEM, RUN_LINK, REPORT_FIELD = "once_key", "per_item", "run_link", "report_field"
+ERR_RECIPIENT_REFUSED = "NOTIFY_RECIPIENT_REFUSED"
 ERR_ONCE_KEY_EMPTY = "NOTIFY_ONCE_KEY_EMPTY"
 ERR_TOO_LONG = "NOTIFY_MESSAGE_TOO_LONG"
 _FORMATTER = string.Formatter()
@@ -120,6 +126,8 @@ def digest_config_problems(step: dict) -> list[str]:
     for key in (PER_ITEM, RUN_LINK):
         if key in d and not isinstance(d[key], bool):
             out.append(f"{pre}.{key} must be true or false")
+    if REPORT_FIELD in d and not (isinstance(d[REPORT_FIELD], str) and d[REPORT_FIELD].strip()):
+        out.append(f"{pre}.{REPORT_FIELD} must be a column name")
     if d.get(PER_ITEM) is True and ONCE_KEY not in d:
         out.append(f"{pre}.{PER_ITEM} needs {ONCE_KEY} (the key of each message)")
     if "items" not in (step.get("inputs") or {}):
@@ -258,6 +266,13 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
     keys = {"run_id": run_id, "step_id": step_id}
     once = {"tenant_id": tenant_id, "workflow_id": workflow_id}
     errors: dict[str, str] = {}  # failed ledger key → code (no PII)
+    report_field = str(cfg.get(REPORT_FIELD) or "").strip()
+    failed_rows: list[dict] = []  # ``report_field`` only: the rows NOT told, with the code
+
+    def note_failed(rows: list[dict], code: str) -> None:
+        if report_field:
+            failed_rows.extend({report_field: row.get(report_field), "error": code}
+                               for row in rows)
 
     def audit_failed(outcome: str, count: int) -> None:
         store.audit(event_type="notify.send.failed", run_id=run_id, tenant_id=tenant_id,
@@ -272,6 +287,7 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
         key = once_key_for(template, item) if template else None
         if template and key is None:
             errors[f"{step_id}#row{i}"] = ERR_ONCE_KEY_EMPTY
+            note_failed([item], ERR_ONCE_KEY_EMPTY)
         else:
             pairs.append((i, item, email, key))
     if errors:
@@ -301,6 +317,8 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
     _check_max(groups, int(cfg.get("max_recipients", DEFAULT_MAX_RECIPIENTS)))
 
     def receipt(status: str, **extra: Any) -> dict:
+        if report_field:
+            extra["failed_rows"] = list(failed_rows)
         return ns._receipt(status, channel=channel, groups=len(groups), **extra)
 
     if not channel_enabled(tenant_id):
@@ -334,6 +352,8 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
         policy = rp.for_tenant(store, tenant_id, owner_emails=[owner] if owner else [])
         allowed, refused = policy.split(list(groups))
         if refused:
+            for email in refused:
+                note_failed([item for item, _key in groups[email]], ERR_RECIPIENT_REFUSED)
             rp.count_refused("send", len(refused))
             store.audit(event_type="notify.send.extras_refused", run_id=run_id,
                         tenant_id=tenant_id,
@@ -361,6 +381,7 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
     for unit in too_long:  # not sent, not cut; the others still go out (review I-2)
         code = f"{ERR_TOO_LONG}:{len(unit.text)}"
         errors[unit.lkey] = code
+        note_failed(unit.items, code)
         await ns._with_retry("once record", lambda u=unit, c=code: nds.record_not_sendable(
             store, **once, once_keys=u.once_keys, run_id=run_id, step_id=step_id, error=c),
             **keys)
@@ -402,6 +423,7 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
         if status == "failed":
             failed += 1
             errors[unit.lkey] = f"NOTIFY_SEND_FAILED:{result.outcome}"
+            note_failed(unit.items, errors[unit.lkey])
         # ``skipped`` (channel turned off mid-loop) counts as neither.
     if failed and not (report and ns._last_attempt()):
         extra = (f"; {len(too_long)} over-long message(s) not sent ({ERR_TOO_LONG})"

@@ -1,0 +1,2213 @@
+{
+  "server_key": "ict-pim-portal-read",
+  "display_name": "FPTShop — PIM portal: chi tiết SKU / UPC, danh sách SKU, khung thông số (aegis ict-pim-portal-read)",
+  "_comment": [
+    "aegis ict-pim-portal-read (spec ams-inc-02-2-aegis R-4, AD-15, AD-18..AD-21, #2389; aegis MR not delivered yet): FOUR GET tools over the PIM portal gateway (dx-ict-projects/ict-pim/pim-portal): getSkuBySku = GET /api/product/sku/get-by-sku?sku=, getUpcByUpc = GET /api/product/upc/get-by-upc/{upc}, getSkusByProductId = GET /api/product/sku/filter?productId= (aegis fixes skipCount=0, maxResultCount=50), getSpecTemplate = GET /api/attribute/template?type=&stepId=&categoryUniqueId=&subCategoryUniqueId=&upc=. Auth lc-sso-user: the call carries the runner's own SSO token (the workflow acts as the ticket's Monitor). No write route is opened.",
+    "Contract = the aegis response.select (handoff BOUNDARY CONTRACT): creationBy / lastModificationBy (employee accounts), every timestamp, option.*, taxonomies, measures, oldAttributeValues, rootCategories and reason are CUT. getSpecTemplate answers a top-level JSON ARRAY (as the portal and aegis do): the hub reads it as {items: […]} (mcp_wire.hub_view), so its output_schema is that view. Every field optional and nullable.",
+    "All data is SYNTHETIC and hand-made (never a real response): SKUs 9902xxxx, UPCs UPC-MOCK-22xx, a used device MDT-MOCK-2206-0001 (the real long code can hold a device id — AD-21). Keyed by argument for the wf_ams_inc_02_2 golden: an unknown SKU / UPC answers {} (UNVERIFIED until called on CI). Modes __unauthorized__ (401) / __forbidden__ (403) / __timeout__ (504)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-pim-portal-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getSkuBySku",
+      "description": "Đọc chi tiết một SKU trên PIM portal (GET /api/product/sku/get-by-sku?sku=): mã SKU, refSKU, UPC cha, productId, trạng thái và giá trị thuộc tính cấp SKU (thông số kỹ thuật). Không có SKU ⇒ {}. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "sku"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Mã SKU (8 chữ số hàng mới hoặc mã dài máy đổi trả)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "sku": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã SKU (máy đổi trả: mã dài — chỉ dùng trong lượt, không ra ghi chú / ảnh)"
+          },
+          "refSKU": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SKU hàng mới tương ứng (máy đổi trả)"
+          },
+          "upc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã UPC cha"
+          },
+          "productId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Id sản phẩm (UPC) trên PIM"
+          },
+          "isActive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "SKU đang hoạt động"
+          },
+          "attributeValues": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "propertyName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Khoá thuộc tính"
+                },
+                "propertyDisplayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên thông số trên PIM"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giá trị (hoặc mã lựa chọn)"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nhãn của giá trị / đơn vị hiển thị"
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đơn vị (null = không có đơn vị)"
+                }
+              }
+            },
+            "description": "Giá trị thuộc tính cấp SKU (thông số kỹ thuật); nhiều dòng cùng propertyName = nhiều giá trị"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "sku": "99022001",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor không có quyền đọc (mock)\",\"status\":403}"
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "sku",
+      "fixture_overrides": {
+        "99022001": {
+          "sku": "99022001",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "99022002": {
+          "sku": "99022002",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2202",
+          "productId": 2202,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "99022003": {
+          "sku": "99022003",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2203",
+          "productId": 2203,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "99022004": {
+          "sku": "99022004",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2204",
+          "productId": 2204,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "99022005": {
+          "sku": "99022005",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2205",
+          "productId": 2205,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "12",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022006": {
+          "sku": "99022006",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2206",
+          "productId": 2206,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "99022007": {
+          "sku": "99022007",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2207",
+          "productId": 2207,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6,2",
+              "name": "inch",
+              "unit": "inch"
+            }
+          ]
+        },
+        "99022008": {},
+        "99022010": {
+          "sku": "99022010",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2210",
+          "productId": 2210,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "MDT-MOCK-2206-0001": {},
+        "99022098": {},
+        "99022012": {
+          "sku": "99022012",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        },
+        "99022009": {
+          "sku": "99022009",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2209",
+          "productId": 2209,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "rom",
+              "propertyDisplayName": "Dung lượng lưu trữ",
+              "value": "256",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "screenSize",
+              "propertyDisplayName": "Kích thước màn hình",
+              "value": "6.2",
+              "name": "inch",
+              "unit": "inch"
+            },
+            {
+              "propertyName": "batteryCapacity",
+              "propertyDisplayName": "Dung lượng pin",
+              "value": "4000",
+              "name": "mAh",
+              "unit": "mAh"
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "196",
+              "name": "g",
+              "unit": "g"
+            },
+            {
+              "propertyName": "os",
+              "propertyDisplayName": "Hệ điều hành",
+              "value": "OPT-MOCK-OS14",
+              "name": "Android 14",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-2G",
+              "name": "2G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-3G",
+              "name": "3G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-4G",
+              "name": "4G",
+              "unit": null
+            },
+            {
+              "propertyName": "network",
+              "propertyDisplayName": "Mạng di động",
+              "value": "OPT-MOCK-5G",
+              "name": "5G",
+              "unit": null
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getUpcByUpc",
+      "description": "Đọc chi tiết một UPC trên PIM portal (GET /api/product/upc/get-by-upc/{upc}): productId, tên, trạng thái, danh mục cấp 1 / 2, giá trị thuộc tính cấp UPC. Không có UPC ⇒ {}. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "upc"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "upc": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Mã UPC"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "productId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Id sản phẩm (UPC)"
+          },
+          "upc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã UPC"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên UPC"
+          },
+          "isPublished": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Đã publish"
+          },
+          "isActive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Đang hoạt động"
+          },
+          "categories": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "uniqueId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã danh mục"
+                },
+                "level": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "1 = ngành hàng, 2 = loại hàng"
+                }
+              }
+            },
+            "description": "Danh mục của UPC"
+          },
+          "attributeValues": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "propertyName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Khoá thuộc tính"
+                },
+                "propertyDisplayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên thông số trên PIM"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giá trị (hoặc mã lựa chọn)"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nhãn của giá trị / đơn vị hiển thị"
+                },
+                "unit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đơn vị (null = không có đơn vị)"
+                },
+                "productUnitId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "0 = cấp UPC"
+                }
+              }
+            },
+            "description": "Giá trị thuộc tính cấp UPC"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "productId": 2201,
+          "upc": "UPC-MOCK-2201",
+          "name": "Điện thoại mau-a (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor không có quyền đọc (mock)\",\"status\":403}"
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "upc",
+      "fixture_overrides": {
+        "UPC-MOCK-2201": {
+          "productId": 2201,
+          "upc": "UPC-MOCK-2201",
+          "name": "Điện thoại mau-h (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2202": {
+          "productId": 2202,
+          "upc": "UPC-MOCK-2202",
+          "name": "Điện thoại mau-b (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2203": {
+          "productId": 2203,
+          "upc": "UPC-MOCK-2203",
+          "name": "Điện thoại mau-c (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2204": {
+          "productId": 2204,
+          "upc": "UPC-MOCK-2204",
+          "name": "Điện thoại mau-d (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2205": {
+          "productId": 2205,
+          "upc": "UPC-MOCK-2205",
+          "name": "Điện thoại mau-e (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2206": {
+          "productId": 2206,
+          "upc": "UPC-MOCK-2206",
+          "name": "Điện thoại mau-f (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2207": {
+          "productId": 2207,
+          "upc": "UPC-MOCK-2207",
+          "name": "Điện thoại mau-g (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2210": {
+          "productId": 2210,
+          "upc": "UPC-MOCK-2210",
+          "name": "Điện thoại mau-k (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2208": {
+          "productId": 2208,
+          "upc": "UPC-MOCK-2208",
+          "name": "Điện thoại nhiều SKU (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2209": {
+          "productId": 2209,
+          "upc": "UPC-MOCK-2209",
+          "name": "Điện thoại một SKU (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-PHONE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-SMARTPHONE",
+              "level": 2
+            }
+          ],
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null,
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "InputVAT",
+              "propertyDisplayName": "Thuế GTGT đầu vào",
+              "value": "10",
+              "name": "%",
+              "unit": "%",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxLength",
+              "propertyDisplayName": "Chiều dài hộp",
+              "value": "16",
+              "name": "cm",
+              "unit": "cm",
+              "productUnitId": 0
+            },
+            {
+              "propertyName": "BoxWeight",
+              "propertyDisplayName": "Khối lượng hộp",
+              "value": "350",
+              "name": "g",
+              "unit": "g",
+              "productUnitId": 0
+            }
+          ]
+        },
+        "UPC-MOCK-2299": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getSkusByProductId",
+      "description": "Liệt kê SKU con của một UPC trên PIM portal (GET /api/product/sku/filter?productId=, skipCount 0, maxResultCount ≤ 50): mã, tên, trạng thái, loại. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "productId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "productId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Id sản phẩm (UPC) trên PIM (aegis cố định skipCount 0, maxResultCount 50)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "totalCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số SKU của UPC"
+          },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Id SKU"
+                },
+                "sku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã SKU"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên SKU"
+                },
+                "isActive": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Đang hoạt động"
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại SKU"
+                }
+              }
+            },
+            "description": "Các SKU con (tối đa maxResultCount)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalCount": 1,
+          "items": [
+            {
+              "id": 4,
+              "sku": "99022009",
+              "name": "Mẫu một SKU 256GB",
+              "isActive": true,
+              "type": "New"
+            }
+          ]
+        },
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor không có quyền đọc (mock)\",\"status\":403}"
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": [
+        "productId"
+      ],
+      "fixture_overrides": {
+        "2208": {
+          "totalCount": 3,
+          "items": [
+            {
+              "id": 1,
+              "sku": "99022081",
+              "name": "Mẫu nhiều SKU 128GB",
+              "isActive": true,
+              "type": "New"
+            },
+            {
+              "id": 2,
+              "sku": "99022082",
+              "name": "Mẫu nhiều SKU 256GB",
+              "isActive": true,
+              "type": "New"
+            },
+            {
+              "id": 3,
+              "sku": "99022083",
+              "name": "Mẫu nhiều SKU 512GB",
+              "isActive": true,
+              "type": "New"
+            }
+          ]
+        },
+        "2209": {
+          "totalCount": 1,
+          "items": [
+            {
+              "id": 4,
+              "sku": "99022009",
+              "name": "Mẫu một SKU 256GB",
+              "isActive": true,
+              "type": "New"
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getSpecTemplate",
+      "description": "Đọc khung thông số của loại hàng trên PIM portal (GET /api/attribute/template?type=&stepId=&categoryUniqueId=&subCategoryUniqueId=&upc=): khối, nhóm, propertyName, nhãn — không có giá trị. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "type",
+          "stepId",
+          "categoryUniqueId",
+          "subCategoryUniqueId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "SKU",
+              "UPC"
+            ],
+            "description": "Loại form"
+          },
+          "stepId": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6"
+            ],
+            "description": "Bước của form PIM"
+          },
+          "categoryUniqueId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Mã ngành hàng (cấp 1)"
+          },
+          "subCategoryUniqueId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Mã loại hàng (cấp 2)"
+          },
+          "upc": {
+            "type": "string",
+            "description": "Mã UPC"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên khối"
+                },
+                "componentType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại khối"
+                },
+                "items": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "required": [],
+                    "additionalProperties": false,
+                    "properties": {
+                      "propertyName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Khoá thuộc tính"
+                      },
+                      "label": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Nhãn trên form PIM"
+                      },
+                      "type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Kiểu ô nhập"
+                      },
+                      "groupName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Tên nhóm"
+                      },
+                      "list": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "object",
+                          "required": [],
+                          "additionalProperties": false,
+                          "properties": {
+                            "propertyName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Khoá thuộc tính"
+                            },
+                            "label": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Nhãn trên form PIM"
+                            },
+                            "type": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Kiểu ô nhập"
+                            },
+                            "groupName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Tên nhóm"
+                            }
+                          }
+                        },
+                        "description": "Thông số con của nhóm"
+                      }
+                    }
+                  },
+                  "description": "Các ô / nhóm của khối"
+                }
+              }
+            },
+            "description": "Khung thông số (không có giá trị); aegis trả mảng, hub đọc là {items: […]}"
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "displayName": "Danh sách thuộc tính",
+            "componentType": "OPTIONAL_INFO",
+            "items": [
+              {
+                "propertyName": "grpConfig",
+                "label": "Cấu hình & Bộ nhớ",
+                "type": "GROUP",
+                "groupName": "Cấu hình & Bộ nhớ",
+                "list": [
+                  {
+                    "propertyName": "ram",
+                    "label": "RAM",
+                    "type": "SELECT",
+                    "groupName": "Cấu hình & Bộ nhớ"
+                  },
+                  {
+                    "propertyName": "rom",
+                    "label": "Dung lượng lưu trữ",
+                    "type": "SELECT",
+                    "groupName": "Cấu hình & Bộ nhớ"
+                  }
+                ]
+              },
+              {
+                "propertyName": "grpScreen",
+                "label": "Màn hình",
+                "type": "GROUP",
+                "groupName": "Màn hình",
+                "list": [
+                  {
+                    "propertyName": "screenSize",
+                    "label": "Kích thước màn hình",
+                    "type": "NUMBER",
+                    "groupName": "Màn hình"
+                  }
+                ]
+              },
+              {
+                "propertyName": "grpBattery",
+                "label": "Pin & Sạc",
+                "type": "GROUP",
+                "groupName": "Pin & Sạc",
+                "list": [
+                  {
+                    "propertyName": "batteryCapacity",
+                    "label": "Dung lượng pin",
+                    "type": "NUMBER",
+                    "groupName": "Pin & Sạc"
+                  },
+                  {
+                    "propertyName": "chargingPower",
+                    "label": "Công suất sạc",
+                    "type": "NUMBER",
+                    "groupName": "Pin & Sạc"
+                  }
+                ]
+              },
+              {
+                "propertyName": "grpDesign",
+                "label": "Thiết kế & Trọng lượng",
+                "type": "GROUP",
+                "groupName": "Thiết kế & Trọng lượng",
+                "list": [
+                  {
+                    "propertyName": "weight",
+                    "label": "Trọng lượng",
+                    "type": "NUMBER",
+                    "groupName": "Thiết kế & Trọng lượng"
+                  }
+                ]
+              },
+              {
+                "propertyName": "grpOs",
+                "label": "Hệ điều hành",
+                "type": "GROUP",
+                "groupName": "Hệ điều hành",
+                "list": [
+                  {
+                    "propertyName": "os",
+                    "label": "Hệ điều hành",
+                    "type": "SELECT",
+                    "groupName": "Hệ điều hành"
+                  }
+                ]
+              },
+              {
+                "propertyName": "grpNetwork",
+                "label": "Kết nối",
+                "type": "GROUP",
+                "groupName": "Kết nối",
+                "list": [
+                  {
+                    "propertyName": "network",
+                    "label": "Mạng di động",
+                    "type": "MULTI_SELECT",
+                    "groupName": "Kết nối"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "__unauthorized__": {
+          "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor không có quyền đọc (mock)\",\"status\":403}"
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

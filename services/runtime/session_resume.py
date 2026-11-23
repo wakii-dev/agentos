@@ -198,12 +198,14 @@ def _pending_task_for_step(store: Any, *, run_id: str, step_id: str | None) -> s
     return dict(row)["id"] if row else None
 
 
-def login_wait_kind(store: Any, run_id: str) -> str | None:
-    """Why ``run_id`` waits for a person (#2374): ``"session"`` when its newest pending login
-    task is a session wait (``mcp_person_session.is_session_wait`` — the person's own sign-in
-    lapsed), ``"connection"`` for any other login wait, ``None`` with no pending task. ONE rule
-    for the chat card (``chat_stream``): the wait's ``source_system`` is the only source."""
-    from .tools.mcp_person_session import is_session_wait
+def login_wait(store: Any, run_id: str) -> tuple[str | None, str | None]:
+    """Why ``run_id`` waits for a person and WHO must act (#2374, #2418): ``("session", person)``
+    when its newest pending login task is a session wait (``mcp_person_session.is_session_wait``
+    — a sign-in lapsed; ``person`` = the per-item acting person of an ``:actor:`` wait, else
+    ``None``), ``("connection", None)`` for any other login wait, ``(None, None)`` with no
+    pending task. ONE rule for every chat card (``chat_stream`` relay, ``_kb_chat_viewer``
+    reload): the wait's ``source_system`` is the only source."""
+    from .tools.mcp_person_session import is_session_wait, session_wait_actor
 
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
         row = store._fetchone(  # noqa: SLF001
@@ -213,8 +215,16 @@ def login_wait_kind(store: Any, run_id: str) -> str | None:
             (run_id, LOGIN_TASK_TYPE),
         )
     if not row:
-        return None
-    return "session" if is_session_wait(dict(row).get("source_system")) else "connection"
+        return None, None
+    source = dict(row).get("source_system")
+    if not is_session_wait(source):
+        return "connection", None
+    return "session", session_wait_actor(source)
+
+
+def login_wait_kind(store: Any, run_id: str) -> str | None:
+    """``login_wait``'s kind alone (#2374 callers)."""
+    return login_wait(store, run_id)[0]
 
 
 async def park_and_raise_awaiting_login(

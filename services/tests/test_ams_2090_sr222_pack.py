@@ -55,7 +55,7 @@ def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
     wf = _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     # 1.1.0: Monitor do người chạy chọn (khuôn #2218); #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert wf["status"] == "published" and wf["version"] == "1.1.3"  # #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["status"] == "published" and wf["version"] == "1.1.6"  # 1.1.6: Bước 8 theo mã kết luận; 1.1.5: Bước 8 trả Monitor (#2441); 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
     assert f"workflow:{WF}" in pack["intent_labels"]
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")
@@ -126,3 +126,46 @@ def test_the_fragment_is_what_the_pack_ships():
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert fragment["workflow"]["definition"]["steps"] == _wf(_pack())["definition"]["steps"]
     assert fragment["tenants"] == ["long_chau"]
+
+
+def test_step_5_hands_the_rsa_offline_team_so_w1_02_assigns_trungtm7():
+    """#2433 (vận hành FB-0052, TADS-67498): PL1.1 giờ có 3 người phụ trách trong ams_assignee_by_pl ⇒ W1-02
+    không chọn được Assignee. Sheet: «Bước 5: PL1.1, Assignee RSA TrungTM7» ⇒ mọi dòng SR-22.2 mang team
+    rsa_offline và bàn giao truyền assignee_team. Đỏ khi hoàn lại: team rỗng / thiếu assignee_team."""
+    pack = _pack()
+    rows = [r for r in _table(pack, "ams_w2_conclusions") if r["use_case"] == "SR-22.2"]
+    assert rows and {(r["pl"], r["team"]) for r in rows} == {("PL1.1", "rsa_offline")}
+    hand = _steps(pack)["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["assignee_team"] == "${s03d_ticket_text.rows_derived.0.handoff_team?}"
+    assert "assignee_team" in hand["business_keys"]
+
+
+def test_the_comment_is_the_short_operations_template():
+    """#2433: comment theo mẫu vận hành — đơn (SO, trạng thái, giờ tạo / hoàn tất, user), CTKM (mã, hiệu lực,
+    trạng thái), chi tiết xem ảnh; không còn đoạn «Ticket …», «Khuyến mãi — theo cấu hình…», «Kết luận: Bước 5…»."""
+    note = next(d["expr"] for d in _steps(_pack())["s03d_ticket_text"]["params"]["derivations"]
+                if d["as"] == "ticket_note")
+    for gone in ("ticket_sentence", "people_sentence", "finish_sentence", "promo_sentence", "conclusion_sentence"):
+        assert gone not in note, gone
+    for kept in ("order_line", "promo_block", "detail_sentence", "result_sentence", "route_sentence"):
+        assert kept in note, kept
+
+
+def test_step_8_goes_back_to_the_monitor_without_confirm_and_a_short_ask():
+    """#2441 (vận hành FB-0053, TADS-67527): nhánh Bước 8 (thiếu thông tin / mã đơn sai / RSA không trả đơn)
+    gán Assignee = Monitor, không chuyển «1. Confirm» (confirmed=false) và comment chỉ nêu thông tin cần bổ
+    sung + dòng chi tiết ở ảnh. Đỏ khi hoàn lại: assignee rỗng / thiếu confirmed / comment dài."""
+    steps = _steps(_pack())
+    hand = steps["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["confirmed"] == "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}"
+    assert "confirmed" in hand["business_keys"]
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
+    cases = {c["id"]: c["expect"]["decisions"] for c in map(json.loads, golden.read_text("utf-8").splitlines())
+             if "expect" in c}
+    key = "outputs.s03d_ticket_text.rows_derived.0."
+    for cid in ("a_missing_info", "b_order_not_found", "c_info_incomplete"):
+        assert cases[cid][key + "handoff_confirmed"] is False, cid
+        assert cases[cid][key + "handoff_assignee"], cid
+    note = cases["c_info_incomplete"][key + "ticket_note"]
+    assert note.startswith("Thông tin cần bổ sung: ") and "Đơn " not in note and "Kết quả" not in note
+    assert cases["d_conditions_met"][key + "handoff_confirmed"] is None

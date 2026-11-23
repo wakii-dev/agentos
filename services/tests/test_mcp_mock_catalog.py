@@ -318,6 +318,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
                        "lc-hr-long-leave",  # hr-12f #2401: aegis server of the long-leave tool
                        "ict-order-read", "ict-product-read", "ict-product-search",
+                       "ict-pim-portal-read",  # ams-inc-02-2-aegis AD-15: PIM portal SKU / UPC / template
                        "ict-pis-read",  # ams-inc-12-1-aegis AD-3: PIS transaction status
                        # ams-inc-02-3-aegis AD-9: product page + CMS image reads
                        "ict-boom-read", "ict-pim-category-read",

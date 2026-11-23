@@ -2,7 +2,8 @@
   "_comment": [
     "AUTHORING overlay of drafts/ams-w3-finance-reconciliation.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w3-finance-reconciliation.json; never edit the finished pack.",
     "#2219: wf_ams_inc_19_1 (1.0.5, mock rsa-by-project / fund-report / ar) removed — INC-19.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-refund-read; spec ams-inc-19-1-aegis).",
-    "#2293: wf_ams_inc_13_1 (1.2.2, mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) removed — INC-13.1 2.0.0 lives in W2 (fragment, Jira only: AMS logs the ticket from the D-1 mail, the workflow checks the 5 rows and routes it; spec ams-inc-13-1-lech-quy)."
+    "#2293: wf_ams_inc_13_1 (1.2.2, mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) removed — INC-13.1 2.0.0 lives in W2 (fragment, Jira only: AMS logs the ticket from the D-1 mail, the workflow checks the 5 rows and routes it; spec ams-inc-13-1-lech-quy).",
+    "#2420 (owner, aegis#311): wf_ams_inc_12_1 2.1.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau); s00b image_max_bytes / image_max_px = int of tenant.<name> (bound at install); s02a = jira_get_attachment@1.1.0 (pinned in the draft) + max_bytes / max_px; s02c refused_codes ⇒ an aegis 422 image_* is not a download failure. Edited here AND in the finished pack."
   ],
   "pack": {
     "_comment": [
@@ -15,6 +16,16 @@
       "#2302 (spec ams-inc-12-1-aegis, B duyệt 2026-11-19): wf_ams_inc_12_1 2.0.0 — INC-12.1 (mRSA) + INC-12.3 (online, shop 30298) in ONE workflow, branch by the shop / order prefix; read-only through aegis: soft ticket read (jira-requester-read 1.1.0), the INC-03.1 image chain (pending_status + partner_check with 3 facts), ict-order-read, the new ict-pis-read, the provider-call log (ict-log-read searchPisPartnerCallLogs); tables ams_w3_order_status / ams_w3_pis_status / ams_w3_pis_type + ams_w3_conclusions 1.1.0 (INC-12 rows, requester_action); exactly one hand-off per run (ICT5 ⇒ WF-W1-02, missing info / no match ⇒ WF-W1-04 with evidence_files). pim / rsa-ecom mocks no longer called (no W3 step uses them). G8 pass 1: the evidence log note says what was read (not checked / no hit / read error / the hit), kind http >= 400 is a failed call too, read errors reach the reply as a fixed label (PIS code / HTTP status / reason, never the tool text), OCR text masked (lone runs of 9+ digits) before the extractor and no raw OCR / extraction / error column is kept, SO = 22–32 characters, issue_type not required. G8 pass 2: no shop typed / on the ticket and exactly one SO ⇒ shop = the SO's first 5 digits (R-3, F-16); the W1-02 cards take the type of the ticket read (typed issue_type = fallback); a failed read shows on the evidence as such (order read error label, images not checked); every extracted value is masked when it leaves s02e (runs of 9+ digits, also inside a code); http ⇒ «lỗi HTTP». G8 pass 3: (ii) also finds a PIS code that is a run of digits in the raw OCR text of the partner image, inline (F-80); groups of 9+ digits joined by ' ' / '.' / '-' are masked like a run (F-81). G8 fix4 (docs/ams-e2e-flow-standard.md, B duyệt 2026-11-20): the RSA ICT / PIS reads (s03a, now a one-item for_each, s03b, s04a) act as the ticket's Monitor (for_each actor_from ${order.monitor_email}, definition.mcp_server_strategies ict-order-read / ict-pis-read = item_actor_sso); the ticket and its images are read with the owner's Jira credential (jira-requester-read / jira-files = skill_owner_secret), as INC-03.1; the Log Center keeps the owner's API key (no per-person identity); no Monitor ⇒ no read, no hand-off, degraded (no_monitor); a lookup_error run (Monitor note on WF-W1-04) ends degraded; the W1-02 card carries monitor (monitor_name) + assignee_team, business_keys assignee_team / pl / monitor."
     ],
     "requested_by": "KhoiPD@fpt.com",
+    "tenant_params": {
+      "fptshop": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      },
+      "long_chau": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600"
+      }
+    },
     "tables": [
       {
         "columns": [
@@ -741,7 +752,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.0.1",
+      "version": "2.1.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -862,6 +873,14 @@
               {
                 "as": "max_image_bytes",
                 "expr": "3000000"
+              },
+              {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
               },
               {
                 "as": "online_shop",
@@ -1050,7 +1069,9 @@
           "title": "Tải từng ảnh đọc được của ticket (PNG/JPEG ≤ 3 MB, bỏ trùng theo tên tệp, tối đa 50 ảnh)",
           "guard": "s00b_ticket_facts.rows_derived.0.go_images == 1",
           "params": {
-            "attachment_id": "${image.id}"
+            "attachment_id": "${image.id}",
+            "max_bytes": "${s00b_ticket_facts.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_ticket_facts.rows_derived.0.image_max_px}"
           },
           "for_each": {
             "over": "${s00b_ticket_facts.rows_derived.0.image_items}",
@@ -1096,8 +1117,16 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "refused_codes",
+                "expr": "['invalid_arguments']"
+              },
+              {
+                "as": "refused_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+              },
+              {
                 "as": "failed_idx",
-                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
               },
               {
                 "as": "download_failed",

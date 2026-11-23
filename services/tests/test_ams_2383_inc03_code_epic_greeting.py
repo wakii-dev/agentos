@@ -48,7 +48,7 @@ TXN = "EW-MOCK-2383-1"
 ACCOUNT = "190312345678901"                     # 15-digit bank account number
 LETTER_TXN = "FT26324ABC12345"                  # bank transaction code with letters
 PACKS = [(path, wf) for path in (W2, W2_OVERLAY) for wf in WORKFLOWS]
-VERSIONS = {"wf_ams_inc_03_1": "2.11.1", "wf_ams_inc_03_2": "2.10.1"}  # #2367 (code in name)
+VERSIONS = {"wf_ams_inc_03_1": "2.13.0", "wf_ams_inc_03_2": "2.12.0"}  # #2420 and #2415 bumped both again; #2367 (code in name)
 EPIC = "TADS-18205"
 #: the ticket decisions that hand W1-02 a PL (s06i guard) and that the team comment covers
 PAID = {"wf_ams_inc_03_1": "paid", "wf_ams_inc_03_2": "paid_voucher_used"}
@@ -152,7 +152,7 @@ def test_the_versions_are_bumped_in_the_overlay_and_the_finished_pack(wf):
     assert overlay["workflows"][wf]["version"] == VERSIONS[wf]
     tables = [next(t for t in p if t["name"] == "ams_w2_conclusions")
               for p in (finished["tables"], overlay["pack"]["tables"])]
-    assert tables[0]["version"] == tables[1]["version"] == "1.29.0"  # 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
+    assert tables[0]["version"] == tables[1]["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
 
 
 # ── R-15: the code by its shape ──────────────────────────────────────────────

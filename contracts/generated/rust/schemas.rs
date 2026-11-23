@@ -234,6 +234,8 @@ pub enum ChatCard {
         step_index: u64,
         steps_total: u64,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        wait_for: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         wait_kind: ::std::option::Option<ChatCardWaitKind>,
         workflow_id: ::std::string::String,
     },

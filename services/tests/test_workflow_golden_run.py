@@ -273,6 +273,8 @@ def test_every_golden_controls_a_mock_that_exists(golden):
 
     services = _mock_services()
     for server, base in (load_golden(golden).config.get("mock_servers") or {}).items():
+        if (_canonical(golden), server) in PUBLISHED_OFFLINE_EXEMPT:
+            continue  # tracked debt: the issue in PUBLISHED_OFFLINE_EXEMPT removes it
         url = urlsplit(str(base))
         host = url.hostname.split(".")[0]
         assert host in services, f"{golden.name}: {server} → {base}"
@@ -313,6 +315,9 @@ def test_every_golden_controls_the_mock_the_gateway_calls(golden):
 #: Platform-step doubles of the offline golden engine (``_golden_fake_engine`` datasets,
 #: ``_golden_fake_device`` replay) — no in-cluster mock serves them.
 OFFLINE_DOUBLES = {"agentos-dataset", "agentos-device"}
+#: (published workflow, offline-only double) pairs allowed until their in-cluster mock exists —
+#: each one an open issue, never a silent pass (B 2026-11-23: FChat trial on CI first).
+PUBLISHED_OFFLINE_EXEMPT = {("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)"}
 
 
 def _canonical(golden: Path) -> str:

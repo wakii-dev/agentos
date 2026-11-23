@@ -75,7 +75,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_jira_only():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: epic to W1-02, PL1.1 (#2416); #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.1.2" and wf["status"] == "published"  # 2.1.2: trả Monitor không Confirm + label + JSON cắt đủ (#2433); 2.1.1: comment bỏ «Kết luận» (#2429); 2.1.0: epic to W1-02, PL1.1 (#2416); #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     w3 = _pack(W3)
     assert all(w["id"] != WF for w in w3["workflows"]) and "workflow:" + WF not in w3["intent_labels"]
@@ -109,7 +109,8 @@ def test_an_ams_copy_gap_is_missing_fields_and_a_mail_gap_is_data_mismatch():
             _table().replace("|Chi tiết lệch|", "|Chi tiết|"),  # row gone (label not found)
             _table(n_diff=""),  # blank
             _table(n_diff="một"),  # not a number
-            _table(detail=f"[ {TX}"),  # JSON cut: no closing ]
+            _table(n_diff="2", detail=f"[ {TX}, {TX}"[:-40]),  # JSON cut mid-transaction (#2433: still back to the Monitor)
+            _table(detail=f"[ {TX}"[:-1].replace('"transactionId": "0c00c594-42d8-2357-0a59-3a24eb353dd1"', '"transactionId": "x", "paymentAmount": 70')),  # cut inside a number
             _table(detail="[]"),  # no transaction
             "Mô tả tự do, không có bảng",
         ],
@@ -117,7 +118,8 @@ def test_an_ams_copy_gap_is_missing_fields_and_a_mail_gap_is_data_mismatch():
             _table(n_diff="2"),
             _table(detail="[ " + TX.replace('"transactionId": "0c00c594-42d8-2357-0a59-3a24eb353dd1"', '"x": 1') + " ]"),
         ],
-        "ready": [_table(), _table(n_diff="2", detail=f"[ {TX}, {TX} ]")],
+        "ready": [_table(), _table(n_diff="2", detail=f"[ {TX}, {TX} ]"),
+                  _table(detail=f"[ {TX}")],  # #2433: closing ] cut but every transaction whole ⇒ ready
     }
     for state, descriptions in cases.items():
         for d in descriptions:
@@ -137,11 +139,11 @@ def test_the_rules_conclude_exactly_once_per_state():
 
 def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_the_monitor():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.29.0"  # 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
+    assert table["version"] == "1.31.0"  # 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows on top of ci 1.22.0 (SR-13.1 #2172, after this INC-13.1 change 1.21.0)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"]) for r in table["rows"]
             if r["use_case"] == "INC-13.1"] == [
         ("ready", "PL1.1", "payment", ["PayNT"], "TADS-1079"), ("data_mismatch", "PL1.1", "payment", ["PayNT"], "TADS-1079"),
-        ("missing_fields", None, None, [], "TADS-1079")]  # #2416: ops TADS-67484 — PL1.1 + Epic «1.3.AMS. Lệch quỹ»
+        ("missing_fields", None, None, ["PayNT"], "TADS-1079")]  # #2433: + PayNT; #2416: ops TADS-67484 — PL1.1 + Epic «1.3.AMS. Lệch quỹ»
     base = {"issue_key": "TADS-1", "issue_type": "Incident", "monitor": "90005", "project": "TADS", "max_lines": 20,
             "compare_date": "2026-11-14", "compare_time": "2026-11-15 12:10:59", "n_match_text": "1",
             "n_diff_text": "1", "txs": []}
@@ -160,7 +162,7 @@ def test_ready_and_data_mismatch_go_to_team_payment_and_missing_fields_back_to_t
 def test_one_hand_off_to_w1_02_single_card():
     hand = _steps()["s01d_handoff"]["params"]
     assert hand["target_workflow"] == "wf_ams_w1_02" and hand["item_key"] == "${issue_key}:conclusion"
-    assert hand["single_card"] is True and hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor"]
+    assert hand["single_card"] is True and hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor", "confirmed"]  # #2433
     assert hand["handoff_inputs"]["monitor"] == "${monitor}"
     assert hand["handoff_inputs"]["epic"] == "${s01b_conclusion.rows_mapped.0.epic?}"  # #2416, like INC-03.x (#2383)
     assert hand["handoff_inputs"]["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
@@ -171,7 +173,7 @@ def test_w1_01_routes_compare_tickets_of_tads_to_it_with_a_chosen_monitor():
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"use_case": "INC-13.1", "needs_confirmation": 0, "workflow_id": WF} in tables["ams_use_case_routes"]["rows"]
     kw = [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-13.1"]
-    assert kw == [{"use_case": "INC-13.1", "all_of": ["(?i)compare\\s+báo\\s+cáo\\s+quỹ"], "weight": 3, "project": "TADS"}]
+    assert kw == [{"use_case": "INC-13.1", "all_of": ["(?i)compare\\s+báo\\s+cáo\\s+quỹ"], "none_of": [], "weight": 3, "project": "TADS"}]  # #2413: + none_of column
     assert [(r["monitor_only"], r["monitor_ams_required"]) for r in tables["ams_use_case_fields"]["rows"]
             if r["use_case"] == "INC-13.1"] == [(True, True)]
     w101 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
@@ -211,3 +213,46 @@ def test_the_chat_examples_cover_the_way_operations_type_the_mail_subject():
     examples = frag["workflow"]["intent"]["examples"]
     assert any("có giao dịch lệch nhờ team kiểm tra giúp" in e for e in examples)
     assert sum("Compare Báo Cáo Quỹ" in e for e in examples) >= 3
+
+
+def test_the_comment_ends_with_the_ask_not_a_conclusion_line():
+    """#2429 (vận hành TADS-67460): bỏ dòng «Kết luận: đủ 5 thông tin … ⇒ chuyển dự án (team payment, label
+    PayNT) …»; câu cuối chỉ là việc nhờ đội. Đỏ khi hoàn lại: chữ «Kết luận» quay lại câu kết."""
+    expr = next(d["expr"] for d in _steps()["s01c_ticket_text"]["params"]["derivations"]
+                if d["as"] == "conclusion_sentence")
+    assert "Kết luận" not in expr and "label" not in expr
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_inc_13_1.jsonl"
+    notes = {c["id"]: c["expect"]["decisions"]["outputs.s01c_ticket_text.rows_derived.0.ticket_note"]
+             for c in map(json.loads, golden.read_text("utf-8").splitlines()) if "expect" in c
+             and "outputs.s01c_ticket_text.rows_derived.0.ticket_note" in c["expect"]["decisions"]}
+    assert notes["a_ready"].endswith("\nNhờ team Payment kiểm tra lệch quỹ.")
+    assert notes["e_count_off"].endswith("Nhờ team Payment kiểm tra lệch quỹ và vì sao mail gửi AMS bị thiếu.")
+
+
+def test_a_ticket_returned_to_the_monitor_keeps_its_status_and_carries_the_label():
+    """#2433 (vận hành TADS-67513): ca thiếu / sai dòng trả Monitor vẫn bị kéo sang «1. Confirm» (assignee =
+    Monitor làm W1-02 coi là đã giao) và thiếu label. Giờ bàn giao truyền confirmed=false (W1-02 s00
+    confirmed_run) và label của dòng kết luận. Đỏ khi hoàn lại: thiếu confirmed / label rỗng."""
+    hand = _steps()["s01d_handoff"]["params"]["handoff_inputs"]
+    assert hand["confirmed"] == "${s01c_ticket_text.rows_derived.0.handoff_confirmed?}"
+    rows = {r["conclusion"]: r for r in next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")["rows"]
+            if r["use_case"] == "INC-13.1"}
+    assert rows["missing_fields"]["labels"] == ["PayNT"] and rows["missing_fields"]["pl"] is None
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_inc_13_1.jsonl"
+    cases = {c["id"]: c["expect"]["decisions"] for c in map(json.loads, golden.read_text("utf-8").splitlines())
+             if "expect" in c}
+    key = "outputs.s01c_ticket_text.rows_derived.0."
+    for cid in ("c_no_detail_row", "d_blank_count", "g2_cut_lost_tx"):
+        assert cases[cid][key + "handoff_confirmed"] is False, cid
+        assert cases[cid][key + "handoff_labels"] == ["PayNT"], cid
+    assert cases["a_ready"][key + "handoff_confirmed"] is None
+
+
+def test_a_cut_json_with_every_transaction_is_ready_and_a_lost_transaction_is_not():
+    """#2433 (vận hành TADS-67526, OQ-1 đổi): Chi tiết lệch thiếu dấu đóng ] nhưng đọc đủ Số dòng lệch giao
+    dịch, mỗi giao dịch đủ 5 trường ⇒ chuyển dự án; cắt mất giao dịch ⇒ vẫn trả Monitor."""
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_inc_13_1.jsonl"
+    cases = {c["id"]: c["expect"]["decisions"] for c in map(json.loads, golden.read_text("utf-8").splitlines())
+             if "expect" in c}
+    assert cases["g_cut_json"]["outputs.s01a_detect.decisions.0.check_id"] == "ready"
+    assert cases["g2_cut_lost_tx"]["outputs.s01a_detect.decisions.0.check_id"] == "missing_fields"

@@ -357,6 +357,7 @@ class ChatCard7(BaseModel):
     status_text: str
     degraded_reason: str | None
     wait_kind: WaitKind | None = None
+    wait_for: str | None = None
     artifacts: list[str]
 
 

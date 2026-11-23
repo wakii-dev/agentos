@@ -83,7 +83,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.2" and wf["status"] == "published"  # 2.1.2: + voucher_code (handoff_only, #2414); #2177 monitor chosen; #2259 (single_card); #2239  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.1.5" and wf["status"] == "published"  # 2.1.5: bỏ câu báo HOT (#2433); 2.1.4: team loyalty + gọn comment (#2427); 2.1.2: + voucher_code (handoff_only, #2414); #2177 monitor chosen; #2259 (single_card); #2239  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
@@ -143,6 +143,12 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
     assert reason["order_not_found"].startswith("Bước 8") and reason["no_active_exchange"].startswith("Bước 8")
 
 
+def _step_data() -> dict:
+    """The constant data s03c carries in its own inputs (#2427: team / ask / group labels)."""
+    row = _steps()["s03c_ticket_text"]["inputs"]["rows"][0]
+    return {k: row[k] for k in ("team_by_pl", "team_names", "ask_by_conclusion", "group_labels")}
+
+
 def test_the_table_rows_are_the_template_s_and_the_ticket_pl_follows_the_rank():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
     assert {(r["conclusion"], r["pl"]) for r in table["rows"] if r["use_case"] == "INC-07.1"} == {
@@ -153,11 +159,50 @@ def test_the_table_rows_are_the_template_s_and_the_ticket_pl_follows_the_rank():
     row = {"issue_key": "TADS-1", "issue_type": "Incident", "mapped": mapped, "n_orders": 2, "n_dropped": 0,
            "voucher_codes": [], "facts": [], "incident": 0, "n_voucher_orders": 2,
            "pl_rank": ["pl_pl2_2", "pl_pl1"], "pl_in": None, "evidence_ref": None,
-           "evidence_filename": "voucher-evidence-r.png"}
+           "evidence_filename": "voucher-evidence-r.png", **_step_data()}
     assert _derive("s03c_ticket_text", row)["handoff_pl"] == "PL2.2"
     assert _derive("s03c_ticket_text", {**row, "pl_in": "PL2.1"})["handoff_pl"] == "PL2.1"
     none = _derive("s03c_ticket_text", {**row, "mapped": [], "n_orders": 0})
     assert none["handoff_pl"] is None and none["ticket_note"].endswith("bị lỗi hoàn tất.")
+
+
+def _ops_case(**over) -> dict:
+    """TADS-67496 (vận hành 23/11): 2 đơn treo, 1 đã dùng, 1 không còn voucher, 3 đơn vướng."""
+    codes = [f"{O}{n}" for n in (601, 602, 603, 604)]
+    ids = ["pl_pl2_2", "pl_pl2_2", "pl_pl1", "no_active_exchange"]
+    pls = ["PL2.2", "PL2.2", "PL1", ""]
+    vouchers = ["LCP_A đang treo (Unused)", "LCP_B đang treo (Unused)", "LCP_C đã dùng (Used)", ""]
+    row = {"issue_key": "TADS-1", "issue_type": "Incident", "n_orders": 4, "n_dropped": 0, "voucher_codes": [],
+           "mapped": [{"order_code": c, "check_id": i, "pl": p, "reason": "Bước 5: lý do dài"}
+                      for c, i, p in zip(codes, ids, pls)],
+           "facts": [{"order_code": c, "order_found": 1, "read_failed": 0, "vouchers": v}
+                     for c, v in zip(codes, vouchers)],
+           "incident": 1, "n_voucher_orders": 3, "pl_rank": ["pl_pl2_2", "pl_pl1"], "pl_in": None,
+           "evidence_ref": None, "evidence_filename": "voucher-evidence-r.png", **_step_data()}
+    return _derive("s03c_ticket_text", {**row, **over})
+
+
+def test_pl2_2_hands_the_loyalty_team_so_w1_02_assigns_its_owner():
+    """#2427: PL2.2 có 4 người phụ trách trong ams_assignee_by_pl ⇒ W1-02 chỉ gán khi biết đội;
+    trước đây đội rỗng ⇒ Assignee giữ Monitor. Đỏ khi hoàn lại: handoff_team None."""
+    out = _ops_case()
+    assert (out["handoff_pl"], out["handoff_team"]) == ("PL2.2", "loyalty")
+    assert _ops_case(pl_in="PL1.1")["handoff_team"] is None  # AMS đổi PL tay ⇒ không ép đội loyalty
+    assert _ops_case(pl_in="PL2.2")["handoff_team"] == "loyalty"
+    assert _ops_case(mapped=[])["handoff_team"] is None
+
+
+def test_the_comment_is_one_line_per_result_and_one_ask():
+    """#2427 (vận hành: comment đặc quá): gom đơn theo kết quả, không lặp «Bước 5: …» từng đơn."""
+    lines = _ops_case()["ticket_note"].split("\n")
+    assert lines == [
+        "Kiểm 4 đơn:",
+        f"- Voucher đổi điểm đang treo: {O}601 (LCP_A), {O}602 (LCP_B).",
+        f"- Voucher đổi điểm đã dùng: {O}603 (LCP_C).",
+        f"- Không còn voucher đổi điểm: {O}604.",
+        "Chuyển PL2.2 — team Loyalty: nhờ clear voucher + hoàn điểm cho đơn có voucher đang treo."]
+    assert "Bước 5" not in "\n".join(lines)
+    assert "báo HOT" not in "\n".join(lines)  # #2433: vận hành bỏ câu nghi sự cố khỏi comment
 
 
 def test_every_branch_hands_over_to_w1_02():

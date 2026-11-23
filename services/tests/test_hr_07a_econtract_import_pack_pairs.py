@@ -1,4 +1,4 @@
-"""WF-HR-07a ``wf_hr_07a`` 1.5.0 — no conversion and no rule on column C: the HR code is the
+"""WF-HR-07a ``wf_hr_07a`` 1.5.0 / 1.7.0 — no conversion and no rule on column C: the HR code is the
 contract to sign, its symbol comes from sheet HĐ of BU's file 13/11, a fixed table keyed by the
 code, the 500 cap (spec ``hr-07a-econtract-import-prep`` AD-34 / AD-32 / AD-30 / AD-31, R-1 /
 R-2 / R-4 / R-7; BU 14/11 "chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng
@@ -16,7 +16,11 @@ silently, which is what the check prevents):
     (R-4); sheet HĐ giving one code two symbols ⇒ E-FILE;
   * s04j trims the code, so the group key is the join's trimmed key: a spaced copy of a code
     in sheet HĐ never doubles an HR row;
-  * Inside ``currentContract`` is still answered (OQ-T26) but no step reads it;
+  * 1.7.0 (AD-36, BU table "Rule chặn loại HĐLD hr07a.xlsx"): the contract to sign must fit
+    Inside's ``currentContract`` — every (current, to sign) pair of the 7 codes × the 10 codes
+    of the table, each ``v6_ky_tiep_*`` check red when removed; no current contract ⇒ no rule;
+    a current code outside the table ⇒ refused naming it; a code to sign that cannot be looked
+    up keeps its own reason only;
   * 500 rows run (time and largest step payload printed), 501 stop at s01.
 The per-row tests re-run the REAL compiled steps on the frames the golden batch bound, as
 ``…_pack_golden.py`` does.
@@ -298,18 +302,87 @@ def test_one_code_on_two_sheet_rows_is_one_symbol_row(batch):
     assert len(joined) == len(set(joined)) == len(rows(out["s02_rename"]["rows_templated"]))
 
 
-# ── currentContract: still answered, never read (OQ-T26) ─────────────────────
+# ── the contract to sign must fit the current one (AD-36, BU table 23/11) ──────────
+
+#: BU's "Rule chặn loại HĐLD hr07a.xlsx": current contract (Inside) → codes it may be followed
+#: by; ``()`` = may not be followed, ``None`` = any code.
+NEXT = {**dict.fromkeys(("0018", "0004"), ("0024", "0005", "0006", "0007")),
+        **dict.fromkeys(("0024", "0005", "0006", "0007"), ("0024", "0005", "0006", "0007", "0008")),
+        "0008": (), **dict.fromkeys(("0012", "0014", "0017"), None)}
+NEXT_CHECKS = {"0018": "v6_ky_tiep_thu_viec", "0004": "v6_ky_tiep_thu_viec",
+               "0008": "v6_ky_tiep_khong_thoi_han", "outside": "v6_ky_tiep_ma_la",
+               **dict.fromkeys(("0024", "0005", "0006", "0007"), "v6_ky_tiep_co_thoi_han")}
+NEXT_REASONS = {
+    "v6_ky_tiep_thu_viec": "HĐ hiện tại trên Inside là {cur} (thử việc): HĐ ký tiếp phải là "
+                           "0024, 0005, 0006 hoặc 0007, file ghi {code}",
+    "v6_ky_tiep_co_thoi_han": "HĐ hiện tại trên Inside là {cur} (có thời hạn): HĐ ký tiếp phải "
+                              "là 0024, 0005, 0006, 0007 hoặc 0008, file ghi {code}",
+    "v6_ky_tiep_khong_thoi_han": "HĐ hiện tại trên Inside là 0008 (không xác định thời hạn): "
+                                 "không được ký tiếp",
+    "v6_ky_tiep_ma_la": "Mã HĐ hiện tại trên Inside {cur} chưa có trong luật chặn loại HĐ ký tiếp",
+}
 
 
-def test_no_step_reads_the_current_contract(batch):
-    """v12 drops the comparison with Inside's current contract (the HR code is the contract to
-    sign); aegis still answers the field. Red when a step reads it again."""
-    steps = json.loads(FRAGMENT.read_text("utf-8"))["workflow"]["definition"]["steps"]
-    assert not re.search(r"currentContract(?!EndDate)", json.dumps(steps, ensure_ascii=False))
-    assert all("currentContract" in r for r in _outputs(batch)["s03_inside"]["items"])
-    got = _chain(_with_inside(_outputs(batch), ROW, "currentContract", "0008"),
-                 "s06a_dates", "s08_split")
-    assert _verdicts(got)[ROW] == "" and _is_valid(got, ROW)
+def _next_run(out: dict, current, code: str, pack: dict | None = None) -> dict:
+    """s06a … s08_split with ROW's Inside ``currentContract`` and HR code edited."""
+    edited = _with_inside(_with_inside(out, ROW, "currentContract", current), ROW, "ma_loai_hd",
+                          code)
+    return _chain(edited, "s06a_dates", "s08_split", pack)
+
+
+def _next_reasons(got: dict) -> list[str]:
+    marks = ("HĐ ký tiếp", "không được ký tiếp", "luật chặn loại HĐ")
+    return [r for r in _verdicts(got)[ROW].split("; ") if any(m in r for m in marks)]
+
+
+def test_every_pair_of_the_bu_table(batch):
+    """10 current codes × the 7 codes to sign: refused exactly when the table says so, with
+    the reason naming both codes; an allowed pair adds no reason."""
+    out = _outputs(batch)
+    for current, allowed in NEXT.items():
+        for code in SPEC_TABLE:
+            got = _next_reasons(_next_run(out, current, code))
+            if allowed is None or code in allowed:
+                assert got == [], (current, code)
+            else:
+                check = NEXT_CHECKS[current]
+                assert got == [NEXT_REASONS[check].format(cur=current, code=code)], (current, code)
+
+
+def test_the_golden_row_passes_and_each_check_is_load_bearing(batch):
+    """ROW (Inside 0018, signs 0005) is valid; each v6 check removed ⇒ its case passes."""
+    out = _outputs(batch)
+    assert _verdicts(_next_run(out, "0018", "0005"))[ROW] == ""
+    for current, code in (("0018", "0008"), ("0006", "0004"), ("0008", "0008"), ("0099", "0005")):
+        check = NEXT_CHECKS.get(current, NEXT_CHECKS["outside"])
+        assert _next_reasons(_next_run(out, current, code)), (current, code)
+        got = _next_run(out, current, code, _without_check(check))
+        assert _next_reasons(got) == [] and _is_valid(got, ROW), check
+
+
+@pytest.mark.parametrize("current", [None, "", "   "])
+def test_no_current_contract_means_no_rule(batch, current):
+    """A new hire has no contract on Inside: the table does not apply (HR signs 0018)."""
+    got = _next_run(_outputs(batch), current, "0018")
+    assert _next_reasons(got) == []
+
+
+def test_a_current_code_outside_the_table_is_refused_naming_it(batch):
+    got = _next_run(_outputs(batch), " 0099 ", "0005")
+    assert _next_reasons(got) == [NEXT_REASONS["v6_ky_tiep_ma_la"].format(cur="0099")]
+    assert not _is_valid(got, ROW) and "§" not in _verdicts(got)[ROW]
+
+
+def test_the_current_code_is_trimmed(batch):
+    got = _next_run(_outputs(batch), " 0008 ", "0006")
+    assert _next_reasons(got) == [NEXT_REASONS["v6_ky_tiep_khong_thoi_han"]]
+
+
+def test_a_code_that_cannot_be_looked_up_keeps_its_own_reason_only(batch):
+    """'5' / 0012 to sign after 0018: refused for the missing lookups, not twice."""
+    for code in ("5", "0012"):
+        got = _next_run(_outputs(batch), "0018", code)
+        assert _next_reasons(got) == [] and NO_TERM.format(code) in _verdicts(got)[ROW], code
 
 
 # ── 500 accepted, 501 refused (AD-30) ────────────────────────────────────────

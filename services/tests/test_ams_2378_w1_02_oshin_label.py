@@ -89,10 +89,10 @@ def test_a_ticket_without_labels_gets_the_tracking_label_alone():
         assert _s02e(ticket_labels=ticket_labels)["fields"]["labels"] == [TRACKING]
 
 
-@pytest.mark.parametrize("run", [{}, {"monitor_only": True, "fields_only": True},
-                                 {"fields_only": True}, {"handoff": False}],
-                         ids=["handoff", "monitor_only_scan", "fields_only", "run_by_hand"])
-def test_every_lane_that_writes_fields_carries_the_label(run):
+@pytest.mark.parametrize("run", [{}, {"handoff": False}], ids=["handoff", "run_by_hand"])
+def test_every_lane_with_a_conclusion_carries_the_label(run):
+    """#2411: only these lanes — a monitor_only / fields_only / transition_only / assign_only
+    lane writes no tracking label (services/tests/test_ams_2411_2413_w1_label_assignee_classify)."""
     assert _s02e(ticket_labels=["Data_Bravo"], **run)["fields"]["labels"] == ["Data_Bravo", TRACKING]
 
 

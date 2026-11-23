@@ -130,10 +130,13 @@ def test_each_kind_counts_once_and_low_or_unconfirmed_pictures_are_split(wf):
                 _detail("4321007", amount=""), (BLANK_SCREEN, {}))
     assert [i["file"] for i in got["usable"]] == ["p0.png"]
     assert [i["file"] for i in got["details"]] == ["p1.png"]
-    # #2305 (R-6): another screen is not counted (never asked). #2354 (document-image-read
-    # R-9): a picture of the right kind whose needed field was NOT READ is asked again of the
-    # reporter naming that field (was the Monitor); only a disagreeing read goes to the Monitor
-    assert "others_text" not in got and got["unusable_count"] == 3
+    # #2305 (R-6): another screen is not counted (never asked); #2415 (R-9) names it with its
+    # reason (``others``) instead of dropping it in silence — still not unusable, not asked.
+    # #2354 (document-image-read R-9): a picture of the right kind whose needed field was NOT
+    # READ is asked again of the reporter naming that field; only a disagreeing read goes to
+    # the Monitor
+    assert [o["file"] for o in got["others"]] == ["p2.png"] and got["others_count"] == 1
+    assert got["unusable_count"] == 3
     assert [(u["file"], u["kind"]) for u in got["unusable"]] == [
         ("p5.png", ""), ("p3.png", "transfer"), ("p4.png", "order_detail")]
     assert got["unconfirmed"] == []
@@ -261,19 +264,20 @@ def test_the_confirmation_is_red_when_it_is_no_longer_read(wf):
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_the_reporter_is_greeted_once_and_each_order_has_its_line(wf):
-    lines = [f"Đơn {A}: Thiếu ảnh chi tiết đơn hàng.",
-             f"Đơn {B}: Ảnh chuyển khoản b.png chưa có mã đơn hàng."]
+    # #2415 (R-10): «Đơn X:» on its own line, one «+» line per problem, one ask sentence
+    lines = [f"Đơn {A}:\n+Thiếu ảnh chi tiết đơn hàng",
+             f"Đơn {B}:\n+Ảnh chuyển khoản b.png chưa có mã đơn hàng"]
     asks = ["gửi ảnh chi tiết đơn hàng trên hệ thống", "gửi ảnh chuyển khoản có mã đơn"]
     got = _ticket_text(wf, "needs_requester", requester_lines=lines + [""], asks=asks,
                        codes_phrase=f"đơn {A}, {B}",
                        unusable_text="gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB)")
     assert got["reply_greeting"] == "Dear anh/chị [~nv.mau],"
     assert got["reply_result"] == f"Chưa xác nhận được thanh toán của đơn {A}, {B}."
-    assert got["reply_cause"] == ("Còn thiếu hoặc lệch bằng chứng của từng đơn:\n- "
-                                  + lines[0] + "\n- " + lines[1])
+    assert got["reply_cause"] == ("Còn thiếu hoặc lệch bằng chứng của từng đơn:\n"
+                                  + lines[0] + "\n" + lines[1])
     assert got["reply_action"] == (
-        "Nhờ anh/chị gửi ảnh chi tiết đơn hàng trên hệ thống; gửi ảnh chuyển khoản có mã đơn.\n"
-        "Nhờ anh/chị gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB).")
+        "Nhờ anh/chị gửi ảnh chi tiết đơn hàng trên hệ thống và gửi ảnh chuyển khoản có mã đơn "
+        "và gửi lại ảnh c.png rõ nét hơn (JPG/PNG, dưới 3 MB).")
     assert "[~" not in got["reply_action"] and "không đọc được" not in got["reply_action"]
 
 
@@ -306,7 +310,7 @@ def test_w1_04_the_greeting_is_the_first_line_of_the_reply():
     got = _reply("  Dear anh/chị [~nv.mau],  ")
     assert got["ready"] == 1
     assert got["reply_text"] == ("Dear anh/chị [~nv.mau],\nKết quả: Chưa xác nhận được thanh "
-                                 "toán.\nNguyên nhân: Còn thiếu ảnh chi tiết đơn.\nNhờ anh/chị "
+                                 "toán.\nNguyên nhân: Còn thiếu ảnh chi tiết đơn.\n\nNhờ anh/chị "
                                  "gửi ảnh.")
 
 

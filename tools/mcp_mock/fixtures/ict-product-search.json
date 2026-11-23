@@ -229,6 +229,66 @@
         },
         "99999999": {
           "items": []
+        },
+        "99022001": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2201",
+              "displayName": "Điện thoại mau-a (mẫu)",
+              "slug": "dien-thoai/mau-a",
+              "skus": [
+                {
+                  "sku": "99022001",
+                  "slug": "dien-thoai/mau-a?sku=99022001",
+                  "displayName": "Điện thoại mau-a (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99022005": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2205",
+              "displayName": "Điện thoại mau-e (mẫu)",
+              "slug": "dien-thoai/mau-e",
+              "skus": [
+                {
+                  "sku": "99022005",
+                  "slug": "dien-thoai/mau-e?sku=99022005",
+                  "displayName": "Điện thoại mau-e (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99022008": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2201",
+              "displayName": "Điện thoại mau-h (mẫu)",
+              "slug": "dien-thoai/mau-h",
+              "skus": [
+                {
+                  "sku": "99022008",
+                  "slug": "dien-thoai/mau-h?sku=99022008",
+                  "displayName": "Điện thoại mau-h (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99022099": {
+          "items": []
         }
       },
       "annotations": {
