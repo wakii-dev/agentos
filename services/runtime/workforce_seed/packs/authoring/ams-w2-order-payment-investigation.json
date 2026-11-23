@@ -221,7 +221,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.30.0",
+        "version": "1.31.0",
         "columns": [
           {
             "name": "team",
@@ -850,7 +850,7 @@
             "pl": "PL1.1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "rsa_offline",
             "priority": null,
             "assignee": "",
             "epic": "",
@@ -864,7 +864,7 @@
             "pl": "PL1.1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "rsa_offline",
             "priority": null,
             "assignee": "",
             "epic": "",
@@ -878,7 +878,7 @@
             "pl": "PL1.1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "rsa_offline",
             "priority": null,
             "assignee": "",
             "epic": "",
@@ -892,7 +892,7 @@
             "pl": "PL1.1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "rsa_offline",
             "priority": null,
             "assignee": "",
             "epic": "",
@@ -906,7 +906,7 @@
             "pl": "PL1.1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "rsa_offline",
             "priority": null,
             "assignee": "",
             "epic": "",
@@ -983,7 +983,9 @@
             "conclusion": "missing_fields",
             "pl": null,
             "in_masterdata": false,
-            "labels": [],
+            "labels": [
+              "PayNT"
+            ],
             "team": null,
             "priority": null,
             "assignee": null,
@@ -8478,7 +8480,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['incident_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -8517,7 +8519,7 @@
           }
         }
       },
-      "version": "2.1.4",
+      "version": "2.1.5",
       "result_steps": [
         {
           "step": "s03a_detect",
