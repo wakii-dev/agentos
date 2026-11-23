@@ -255,6 +255,11 @@ prod-smoke-soak:
 # Rollback tay. needs prod-plan (không needs prod-deploy) để vẫn bấm được khi deploy FAIL.
 # Bắt buộc ROLLBACK_CONFIRM=<CI_PIPELINE_ID>. Không đụng schema DB (rollback-prod.sh):
 # image cũ không chạy được trên schema mới ⇒ PITR theo runbook.
+# Bắt buộc ROLLBACK_RELEASES (liệt kê tay, rỗng ⇒ FAIL): deploy-prod.sh upgrade tuần tự và dừng ở
+# release lỗi, release phía sau chưa được đụng tới. Rollback "mọi release" khi đó sẽ hạ release
+# chưa upgrade về revision CŨ HƠN bản đang chạy. Chọn release theo helm-history.txt của prod-plan
+# (release có revision mới của pipeline này). Chọn tay thay vì tự dò tag: đơn giản, không đoán
+# agentos-public-route (không có image), người bấm thấy rõ mình rollback gì.
 prod-rollback:
   stage: deploy
   extends: .prod-runner
@@ -271,11 +276,12 @@ prod-rollback:
   timeout: 60m
   variables:
     ROLLBACK_CONFIRM: ""         # = CI_PIPELINE_ID
-    ROLLBACK_RELEASES: ""        # rỗng = mọi release của PROD_CHARTS, ngược thứ tự deploy
+    ROLLBACK_RELEASES: ""        # BẮT BUỘC: release cần rollback, cách nhau dấu cách (xem helm-history.txt)
     ROLLBACK_REVISION: ""        # chỉ dùng khi ROLLBACK_RELEASES có đúng 1 release
   script:
     - |
       [ "${ROLLBACK_CONFIRM:-}" = "$CI_PIPELINE_ID" ] || { echo "✗ đặt ROLLBACK_CONFIRM=$CI_PIPELINE_ID để xác nhận rollback"; exit 1; }
+      [ -n "${ROLLBACK_RELEASES// /}" ] || { echo "✗ đặt ROLLBACK_RELEASES=<release …> — chỉ các release pipeline này đã upgrade (helm-history.txt của prod-plan). Không rollback mặc định mọi release."; exit 1; }
       args=()
       for r in $ROLLBACK_RELEASES; do args+=(--release "$r"); done
       [ -z "$ROLLBACK_REVISION" ] || args+=(--revision "$ROLLBACK_REVISION")
