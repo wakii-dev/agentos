@@ -70,9 +70,9 @@ def test_the_username_is_the_one_the_field_write_carries():
 
 
 def test_the_version_is_1_41_0_in_the_finished_pack_and_the_overlay():
-    assert _wf()["version"] == "1.41.0"  # #2383 phần B on top of ci's 1.40.0 (#2378)
+    assert _wf()["version"] == "1.42.0"  # #2411 on top; #2383 phần B on top of ci's 1.40.0 (#2378)
     overlay = json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
-    assert overlay["version"] == "1.41.0"
+    assert overlay["version"] == "1.42.0"
     for path in (PACK_PATH, OVERLAY):
         assert "#2383" in json.dumps(json.loads(path.read_text("utf-8"))["_comment"],
                                      ensure_ascii=False), path.name

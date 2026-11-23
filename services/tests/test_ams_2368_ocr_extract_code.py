@@ -51,6 +51,8 @@ CK_EMPTY, CK_LABEL, CK_22, CK_24, CK_TWO, CK_READ, CK_MISREAD, CK_OTHER = (
     "ck-24-so-2368.png", "ck-hai-ma-2368.png", "ck-da-doc-ma-2368.png",
     "ck-doc-nham-ma-2368.png", "ck-ma-khac-2368.png")
 DETAIL = "chi-tiet-2368.png"
+#: #2415 AD-6: 23 digits one digit off CODE (14 + 9) — a code on the picture, never a near miss
+CK_23, CODE_23 = "ck-23-so-lech-2368.png", "99001000000000006875009"
 
 
 def _ck(ocr: dict, **extra) -> dict:
@@ -70,6 +72,7 @@ IMAGES = {
     CK_MISREAD: _ck({"order_code": CODE_14_9}, order_code="99001000000000006875009"),
     CK_OTHER: _ck({"order_code": "99001000000000 001111111"}),             # = OTHER
     DETAIL: {"screen": "detail", "order_number": "6875008", "amount": "184,000 đ"},
+    CK_23: _ck({"order_code": "99001000000000 006875009"}),
 }
 PACKS = [(path, wf) for path in (W2, W2_OVERLAY) for wf in WORKFLOWS]
 
@@ -89,22 +92,38 @@ def _patched(step: dict, name: str, old: str, new: str) -> dict:
     return step
 
 
-def _s02e(steps: dict, *files: str, step: dict | None = None, codes=()) -> dict:
+def _s02e(steps: dict, *files: str, step: dict | None = None, codes=(), near: bool = False) -> dict:
     """``s02e`` on the listed pictures; ``codes`` = the ticket's order codes (s00b run_codes,
-    the step's input ``codes``) — empty by default (no ticket code to prefer)."""
+    the step's input ``codes``) — empty by default (no ticket code to prefer). ``near``
+    (#2415): the near pictures of ``s02c`` and an empty re-read of each (s02d2) are wired in."""
     fields = steps["s02d_image_fields"]["params"]["fields"]
     read = [{"file": f, "text": ocr_text(IMAGES, f)} for f in files]
     ex = [{"extraction": image_extraction(IMAGES, f, fields, r["text"])}
           for f, r in zip(files, read)]
-    return _derive(step or steps["s02e_image_rows"], {
+    extra: dict = {}
+    if near:
+        c = _derive(steps["s02c_image_text"], {
+            "images": [{"filename": f, "mime": "image/png"} for f in files],
+            "shots": [{"base64": f"minio://agentos/tenants/t/x/{f}", "mime_type": "image/png"}
+                      for f in files],
+            "ocr": [{"document": {"text": r["text"]}} for r in read], "fetch": [],
+            "ocr_report": [], "codes": list(codes)})
+        rfields = steps["s02d2_code_reread"]["params"]["fields"]
+        extra = {"near_items": c["near_items"],
+                 "rr": [{"extraction": image_extraction({}, n["file"], rfields, n["text"])}
+                        for n in c["near_items"]],
+                 "rr_report": [{"index": k, "status": "succeeded"}
+                               for k in range(len(c["near_items"]))]}
+    got = _derive(step or steps["s02e_image_rows"], {
         "read": read, "ex": ex, "not_read": [], "ocr_unread": [], "fetch_failed": [],
-        "codes": list(codes)})
+        "codes": list(codes), **extra})
+    return {**got, "near_items": extra.get("near_items", [])}
 
 
-def _s04i(steps: dict, *files: str, s02e: dict | None = None) -> dict:
+def _s04i(steps: dict, *files: str, s02e: dict | None = None, near: bool = False) -> dict:
     """``s02e`` → ``s04i`` for ONE ticket order (CODE, total 184.000đ, paid), no reporter
     confirmation, wired as the step's own ``inputs`` declare (s02e gets the ticket code)."""
-    rows = _s02e(steps, *files, step=s02e, codes=[CODE])
+    rows = _s02e(steps, *files, step=s02e, codes=[CODE], near=near)
     order = {"orderCode": CODE, "found": 1, "not_found": 0, "error_text": "",
              "order_status": "x", "total_bill": 184000, "created_at": "", "payment_code": "P1",
              "order_is_payment": True, "h": None, "serials": [], "total_voucher": 0,
@@ -131,9 +150,11 @@ def test_the_rule_is_data_and_reads_only_the_ocr_text_and_the_ticket_codes(pack)
                                    "'pattern': col['code_pattern']}]")
     assert "order_number" not in data["ocr_extract"]      # no label on the detail screen
     assert data["code_pattern"] == "'(?<![0-9])[0-9]{23}(?![0-9])'"
-    # the step's inputs: the OCR texts, the image reads and the ticket's codes — no RSA read
+    # the step's inputs: the OCR texts, the image reads and the ticket's codes — no RSA read;
+    # #2415 (R-8, AD-6): + the near pictures of s02c and their re-read (s02d2_code_reread)
     row = step["inputs"]["rows"][0]
-    assert set(row) == {"read", "ex", "not_read", "ocr_unread", "fetch_failed", "codes"}
+    assert set(row) == {"read", "ex", "not_read", "ocr_unread", "fetch_failed", "codes",
+                        "near_items", "rr", "rr_report"}
     assert row["codes"] == "${s00b_ticket_facts.rows_derived.0.run_codes}"
     assert "s03" not in data["fields_raw"] and "s04" not in data["fields_raw"]
 
@@ -196,7 +217,20 @@ def test_b_digits_that_are_not_23_are_not_taken(pack, ck):
     rows = _s02e(steps, ck)
     assert rows["fields_raw"][0]["extracted"] == []
     assert rows["images"][0]["code"] == "" and rows["images"][0]["code_source"] == ""
-    assert _s04i(steps, ck, DETAIL)["fact"]["state"] == "transfer_unconfirmed"
+    # #2415 (R-8, AD-6): 22 / 24 digits within two edits of the ticket's code are re-read on
+    # the picture (s02d2); a re-read that is not the ticket's code ⇒ the Monitor
+    # (read_unconfirmed), never taken, never asked of the reporter (was transfer_unconfirmed)
+    assert _s04i(steps, ck, DETAIL, near=True)["fact"]["state"] == "read_unconfirmed"
+
+
+def test_b_23_digits_one_off_the_ticket_code_stay_a_code_mismatch(pack):
+    """#2415 AD-6 (Q3): exactly 23 digits that are not a ticket code are no near miss — the
+    code is taken from the OCR text and the order is code_mismatch, as before."""
+    _wf, steps = pack
+    got = _s04i(steps, CK_23, DETAIL, near=True)
+    assert got["rows"]["near_items"] == []
+    assert got["rows"]["images"][0]["code"] == CODE_23
+    assert (got["fact"]["state"], got["fact"]["mismatch_field"]) == ("code_mismatch", "mã đơn")
 
 
 @pytest.mark.parametrize("ck", [CK_22, CK_24])

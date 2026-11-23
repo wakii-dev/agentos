@@ -5,7 +5,8 @@
     "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first.",
     "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
     "#2398 P2/P3 (2026-11-22): INC-21.1 1.6.2→1.6.3 — BoomGia giữ lookahead [/,-] trên key đã fold (boom giá / hotsale = nhóm hotsale); phân nhóm trực tiếp trên key đã fold của s00r, giữ vị trí token; presence chỉ theo dòng W1 print_type. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket.",
-    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
+    "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-8 / AD-6): + bước s02d2_code_reread (document_image_extract@1.1.0) trong wf_ams_inc_03_1 / wf_ams_inc_03_2, giữa s02d_image_fields và s02e_image_rows (s02e depends_on s02d2) — thêm tay như s00m_monitor_email (#2218) / s00n_order_codes (#2297); giá trị ở overlay."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -499,6 +500,22 @@
           {
             "depends_on": [
               "s02d_image_fields"
+            ],
+            "id": "s02d2_code_reread",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
+            "title": "Đọc lại mã đơn trên ảnh có dãy số gần trùng mã đơn của ticket (#2415)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d2_code_reread"
             ],
             "id": "s02e_image_rows",
             "params": {
@@ -1082,6 +1099,22 @@
           {
             "depends_on": [
               "s02d_image_fields"
+            ],
+            "id": "s02d2_code_reread",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
+            "title": "Đọc lại mã đơn trên ảnh có dãy số gần trùng mã đơn của ticket (#2415)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d2_code_reread"
             ],
             "id": "s02e_image_rows",
             "params": {

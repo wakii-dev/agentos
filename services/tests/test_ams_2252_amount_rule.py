@@ -390,10 +390,10 @@ def test_the_versions_and_the_changelog_follow_the_change():
     # #2323: 2.7.1 / 2.6.1 (cross_text bound); #2305: 2.7.0 / 2.6.0 (pictures read on the image); #2304: 2.6.0 / 2.5.0 (image kind by
     # rule); #2266: 2.5.0 / 2.4.0 (evidence per order);
     # #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card; 2.4.1 = #2253 intent (INC-20.1 merged) on ci
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.11.1", "2.10.1")  # #2367 (code in name); #2383; #2368; #2360; #2354
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.12.0", "2.11.0")  # #2415; #2367 (code in name); #2383; #2368; #2360; #2354
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.11.1", "2.10.1")  # #2367 (code in name)
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.12.0", "2.11.0")  # #2415; #2367 (code in name)
     assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.0"  # 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")

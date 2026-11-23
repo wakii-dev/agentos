@@ -251,8 +251,8 @@ def test_a_67272_a_sure_number_of_no_ticket_code_names_the_code_and_the_amounts(
     assert (route["ticket"], route["ran"]) == (
         "needs_requester", {"s06i_handoff": False, "s06j_handoff": True})
     assert route["text"]["reply_greeting"] == "Dear anh/chị [~nv.mau],"
-    assert route["text"]["reply_action"] == (
-        "Nhờ anh/chị kiểm tra lại mã đơn trên ảnh chi tiết đơn, kiểm tra lại số tiền trên ảnh "
+    assert route["text"]["reply_action"] == (      # #2415 (R-10): the asks joined by «và»
+        "Nhờ anh/chị kiểm tra lại mã đơn trên ảnh chi tiết đơn và kiểm tra lại số tiền trên ảnh "
         "chi tiết đơn và ảnh chuyển khoản.")
 
 

@@ -126,13 +126,13 @@ def test_versions_and_the_re_open_table_follow_the_change():
     assert tables["ams_reopen_statuses"]["version"] == "1.0.0"
     assert tables["ams_open_statuses"]["rows"][0] == {"status": "0. OPEN"}   # untouched
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
-    assert lib["pack_version"] == "1.5.0"   # #2375: ams_requester_version@1.1.0
+    assert lib["pack_version"] == "1.6.0"   # #2412/#2413: route@1.1.0, fields_plan@1.3.0; #2375: ams_requester_version@1.1.0
     skill = next(s for s in lib["skills"] if s["skill_id"] == "ams_requester_version")
     assert skill["version"] == "1.1.0"
     assert [p["name"] for p in skill["parameters"]] == ["mode", "evidence_file_pattern"]
     assert all(p["required"] is False for p in skill["parameters"])   # absent ⇒ #2345 rule
     assert skill["spec"]["operations"][0]["kind"] == "requester_version"
-    assert _w1_01()["version"] == "1.57.2"  # #2414; #2375
+    assert _w1_01()["version"] == "1.58.0"  # #2411-#2413; #2367 (code in name); #2414; #2375
 
 
 # ── the engine (PG): the lock, end to end ───────────────────────────────────────────────────
