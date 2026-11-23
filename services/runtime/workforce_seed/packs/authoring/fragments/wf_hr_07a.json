@@ -10,11 +10,12 @@
     "AD-31 (2026-11-13): s06a column_formats đọc currentContractEndDate và idCardIssueDate bằng MM/dd/yyyy HH:mm:ss, đúng dạng đo trên Inside CI qua aegis (58 hồ sơ thật). Bộ đọc không phát hiện được thứ tự ngày/tháng bị đảo: ngày mơ hồ (cả hai phần ≤ 12, vd 05/06/2027) đọc theo dạng khai báo; nếu Inside đổi sang dd/MM, ngày quá 12 ⇒ E-INSIDE ngày sai, ngày mơ hồ đảo âm thầm (đã xin Inside xác nhận / thống nhất).",
     "1.4.0 (B 2026-11-14, AD-33): nhân viên mới chưa có HĐ nào thì Inside không có currentContractEndDate — không còn loại dòng (bỏ v1_currentContractEndDate). Ngày bắt đầu HĐ có thời hạn / không thời hạn = currentContractEndDate + 1, Inside trống thì = longChauStartDate, kèm Cảnh báo w_chua_co_hd. Ngày hết hạn có mà không đọc được vẫn bị loại; cả hai ngày trống ⇒ v_ngay_bat_dau (ngay_bat_dau_thieu chỉ còn miễn cho HDTV, đã có v1_longChauStartDate).",
     "1.5.0 (AD-34, BU 14/11: 'chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả'; B: 'loại luôn'): bỏ luật ngoài 7 mã (e_file_loai_hd) và kiểm cặp mã – mẫu (e_template_mau, s04m_contract_pair, s05d_join_contract_pair; 35 bước). Mã mẫu phải là 1 trong 4 mẫu. Cột C (đã cắt khoảng trắng) vẫn dùng tra ký hiệu HĐ (sheet HĐ cột B) và bảng cố định; mã không tra được ⇒ loại, lý do nêu đúng giá trị thiếu (không điền trống âm thầm). Loai_HD thêm 0024 / 0005 'Hợp đồng lao động xác định thời hạn 12 tháng' (mẫu HD24T với mã 12 tháng).",
-    "1.6.0 (AD-35, B 2026-11-15 'loại'; thay AD-33): HĐ cần ngày hết hạn HĐ hiện tại để tính ngày bắt đầu (thời hạn theo mã cột C khác 'Theo chức danh') mà Inside không có currentContractEndDate ⇒ dòng bị loại (v1_currentContractEndDate), không lấy ngày vào Long Châu, không Cảnh báo. Luật theo mã HĐ sẽ ký, không theo mẫu: HĐ thử việc 0018 / 0004 không bao giờ cần ngày này. Ngày sai dạng cũng chỉ kiểm khi HĐ cần ngày đó."
+    "1.6.0 (AD-35, B 2026-11-15 'loại'; thay AD-33): HĐ cần ngày hết hạn HĐ hiện tại để tính ngày bắt đầu (thời hạn theo mã cột C khác 'Theo chức danh') mà Inside không có currentContractEndDate ⇒ dòng bị loại (v1_currentContractEndDate), không lấy ngày vào Long Châu, không Cảnh báo. Luật theo mã HĐ sẽ ký, không theo mẫu: HĐ thử việc 0018 / 0004 không bao giờ cần ngày này. Ngày sai dạng cũng chỉ kiểm khi HĐ cần ngày đó.",
+    "1.7.0 (AD-36, B 2026-11-23 file 'Rule chặn loại HĐLD hr07a.xlsx'): luật chặn loại HĐ ký tiếp theo HĐ hiện tại trên Inside (currentContract, cắt khoảng trắng; thay OQ-T26 'không bước nào đọc'): 0018 / 0004 ⇒ ký tiếp chỉ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ chỉ 0024, 0005, 0006, 0007, 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được. Sai ⇒ Bị loại (v6_ky_tiep_*), lý do nêu mã hiện tại và mã file ghi. Inside không có mã hiện tại (nhân viên mới) ⇒ không áp. Mã hiện tại ngoài bảng ⇒ loại (v6_ky_tiep_ma_la, fail-loud, không cho qua âm thầm). Chỉ áp khi mã file ghi tra được (thoi_han khác rỗng): mã không tra được đã bị loại với lý do riêng. Bảng là biểu thức ky_tiep_chan ở s06a."
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -65,7 +66,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Danh sách ký HĐLĐ (file 9 cột)",
-          "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ, thời hạn; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại). Mã mẫu: HDTV, HD12T, HD24T hoặc HD24T_PLBN. Tối đa 500 dòng."
+          "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ, thời hạn; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại; HĐ ký tiếp phải hợp với HĐ hiện tại trên Inside). Mã mẫu: HDTV, HD12T, HD24T hoặc HD24T_PLBN. Tối đa 500 dòng."
         },
         {
           "name": "hdld_mapping",
@@ -514,6 +515,14 @@
               {
                 "as": "chan_2hd",
                 "expr": "map_value(ma_hd_ky, {'0018': 'Không', '0004': 'Không', '0024': 'Có', '0005': 'Có', '0006': 'Có', '0007': 'Có', '0008': 'Không'}, '')"
+              },
+              {
+                "as": "ma_hd_hien_tai",
+                "expr": "regex_extract(cell_text(currentContract), '^[ ]*(.*[^ ])[ ]*$', 1)"
+              },
+              {
+                "as": "ky_tiep_chan",
+                "expr": "'' if (ma_hd_hien_tai == '' or thoi_han == '') else ('TV' if (ma_hd_hien_tai in ['0018', '0004'] and not (ma_hd_ky in ['0024', '0005', '0006', '0007'])) else ('XDTH' if (ma_hd_hien_tai in ['0024', '0005', '0006', '0007'] and not (ma_hd_ky in ['0024', '0005', '0006', '0007', '0008'])) else ('KXDTH' if ma_hd_hien_tai == '0008' else ('LA' if not (ma_hd_hien_tai in ['0018', '0004', '0024', '0005', '0006', '0007', '0008', '0012', '0014', '0017']) else ''))))"
               },
               {
                 "as": "ky_hieu_ten_tl",
@@ -1598,6 +1607,74 @@
                 "severity": "error"
               },
               {
+                "id": "v6_ky_tiep_thu_viec",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "ky_tiep_chan",
+                    "op": "==",
+                    "value": "TV"
+                  }
+                ],
+                "reason": "HĐ hiện tại trên Inside là §ma_hd_hien_tai§ (thử việc): HĐ ký tiếp phải là 0024, 0005, 0006 hoặc 0007, file ghi §ma_hd_ky§",
+                "severity": "error"
+              },
+              {
+                "id": "v6_ky_tiep_co_thoi_han",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "ky_tiep_chan",
+                    "op": "==",
+                    "value": "XDTH"
+                  }
+                ],
+                "reason": "HĐ hiện tại trên Inside là §ma_hd_hien_tai§ (có thời hạn): HĐ ký tiếp phải là 0024, 0005, 0006, 0007 hoặc 0008, file ghi §ma_hd_ky§",
+                "severity": "error"
+              },
+              {
+                "id": "v6_ky_tiep_khong_thoi_han",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "ky_tiep_chan",
+                    "op": "==",
+                    "value": "KXDTH"
+                  }
+                ],
+                "reason": "HĐ hiện tại trên Inside là 0008 (không xác định thời hạn): không được ký tiếp",
+                "severity": "error"
+              },
+              {
+                "id": "v6_ky_tiep_ma_la",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "ky_tiep_chan",
+                    "op": "==",
+                    "value": "LA"
+                  }
+                ],
+                "reason": "Mã HĐ hiện tại trên Inside §ma_hd_hien_tai§ chưa có trong luật chặn loại HĐ ký tiếp",
+                "severity": "error"
+              },
+              {
                 "id": "v4_chuc_danh",
                 "conditions": [
                   {
@@ -2192,7 +2269,7 @@
             "derivations": [
               {
                 "as": "ly_do_loi",
-                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai))"
               },
               {
                 "as": "canh_bao",
