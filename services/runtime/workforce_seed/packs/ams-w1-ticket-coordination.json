@@ -6434,6 +6434,10 @@
                   "expr": "dict([[map_value('id', f, ''), f] for f in (col['edit_fields'] or []) if f])"
                 },
                 {
+                  "as": "start_write",
+                  "expr": "'' if col['monitor_only_on'] or 'customfield_10403' not in col['ef'] else dt_text(col['created'], 'yyyy-MM-dd')"
+                },
+                {
                   "as": "pl_list",
                   "expr": "split_text(col['pl_all'], '\\n') or split_text(col['pl'], '\\n')"
                 },
@@ -6511,7 +6515,7 @@
                 },
                 {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_write']], ['customfield_10403', col['start_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -8724,7 +8728,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.42.0"
+      "version": "1.43.0"
     },
     {
       "data_classes": [
