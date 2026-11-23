@@ -159,8 +159,7 @@ def get_item_actor_oidc_client_id() -> str:
 
 def get_item_actor_oidc_client_secret() -> str:
     """Secret of :func:`get_item_actor_oidc_client_id` (``AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET``,
-    from Secret ``agentos-bff-secret``). SECRET — stays in env, NEVER logged. Empty when
-    unset."""
+    from Secret ``agentos-bff-secret``). SECRET — stays in env, NEVER logged. Empty when unset."""
     return (os.environ.get("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET") or "").strip()
 
 
