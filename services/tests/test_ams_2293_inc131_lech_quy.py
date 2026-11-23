@@ -75,7 +75,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_jira_only():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: epic to W1-02, PL1.1 (#2416); #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.1.1" and wf["status"] == "published"  # 2.1.1: comment bỏ «Kết luận» (#2429); 2.1.0: epic to W1-02, PL1.1 (#2416); #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     w3 = _pack(W3)
     assert all(w["id"] != WF for w in w3["workflows"]) and "workflow:" + WF not in w3["intent_labels"]
@@ -211,3 +211,17 @@ def test_the_chat_examples_cover_the_way_operations_type_the_mail_subject():
     examples = frag["workflow"]["intent"]["examples"]
     assert any("có giao dịch lệch nhờ team kiểm tra giúp" in e for e in examples)
     assert sum("Compare Báo Cáo Quỹ" in e for e in examples) >= 3
+
+
+def test_the_comment_ends_with_the_ask_not_a_conclusion_line():
+    """#2429 (vận hành TADS-67460): bỏ dòng «Kết luận: đủ 5 thông tin … ⇒ chuyển dự án (team payment, label
+    PayNT) …»; câu cuối chỉ là việc nhờ đội. Đỏ khi hoàn lại: chữ «Kết luận» quay lại câu kết."""
+    expr = next(d["expr"] for d in _steps()["s01c_ticket_text"]["params"]["derivations"]
+                if d["as"] == "conclusion_sentence")
+    assert "Kết luận" not in expr and "label" not in expr
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_inc_13_1.jsonl"
+    notes = {c["id"]: c["expect"]["decisions"]["outputs.s01c_ticket_text.rows_derived.0.ticket_note"]
+             for c in map(json.loads, golden.read_text("utf-8").splitlines()) if "expect" in c
+             and "outputs.s01c_ticket_text.rows_derived.0.ticket_note" in c["expect"]["decisions"]}
+    assert notes["a_ready"].endswith("\nNhờ team Payment kiểm tra lệch quỹ.")
+    assert notes["e_count_off"].endswith("Nhờ team Payment kiểm tra lệch quỹ và vì sao mail gửi AMS bị thiếu.")

@@ -37069,8 +37069,12 @@
                   "expr": "(('team ' + col['handoff_team']) if cell_text(col['handoff_team']) != '' else 'người phụ trách theo bảng') + ((', label ' + join_text(col['handoff_labels'], ', ')) if len(col['handoff_labels'] or []) > 0 else '')"
                 },
                 {
+                  "as": "team_text",
+                  "expr": "('team ' + cell_text(map_value(col['handoff_team'], {'payment': 'Payment'}, col['handoff_team']))) if cell_text(col['handoff_team']) != '' else 'người phụ trách'"
+                },
+                {
                   "as": "conclusion_sentence",
-                  "expr": "('Kết luận: ticket thiếu hoặc sai dòng: ' + cell_text(map_value('missing_text', col['d'])) + ' ⇒ trả về Monitor ' + cell_text(col['monitor']) + ' sửa mô tả ticket (dán đủ 5 dòng của mail Compare Báo Cáo Quỹ) rồi chạy lại.') if col['to_monitor'] == 1 else (('Kết luận: dữ liệu mail chưa khớp — ' + cell_text(map_value('mismatch_text', col['d'])) + ' ⇒ vẫn chuyển dự án (' + col['route_text'] + ') để kiểm vì sao mail gửi AMS bị thiếu.') if col['check_id'] == 'data_mismatch' and col['has_row'] == 1 else (('Kết luận: đủ 5 thông tin, ' + cell_text(map_value('n_tx', col['d'])) + ' giao dịch lệch khớp Số dòng lệch ⇒ chuyển dự án (' + col['route_text'] + ') kiểm tra lệch quỹ.') if col['check_id'] == 'ready' and col['has_row'] == 1 else ('Kết luận: project ' + cell_text(col['project']) + ' chưa có dòng kết luận INC-13.1 — AMS chuyển tay.')))"
+                  "expr": "('Ticket thiếu hoặc sai dòng: ' + cell_text(map_value('missing_text', col['d'])) + ' — nhờ Monitor ' + cell_text(col['monitor']) + ' sửa mô tả ticket (dán đủ 5 dòng của mail Compare Báo Cáo Quỹ) rồi chạy lại.') if col['to_monitor'] == 1 else (('Dữ liệu mail chưa khớp: ' + cell_text(map_value('mismatch_text', col['d'])) + '. Nhờ ' + col['team_text'] + ' kiểm tra lệch quỹ và vì sao mail gửi AMS bị thiếu.') if col['check_id'] == 'data_mismatch' and col['has_row'] == 1 else (('Nhờ ' + col['team_text'] + ' kiểm tra lệch quỹ.') if col['check_id'] == 'ready' and col['has_row'] == 1 else ('Project ' + cell_text(col['project']) + ' chưa có dòng kết luận INC-13.1 — AMS chuyển tay.')))"
                 },
                 {
                   "as": "ticket_note",
@@ -37165,7 +37169,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [
