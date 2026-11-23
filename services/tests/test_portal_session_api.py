@@ -334,8 +334,10 @@ def test_fresh_token_no_browser():
                                 "refreshed": False}
 
 
-def test_expired_refreshes_writes_once_then_calls():
-    portal = Portal(pages=[[{"id": 1}]])
+def test_expired_token_is_sent_then_401_refreshes_in_browser_once():
+    """R-3 (2026-11-23): no refresh ahead of time by ``exp`` — the request goes out with
+    the expired token; only the portal's logged-out answer opens the browser."""
+    portal = Portal([httpx.Response(401), _json([{"id": 1}])])
     api, refresh = FakeSessionApi([_payload(EXPIRED, 7)]), FakeRefresh(_state(FRESH2))
     before = _metric("econtract", "refreshed")
     assert _run(portal, api, refresh) == {"records": [{"id": 1}]}
@@ -345,16 +347,17 @@ def test_expired_refreshes_writes_once_then_calls():
     (write,) = api.writes
     host_only = {"cookies": _state(FRESH2)["cookies"][:2], "origins": []}
     assert write["expected_generation"] == 7 and write["storage_state"] == host_only
-    assert f"access_token={FRESH2}" in portal.requests[0].headers["cookie"]
+    assert f"access_token={EXPIRED}" in portal.requests[0].headers["cookie"]
+    assert f"access_token={FRESH2}" in portal.requests[1].headers["cookie"]
     assert _metric("econtract", "refreshed") == before + 1
 
 
 def test_refresh_timeout_parks_awaiting_login():
-    portal, api = Portal([_json([])]), FakeSessionApi([_payload(EXPIRED)])
+    portal, api = Portal([httpx.Response(401)]), FakeSessionApi([_payload(EXPIRED)])
     before = _metric("econtract", "awaiting_login")
     with pytest.raises(AwaitingLoginError):
         _run(portal, api, FakeRefresh(None))
-    assert portal.requests == [] and api.writes == []
+    assert len(portal.requests) == 1 and api.writes == []
     assert _metric("econtract", "awaiting_login") == before + 1
 
 
@@ -446,14 +449,14 @@ def test_defaults_applied_when_params_omit_limits():
 
 def test_write_conflict_rereads_session():
     conflict = RuntimeSessionError(409, "SESSION_GENERATION_CONFLICT")
-    portal = Portal(pages=[[{"id": 1}]])
+    portal = Portal([httpx.Response(401), _json([{"id": 1}])])
     api = FakeSessionApi([_payload(EXPIRED, 7), _payload(FRESH2, 8)], write_exc=conflict)
     assert _run(portal, api, FakeRefresh(_state(FRESH))) == {"records": [{"id": 1}]}
     assert len(api.read_calls) == 2 and len(api.writes) == 1
-    assert f"access_token={FRESH2}" in portal.requests[0].headers["cookie"]
+    assert f"access_token={FRESH2}" in portal.requests[1].headers["cookie"]
     stale = FakeSessionApi([_payload(EXPIRED, 7), _payload(EXPIRED, 8)], write_exc=conflict)
     with pytest.raises(AwaitingLoginError):
-        _run(Portal([_json([])]), stale, FakeRefresh(_state(FRESH)))
+        _run(Portal([httpx.Response(401)]), stale, FakeRefresh(_state(FRESH)))
     assert len(stale.read_calls) == 2
 
 
@@ -463,7 +466,7 @@ def test_no_secret_in_logs(caplog):
     cases = [
         (Portal([httpx.Response(401)]), [_payload(FRESH)], _state(FRESH2), {}),
         (Portal([html]), [_payload(FRESH)], _state(FRESH2), {}),
-        (Portal([_json([])]), [_payload(EXPIRED)], None, {}),
+        (Portal([httpx.Response(401)]), [_payload(EXPIRED)], None, {}),
         (Portal([httpx.Response(500)]), [_payload(FRESH)], None, {}),
         (Portal([httpx.Response(200, json={"items": []})]), [_payload(FRESH)], None, {}),
         (Portal([_json([])]), [_payload(FRESH)], None,
@@ -649,7 +652,7 @@ def test_session_write_4xx_is_deterministic(status, code):
     api = FakeSessionApi([_payload(EXPIRED)], write_exc=RuntimeSessionError(status, code))
     refresh = FakeRefresh(_state(FRESH2))
     with pytest.raises(psa.PortalSessionError, match=f"{status} {code}"):
-        _run(Portal([_json([])]), api, refresh)
+        _run(Portal([httpx.Response(401)]), api, refresh)
     assert len(api.writes) == 1 and len(refresh.calls) == 1
 
 
@@ -657,7 +660,7 @@ def test_session_write_5xx_stays_retryable():
     api = FakeSessionApi([_payload(EXPIRED)],
                          write_exc=RuntimeSessionError(503, "UNAVAILABLE"))
     with pytest.raises(RuntimeError) as exc:
-        _run(Portal([_json([])]), api, FakeRefresh(_state(FRESH2)))
+        _run(Portal([httpx.Response(401)]), api, FakeRefresh(_state(FRESH2)))
     assert type(exc.value) is RuntimeError
 
 
@@ -681,7 +684,7 @@ def test_refresh_output_written_with_portal_cookies_and_origin_only():
     ], "origins": [{"origin": portal_origin, "localStorage": [{"name": "k", "value": "v"}]},
                    {"origin": idp, "localStorage": [{"name": "k", "value": "idp"}]}]}
     api = FakeSessionApi([_payload(EXPIRED)])
-    _run(Portal(pages=[[{"id": 1}]]), api, FakeRefresh(refreshed))
+    _run(Portal([httpx.Response(401), _json([{"id": 1}])]), api, FakeRefresh(refreshed))
     (write,) = api.writes
     written = write["storage_state"]
     assert [c["name"] for c in written["cookies"]] == ["access_token", "SID"]
