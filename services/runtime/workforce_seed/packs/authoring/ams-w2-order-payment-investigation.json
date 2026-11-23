@@ -6,6 +6,7 @@
     "#2126 (spec ams-sr-23-ict-order-checks, SR-23.1 MR-B): wf_ams_sr_23_1 1.0.0 (fragment, include_workflows) — the ticket-side of SR-23.1 beside 23.2 / 23.3 (one ams_ticket_required_fields 1.3.0 + SR-23.1 rows action / user / goal; one ams_w2_conclusions 1.15.0 + SR-23.1 order_read → ICT1; one hand-off to WF-W1-02); D-9 / T-5: ams_oms_employee_steps 1.1.0 column finish_substitute = the ONE step whose time stands in for the completion time (OMS keeps none) — wf_ams_sr_23_1 / 23_2 / 23_3 write it the same way, no step number in an expression; SR-23.2 1.3.0 + SR-23.3 1.1.0 (also the ticket-text closing-courtesy branch, review !530 Δ-F2).",
     "SR-22.2 (spec ams-sr-22-2-lc-promotion, #2090): include fragment wf_ams_sr_22_2 (LC port of wf_ams_sr_23_2, server lc-promotion-read); ams_w2_conclusions 1.16.0 adds the five SR-22.2 / TADS rows (PL1.1, assignee empty ⇒ WF-W1-02 reads ams_assignee_by_pl TADS·PL1.1); ams_ticket_required_fields 1.4.0 copies the four SR-23.2 field rows for SR-22.2 (same sheet step 2.1 list).",
     "#2132 (spec ams-sr-22-1-aegis): wf_ams_sr_22_1 1.0.0 (fragment, include_workflows) — SR-22.1 «Check log thao tác của user trên đơn hàng» for Long Châu / TADS, the LC twin of wf_ams_sr_23_1: ams_ticket_required_fields 1.5.0 + SR-22.1 rows (= SR-23.1's patterns), ams_w2_conclusions 1.17.0 + SR-22.1 TADS order_read → PL1.1 (the person from W1-02 ams_assignee_by_pl TADS·PL1.1), tenant_params long_chau sr021_log_retention_days = 7 (Log Center LC keeps 7 days, the same value as fptshop). The order read is SR-22.3's tool and Monitor SSO.",
+    "#2420 (owner, aegis#311): INC-03.1 2.13.0 + INC-03.2 2.12.0 — tenant_params fptshop / long_chau image_max_bytes = 300000, image_max_px = 1600; s00b image_max_bytes / image_max_px = int of tenant.<name> (bound at install); s02a = mcp_jira_files_jira_get_attachment@1.1.0 (pinned in the draft) + max_bytes / max_px; s02c refused_codes ['invalid_arguments'] (an aegis 422 image_* read by report[i].code) ⇒ refused_idx ⇒ ocr_unread (the requester is asked again), failed_idx = the other failures (503 image_busy, 500, transport ⇒ fetch_failed). Edited in this overlay AND the finished pack (the finished pack has steps this overlay lacks, #2260).",
     "#2177 (spec ams-inc-07-1-aegis): wf_ams_inc_07_1 2.0.0 — lỗi hoàn tất \"đính kèm danh sách voucher\" qua aegis, chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã đơn từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory → lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode, cả hai bằng SSO của Monitor (item_actor_sso); voucher treo (2, 5) ⇒ pl_pl2_2, đã dùng (1) ⇒ pl_pl1 (hàng sẵn có của ams_w2_conclusions), còn lại Bước 8 / AMS; PL của ticket theo thứ hạng là dữ liệu của bước; ≥ 3 đơn vướng voucher ⇒ câu nghi sự cố hệ thống; mọi nhánh → WF-W1-02 (W1-04 bỏ). Bỏ mock rsa-by-project / promotion / jira-confluence của 1.1.5.",
     "#2171 (spec ams-inc-14-1-aegis, AMS v02): wf_ams_inc_14_1 2.0.0 — the dry-run 'bấm Thanh toán' check_order_payment (rsa-pharmacy, mock only) and rsa-by-project.get_order are gone; read-only on aegis as the ticket's Monitor (item_actor_sso): s00b reads shop / order code / error image from the ticket (sheet Bước 2.1), lc-rsa-order-read.getOrderHistory then lc-payment-read.getPaymentHistory(payment.paymentCode), one rule table missing_info → order_not_found (none / 403 / shop differs) → paid (isPayment true) → not_paid; paid ⇒ WF-W1-02 with ams_w2_conclusions 1.19.0 TADS · INC-14.1 · paid = PL1.1 · team payment (KhiemHT, ams_team_pic) · label PayNT + the isPayment evidence image; the others ⇒ WF-W1-04 reply (no SR, OQ-4). No cause diagnosis (ThanhNTQ2).",
     "#2177 fix (INC-07.1 2.0.1, test vận hành 17/11): chuyển W1-02 bằng loại ticket ĐỌC TỪ JIRA (${s00a_jira_get_issue.issuetype || issue_type}) — W1-02 chỉ nhận đúng Incident / Support Request, chữ người dùng gõ «INCIDENT» làm hỏng bước chuyển; ô PL có pattern mã ngắn không dấu ≤ 25 ký tự để chatbot không điền câu lỗi «Đơn hàng của bạn có đính kèm…» vào PL (PL nhập tay thắng PL của bảng).",
@@ -206,9 +207,13 @@
     },
     "tenant_params": {
       "fptshop": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600",
         "sr021_log_retention_days": "7"
       },
       "long_chau": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600",
         "sr021_log_retention_days": "7"
       }
     },
@@ -3130,6 +3135,14 @@
                 "expr": "3000000"
               },
               {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+              },
+              {
                 "as": "requester_comments",
                 "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
               },
@@ -3260,7 +3273,9 @@
           "title": "Tải từng ảnh thanh toán đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh)",
           "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and s00b_ticket_facts.rows_derived.0.readable_count > 0",
           "params": {
-            "attachment_id": "${image.id}"
+            "attachment_id": "${image.id}",
+            "max_bytes": "${s00b_ticket_facts.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_ticket_facts.rows_derived.0.image_max_px}"
           },
           "for_each": {
             "over": "${s00b_ticket_facts.rows_derived.0.image_items}",
@@ -3311,8 +3326,16 @@
                 "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
               },
               {
+                "as": "refused_codes",
+                "expr": "['invalid_arguments']"
+              },
+              {
+                "as": "refused_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+              },
+              {
                 "as": "failed_idx",
-                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
               },
               {
                 "as": "download_failed",
@@ -3344,7 +3367,7 @@
               },
               {
                 "as": "ocr_unread",
-                "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+                "expr": "[{'file': t['file'], 'why': ('hệ thống tệp đính kèm không đọc / thu nhỏ được ảnh (ảnh hỏng, quá nhiều điểm ảnh hoặc không thu nhỏ được)' if k in col['refused_idx'] else 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)')} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
               },
               {
                 "as": "read_count",
@@ -5145,7 +5168,7 @@
           }
         }
       },
-      "version": "2.12.0",
+      "version": "2.13.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -5368,6 +5391,14 @@
                 "expr": "3000000"
               },
               {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+              },
+              {
                 "as": "requester_comments",
                 "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
               },
@@ -5498,7 +5529,9 @@
           "title": "Tải từng ảnh thanh toán đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh)",
           "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and s00b_ticket_facts.rows_derived.0.readable_count > 0",
           "params": {
-            "attachment_id": "${image.id}"
+            "attachment_id": "${image.id}",
+            "max_bytes": "${s00b_ticket_facts.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_ticket_facts.rows_derived.0.image_max_px}"
           },
           "for_each": {
             "over": "${s00b_ticket_facts.rows_derived.0.image_items}",
@@ -5549,8 +5582,16 @@
                 "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
               },
               {
+                "as": "refused_codes",
+                "expr": "['invalid_arguments']"
+              },
+              {
+                "as": "refused_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+              },
+              {
                 "as": "failed_idx",
-                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
               },
               {
                 "as": "download_failed",
@@ -5582,7 +5623,7 @@
               },
               {
                 "as": "ocr_unread",
-                "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+                "expr": "[{'file': t['file'], 'why': ('hệ thống tệp đính kèm không đọc / thu nhỏ được ảnh (ảnh hỏng, quá nhiều điểm ảnh hoặc không thu nhỏ được)' if k in col['refused_idx'] else 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)')} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
               },
               {
                 "as": "read_count",
@@ -7641,7 +7682,7 @@
           }
         }
       },
-      "version": "2.11.0",
+      "version": "2.12.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -8352,7 +8393,43 @@
                 ],
                 "pl_in": "${pl?}",
                 "evidence_ref": "${s02d_exchange_evidence.report.ref?}",
-                "evidence_filename": "voucher-evidence-${run_id}.png"
+                "evidence_filename": "voucher-evidence-${run_id}.png",
+                "team_by_pl": {
+                  "PL2.2": "loyalty"
+                },
+                "team_names": {
+                  "loyalty": "Loyalty"
+                },
+                "ask_by_conclusion": {
+                  "pl_pl2_2": "clear voucher + hoàn điểm cho đơn có voucher đang treo",
+                  "pl_pl1": "kiểm tra voucher đổi điểm đã dùng của đơn"
+                },
+                "group_labels": [
+                  [
+                    "pl_pl2_2",
+                    "Voucher đổi điểm đang treo"
+                  ],
+                  [
+                    "pl_pl1",
+                    "Voucher đổi điểm đã dùng"
+                  ],
+                  [
+                    "exchange_other",
+                    "Voucher đổi điểm trạng thái khác"
+                  ],
+                  [
+                    "no_active_exchange",
+                    "Không còn voucher đổi điểm"
+                  ],
+                  [
+                    "order_not_found",
+                    "Không tìm thấy đơn trên RSA"
+                  ],
+                  [
+                    "order_read_failed",
+                    "Chưa đọc được đơn"
+                  ]
+                ]
               }
             ]
           },
@@ -8381,23 +8458,23 @@
               },
               {
                 "as": "handoff_team",
-                "expr": "cell_text(map_value('team', col['ranked'][0])) if col['has_pl'] == 1 and cell_text(map_value('team', col['ranked'][0])) != '' else None"
+                "expr": "((cell_text(map_value('team', col['ranked'][0])) if cell_text(col['handoff_pl']) == cell_text(map_value('pl', col['ranked'][0])) else '') or cell_text(map_value(cell_text(col['handoff_pl']), col['team_by_pl'] or {}, '')) or None) if col['has_pl'] == 1 else None"
               },
               {
                 "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': lỗi hoàn tất \"Đơn hàng của bạn có đính kèm danh sách voucher\" — ' + (('kiểm lần lượt ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + '.') if (num(col['n_orders']) or 0) > 0 else 'ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.') + ((' Voucher requester nêu: ' + join_text(col['voucher_codes'], ', ') + '.') if len(col['voucher_codes'] or []) > 0 else '')"
+                "expr": "('Kiểm ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + ((' (voucher requester nêu: ' + join_text(col['voucher_codes'], ', ') + ')') if len(col['voucher_codes'] or []) > 0 else '') + ':') if (num(col['n_orders']) or 0) > 0 else ('Ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.' + ((' Voucher requester nêu: ' + join_text(col['voucher_codes'], ', ') + '.') if len(col['voucher_codes'] or []) > 0 else ''))"
               },
               {
                 "as": "order_lines",
-                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + ((('trạng thái ' + cell_text(map_value('status_name', f))) + ('; voucher đổi điểm: ' + cell_text(map_value('vouchers', f)) if cell_text(map_value('vouchers', f)) != '' else ('; không còn voucher đổi điểm' if (num(map_value('order_found', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA trả về đơn rỗng')) + ' ⇒ ' + cell_text(map_value('reason', m)) + ((' (chuyển ' + cell_text(map_value('pl', m)) + ')') if cell_text(map_value('pl', m)) != '' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                "expr": "[('- ' + g[1] + ': ' + join_text([cell_text(map_value('order_code', m)) + ((' (' + join_text([split_text(v, ' ')[0] for v in split_text(map_value('vouchers', f), '; ')], ', ') + ')') if g[0] in ['pl_pl2_2', 'pl_pl1', 'exchange_other'] and cell_text(map_value('vouchers', f)) != '' else '') for m in col['rows'] if cell_text(map_value('check_id', m)) == g[0] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]], ', ') + '.') for g in (col['group_labels'] or []) if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == g[0]]) > 0]"
               },
               {
                 "as": "incident_sentence",
-                "expr": "('Nghi sự cố hệ thống: ' + cell_text(col['n_voucher_orders']) + ' đơn trong ticket cùng vướng voucher đổi điểm — AMS cân nhắc báo HOT cho team voucher / RSA.') if (num(col['incident']) or 0) == 1 else ''"
+                "expr": "(cell_text(col['n_voucher_orders']) + ' đơn cùng vướng voucher đổi điểm — có thể sự cố hệ thống, AMS cân nhắc báo HOT cho team voucher / RSA.') if (num(col['incident']) or 0) == 1 else ''"
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "('Kết luận ticket: chuyển ' + col['handoff_pl'] + ((', người phụ trách ' + col['handoff_assignee']) if cell_text(col['handoff_assignee']) != '' else '') + '.') if col['has_pl'] == 1 else ('Kết luận ticket: Bước 8 — hỏi lại Requester mã đơn Long Châu (23 chữ số) bị lỗi hoàn tất.' if (num(col['n_orders']) or 0) == 0 else ('Kết luận ticket: còn đơn chưa đọc được — AMS kiểm tra quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else 'Kết luận ticket: không có đơn nào cần chuyển PL — AMS xem từng đơn ở trên (Bước 8 phản hồi Requester).'))"
+                "expr": "('Chuyển ' + col['handoff_pl'] + ((' — team ' + cell_text(map_value(col['handoff_team'], col['team_names'] or {}, col['handoff_team']))) if cell_text(col['handoff_team']) != '' else '') + ((': nhờ ' + cell_text(map_value(cell_text(map_value('check_id', col['ranked'][0])), col['ask_by_conclusion'] or {}, ''))) if cell_text(map_value(cell_text(map_value('check_id', col['ranked'][0])), col['ask_by_conclusion'] or {}, '')) != '' and cell_text(col['handoff_pl']) == cell_text(map_value('pl', col['ranked'][0])) else '') + '.') if col['has_pl'] == 1 else ('Hỏi lại Requester mã đơn Long Châu (23 chữ số) bị lỗi hoàn tất.' if (num(col['n_orders']) or 0) == 0 else ('Còn đơn chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else 'Không đơn nào cần chuyển PL — phản hồi Requester (Bước 8).'))"
               },
               {
                 "as": "ticket_note",
@@ -8440,7 +8517,7 @@
           }
         }
       },
-      "version": "2.1.3",
+      "version": "2.1.4",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -12549,6 +12626,7 @@
               "monitor": "${monitor}",
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
+              "team_comment": "${s04d_ticket_text.rows_derived.0.ticket_note}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
@@ -12861,7 +12939,7 @@
               },
               {
                 "as": "block",
-                "expr": "join_text([x for x in [col['order_sentence'], col['voucher_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['order_sentence'], col['voucher_sentence'], col['points_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "keeps_w1_02",
@@ -12900,7 +12978,7 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id"
         }
       },
-      "version": "1.11.4",
+      "version": "1.11.5",
       "include_blocks": [
         {
           "block": "ams_ticket_intake",
@@ -13738,7 +13816,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['order_sentence'], col['exchange_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], col['order_sentence'], col['exchange_sentence'], col['points_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -13759,6 +13837,7 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
+              "team_comment": "${s04d_ticket_text.rows_derived.0.ticket_note}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
@@ -13780,7 +13859,7 @@
           "omit": true
         }
       },
-      "version": "2.2.7",
+      "version": "2.2.8",
       "result_steps": [
         {
           "step": "s04a_detect",

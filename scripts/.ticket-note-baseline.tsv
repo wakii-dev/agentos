@@ -10,7 +10,6 @@ ams-w2-order-payment-investigation	wf_ams_inc_06_1	s03d_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	chuyển PL
-ams-w2-order-payment-investigation	wf_ams_inc_07_1	s03d_handoff	người phụ trách
 ams-w2-order-payment-investigation	wf_ams_inc_11_1	s03c_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_13_1	s01d_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_inc_13_1	s01d_handoff	người phụ trách

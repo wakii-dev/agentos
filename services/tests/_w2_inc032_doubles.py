@@ -113,6 +113,12 @@ INC032_IMAGES: dict[str, dict] = {
     "chi-tiet-doc-nham-khac-0351.png": {"screen": "detail", "order_number": "0000315",
                                         "amount": "500.000 đ",
                                         "ocr": {"order_number": "000035đ"}},
+    # #2420: the large photos aegis answers shrunk to JPEG (same screens as the 0321 / 0351 pair)
+    "ck-voucher-used-lon-0321.jpg": {"screen": "transfer", "order_code": C0321,
+                                     "amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
+                                     "transaction_ref": "TF-MOCK-0321-1", "size": (1600, 764)},
+    "chi-tiet-don-lon-0351.jpg": {"screen": "detail", "order_number": "0000351",
+                                  "amount": "500.000 đ", "size": (1600, 900)},
 }
 
 

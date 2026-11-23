@@ -72,7 +72,13 @@ BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "
 #: untouched): get_issue 1.1.0 = 1.0.3 + ``on_tool_error = degrade`` — a ticket that cannot be
 #: read must not fail the whole run of SR-22.3 / SR-23.2 / SR-23.3 (#2085 review F-2).
 SOFT = {("mcp_jira_jira_get_issue", "1.1.0"),
-        ("mcp_jira_requester_read_jira_get_issue", "1.1.0")}  # ams-inc-12-1-aegis AD-12
+        ("mcp_jira_requester_read_jira_get_issue", "1.1.0"),  # ams-inc-12-1-aegis AD-12
+        ("mcp_jira_files_jira_get_attachment", "1.1.0")}  # #2420: + max_px / max_bytes
+
+#: Published definitions an APPENDED version superseded after the tool gained OPTIONAL
+#: arguments (#2420, aegis#311: jira_get_attachment max_px / max_bytes): they keep binding the
+#: arguments they had — a subset of the tool's, every required one — and stay untouched.
+SUPERSEDED = {("mcp_jira_files_jira_get_attachment", "1.0.0")}
 
 #: Definitions renamed because their input/output contract changed: R-20 makes a breaking
 #: change a NEW skill_id (the old id stays installed for its pins), so the suffix here is
@@ -111,7 +117,10 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
         # may be fed by a ref-named input (AD-34: the hub swaps the ref for the bytes)
         bound = {a: str(v).removeprefix("${").removesuffix("}")
                  for a, v in op["params"]["arguments"].items()}
-        assert set(bound) == props and set(bound.values()) == args, e["skill_id"]
+        if (e["skill_id"], e["version"]) in SUPERSEDED:
+            assert set(bound) < props and set(bound.values()) == args, e["skill_id"]
+        else:
+            assert set(bound) == props and set(bound.values()) == args, e["skill_id"]
         assert all(a == i or t["input_schema"]["properties"][a].get("format")
                    == "agentos-object-content" for a, i in bound.items()), e["skill_id"]
         assert (op["params"].get("keep_items") is None) == (args == {

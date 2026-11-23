@@ -186,9 +186,9 @@ def test_only_author_data_differs_from_the_generator_draft():
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"], SR222: ["long_chau"],
         "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"], "wf_ams_sr_24_1": ["long_chau"], "wf_ams_inc_06_1": ["long_chau"]},  # #2132, #2219, #2293, #2205, #2025
-        # #2132: Log Center LC keeps 7 days too — the one log line of SR-22.1 reads the same key
-        "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"},
-                          "long_chau": {"sr021_log_retention_days": "7"}}}
+        # #2132 Log Center 7 days (SR-22.1); #2420 aegis image shrink limits (jira_get_attachment)
+        "tenant_params": {t: {"image_max_bytes": "300000", "image_max_px": "1600",
+                              "sr021_log_retention_days": "7"} for t in ("fptshop", "long_chau")}}
     assert pack["deployment"] == authored
 
 
@@ -672,7 +672,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.4"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.5"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
