@@ -277,7 +277,9 @@ def factory_scenario_from_packs(scenario: dict, *, packs_dir: Path = PACKS_DIR) 
         if pack_kind(pack) == KIND_LIBRARY:
             continue  # skill library packs carry no workflows
         for wf in pack_workflows(pack):
-            index[(str(pack.get("pack_id")), str(wf.get("id")))] = wf
+            # the finished pack (what is seeded) wins over its draft: names differ once the
+            # finished pack carries authored values (spec ams-workflow-name-prefix, #2367)
+            index.setdefault((str(pack.get("pack_id")), str(wf.get("id"))), wf)
     workflows = []
     for wf in scenario["workflows"]:
         src = index.get((str(wf["pack"]), str(wf["id"])))

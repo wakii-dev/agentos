@@ -3934,7 +3934,7 @@
             "note": "#2380: AMS có thể chọn PL ngay trên phiếu xác nhận chat; PL đã duyệt trên phiếu (không phải giá trị người gọi truyền sẵn) là nguồn duy nhất chuyển sang W1-02, trống ⇒ PL đề xuất."
           }
         ],
-        "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+        "name": "WF-W1-01 - Tiếp nhận & phân loại ticket (bước 1–3)",
         "mcp_server_strategies": {
           "jira-write": "item_actor_pat"
         },
@@ -5525,7 +5525,7 @@
           "kiểm tra phiếu thu đơn hàng trên Bravo"
         ]
       },
-      "name": "Tiếp nhận & phân loại ticket (bước 1–3)",
+      "name": "WF-W1-01 - Tiếp nhận & phân loại ticket (bước 1–3)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01",
       "status": "published",
       "triggers": [
@@ -5540,7 +5540,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.57.2"
+      "version": "1.57.3"
     },
     {
       "data_classes": [
@@ -5768,7 +5768,7 @@
             "note": "#2380: W1-01 đặt true khi AMS đã duyệt phiếu xác nhận chat (kể cả chọn Monitor trên phiếu đó) ⇒ phiếu duyệt đề xuất ở W1-02 là s05h_chat_approval (không ô sửa, có thể tự duyệt theo người duyệt phiếu cha) thay s05_approval. Trống ⇒ như cũ (máy quét không đặt)."
           }
         ],
-        "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
+        "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
         "steps": [
           {
             "depends_on": [],
@@ -8431,7 +8431,7 @@
           "hỏi lại requester vì ticket thiếu thông tin"
         ]
       },
-      "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
+      "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02",
       "status": "published",
       "triggers": [
@@ -8439,7 +8439,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.41.0"
+      "version": "1.41.1"
     },
     {
       "data_classes": [
@@ -8449,7 +8449,7 @@
       "data_purpose": "Theo dõi độ trễ trao đổi của ticket AMS (mã, người liên quan, comment) và nhắc đúng người xử lý bằng comment Jira khi ticket im lặng quá 24h.",
       "definition": {
         "domain": "ams",
-        "name": "Nhắc ticket im lặng quá 24h (bước 7)",
+        "name": "WF-W1-03 - Theo dõi SLA & nhắc assignee (bước 7)",
         "steps": [
           {
             "depends_on": [],
@@ -8583,7 +8583,7 @@
           "gắn assignee theo masterdata"
         ]
       },
-      "name": "Theo dõi SLA & nhắc assignee (bước 7)",
+      "name": "WF-W1-03 - Theo dõi SLA & nhắc assignee (bước 7)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03",
       "status": "published",
       "triggers": [
@@ -8597,7 +8597,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.10.5"
+      "version": "1.10.7"
     },
     {
       "data_classes": [
@@ -8666,7 +8666,7 @@
             "type": "array"
           }
         ],
-        "name": "Phản hồi kết quả cho requester (bước 8)",
+        "name": "WF-W1-04 - Phản hồi kết quả cho requester (bước 8)",
         "steps": [
           {
             "depends_on": [],
@@ -9178,7 +9178,7 @@
           "đóng ticket giúp em"
         ]
       },
-      "name": "Phản hồi kết quả cho requester (bước 8)",
+      "name": "WF-W1-04 - Phản hồi kết quả cho requester (bước 8)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04",
       "status": "published",
       "triggers": [
@@ -9186,7 +9186,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.0"
+      "version": "1.11.1"
     }
   ]
 }

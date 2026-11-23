@@ -17,7 +17,8 @@ attachments or links). Source order (D-2), the first that has content wins:
 5. ``key_only``    ``{issue_key}`` (never blocks the card).
 
 ``captured_at`` is the SERVER's UTC time on every branch that has a ticket_view (AD-12). Also sets
-the default card title (R-4) when the step declares none. Fail-soft: enrichment never raises out
+the card title: the workflow's name with its run-mode tag (:func:`workflow_title`, spec
+ams-workflow-name-prefix R-8); without a name, the step's own title when the payload has none (R-4). Fail-soft: enrichment never raises out
 of :func:`enrich_card` (an approval must not fail to exist). Nothing of a ticket's content is ever
 logged or used as a metric label (R-8). Top-level imports are stdlib only (config and the
 definition loader are imported lazily).
@@ -102,6 +103,32 @@ def default_title(step: Mapping[str, Any] | None) -> str | None:
     if not text or "${" in text:
         return None
     return text[:DEFAULT_TITLE_MAX].rstrip() or None
+
+
+#: Run-mode tags an AMS card title keeps in front of the workflow name (spec
+#: ams-workflow-name-prefix R-8). Closed list: any other ``[…]`` (a ticket key…) is dropped.
+MODE_TAGS: tuple[str, ...] = ("AUTO ASSIGN", "MANUAL ASSIGN", "MANUAL", "AUTO REMIND")
+_MODE_TAG_RE = re.compile(r"^\s*\[(" + "|".join(re.escape(t) for t in MODE_TAGS) + r")\]")
+
+
+def _is_question(text: Any) -> bool:
+    return isinstance(text, str) and text.rstrip().endswith("?")
+
+
+def workflow_title(workflow_name: Any, *tag_sources: Any) -> str | None:
+    """R-8: ``"[TAG] <workflow name>"`` (``TAG`` = the first :data:`MODE_TAGS` heading one of
+    ``tag_sources``), or the bare name; ``None`` when the name is blank (caller falls back) or
+    the card's own title (the first source) is a question — kept as written (AD-7)."""
+    if not isinstance(workflow_name, str):
+        return None
+    if any(_is_question(src) for src in tag_sources[:1]):
+        return None  # the card ASKS the user (a chat confirm): keep its own words
+    name = re.sub(r"\s+", " ", workflow_name).strip()
+    if not name or "${" in name:
+        return None
+    tag = next((m.group(1) for src in tag_sources
+                if isinstance(src, str) and (m := _MODE_TAG_RE.match(src))), None)
+    return (f"[{tag}] {name}" if tag else name)[:TITLE_MAX].rstrip()
 
 
 def ticket_key_of(inputs: Mapping[str, Any] | None) -> str | None:
@@ -304,8 +331,12 @@ async def _enrich(store, run_id, base, step, step_id, reader, definition) -> dic
     if not step and step_id:  # Temporal activity passes only step_id: look the step up (R-4)
         step = next((s for s in (definition.get("steps") or ())
                      if isinstance(s, Mapping) and str(s.get("id")) == str(step_id)), {})
-    if not str(base.get("title") or "").strip() and (title := default_title(step)):
-        base["title"] = title  # R-4: independent of whether the run carries a ticket
+    # R-8 (ams-workflow-name-prefix): the card title is the workflow's name, keeping a run-mode
+    # tag; it replaces the author's text too (no ticket key, no step wording in the title).
+    if title := workflow_title(definition.get("name"), base.get("title"), step.get("title")):
+        base["title"] = title
+    elif not str(base.get("title") or "").strip() and (title := default_title(step)):
+        base["title"] = title  # R-4 fallback: a definition without a name
     if key is None and not _has_content(declared):
         return base  # no ticket in this run and nothing declared: nothing to show (D-3 b)
     workflow = _workflow_label(run)
@@ -335,4 +366,5 @@ async def _enrich(store, run_id, base, step, step_id, reader, definition) -> dic
 
 
 __all__ = ["ISSUE_KEY_RE", "TICKET_KEY_INPUTS", "DESCRIPTION_MAX", "Reader", "TicketReadFailed",
-           "clip_description", "default_title", "enrich_card", "ticket_key_of", "view_from_issue"]
+           "MODE_TAGS", "clip_description", "default_title", "enrich_card", "ticket_key_of",
+           "view_from_issue", "workflow_title"]

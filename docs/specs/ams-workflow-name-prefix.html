@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS: mã usecase ở đầu tên quy trình</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS: mã usecase ở đầu tên quy trình</h1>
+  <div class="sub">Spec slug <code>ams-workflow-name-prefix</code> · Owner <code>anhtnp5@fpt.com</code> · Born 2026-11-20 · Số liệu đo trên <code>origin/ci</code> <code>85118346</code> · Issue: #2367 (GitLab; nhận việc bằng <code>claim.sh</code> sau khi spec được approve) · Milestone = slug spec (tạo bởi <code>claim.sh --spec ams-workflow-name-prefix</code>) · Làm sau #2310 (<code>ams-approval-card-ticket-info</code>) ở các stage chạm pack · Harness: Orchestration (định nghĩa quy trình trong pack) + Context (corpus và grounding intent đọc tên quy trình)</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-20</td><td>Initial draft (soạn ở <code>tmp/specs/</code>, chỉ đọc code trên <code>origin/ci</code> <code>85118346</code>). B đã chốt OQ-1…OQ-5 trong lúc soạn (xem §Open Questions). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+          <tr><td>2026-11-20</td><td>Thêm R-8 (B chốt OQ-6): tiêu đề phiếu duyệt AMS = nhãn chế độ + tên quy trình (có mã usecase), không dùng tên bước. Sửa D-1, D-11 (mới), T-9 (mới), Verification, OQ-6.</td></tr>
+      <tr><td>2026-11-20</td><td><span class="lock">Approved</span> (B: <code>approve spec ams-workflow-name-prefix</code>, sau khi #2310 merge). Nhận việc #2367, nhánh <code>feat/2367-ams-workflow-name-prefix</code> từ <code>origin/ci</code> <code>93616fd8</code>. Đo lại trên <code>93616fd8</code>: 63 workflow AMS (thêm <code>wf_ams_sr_24_1</code>, đã có mã <code>SR-24.01</code>), 8 đã có mã, vẫn <b>53</b> đổi tên; fragment cần ghi version là 4 (<code>inc_06_1, inc_13_1, inc_19_1, sr_13_1</code>). #2361 (spec <code>ams-use-case-contract</code> R-12) đã đổi tiêu đề W1-02 thành <code>"&lt;KEY&gt; · …"</code>; R-8 thay quy tắc đó. Chi tiết R-8 và quyết định khi code ở D-11, AD-3…AD-6.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CONTEXT
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Danh sách quy trình AMS khó tìm theo mã usecase. Có 62 workflow trong 8 pack <code>ams-*</code>, chỉ 7 workflow có mã ở đầu tên. Gõ <code>INC-03.1</code> vào ô tìm không ra <code>wf_ams_inc_03_1</code>, vì tên của nó bắt đầu bằng "Đơn hàng TTOL thành công…" và ô tìm lọc theo tên (<code>services/api/routes_workflows.py:90</code>, <code>name ILIKE</code>).</p>
+    <p>Mẫu B chốt (2026-11-20), đúng kiểu của 7 workflow đã có mã:</p>
+    <pre>SR-23.2 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin khuyến mãi</pre>
+
+    <h3>Đã verify trên origin/ci (2026-11-20)</h3>
+    <table>
+      <tr><th>Điều</th><th>Kết quả trên code</th></tr>
+      <tr><td>Số workflow AMS</td><td>62, trong <code>ams-log-trace</code>, <code>ams-w1</code>…<code>ams-w7</code> (đọc JSON bằng python). Không id nào trùng giữa các pack.</td></tr>
+      <tr><td>Nguồn mã</td><td><code>source_ref</code> của workflow kết thúc bằng <code>:&lt;mã&gt;</code>, ví dụ <code>AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1</code>. 60/62 có mã (gồm <code>WF-W1-01</code>…<code>04</code>). Không có: <code>wf_ams_log_trace</code> (<code>spec:ams-log-trace-multi-chain</code>), <code>wf_ams_access_grant</code> (<code>…:SR-10.1#grant</code>). Mã suy từ <code>source_ref</code> khớp cột <code>Mã</code> của sheet use case (tab <code>Team AMS</code>) cho mọi id có trong sheet.</td></tr>
+      <tr><td>Đã có mã</td><td>7 workflow, đều dạng <code>MÃ - tên</code>: <code>INC-15.1</code>, <code>SR-22.1</code>…<code>SR-22.3</code>, <code>SR-23.1</code>…<code>SR-23.3</code> (pack W2; tên đặt ở overlay hoặc fragment). Sẽ đổi tên: <b>53</b>.</td></tr>
+      <tr><td>Tên là khoá?</td><td>Không. Khoá là <code>id</code>: loader upsert <code>ON CONFLICT (id)</code> (<code>workforce_seed/loader.py:276</code>), <code>intent_labels</code> dạng <code>workflow:&lt;id&gt;</code>, route và handoff W1 dùng <code>wf_ams_*</code>. Cột <code>workflows.name</code> là <code>TEXT</code>, không giới hạn độ dài; tên dài nhất sau đổi khoảng 150 ký tự.</td></tr>
+      <tr><td>Tên nằm trong định nghĩa</td><td><code>finish()</code> ghi tên vào cả <code>wf.name</code> và <code>wf.definition.name</code> (<code>scripts/_pack_from_template_finish.py:345</code>). Đổi tên là đổi definition, nên phải bump version (<code>test_pack_workflow_version_bump.py</code>; loader từ chối cùng version khác definition). Fingerprint pack đổi nên pack tự cài lại sau deploy (<code>pack_sync.fingerprint_document</code>).</td></tr>
+      <tr><td>Sinh lại pack được không (OQ-1)</td><td>Không. <code>--check</code>/<code>--finish</code> cần workbook <code>AMS-Top20-usecase-v02-template.xlsx</code> (gitignored, không có trên máy). Sinh offline từ draft + overlay trong repo thì cả 7 pack <code>ams-w*</code> khác pack thành phẩm. Red có sẵn: 3 test <code>test_s1d_finish.py</code> nằm trong baseline EKS (<code>docs/_handoff/ams-log-trace-sr-23-1-eks-reds-base.txt</code>). Từ 2026-10-01 có 230 commit (không merge) sửa <code>packs/ams-*.json</code>, 78 trong đó không sửa overlay/draft.</td></tr>
+      <tr><td>Tên trong intent (OQ-3)</td><td>Corpus câu mẫu sinh từ tên (<code>intent/examples.py::workflow_example_texts</code>), có câu theo mã khi tên khớp <code>CODE_RE</code>. Grounding so tên với tên bằng token (<code>intent/grounding.py::near_duplicate</code>); mã bị tách thành token (<code>inc</code>, <code>03</code>, <code>1</code>). Đo trên 62 tên: 13 cặp "gần trùng" mới xuất hiện, 13 cặp cũ mất. <code>CODE_RE</code> không nhận <code>WF-W1-01</code>. Corpus tự làm mới khi pack cài version mới (<code>loader._post_commit → refresh_published_examples</code>), chỉ cho workflow <code>published</code>.</td></tr>
+      <tr><td>Chồng lấn với #2310</td><td>Nhánh <code>feat/2310-ams-approval-card-ticket-info</code> (worktree <code>tmp/wt-2310</code>) sửa <code>packs/ams-w1</code>, <code>ams-w2</code>, <code>ams-w6</code>, overlay W1/W6, <code>test_ams_2054_inc031_followups.py</code>. Không sửa <code>services/runtime/intent/</code> hay <code>scripts/_pack_from_template_*.py</code>.</td></tr>
+    </table>
+
+    <h3>Non-goals</h3>
+    <ul>
+      <li>HR (<code>wf_hr_*</code>) và Ecom (<code>wf_posm_*</code>).</li>
+      <li>Đổi phần tên sau mã (sang tên ngắn trong sheet, sửa tên bị cắt như "…CK thành công nhưn", thêm tên DW).</li>
+      <li>Đổi tên đã chụp trên run cũ (<code>routes_runs.py:163</code>) hoặc phiếu đã tạo.</li>
+      <li>Thêm mã cho mục chưa có workflow (<code>INC-02</code>, <code>SR-02.2</code>, <code>SR-02.3</code> trong sheet).</li>
+      <li>Dọn chỗ lệch có sẵn giữa nguồn và pack thành phẩm (red của <code>test_s1d_finish.py</code>).</li>
+      <li>Sửa script sinh <code>docs/integrations/mcp-tool-contracts.html</code> (OQ-2).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REQUIREMENTS
+       Gate: approve trước khi chuyển Design
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Mọi workflow AMS có mã ở <code>source_ref</code> có tên <code>&lt;mã&gt; - &lt;tên hiện tại&gt;</code>.</td>
+        <td>Với mọi workflow của <code>packs/ams-*.json</code> mà <code>source_ref</code> kết thúc bằng mã (D-2): <code>wf.name</code> và <code>wf.definition.name</code> bằng nhau và bắt đầu bằng <code>&lt;mã&gt; - </code>; phần sau đúng bằng tên trước thay đổi. 53 workflow đổi, 7 workflow đã có mã giữ nguyên chữ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Workflow không có mã giữ nguyên.</td>
+        <td><code>wf_ams_log_trace</code>, <code>wf_ams_access_grant</code> không đổi <code>name</code>, <code>definition</code>, <code>version</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Một quy tắc dùng chung, chạy lại không đổi kết quả.</td>
+        <td>Một hàm duy nhất tính tên (D-3), dùng bởi cả <code>finish()</code> và script một lần (D-4). Gọi hai lần cho cùng kết quả; tên đã có mã không bị thêm lần hai. Workflow AMS mới có mã ở <code>source_ref</code> được thêm mã khi qua <code>finish()</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Workflow đổi tên có version mới, workflow khác giữ version.</td>
+        <td><code>test_pack_workflow_version_bump.py</code> xanh với base <code>origin/ci</code>; seed pack hai lần không lỗi; đúng 53 workflow đổi version.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Test cấp pack chặn workflow AMS thiếu mã.</td>
+        <td>Test mới đỏ trên <code>origin/ci</code> (53 workflow thiếu mã) và xanh sau thay đổi; đỏ lại khi gỡ mã khỏi một tên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Chỗ ghi cứng tên cũ được cập nhật trong cùng MR.</td>
+        <td>Test ghim version/tên xanh; <code>test_mcp_tool_contracts_doc.py</code> xanh sau khi sinh lại tài liệu; <code>git grep</code> tên cũ của 53 workflow trong fixture, demo, hướng dẫn liệt kê ở D-7 trả rỗng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>Mã trong tên không làm chat hỏi lại nhiều hơn, và mọi mã AMS gọi được trong chat.</td>
+        <td>(a) <code>near_duplicate(a, b) == near_duplicate(bỏ_mã(a), bỏ_mã(b))</code> cho mọi cặp trong 62 tên mới; câu "chạy INC-03.1 cho ticket TADS-1" vẫn chọn <code>wf_ams_inc_03_1</code> (<code>named_workflow</code>). (b) <code>CODE_RE</code> nhận <code>WF-W1-01</code>; 60/60 tên có mã sinh câu mẫu theo mã; <code>INC-15.1</code>, <code>SR-22.3</code> cho kết quả như trước. Test đỏ khi hoàn lại từng sửa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Tiêu đề phiếu duyệt AMS là tên quy trình sinh phiếu, giữ nhãn chế độ.</td>
+        <td>Phiếu duyệt của workflow AMS có <code>payload.title</code> = <code>&lt;nhãn&gt; &lt;tên quy trình&gt;</code> khi bước có nhãn (<code>[AUTO ASSIGN]</code>, <code>[MANUAL ASSIGN]</code>, <code>[MANUAL]</code>, <code>[AUTO REMIND]</code>), không nhãn thì chỉ tên quy trình. Ví dụ: <code>[AUTO ASSIGN] INC-08.1 - Đơn hoàn tất…</code>. Không chứa mã ticket, tên ticket hay tên bước. Mã ticket vẫn hiện ở dòng ticket bên dưới (#2310). Phiếu đã tạo không đổi. Áp cả khi bước có <code>payload.title</code> do tác giả khai (vd W1-02 <code>"&lt;KEY&gt; · Gắn …"</code> của #2361): chữ tác giả chỉ còn được đọc để lấy nhãn (AD-3). Phiếu HR/Marketing không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       DESIGN
+       Gate: approve trước khi chuyển Tasks
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Architecture / Component diagram</h3>
+    <div class="diagram">
+      <div class="flabel">Đường của tên quy trình</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Hàm đặt tên chung</span><span class="d"><code>_pack_from_template_names.py</code>: mã từ <code>source_ref</code> + tên</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t"><code>finish()</code> / script một lần</span><span class="d">ghi <code>wf.name</code> = <code>definition.name</code>, bump version</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t"><code>packs/ams-*.json</code></span><span class="d">53 tên mới</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Loader</span><span class="d">upsert theo <code>id</code>, version mới, làm mới corpus intent</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t"><code>workflows.name</code></span><span class="d">DB</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Corpus intent</span><span class="d"><code>CODE_RE</code> nhận cả <code>WF-W1-01</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Grounding</span><span class="d"><code>near_duplicate</code> bỏ mã đầu tên</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Chat</span><span class="d">chạy luôn hoặc hỏi lại</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Changed</span>
+        <span class="l-ok">New</span>
+        <span class="l-err">Removed</span>
+      </div>
+    </div>
+
+    <h3>D-1. Vị trí (G4.1.1)</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th></tr>
+      <tr><td><code>scripts/_pack_from_template_names.py</code> (mới)</td><td>Hàm thuần <code>code_of(source_ref)</code> và <code>code_prefixed(name, code)</code> (D-2, D-3).</td></tr>
+      <tr><td><code>scripts/_pack_from_template_finish.py</code></td><td>Khoá pack <code>name_code_prefix</code> (thêm vào <code>PACK_KEYS</code>, không sao vào pack thành phẩm, như <code>mcp_servers</code>); bước áp tên sau <code>INCLUDE.include(...)</code> để cả workflow từ fragment được áp.</td></tr>
+      <tr><td><code>scripts/pack_name_code_prefix.py</code> (mới)</td><td>Script một lần (D-4): đọc/ghi <code>packs/ams-*.json</code>, overlay, fragment.</td></tr>
+      <tr><td><code>services/runtime/intent/grounding.py</code></td><td><code>near_duplicate</code> bỏ phần mã đầu tên trước khi tách token (D-5).</td></tr>
+      <tr><td><code>services/runtime/intent/examples.py</code></td><td><code>CODE_RE</code> nhận thêm dạng <code>WF-W1-01</code> (D-5).</td></tr>
+      <tr><td><code>packs/ams-w1…w7.json</code>, <code>packs/authoring/ams-w1…w7.json</code>, <code>packs/authoring/fragments/wf_ams_{inc_06_1,inc_13_1,inc_19_1,sr_13_1}.json</code></td><td>Kết quả chạy script: tên, version, cờ <code>name_code_prefix</code>.</td></tr>
+      <tr><td><code>services/runtime/approval_ticket.py</code> (của #2310) và test tiêu đề</td><td>Đổi tiêu đề phiếu duyệt thành nhãn + tên quy trình (D-11, T-9).</td></tr>
+      <tr><td>Test, fixture, tài liệu</td><td>Liệt kê ở D-7.</td></tr>
+    </table>
+
+    <h3>D-2. Lấy mã</h3>
+    <p>Mã = nhóm khớp của <code>:((?:INC|SR|WF)-[A-Za-z0-9.-]+)$</code> trên <code>source_ref</code>. Không khớp (<code>spec:…</code>, <code>…#grant</code>) thì không có mã, tên giữ nguyên. Không suy mã từ <code>id</code> hay sheet: sheet có dòng thiếu id và mã chưa có workflow.</p>
+
+    <h3>D-3. Quy tắc tên</h3>
+    <p><code>code_prefixed(name, code)</code>: nếu <code>name</code> đã bắt đầu bằng <code>code + " - "</code> thì trả nguyên <code>name</code>; ngược lại trả <code>f"{code} - {name}"</code>. Ghi cả <code>wf["name"]</code> và <code>wf["definition"]["name"]</code>, đúng cách <code>finish()</code> đang ghi overlay <code>name</code> ("the list shows wf.name, the run page definition.name"). Tên có mã khác (không trùng <code>code</code>) không xảy ra trên 62 workflow hiện có; nếu gặp thì báo lỗi (<code>FinishError</code>), không tự sửa.</p>
+
+    <h3>D-4. Script một lần (OQ-5, phương án A)</h3>
+    <p>Pack thành phẩm không sinh lại được (§Context), nên <code>finish()</code> chỉ lo các lần sinh sau. Lần này dùng <code>scripts/pack_name_code_prefix.py</code>:</p>
+    <ul>
+      <li>Với mỗi <code>packs/ams-*.json</code>: áp D-3 lên từng workflow; workflow đổi tên thì tăng patch version (<code>1.10.1 → 1.10.2</code>). Không đổi khoá nào khác.</li>
+      <li>Ghi cùng version vào nơi tác giả khai version (overlay <code>workflows.&lt;id&gt;.version</code> hoặc fragment), và bật <code>name_code_prefix: true</code> trong overlay <code>ams-w1…w7</code>, để lần sinh sau ra cùng tên.</li>
+      <li>Ghi JSON giữ đúng định dạng file hiện có (thụt lề, <code>ensure_ascii=False</code>, xuống dòng cuối), nên diff chỉ có dòng tên và version. Chạy lần hai không đổi gì.</li>
+      <li><code>--dry-run</code> in danh sách <code>id: tên cũ → tên mới, version cũ → mới</code>.</li>
+    </ul>
+
+    <h3>D-5. Intent (OQ-4)</h3>
+    <ul>
+      <li><b>Grounding.</b> Chỉ <code>near_duplicate</code> (so tên với tên) bỏ mã đầu tên bằng <code>CODE_RE</code> trước <code>tokens</code>. <code>overlaps</code> và <code>separates</code> (so câu người dùng với tên) giữ mã, vì người dùng gõ mã thì mã phải giúp chọn đúng và tách được hai quy trình.</li>
+      <li><b><code>CODE_RE</code>.</b> Thêm một khối chữ+số ở giữa: nhận <code>WF-W1-01</code>, vẫn nhận <code>INC-15.1</code>, <code>SR-22.3</code>, không nhận <code>ABC-</code> hay chữ thường không có số. Mẫu cụ thể chốt khi code, kèm test các ca trên.</li>
+      <li>Một hằng/regex dùng chung giữa hai file (grounding import <code>CODE_RE</code> từ <code>examples</code> hoặc ngược lại), không viết hai regex.</li>
+    </ul>
+
+    <h3>D-6. Hợp đồng biên hai phía (G4.1.4)</h3>
+    <table>
+      <tr><th>Biên</th><th>Phía A</th><th>Phía B</th></tr>
+      <tr><td>Pack ↔ loader</td><td><code>wf.name</code>, <code>definition.name</code>, <code>version</code></td><td><code>definition_hash</code> gồm <code>definition.name</code>; cùng version khác hash bị từ chối</td></tr>
+      <tr><td>Pack ↔ <code>pack_sync</code></td><td>Nội dung pack</td><td>Fingerprint đổi ⇒ cài lại sau deploy</td></tr>
+      <tr><td>DB ↔ corpus intent</td><td><code>workflows.name</code></td><td><code>workflow_example_texts</code>, làm mới khi publish</td></tr>
+      <tr><td>Pack ↔ tài liệu MCP</td><td><code>f["name"]</code></td><td><code>docs/integrations/_tools/_mcp_contracts_model.py:275</code>; mã hiện hai lần (OQ-2, chấp nhận)</td></tr>
+      <tr><td>DB ↔ UI</td><td><code>workflows.name</code></td><td><code>workflowDisplayName</code>, không cắt tên; ô tìm <code>name ILIKE</code></td></tr>
+    </table>
+
+    <h3>D-7. Chỗ ghi cứng tên cũ (OQ-3)</h3>
+    <ul>
+      <li>Test ghim version: <code>test_ams_2054_inc031_followups.py</code> (cũng do #2310 sửa) và test khác lộ ra khi chạy bộ AMS.</li>
+      <li>Fixture: <code>services/tests/fixtures/intent_golden/factory_scenario.json</code>, <code>factory.jsonl</code>, <code>workflow_golden/wf_ams_w1_01.jsonl</code>.</li>
+      <li>Demo: <code>apps/living-enterprise/src/demo/platformSnapshot.ts</code>, <code>workers.ts</code>, <code>src/ui/profile/profile.test.tsx</code>.</li>
+      <li>Hướng dẫn: <code>docs/guide/digital-worker-team-test-guide.html</code>.</li>
+      <li>Sinh lại: <code>docs/integrations/mcp-tool-contracts.html</code> bằng <code>docs/integrations/_tools/build_mcp_tool_contracts.py</code>.</li>
+      <li>Không cần sửa: <code>services/ui-v2/e2e/aegis-access-grant.spec.ts:164</code> khớp theo regex con; <code>test_intent_command_run_2147.py</code> dùng tên riêng của test.</li>
+    </ul>
+
+    <h3>D-8. Ví dụ khuôn có sẵn (G4.1.2)</h3>
+    <ul>
+      <li>Ghi tên: nhánh <code>key == "name"</code> trong <code>finish()</code> (<code>_pack_from_template_finish.py:345</code>).</li>
+      <li>Khoá pack không vào thành phẩm: nhánh <code>mcp_servers</code> trong <code>finish()</code>.</li>
+      <li>Test quét mọi pack: <code>test_pack_workflow_version_bump.py</code>.</li>
+      <li>Test intent: các test hiện có của <code>grounding.py</code>/<code>examples.py</code> (thêm ca cạnh ca cũ, cùng kiểu).</li>
+    </ul>
+
+    <h3>D-11. Tiêu đề phiếu duyệt (R-8, OQ-6)</h3>
+    <ul>
+      <li>Thay chỗ #2310 R-4 đặt tiêu đề từ <code>title</code> của bước (<code>services/runtime/approval_ticket.py::default_title</code>, gọi từ cả hai đường tạo phiếu). Hàm đó vẫn là chỗ duy nhất; không thêm đường thứ hai.</li>
+      <li>Nhãn: lấy tiền tố <code>[…]</code> đầu <code>title</code> của bước, chỉ trong bốn nhãn chế độ trên; còn lại bỏ. Tên quy trình lấy từ <code>wf.name</code> của run (đã có mã sau T-5).</li>
+      <li>Phụ thuộc: làm sau #2310 merge và sau T-5. Cần đọc code <code>default_title</code> và hai nơi gọi trước khi sửa (kiểm khi code, chưa kiểm ở bản nháp này).</li>
+      <li>Hệ quả: các bước duyệt khác nhau của cùng một quy trình có tiêu đề giống nhau; phân biệt bằng dòng ticket và nội dung phiếu. Đã báo B.</li>
+      <li>Test #2310 về tiêu đề (quét pack, <code>test_ams_approval_title_rules.py</code>, <code>test_ams_w1_02_card_title.py</code>, vitest <code>ApprovalList</code> nếu đụng) sửa theo tiêu đề mới.</li>
+    </ul>
+
+    <h3>Data model / API changes</h3>
+    <p>Không đổi schema DB, API hay hợp đồng <code>contracts/</code>. Chỉ đổi dữ liệu pack (tên, version) và một khoá overlay mới <code>name_code_prefix</code> (chỉ ở <code>packs/authoring/</code>, không vào pack thành phẩm).</p>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Python stdlib <code>json</code>, <code>re</code></td><td>Python 3.12 (repo)</td><td>—</td><td><span class="ok">OK</span> — không thêm thư viện, không dùng API mới</td></tr>
+    </table>
+
+    <h3>D-9. Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: tăng patch version cho workflow đổi tên (chỉ đổi tên hiển thị, không đổi hành vi).</li>
+      <li>AD-2: giữ ký tự nối <code> - </code> đúng như 7 tên đã có, không chuẩn hoá các dấu <code>–</code> bên trong tên.</li>
+      <li>AD-3: tiêu đề phiếu AMS thay cả <code>payload.title</code> tác giả khai (đọc lại spec: B muốn bỏ mã ticket ở đầu, mà mã đó nằm chính trong title tác giả khai của W1-02). Nhãn lấy từ đầu title đã giải (<code>payload.title</code>) rồi tới <code>title</code> của bước; chỉ 4 nhãn trong danh sách đóng <code>MODE_TAGS</code>, <code>[TADS-1]</code> bị bỏ. Tên lấy từ <code>definition.name</code> (cả hai engine đều có). Thiếu tên ⇒ giữ hành vi R-4 của #2310.</li>
+      <li>AD-4 (B chốt 2026-11-20, phương án 1a): <code>wf_ams_w1_03</code> có <code>name</code> ≠ <code>definition.name</code> từ trước ("Theo dõi SLA…" / "Nhắc ticket im lặng…"), chỉ ở pack thành phẩm (draft dùng một tên). Vì tiêu đề phiếu đọc <code>definition.name</code>, hai tên được thống nhất về tên trong danh sách: <code>WF-W1-03 - Theo dõi SLA &amp; nhắc assignee (bước 7)</code>, W1-03 1.10.6 → 1.10.7 (pack + overlay). Test <code>test_list_name_and_run_page_name_are_the_same</code> chặn lệch lại trên mọi workflow AMS.</li>
+      <li>AD-7 (B chốt 2026-11-20, phương án 2a): tiêu đề phiếu tự kết thúc bằng <code>?</code> là câu hỏi người dùng (W1-01 <code>s06_chat_confirm</code>, <code>s06m_chat_confirm_monitor</code>: "Chạy tiếp ticket …?") nên giữ nguyên, không thay bằng tên quy trình. Quy tắc chung trong <code>workflow_title</code>, chỉ xét tiêu đề của chính phiếu.</li>
+      <li>AD-5: <code>profile.test.tsx</code> và <code>e2e/team-guide-sample.spec.ts</code> không sửa: dòng có tên cũ là chữ hằng của test hàm <code>plainTerms</code> và câu người dùng gõ trong chat, không đọc từ pack. <code>workers.ts</code> không chứa tên cũ. <code>factory.jsonl</code> chỉ có câu người dùng gõ, giữ nguyên.</li>
+      <li>AD-6: sinh lại <code>mcp-tool-contracts.html</code> kéo theo phần lệch có sẵn (cột "AgentOS dùng" của vài trường do MR trước không sinh lại). Chấp nhận: tài liệu sinh ra phải khớp nguồn.</li>
+    </ul>
+
+    <h3>D-10. Rủi ro và điều chưa kiểm chứng</h3>
+    <ul>
+      <li>Thông báo email/chat có in tên quy trình không, và <code>services/bff</code>: chưa kiểm. Nếu có thì chỉ đổi chữ hiển thị.</li>
+      <li>Ảnh hưởng định tuyến chat chưa đo bằng golden: golden intent hiện không có lượt AMS nói theo mã. T-6 thêm vài lượt để đo trước/sau.</li>
+      <li>Workflow đang <code>tested</code> (chưa publish) không có corpus intent; đổi tên không ảnh hưởng chúng cho tới khi publish.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TASKS
+       Gate: approve trước khi implement
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flabel">DAG (mỗi stage: file không chồng lấn; stage sau đọc handoff <code>docs/_handoff/ams-workflow-name-prefix-stage-N-done.md</code>)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Stage 1 (song song, làm được khi #2310 chưa merge)</span><span class="d">T-1 hàm tên + <code>finish()</code> · T-2 intent · T-3 test cấp pack · T-4 script</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Stage 2 (sau #2310 merge)</span><span class="d">T-5 chạy script lên pack</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Stage 3 (song song)</span><span class="d">T-6 test ghim/fixture/golden · T-7 demo + tài liệu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Stage 4</span><span class="d">T-8 pytest EKS · deploy · E2E · review · scan</span></div>
+      </div>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Task (file ghi)</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><b>Hàm tên chung + bước trong <code>finish()</code></b> (R-1, R-3). File: <code>scripts/_pack_from_template_names.py</code> (mới), <code>scripts/_pack_from_template_finish.py</code>, <code>services/tests/test_pack_name_code_prefix.py</code> (mới)</td><td>M</td><td>—</td><td>✅ <code>_pack_from_template_names.py</code> (+ <code>prefix_names</code>, <code>FLAG_KEY</code>); <code>finish()</code> +2 dòng; <code>load_overlays</code> tách sang <code>_pack_from_template_overlays.py</code> để giữ ngân sách 500 dòng; 11 test</td></tr>
+      <tr><td>T-2</td><td><b>Intent</b> (R-7): <code>near_duplicate</code> bỏ mã, <code>CODE_RE</code> nhận <code>WF-W1-01</code>, test đỏ-khi-hoàn-lại. File: <code>services/runtime/intent/grounding.py</code>, <code>services/runtime/intent/examples.py</code>, <code>services/tests/test_intent_code_prefix.py</code> (mới)</td><td>M</td><td>—</td><td>✅ <code>strip_code</code> + <code>CODE_RE</code>; 13 test, đỏ khi hoàn lại <code>grounding</code> / <code>examples</code></td></tr>
+      <tr><td>T-3</td><td><b>Test cấp pack</b> (R-1, R-2, R-5): chạy đỏ trên <code>origin/ci</code>. File: <code>services/tests/test_ams_workflow_name_prefix.py</code> (mới)</td><td>M</td><td>—</td><td>✅ đỏ trên <code>93616fd8</code> (53 workflow), xanh sau T-5</td></tr>
+      <tr><td>T-4</td><td><b>Script một lần</b> (D-4), dùng hàm của T-1; thử trên bản sao pack, chưa ghi vào repo. File: <code>scripts/pack_name_code_prefix.py</code> (mới)</td><td>M</td><td>T-1</td><td>✅ dry-run 53 dòng</td></tr>
+      <tr><td>T-5</td><td><b>Chạy script</b> sau khi #2310 merge và nhánh đã cập nhật từ <code>origin/ci</code> (R-1, R-2, R-4); chạy hai lần, lần hai không đổi. File: <code>packs/ams-w1…w7.json</code>, <code>packs/authoring/ams-w1…w7.json</code>, <code>packs/authoring/fragments/wf_ams_{inc_13_1,inc_19_1,sr_13_1}.json</code></td><td>M</td><td>T-1, T-3, T-4, #2310</td><td>✅ 53 đổi tên, 18 file (+ fragment <code>inc_06_1</code>); lần chạy 2: 0 file</td></tr>
+      <tr><td>T-6</td><td><b>Test ghim, fixture, golden</b> (R-6, D-7): cập nhật version/tên; thêm lượt golden intent AMS nói theo mã. File: <code>services/tests/test_ams_2054_inc031_followups.py</code> và test khác lộ ra, <code>services/tests/fixtures/intent_golden/{factory_scenario.json,factory.jsonl}</code>, <code>services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl</code></td><td>M</td><td>T-5</td><td>✅ ghim version ở 13 file test; <code>factory_scenario.json</code> sinh lại (sửa <code>factory_scenario_from_packs</code>: pack thành phẩm thắng draft); <code>test_s1_w3_pack</code>, <code>test_s1d_finish</code> theo luật tên; chưa thêm lượt golden intent theo mã</td></tr>
+      <tr><td>T-7</td><td><b>Demo + tài liệu</b> (R-6, D-7). File: <code>apps/living-enterprise/src/demo/{platformSnapshot,workers}.ts</code>, <code>apps/living-enterprise/src/ui/profile/profile.test.tsx</code>, <code>docs/guide/digital-worker-team-test-guide.html</code>, <code>docs/integrations/mcp-tool-contracts.html</code> (sinh lại)</td><td>M</td><td>T-5</td><td>✅ hướng dẫn + <code>mcp-tool-contracts.html</code> sinh lại; demo/profile không sửa (AD-5)</td></tr>
+      <tr><td>T-9</td><td><b>Tiêu đề phiếu duyệt</b> (R-8, D-11): đổi <code>default_title</code> thành nhãn + tên quy trình; sửa test tiêu đề của #2310. File: <code>services/runtime/approval_ticket.py</code>, <code>services/tests/test_ams_approval_title_rules.py</code>, <code>services/tests/test_ams_w1_02_card_title.py</code>, <code>services/tests/test_approval_ticket.py</code> (và nơi gọi nếu cần)</td><td>M</td><td>T-5, #2310</td><td>✅ <code>workflow_title</code> trong <code>enrich_card</code> (cả hai engine); 13 test</td></tr>
+      <tr><td>T-8</td><td><b>Kiểm cuối</b>: pytest trên EKS, so danh sách test đỏ với baseline sạch; deploy dev EKS; E2E (ô tìm <code>INC-03.1</code> ra đúng một quy trình; chat "chạy WF-W1-01" có câu mẫu theo mã); senior review; secret scan. File: <code>docs/_handoff/ams-workflow-name-prefix-stage-4-done.md</code></td><td>M</td><td>T-6, T-7, T-9</td><td>🔄 pytest EKS các file liên quan (B: chỉ chạy file liên quan); deploy/E2E/review chưa làm</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+
+    <h3>Exit gate từng stage (lệnh, không cần phán đoán)</h3>
+    <table>
+      <tr><th>Stage</th><th>Lệnh</th><th>Đạt khi</th></tr>
+      <tr><td>1</td><td><code>pytest services/tests/test_pack_name_code_prefix.py services/tests/test_intent_code_prefix.py --noconftest</code>; <code>pytest services/tests/test_ams_workflow_name_prefix.py --noconftest</code>; <code>python scripts/pack_name_code_prefix.py --dry-run</code>; <code>ruff check</code> các file đã sửa</td><td>Hai test đầu xanh; test cấp pack đỏ đúng 53 workflow; dry-run liệt kê đúng 53 dòng</td></tr>
+      <tr><td>2</td><td>Chạy script hai lần; <code>git diff --stat</code>; test cấp pack</td><td>Lần hai không đổi file; diff chỉ ở 17 file D-1; test cấp pack xanh</td></tr>
+      <tr><td>3</td><td><code>bash scripts/test-eks.sh</code> trên các test ở D-7 + <code>test_pack_workflow_version_bump.py</code> + <code>test_mcp_tool_contracts_doc.py</code>; <code>npm test</code> trong <code>apps/living-enterprise</code>; <code>git grep</code> tên cũ</td><td>Xanh, trừ red có sẵn trong baseline; grep rỗng</td></tr>
+      <tr><td>4</td><td>Bộ pytest đầy đủ trên EKS; E2E qua <code>ci-agentos.frt.vn</code>; <code>scripts/secret-scan.sh --staged</code></td><td>Không có test đỏ mới so với baseline; E2E đạt; scan sạch</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       VERIFICATION
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1, R-2, R-5.</b> <code>test_ams_workflow_name_prefix.py</code> quét <code>packs/ams-*.json</code>: workflow có mã thì tên bắt đầu bằng <code>&lt;mã&gt; - </code> và <code>wf.name == definition.name</code>; <code>wf_ams_log_trace</code>, <code>wf_ams_access_grant</code> không có tiền tố. Đỏ trên <code>origin/ci</code> (53 workflow) trước T-5.</li>
+      <li><b>R-3.</b> <code>test_pack_name_code_prefix.py</code>: <code>code_of</code> cho các dạng <code>source_ref</code> có thật (<code>INC-03.1</code>, <code>WF-W1-01</code>, <code>spec:…</code>, <code>…#grant</code>); <code>code_prefixed</code> gọi hai lần bằng nhau; <code>finish()</code> với overlay bật cờ ghi tên vào cả hai chỗ, với fragment cũng áp, cờ không lọt vào thành phẩm.</li>
+      <li><b>R-4.</b> <code>test_pack_workflow_version_bump.py</code> xanh; seed pack hai lần không lỗi (pytest EKS); dry-run so với diff: đúng 53 version đổi.</li>
+      <li><b>R-6.</b> <code>test_mcp_tool_contracts_doc.py</code> xanh; <code>git grep -F</code> 53 tên cũ trong các file D-7 rỗng.</li>
+      <li><b>R-7.</b> <code>test_intent_code_prefix.py</code>: (a) mọi cặp trong 62 tên mới, <code>near_duplicate</code> có và không có mã cho cùng kết quả; hai tên khác việc cùng tiền tố <code>SR-xx.1</code> không gần trùng; <code>named_workflow("chạy INC-03.1 cho ticket TADS-1", names)</code> trả <code>wf_ams_inc_03_1</code>. (b) <code>CODE_RE</code> khớp <code>WF-W1-01</code>, <code>INC-15.1</code>, <code>SR-22.3</code>; <code>workflow_example_texts</code> cho tên W1 có câu "chạy quy trình wf-w1-01". Đỏ khi hoàn lại từng sửa.</li>
+      <li><b>R-8.</b> Test đơn vị <code>default_title</code>: bước có nhãn cho <code>[AUTO ASSIGN] &lt;tên quy trình&gt;</code>, không nhãn cho tên quy trình, không còn tên bước/mã ticket; tác giả khai <code>payload.title</code> thì giữ. Test cả hai đường tạo phiếu. Đỏ khi hoàn lại. E2E: phiếu W1-02 mới hiện đúng tiêu đề.</li>
+      <li><b>Đo kết quả.</b> Số workflow AMS có mã ở đầu tên: 7 → 60. Số cặp gần trùng do mã gây ra: 13 → 0. Số tên có câu mẫu theo mã: 56 → 60 (tính trên tên mới).</li>
+    </ul>
+    <p class="muted">Không phải port, nên không có bảng "So với bản gốc".</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       OPEN QUESTIONS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Pack W1 có sinh lại được bằng <code>--finish</code> không?</td><td>Không, và cả 7 pack <code>ams-w*</code> đều không (§Context). Dẫn tới D-4.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-2</td><td><code>mcp-tool-contracts.html</code> in mã hai lần sau khi đổi tên. Sửa script sinh tài liệu?</td><td>B: chấp nhận mã hiện hai lần, không sửa script, chỉ sinh lại file.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-3</td><td>Chỗ nào đọc tên quy trình làm khoá, so khớp hoặc đưa vào intent?</td><td>Đã kiểm: không có khoá theo tên; ảnh hưởng ở corpus intent, grounding, ô tìm (§Context, D-6, D-7). Chưa kiểm notify/email và <code>services/bff</code> (D-10).</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-4</td><td>Mã trong tên làm grounding coi thêm cặp là gần trùng, và <code>CODE_RE</code> không nhận <code>WF-W1-01</code>. Sửa trong spec này?</td><td>B: sửa, kèm test (R-7, D-5).</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-5</td><td>Pack không sinh lại được. Đổi tên ở đâu?</td><td>B chọn A: script một lần sửa tên + version trong pack thành phẩm, ghi version và cờ vào nguồn, giữ quy tắc trong <code>finish()</code> (D-4). Không dọn chỗ lệch có sẵn.</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-6</td><td>Tiêu đề phiếu duyệt hiện mã ticket (ảnh <code>FADS-52385 · …</code>), mà dòng ticket bên dưới đã có mã. Tiêu đề nên là gì?</td><td>B: tiêu đề là tên quy trình sinh phiếu; vẫn giữ nhãn <code>[AUTO ASSIGN]</code>/<code>[MANUAL]</code>. Thay #2310 R-4/AD-19 ở phần tiêu đề (R-8, D-11).</td><td>2026-11-20</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REFERENCES
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue GitLab #2367; làm sau #2310 (spec <code>ams-approval-card-ticket-info</code>) ở stage 2 trở đi.</li>
+      <li>Sheet use case, tab <code>Team AMS</code> (cột <code>Mã</code>, <code>Workflow id</code>, <code>Tên</code>).</li>
+      <li><code>scripts/_pack_from_template_finish.py</code>, <code>scripts/_pack_from_template_include.py</code>, <code>scripts/pack_from_template.py</code></li>
+      <li><code>services/runtime/workforce_seed/loader.py</code>, <code>services/runtime/workforce_seed/pack_sync.py</code></li>
+      <li><code>services/runtime/intent/examples.py</code>, <code>services/runtime/intent/grounding.py</code>, <code>services/runtime/intent/context.py</code></li>
+      <li><code>services/tests/test_pack_workflow_version_bump.py</code>, <code>services/tests/test_s1d_finish.py</code>, <code>docs/_handoff/ams-log-trace-sr-23-1-eks-reds-base.txt</code></li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REVIEWER LOG (append-only)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-20</h3>
+    <p>Bản nháp, chưa có reviewer. Số liệu đo trên <code>origin/ci</code> <code>85118346</code> bằng python (đọc pack, chạy <code>near_duplicate</code> trên 62 tên trước/sau), <code>git grep -F</code> tên cũ, <code>git log</code> sửa pack, chạy <code>test_s1d_finish.py --noconftest</code> tại máy (4 fail, 55 pass; 3 fail có trong baseline EKS). Chưa kiểm: notify/email, <code>services/bff</code>, golden intent theo mã.</p>
+  </section>
+
+</div>
+</body>
+</html>

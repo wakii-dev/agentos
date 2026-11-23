@@ -57,7 +57,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.1.1" and wf["status"] == "published"  # #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy

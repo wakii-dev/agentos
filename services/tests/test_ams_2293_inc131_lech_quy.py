@@ -75,7 +75,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_jira_only():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.1" and wf["status"] == "published"  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.0.2" and wf["status"] == "published"  # #2367 (code in name); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     w3 = _pack(W3)
     assert all(w["id"] != WF for w in w3["workflows"]) and "workflow:" + WF not in w3["intent_labels"]

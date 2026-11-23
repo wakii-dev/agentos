@@ -371,7 +371,7 @@
           "ict-promotion-read": "item_actor_sso",
           "jira-requester-read": "skill_owner_secret"
         },
-        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
+        "name": "INC-02.1 - Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
         "result_steps": [
           "s08a_detect",
           "s08c_evidence",
@@ -1597,7 +1597,7 @@
           "comment Facebook không về Omni"
         ]
       },
-      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
+      "name": "INC-02.1 - Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1",
       "status": "tested",
       "triggers": [
@@ -1605,7 +1605,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [
@@ -1677,7 +1677,7 @@
             "type": "string"
           }
         ],
-        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
+        "name": "INC-02.2 - Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
         "steps": [
           {
             "depends_on": [],
@@ -1893,7 +1893,7 @@
           "đơn hàng lệch trạng thái giao hàng với NVC"
         ]
       },
-      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
+      "name": "INC-02.2 - Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2",
       "status": "tested",
       "triggers": [
@@ -1901,7 +1901,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "data_classes": [
@@ -2371,7 +2371,7 @@
             "type": "string"
           }
         ],
-        "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
+        "name": "INC-02.3 - Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
         "steps": [
           {
             "depends_on": [],
@@ -2817,7 +2817,7 @@
           "đơn boltech trả hàng báo lỗi"
         ]
       },
-      "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
+      "name": "INC-02.3 - Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.3",
       "status": "published",
       "triggers": [
@@ -2825,7 +2825,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.2"
+      "version": "1.5.3"
     },
     {
       "data_classes": [
@@ -2922,7 +2922,7 @@
             "type": "string"
           }
         ],
-        "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
+        "name": "INC-04.1 - [OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
         "steps": [
           {
             "depends_on": [],
@@ -3206,7 +3206,7 @@
           "trang sản phẩm thiếu thông tin"
         ]
       },
-      "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
+      "name": "INC-04.1 - [OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.1",
       "status": "tested",
       "triggers": [
@@ -3214,7 +3214,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "data_classes": [
@@ -3311,7 +3311,7 @@
             "type": "string"
           }
         ],
-        "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
+        "name": "INC-04.2 - [OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
         "steps": [
           {
             "depends_on": [],
@@ -3595,7 +3595,7 @@
           "lỗi giao diện trang sản phẩm"
         ]
       },
-      "name": "[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
+      "name": "INC-04.2 - [OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-04.2",
       "status": "tested",
       "triggers": [
@@ -3603,7 +3603,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "data_classes": [
@@ -4038,7 +4038,7 @@
             "type": "string"
           }
         ],
-        "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
+        "name": "INC-09.1 - Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
         "steps": [
           {
             "depends_on": [],
@@ -4267,7 +4267,7 @@
           "trạng thái giao hàng khác portal NVC"
         ]
       },
-      "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
+      "name": "INC-09.1 - Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1",
       "status": "published",
       "triggers": [
@@ -4275,7 +4275,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.7"
+      "version": "1.0.8"
     },
     {
       "data_classes": [
@@ -4701,7 +4701,7 @@
             "type": "string"
           }
         ],
-        "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",
+        "name": "INC-18.1 - Lỗi lệch trạng thái đơn hàng RSA và POS",
         "steps": [
           {
             "depends_on": [],
@@ -4899,7 +4899,7 @@
           "khách không add được khuyến mãi khi thanh toán trên app FPTShop"
         ]
       },
-      "name": "Lỗi lệch trạng thái đơn hàng RSA và POS",
+      "name": "INC-18.1 - Lỗi lệch trạng thái đơn hàng RSA và POS",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-18.1",
       "status": "published",
       "triggers": [
@@ -4907,7 +4907,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     }
   ]
 }

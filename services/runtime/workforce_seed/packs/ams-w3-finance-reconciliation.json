@@ -1069,7 +1069,7 @@
             "type": "string"
           }
         ],
-        "name": "Đẩy thiếu phiếu thu qua Bravo",
+        "name": "INC-01.1 - Đẩy thiếu phiếu thu qua Bravo",
         "steps": [
           {
             "depends_on": [],
@@ -1337,7 +1337,7 @@
           "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả"
         ]
       },
-      "name": "Đẩy thiếu phiếu thu qua Bravo",
+      "name": "INC-01.1 - Đẩy thiếu phiếu thu qua Bravo",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1",
       "status": "published",
       "triggers": [
@@ -1345,7 +1345,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -1772,7 +1772,7 @@
             "type": "string"
           }
         ],
-        "name": "Không đẩy số phiếu thu/chi sang Bravo",
+        "name": "INC-05.1 - Không đẩy số phiếu thu/chi sang Bravo",
         "steps": [
           {
             "depends_on": [],
@@ -2060,7 +2060,7 @@
           "đơn hủy cọc nhưng chưa chi tiền cho khách"
         ]
       },
-      "name": "Không đẩy số phiếu thu/chi sang Bravo",
+      "name": "INC-05.1 - Không đẩy số phiếu thu/chi sang Bravo",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-05.1",
       "status": "published",
       "triggers": [
@@ -2068,7 +2068,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -2529,7 +2529,7 @@
           "jira-files": "skill_owner_secret",
           "jira-requester-read": "skill_owner_secret"
         },
-        "name": "Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
+        "name": "INC-12.1 - Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
         "result_steps": [
           {
             "columns": [
@@ -4383,7 +4383,7 @@
           "khách không nhận được tin nhắn OTP"
         ]
       },
-      "name": "Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
+      "name": "INC-12.1 - Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1",
       "status": "published",
       "triggers": [
@@ -4391,7 +4391,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
@@ -4819,7 +4819,7 @@
             "type": "string"
           }
         ],
-        "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
+        "name": "INC-16.1 - Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
         "steps": [
           {
             "depends_on": [],
@@ -5045,7 +5045,7 @@
           "lệch quỹ Long Châu hôm nay"
         ]
       },
-      "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
+      "name": "INC-16.1 - Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.1",
       "status": "published",
       "triggers": [
@@ -5053,7 +5053,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [
@@ -5478,7 +5478,7 @@
             "type": "string"
           }
         ],
-        "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
+        "name": "INC-16.2 - Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
         "steps": [
           {
             "depends_on": [],
@@ -5727,7 +5727,7 @@
           "đơn hủy cọc không chi tiền"
         ]
       },
-      "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
+      "name": "INC-16.2 - Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-16.2",
       "status": "published",
       "triggers": [
@@ -5735,7 +5735,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     }
   ]
 }

@@ -82,8 +82,10 @@ def test_the_pack_only_fills_the_generated_draft():
         assert _strip_authored(mine, wf["id"]) == _strip_authored(gen, wf["id"]), wf["id"]
         for m, g in zip(mine, gen, strict=True):
             assert set(m.get("params") or {}) >= set(g.get("params") or {})
-        for key in ("name", "source_ref"):  # version, status: authored (S4: published)
-            assert wf[key] == drafted[wf["id"]][key]
+        # version, status: authored (S4: published); name: "<code> - " + drafted (#2367)
+        assert wf["source_ref"] == drafted[wf["id"]]["source_ref"]
+        code = wf["source_ref"].rsplit(":", 1)[-1]
+        assert wf["name"] == f"{code} - {drafted[wf['id']]['name']}"
         assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # #2302: INC-12.1 2.0.0 reads through aegis (ticket, images, order, PIS, provider-call log);

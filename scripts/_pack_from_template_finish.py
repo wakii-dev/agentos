@@ -70,14 +70,16 @@ import json
 import re
 from pathlib import Path
 
+import _pack_from_template_names as NAMES
 import _pack_from_template_notice as NOTICE
 import _pack_from_template_tables as TABLES
+from _pack_from_template_overlays import load_overlays
 
 from services.runtime.intent.slots import HANDOFF_ONLY_KEY
 from services.runtime.workforce_seed.pack_portals import check_portals
 
 PACK_KEYS = {"pack_version", "requested_by", "_comment", "worker", "tenant_params", "tables",
-             "mcp_servers", "portals"}
+             "mcp_servers", "portals", NAMES.FLAG_KEY}
 #: Authored values of a generated server entry (merged by ``server_key``; the tools and the
 #: level stay the generator's): identity + wire (spec mcp-aegis-jira-confluence R-1).
 SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "credential_system",
@@ -320,7 +322,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
         elif key == "tables":
             pack["tables"] = TABLES.author_tables(pack.get("tables") or [], value, stem,
                                                   FinishError)
-        elif key != "mcp_servers":  # mcp_servers: merged onto the deployed steps' servers (below)
+        elif key not in ("mcp_servers", NAMES.FLAG_KEY):  # both applied below
             pack[key] = copy.deepcopy(value)
     authored = overlay.get("workflows") or {}
     known = {wf["id"] for wf in pack["workflows"]}
@@ -364,6 +366,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, ids, stem))  # ids = deployed drafts: a `deploy: false` draft may be replaced (#2172) / nháp `deploy: false` được thay
     if not pack["workflows"]:  # the included fragments count (spec hr-07a AD-1)
         raise FinishError(f"{stem}: no workflow is deployed")
+    NAMES.prefix_names(pack, top.get(NAMES.FLAG_KEY), stem, FinishError)  # after include (D-1)
     INCLUDE.scope_tenants(pack, scopes, stem)
     _narrow_deployment(pack)
     return pack
@@ -489,11 +492,6 @@ def check_markers(packs: dict[str, dict]) -> None:
         if left:
             raise FinishError(f"{stem}: author marker(s) left at {left[:5]}"
                               f"{' …' if len(left) > 5 else ''}")
-
-
-def load_overlays(directory: Path) -> dict[str, dict]:
-    return {p.stem: json.loads(p.read_text(encoding="utf-8"))
-            for p in sorted(directory.glob("[!_]*.json"))}
 
 
 __all__ = ["FinishError", "check_markers", "derive_dispatch", "finish", "load_overlays",

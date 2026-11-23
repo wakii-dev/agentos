@@ -11,7 +11,7 @@
     "data_purpose": "Tra log tin SMS / ZNS / OTP của PTT gửi tới SĐT khách trong khung giờ khách báo (giờ ± 2 tiếng, chỉ ngày ⇒ cả ngày) để biết hệ thống có gửi tin không và tin đến từ nguồn nào; chỉ đọc PTT. Comment Jira chỉ hỏi bổ sung hoặc trả danh sách tin (giờ, kênh, nguồn), không chứa SĐT.",
     "definition": {
       "domain": "ams",
-      "name": "Kiểm tra SMS/ZNS/OTP",
+      "name": "SR-13.1 - Kiểm tra SMS/ZNS/OTP",
       "inputs": [
         {
           "label": "Mã ticket Jira",
@@ -876,7 +876,7 @@
         "kiểm tra thông tin khuyến mãi trên đơn"
       ]
     },
-    "name": "Kiểm tra SMS/ZNS/OTP",
+    "name": "SR-13.1 - Kiểm tra SMS/ZNS/OTP",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1",
     "status": "published",
     "triggers": [
@@ -884,7 +884,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.1",
+    "version": "2.0.2",
     "approver_role": "ams.approver"
   },
   "intent_labels": [

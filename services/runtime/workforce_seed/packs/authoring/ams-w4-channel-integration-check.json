@@ -43,7 +43,8 @@
     "requested_by": "KhoiPD@fpt.com",
     "worker": {
       "owner_sub": "khoipd"
-    }
+    },
+    "name_code_prefix": true
   },
   "workflows": {
     "wf_ams_inc_02_1": {
@@ -1142,7 +1143,7 @@
           }
         }
       },
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     "wf_ams_inc_02_2": {
       "data_classes": [
@@ -1302,7 +1303,7 @@
           }
         }
       },
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
@@ -1678,7 +1679,7 @@
           }
         }
       },
-      "version": "1.5.2"
+      "version": "1.5.3"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [
@@ -1886,7 +1887,7 @@
           }
         }
       },
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "wf_ams_inc_04_2": {
       "data_classes": [
@@ -2094,7 +2095,7 @@
           }
         }
       },
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "wf_ams_inc_09_1": {
       "data_classes": [
@@ -2225,7 +2226,7 @@
           }
         }
       },
-      "version": "1.0.7"
+      "version": "1.0.8"
     },
     "wf_ams_inc_18_1": {
       "data_classes": [
@@ -2357,7 +2358,7 @@
           }
         }
       },
-      "version": "1.1.6"
+      "version": "1.1.7"
     }
   }
 }

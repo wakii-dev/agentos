@@ -214,10 +214,11 @@ def test_an_authored_name_renames_the_workflow_and_its_definition(library):
     """#2057: the list reads wf.name, the run page definition.name — one authored value
     sets both (as HR-12a's 'HR-12a - …'); blank text is refused."""
     overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / f"{PILOTS[0]}.json"))
-    overlay["workflows"].setdefault("wf_ams_w1_04", {})["name"] = "W1-04 - Synthetic"
+    overlay["workflows"].setdefault("wf_ams_w1_04", {})["name"] = "Synthetic"
     wf = next(w for w in _finish(PILOTS[0], overlay, library)["workflows"]
               if w["id"] == "wf_ams_w1_04")
-    assert wf["name"] == wf["definition"]["name"] == "W1-04 - Synthetic"
+    # #2367: the W1 overlay sets pack.name_code_prefix, so the code heads the authored name
+    assert wf["name"] == wf["definition"]["name"] == "WF-W1-04 - Synthetic"
     overlay["workflows"]["wf_ams_w1_04"]["name"] = " "
     with pytest.raises(fin.FinishError, match="name: must be non-empty text"):
         _finish(PILOTS[0], overlay, library)
