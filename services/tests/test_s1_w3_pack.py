@@ -97,9 +97,12 @@ def test_the_pack_only_fills_the_generated_draft():
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])
-    # S4: INC-12.1 is fptshop's (FADS) — the pack serves both tenants, each workflow its own
+    # S4: INC-12.1 is fptshop's (FADS) — the pack serves both tenants, each workflow its own;
+    # #2420: the aegis image shrink limits of INC-12.1's jira_get_attachment (tenant data)
+    limits = {"image_max_bytes": "300000", "image_max_px": "1600"}
     assert pack["deployment"] == {
         "kind": "ho_shared", "tenants": ["fptshop", TENANT],
+        "tenant_params": {"fptshop": limits, TENANT: limits},
         "workflow_tenants": {**{w: [TENANT] for w in LONG_CHAU},
                              "wf_ams_inc_12_1": ["fptshop"]}}
     assert pack["worker"] == {**draft["worker"], "owner_sub": OWNER}

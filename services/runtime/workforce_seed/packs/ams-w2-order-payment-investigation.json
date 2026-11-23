@@ -78,16 +78,21 @@
     "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
     "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho.",
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
-    "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-8..R-10, ticket TADS-67440 run_0c0e8241a0564e79): INC-03.1 2.12.0 + INC-03.2 2.11.0 — (R-8, AD-6) s02c: dãy 20–25 số có độ dài ≠ 23 trong chữ OCR (code_near_run / code_near_bare, bỏ code_near_strip) lệch ≤ code_near_edits (2) chữ số theo khoảng cách sửa so với một mã đơn của ticket (input codes; ảnh có dãy đúng 23 số thì không xét — 23 số khác mã ticket giữ code_mismatch) ⇒ near_items; bước mới s02d2_code_reread (document_image_extract@1.1.0, for_each near_items, guard near_count > 0) đọc lại mã đơn trên chính ảnh; s02e reread: lần đọc lại (bỏ code_strip) TRÙNG ĐÚNG mã ticket ⇒ fields_read nhận mã (evidence source reread, code_source reread, s04i confirm reread) nếu ảnh chuyển khoản chưa có mã; khác / không đọc được / lỗi gọi ⇒ near_unconfirmed (read_unconfirmed, câu nêu chữ OCR + giá trị đọc lại hoặc «lỗi khi đọc lại — lỗi hệ thống»), Monitor xác nhận, không hỏi requester; không bao giờ nhận mã vì gần giống. Bước s02d2 thêm tay vào draft (khung) + overlay (giá trị) + finished pack. (R-9) s02e others: ảnh loại khác (đọc được, không mờ, không phải chuyển khoản / chi tiết đơn) luôn có dòng lý do (other_why); s04i other_lines nối vào mọi đơn có lỗi; s06f ghi chú + detail_text «Ảnh chưa xác định loại: …». (R-10) s04i evid_items (lỗi không kèm lời nhờ) ⇒ fact problem_lines «+…» mỗi lỗi một dòng; ask_labels là dữ liệu (chuyển khoản chưa có mã ⇒ «đính kèm …»), problem_ask nối bằng «và»; s06e requester_line «Đơn <mã>:» + các dòng «+…»; s06f reply_cause không còn «- », reply_action một câu «Nhờ anh/chị A và B.» (gồm câu gửi lại ảnh). pack_version stays 0.7.0."
+    "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-8..R-10, ticket TADS-67440 run_0c0e8241a0564e79): INC-03.1 2.12.0 + INC-03.2 2.11.0 — (R-8, AD-6) s02c: dãy 20–25 số có độ dài ≠ 23 trong chữ OCR (code_near_run / code_near_bare, bỏ code_near_strip) lệch ≤ code_near_edits (2) chữ số theo khoảng cách sửa so với một mã đơn của ticket (input codes; ảnh có dãy đúng 23 số thì không xét — 23 số khác mã ticket giữ code_mismatch) ⇒ near_items; bước mới s02d2_code_reread (document_image_extract@1.1.0, for_each near_items, guard near_count > 0) đọc lại mã đơn trên chính ảnh; s02e reread: lần đọc lại (bỏ code_strip) TRÙNG ĐÚNG mã ticket ⇒ fields_read nhận mã (evidence source reread, code_source reread, s04i confirm reread) nếu ảnh chuyển khoản chưa có mã; khác / không đọc được / lỗi gọi ⇒ near_unconfirmed (read_unconfirmed, câu nêu chữ OCR + giá trị đọc lại hoặc «lỗi khi đọc lại — lỗi hệ thống»), Monitor xác nhận, không hỏi requester; không bao giờ nhận mã vì gần giống. Bước s02d2 thêm tay vào draft (khung) + overlay (giá trị) + finished pack. (R-9) s02e others: ảnh loại khác (đọc được, không mờ, không phải chuyển khoản / chi tiết đơn) luôn có dòng lý do (other_why); s04i other_lines nối vào mọi đơn có lỗi; s06f ghi chú + detail_text «Ảnh chưa xác định loại: …». (R-10) s04i evid_items (lỗi không kèm lời nhờ) ⇒ fact problem_lines «+…» mỗi lỗi một dòng; ask_labels là dữ liệu (chuyển khoản chưa có mã ⇒ «đính kèm …»), problem_ask nối bằng «và»; s06e requester_line «Đơn <mã>:» + các dòng «+…»; s06f reply_cause không còn «- », reply_action một câu «Nhờ anh/chị A và B.» (gồm câu gửi lại ảnh). pack_version stays 0.7.0.",
+    "#2420 (owner, 2026-11-23; aegis#311 MR !316; TADS-67492 run_75c42de099ae4b06: a 1,57 MB picture ⇒ «Cổng MCP trả mã lỗi 500» ⇒ SystemFaultHeld): INC-03.1 2.13.0 + INC-03.2 2.12.0 — (1) s02a pins mcp_jira_files_jira_get_attachment@1.1.0 and passes max_bytes / max_px = s00b image_max_bytes / image_max_px, which s00b reads from the TENANT data deployment.tenant_params.<tenant>.image_max_bytes (300000) / image_max_px (1600) the way SR-02.1 reads sr021_log_retention_days (expr int of the bound tenant value, bound per instance at install by pack_v2.instance_view); aegis answers the picture shrunk (JPEG, resized, original_size_bytes), other files ignore both. (2) s02c reads each failed download's report[i].code (for_each, as #2190), never its text: refused_codes (data) = ['invalid_arguments'] — the hub's code of an aegis 422 (image_not_shrinkable / image_unreadable / image_too_many_pixels, mcp_aegis_result.CALL_STATUS_REASONS) — ⇒ refused_idx, out of failed_idx, so the picture is ocr_unread (why names the refusal) ⇒ s02e unusable ⇒ the requester is asked for another picture (the image_unclear / needs_requester path); every other failure (503 image_busy ⇒ code upstream_unavailable, 500, transport) stays failed_idx ⇒ download_failed ⇒ fetch_failed (Monitor, system fault, hand-off held). A 422 is a business answer for run_faults, so the W1-04 hand-off is not held. pack_version stays 0.7.0. Edited in the finished pack like #2260."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
     "kind": "ho_shared",
     "tenant_params": {
       "fptshop": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600",
         "sr021_log_retention_days": "7"
       },
       "long_chau": {
+        "image_max_bytes": "300000",
+        "image_max_px": "1600",
         "sr021_log_retention_days": "7"
       }
     },
@@ -3991,6 +3996,14 @@
                   "expr": "3000000"
                 },
                 {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+                },
+                {
                   "as": "requester_comments",
                   "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
                 },
@@ -4137,11 +4150,13 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and s00b_ticket_facts.rows_derived.0.readable_count > 0",
             "id": "s02a_jira_get_attachment",
             "params": {
-              "attachment_id": "${image.id}"
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s00b_ticket_facts.rows_derived.0.image_max_bytes}",
+              "max_px": "${s00b_ticket_facts.rows_derived.0.image_max_px}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.1",
             "title": "Tải từng ảnh thanh toán đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh)",
@@ -4204,8 +4219,16 @@
                   "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
                 },
                 {
+                  "as": "refused_codes",
+                  "expr": "['invalid_arguments']"
+                },
+                {
+                  "as": "refused_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+                },
+                {
                   "as": "failed_idx",
-                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
                 },
                 {
                   "as": "download_failed",
@@ -4237,7 +4260,7 @@
                 },
                 {
                   "as": "ocr_unread",
-                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+                  "expr": "[{'file': t['file'], 'why': ('hệ thống tệp đính kèm không đọc / thu nhỏ được ảnh (ảnh hỏng, quá nhiều điểm ảnh hoặc không thu nhỏ được)' if k in col['refused_idx'] else 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)')} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
                 },
                 {
                   "as": "read_count",
@@ -6346,7 +6369,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.12.0"
+      "version": "2.13.0"
     },
     {
       "data_classes": [
@@ -7004,6 +7027,14 @@
                   "expr": "3000000"
                 },
                 {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+                },
+                {
                   "as": "requester_comments",
                   "expr": "[cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and cell_text(map_value('author', c, '')) != '' and cell_text(map_value('author', c, '')) == cell_text(col['reporter'])]"
                 },
@@ -7150,11 +7181,13 @@
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and s00b_ticket_facts.rows_derived.0.readable_count > 0",
             "id": "s02a_jira_get_attachment",
             "params": {
-              "attachment_id": "${image.id}"
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s00b_ticket_facts.rows_derived.0.image_max_bytes}",
+              "max_px": "${s00b_ticket_facts.rows_derived.0.image_max_px}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.1",
             "title": "Tải từng ảnh thanh toán đọc được của ticket (PNG/JPEG ≤ 3 MB, tối đa 50 ảnh)",
@@ -7217,8 +7250,16 @@
                   "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
                 },
                 {
+                  "as": "refused_codes",
+                  "expr": "['invalid_arguments']"
+                },
+                {
+                  "as": "refused_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+                },
+                {
                   "as": "failed_idx",
-                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
                 },
                 {
                   "as": "download_failed",
@@ -7250,7 +7291,7 @@
                 },
                 {
                   "as": "ocr_unread",
-                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+                  "expr": "[{'file': t['file'], 'why': ('hệ thống tệp đính kèm không đọc / thu nhỏ được ảnh (ảnh hỏng, quá nhiều điểm ảnh hoặc không thu nhỏ được)' if k in col['refused_idx'] else 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)')} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
                 },
                 {
                   "as": "read_count",
@@ -9641,7 +9682,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.11.0"
+      "version": "2.12.0"
     },
     {
       "data_classes": [
