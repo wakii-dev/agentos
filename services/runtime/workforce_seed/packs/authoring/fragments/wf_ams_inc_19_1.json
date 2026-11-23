@@ -470,7 +470,7 @@
         "lc-refund-read": "item_actor_sso",
         "lc-rsa-order-read": "item_actor_sso"
       },
-      "name": "Đơn hàng huỷ cọc không chi tiền",
+      "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
       "result_steps": [
         {
           "columns": [
@@ -1063,7 +1063,7 @@
         "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
       ]
     },
-    "name": "Đơn hàng huỷ cọc không chi tiền",
+    "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1",
     "status": "published",
     "triggers": [
@@ -1071,7 +1071,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.1.2"
+    "version": "2.1.3"
   },
   "mcp_servers": [
     {

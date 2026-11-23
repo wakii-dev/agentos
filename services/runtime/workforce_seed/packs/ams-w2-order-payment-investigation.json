@@ -3839,7 +3839,7 @@
           "lc-payment-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
-        "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
+        "name": "INC-03.1 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
         "result_steps": [
           {
             "columns": [
@@ -6216,7 +6216,7 @@
           "hoàn tất đơn báo lỗi Pay_Core.0090x"
         ]
       },
-      "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
+      "name": "INC-03.1 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1",
       "status": "published",
       "triggers": [
@@ -6224,7 +6224,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.11.0"
+      "version": "2.11.1"
     },
     {
       "data_classes": [
@@ -6696,7 +6696,7 @@
           "lc-rsa-order-read": "item_actor_sso",
           "lc-voucher-read": "item_actor_sso"
         },
-        "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
+        "name": "INC-03.2 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
         "result_steps": [
           {
             "columns": [
@@ -9376,7 +9376,7 @@
           "lỗi hoàn tất đơn có đính kèm danh sách voucher"
         ]
       },
-      "name": "Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
+      "name": "INC-03.2 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2",
       "status": "published",
       "triggers": [
@@ -9384,7 +9384,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.10.0"
+      "version": "2.10.1"
     },
     {
       "data_classes": [
@@ -9851,7 +9851,7 @@
           "lc-loyalty-exchange-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
-        "name": "Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
+        "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
         "result_steps": [
           {
             "columns": [
@@ -10646,7 +10646,7 @@
           "đơn TTOL chuyển khoản kèm voucher không đẩy đơn"
         ]
       },
-      "name": "Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
+      "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1",
       "status": "published",
       "triggers": [
@@ -10654,7 +10654,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.1.3"
     },
     {
       "data_classes": [
@@ -11105,7 +11105,7 @@
         "mcp_server_strategies": {
           "ict-order-read": "item_actor_sso"
         },
-        "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
+        "name": "INC-08.1 - Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
         "result_steps": [
           {
             "columns": [
@@ -12746,7 +12746,7 @@
           "đơn TTOL thành công không đẩy thẳng shop"
         ]
       },
-      "name": "Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
+      "name": "INC-08.1 - Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1",
       "status": "published",
       "triggers": [
@@ -12754,7 +12754,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.10.1"
     },
     {
       "data_classes": [
@@ -13178,7 +13178,7 @@
             "type": "string"
           }
         ],
-        "name": "Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA",
+        "name": "INC-10.1 - Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA",
         "steps": [
           {
             "depends_on": [],
@@ -13394,7 +13394,7 @@
           "khách không nhận được tin nhắn OTP đăng nhập"
         ]
       },
-      "name": "Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA",
+      "name": "INC-10.1 - Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-10.1",
       "status": "published",
       "triggers": [
@@ -13402,7 +13402,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -13861,7 +13861,7 @@
           "lc-payment-read": "item_actor_sso",
           "vac-order-read": "item_actor_sso"
         },
-        "name": "Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
+        "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
         "result_steps": [
           {
             "columns": [
@@ -14541,7 +14541,7 @@
           "khách đủ điều kiện nhưng không nhận voucher ORCA"
         ]
       },
-      "name": "Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
+      "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1",
       "status": "published",
       "triggers": [
@@ -14549,7 +14549,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.4"
+      "version": "2.0.5"
     },
     {
       "data_classes": [
@@ -14989,7 +14989,7 @@
           "lc-payment-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
-        "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
+        "name": "INC-14.1 - Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
         "result_steps": [
           {
             "columns": [
@@ -15874,7 +15874,7 @@
           "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
         ]
       },
-      "name": "Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
+      "name": "INC-14.1 - Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1",
       "status": "published",
       "triggers": [
@@ -15882,7 +15882,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.5"
+      "version": "2.0.6"
     },
     {
       "data_classes": [
@@ -18902,7 +18902,7 @@
           "lc-rsa-order-customer-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
-        "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book",
+        "name": "INC-15.2 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book",
         "result_steps": [
           {
             "columns": [
@@ -19947,7 +19947,7 @@
           "khách không nhận được tin nhắn ZNS"
         ]
       },
-      "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book",
+      "name": "INC-15.2 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2",
       "status": "published",
       "triggers": [
@@ -19955,7 +19955,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.6"
+      "version": "2.2.7"
     },
     {
       "data_classes": [
@@ -20412,7 +20412,7 @@
             "type": "string"
           }
         ],
-        "name": "Lỗi không map tiền, không đẩy đơn",
+        "name": "INC-20.1 - Lỗi không map tiền, không đẩy đơn",
         "steps": [
           {
             "approver_role": "ams.approver",
@@ -20821,7 +20821,7 @@
           "đơn chuyển khoản kèm voucher không đẩy đơn"
         ]
       },
-      "name": "Lỗi không map tiền, không đẩy đơn",
+      "name": "INC-20.1 - Lỗi không map tiền, không đẩy đơn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1",
       "status": "tested",
       "triggers": [
@@ -20829,7 +20829,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.8"
+      "version": "1.2.9"
     },
     {
       "data_classes": [
@@ -21343,7 +21343,7 @@
         "mcp_server_strategies": {
           "ict-boom-read": "item_actor_sso"
         },
-        "name": "Không in được boom giá / boom hotsale / boom cấu hình",
+        "name": "INC-21.1 - Không in được boom giá / boom hotsale / boom cấu hình",
         "result_steps": [
           {
             "columns": [
@@ -22897,7 +22897,7 @@
           "boom in bị tràn chữ, xoay ngang"
         ]
       },
-      "name": "Không in được boom giá / boom hotsale / boom cấu hình",
+      "name": "INC-21.1 - Không in được boom giá / boom hotsale / boom cấu hình",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1",
       "status": "published",
       "triggers": [
@@ -22905,7 +22905,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.5"
+      "version": "1.6.6"
     },
     {
       "data_classes": [
@@ -23398,7 +23398,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
+        "name": "SR-02.1 - Hỗ trợ kiểm tra thông tin đơn hàng",
         "result_steps": [
           {
             "columns": [
@@ -24313,7 +24313,7 @@
           "check log thời gian tạo và hoàn tất đơn hàng"
         ]
       },
-      "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
+      "name": "SR-02.1 - Hỗ trợ kiểm tra thông tin đơn hàng",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1",
       "status": "published",
       "triggers": [
@@ -24321,7 +24321,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.3"
+      "version": "2.1.4"
     },
     {
       "data_classes": [
@@ -24755,7 +24755,7 @@
             "type": "string"
           }
         ],
-        "name": "Hỗ trợ kiểm tra INC của user",
+        "name": "SR-03.1 - Hỗ trợ kiểm tra INC của user",
         "steps": [
           {
             "depends_on": [],
@@ -24897,7 +24897,7 @@
           "lỗi incident hoàn tất đơn Pay_Core"
         ]
       },
-      "name": "Hỗ trợ kiểm tra INC của user",
+      "name": "SR-03.1 - Hỗ trợ kiểm tra INC của user",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1",
       "status": "published",
       "triggers": [
@@ -24905,7 +24905,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -35364,7 +35364,7 @@
           "lc-refund-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
-        "name": "Đơn hàng huỷ cọc không chi tiền",
+        "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
         "result_steps": [
           {
             "columns": [
@@ -35957,7 +35957,7 @@
           "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
         ]
       },
-      "name": "Đơn hàng huỷ cọc không chi tiền",
+      "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1",
       "status": "published",
       "triggers": [
@@ -35965,7 +35965,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.1.3"
     },
     {
       "data_classes": [
@@ -36427,7 +36427,7 @@
             "type": "string"
           }
         ],
-        "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+        "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
         "result_steps": [
           {
             "columns": [
@@ -36815,7 +36815,7 @@
           "xuất dữ liệu báo cáo quỹ của chuỗi nhà thuốc"
         ]
       },
-      "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+      "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1",
       "status": "published",
       "triggers": [
@@ -36823,7 +36823,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
@@ -37274,7 +37274,7 @@
             "type": "object"
           }
         ],
-        "name": "Kiểm tra SMS/ZNS/OTP",
+        "name": "SR-13.1 - Kiểm tra SMS/ZNS/OTP",
         "result_steps": [
           {
             "columns": [
@@ -37726,7 +37726,7 @@
           "kiểm tra thông tin khuyến mãi trên đơn"
         ]
       },
-      "name": "Kiểm tra SMS/ZNS/OTP",
+      "name": "SR-13.1 - Kiểm tra SMS/ZNS/OTP",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1",
       "status": "published",
       "triggers": [
@@ -37734,7 +37734,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
@@ -39337,7 +39337,7 @@
           "lc-rsa-order-read": "item_actor_sso",
           "lc-shipment-read": "item_actor_sso"
         },
-        "name": "Lệch trạng thái giao hàng ĐH ↔ NVC",
+        "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
         "result_steps": [
           {
             "columns": [
@@ -39911,7 +39911,7 @@
           "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
         ]
       },
-      "name": "Lệch trạng thái giao hàng ĐH ↔ NVC",
+      "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1",
       "status": "published",
       "triggers": [
@@ -39919,7 +39919,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     }
   ]
 }

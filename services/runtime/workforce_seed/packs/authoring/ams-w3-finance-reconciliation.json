@@ -402,7 +402,8 @@
         "token_strategy": "skill_owner_secret",
         "transport": "aegis"
       }
-    }
+    },
+    "name_code_prefix": true
   },
   "workflows": {
     "wf_ams_inc_01_1": {
@@ -578,7 +579,7 @@
           }
         }
       },
-      "version": "1.2.6",
+      "version": "1.2.7",
       "status": "published"
     },
     "wf_ams_inc_05_1": {
@@ -736,11 +737,11 @@
           }
         }
       },
-      "version": "1.2.6",
+      "version": "1.2.7",
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.0.0",
+      "version": "2.0.1",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2434,7 +2435,7 @@
           }
         }
       },
-      "version": "1.2.6",
+      "version": "1.2.7",
       "status": "published"
     },
     "wf_ams_inc_16_2": {
@@ -2596,7 +2597,7 @@
           }
         }
       },
-      "version": "1.2.6",
+      "version": "1.2.7",
       "status": "published"
     }
   }

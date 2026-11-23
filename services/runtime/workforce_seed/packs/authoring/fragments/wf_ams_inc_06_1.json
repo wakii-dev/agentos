@@ -470,7 +470,7 @@
         "lc-rsa-order-read": "item_actor_sso",
         "lc-shipment-read": "item_actor_sso"
       },
-      "name": "Lệch trạng thái giao hàng ĐH ↔ NVC",
+      "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
       "result_steps": [
         {
           "columns": [
@@ -1029,7 +1029,7 @@
         "khách chuyển khoản thành công nhưng đơn không đẩy về shop"
       ]
     },
-    "name": "Lệch trạng thái giao hàng ĐH ↔ NVC",
+    "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1",
     "status": "published",
     "triggers": [
@@ -1037,7 +1037,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.1.0"
+    "version": "2.1.1"
   },
   "include_blocks": [
     {

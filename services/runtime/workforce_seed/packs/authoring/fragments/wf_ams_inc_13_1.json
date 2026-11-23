@@ -463,7 +463,7 @@
           "type": "string"
         }
       ],
-      "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+      "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
       "result_steps": [
         {
           "columns": [
@@ -851,7 +851,7 @@
         "xuất dữ liệu báo cáo quỹ của chuỗi nhà thuốc"
       ]
     },
-    "name": "Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
+    "name": "INC-13.1 - Lệch quỹ — Compare Báo Cáo Quỹ Long Châu",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-13.1",
     "status": "published",
     "triggers": [
@@ -859,7 +859,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.0.1"
+    "version": "2.0.2"
   },
   "intent_labels": [
     "workflow:wf_ams_inc_13_1"
