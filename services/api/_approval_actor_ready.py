@@ -171,36 +171,51 @@ def reject_writes_as_item(store: Any, *, tenant_id: str, workflow_id: str,
     return any(strategies.get(s) == _ITEM_STRATEGY for s in servers)
 
 
-def _gaps(store: Any, tenant_id: str,
-          pairs: list[tuple[str, str, str]]) -> list[dict[str, str]]:
-    """Who of ``pairs`` has no PAT usable unattended, ``[{actor, system, system_label}]``."""
-    from services.runtime.keycloak_client import DirectoryUnavailableError
-    from services.runtime.tools.mcp_person_pat import actor_can_comment, system_label, system_of
-
+def _gaps(store: Any, tenant_id: str, pairs: list[tuple[str, str, str]],
+          memo: dict | None = None) -> list[dict[str, str]]:
+    """Who of ``pairs`` has no PAT usable unattended, ``[{actor, system, system_label}]``.
+    ``memo`` (one list read, spec approvals-pagination-expiry R-8): ``(tenant, ref, server)``
+    -> ``{system, system_label}`` or ``None`` (ready / directory silent), so a person shared
+    by many cards is checked once per read."""
+    memo = {} if memo is None else memo
     missing: list[dict[str, str]] = []
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary, read-only
         for ref, server, shown in pairs:
-            try:
-                if actor_can_comment(conn, tenant_id=tenant_id, person=ref, server_key=server):
-                    continue
-            except DirectoryUnavailableError:
-                continue  # AD-W2-13: unknown is not missing
-            system = system_of(conn, tenant_id=tenant_id, server_key=server)
-            gap = {"actor": shown, "system": system,
-                   "system_label": system_label(conn, tenant_id=tenant_id, system=system)}
-            if gap not in missing:  # two servers of one system ⇒ one PAT to register
+            key = (tenant_id, ref, server)
+            if key not in memo:
+                memo[key] = _gap_of(conn, tenant_id, ref, server)
+            if memo[key] is None:
+                continue
+            gap = {"actor": shown, **memo[key]}
+            if gap not in missing:  # two servers of one system => one PAT to register
                 missing.append(gap)
     return missing
 
 
-def actor_gaps(store: Any, appr: Mapping[str, Any]) -> list[dict[str, str]] | None:
+def _gap_of(conn: Any, tenant_id: str, ref: str, server: str) -> dict[str, str] | None:
+    """``{system, system_label}`` when ``ref`` has no usable PAT on ``server``, else ``None``."""
+    from services.runtime.keycloak_client import DirectoryUnavailableError
+    from services.runtime.tools.mcp_person_pat import actor_can_comment, system_label, system_of
+
+    try:
+        if actor_can_comment(conn, tenant_id=tenant_id, person=ref, server_key=server):
+            return None
+    except DirectoryUnavailableError:
+        return None  # AD-W2-13: unknown is not missing
+    system = system_of(conn, tenant_id=tenant_id, server_key=server)
+    return {"system": system,
+            "system_label": system_label(conn, tenant_id=tenant_id, system=system)}
+
+
+def actor_gaps(store: Any, appr: Mapping[str, Any],
+               memo: dict | None = None) -> list[dict[str, str]] | None:
     """Who is not ready by the STORED refs, ``[{actor, system, system_label}]`` (``[]`` = all
     ready); ``None`` when the approval has nothing to check."""
     pairs = _pairs(appr)
     tenant_id = _tenant_of(store, appr) if pairs else ""
     if not pairs or not tenant_id:
         return None
-    return _gaps(store, tenant_id, pairs)
+    return _gaps(store, tenant_id, pairs, memo)
 
 
 def _reject_blocked(store: Any, appr: Mapping[str, Any], gaps: list[dict[str, str]]) -> bool:
@@ -216,8 +231,12 @@ def _reject_blocked(store: Any, appr: Mapping[str, Any], gaps: list[dict[str, st
 def with_actor_readiness(store: Any, rows: list[dict]) -> list[dict]:
     """``rows`` with :data:`READINESS_KEY` on each pending row that has something to check."""
     out: list[dict] = []
+    memo: dict = {}  # one check per (tenant, person, server) for the whole list (R-8)
     for row in rows:
-        gaps = actor_gaps(store, row)
+        if str(row.get("status") or "") != "pending":
+            out.append(row)  # decided rows have nothing to check (R-8)
+            continue
+        gaps = actor_gaps(store, row, memo)
         out.append(row if gaps is None else {**row, READINESS_KEY: {
             "ready": not gaps, "missing": gaps,
             "reject_blocked": _reject_blocked(store, row, gaps)}})

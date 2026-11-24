@@ -113,6 +113,8 @@ export interface Approval {
   decide_blocked_reason?: string | null;
   /** Chặn quét lại của TICKET sau lần từ chối (spec approvals-rejected-block-failed-runs R-2); vắng ⇒ không hiện gì. */
   scan_block?: ApprovalScanBlock | null;
+  expires_at?: string | null; expiring_soon?: boolean; // hạn duyệt (approvals-pagination-expiry)
+  cancel_reason?: "expired" | "run_ended" | null;
 }
 
 /** `scan_block` của `GET /approvals` — cấp ticket: mọi phiếu bị từ chối của cùng ticket mang cùng nhãn. */

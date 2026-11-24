@@ -175,7 +175,34 @@ NOTIFICATIONS_READ_PRUNE_DAYS = 14
 NOTIFICATIONS_CURSOR_OVERLAP_SECONDS = 60
 
 
+# ── Approval inbox bounds (spec approvals-pagination-expiry R-1/R-4/R-5/R-8) ──
+# A pending approval expires TTL hours after it was created (its run then ends); one
+# that is within EXPIRING_SOON hours of that is listed first and highlighted. A page
+# of decided approvals holds DEFAULT (<= MAX) rows. Directory lookups (email -> username)
+# are cached for CACHE seconds.
+APPROVAL_TTL_HOURS_DEFAULT = 168
+APPROVAL_EXPIRING_SOON_HOURS = 24
+APPROVALS_PAGE_DEFAULT = 10
+APPROVALS_PAGE_MAX = 50
+DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT = 300
+
+def get_approval_ttl_hours() -> int:
+    """Hours a pending approval may wait (``AGENTOS_APPROVAL_TTL_HOURS``, default 7 days)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_APPROVAL_TTL_HOURS", APPROVAL_TTL_HOURS_DEFAULT)
+
+def get_directory_subject_cache_seconds() -> int:
+    """Seconds an email -> username answer is reused (``AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS",
+                         DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT)
+
 __all__ = [
+    "APPROVAL_EXPIRING_SOON_HOURS", "APPROVAL_TTL_HOURS_DEFAULT", "APPROVALS_PAGE_DEFAULT",
+    "APPROVALS_PAGE_MAX", "DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT", "get_approval_ttl_hours",
+    "get_directory_subject_cache_seconds",
     "NOTIFICATIONS_CURSOR_OVERLAP_SECONDS", "NOTIFICATIONS_LIMIT_DEFAULT",
     "NOTIFICATIONS_LIMIT_MAX", "NOTIFICATIONS_READ_PRUNE_DAYS", "NOTIFICATIONS_WINDOW_DAYS",
     "ARTIFACT_RETENTION_DAYS_DEFAULT", "FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT",
