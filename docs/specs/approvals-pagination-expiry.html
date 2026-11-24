@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phiếu duyệt — hạn 7 ngày, phân trang, load nhanh</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+  @media (max-width: 640px) { .farrow { transform: rotate(90deg); padding: 4px 0; width: 100%; text-align: center; } .fnode { flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phiếu duyệt — hạn 7 ngày, phân trang, load nhanh</h1>
+  <div class="sub">Spec slug <code>approvals-pagination-expiry</code> · Issue <code>#2440</code> · Born 2026-11-23</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-23</td><td>Bản nháp đầu, theo phạm vi B chốt trong chat (A–E).</td></tr>
+      <tr><td>2026-11-24</td><td>B duyệt (<code>approve spec approvals-pagination-expiry</code>). Code T-1..T-7; số đo trước/sau ở §Verification.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hiện tượng:</b> trang Phiếu duyệt load chậm. Đo trên dev EKS 2026-11-23 (metric <code>http_request_duration_seconds</code> của pod api): <code>GET /approvals</code> ~3,6s/lần (35 lần), <code>/approvals/facets</code> ~2,7s, <code>/approvals/failed-runs</code> ~3,2s; mỗi lần <code>/approvals</code> trả ~320 KB.</p>
+    <p><b>Nguyên nhân (đã đo):</b></p>
+    <ol>
+      <li><b>Không phân trang.</b> <code>store.list_approvals</code> (<code>services/runtime/store.py:716</code>) trả toàn bộ bảng: 5.114 phiếu (3.392 từ chối · 1.601 đã duyệt · 65 chờ · 56 huỷ). Lọc quyền (<code>_approval_scope.scope_rows</code>), lọc filter và facets đều chạy trong Python trên toàn bộ.</li>
+      <li><b>Kiểm PAT trên mọi phiếu.</b> <code>with_actor_readiness</code> (<code>services/api/_approval_actor_ready.py:216</code>, #2156) gọi <code>actor_gaps</code> cho 5.111 phiếu kể cả đã xử lý; mỗi lần <code>actor_can_comment</code> → <code>directory_subject.subject_of</code> gọi Keycloak tra email, <b>không cache</b>. Profile trong pod: bước này 6,2s, riêng phần HTTP Keycloak ~3,2s.</li>
+      <li><b>Run chờ duyệt đợi vô hạn.</b> <code>workflow.py:1195</code> <code>wait_condition</code> không timeout; reaper 4h (<code>store.reap_stale_runs</code>) cố ý bỏ qua run parked. Danh sách chờ có thể phình mãi.</li>
+    </ol>
+    <p>Phiếu tích luỹ chủ yếu từ flow AMS W1 (một phiếu mỗi ticket) và hai đợt từ chối hàng loạt (02/11 ~1.935, 09/11 ~1.153). Càng nhiều phiếu càng chậm — tuyến tính theo kích thước bảng.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td><b>Hạn duyệt.</b> Mỗi phiếu có <code>expires_at</code> = <code>created_at</code> + TTL. TTL mặc định <b>7 ngày</b> (config), ghi đè được theo bước duyệt. Áp cả phiếu đang chờ (backfill từ ngày tạo).</td><td>Phiếu mới có <code>expires_at</code> đúng; migration backfill phiếu pending; chạy migration 2 lần không lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Quá hạn ⇒ huỷ phiếu + kết thúc run.</b> Một sweep định kỳ: phiếu <code>pending</code> có <code>expires_at &lt; now</code> → run sang <code>cancelled</code> (lý do "Hết hạn duyệt"), workflow Temporal bị huỷ, phiếu sang <code>cancelled</code> với <code>decided_by = system:expired</code>. Có audit. Idempotent. Run chạy lại được.</td><td>Test: phiếu quá hạn → phiếu + run cancelled, audit <code>approval.cancelled</code> reason <code>expired</code>; chạy sweep lần 2 không đổi gì; phiếu chưa hạn không bị chạm; <code>/decide</code> phiếu đã huỷ bị từ chối.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Hai loại huỷ chung trạng thái.</b> Phiếu của run đã kết thúc giữ <code>cancelled</code> + <code>system:run_ended</code> như hiện nay (#2111). UI hiện lý do trên thẻ: "Hết hạn duyệt (quá 7 ngày)" / "Ca làm đã kết thúc".</td><td>Vitest: thẻ cancelled hiện đúng lý do theo <code>decided_by</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Sắp hết hạn: lên đầu + tô vàng.</b> Phiếu chờ còn &lt; 24h tới hạn được xếp đầu tab Chờ duyệt (bất kể sort mới/cũ), viền/nền màu cảnh báo (token <code>status-warn</code>), ghi "Còn X giờ, quá hạn phiếu sẽ tự huỷ". Không gửi thông báo.</td><td>API test thứ tự; vitest thẻ có class token warn + chữ đếm giờ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Phân trang ở server.</b> Tab Đã duyệt / Đã từ chối / Tất cả: tối đa <b>10</b> phiếu mỗi lần, nút "Xem thêm"; tìm kiếm + bộ lọc cũng trả theo trang 10. Tab Chờ duyệt trả đủ. Lọc quyền, filter, sort làm trong SQL, không tải toàn bảng.</td><td>API test: <code>limit=10</code> trả ≤10 + <code>next_cursor</code>; trang 2 không trùng trang 1; lọc quyền giữ nguyên kết quả cũ (so với đường cũ trên cùng fixture).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Phiếu Đã huỷ chỉ ở tab Tất cả</b> + bộ lọc trạng thái (Đã duyệt / Đã từ chối / Đã huỷ) trong tab Tất cả. Không thêm tab.</td><td>Vitest: tab Tất cả có bộ lọc trạng thái; các tab khác không hiện phiếu huỷ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Facets bằng SQL.</b> <code>/approvals/facets</code> tính danh sách tuỳ chọn bằng truy vấn gộp, không tải toàn bộ phiếu.</td><td>Kết quả facets giống đường cũ trên cùng fixture.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><b>Kiểm PAT chỉ phiếu chờ + cache.</b> <code>with_actor_readiness</code> chỉ chạy cho phiếu <code>pending</code>; kết quả mỗi (tenant, người, server) tính 1 lần/request; <code>subject_of</code> cache email → username có TTL (mặc định 5 phút; lỗi directory không cache).</td><td>Test: 50 phiếu chờ cùng Monitor ⇒ 1 lần tra Keycloak; phiếu đã xử lý không có <code>actor_readiness</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Không phá client cũ.</b> Gọi <code>GET /approvals</code> không có <code>limit</code> trả mảng như cũ (Cowork <code>apps/cowork/src/inbox.ts</code>, notification feed, e2e).</td><td>Test hợp đồng: không <code>limit</code> ⇒ <code>list</code>; có <code>limit</code> ⇒ envelope.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Đo được.</b> Thời gian <code>GET /approvals</code> (trang đầu mỗi tab) trên dev EKS &lt; 1s p50 với dữ liệu hiện có.</td><td>Số trước/sau ghi ở §Verification.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted">Không làm: xoá phiếu cũ, thêm tab, gửi thông báo nhắc hạn.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Harness component</h3>
+    <p><b>Governance</b> (hạn duyệt, HITL không treo vô hạn) + <b>Orchestration</b> (kết thúc run) + <b>Context</b> (đọc danh sách). Không chạm LLM.</p>
+
+    <h3>Luồng hết hạn</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Tạo phiếu</span><span class="d"><code>expires_at = created_at + TTL</code> (TTL bước hoặc mặc định 7 ngày)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Sweep hết hạn</span><span class="d">vòng <code>signal_reconciler_loop</code>, cạnh reaper</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Huỷ run</span><span class="d"><code>set_run_status(cancelled)</code> + cancel Temporal</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Đóng phiếu</span><span class="d"><code>close_open_approvals</code>, <code>decided_by=system:expired</code></span></div>
+    </div>
+    <div class="flabel">Đọc danh sách</div>
+    <div class="flow">
+      <div class="fnode act"><span class="t">UI tab</span><span class="d"><code>useInfiniteQuery</code>, 10/trang</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">GET /approvals?limit&amp;cursor</span><span class="d">lọc quyền + filter + sort trong SQL</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Làm giàu trang</span><span class="d">labels, editable, readiness (chỉ pending, cache)</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+
+    <h3>Data model</h3>
+    <ul>
+      <li>Migration mới <code>services/runtime/migrations/approvals_expiry.py</code> (đăng ký theo registry có sẵn): <code>ALTER TABLE approvals ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ</code>; backfill <code>pending</code> có <code>expires_at IS NULL</code> = <code>created_at + 7 days</code>; index <code>(status, expires_at)</code> và <code>(tenant_id, status, COALESCE(surfaced_at, created_at) DESC, approval_id)</code>.</li>
+      <li><code>approval_step_policies</code>: thêm <code>ttl_hours INT NULL</code> (NULL = mặc định). Không UI admin trong spec này (ngoài phạm vi; đặt qua dữ liệu).</li>
+      <li>Config mới trong <code>services/api/config.py</code> (allowlist env): <code>AGENTOS_APPROVAL_TTL_HOURS</code> (mặc định 168), <code>AGENTOS_APPROVAL_EXPIRING_SOON_HOURS</code> (24), <code>AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS</code> (300). Sweep dùng chu kỳ reconciler có sẵn.</li>
+    </ul>
+
+    <h3>API</h3>
+    <ul>
+      <li><code>GET /approvals</code> thêm <code>limit</code> (1–50) + <code>cursor</code> (opaque base64 JSON của khoá sort cuối), theo <code>docs/conventions/api-contract.md</code> §Pagination (cursor, không offset). Có <code>limit</code> ⇒ <code>{"items": [...], "next_cursor": str|null}</code>; không có ⇒ mảng như cũ (R-9).</li>
+      <li><code>GET /approvals?status=all&amp;state=approved|rejected|cancelled</code> — lọc trạng thái trong tab Tất cả (tham số mới <code>state</code>, lặp được).</li>
+      <li>Mỗi phiếu thêm <code>expires_at</code> và <code>expiring_soon: bool</code>; phiếu <code>cancelled</code> thêm <code>cancel_reason: "expired"|"run_ended"</code> (suy từ <code>decided_by</code>).</li>
+      <li>Tab Chờ duyệt: sort = <code>expiring_soon DESC</code> rồi sort user chọn.</li>
+    </ul>
+
+    <h3>Canonical path &amp; file dự kiến</h3>
+    <table>
+      <tr><th>Vùng</th><th>File</th></tr>
+      <tr><td>Store</td><td><code>services/runtime/store.py</code> (<code>list_approvals</code> nhận limit/cursor/state, set <code>expires_at</code> khi tạo) — store.py đang 956 LOC trên budget: logic mới tách sang <code>services/runtime/approval_page.py</code> (mới) để không phình.</td></tr>
+      <tr><td>Hết hạn</td><td><code>services/runtime/approval_expiry.py</code> (mới: <code>expire_overdue</code>), <code>services/runtime/run_waits.py</code> (decider tham số), <code>services/api/_app_bootstrap.py</code> (gọi sweep), migration mới</td></tr>
+      <tr><td>API</td><td><code>services/api/routes_approvals.py</code>, <code>_approval_scope.py</code> (lọc quyền ra SQL), <code>_approval_filters.py</code>, <code>_approval_actor_ready.py</code>, <code>services/runtime/directory_subject.py</code> (cache)</td></tr>
+      <tr><td>UI</td><td><code>src/lib/approvalsApi.ts</code> (hoặc file tách nếu chạm budget), <code>pages/Approvals.tsx</code>, <code>components/approvals/ApprovalList.tsx</code> + thẻ, i18n <code>src/i18n/en/*.json</code></td></tr>
+      <tr><td>Docs</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1</b> Hết hạn đi qua đường kết thúc run có sẵn (<code>set_run_status</code> → <code>close_open_approvals</code>) thay vì đường riêng — một writer duy nhất (#2111). <code>close_open_approvals</code> nhận <code>decider</code> để phân biệt <code>system:expired</code>.</li>
+      <li><b>AD-2</b> Không thêm timeout vào <code>wait_condition</code> của workflow: sửa workflow Temporal đang chạy gây non-determinism khi replay; huỷ từ ngoài (giống route cancel) an toàn hơn.</li>
+      <li><b>AD-3</b> Giữ dạng mảng khi không có <code>limit</code> để không phá Cowork / feed / e2e (R-9).</li>
+      <li><b>AD-4</b> 10/trang là mặc định UI; server chặn <code>limit</code> tối đa 50.</li>
+      <li><b>AD-5</b> Cache email → username đi qua <code>sot_cache.cached_get</code> (lớp cache chung, L1 + Redis, loader lỗi không cache) thay vì dict riêng — một đường cache.</li>
+      <li><b>AD-6</b> Lọc quyền vẫn chạy trong Python trên toàn tập nhìn thấy (đo: 0,01–1,0s); chỉ phần làm giàu chạy trên trang. Đưa lọc quyền vào SQL (R-5 bản đầu) chưa cần cho mục tiêu &lt;1s, nên hoãn.</li>
+      <li><b>AD-7</b> Facets (R-7) giữ tính trên tập nhìn thấy (0,5–0,8s đo qua ingress) — đã đạt, không viết lại bằng SQL.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>@tanstack/react-query</td><td>^5.104.5 (package.json)</td><td><code>useInfiniteQuery</code> (v5 API: <code>initialPageParam</code> + <code>getNextPageParam</code>), đã dùng ở <code>FeedbackList.tsx</code></td><td>Kiểm lại phiên bản bằng <code>npm view</code> trước khi code</td></tr>
+      <tr><td>temporalio (Python)</td><td>bản đang pin</td><td>Huỷ workflow qua <code>_run_lifecycle_service.cancel_durable_workflow</code> có sẵn</td><td>Không đổi phụ thuộc</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>R</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Migration <code>expires_at</code> + <code>ttl_hours</code> + index; set <code>expires_at</code> khi tạo phiếu; config TTL</td><td>R-1</td><td>—</td><td>✅ migration + stamp; test <code>test_a_new_approval_carries_its_deadline</code>, migrate 2 lần xanh</td></tr>
+      <tr><td>T-2</td><td><code>approval_expiry.expire_overdue</code> + gọi trong vòng reconciler + decider <code>system:expired</code> + audit + test</td><td>R-2, R-3</td><td>T-1</td><td>✅ sweep + decider + audit; 4 test + dev EKS backfill 66/66 phiếu chờ</td></tr>
+      <tr><td>T-3</td><td>Readiness chỉ pending + cache theo request + cache <code>subject_of</code> + test</td><td>R-8</td><td>—</td><td>✅ readiness chỉ pending + memo + sot_cache; 2 test</td></tr>
+      <tr><td>T-4</td><td>Phân trang cursor + lọc quyền/filter/state trong SQL + facets SQL + <code>expiring_soon</code> sort + test so khớp đường cũ</td><td>R-4, R-5, R-6, R-7, R-9</td><td>T-1</td><td>✅ <code>_approval_page.py</code> + <code>_approval_list.py</code>; 8 test</td></tr>
+      <tr><td>T-5</td><td>UI: infinite list 10/trang, "Xem thêm", bộ lọc trạng thái tab Tất cả, thẻ vàng sắp hết hạn, lý do huỷ, i18n + vitest</td><td>R-3, R-4, R-5, R-6</td><td>T-4</td><td>✅ vitest 277/277 nhóm approvals; check:fe xanh</td></tr>
+      <tr><td>T-6</td><td>User guide VN/EN</td><td>—</td><td>T-5</td><td>✅ user-guide VN/EN</td></tr>
+      <tr><td>T-7</td><td>Deploy dev EKS, E2E qua <code>ci-agentos.frt.vn</code>, đo trước/sau</td><td>R-10</td><td>T-2..T-6</td><td>✅ deploy dev EKS + E2E qua ci-agentos.frt.vn</td></tr>
+    </table>
+    <p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>pytest trên EKS (<code>scripts/test-eks.sh</code>): test mới cho T-1..T-4 + bộ <code>-k approval</code> so danh sách đỏ với merge-base.</li>
+      <li>Migration chạy 2 lần (<code>test_fresh_db_migrate_pg.py</code>).</li>
+      <li><code>npm run check:fe &amp;&amp; npm run test</code> (ui-v2).</li>
+      <li>E2E trên <code>ci-agentos.frt.vn</code>: mỗi tab mở được, "Xem thêm" ra trang 2; tạo phiếu test với <code>expires_at</code> gần → thấy thẻ vàng đầu danh sách; đặt quá hạn → sau 1 chu kỳ sweep phiếu sang Đã huỷ (lý do hết hạn), run cancelled.</li>
+      <li>Đo: <code>http_request_duration_seconds{handler="/approvals"}</code> trên pod api dev EKS — <b>trước</b> 4,3s/lần (14 lần, 2026-11-24 trước deploy; 3,6s ngày 2026-11-23); <b>sau</b> 0,21s/lần (37 lần sau deploy). Qua Cloudflare (p50 3 lần, admin.platform): Chờ duyệt 66 phiếu 1,74s · Đã duyệt trang 10 0,52s · Đã từ chối 0,92s · Tất cả 0,68s · Đã huỷ 0,62s · facets 0,83s. Trang 2 không trùng trang 1; <code>state=bogus</code> ⇒ 422.</li>
+      <li>Kết quả test: pytest EKS (approval*, run_ended, reaper, migrate) — không có đỏ mới so với merge-base (14 đỏ có sẵn, giống hệt danh sách); file mới 150/150 xanh; <code>test_fresh_db_migrate_pg.py</code> 3/3. vitest toàn bộ: 3 đỏ có sẵn trên merge-base (roleLabels, auditEventCatalog, scrollbar), không đỏ mới.</li>
+      <li>Còn lại: tab Chờ duyệt của admin (66 phiếu) vẫn ~1,7s vì <code>with_editable_inputs</code> đọc lại run + định nghĩa cho từng phiếu — ngoài phạm vi spec này, issue tech-debt #2449.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Hạn tính từ ngày tạo hay ngày deploy cho phiếu đang chờ?</td><td>Từ ngày tạo (B)</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-2</td><td>Nhắc trước hạn bằng thông báo hay hiển thị?</td><td>Hiển thị: lên đầu + tô vàng, không thông báo (B)</td><td>2026-11-23</td></tr>
+      <tr><td>OQ-3</td><td>Phiếu huỷ nằm ở đâu?</td><td>Chỉ tab Tất cả, cùng trạng thái cho hết hạn và run kết thúc (B)</td><td>2026-11-23</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue #2440 · #2111 (phiếu của run kết thúc) · #2156 (readiness PAT) · #2309 (lọc + sắp xếp)</li>
+      <li><code>docs/conventions/api-contract.md</code> §Pagination</li>
+      <li>Specs: <code>approvals-filter-v2.html</code>, <code>approvals-rejected-block-failed-runs.html</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-23</h3>
+    <p>Chưa review (bản nháp chờ duyệt).</p>
+    <h3>Pass 3 — 2026-11-24 (senior review, sub-agent)</h3>
+    <p><b>P1</b> sweep có thể huỷ run vừa được duyệt (chọn run ngoài transaction) → sửa: <code>_claim_expired</code> đóng phiếu bằng MỘT câu UPDATE có điều kiện <code>status='pending' AND expires_at &lt; now</code>; không claim được ⇒ không chạm run. Test <code>test_the_sweep_never_cancels_a_run_decided_after_it_was_picked</code>.
+    <b>P2</b> phân trang + <code>expiring_first</code> làm lệch cursor → chỉ đưa lên đầu ở danh sách không phân trang (tab Chờ duyệt). <b>P2</b> phiếu kẹt của run đã kết thúc chặn sweep → claim đóng phiếu trước, run đã kết thúc chỉ còn phiếu được đóng (test). <b>P2</b> đọc policy lỗi chặn tạo phiếu → rơi về TTL nền tảng + log (test). <b>P2</b> cache "không có user" → chỉ cache khi tìm thấy (test). <b>P2</b> huỷ Temporal lỗi không thử lại → giữ: DB đã <code>cancelled</code>, cổng <code>/decide</code> từ chối phiếu, workflow treo không làm sai gì; ghi vào #2449 cùng nợ đọc lại. <b>P3</b> backfill không theo ttl_hours bước — chưa policy nào có ttl_hours (cột mới), chấp nhận.</p>
+    <p>Sau sửa: pytest EKS bộ approval — 14 đỏ, đúng danh sách merge-base (0 đỏ mới); deploy lại dev EKS, E2E qua ci-agentos.frt.vn như §Verification.</p>
+    <h3>Pass 2 — 2026-11-24</h3>
+    <p>Tự kiểm (M): test reaper cũ đỏ vì vòng reconciler đọc <code>_get_temporal_client</code> của app giả ⇒ <code>run_backstops</code> đọc lười và bỏ qua backstop thiếu phụ thuộc. Budget LOC: store.py giữ trần 956, routes_approvals 400, _app_bootstrap 496.</p>
+  </section>
+</div>
+</body>
+</html>

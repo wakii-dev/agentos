@@ -822,6 +822,9 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li><b>Chip bộ lọc:</b> mỗi giá trị đang lọc hiện thành một chip ngay dưới thanh lọc; bấm chip để gỡ riêng giá trị đó. Nút <b>Xoá lọc</b> (chỉ hiện khi có lọc, kể cả ô tìm) gỡ hết.</li>
   <li><b>Không có phiếu khớp:</b> khi lọc xong không còn phiếu nào, trang ghi <b>Không có phiếu nào khớp bộ lọc.</b> và <b>0 phiếu</b> — khác với thông báo “chưa có phiếu” thông thường của tab. Dùng nút <b>Xoá lọc</b> ở thanh lọc để quay lại.</li>
   <li>Số trên tab <b>Chờ duyệt</b> luôn là tổng số phiếu đang chờ, không đổi theo bộ lọc.</li>
+  <li><b>Xem thêm:</b> tab <b>Đã duyệt</b>, <b>Đã từ chối</b> và <b>Tất cả</b> hiện 10 phiếu một lần; dòng đếm ghi <b>Đang hiện N phiếu — bấm Xem thêm để xem tiếp</b>, bấm <kbd>Xem thêm</kbd> để nạp 10 phiếu kế tiếp. Tìm kiếm và bộ lọc cũng trả theo từng 10 phiếu. Tab <b>Chờ duyệt</b> luôn hiện đủ.</li>
+  <li><b>Hạn duyệt 7 ngày:</b> mỗi phiếu chờ có hạn 7 ngày kể từ lúc tạo. Phiếu còn dưới 24 giờ được đưa lên <b>đầu</b> tab <b>Chờ duyệt</b>, tô viền vàng và ghi <b>Còn X giờ, quá hạn phiếu sẽ tự huỷ</b>. Quá hạn mà chưa ai quyết định, phiếu chuyển sang <b>Đã huỷ</b> và ca làm của phiếu kết thúc; muốn làm lại thì chạy lại ca làm.</li>
+  <li><b>Phiếu Đã huỷ</b> chỉ hiện ở tab <b>Tất cả</b>, với lý do trên dòng phiếu: <b>Hết hạn duyệt (quá 7 ngày)</b> hoặc <b>Ca làm đã kết thúc</b>. Trong tab <b>Tất cả</b>, các nút <b>Đã duyệt</b> / <b>Đã từ chối</b> / <b>Đã huỷ</b> lọc theo trạng thái (không chọn nút nào = mọi trạng thái); lựa chọn nằm trên địa chỉ trang (<code>?tab=all&amp;state=cancelled</code>).</li>
   <li><b>Gửi link cho người khác:</b> tab, bộ lọc và cách sắp xếp được lưu ngay trên địa chỉ trang (ví dụ <code>/approvals?tab=approved&amp;priority=High&amp;project=TADS&amp;from=2026-11-01&amp;sort=oldest</code>), nên tải lại trang hoặc gửi link là mở đúng chế độ xem đó. Phần nào của địa chỉ không hợp lệ thì bị bỏ qua.</li>
 </ul>
 

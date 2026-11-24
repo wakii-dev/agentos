@@ -36,8 +36,31 @@ def subject_of(ref: str | None) -> str | None:
         return None
     if "@" not in text:
         return text
-    user = find_enabled_user_by_email(text)
-    return str(user["username"]) if user and user.get("username") else None
+    from services.api.config_run_limits import get_directory_subject_cache_seconds
+
+    from . import sot_cache
+
+    # Cached through the ONE cache layer (spec approvals-pagination-expiry R-8): a list read
+    # checks many cards naming the same Monitor. Only a FOUND user is cached: "no such user"
+    # and a directory that cannot answer both raise inside the loader, so nothing is stored
+    # and a user created or re-enabled meanwhile is seen on the next read.
+    try:
+        return sot_cache.cached_get(
+            "directory_subject", text.lower(), lambda: _username_by_email(text),
+            ttl=get_directory_subject_cache_seconds())
+    except _NoUser:
+        return None
+
+
+class _NoUser(LookupError):
+    """The email names no single enabled user (never cached)."""
+
+
+def _username_by_email(email: str) -> str:
+    user = find_enabled_user_by_email(email)
+    if not (user and user.get("username")):
+        raise _NoUser(email)
+    return str(user["username"])
 
 
 __all__ = ["find_enabled_user_by_email", "subject_of"]

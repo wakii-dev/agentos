@@ -265,14 +265,15 @@ def test_cached_reads_do_not_use_cap_slots_and_skipped_is_counted(monkeypatch) -
 
 @pytest.fixture
 def route(monkeypatch):
-    from services.api import _approval_cross_tenant, authz_evaluator, routes_approvals
+    from services.api import (
+        _approval_actor_ready, _approval_cross_tenant, authz_evaluator, routes_approvals)
 
     rows = [_row(_input(value="p1"))]
     monkeypatch.setattr(routes_approvals, "_get_store", lambda: object())
     monkeypatch.setattr(routes_approvals, "_visible_rows", lambda store, p, status: rows)
     monkeypatch.setattr(_approval_cross_tenant, "assigned_elsewhere", lambda *a, **k: [])
     monkeypatch.setattr(ao, "with_editable_inputs", lambda store, r: r)
-    monkeypatch.setattr(routes_approvals, "with_actor_readiness", lambda store, r: r)
+    monkeypatch.setattr(_approval_actor_ready, "with_actor_readiness", lambda store, r: r)
     allow = {"v": True}
     monkeypatch.setattr(authz_evaluator, "authorize", lambda p, perm, **k: SimpleNamespace(
         allow=allow["v"] and perm == "approvals.decide"))
