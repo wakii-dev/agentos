@@ -92,7 +92,9 @@ def test_one_source_for_the_einvoice_reads_and_the_shared_tables():
         "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}  # + SR-23.1 (#2126), SR-22.2 (#2090)
     # SR-22.1 (#2132) reads the gate table too; its RSA errors are SR-22.3's report[] classification, not this table
     assert readers("ams_required_fields") == {  # + INC-15.1 (#2275, intake block)
-        "wf_ams_inc_15_1", "wf_ams_sr_22_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}
+        "wf_ams_inc_15_1", "wf_ams_sr_22_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF,
+        # #2451: + INC-21.1 (#2398, 36d948a5), + SR-13.1 2.1.0 (#2172, 6338feb4)
+        "wf_ams_inc_21_1", "wf_ams_sr_13_1"}
     assert readers("ams_oms_employee_steps") == {"wf_ams_sr_02_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}
     fields = _table("ams_required_fields")["rows"]
     assert [r["label"] for r in fields if r["use_case"] == "SR-23.3"] == [
@@ -280,7 +282,11 @@ def test_review_p1_2_every_vietnamese_spelling_of_the_ticket_reads_the_same():
         # the ticket names an invoice but no number / date ⇒ nothing is compared (review F-4)
         assert _d(case)[KEY] == "einvoice_issued_unchecked", case
     pats = [r["pattern"] for r in _table("ams_required_fields")["rows"] if r["pattern"]]
-    assert all(p.isascii() and p == p.lower() for p in pats)  # written on the folded key
+    # #2451: INC-02.3 (#2437, 2bbb2b4b) uses the regex class \S — an escape, not a literal;
+    # every literal is still lower-case ASCII on the folded key
+    def literals(p):
+        return re.sub(r"\\[A-Za-z]", "", p)
+    assert all(p.isascii() and literals(p) == literals(p).lower() for p in pats)
     for wf in ("wf_ams_sr_23_2", WF):
         from services.tests.test_ams_2121_sr23_gapfix import _text_exprs
 

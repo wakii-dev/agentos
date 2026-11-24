@@ -176,7 +176,8 @@ def test_all_caller_copies_bind_the_right_ticket_and_dependency():
     for path in PACKS.rglob('*.json'):
         if 'trials' not in path.parts:
             walk(json.loads(path.read_text()), path)
-    assert len(found) == 16
+    # #2451: + SR-13.1 2.1.0 published + its authoring fragment (#2172, 6338feb4)
+    assert len(found) == 18
 
 
 def test_golden_rerun_after_own_comment_keeps_8b(tmp_path):

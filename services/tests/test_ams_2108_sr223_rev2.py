@@ -82,7 +82,7 @@ def _form(case: str) -> dict[str, str]:
 
 def test_r12_only_a_complete_order_with_an_official_invoice_goes_to_a_pl():
     table = _table("ams_w2_conclusions")
-    assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0 = INC-15.2 (#2055); 1.11.0 SR-22.3 R-12; 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.33.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0 = INC-15.2 (#2055); 1.11.0 SR-22.3 R-12; 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["pl"] for r in table["rows"] if r["use_case"] == "SR-22.3"} == {
         "einvoice_issued": "PL1.1", "mismatch_found": "PL1.1"}
     rules = {r["id"]: r["reason"] for r in _steps()["s03a_detect"]["params"]["rules"]}
@@ -96,7 +96,8 @@ def test_r12_only_a_complete_order_with_an_official_invoice_goes_to_a_pl():
         assert _value(case, "outputs.s03a_detect.decisions.0.check_id") == check
         assert _value(case, "outputs.s03d_ticket_text.rows_derived.0.handoff_pl") is None
         assert _value(case, "outputs.s03e_handoff.target_workflow") == "wf_ams_w1_02"
-        assert "không chuyển PL" in _value(case, NOTE)
+        # #2451: #2434 (67c0d141) — the note carries no «Kết luận …» line any more
+        assert "Kết luận" not in _value(case, NOTE)
     for case in ("d_einvoice_issued", "g_mismatch_found", "q_no_step2_still_bước5"):
         assert _value(case, "outputs.s03d_ticket_text.rows_derived.0.handoff_pl") == "PL1.1"
 

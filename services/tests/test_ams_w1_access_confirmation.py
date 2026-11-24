@@ -159,16 +159,27 @@ def test_access_confirmation_golden_passes_offline(definitions, tmp_path, ocr_do
 def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
     order = [s["id"] for s in wf["definition"]["steps"]]
-    assert order == ["s01a_jira_get_issue", "s01b_jira_search", "s01c_jira_get_attachment",
+    # #2451: later W1-01 releases added steps (s00 run mode + s06/s06m chat cards #2201/#2380,
+    # s03v/s01t #2375, s03r required #2333/#2403, s08k/s08m confirm #2371, s08h-j login #1978,
+    # s03b #2141, s07f #2135, s07g #2380); the access path still ends in the one ask-back card
+    assert order == ["s00_run_mode", "s01a_jira_get_issue", "s03v_requester_version",
+                     "s01t_tracking", "s01b_jira_search", "s01c_jira_get_attachment",
                      "s02_detect", "s07a_project_key", "s07b_route", "s07d_fields",
-                     "s07e_fields_handoff", "s08a_confirm_source",
-                     "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
-                     "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
-                     "s08g_jira_get_user_access", "s03_evaluator", "s05a_ask_text",
-                     "s04_approval", "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.25.3"  # #1975: chuyển use case có item_key (chống trùng)
+                     "s08a_confirm_source", "s08d_confirm_image_fetch",
+                     "s08e_confirm_image_ocr", "s08f_confirm_image_text",
+                     "s08b_confirm_extract", "s08c_confirm_facts", "s08k_confirm_gate",
+                     "s08g_jira_get_user_access", "s08h_jira_login_state",
+                     "s08i_confluence_find_user", "s08j_access_login_state",
+                     "s03r_required_agent_comments", "s03r_required", "s03_evaluator",
+                     "s03b_ask_reasons", "s05a_ask_text", "s06_chat_confirm",
+                     "s06m_chat_confirm_monitor", "s08m_confirm_data", "s07g_chat_decided",
+                     "s07f_transition_handoff", "s07e_fields_handoff", "s04_approval",
+                     "s05_jira_add_comment", "s07c_action"]
+    assert wf["version"] == "1.61.0"  # #2451: #2450 (12736556)
     steps = _steps()
-    assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
+    # #2451: + the two chat-run cards (#2201, #2380); writes still follow s04 only
+    assert [s["id"] for s in steps.values() if s["type"] == "approval"] == [
+        "s06_chat_confirm", "s06m_chat_confirm_monitor", "s04_approval"]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
     # R-23: the ask-back card is raised exactly when the ask-back comment (s05) is — so
     # it is skipped in cases (a) no-Monitor-handoff and (c) complete. The guard IS s05's,
@@ -204,8 +215,10 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
               if {"column": "route_workflow", "op": "==", "value": W6} in c["conditions"]]
     assert access == ["missing_access_confirmation", "access_confirmer_unknown",
                       "access_self_confirmed", "access_not_an_approval",
-                      "access_quote_not_in_confirmer_comment", "missing_access_target_user",
-                      "access_user_not_logged_in"]
+                      "access_quote_not_in_confirmer_comment", "access_user_not_logged_in",
+                      # #2451: target user moved to ams_required_fields (#2333, c883edb5);
+                      # per-system first sign-in checks (#2006, e3effdb3)
+                      "access_user_never_logged_in", "access_user_never_logged_in_confluence"]
     assert "khác người tạo ticket" in checks["missing_access_confirmation"]["reason"]
     assert "ảnh chụp email/chat" in checks["missing_access_confirmation"]["reason"]
     body = steps["s05a_ask_text"]["inputs"]["rows"][0]["body"]

@@ -120,7 +120,9 @@ def test_inc_08_1_without_a_fields_row_and_without_a_monitor_goes_to_w1_02_first
 
 def test_the_fixture_covers_the_reproduced_gap():
     """Guard against a vacuous parametrisation: 38 of 56 routes had no fields row (2026-11-19)."""
-    assert len(_routes()) >= 56 and len(_without_fields_row()) >= 38
+    # #2451: since then INC-02.1 (#2321), INC-12.1/12.3 (#2302), INC-06.1 (#2414), INC-02.2
+    # (#2389) got their own fields row ⇒ 57 routes, 34 without one (still non-vacuous)
+    assert len(_routes()) >= 57 and len(_without_fields_row()) >= 34
 
 
 @pytest.mark.parametrize("use_case", _without_fields_row())

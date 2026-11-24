@@ -469,7 +469,8 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     # #2054: INC-03.1 is monitor_only (PL + Assignee come from its own conclusion).
     # #2218 (spec ams-inc-15-1-aegis OQ-7/OQ-9): only INC-15.1 needs an ams_monitors Monitor
     fields = _table(pack, "ams_use_case_fields")
-    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-07.1", "INC-15.1", "INC-19.1", "SR-22.2"}  # + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
+    # #2451: + INC-13.1 (#2293, 1ffc7c86), + INC-06.1 (#2414, 3507762e)
+    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-22.2"}  # + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
     assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields] == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
          "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
@@ -481,6 +482,9 @@ def test_monitor_and_field_tables_are_data_usernames_only():
         # #2219: INC-19.1 reads aegis as the Monitor the runner chose and hands PL1.1 from its own conclusion
         {"project": "TADS", "use_case": "INC-19.1", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
+        # #2451: INC-06.1 (#2414) / INC-13.1 (#2293) read as the Monitor
+        *({"project": "TADS", "use_case": uc, "pl": "", "epic": "", "assignee": "",
+           "monitor_only": True} for uc in ("INC-06.1", "INC-13.1")),
         # #2177: INC-07.1 reads aegis as the Monitor the runner chose and hands PL from its own conclusion
         {"project": "TADS", "use_case": "INC-07.1", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
@@ -522,9 +526,15 @@ def test_monitor_and_field_tables_are_data_usernames_only():
          "assignee": "monitor", "monitor_only": False},
         {"project": "FADS", "use_case": "INC-12.3", "pl": "", "epic": "",
          "assignee": "monitor", "monitor_only": False},
+        # #2451: SR-05.1 without a Monitor goes to W1-02 first (#2263, ecc8ca18)
+        {"project": "VADS", "use_case": "SR-05.1", "pl": "", "epic": "",
+         "assignee": "", "monitor_only": True},
         # #2205 (spec ams-sr-24-01 R-12, AD-4): SR-24.01 looks up aegis as the Monitor, like SR-22.3
         {"project": "TADS", "use_case": "SR-24.01", "pl": "", "epic": "",
-         "assignee": "", "monitor_only": True}]
+         "assignee": "", "monitor_only": True},
+        # #2451: INC-02.1 (#2321) / INC-02.2 (#2389) read as the Monitor
+        *({"project": "FADS", "use_case": uc, "pl": "", "epic": "", "assignee": "",
+           "monitor_only": True} for uc in ("INC-02.1", "INC-02.2"))]
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
@@ -537,7 +547,9 @@ def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     assert "pick_stable" not in json.dumps(wf, ensure_ascii=False)
     readers = [s["id"] for s in wf["steps"] if "ams_monitors" in json.dumps(s, ensure_ascii=False)]
-    assert readers == ["s07d_fields"]
+    # #2451: #2380 (0ef3ae49 / 9a4b335b) — the chat card s06m offers ams_monitors as its
+    # picker and s07g only checks the picked one is a member; neither picks on its own
+    assert readers == ["s07d_fields", "s06m_chat_confirm_monitor", "s07g_chat_decided"]
     step = effective_step(next(s for s in wf["steps"] if s["id"] == "s07d_fields"))
     row = step["inputs"]["rows"][0]
     assert row["ams_team"] == "${table.ams_monitors}"
@@ -560,8 +572,11 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     early = steps["s07e_fields_handoff"]
     # #2141: + s03_evaluator, whose missing-info text travels as ticket_note; #2333: the text
     # is s03b_ask_reasons' (evaluator reasons + the missing table rows)
-    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator",
-                                   "s03b_ask_reasons", "s06_chat_confirm", "s03v_requester_version"]  # #2201 K5; #2345
+    # #2451: + s08m_confirm_data (#2371), s06m + s07g (#2380), s01t_tracking (#2375)
+    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s08m_confirm_data",
+                                   "s03_evaluator", "s03b_ask_reasons", "s06_chat_confirm",
+                                   "s06m_chat_confirm_monitor", "s07g_chat_decided",
+                                   "s03v_requester_version", "s01t_tracking"]  # #2201 K5; #2345
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
@@ -696,7 +711,9 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
-        " and not s00_run_inputs.rows_derived.0.assign_only_run")
+        " and not s00_run_inputs.rows_derived.0.assign_only_run"
+        # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
+        " and not s00_run_inputs.rows_derived.0.chat_decided_run")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s00_run_inputs.rows_derived.0.card_title_run}"  # #2310: no ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]

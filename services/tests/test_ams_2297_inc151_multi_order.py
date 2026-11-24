@@ -71,7 +71,7 @@ def _s00n(typed=None, summary="", description="", comments=None) -> dict:
 
 def test_the_order_code_input_is_optional_and_s00n_is_the_one_reader():
     wf = _wf(load_pack_file(PACK_FILE))
-    assert wf["version"] == "1.11.3"  # #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "1.11.5"  # #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     inp = next(i for i in wf["definition"]["inputs"] if i["name"] == "order_code")
     assert inp["required"] is False and "pattern" not in inp   # a list of codes is not one pattern
     steps = _steps()
@@ -350,11 +350,13 @@ def test_the_pl_of_the_order_that_needs_action_goes_up_and_the_note_lists_every_
     assert (ticket["route"], ticket["handoff_pl"], ticket["handoff_assignee"], ticket["handoff_team"]) == (
         "w1_02", "PL2.2", "CuongVD", "loyalty")
     note = ticket["ticket_note"]
-    assert note.index(f"Kết luận đơn {code(1503)}") < note.index(f"Kết luận đơn {code(1502)}")
-    assert "Chuyển PL PL2.2, người phụ trách CuongVD." in note
+    # #2451: b179bf5c (INC-15.1/15.2) — the note lists every order but no «Kết luận» / PL line
+    assert note.index(f"Đơn {code(1503)} trên RSA") < note.index(f"Đơn {code(1502)} trên RSA")
+    assert "Kết luận" not in note and "Chuyển PL" not in note
     assert ticket["reply_result"] == "" and ticket["is_reply"] == 0
     only = _ticket([_order("no_phone", code(1507))])
-    assert only["handoff_pl"] is None and "Kết luận: " in only["ticket_note"]   # one order keeps the old wording
+    assert only["handoff_pl"] is None and "Kết luận" not in only["ticket_note"]
+    assert f"Đơn {code(1507)} trên RSA" in only["ticket_note"]
 
 
 @pytest.mark.parametrize("check_id", REPLY)

@@ -30,7 +30,9 @@ def test_ticket_with_monitor_and_no_assignee_goes_through_s07e_once():
     assert _guard(s["s07e_fields_handoff"]["guard"], v) is True
     assert _guard(s["s07f_transition_handoff"]["guard"], v) is False   # not a second run
     ins = s["s07e_fields_handoff"]["params"]["handoff_inputs"]
-    assert ins["assignee"].endswith("assignee || ''}") and ins["monitor"].endswith("monitor || ''}")
+    # #2451: #2380 (9a4b335b) — Monitor hand-off goes through s07g_chat_decided.monitor_hand
+    assert ins["assignee"].endswith("assignee || ''}")
+    assert ins["monitor"] == "${s07g_chat_decided.rows_derived.0.monitor_hand}"
 
 
 def test_ticket_that_already_has_an_assignee_is_left_alone():
