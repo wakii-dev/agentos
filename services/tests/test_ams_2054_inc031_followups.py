@@ -56,7 +56,12 @@ def _derive(step: dict, row: dict) -> dict:
     """The step's derivations in order on one row, like ``column_derive`` does."""
     from services.runtime.specs.expr_engine import evaluate
 
-    col = dict(row)
+    # A step's CONSTANT row inputs (no template ref) reach it at run time; the caller's row
+    # only supplies the template ones (#2426: concluded_checks / unpaid_checks are data).
+    rows = (step.get("inputs") or {}).get("rows")
+    const = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
+    col = {k: v for k, v in const.items() if not (isinstance(v, str) and "${" in v)}
+    col.update(row)
     for d in step["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
     return col
@@ -621,7 +626,7 @@ def test_fetch_failed_is_its_own_conclusion_and_never_reaches_the_requester():
     assert "image_fetch_failed" not in facts["n_problem"]
     j = steps["s06j_handoff"]
     assert j["guard"] == ("s06c_ticket_decision.decisions.0.check_id in "
-                          "['needs_requester', 'no_order_code', 'order_code_invalid'] "
+                          "['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] "  # #2426
                           "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
     assert "'fetch_failed'" in j["degrade_when_skipped"]["cases"][0]["when"]
 
@@ -637,7 +642,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.13.0"  # #2420 (aegis image shrink, 422 asks again); 2.12.0: #2415 (near code ⇒ Monitor, other picture named, reply template); 2.11.1: #2367 (code in name); 2.11.0: #2383 (code by its 23-digit shape, epic TADS-18205, team comment template); 2.10.0: #2368 (code from the picture's OCR text); 2.9.0: #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound); 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.14.0"  # #2426; 2.13.0: (detail re-read, partial); #2420 (aegis image shrink, 422 asks again); 2.12.0: #2415 (near code ⇒ Monitor, other picture named, reply template); 2.11.1: #2367 (code in name); 2.11.0: #2383 (code by its 23-digit shape, epic TADS-18205, team comment template); 2.10.0: #2368 (code from the picture's OCR text); 2.9.0: #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound); 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.1"  # 0.7.1: SR-24.01 PL5.2 + fallback assignee (#2377); 0.7.0: + INC-06.1 (#2025); 0.6.0: + INC-13.1 (#2293); 0.5.0: + INC-19.1 (#2219)
 

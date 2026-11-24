@@ -53,7 +53,12 @@ def _steps(path: Path, wf_id: str) -> dict[str, dict]:
 def _derive(step: dict, row: dict) -> dict:
     from services.runtime.specs.expr_engine import evaluate
 
-    col = dict(row)
+    # A step's CONSTANT row inputs (no template ref) reach it at run time; the caller's row
+    # only supplies the template ones (#2426: concluded_checks / unpaid_checks are data).
+    rows = (step.get("inputs") or {}).get("rows")
+    const = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
+    col = {k: v for k, v in const.items() if not (isinstance(v, str) and "${" in v)}
+    col.update(row)
     for d in step["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
     return col
@@ -330,7 +335,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.13.0", "2.12.0")  # #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.14.0", "2.13.0")  # #2426 (detail re-read, partial); #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

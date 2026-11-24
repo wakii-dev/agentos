@@ -177,6 +177,14 @@ INC031_IMAGES: dict[str, dict] = {
                                "transaction_ref": "TF-MOCK-0300-1", "size": (1600, 764)},
     "chi-tiet-don-lon-0330.jpg": {"screen": "detail", "order_number": "0000330",
                                   "amount": "700.000 đ", "size": (1600, 900)},
+    # #2426 (TADS-67497 shape, synthetic): the «Chi tiết đơn hàng» screen under a popup — the
+    # OCR and the first image read see only the popup (another screen, no number); the detail
+    # re-read (``reread``) sees the number top-left (the end of …0335) and the amount, neither
+    # in the OCR text ⇒ confirmed by the system (#2360); without the amount it stays «other»
+    "chi-tiet-popup-0335.png": {"screen": "other", "reread": {
+        "doc_type": "order_detail", "order_number": "0000335", "amount": "184.000 đ"}},
+    "chi-tiet-popup-thieu-tien-0335.png": {"screen": "other", "reread": {
+        "doc_type": "order_detail", "order_number": "0000335"}},
 }
 
 
@@ -265,17 +273,23 @@ def image_model(images: dict[str, dict]):
     """The model double of ``s02d_image_fields`` (one picture per item, skill
     document_image_extract): it reads the step's OWN wiring — the image ref names the picture,
     ``cross_text`` must be the OCR text of that same picture — and answers through
-    :func:`image_extraction`."""
+    :func:`image_extraction`. #2426: also the detail re-read ``s02d4_detail_reread`` (same
+    skill, same wiring); there the entry's ``reread`` values (what the second read sees on the
+    picture) override the first read's."""
     def _model(vars_: dict, step: dict, spec: dict) -> dict:
         from services.runtime.executor import _resolve_value
 
         op = next(o for o in spec["operations"] if o["kind"] == "extract")
-        assert str(step["id"]).startswith("s02d_image_fields"), step["id"]
+        sid = str(step["id"])
+        assert sid.startswith(("s02d_image_fields", "s02d4_detail_reread")), step["id"]
         wired = _resolve_value(step["inputs"], vars_, fail_loud=True)
         name = str(wired["image"]["ref"]).rsplit("/", 1)[-1]
         assert " ".join(str(wired["cross_text"]).split()) == " ".join(
             (ocr_text(images, name) or "").split()), (name, wired["cross_text"])
-        return {"extraction": image_extraction(images, name, op["params"]["fields"],
+        seen = images
+        if sid.startswith("s02d4_detail_reread") and name in images:
+            seen = {**images, name: {**images[name], **(images[name].get("reread") or {})}}
+        return {"extraction": image_extraction(seen, name, op["params"]["fields"],
                                                wired["cross_text"])}
     return _model
 
