@@ -14,7 +14,7 @@ from services.tests._golden_fake_engine import compiled_definition
 from services.tests.test_s3_w2_pack import _fires, _pack, _steps
 
 INC032 = "wf_ams_inc_03_2"
-CONCLUDING = "['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed']"
+CONCLUDING = "['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']"  # #2426
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 
 
@@ -88,7 +88,12 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "large_images_shrunk_by_aegis_are_read_paid_voucher_used": (
             "paid_voucher_used", "PL1.2", "succeeded"),
         "image_not_shrinkable_422_asks_the_requester_again": (
-            "needs_requester", None, "succeeded")}
+            "needs_requester", None, "succeeded"),
+        # #2426 (R-3): one order concluded (voucher used) + one order without its detail image
+        # ⇒ partial: WF-W1-02 for the concluded order (PL of its conclusion), WF-W1-04 asks
+        # for the missing one, in the same run
+        "two_orders_voucher_used_and_detail_missing_partial_w1_02_and_w1_04": (
+            "partial", "PL1.2", "succeeded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -118,7 +123,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.12.0"  # #2420 (as INC-03.1 2.13.0: aegis image shrink); 2.11.0: #2415 (as INC-03.1 2.12.0: near code ⇒ Monitor, other picture named, reply template); 2.10.0: #2383 (as INC-03.1 2.11.0: code by its 23-digit shape, epic TADS-18205, team comment template + Voucher line); 2.9.0: #2368 (code from the picture's OCR text, as INC-03.1 2.10.0); 2.8.0: #2360; 2.7.0: #2354 (picture usable by its read, as INC-03.1 2.8.0); 2.6.1: #2323 (cross_text bound, as INC-03.1 2.7.1); 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
+    assert wf["version"] == "2.13.0"  # #2426; 2.12.0: (detail re-read, partial); #2420 (as INC-03.1 2.13.0: aegis image shrink); 2.11.0: #2415 (as INC-03.1 2.12.0: near code ⇒ Monitor, other picture named, reply template); 2.10.0: #2383 (as INC-03.1 2.11.0: code by its 23-digit shape, epic TADS-18205, team comment template + Voucher line); 2.9.0: #2368 (code from the picture's OCR text, as INC-03.1 2.10.0); 2.8.0: #2360; 2.7.0: #2354 (picture usable by its read, as INC-03.1 2.8.0); 2.6.1: #2323 (cross_text bound, as INC-03.1 2.7.1); 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -131,7 +136,7 @@ def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     assert "wf_ams_w1_04" in reply["params"]["allowed_targets"]
     assert reply["guard"] == (
         "s06c_ticket_decision.decisions.0.check_id in "
-        "['needs_requester', 'no_order_code', 'order_code_invalid'] "
+        "['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] "  # #2426
         "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
     # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action;
     # #2158: every reply keeps the ticket's status (a question / a note, not a conclusion);
@@ -273,6 +278,9 @@ def _ticket(**counts: int) -> dict:
     fact.update(counts)
     kinds = [fact["n_used"], fact["n_unused"], fact["n_not_paid"]]
     fact["n_kinds"] = sum(1 for n in kinds if n > 0)
+    # #2426: s06b partial = a concluded order + an order for the requester, no no_voucher
+    fact["partial"] = 1 if (fact["n_problem"] > 0 and sum(kinds) > 0
+                            and fact["n_no_voucher"] == 0) else 0
     fact["n_orders"] = sum(fact[k] for k in ("n_lookup", "n_fetch", "n_problem",
                                               "n_no_voucher", "n_used", "n_unused", "n_not_paid",
                                               "n_unconfirmed"))
@@ -303,7 +311,10 @@ def test_inc032_ticket_rules_conclude_exactly_once_and_route_as_the_owner_decide
         "not_paid": _ticket(n_not_paid=1),
         "paid_voucher_unused": _ticket(n_unused=1),
         "mixed": _ticket(n_used=1, n_unused=1),
-        "needs_requester": _ticket(n_used=1, n_problem=1),  # an image problem beats the rest
+        "needs_requester": _ticket(n_problem=1),            # an image problem, nothing concluded
+        # #2426 (R-3): a concluded order beside an order for the requester ⇒ partial (both
+        # hand-offs); with a no_voucher order the ticket still asks the requester as before
+        "partial": _ticket(n_used=1, n_problem=1),
         "no_voucher": _ticket(n_used=1, n_no_voucher=1),    # degrade for AMS, no PL guessed
         "lookup_error": _ticket(n_used=1, n_lookup=1),      # voucher_unknown counts as a lookup
         # #2305: a picture read twice that disagrees goes to the Monitor before the requester

@@ -84,7 +84,8 @@
     "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0.",
     "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0.",
     "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0.",
-    "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0."
+    "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
+    "#2426 (2026-11-23, spec ams-inc-03-overlay-detail-partial R-1..R-4, ticket TADS-67497 run_f6e5aad61480481d): INC-03.1 2.14.0 + INC-03.2 2.13.0 (on top of #2420's 2.13.0 / 2.12.0) — (R-1) bước mới s02d3_detail_candidates (column_derive) chọn ảnh cần đọc lại số đơn: ảnh đã đọc được (không chỉ «Trống…»), doc_type không phải transfer / order_detail, hoặc order_detail chưa có số đơn (dữ liệu lẫn read_value trống), và CHỈ khi còn mã đơn của ticket chưa có ảnh chi tiết (detail_codes / missing_codes, cùng luật số cuối suffix_min…suffix_max); bước mới s02d4_detail_reread (document_image_extract@1.1.0, for_each detail_items, on_item_error continue, như s02d2) đọc lại ba trường doc_type + order_number (số đơn góc trên bên trái, kể cả khi nền bị popup / hộp thoại làm tối) + amount (AD-3: ảnh chi tiết chỉ được xác nhận khi có cả số đơn và số tiền; số tiền vẫn chỉ được xác nhận bằng luật hệ thống có sẵn của s04i — khớp tổng tiền đơn hoặc một giao dịch RSA). (R-2) s02e detail_reread / fields_dr: chỉ khi lần đọc lại ra doc_type order_detail VÀ số đơn (bỏ code_strip, 6–9 chữ số) TRÙNG ĐÚNG số cuối một mã đơn của ticket VÀ có số tiền (của lần đọc lại, hoặc của lượt đọc đầu) thì ảnh thành order_detail (evidence source reread_detail; trường OCR không xác nhận ⇒ unverified ⇒ pending ⇒ s04i sys_ok / sys_confirmed như #2360 — không có luật nhận thứ hai); số đơn đúng nhưng không có số tiền ⇒ ảnh giữ nguyên, dòng others nêu dr_no_amount_why thay cho other_why; khác / trống ⇒ ảnh giữ nguyên (others với dòng lý do #2415 R-9); lỗi gọi ⇒ ảnh giữ nguyên + dr_failed_why trong dòng others / missing. (R-3) s06b n_concluded / partial / conclusion_key; s06c luật mới partial (có đơn kết luận được + có đơn cần Requester; INC-03.2 thêm n_no_voucher == 0) trước needs_requester (needs_requester thêm partial == 0, mọi luật vẫn loại trừ nhau); s06d tra ams_w2_conclusions theo conclusion_key (= kết luận paid / not_paid / mixed … của các đơn kết luận được; bảng không đổi); s06d / s06g / s06i (guard + degrade_when_skipped) / s06j nhận partial; s06f concluded_ids (dữ liệu) ⇒ W1-02 chỉ mang đơn kết luận được (ticket_note w102_lines, ảnh bằng chứng w102_rows + w102_phrase, team_comment w102_codes_text), W1-04 chỉ đơn còn thiếu (reply_cause / reply_action vốn chỉ có đơn có lỗi), keep_status giữ nguyên. (R-4, AD-4) s06f reply_result của partial, theo thứ tự: «Đã xác nhận thanh toán của đơn A.» (paid_codes) → «Đơn C khớp ảnh nhưng RSA chưa ghi nhận thanh toán.» (unpaid_codes, unpaid_ids dữ liệu) → «Chưa xác nhận được thanh toán của đơn B.» (ask_codes), câu không có đơn thì bỏ; needs_requester như cũ. (AD-5) INC-03.2 đơn no_voucher + đơn thiếu giữ needs_requester; ghi chú W1-02 của partial chỉ phần đơn đã kết luận. Bước s02d3 / s02d4 thêm tay vào draft (khung) + overlay (giá trị) + finished pack như #2415. pack_version stays 0.7.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3991,6 +3992,7 @@
                 "not_paid": "Chưa ghi nhận thanh toán",
                 "order_code_invalid": "Mã đơn không hợp lệ",
                 "paid": "Đã ghi nhận thanh toán",
+                "partial": "Kết luận một phần",
                 "read_unconfirmed": "Chưa đọc chắc ảnh",
                 "text_too_long": "Mô tả quá dài",
                 "too_many_codes": "Quá nhiều mã đơn",
@@ -4504,11 +4506,139 @@
               "s02d2_code_reread"
             ],
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1",
+            "id": "s02d3_detail_candidates",
+            "inputs": {
+              "rows": [
+                {
+                  "codes": "${s00b_ticket_facts.rows_derived.0.run_codes}",
+                  "ex": "${s02d_image_fields.items?}",
+                  "read": "${s02c_image_text.rows_derived.0.read_items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "code_strip",
+                  "expr": "'[\\\\s.\\\\-]'"
+                },
+                {
+                  "as": "blank_pattern",
+                  "expr": "'(?i)^\\\\s*(trống\\\\s*([(].*[)])?\\\\s*[.…]*)?\\\\s*$'"
+                },
+                {
+                  "as": "suffix_min",
+                  "expr": "6"
+                },
+                {
+                  "as": "suffix_max",
+                  "expr": "9"
+                },
+                {
+                  "as": "kinds_known",
+                  "expr": "['transfer', 'order_detail']"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "[cell_text(c) for c in (map_value('codes', col, None) or [])]"
+                },
+                {
+                  "as": "shots",
+                  "expr": "[{'idx': k, 'file': cell_text(map_value('file', r, '')), 'ref': cell_text(map_value('ref', r, '')), 'mime': cell_text(map_value('mime', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'kind': cell_text(map_value('doc_type', d, '')), 'number': nb} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for rn in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for nb in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')]]"
+                },
+                {
+                  "as": "detail_codes",
+                  "expr": "[t for t in col['ticket_codes'] if len([s for s in col['shots'] if s['ok'] == 1 and s['kind'] == 'order_detail' and regex_match(s['number'], '^[0-9]+$') and len(s['number']) >= col['suffix_min'] and len(s['number']) <= col['suffix_max'] and t[-len(s['number']):] == s['number']]) > 0]"
+                },
+                {
+                  "as": "missing_codes",
+                  "expr": "[t for t in col['ticket_codes'] if t not in col['detail_codes']]"
+                },
+                {
+                  "as": "detail_items",
+                  "expr": "[{'idx': s['idx'], 'file': s['file'], 'ref': s['ref'], 'mime': s['mime'], 'text': s['text']} for s in col['shots'] if len(col['missing_codes']) > 0 and s['ok'] == 1 and s['ref'] != '' and not regex_match(s['text'], col['blank_pattern']) and (s['kind'] not in col['kinds_known'] or (s['kind'] == 'order_detail' and s['number'] == ''))]"
+                },
+                {
+                  "as": "detail_count",
+                  "expr": "len(col['detail_items'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
+            "title": "Ảnh cần đọc lại số đơn: ảnh loại khác hoặc ảnh chi tiết đơn chưa có số đơn, chỉ khi còn đơn của ticket chưa có ảnh chi tiết đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d3_detail_candidates"
+            ],
+            "for_each": {
+              "as": "det",
+              "max_items": 50,
+              "on_item_error": "continue",
+              "over": "${s02d3_detail_candidates.rows_derived.0.detail_items}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02d3_detail_candidates.rows_derived.0.detail_count or 0) > 0 and det and det.ref",
+            "id": "s02d4_detail_reread",
+            "inputs": {
+              "cross_text": "${det.text}",
+              "image": {
+                "mime": "${det.mime}",
+                "ref": "${det.ref}"
+              }
+            },
+            "params": {
+              "fields": [
+                {
+                  "instruction": "Loại màn hình trong ảnh. order_detail = màn \"Chi tiết đơn hàng\" của hệ thống RSA Ecom (số đơn ở góc trên bên trái cạnh trạng thái đơn, danh sách sản phẩm, dòng \"Tổng cộng\"), kể cả khi một popup / hộp thoại (ví dụ \"Phương thức thanh toán\") đè lên và phần nền phía sau bị làm tối. transfer = màn giao dịch chuyển khoản / QR / ví của ngân hàng hoặc ví điện tử. other = ảnh khác. Không chắc thì để trống",
+                  "name": "doc_type",
+                  "options": [
+                    "transfer",
+                    "order_detail",
+                    "other"
+                  ],
+                  "type": "enum"
+                },
+                {
+                  "cross_check": true,
+                  "instruction": "Chỉ với màn \"Chi tiết đơn hàng\" của hệ thống RSA Ecom: số đơn ở góc trên bên trái màn (dãy chữ số đứng đầu màn, cạnh trạng thái đơn), kể cả khi số đó nằm trên phần nền bị popup / hộp thoại làm tối. Đọc thật kỹ, chép đúng từng chữ số như trên ảnh; ảnh khác hoặc không thấy rõ thì để trống",
+                  "name": "order_number",
+                  "type": "code"
+                },
+                {
+                  "cross_check": true,
+                  "instruction": "Chỉ với màn \"Chi tiết đơn hàng\" của hệ thống RSA Ecom: số tiền ở dòng \"Tổng cộng\" (KHÔNG lấy \"Tổng tiền ban đầu\", đơn giá hay thành tiền từng dòng); dòng đó bị popup / hộp thoại che thì lấy số tiền thanh toán hiện trên popup. Chép nguyên văn như trên ảnh kể cả dấu phân cách; KHÔNG lấy số dư, số tài khoản hay số điện thoại; không có thì để trống",
+                  "name": "amount",
+                  "type": "string"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#2.4",
+            "title": "Đọc lại loại màn, số đơn góc trái và số tiền (kể cả nền bị popup làm tối) trên chính ảnh (vision tự host); chỉ nhận khi số đơn trùng đúng số cuối một mã đơn của ticket và có số tiền",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d4_detail_reread"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.go == 1",
             "id": "s02e_image_rows",
             "inputs": {
               "rows": [
                 {
                   "codes": "${s00b_ticket_facts.rows_derived.0.run_codes}",
+                  "dr": "${s02d4_detail_reread.items?}",
+                  "dr_items": "${s02d3_detail_candidates.rows_derived.0.detail_items?}",
+                  "dr_report": "${s02d4_detail_reread.report?}",
                   "ex": "${s02d_image_fields.items?}",
                   "fetch_failed": "${s02c_image_text.rows_derived.0.fetch_failed?}",
                   "near_items": "${s02c_image_text.rows_derived.0.near_items?}",
@@ -4628,8 +4758,24 @@
                   "expr": "[{'file': cell_text(map_value('file', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'd': ({**d0, 'order_code': rc[0]} if len(rc) > 0 else d0), 'ev': ({**v0, 'order_code': {'status': 'verified', 'reason': '', 'source': 'reread', 'source_span': None}} if len(rc) > 0 else v0), 'reread': 1 if len(rc) > 0 else 0, 'size': map_value('image', e, {}) or {}} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d0 in [map_value('data', e, {}) or {}] for v0 in [map_value('evidence', e, {}) or {}] for rc in [[q['value'] for q in col['reread'] if q['idx'] == k and q['match'] == 1 and x and cell_text(map_value('order_code', d0, '')) == '' and cell_text(map_value('status', map_value('order_code', v0, {}) or {}, '')) != 'unverified' and cell_text(map_value('doc_type', d0, '')) in col['code_near_kinds']][:1]]]"
                 },
                 {
+                  "as": "dr_failed_why",
+                  "expr": "' (đọc lại số đơn trên ảnh lỗi — lỗi hệ thống)'"
+                },
+                {
+                  "as": "dr_no_amount_why",
+                  "expr": "[' đọc lại thấy số đơn ', ' nhưng chưa thấy số tiền nên chưa nhận là ảnh chi tiết đơn hàng']"
+                },
+                {
+                  "as": "detail_reread",
+                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'type': tp, 'value': v, 'ev': ev, 'amt': am, 'amt_ev': aev, 'hit': 1 if tp == 'order_detail' and regex_match(v, '^[0-9]+$') and len(v) >= col['suffix_min'] and len(v) <= col['suffix_max'] and len([t for t in col['ticket_codes'] if t[-len(v):] == v]) > 0 else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('dr_items', col, None) or [], (map_value('dr', col, None) or []) + [None] * len(map_value('dr_items', col, None) or []), (map_value('dr_report', col, None) or []) + [None] * len(map_value('dr_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for aev in [map_value('amount', map_value('evidence', e, {}) or {}, {}) or {}] for tp in [cell_text(map_value('doc_type', d, ''))] for raw in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for v in [join_text([ch for ch in raw[:50] if not regex_match(ch, col['code_strip'])], '')] for am in [(cell_text(map_value('amount', d, '')) or cell_text(map_value('read_value', aev, '')) or cell_text(map_value('offered_value', aev, '')))[:100]]]"
+                },
+                {
+                  "as": "fields_dr",
+                  "expr": "[{**f, 'd': ({**f['d'], 'doc_type': 'order_detail', 'order_number': (q['value'] if cell_text(map_value('status', q['ev'], '')) == 'verified' else ''), 'amount': ((q['amt'] if cell_text(map_value('status', q['amt_ev'], '')) == 'verified' else '') if q['amt'] != '' else cell_text(map_value('amount', f['d'], '')))} if tk == 1 else f['d']), 'ev': ({**f['ev'], 'doc_type': {'status': 'verified', 'reason': '', 'source': 'reread_detail', 'source_span': None}, 'order_number': {**q['ev'], 'read_value': q['value'], 'source': 'reread_detail'}, 'amount': ({**q['amt_ev'], 'read_value': q['amt'], 'source': 'reread_detail'} if q['amt'] != '' else (map_value('amount', f['ev'], {}) or {}))} if tk == 1 else f['ev']), 'dr_note': (col['dr_failed_why'] if len([z for z in col['detail_reread'] if z['idx'] == k and z['failed'] == 1]) > 0 else ''), 'dr_why': ((col['dr_no_amount_why'][0] + q['value'] + col['dr_no_amount_why'][1]) if q and tk == 0 else '')} for k, f in enumerate(col['fields_read']) for hs in [[z for z in col['detail_reread'] if z['idx'] == k and z['hit'] == 1 and z['failed'] == 0][:1]] for q in [hs[0] if len(hs) > 0 else None] for oa in [1 if cell_text(map_value('amount', f['d'], '')) != '' or cell_text(map_value('status', map_value('amount', f['ev'], {}) or {}, '')) == 'unverified' else 0] for tk in [1 if q and (q['amt'] != '' or oa == 1) else 0]]"
+                },
+                {
                   "as": "fields_raw",
-                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_read'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ls in [split_text(f['text'][:col['scan_chars']], '\\n')] for rs in [[r for ln in ls for r in regex_findall(ln, col['run_long'])] + [t + ' ' + h for a, b in zip(ls, ls[1:]) for t in [regex_extract(a, col['run_tail'])] for h in [regex_extract(b, col['run_head'])] if t != '' and h != '']] for cs in [[c for r in rs if len(r) <= 200 for c in [join_text([ch for ch in r if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for us in [[v for k, v in enumerate(cs) if v not in cs[:k]]] for ts in [[v for v in us if v in col['ticket_codes']]] for vs in [ts if len(ts) > 0 else us] if len(vs) == 1]]]"
+                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_dr'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ls in [split_text(f['text'][:col['scan_chars']], '\\n')] for rs in [[r for ln in ls for r in regex_findall(ln, col['run_long'])] + [t + ' ' + h for a, b in zip(ls, ls[1:]) for t in [regex_extract(a, col['run_tail'])] for h in [regex_extract(b, col['run_head'])] if t != '' and h != '']] for cs in [[c for r in rs if len(r) <= 200 for c in [join_text([ch for ch in r if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for us in [[v for k, v in enumerate(cs) if v not in cs[:k]]] for ts in [[v for v in us if v in col['ticket_codes']]] for vs in [ts if len(ts) > 0 else us] if len(vs) == 1]]]"
                 },
                 {
                   "as": "low",
@@ -4661,7 +4807,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'fields': fs, 'small': sm, 'text': map_value(i['kind'], col['kind_labels'], 'Ảnh') + ' ' + i['file'] + ' chưa thấy ' + join_text([map_value(fn, col['field_labels'], fn) for fn in fs], ' và ')} for i, f, sm in zip(col['images'], col['fields_raw'], col['small']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] not in col['uc_files'] for fs in [[fn for fn in col['need'][i['kind']] if cell_text(map_value(fn, f['d'], '')) == '' and cell_text(map_value('status', map_value(fn, f['ev'], {}) or {}, '')) != 'unverified']] if len(fs) > 0]"
+                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'fields': fs, 'small': sm, 'text': map_value(i['kind'], col['kind_labels'], 'Ảnh') + ' ' + i['file'] + ' chưa thấy ' + join_text([map_value(fn, col['field_labels'], fn) for fn in fs], ' và ') + cell_text(map_value('dr_note', f, ''))} for i, f, sm in zip(col['images'], col['fields_raw'], col['small']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] not in col['uc_files'] for fs in [[fn for fn in col['need'][i['kind']] if cell_text(map_value(fn, f['d'], '')) == '' and cell_text(map_value('status', map_value(fn, f['ev'], {}) or {}, '')) != 'unverified']] if len(fs) > 0]"
                 },
                 {
                   "as": "usable",
@@ -4685,7 +4831,7 @@
                 },
                 {
                   "as": "others",
-                  "expr": "[{'file': i['file'], 'kind': 'other', 'text': 'Ảnh ' + i['file'] + col['other_why']} for i in col['images'] if i['ex'] == 1 and i['low'] == 0 and i['kind'] not in col['need'] and i['file'] not in col['uc_files']]"
+                  "expr": "[{'file': i['file'], 'kind': 'other', 'text': 'Ảnh ' + i['file'] + (cell_text(map_value('dr_why', f, '')) or col['other_why']) + cell_text(map_value('dr_note', f, ''))} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] not in col['need'] and i['file'] not in col['uc_files']]"
                 },
                 {
                   "as": "others_count",
@@ -5581,6 +5727,18 @@
                 {
                   "as": "ready",
                   "expr": "1 if col['n_codes'] > 0 and col['codes_over'] == 0 and col['has_monitor'] == 1 and col['n_images'] > 0 and col['images_over'] == 0 else 0"
+                },
+                {
+                  "as": "n_concluded",
+                  "expr": "col['n_paid'] + col['n_not_paid']"
+                },
+                {
+                  "as": "partial",
+                  "expr": "1 if col['n_problem'] > 0 and col['n_concluded'] > 0 else 0"
+                },
+                {
+                  "as": "conclusion_key",
+                  "expr": "'mixed' if col['n_paid'] > 0 and col['n_not_paid'] > 0 else 'paid' if col['n_paid'] > 0 else 'not_paid' if col['n_not_paid'] > 0 else ''"
                 }
               ]
             },
@@ -5838,6 +5996,48 @@
                       "column": "n_unconfirmed",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "partial",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "partial",
+                  "reason": "Kết luận một phần — có đơn đã khớp đủ bằng chứng và kết luận được theo RSA, và có đơn chưa đủ bằng chứng cần Requester bổ sung; đơn kết luận được chuyển WF-W1-02 (PL + đội theo kết luận của các đơn đó), đơn còn thiếu chuyển WF-W1-04 hỏi Requester (giữ nguyên trạng thái ticket) trong cùng lượt",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ready",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "n_lookup",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_problem",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_fetch",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_unconfirmed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "partial",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "needs_requester",
@@ -6001,7 +6201,7 @@
             "depends_on": [
               "s06c_ticket_decision"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed']",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial']",
             "id": "s06d_conclusion",
             "inputs": {
               "reference": "${table.ams_w2_conclusions}",
@@ -6011,7 +6211,7 @@
               "left_on": [
                 "use_case",
                 "project",
-                "check_id"
+                "conclusion_key"
               ],
               "right_on": [
                 "use_case",
@@ -6086,19 +6286,30 @@
                   "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
+                  "decision_key": "${s06c_ticket_decision.decisions.0.conclusion_key?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                   "fields": "${s06e_order_lines.rows_derived.*.requester_field?}",
                   "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor?}",
                   "image_lines": "${s06e_order_lines.rows_derived.*.image_line?}",
                   "note_lines": "${s06e_order_lines.rows_derived.*.note_line?}",
+                  "order_checks": "${s06e_order_lines.rows_derived.*.check_id?}",
+                  "order_codes": "${s06e_order_lines.rows_derived.*.orderCode?}",
+                  "order_rows": "${s06e_order_lines.rows_derived?}",
                   "others_text": "${s02e_image_rows.rows_derived.0.others_text?}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                   "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
                   "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
-                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}"
+                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
+                  "concluded_checks": [
+                    "paid",
+                    "not_paid"
+                  ],
+                  "unpaid_checks": [
+                    "not_paid"
+                  ]
                 }
               ]
             },
@@ -6106,12 +6317,64 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "concluded_ids",
+                  "expr": "[cell_text(x) for x in (col['concluded_checks'] or [])]"
+                },
+                {
                   "as": "lines",
                   "expr": "[cell_text(x) for x in (col['note_lines'] or []) if cell_text(x) != '']"
                 },
                 {
+                  "as": "part",
+                  "expr": "1 if cell_text(col['decision']) == 'partial' else 0"
+                },
+                {
+                  "as": "order_ids",
+                  "expr": "[cell_text(x) for x in (map_value('order_checks', col, None) or [])]"
+                },
+                {
+                  "as": "order_list",
+                  "expr": "[cell_text(x) for x in (map_value('order_codes', col, None) or [])]"
+                },
+                {
+                  "as": "done_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i in col['concluded_ids']]"
+                },
+                {
+                  "as": "ask_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i not in col['concluded_ids']]"
+                },
+                {
+                  "as": "unpaid_ids",
+                  "expr": "[cell_text(x) for x in (col['unpaid_checks'] or [])]"
+                },
+                {
+                  "as": "paid_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i in col['concluded_ids'] and i not in col['unpaid_ids']]"
+                },
+                {
+                  "as": "unpaid_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i in col['concluded_ids'] and i in col['unpaid_ids']]"
+                },
+                {
+                  "as": "w102_lines",
+                  "expr": "[cell_text(x) for x, i in zip(col['note_lines'] or [], col['order_ids']) if cell_text(x) != '' and i in col['concluded_ids']] if col['part'] == 1 else col['lines']"
+                },
+                {
+                  "as": "w102_rows",
+                  "expr": "[r for r in ((map_value('order_rows', col, None) if map_value('__kind__', map_value('order_rows', col, None) or {}, '') == '' else map_value('records', map_value('order_rows', col, None), [])) or []) if cell_text(map_value('check_id', r, '')) in col['concluded_ids']] if col['part'] == 1 else ((map_value('order_rows', col, None) if map_value('__kind__', map_value('order_rows', col, None) or {}, '') == '' else map_value('records', map_value('order_rows', col, None), [])) or [])"
+                },
+                {
+                  "as": "w102_phrase",
+                  "expr": "('đơn ' + join_text(col['done_codes'], ', ')) if col['part'] == 1 else cell_text(map_value('codes_phrase', col, ''))"
+                },
+                {
+                  "as": "w102_codes_text",
+                  "expr": "join_text(col['done_codes'], ', ') if col['part'] == 1 else cell_text(map_value('codes_text', col, ''))"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + (('\\nXác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '') + (('\\nẢnh chưa xác định loại: ' + cell_text(map_value('others_text', col, ''))) if cell_text(map_value('others_text', col, '')) != '' else '')"
+                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['w102_lines'], '\\n')) if len(col['w102_lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if col['part'] == 0 and cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if col['part'] == 0 and cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if col['part'] == 0 and cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + (('\\nXác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '') + (('\\nẢnh chưa xác định loại: ' + cell_text(map_value('others_text', col, ''))) if col['part'] == 0 and cell_text(map_value('others_text', col, '')) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -6127,7 +6390,7 @@
                 },
                 {
                   "as": "reply_greeting",
-                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if cell_text(col['decision']) in ['needs_requester', 'no_order_code', 'order_code_invalid'] else ''"
+                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if cell_text(col['decision']) in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] else ''"
                 },
                 {
                   "as": "wrong",
@@ -6155,15 +6418,15 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
+                  "expr": "(join_text((['Đã xác nhận thanh toán của đơn ' + join_text(col['paid_codes'], ', ') + '.'] if len(col['paid_codes']) > 0 else []) + (['Đơn ' + join_text(col['unpaid_codes'], ', ') + ' khớp ảnh nhưng RSA chưa ghi nhận thanh toán.'] if len(col['unpaid_codes']) > 0 else []) + (['Chưa xác nhận được thanh toán của đơn ' + join_text(col['ask_codes'], ', ') + '.'] if len(col['ask_codes']) > 0 else []), ' ') if col['part'] == 1 else ('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.')) if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((('Còn thiếu hoặc lệch bằng chứng của từng đơn:\\n' + join_text(col['reply_lines'], '\\n')) if len(col['reply_lines']) > 0 else ('Có ảnh đính kèm chưa rõ nét, chưa đủ bằng chứng của đơn.' if cell_text(col['unusable_text']) != '' else ''))) if cell_text(col['decision']) == 'needs_requester' else ('Mô tả ticket chưa có mã đơn hàng (23 chữ số); mã đơn chỉ được đọc trong mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else (('Mã đơn hàng trong mô tả ticket (' + cell_text(map_value('bad_codes_text', col, '')) + ') không hợp lệ: mã đơn Long Châu gồm đúng 23 chữ số.') if cell_text(col['decision']) == 'order_code_invalid' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
+                  "expr": "((('Còn thiếu hoặc lệch bằng chứng của từng đơn:\\n' + join_text(col['reply_lines'], '\\n')) if len(col['reply_lines']) > 0 else ('Có ảnh đính kèm chưa rõ nét, chưa đủ bằng chứng của đơn.' if cell_text(col['unusable_text']) != '' else ''))) if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Mô tả ticket chưa có mã đơn hàng (23 chữ số); mã đơn chỉ được đọc trong mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else (('Mã đơn hàng trong mô tả ticket (' + cell_text(map_value('bad_codes_text', col, '')) + ') không hợp lệ: mã đơn Long Châu gồm đúng 23 chữ số.') if cell_text(col['decision']) == 'order_code_invalid' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "(('Nhờ anh/chị ' + join_text(col['reply_asks'] + ([cell_text(col['unusable_text'])] if cell_text(col['unusable_text']) != '' else []), ' và ') + '.') if len(col['reply_asks']) > 0 or cell_text(col['unusable_text']) != '' else '') if cell_text(col['decision']) == 'needs_requester' else ('Nhờ anh/chị bổ sung mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else ('Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
+                  "expr": "(('Nhờ anh/chị ' + join_text(col['reply_asks'] + ([cell_text(col['unusable_text'])] if cell_text(col['unusable_text']) != '' else []), ' và ') + '.') if len(col['reply_asks']) > 0 or cell_text(col['unusable_text']) != '' else '') if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Nhờ anh/chị bổ sung mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else ('Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "team_ids",
@@ -6183,7 +6446,7 @@
                 },
                 {
                   "as": "team_comment",
-                  "expr": "join_text([col['team_text']['greeting'], '- Kênh bán hàng: ' + col['team_text']['channel'], '- Mã đơn hàng: ' + cell_text(map_value('codes_text', col, '')), col['voucher_line'], '- Hiện tượng: ' + col['team_text']['symptom'], '- ' + col['team_text']['attached'], col['team_text']['thanks']], '\\n') if cell_text(col['decision']) in col['team_ids'] else ''"
+                  "expr": "join_text([col['team_text']['greeting'], '- Kênh bán hàng: ' + col['team_text']['channel'], '- Mã đơn hàng: ' + col['w102_codes_text'], col['voucher_line'], '- Hiện tượng: ' + col['team_text']['symptom'], '- ' + col['team_text']['attached'], col['team_text']['thanks']], '\\n') if cell_text(col['decision']) in col['team_ids'] or (col['part'] == 1 and cell_text(map_value('decision_key', col, '')) in col['team_ids']) else ''"
                 }
               ]
             },
@@ -6199,13 +6462,34 @@
             "depends_on": [
               "s06f_ticket_text"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed']",
+            "id": "s06f2_w102_rows",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial']",
+            "inputs": {
+              "rows": "${s06f_ticket_text.rows_derived}"
+            },
+            "params": {
+              "carry": [],
+              "column": "w102_rows"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.1#6.7",
+            "title": "Các dòng đơn đưa vào ảnh bằng chứng kết luận (ticket trộn: chỉ đơn đã kết luận; #2426)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f2_w102_rows"
+            ],
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial']",
             "id": "s06g_evidence",
             "inputs": {
               "filename": "payment-check-${run_id}.png",
-              "rows": "${s06e_order_lines.rows_derived}",
+              "rows": "${s06f2_w102_rows.rows_unnested}",
               "source_note": "",
-              "title": "Kết quả kiểm tra thanh toán ${s00b_ticket_facts.rows_derived.0.codes_phrase}"
+              "title": "Kết quả kiểm tra thanh toán ${s06f_ticket_text.rows_derived.0.w102_phrase}"
             },
             "params": {
               "column_map": [
@@ -6302,7 +6586,7 @@
               "cases": [
                 {
                   "reason": "Không tra được PL + đội cho kết luận ${s06c_ticket_decision.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-                  "when": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed'] and not pl and not s06d_conclusion.rows_mapped.0.pl"
+                  "when": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial'] and not pl and not s06d_conclusion.rows_mapped.0.pl"
                 },
                 {
                   "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
@@ -6310,12 +6594,12 @@
                 }
               ],
               "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-              "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid', 'not_paid', 'mixed'] and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1"
+              "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid', 'not_paid', 'mixed', 'partial'] and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1"
             },
             "depends_on": [
               "s06h_result"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed'] and (pl or s06d_conclusion.rows_mapped.0.pl)",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial'] and (pl or s06d_conclusion.rows_mapped.0.pl)",
             "id": "s06i_handoff",
             "params": {
               "allowed_targets": [
@@ -6362,12 +6646,12 @@
                 }
               ],
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
-              "unless": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed']"
+              "unless": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial']"
             },
             "depends_on": [
               "s06i_handoff"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
             "id": "s06j_handoff",
             "params": {
               "allowed_targets": [
@@ -6433,7 +6717,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.13.0"
+      "version": "2.14.0"
     },
     {
       "data_classes": [
@@ -7022,6 +7306,7 @@
                 "order_code_invalid": "Mã đơn không hợp lệ",
                 "paid_voucher_unused": "Đã ghi nhận thanh toán, voucher chưa dùng",
                 "paid_voucher_used": "Đã ghi nhận thanh toán, voucher đã dùng",
+                "partial": "Kết luận một phần",
                 "read_unconfirmed": "Chưa đọc chắc ảnh",
                 "text_too_long": "Mô tả quá dài",
                 "too_many_codes": "Quá nhiều mã đơn",
@@ -7535,11 +7820,139 @@
               "s02d2_code_reread"
             ],
             "guard": "s00b_ticket_facts.rows_derived.0.go == 1",
+            "id": "s02d3_detail_candidates",
+            "inputs": {
+              "rows": [
+                {
+                  "codes": "${s00b_ticket_facts.rows_derived.0.run_codes}",
+                  "ex": "${s02d_image_fields.items?}",
+                  "read": "${s02c_image_text.rows_derived.0.read_items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "code_strip",
+                  "expr": "'[\\\\s.\\\\-]'"
+                },
+                {
+                  "as": "blank_pattern",
+                  "expr": "'(?i)^\\\\s*(trống\\\\s*([(].*[)])?\\\\s*[.…]*)?\\\\s*$'"
+                },
+                {
+                  "as": "suffix_min",
+                  "expr": "6"
+                },
+                {
+                  "as": "suffix_max",
+                  "expr": "9"
+                },
+                {
+                  "as": "kinds_known",
+                  "expr": "['transfer', 'order_detail']"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "[cell_text(c) for c in (map_value('codes', col, None) or [])]"
+                },
+                {
+                  "as": "shots",
+                  "expr": "[{'idx': k, 'file': cell_text(map_value('file', r, '')), 'ref': cell_text(map_value('ref', r, '')), 'mime': cell_text(map_value('mime', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'kind': cell_text(map_value('doc_type', d, '')), 'number': nb} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for rn in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for nb in [join_text([c for c in rn[:50] if not regex_match(c, col['code_strip'])], '')]]"
+                },
+                {
+                  "as": "detail_codes",
+                  "expr": "[t for t in col['ticket_codes'] if len([s for s in col['shots'] if s['ok'] == 1 and s['kind'] == 'order_detail' and regex_match(s['number'], '^[0-9]+$') and len(s['number']) >= col['suffix_min'] and len(s['number']) <= col['suffix_max'] and t[-len(s['number']):] == s['number']]) > 0]"
+                },
+                {
+                  "as": "missing_codes",
+                  "expr": "[t for t in col['ticket_codes'] if t not in col['detail_codes']]"
+                },
+                {
+                  "as": "detail_items",
+                  "expr": "[{'idx': s['idx'], 'file': s['file'], 'ref': s['ref'], 'mime': s['mime'], 'text': s['text']} for s in col['shots'] if len(col['missing_codes']) > 0 and s['ok'] == 1 and s['ref'] != '' and not regex_match(s['text'], col['blank_pattern']) and (s['kind'] not in col['kinds_known'] or (s['kind'] == 'order_detail' and s['number'] == ''))]"
+                },
+                {
+                  "as": "detail_count",
+                  "expr": "len(col['detail_items'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
+            "title": "Ảnh cần đọc lại số đơn: ảnh loại khác hoặc ảnh chi tiết đơn chưa có số đơn, chỉ khi còn đơn của ticket chưa có ảnh chi tiết đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d3_detail_candidates"
+            ],
+            "for_each": {
+              "as": "det",
+              "max_items": 50,
+              "on_item_error": "continue",
+              "over": "${s02d3_detail_candidates.rows_derived.0.detail_items}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.go == 1 and (s02d3_detail_candidates.rows_derived.0.detail_count or 0) > 0 and det and det.ref",
+            "id": "s02d4_detail_reread",
+            "inputs": {
+              "cross_text": "${det.text}",
+              "image": {
+                "mime": "${det.mime}",
+                "ref": "${det.ref}"
+              }
+            },
+            "params": {
+              "fields": [
+                {
+                  "instruction": "Loại màn hình trong ảnh. order_detail = màn \"Chi tiết đơn hàng\" của hệ thống RSA Ecom (số đơn ở góc trên bên trái cạnh trạng thái đơn, danh sách sản phẩm, dòng \"Tổng cộng\"), kể cả khi một popup / hộp thoại (ví dụ \"Phương thức thanh toán\") đè lên và phần nền phía sau bị làm tối. transfer = màn giao dịch chuyển khoản / QR / ví của ngân hàng hoặc ví điện tử. other = ảnh khác. Không chắc thì để trống",
+                  "name": "doc_type",
+                  "options": [
+                    "transfer",
+                    "order_detail",
+                    "other"
+                  ],
+                  "type": "enum"
+                },
+                {
+                  "cross_check": true,
+                  "instruction": "Chỉ với màn \"Chi tiết đơn hàng\" của hệ thống RSA Ecom: số đơn ở góc trên bên trái màn (dãy chữ số đứng đầu màn, cạnh trạng thái đơn), kể cả khi số đó nằm trên phần nền bị popup / hộp thoại làm tối. Đọc thật kỹ, chép đúng từng chữ số như trên ảnh; ảnh khác hoặc không thấy rõ thì để trống",
+                  "name": "order_number",
+                  "type": "code"
+                },
+                {
+                  "cross_check": true,
+                  "instruction": "Chỉ với màn \"Chi tiết đơn hàng\" của hệ thống RSA Ecom: số tiền ở dòng \"Tổng cộng\" (KHÔNG lấy \"Tổng tiền ban đầu\", đơn giá hay thành tiền từng dòng); dòng đó bị popup / hộp thoại che thì lấy số tiền thanh toán hiện trên popup. Chép nguyên văn như trên ảnh kể cả dấu phân cách; KHÔNG lấy số dư, số tài khoản hay số điện thoại; không có thì để trống",
+                  "name": "amount",
+                  "type": "string"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#2.4",
+            "title": "Đọc lại loại màn, số đơn góc trái và số tiền (kể cả nền bị popup làm tối) trên chính ảnh (vision tự host); chỉ nhận khi số đơn trùng đúng số cuối một mã đơn của ticket và có số tiền",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d4_detail_reread"
+            ],
+            "guard": "s00b_ticket_facts.rows_derived.0.go == 1",
             "id": "s02e_image_rows",
             "inputs": {
               "rows": [
                 {
                   "codes": "${s00b_ticket_facts.rows_derived.0.run_codes}",
+                  "dr": "${s02d4_detail_reread.items?}",
+                  "dr_items": "${s02d3_detail_candidates.rows_derived.0.detail_items?}",
+                  "dr_report": "${s02d4_detail_reread.report?}",
                   "ex": "${s02d_image_fields.items?}",
                   "fetch_failed": "${s02c_image_text.rows_derived.0.fetch_failed?}",
                   "near_items": "${s02c_image_text.rows_derived.0.near_items?}",
@@ -7659,8 +8072,24 @@
                   "expr": "[{'file': cell_text(map_value('file', r, '')), 'text': cell_text(map_value('text', r, '')), 'ok': 1 if x else 0, 'd': ({**d0, 'order_code': rc[0]} if len(rc) > 0 else d0), 'ev': ({**v0, 'order_code': {'status': 'verified', 'reason': '', 'source': 'reread', 'source_span': None}} if len(rc) > 0 else v0), 'reread': 1 if len(rc) > 0 else 0, 'size': map_value('image', e, {}) or {}} for k, r, x in zip(range(len(col['read'] or [])), col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}] for d0 in [map_value('data', e, {}) or {}] for v0 in [map_value('evidence', e, {}) or {}] for rc in [[q['value'] for q in col['reread'] if q['idx'] == k and q['match'] == 1 and x and cell_text(map_value('order_code', d0, '')) == '' and cell_text(map_value('status', map_value('order_code', v0, {}) or {}, '')) != 'unverified' and cell_text(map_value('doc_type', d0, '')) in col['code_near_kinds']][:1]]]"
                 },
                 {
+                  "as": "dr_failed_why",
+                  "expr": "' (đọc lại số đơn trên ảnh lỗi — lỗi hệ thống)'"
+                },
+                {
+                  "as": "dr_no_amount_why",
+                  "expr": "[' đọc lại thấy số đơn ', ' nhưng chưa thấy số tiền nên chưa nhận là ảnh chi tiết đơn hàng']"
+                },
+                {
+                  "as": "detail_reread",
+                  "expr": "[{'idx': q['idx'], 'file': cell_text(q['file']), 'type': tp, 'value': v, 'ev': ev, 'amt': am, 'amt_ev': aev, 'hit': 1 if tp == 'order_detail' and regex_match(v, '^[0-9]+$') and len(v) >= col['suffix_min'] and len(v) <= col['suffix_max'] and len([t for t in col['ticket_codes'] if t[-len(v):] == v]) > 0 else 0, 'failed': 1 if x == None or cell_text(map_value('status', rp, '')) == 'failed' else 0} for q, x, rp in zip(map_value('dr_items', col, None) or [], (map_value('dr', col, None) or []) + [None] * len(map_value('dr_items', col, None) or []), (map_value('dr_report', col, None) or []) + [None] * len(map_value('dr_items', col, None) or [])) for e in [map_value('extraction', x, {}) or {}] for d in [map_value('data', e, {}) or {}] for ev in [map_value('order_number', map_value('evidence', e, {}) or {}, {}) or {}] for aev in [map_value('amount', map_value('evidence', e, {}) or {}, {}) or {}] for tp in [cell_text(map_value('doc_type', d, ''))] for raw in [cell_text(map_value('order_number', d, '')) or cell_text(map_value('read_value', ev, '')) or cell_text(map_value('offered_value', ev, ''))] for v in [join_text([ch for ch in raw[:50] if not regex_match(ch, col['code_strip'])], '')] for am in [(cell_text(map_value('amount', d, '')) or cell_text(map_value('read_value', aev, '')) or cell_text(map_value('offered_value', aev, '')))[:100]]]"
+                },
+                {
+                  "as": "fields_dr",
+                  "expr": "[{**f, 'd': ({**f['d'], 'doc_type': 'order_detail', 'order_number': (q['value'] if cell_text(map_value('status', q['ev'], '')) == 'verified' else ''), 'amount': ((q['amt'] if cell_text(map_value('status', q['amt_ev'], '')) == 'verified' else '') if q['amt'] != '' else cell_text(map_value('amount', f['d'], '')))} if tk == 1 else f['d']), 'ev': ({**f['ev'], 'doc_type': {'status': 'verified', 'reason': '', 'source': 'reread_detail', 'source_span': None}, 'order_number': {**q['ev'], 'read_value': q['value'], 'source': 'reread_detail'}, 'amount': ({**q['amt_ev'], 'read_value': q['amt'], 'source': 'reread_detail'} if q['amt'] != '' else (map_value('amount', f['ev'], {}) or {}))} if tk == 1 else f['ev']), 'dr_note': (col['dr_failed_why'] if len([z for z in col['detail_reread'] if z['idx'] == k and z['failed'] == 1]) > 0 else ''), 'dr_why': ((col['dr_no_amount_why'][0] + q['value'] + col['dr_no_amount_why'][1]) if q and tk == 0 else '')} for k, f in enumerate(col['fields_read']) for hs in [[z for z in col['detail_reread'] if z['idx'] == k and z['hit'] == 1 and z['failed'] == 0][:1]] for q in [hs[0] if len(hs) > 0 else None] for oa in [1 if cell_text(map_value('amount', f['d'], '')) != '' or cell_text(map_value('status', map_value('amount', f['ev'], {}) or {}, '')) == 'unverified' else 0] for tk in [1 if q and (q['amt'] != '' or oa == 1) else 0]]"
+                },
+                {
                   "as": "fields_raw",
-                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_read'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ls in [split_text(f['text'][:col['scan_chars']], '\\n')] for rs in [[r for ln in ls for r in regex_findall(ln, col['run_long'])] + [t + ' ' + h for a, b in zip(ls, ls[1:]) for t in [regex_extract(a, col['run_tail'])] for h in [regex_extract(b, col['run_head'])] if t != '' and h != '']] for cs in [[c for r in rs if len(r) <= 200 for c in [join_text([ch for ch in r if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for us in [[v for k, v in enumerate(cs) if v not in cs[:k]]] for ts in [[v for v in us if v in col['ticket_codes']]] for vs in [ts if len(ts) > 0 else us] if len(vs) == 1]]]"
+                  "expr": "[{**f, 'd': {**f['d'], **dict([(x['field'], x['value']) for x in xs])}, 'ev': {**f['ev'], **dict([(x['field'], {'status': 'verified', 'reason': '', 'source': 'ocr_extract', 'source_span': None}) for x in xs])}, 'extracted': [x['field'] for x in xs]} for f in col['fields_dr'] for kd in [cell_text(map_value('doc_type', f['d'], ''))] for xs in [[{'field': rl['field'], 'value': vs[0]} for rl in col['ocr_extract'] if kd in rl['kinds'] and cell_text(map_value(rl['field'], f['d'], '')) == '' and cell_text(map_value('status', map_value(rl['field'], f['ev'], {}) or {}, '')) != 'unverified' for ls in [split_text(f['text'][:col['scan_chars']], '\\n')] for rs in [[r for ln in ls for r in regex_findall(ln, col['run_long'])] + [t + ' ' + h for a, b in zip(ls, ls[1:]) for t in [regex_extract(a, col['run_tail'])] for h in [regex_extract(b, col['run_head'])] if t != '' and h != '']] for cs in [[c for r in rs if len(r) <= 200 for c in [join_text([ch for ch in r if not regex_match(ch, col['code_strip'])], '')] if regex_match(c, rl['pattern'])]] for us in [[v for k, v in enumerate(cs) if v not in cs[:k]]] for ts in [[v for v in us if v in col['ticket_codes']]] for vs in [ts if len(ts) > 0 else us] if len(vs) == 1]]]"
                 },
                 {
                   "as": "low",
@@ -7692,7 +8121,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'fields': fs, 'small': sm, 'text': map_value(i['kind'], col['kind_labels'], 'Ảnh') + ' ' + i['file'] + ' chưa thấy ' + join_text([map_value(fn, col['field_labels'], fn) for fn in fs], ' và ')} for i, f, sm in zip(col['images'], col['fields_raw'], col['small']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] not in col['uc_files'] for fs in [[fn for fn in col['need'][i['kind']] if cell_text(map_value(fn, f['d'], '')) == '' and cell_text(map_value('status', map_value(fn, f['ev'], {}) or {}, '')) != 'unverified']] if len(fs) > 0]"
+                  "expr": "[{'file': i['file'], 'kind': i['kind'], 'fields': fs, 'small': sm, 'text': map_value(i['kind'], col['kind_labels'], 'Ảnh') + ' ' + i['file'] + ' chưa thấy ' + join_text([map_value(fn, col['field_labels'], fn) for fn in fs], ' và ') + cell_text(map_value('dr_note', f, ''))} for i, f, sm in zip(col['images'], col['fields_raw'], col['small']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] in col['need'] and i['file'] not in col['uc_files'] for fs in [[fn for fn in col['need'][i['kind']] if cell_text(map_value(fn, f['d'], '')) == '' and cell_text(map_value('status', map_value(fn, f['ev'], {}) or {}, '')) != 'unverified']] if len(fs) > 0]"
                 },
                 {
                   "as": "usable",
@@ -7716,7 +8145,7 @@
                 },
                 {
                   "as": "others",
-                  "expr": "[{'file': i['file'], 'kind': 'other', 'text': 'Ảnh ' + i['file'] + col['other_why']} for i in col['images'] if i['ex'] == 1 and i['low'] == 0 and i['kind'] not in col['need'] and i['file'] not in col['uc_files']]"
+                  "expr": "[{'file': i['file'], 'kind': 'other', 'text': 'Ảnh ' + i['file'] + (cell_text(map_value('dr_why', f, '')) or col['other_why']) + cell_text(map_value('dr_note', f, ''))} for i, f in zip(col['images'], col['fields_raw']) if i['ex'] == 1 and i['low'] == 0 and i['kind'] not in col['need'] and i['file'] not in col['uc_files']]"
                 },
                 {
                   "as": "others_count",
@@ -8800,6 +9229,18 @@
                 {
                   "as": "ready",
                   "expr": "1 if col['n_codes'] > 0 and col['codes_over'] == 0 and col['has_monitor'] == 1 and col['n_images'] > 0 and col['images_over'] == 0 else 0"
+                },
+                {
+                  "as": "n_concluded",
+                  "expr": "col['n_used'] + col['n_unused'] + col['n_not_paid']"
+                },
+                {
+                  "as": "partial",
+                  "expr": "1 if col['n_problem'] > 0 and col['n_concluded'] > 0 and col['n_no_voucher'] == 0 else 0"
+                },
+                {
+                  "as": "conclusion_key",
+                  "expr": "'mixed' if col['n_kinds'] > 1 else 'paid_voucher_used' if col['n_used'] > 0 else 'paid_voucher_unused' if col['n_unused'] > 0 else 'not_paid' if col['n_not_paid'] > 0 else ''"
                 }
               ]
             },
@@ -9055,6 +9496,48 @@
                     },
                     {
                       "column": "n_unconfirmed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "partial",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "partial",
+                  "reason": "Kết luận một phần — có đơn đã khớp đủ bằng chứng và kết luận được theo RSA, và có đơn chưa đủ bằng chứng cần Requester bổ sung; đơn kết luận được chuyển WF-W1-02 (PL + đội theo kết luận của các đơn đó), đơn còn thiếu chuyển WF-W1-04 hỏi Requester (giữ nguyên trạng thái ticket) trong cùng lượt",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ready",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "n_lookup",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_problem",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_fetch",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_unconfirmed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "partial",
                       "op": "==",
                       "value": 0
                     }
@@ -9314,7 +9797,7 @@
             "depends_on": [
               "s06c_ticket_decision"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed']",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']",
             "id": "s06d_conclusion",
             "inputs": {
               "reference": "${table.ams_w2_conclusions}",
@@ -9324,7 +9807,7 @@
               "left_on": [
                 "use_case",
                 "project",
-                "check_id"
+                "conclusion_key"
               ],
               "right_on": [
                 "use_case",
@@ -9399,12 +9882,16 @@
                   "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
+                  "decision_key": "${s06c_ticket_decision.decisions.0.conclusion_key?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                   "fields": "${s06e_order_lines.rows_derived.*.requester_field?}",
                   "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor?}",
                   "image_lines": "${s06e_order_lines.rows_derived.*.image_line?}",
                   "note_lines": "${s06e_order_lines.rows_derived.*.note_line?}",
+                  "order_checks": "${s06e_order_lines.rows_derived.*.check_id?}",
+                  "order_codes": "${s06e_order_lines.rows_derived.*.orderCode?}",
+                  "order_rows": "${s06e_order_lines.rows_derived?}",
                   "others_text": "${s02e_image_rows.rows_derived.0.others_text?}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
@@ -9412,7 +9899,15 @@
                   "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
                   "vouchers": "${s05b_voucher_facts.rows_derived.0.serial_rows?}",
                   "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
-                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}"
+                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
+                  "concluded_checks": [
+                    "paid_voucher_used",
+                    "paid_voucher_unused",
+                    "not_paid"
+                  ],
+                  "unpaid_checks": [
+                    "not_paid"
+                  ]
                 }
               ]
             },
@@ -9420,12 +9915,64 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "concluded_ids",
+                  "expr": "[cell_text(x) for x in (col['concluded_checks'] or [])]"
+                },
+                {
                   "as": "lines",
                   "expr": "[cell_text(x) for x in (col['note_lines'] or []) if cell_text(x) != '']"
                 },
                 {
+                  "as": "part",
+                  "expr": "1 if cell_text(col['decision']) == 'partial' else 0"
+                },
+                {
+                  "as": "order_ids",
+                  "expr": "[cell_text(x) for x in (map_value('order_checks', col, None) or [])]"
+                },
+                {
+                  "as": "order_list",
+                  "expr": "[cell_text(x) for x in (map_value('order_codes', col, None) or [])]"
+                },
+                {
+                  "as": "done_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i in col['concluded_ids']]"
+                },
+                {
+                  "as": "ask_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i not in col['concluded_ids']]"
+                },
+                {
+                  "as": "unpaid_ids",
+                  "expr": "[cell_text(x) for x in (col['unpaid_checks'] or [])]"
+                },
+                {
+                  "as": "paid_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i in col['concluded_ids'] and i not in col['unpaid_ids']]"
+                },
+                {
+                  "as": "unpaid_codes",
+                  "expr": "[c for c, i in zip(col['order_list'], col['order_ids']) if i in col['concluded_ids'] and i in col['unpaid_ids']]"
+                },
+                {
+                  "as": "w102_lines",
+                  "expr": "[cell_text(x) for x, i in zip(col['note_lines'] or [], col['order_ids']) if cell_text(x) != '' and i in col['concluded_ids']] if col['part'] == 1 else col['lines']"
+                },
+                {
+                  "as": "w102_rows",
+                  "expr": "[r for r in ((map_value('order_rows', col, None) if map_value('__kind__', map_value('order_rows', col, None) or {}, '') == '' else map_value('records', map_value('order_rows', col, None), [])) or []) if cell_text(map_value('check_id', r, '')) in col['concluded_ids']] if col['part'] == 1 else ((map_value('order_rows', col, None) if map_value('__kind__', map_value('order_rows', col, None) or {}, '') == '' else map_value('records', map_value('order_rows', col, None), [])) or [])"
+                },
+                {
+                  "as": "w102_phrase",
+                  "expr": "('đơn ' + join_text(col['done_codes'], ', ')) if col['part'] == 1 else cell_text(map_value('codes_phrase', col, ''))"
+                },
+                {
+                  "as": "w102_codes_text",
+                  "expr": "join_text(col['done_codes'], ', ') if col['part'] == 1 else cell_text(map_value('codes_text', col, ''))"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + (('\\nXác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '') + (('\\nẢnh chưa xác định loại: ' + cell_text(map_value('others_text', col, ''))) if cell_text(map_value('others_text', col, '')) != '' else '')"
+                  "expr": "'Kết luận kiểm tra: ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['w102_lines'], '\\n')) if len(col['w102_lines']) > 0 else '') + (('\\nẢnh cần gửi lại: ' + cell_text(col['unusable_text'])) if col['part'] == 0 and cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if col['part'] == 0 and cell_text(col['fetch_failed_text']) != '' else '') + (('\\nCần Monitor xem ảnh: ' + cell_text(map_value('unconfirmed_text', col, ''))) if col['part'] == 0 and cell_text(map_value('unconfirmed_text', col, '')) != '' else '') + (('\\nXác nhận bằng dữ liệu hệ thống: ' + cell_text(map_value('sys_note', col, ''))) if cell_text(map_value('sys_note', col, '')) != '' else '') + (('\\nẢnh chưa xác định loại: ' + cell_text(map_value('others_text', col, ''))) if col['part'] == 0 and cell_text(map_value('others_text', col, '')) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -9441,7 +9988,7 @@
                 },
                 {
                   "as": "reply_greeting",
-                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if cell_text(col['decision']) in ['needs_requester', 'no_order_code', 'order_code_invalid'] else ''"
+                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if cell_text(col['decision']) in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] else ''"
                 },
                 {
                   "as": "wrong",
@@ -9469,15 +10016,15 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
+                  "expr": "(join_text((['Đã xác nhận thanh toán của đơn ' + join_text(col['paid_codes'], ', ') + '.'] if len(col['paid_codes']) > 0 else []) + (['Đơn ' + join_text(col['unpaid_codes'], ', ') + ' khớp ảnh nhưng RSA chưa ghi nhận thanh toán.'] if len(col['unpaid_codes']) > 0 else []) + (['Chưa xác nhận được thanh toán của đơn ' + join_text(col['ask_codes'], ', ') + '.'] if len(col['ask_codes']) > 0 else []), ' ') if col['part'] == 1 else ('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.')) if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((('Còn thiếu hoặc lệch bằng chứng của từng đơn:\\n' + join_text(col['reply_lines'], '\\n')) if len(col['reply_lines']) > 0 else ('Có ảnh đính kèm chưa rõ nét, chưa đủ bằng chứng của đơn.' if cell_text(col['unusable_text']) != '' else ''))) if cell_text(col['decision']) == 'needs_requester' else ('Mô tả ticket chưa có mã đơn hàng (23 chữ số); mã đơn chỉ được đọc trong mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else (('Mã đơn hàng trong mô tả ticket (' + cell_text(map_value('bad_codes_text', col, '')) + ') không hợp lệ: mã đơn Long Châu gồm đúng 23 chữ số.') if cell_text(col['decision']) == 'order_code_invalid' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
+                  "expr": "((('Còn thiếu hoặc lệch bằng chứng của từng đơn:\\n' + join_text(col['reply_lines'], '\\n')) if len(col['reply_lines']) > 0 else ('Có ảnh đính kèm chưa rõ nét, chưa đủ bằng chứng của đơn.' if cell_text(col['unusable_text']) != '' else ''))) if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Mô tả ticket chưa có mã đơn hàng (23 chữ số); mã đơn chỉ được đọc trong mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else (('Mã đơn hàng trong mô tả ticket (' + cell_text(map_value('bad_codes_text', col, '')) + ') không hợp lệ: mã đơn Long Châu gồm đúng 23 chữ số.') if cell_text(col['decision']) == 'order_code_invalid' else ((cell_text(col['decision_reason']) + '.' + ((' ' + col['detail_text']) if col['detail_text'] != '' else '')) if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "(('Nhờ anh/chị ' + join_text(col['reply_asks'] + ([cell_text(col['unusable_text'])] if cell_text(col['unusable_text']) != '' else []), ' và ') + '.') if len(col['reply_asks']) > 0 or cell_text(col['unusable_text']) != '' else '') if cell_text(col['decision']) == 'needs_requester' else ('Nhờ anh/chị bổ sung mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else ('Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
+                  "expr": "(('Nhờ anh/chị ' + join_text(col['reply_asks'] + ([cell_text(col['unusable_text'])] if cell_text(col['unusable_text']) != '' else []), ' và ') + '.') if len(col['reply_asks']) > 0 or cell_text(col['unusable_text']) != '' else '') if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Nhờ anh/chị bổ sung mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'no_order_code' else ('Nhờ anh/chị kiểm tra lại và ghi đúng mã đơn hàng (23 chữ số) vào mô tả ticket.' if cell_text(col['decision']) == 'order_code_invalid' else ('Monitor kiểm tra và xử lý theo lý do trên, rồi chạy lại quy trình kiểm tra cho ticket; quy trình giữ nguyên trạng thái ticket.' if col['stop_to_monitor'] == 1 else '')))"
                 },
                 {
                   "as": "team_ids",
@@ -9497,7 +10044,7 @@
                 },
                 {
                   "as": "team_comment",
-                  "expr": "join_text([col['team_text']['greeting'], '- Kênh bán hàng: ' + col['team_text']['channel'], '- Mã đơn hàng: ' + cell_text(map_value('codes_text', col, '')), col['voucher_line'], '- Hiện tượng: ' + col['team_text']['symptom'], '- ' + col['team_text']['attached'], col['team_text']['thanks']], '\\n') if cell_text(col['decision']) in col['team_ids'] else ''"
+                  "expr": "join_text([col['team_text']['greeting'], '- Kênh bán hàng: ' + col['team_text']['channel'], '- Mã đơn hàng: ' + col['w102_codes_text'], col['voucher_line'], '- Hiện tượng: ' + col['team_text']['symptom'], '- ' + col['team_text']['attached'], col['team_text']['thanks']], '\\n') if cell_text(col['decision']) in col['team_ids'] or (col['part'] == 1 and cell_text(map_value('decision_key', col, '')) in col['team_ids']) else ''"
                 }
               ]
             },
@@ -9513,13 +10060,34 @@
             "depends_on": [
               "s06f_ticket_text"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed']",
+            "id": "s06f2_w102_rows",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']",
+            "inputs": {
+              "rows": "${s06f_ticket_text.rows_derived}"
+            },
+            "params": {
+              "carry": [],
+              "column": "w102_rows"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-03.2#6.7",
+            "title": "Các dòng đơn đưa vào ảnh bằng chứng kết luận (ticket trộn: chỉ đơn đã kết luận; #2426)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f2_w102_rows"
+            ],
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']",
             "id": "s06g_evidence",
             "inputs": {
               "filename": "payment-check-${run_id}.png",
-              "rows": "${s06e_order_lines.rows_derived}",
+              "rows": "${s06f2_w102_rows.rows_unnested}",
               "source_note": "",
-              "title": "Kết quả kiểm tra thanh toán và voucher ${s00b_ticket_facts.rows_derived.0.codes_phrase}"
+              "title": "Kết quả kiểm tra thanh toán và voucher ${s06f_ticket_text.rows_derived.0.w102_phrase}"
             },
             "params": {
               "column_map": [
@@ -9623,7 +10191,7 @@
               "cases": [
                 {
                   "reason": "Không tra được PL + đội cho kết luận ${s06c_ticket_decision.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-                  "when": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed'] and not pl and not s06d_conclusion.rows_mapped.0.pl"
+                  "when": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial'] and not pl and not s06d_conclusion.rows_mapped.0.pl"
                 },
                 {
                   "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
@@ -9631,12 +10199,12 @@
                 }
               ],
               "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-              "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed'] and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1"
+              "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial'] and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1"
             },
             "depends_on": [
               "s06h_result"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed'] and (pl or s06d_conclusion.rows_mapped.0.pl)",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial'] and (pl or s06d_conclusion.rows_mapped.0.pl)",
             "id": "s06i_handoff",
             "params": {
               "allowed_targets": [
@@ -9683,12 +10251,12 @@
                 }
               ],
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
-              "unless": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed']"
+              "unless": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']"
             },
             "depends_on": [
               "s06i_handoff"
             ],
-            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
+            "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
             "id": "s06j_handoff",
             "params": {
               "allowed_targets": [
@@ -9746,7 +10314,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.12.0"
+      "version": "2.13.0"
     },
     {
       "data_classes": [

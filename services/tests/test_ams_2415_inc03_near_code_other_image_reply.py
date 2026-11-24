@@ -245,7 +245,9 @@ def test_the_reread_step_is_wired_between_the_image_read_and_the_image_rows():
         assert ids.index("s02d_image_fields") < ids.index(REREAD) < ids.index("s02e_image_rows")
         step = steps[REREAD]
         assert step["depends_on"] == ["s02d_image_fields"]
-        assert steps["s02e_image_rows"]["depends_on"] == [REREAD]
+        # #2426: the detail re-read (s02d3 candidates → s02d4) sits between s02d2 and s02e
+        assert steps["s02d3_detail_candidates"]["depends_on"] == [REREAD]
+        assert steps["s02e_image_rows"]["depends_on"] == ["s02d4_detail_reread"]
         assert step["skill_ref"] == {"skill_id": "document_image_extract", "version": "1.1.0"}
         assert step["for_each"]["over"] == "${s02c_image_text.rows_derived.0.near_items}"
         assert step["for_each"]["on_item_error"] == "continue"
