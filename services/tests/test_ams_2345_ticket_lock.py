@@ -132,7 +132,7 @@ def test_versions_and_the_re_open_table_follow_the_change():
     assert [p["name"] for p in skill["parameters"]] == ["mode", "evidence_file_pattern"]
     assert all(p["required"] is False for p in skill["parameters"])   # absent ⇒ #2345 rule
     assert skill["spec"]["operations"][0]["kind"] == "requester_version"
-    assert _w1_01()["version"] == "1.60.3"  # #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375
+    assert _w1_01()["version"] == "1.61.0"  # #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375
 
 
 # ── the engine (PG): the lock, end to end ───────────────────────────────────────────────────
