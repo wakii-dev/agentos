@@ -82,7 +82,8 @@
     "#2450 (2026-11-24, B duyệt): W1-01 1.61.0 — s01t_tracking.skip = 0: nhãn Oshin (ams_ticket_tracking_labels) chỉ để theo dõi, không còn chặn lượt quét tự động của ticket đang Re-Open (đảo #2413 R-11); các guard đọc skip giữ nguyên nên chạy như ticket không nhãn; lý do dừng «đang Re-Open» của s07c giữ nhưng không còn bắn. Bảng ams_reopen_statuses giữ (s03v_requester_version còn dùng).",
     "#2389 (2026-11-23, spec ams-inc-02-2-aegis R-12 / AD-9 / AD-10): ams_use_case_fields 1.25.0 + FADS · INC-02.2 (pl / epic / assignee rỗng, monitor_only true: lúc quét chỉ gắn Monitor, PL do AMS chọn trên phiếu W1-02 sau kết luận — #2386); W1-01 1.59.1 (bảng đổi), ghép ci #2420 (1.60.0) ⇒ 1.60.1. Từ khoá ams_use_case_keywords (AD-16) + wf_ams_inc_02_2 trong s07c_action.allowed_targets CHƯA thêm: handoff chỉ tới đích published, INC-02.2 còn 'tested' — làm cùng lúc publish khi aegis deliver getProductAttributes + ict-pim-portal-read.",
     "#2420 (owner, 2026-11-23; aegis#311 MR !316): W1-01 1.60.0 — s08d_confirm_image_fetch (ảnh xác nhận của ticket xin cấp quyền, OCR) ghim mcp_jira_files_jira_get_attachment@1.1.0 và truyền max_bytes / max_px = s08a image_max_bytes / image_max_px = int của tenant.<name> từ deployment.tenant_params (fptshop, long_chau: image_max_bytes 300000, image_max_px 1600; cùng khoá với W2 / W3) — aegis trả ảnh đã thu nhỏ (JPEG) nên ảnh chụp lớn không còn bị cổng cắt. s01c (đọc tệp văn bản) giữ @1.0.0. Một ảnh aegis từ chối (422 image_*) hay bận (503) vẫn là một mục lỗi của for_each (on_item_error continue) ⇒ ảnh không có chữ (images_unread) như trước. Sửa ở pack thành phẩm (s08a / s08d chỉ có ở đây); overlay nâng version + tenant_params.",
-    "#2425 (2026-11-24, INC-02.3, spec ams-inc-02-3-aegis AD-25): ams_required_fields 1.1.5 thêm hai dòng INC-02.3: media (media_attachment, ảnh hoặc clip lỗi) và product_ref (text) — product_ref dùng ĐÚNG điều kiện của bước s00c_product_ref của UC: giá trị của dòng «Tên/mã sản phẩm» là link https?://…fptshop.com.vn/… hoặc chỉ 6–12 chữ số (văn bản đã chuẩn hoá bỏ dấu | và markup quanh nhãn, nên giá trị phải là cả phần còn lại của dòng). Số điện thoại, mã đơn hay mã ticket nằm ở chỗ khác trong mô tả không làm đủ. Nhờ vậy cổng W1-01 hỏi requester MỘT lần và giữ trạng thái, thay vì UC tự dừng. W1-01 1.60.3 gắn lại bảng (#2066). Chỉ là dữ liệu."
+    "#2425 (2026-11-24, INC-02.3, spec ams-inc-02-3-aegis AD-25): ams_required_fields 1.1.5 thêm hai dòng INC-02.3: media (media_attachment, ảnh hoặc clip lỗi) và product_ref (text) — product_ref dùng ĐÚNG điều kiện của bước s00c_product_ref của UC: giá trị của dòng «Tên/mã sản phẩm» là link https?://…fptshop.com.vn/… hoặc chỉ 6–12 chữ số (văn bản đã chuẩn hoá bỏ dấu | và markup quanh nhãn, nên giá trị phải là cả phần còn lại của dòng). Số điện thoại, mã đơn hay mã ticket nằm ở chỗ khác trong mô tả không làm đủ. Nhờ vậy cổng W1-01 hỏi requester MỘT lần và giữ trạng thái, thay vì UC tự dừng. W1-01 1.60.3 gắn lại bảng (#2066). Chỉ là dữ liệu.",
+    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-16 / AD-10 / T-5): ams_use_case_keywords 1.16.0 adds the three FADS · INC-02.2 rows of AD-16 (owner OQ-10 (a): no exclusion rule, SR «chỉnh / cập nhật thông số» not merged); wf_ams_w1_01 1.62.0 appends wf_ams_inc_02_2 to s07c_action.allowed_targets. handoff_inputs not widened: the required inputs of INC-02.2 (issue_key, project_key, issue_type) and sku / pl are already passed. Finished pack edited by script like #2053."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3223,9 +3224,38 @@
           "none_of": [],
           "weight": 0.5,
           "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.2",
+          "all_of": [
+            "(?i)thi[ếe]u\\ th[ôo]ng\\ (tin|s[ốo])\\ (s[ảa]n\\ ph[ẩa]m|k[ỹy]\\ thu[ậa]t)"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.2",
+          "all_of": [
+            "(?i)(sai|thi[ếe]u|kh[ôo]ng\\ hi[ểe]n\\ th[ịi]|kh[ôo]ng\\ hi[ệe]n)",
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "none_of": [],
+          "weight": 0.5,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.2",
+          "all_of": [
+            "(?i)(\\bweb\\b|\\bapp\\b|\\bdetail\\b|chi\\ ti[ếe]t\\ s[ảa]n\\ ph[ẩa]m|trang\\ s[ảa]n\\ ph[ẩa]m)",
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "none_of": [],
+          "weight": 0.5,
+          "project": "FADS"
         }
       ],
-      "version": "1.15.0"
+      "version": "1.16.0"
     },
     {
       "columns": [
@@ -5753,7 +5783,8 @@
                 "wf_ams_sr_17_1",
                 "wf_ams_sr_24_1",
                 "wf_ams_inc_06_1",
-                "wf_ams_inc_02_3"
+                "wf_ams_inc_02_3",
+                "wf_ams_inc_02_2"
               ],
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
@@ -5869,7 +5900,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.61.0"
+      "version": "1.62.0"
     },
     {
       "data_classes": [

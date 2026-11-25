@@ -12,7 +12,7 @@ compiled step → ``step_for_each`` / golden engine), never by calling an op dir
 * §4.2 / §5.2 — the W1-02 / W1-04 cards: input names ⊂ the target's inputs on origin/ci, PL only from input
   (never the conclusion code, #2386), exactly one hand-off per run, greeting only to the requester; the
   used-device long code never reaches a card, the result table or the evidence (AD-21).
-* W1 §2.4 (AD-9 / AD-10) — only the FADS · INC-02.2 fields row; no keyword row, no allowed target yet.
+* W1 §2.4 (AD-9 / AD-10) — the FADS · INC-02.2 fields row; keyword rows + allowed target: test_ams_2389_inc022_w1_routing.py.
 
 Offline, no DB. Red when reverted: each test names what it pins.
 """
@@ -289,7 +289,7 @@ def test_the_used_device_code_stays_out_of_the_result_and_the_evidence(tmp_path,
 
 # ── W1 data (R-12, AD-9 / AD-10) ─────────────────────────────────────────────────────────────
 
-def test_w1_carries_the_fields_row_and_waits_for_publish_to_route():
+def test_w1_carries_the_fields_row_and_no_required_fields_row():
     w1 = load_pack("ams-w1-ticket-coordination")
     tables = {t["name"]: t for t in w1["tables"]}
     rows = [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == "INC-02.2"]
@@ -297,15 +297,10 @@ def test_w1_carries_the_fields_row_and_waits_for_publish_to_route():
                      "monitor_only": True, "monitor_ams_required": False}]
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 24, 0)
     assert {"use_case": "INC-02.2", "workflow_id": WF, "needs_confirmation": 0} in tables["ams_use_case_routes"]["rows"]
-    assert not [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-02.2"]
     assert not [r for r in tables["ams_required_fields"]["rows"] if r.get("use_case") == "INC-02.2"]
-    w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    action = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")
-    assert WF not in action["params"]["allowed_targets"] and _wf()["status"] == "tested"
     names = {i["name"] for i in _wf()["definition"]["inputs"]}
     assert {"sku", "pl", "product_ref"} <= names                      # W1-01 hands «sku» / «pl»
     assert all(not i["required"] for i in _wf()["definition"]["inputs"] if i["name"] in ("sku", "product_ref", "pl"))
-
 
 def test_the_workflow_writes_nothing_and_calls_no_planned_mock():
     text = json.dumps(_wf()["definition"]["steps"])
