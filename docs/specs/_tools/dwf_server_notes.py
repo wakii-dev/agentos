@@ -31,6 +31,8 @@ SERVER_NOTES: dict[str, str] = {
     "lc-inventory-read": "qua aegis (server lc-inventory-read, be-rsa-v2-service ims-inventory: tồn kho theo kho của shop như màn Quản lý tồn kho; quantityOrder = Đã đặt (book); dòng toàn 0 không trả về; spec ams-sr-24-01, aegis !320 đã merge và deliver CI 18/11, xác thực SSO của Monitor chưa gọi thật — OQ-8), chỉ đọc",
     "lc-booking-read": "qua aegis (server lc-booking-read, be-rsa-v2-service ims-booking → IMS: giao dịch đang book của một MSP tại shop như tab Giao dịch đang book; không có trạng thái, cắt createdByName ở aegis; spec ams-sr-24-01, aegis !320 đã merge và deliver CI 18/11 — OQ-8), chỉ đọc",
     "lc-voucher-read": "qua aegis (server lc-voucher-read, lc-voucher-integration: tra voucher theo serial; 404 = không tìm thấy), chỉ đọc",
+    "lc-family-read": "qua aegis (server lc-family-read, lc-be-helpdesk-service: tài khoản gia đình theo SĐT / theo mã), chỉ đọc",
+    "lc-family-write": "qua aegis (server lc-family-write, lc-be-helpdesk-service): huỷ tài khoản gia đình, ghi không khôi phục, chỉ sau thẻ duyệt AMS",
     "lc-loyalty-point-read": "qua aegis (server lc-loyalty-point-read, lc-be-helpdesk-service: lịch sử điểm theo SĐT, ≤ 1000 dòng một trang), chỉ đọc",
     "vac-order-read": "qua aegis (server vac-order-read, RSA VAC vac-rsa-be-v2: đơn tiêm chủng theo mã đơn + mã phiếu khám, số tiền và các mã thanh toán của đơn, dòng mũi tiêm; không khách / nhân viên), chỉ đọc",
     "lc-loyalty-exchange-read": "qua aegis (server lc-loyalty-exchange-read, lc-voucher-integration: bản ghi đổi điểm còn hiệu lực theo mã đơn; đã trả điểm = không trả về), chỉ đọc",

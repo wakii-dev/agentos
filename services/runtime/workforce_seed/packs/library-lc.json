@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.8.0",
+  "pack_version": "1.9.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -19,7 +19,8 @@
     "#2231 (specs ams-inc-03-1-aegis R-22 / ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): mcp_lc_payment_read_get_payment_history@1.1.1 APPENDED beside 1.1.0 (kept byte-identical, as 1.0.0): the same outputs and op, the mission says the confirmed / collected flags (transfers[].isConfirm, qr[].isPayed, payoo.isPayed) are boolean or the number 0/1 — the real upstream answered transfers[].isConfirm 0 and the contract's boolean refused the whole read (run_8f4c7097716f4da6). The contract types live in tools/mcp_mock/fixtures/lc-payment-read.json (boolean | integer | null for every such flag); I/O unchanged ⇒ a patch (versioning.infer_bump). pack_version stays 1.6.0. Contract tests: services/tests/test_lc_library_defs.py, services/tests/test_ams_2231_payment_history_types.py.",
     "#2219 (INC-19.1, aegis MR !315 MERGED 17/11, điều kiện aegis #314): + mcp_lc_refund_read_get_refund_by_order_code@1.0.0 on the new server lc-refund-read (longchau/debitservice GET /api/debit-service/refund/by-order-code/{orderCode}, RefundDto allowlist: status 0/1/2, amounts, payment methods/codes, partner, reasonReject, employee CODES; no customer field). Mock fixture tools/mcp_mock/fixtures/lc-refund-read.json.",
     "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of ONE sku at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py.",
-    "1.8.0 (agentos #2025 INC-06.1, aegis MR !347 merged 19/11/2026, duyệt có điều kiện aegis #350): one NEW definition mcp_lc_shipment_read_get_shipment_booking (server lc-shipment-read, tool getShipmentBooking: the booking the shipment service holds for one planningId — status code / name / enum, last change, carrier, delivery ids, timeline; read L0, credential required). Outputs = output_schema keys = aegis select. Grant only to use cases with dataClasses ≥ personal, never beside a send-out tool (aegis #350 D1); not granted until the A0 of the path is measured. getOrderHistory keeps 1.0.0: its shipment OBJECT gains carrierCode / statusCodeCurrent / deliveryId / planningId in the mock contract (D7)."
+    "1.8.0 (agentos #2025 INC-06.1, aegis MR !347 merged 19/11/2026, duyệt có điều kiện aegis #350): one NEW definition mcp_lc_shipment_read_get_shipment_booking (server lc-shipment-read, tool getShipmentBooking: the booking the shipment service holds for one planningId — status code / name / enum, last change, carrier, delivery ids, timeline; read L0, credential required). Outputs = output_schema keys = aegis select. Grant only to use cases with dataClasses ≥ personal, never beside a send-out tool (aegis #350 D1); not granted until the A0 of the path is measured. getOrderHistory keeps 1.0.0: its shipment OBJECT gains carrierCode / statusCodeCurrent / deliveryId / planningId in the mock contract (D7).",
+    "1.9.0 (agentos #2465 SR-04.2, spec ams-sr-04-2 R-5 / T-3; aegis lc-be-helpdesk-service servers lc-family-read + lc-family-write): four NEW definitions — mcp_lc_family_read_find_family_customer (findFamilyCustomer: SĐT → customerId), mcp_lc_family_read_get_family_by_customer (getFamilyByCustomer: familyId, tên gói, trạng thái, số thành viên; read L0), mcp_lc_family_read_get_family_by_id (getFamilyById: đọc lại theo mã sau khi huỷ; read L0) and mcp_lc_family_write_inactivate_family (inactivateFamily: huỷ tài khoản gia đình; WRITE L3, idempotency run_step, chỉ sau thẻ duyệt). Outputs = output_schema keys of tools/mcp_mock/fixtures/lc-family-{read,write}.json (= the aegis response.select)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1425,6 +1426,313 @@
             "version": 1,
             "provenance": {
                 "library_key": "mcp:lc-shipment-read.getShipmentBooking"
+            }
+        }
+    },
+    {
+        "skill_id": "mcp_lc_family_read_find_family_customer",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-family-read",
+        "tools": [
+            "findFamilyCustomer"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "customer_phone",
+                "description": "Số điện thoại của khách (10 chữ số bắt đầu bằng 0)",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_family_read_find_family_customer",
+            "name": "Tìm khách Long Châu theo SĐT để tra tài khoản gia đình (aegis)",
+            "skill_type": "fetch",
+            "mission": "Tìm khách Long Châu theo số điện thoại qua aegis (lc-family-read, ô tra cứu Family của Helpdesk / Tool 87333): trả customerId của khách (rỗng ⇒ không có khách); không trả SĐT, CCCD hay tên khách. Chỉ đọc.",
+            "inputs": [
+                {
+                    "name": "customer_phone",
+                    "type": "string",
+                    "required": true,
+                    "description": "Số điện thoại của khách (10 chữ số bắt đầu bằng 0)"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "customerId",
+                    "type": "string"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_find_family_customer",
+                    "kind": "fetch",
+                    "description": "Tìm khách Long Châu theo số điện thoại qua aegis (lc-family-read, ô tra cứu Family của Helpdesk / Tool 87333): trả customerId của khách (rỗng ⇒ không có khách); không trả SĐT, CCCD hay tên khách. Chỉ đọc.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-family-read",
+                        "tool": "findFamilyCustomer",
+                        "idempotency": "none",
+                        "arguments": {
+                            "customerPhone": "${customer_phone}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-family-read.findFamilyCustomer"
+            }
+        }
+    },
+    {
+        "skill_id": "mcp_lc_family_read_get_family_by_customer",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-family-read",
+        "tools": [
+            "getFamilyByCustomer"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "customer_id",
+                "description": "customerId lấy từ findFamilyCustomer",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_family_read_get_family_by_customer",
+            "name": "Xem tài khoản gia đình của một khách Long Châu (aegis)",
+            "skill_type": "fetch",
+            "mission": "Xem tài khoản gia đình (Family) mà một khách Long Châu đang thuộc qua aegis (lc-family-read): familyId, tên gói, trạng thái (Active / Inactive), số thành viên, ngày tạo; khách không thuộc gia đình nào ⇒ familyId rỗng. Không trả SĐT, CCCD hay tên thành viên. Chỉ đọc.",
+            "inputs": [
+                {
+                    "name": "customer_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "customerId lấy từ findFamilyCustomer"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "familyId",
+                    "type": "string"
+                },
+                {
+                    "name": "familyName",
+                    "type": "string"
+                },
+                {
+                    "name": "status",
+                    "type": "string"
+                },
+                {
+                    "name": "memberCount",
+                    "type": "integer"
+                },
+                {
+                    "name": "createdAt",
+                    "type": "string"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_family_by_customer",
+                    "kind": "fetch",
+                    "description": "Xem tài khoản gia đình (Family) mà một khách Long Châu đang thuộc qua aegis (lc-family-read): familyId, tên gói, trạng thái (Active / Inactive), số thành viên, ngày tạo; khách không thuộc gia đình nào ⇒ familyId rỗng. Không trả SĐT, CCCD hay tên thành viên. Chỉ đọc.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-family-read",
+                        "tool": "getFamilyByCustomer",
+                        "idempotency": "none",
+                        "arguments": {
+                            "customerId": "${customer_id}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-family-read.getFamilyByCustomer"
+            }
+        }
+    },
+    {
+        "skill_id": "mcp_lc_family_read_get_family_by_id",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-family-read",
+        "tools": [
+            "getFamilyById"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "family_id",
+                "description": "familyId lấy từ getFamilyByCustomer",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_family_read_get_family_by_id",
+            "name": "Xem tài khoản gia đình Long Châu theo mã (aegis)",
+            "skill_type": "fetch",
+            "mission": "Xem một tài khoản gia đình Long Châu theo mã (familyId) qua aegis (lc-family-read): tên gói, trạng thái (Active / Inactive), số thành viên, ngày tạo — đọc lại sau khi huỷ để kiểm trạng thái. Không trả SĐT, CCCD hay tên thành viên. Chỉ đọc.",
+            "inputs": [
+                {
+                    "name": "family_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "familyId lấy từ getFamilyByCustomer"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "familyId",
+                    "type": "string"
+                },
+                {
+                    "name": "familyName",
+                    "type": "string"
+                },
+                {
+                    "name": "status",
+                    "type": "string"
+                },
+                {
+                    "name": "memberCount",
+                    "type": "integer"
+                },
+                {
+                    "name": "createdAt",
+                    "type": "string"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_family_by_id",
+                    "kind": "fetch",
+                    "description": "Xem một tài khoản gia đình Long Châu theo mã (familyId) qua aegis (lc-family-read): tên gói, trạng thái (Active / Inactive), số thành viên, ngày tạo — đọc lại sau khi huỷ để kiểm trạng thái. Không trả SĐT, CCCD hay tên thành viên. Chỉ đọc.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-family-read",
+                        "tool": "getFamilyById",
+                        "idempotency": "none",
+                        "arguments": {
+                            "familyId": "${family_id}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-family-read.getFamilyById"
+            }
+        }
+    },
+    {
+        "skill_id": "mcp_lc_family_write_inactivate_family",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-family-write",
+        "tools": [
+            "inactivateFamily"
+        ],
+        "credential": "required",
+        "delegation_level": "L3",
+        "parameters": [
+            {
+                "name": "family_id",
+                "description": "familyId lấy từ getFamilyByCustomer",
+                "required": true
+            },
+            {
+                "name": "modified_by",
+                "description": "Tài khoản người thực hiện",
+                "required": true
+            },
+            {
+                "name": "modified_by_name",
+                "description": "Tên hiển thị người thực hiện",
+                "required": true
+            },
+            {
+                "name": "note",
+                "description": "Lý do huỷ: <mã ticket>: <tiêu đề ticket>",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_family_write_inactivate_family",
+            "name": "Huỷ (inactivate) tài khoản gia đình Long Châu (aegis) — ghi, cần duyệt",
+            "skill_type": "action",
+            "mission": "THAO TÁC GHI, KHÔNG KHÔI PHỤC: huỷ một tài khoản gia đình Long Châu qua aegis (lc-family-write, Tool 87333 «Hủy tài khoản gia đình»): mọi thành viên mất quyền lợi của gia đình. Chỉ gọi sau khi người có thẩm quyền đã duyệt trên AgentOS. family_id lấy từ getFamilyByCustomer; note là lý do huỷ («<mã ticket>: <tiêu đề ticket>»); modified_by / modified_by_name là người thực hiện (tài khoản đăng nhập của lời gọi). Trả familyId và trạng thái sau khi huỷ.",
+            "inputs": [
+                {
+                    "name": "family_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "familyId lấy từ getFamilyByCustomer"
+                },
+                {
+                    "name": "modified_by",
+                    "type": "string",
+                    "required": true,
+                    "description": "Tài khoản người thực hiện"
+                },
+                {
+                    "name": "modified_by_name",
+                    "type": "string",
+                    "required": true,
+                    "description": "Tên hiển thị người thực hiện"
+                },
+                {
+                    "name": "note",
+                    "type": "string",
+                    "required": true,
+                    "description": "Lý do huỷ: <mã ticket>: <tiêu đề ticket>"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "familyId",
+                    "type": "string"
+                },
+                {
+                    "name": "status",
+                    "type": "string"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_inactivate_family",
+                    "kind": "tool_call",
+                    "description": "THAO TÁC GHI, KHÔNG KHÔI PHỤC: huỷ một tài khoản gia đình Long Châu qua aegis (lc-family-write, Tool 87333 «Hủy tài khoản gia đình»): mọi thành viên mất quyền lợi của gia đình. Chỉ gọi sau khi người có thẩm quyền đã duyệt trên AgentOS. family_id lấy từ getFamilyByCustomer; note là lý do huỷ («<mã ticket>: <tiêu đề ticket>»); modified_by / modified_by_name là người thực hiện (tài khoản đăng nhập của lời gọi). Trả familyId và trạng thái sau khi huỷ.",
+                    "params": {
+                        "server": "lc-family-write",
+                        "tool": "inactivateFamily",
+                        "idempotency": "run_step",
+                        "arguments": {
+                            "id": "${family_id}",
+                            "modifiedBy": "${modified_by}",
+                            "modifiedByName": "${modified_by_name}",
+                            "note": "${note}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-family-write.inactivateFamily"
             }
         }
     }

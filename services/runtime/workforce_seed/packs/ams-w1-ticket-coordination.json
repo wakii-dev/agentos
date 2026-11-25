@@ -83,7 +83,8 @@
     "#2389 (2026-11-23, spec ams-inc-02-2-aegis R-12 / AD-9 / AD-10): ams_use_case_fields 1.25.0 + FADS · INC-02.2 (pl / epic / assignee rỗng, monitor_only true: lúc quét chỉ gắn Monitor, PL do AMS chọn trên phiếu W1-02 sau kết luận — #2386); W1-01 1.59.1 (bảng đổi), ghép ci #2420 (1.60.0) ⇒ 1.60.1. Từ khoá ams_use_case_keywords (AD-16) + wf_ams_inc_02_2 trong s07c_action.allowed_targets CHƯA thêm: handoff chỉ tới đích published, INC-02.2 còn 'tested' — làm cùng lúc publish khi aegis deliver getProductAttributes + ict-pim-portal-read.",
     "#2420 (owner, 2026-11-23; aegis#311 MR !316): W1-01 1.60.0 — s08d_confirm_image_fetch (ảnh xác nhận của ticket xin cấp quyền, OCR) ghim mcp_jira_files_jira_get_attachment@1.1.0 và truyền max_bytes / max_px = s08a image_max_bytes / image_max_px = int của tenant.<name> từ deployment.tenant_params (fptshop, long_chau: image_max_bytes 300000, image_max_px 1600; cùng khoá với W2 / W3) — aegis trả ảnh đã thu nhỏ (JPEG) nên ảnh chụp lớn không còn bị cổng cắt. s01c (đọc tệp văn bản) giữ @1.0.0. Một ảnh aegis từ chối (422 image_*) hay bận (503) vẫn là một mục lỗi của for_each (on_item_error continue) ⇒ ảnh không có chữ (images_unread) như trước. Sửa ở pack thành phẩm (s08a / s08d chỉ có ở đây); overlay nâng version + tenant_params.",
     "#2425 (2026-11-24, INC-02.3, spec ams-inc-02-3-aegis AD-25): ams_required_fields 1.1.5 thêm hai dòng INC-02.3: media (media_attachment, ảnh hoặc clip lỗi) và product_ref (text) — product_ref dùng ĐÚNG điều kiện của bước s00c_product_ref của UC: giá trị của dòng «Tên/mã sản phẩm» là link https?://…fptshop.com.vn/… hoặc chỉ 6–12 chữ số (văn bản đã chuẩn hoá bỏ dấu | và markup quanh nhãn, nên giá trị phải là cả phần còn lại của dòng). Số điện thoại, mã đơn hay mã ticket nằm ở chỗ khác trong mô tả không làm đủ. Nhờ vậy cổng W1-01 hỏi requester MỘT lần và giữ trạng thái, thay vì UC tự dừng. W1-01 1.60.3 gắn lại bảng (#2066). Chỉ là dữ liệu.",
-    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-16 / AD-10 / T-5): ams_use_case_keywords 1.16.0 adds the three FADS · INC-02.2 rows of AD-16 (owner OQ-10 (a): no exclusion rule, SR «chỉnh / cập nhật thông số» not merged); wf_ams_w1_01 1.62.0 appends wf_ams_inc_02_2 to s07c_action.allowed_targets. handoff_inputs not widened: the required inputs of INC-02.2 (issue_key, project_key, issue_type) and sku / pl are already passed. Finished pack edited by script like #2053."
+    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-16 / AD-10 / T-5): ams_use_case_keywords 1.16.0 adds the three FADS · INC-02.2 rows of AD-16 (owner OQ-10 (a): no exclusion rule, SR «chỉnh / cập nhật thông số» not merged); wf_ams_w1_01 1.62.0 appends wf_ams_inc_02_2 to s07c_action.allowed_targets. handoff_inputs not widened: the required inputs of INC-02.2 (issue_key, project_key, issue_type) and sku / pl are already passed. Finished pack edited by script like #2053.",
+    "#2465 (2026-11-25, spec ams-sr-04-2 R-1…R-4, T-2): W1-01 1.63.0 — SR-04.2 «Xoá tài khoản gia đình». ams_use_case_routes 1.13.0: SR-04.2 needs_confirmation = 1. Cổng xác nhận chung (s08a…s08f) bật theo cờ needs_confirmation thay cho mã workflow SR-10.1 (SR-10.1 vẫn là route có cờ, hành vi không đổi). Bảng mới ams_confirmers 1.0.0 (use_case, username, label, active): use case có dòng ⇒ s08c_confirm_facts chỉ nhận bình luận của đúng các username đó (author_name, không theo tên hiển thị; xác nhận qua ảnh không nhận); s08k_confirm_gate.confirm_valid thêm điều kiện confirmer_allowed. «cf» là lời đồng ý. Thiếu/sai xác nhận đi đường dữ liệu bắt buộc chung: ams_required_fields 1.1.7 + 3 dòng SR-04.2 (SĐT khách, xác nhận của khách về việc mất quyền lợi, confirm Trưởng bộ phận CSKH = ô provided confirmation_approved do s08k_confirm_gate điền; chữ câu hỏi không khớp pattern của chính nó) ⇒ s03b hỏi lại đúng mục thiếu; s03r_required(+_agent_comments) chờ s08k. ams_use_case_fields 1.27.0 + TADS · SR-04.2 · PL FP · Epic TADS-59033 · assignee monitor."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -427,7 +428,7 @@
         },
         {
           "use_case": "SR-04.2",
-          "needs_confirmation": 0,
+          "needs_confirmation": 1,
           "workflow_id": "wf_ams_sr_04_2"
         },
         {
@@ -521,7 +522,7 @@
           "needs_confirmation": 0
         }
       ],
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     {
       "columns": [
@@ -3321,6 +3322,43 @@
     {
       "columns": [
         {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "username",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "name": "active",
+          "type": "boolean"
+        }
+      ],
+      "description": "Người được phép xác nhận (confirm) trên ticket theo use case — so theo username Jira của người viết bình luận (author_name), không theo tên hiển thị; label = \"<username> - <vai trò>\", không họ tên. Use case có ít nhất một dòng active ⇒ W1-01 chỉ nhận xác nhận từ bình luận của đúng các tài khoản này (xác nhận qua ảnh không nhận vì không đọc được tài khoản); use case không có dòng ⇒ không áp danh sách (SR-10.1 giữ nguyên). Đổi người = sửa dòng (Bảng tra cứu, platform admin) rồi publish lại W1-01. Spec ams-sr-04-2 R-2.",
+      "name": "ams_confirmers",
+      "rows": [
+        {
+          "use_case": "SR-04.2",
+          "username": "36588",
+          "label": "36588 - Trưởng bộ phận CSKH",
+          "active": true
+        },
+        {
+          "use_case": "SR-04.2",
+          "username": "07426",
+          "label": "07426 - Trưởng bộ phận CSKH",
+          "active": true
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
           "name": "project",
           "type": "string"
         },
@@ -3558,9 +3596,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-04.2",
+          "pl": "FP",
+          "epic": "TADS-59033",
+          "assignee": "monitor",
+          "monitor_only": false,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.26.0"
+      "version": "1.27.0"
     },
     {
       "columns": [
@@ -4211,9 +4258,33 @@
           "pattern": "ten/ma\\s*san\\s*pham[^a-z0-9\\n]{0,12}(?:https?://(?:[a-z0-9-]+\\.)*fptshop\\.com\\.vn/[^\\s?#]+(?:[?#]\\S*)?|[0-9]{6,12})[ \\t]*(?:\\n|$)",
           "source": "text",
           "ask": "thiếu link trang sản phẩm hoặc mã SKU"
+        },
+        {
+          "use_case": "SR-04.2",
+          "field": "customer_phone",
+          "label": "số điện thoại khách hàng",
+          "pattern": "(?<![0-9])0[0-9]{9}(?![0-9])",
+          "source": "text",
+          "ask": "thiếu số điện thoại khách hàng (10 chữ số) cần xoá tài khoản gia đình"
+        },
+        {
+          "use_case": "SR-04.2",
+          "field": "customer_consent",
+          "label": "xác nhận của khách hàng về việc mất toàn bộ quyền lợi khi xoá tài khoản gia đình",
+          "pattern": "(?:dong\\s*y|chap\\s*nhan)\\s*(?:mat|bo|huy|xoa)|van\\s*yeu\\s*cau\\s*(?:xoa|huy)",
+          "source": "text",
+          "ask": "thiếu xác nhận của khách hàng về việc mất toàn bộ quyền lợi khi xoá tài khoản gia đình — nhờ ghi rõ lời xác nhận của khách trên ticket"
+        },
+        {
+          "use_case": "SR-04.2",
+          "field": "confirmation_approved",
+          "label": "confirm của Trưởng bộ phận CSKH",
+          "pattern": "",
+          "source": "text",
+          "ask": "thiếu confirm của Trưởng bộ phận CSKH — nhờ Trưởng bộ phận CSKH bình luận xác nhận trực tiếp trên ticket bằng tài khoản Jira của mình (ví dụ «cf»)"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     }
   ],
   "worker": {
@@ -4552,7 +4623,7 @@
             "depends_on": [
               "s07b_route"
             ],
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1'",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1",
             "id": "s08a_confirm_source",
             "inputs": {
               "rows": [
@@ -4630,7 +4701,7 @@
               "on_item_error": "continue",
               "over": "${s08a_confirm_source.rows_derived.0.image_items}"
             },
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s08a_confirm_source.rows_derived.0.image_count or 0) > 0",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and (s08a_confirm_source.rows_derived.0.image_count or 0) > 0",
             "id": "s08d_confirm_image_fetch",
             "params": {
               "attachment_id": "${image.id}",
@@ -4655,7 +4726,7 @@
               "on_item_error": "continue",
               "over": "${s08d_confirm_image_fetch.items}"
             },
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s08a_confirm_source.rows_derived.0.image_count or 0) > 0 and shot and shot.base64",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and (s08a_confirm_source.rows_derived.0.image_count or 0) > 0 and shot and shot.base64",
             "id": "s08e_confirm_image_ocr",
             "inputs": {
               "attachments": [
@@ -4680,7 +4751,7 @@
             "depends_on": [
               "s08e_confirm_image_ocr"
             ],
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s08a_confirm_source.rows_derived.0.image_count or 0) > 0",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and (s08a_confirm_source.rows_derived.0.image_count or 0) > 0",
             "id": "s08f_confirm_image_text",
             "inputs": {
               "rows": [
@@ -4724,7 +4795,7 @@
               "s08a_confirm_source",
               "s08f_confirm_image_text"
             ],
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1'",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1",
             "id": "s08b_confirm_extract",
             "inputs": {
               "document": "Người tạo ticket (reporter): ${s01a_jira_get_issue.reporter}\nCác bình luận trên ticket (mỗi dòng: [người viết] nội dung):\n${s08a_confirm_source.rows_derived.0.comments_text || ''}\nẢnh đính kèm đã đọc chữ (mỗi mục: [ảnh <tên tệp>] chữ đọc được trong ảnh):\n${s08f_confirm_image_text.rows_derived.0.images_text || ''}"
@@ -4734,7 +4805,7 @@
                 {
                   "name": "confirmation_quote",
                   "type": "string",
-                  "instruction": "Câu đồng ý / xác nhận / phê duyệt / approve / confirm cho việc cấp quyền, trích NGUYÊN VĂN từ MỘT bình luận của người KHÁC người tạo ticket, hoặc từ chữ của MỘT ảnh chụp email/chat (mục [ảnh …]) mà người đồng ý trong ảnh KHÁC người tạo ticket; không có thì để trống"
+                  "instruction": "Câu đồng ý / xác nhận / phê duyệt / approve / confirm cho yêu cầu của ticket (cấp quyền, xoá tài khoản gia đình…), trích NGUYÊN VĂN từ MỘT bình luận của người KHÁC người tạo ticket, hoặc từ chữ của MỘT ảnh chụp email/chat (mục [ảnh …]) mà người đồng ý trong ảnh KHÁC người tạo ticket; không có thì để trống"
                 },
                 {
                   "name": "confirmer",
@@ -4753,14 +4824,15 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.2",
-            "title": "Ticket xin cấp quyền: trích câu xác nhận đồng ý + người xác nhận (bình luận hoặc ảnh)",
+            "title": "Ticket cần xác nhận (ams_use_case_routes.needs_confirmation): trích câu xác nhận đồng ý + người xác nhận (bình luận hoặc ảnh)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s08b_confirm_extract"
+              "s08b_confirm_extract",
+              "s07a_project_key"
             ],
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1'",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1",
             "id": "s08c_confirm_facts",
             "inputs": {
               "rows": [
@@ -4771,7 +4843,9 @@
                   "confirmer": "${s08b_confirm_extract.extraction.data.confirmer || ''}",
                   "quote": "${s08b_confirm_extract.extraction.data.confirmation_quote || ''}",
                   "evidence_image": "${s08b_confirm_extract.extraction.data.evidence_image || ''}",
-                  "images": "${s08f_confirm_image_text.rows_derived.0.image_texts?}"
+                  "images": "${s08f_confirm_image_text.rows_derived.0.image_texts?}",
+                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                  "confirmers": "${table.ams_confirmers}"
                 }
               ]
             },
@@ -4784,11 +4858,27 @@
                 },
                 {
                   "as": "approval_word",
-                  "expr": "1 if regex_match(cell_text(col['quote']), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?)') else 0"
+                  "expr": "1 if regex_match(cell_text(col['quote']), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') else 0"
                 },
                 {
                   "as": "quote_in_confirmer_comment",
                   "expr": "1 if cell_text(col['quote']) != '' and (len([x for x in (col['comments'] or []) if cell_text(x['author']) == cell_text(col['confirmer']) and cell_text(col['quote']) in cell_text(x['body'])]) > 0 or (cell_text(col['evidence_image']) != '' and cell_text(col['confirmer']) != '' and len([i for i in (col['images'] or []) if i['file'] == cell_text(col['evidence_image']) and cell_text(col['quote']) in i['text'] and cell_text(col['confirmer']) in i['text']]) > 0)) else 0"
+                },
+                {
+                  "as": "confirmer_username",
+                  "expr": "([cell_text(map_value('author_name', x, '')) for x in (col['comments'] or []) if x and cell_text(x['author']) == cell_text(col['confirmer']) and cell_text(col['quote']) != '' and cell_text(col['quote']) in cell_text(x['body'])] + [''])[0]"
+                },
+                {
+                  "as": "allow_list",
+                  "expr": "[cell_text(map_value('username', r, '')) for r in (col['confirmers'] or []) if r and cell_text(map_value('use_case', r, '')) == cell_text(col['use_case']) and map_value('active', r, True) not in [False, 0, 'false', '0']]"
+                },
+                {
+                  "as": "has_allowlist",
+                  "expr": "1 if len(col['allow_list']) > 0 else 0"
+                },
+                {
+                  "as": "confirmer_allowed",
+                  "expr": "1 if col['has_allowlist'] == 0 or (cell_text(col['confirmer_username']) != '' and cell_text(col['confirmer_username']) in col['allow_list']) else 0"
                 },
                 {
                   "as": "evidence_text",
@@ -4805,7 +4895,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.3",
-            "title": "Ticket xin cấp quyền: đối chiếu người xác nhận với người tạo ticket + bình luận/ảnh làm chứng",
+            "title": "Ticket cần xác nhận: đối chiếu người xác nhận với người tạo ticket, bình luận/ảnh làm chứng và danh sách ams_confirmers của use case",
             "type": "ai_generated"
           },
           {
@@ -4824,7 +4914,8 @@
                   "confirmer_is_reporter": "${s08c_confirm_facts.rows_derived.0.confirmer_is_reporter || 0}",
                   "approval_word": "${s08c_confirm_facts.rows_derived.0.approval_word || 0}",
                   "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || 0}",
-                  "open_cfg": "${table.ams_open_statuses}"
+                  "open_cfg": "${table.ams_open_statuses}",
+                  "confirmer_allowed": "${s08c_confirm_facts.rows_derived.0.confirmer_allowed || 0}"
                 }
               ]
             },
@@ -4837,11 +4928,15 @@
                 },
                 {
                   "as": "confirm_valid",
-                  "expr": "1 if cell_text(col['quote']) != '' and cell_text(col['confirmer']) != '' and num(col['confirmer_is_reporter']) == 0 and num(col['approval_word']) == 1 and num(col['quote_in_confirmer_comment']) == 1 else 0"
+                  "expr": "1 if cell_text(col['quote']) != '' and cell_text(col['confirmer']) != '' and num(col['confirmer_is_reporter']) == 0 and num(col['approval_word']) == 1 and num(col['quote_in_confirmer_comment']) == 1 and num(col['confirmer_allowed']) == 1 else 0"
                 },
                 {
                   "as": "confirmed",
                   "expr": "col['needs'] == 0 or col['confirm_valid'] == 1"
+                },
+                {
+                  "as": "confirmation_approved",
+                  "expr": "'ok' if col['needs'] == 1 and col['confirm_valid'] == 1 else ''"
                 },
                 {
                   "as": "status_open",
@@ -4970,7 +5065,8 @@
           },
           {
             "depends_on": [
-              "s07a_project_key"
+              "s07a_project_key",
+              "s08k_confirm_gate"
             ],
             "id": "s03r_required_agent_comments",
             "inputs": {
@@ -4986,7 +5082,8 @@
           {
             "depends_on": [
               "s07a_project_key",
-              "s03r_required_agent_comments"
+              "s03r_required_agent_comments",
+              "s08k_confirm_gate"
             ],
             "id": "s03r_required",
             "inputs": {
@@ -5011,7 +5108,8 @@
                     "requested_scope": "${s02_detect.extraction.data.requested_scope?}",
                     "customer_phone": "${s02_detect.extraction.data.customer_phone?}",
                     "sku": "${s02_detect.extraction.data.sku?}",
-                    "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}"
+                    "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}",
+                    "confirmation_approved": "${s08k_confirm_gate.rows_derived.0.confirmation_approved || ''}"
                   },
                   "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
@@ -5900,7 +5998,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.62.1"
+      "version": "1.63.0"
     },
     {
       "data_classes": [

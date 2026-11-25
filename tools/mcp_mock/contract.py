@@ -92,7 +92,8 @@ def _canned_outputs(tool: dict[str, Any]) -> list[tuple[str, Any]]:
 #: (semantics: ``tools.mcp_mock.reflects``). Structural contract here; that the
 #: named write exists is checked with the fixtures loaded (``check_reflect_targets``).
 REFLECTS_KEY = "reflects"
-_REFLECT_KEYS = frozenset({"write", "match", "append"})
+_REFLECT_KEYS = frozenset({"write", "match"})
+_REFLECT_EFFECTS = ("append", "set")  # #2465: set = a non-list field the write changes
 _QUALIFIED_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}\.[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 #: A WRITE tool's fixture modes under which the write is accepted but NOT reflected
 #: (``tools.mcp_mock.reflects``): declared, existing non-default modes.
@@ -124,10 +125,15 @@ def check_reflects(tool: dict[str, Any], where: str) -> None:
     inputs = set((tool.get("input_schema") or {}).get("properties") or {})
     array_answer = isinstance((tool.get("fixtures") or {}).get("default"), list)
     fields = {ARRAY_FIELD} if array_answer else _list_fields(tool.get("output_schema") or {})
+    props = (tool.get("output_schema") or {}).get("properties") or {}
+    others = set() if array_answer else set(props) - fields
     for i, decl in enumerate(declared):
         at = f"{where}.{REFLECTS_KEY}[{i}]"
-        if not isinstance(decl, dict) or set(decl) != _REFLECT_KEYS:
-            raise FixtureContractError(f"{at}: keys must be {sorted(_REFLECT_KEYS)}")
+        extra = set(decl) - _REFLECT_KEYS if isinstance(decl, dict) else set()
+        if not isinstance(decl, dict) or not _REFLECT_KEYS <= set(decl) or not extra \
+                or extra - set(_REFLECT_EFFECTS):
+            raise FixtureContractError(
+                f"{at}: keys must be {sorted(_REFLECT_KEYS)} + one of {_REFLECT_EFFECTS}")
         if not isinstance(decl["write"], str) or not _QUALIFIED_RE.match(decl["write"]):
             raise FixtureContractError(f"{at}.write: must be <server>.<tool>")
         match = decl["match"]
@@ -137,13 +143,13 @@ def check_reflects(tool: dict[str, Any], where: str) -> None:
         unknown = sorted(set(match) - inputs)
         if unknown:
             raise FixtureContractError(f"{at}.match: {unknown} are not inputs of this tool")
-        append = decl["append"]
-        if not isinstance(append, dict) or not append:
-            raise FixtureContractError(f"{at}.append: must be {{<list field>: <template>}}")
-        bad = sorted(set(append) - fields)
-        if bad:
-            raise FixtureContractError(
-                f"{at}.append: {bad} are not list fields of the answer (have {sorted(fields)})")
+        for eff, kind, ok in (("append", "list", fields), ("set", "non-list", others)):
+            spec = decl.get(eff, {})
+            if eff in decl and (not isinstance(spec, dict) or not spec):
+                raise FixtureContractError(f"{at}.{eff}: must be {{<field>: <template>}}")
+            if sorted(set(spec) - ok):
+                raise FixtureContractError(f"{at}.{eff}: {sorted(set(spec) - ok)} are not {kind} "
+                                           f"fields of the answer (have {sorted(ok)})")
 
 
 #: A list tool's declaration of how one argument narrows its list (semantics:

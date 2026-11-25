@@ -91,8 +91,9 @@ def test_the_pack_lints_with_zero_findings():
 
 def test_only_author_data_differs_from_the_generator_draft():
     draft = _draft()
-    assert _ids() == [w["id"] for w in draft["workflows"]]
-    for wf_id in _ids():
+    fragments = {"wf_ams_sr_04_2"}  # #2465: a hand-written fragment, not in the generator draft
+    assert [i for i in _ids() if i not in fragments] == [w["id"] for w in draft["workflows"]]
+    for wf_id in (i for i in _ids() if i not in fragments):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
         assert [s["id"] for s in got] == [s["id"] for s in src]
@@ -158,12 +159,14 @@ def test_the_rsa_update_follows_an_ams_approval_on_the_same_condition(wf_id):
 
 def test_deletions_and_the_tcqg_push_are_person_steps_that_never_auto_skip():
     held = set().union(*realm_roles().values())
-    for wf_id, sid in (("wf_ams_sr_04_1", "s03_human_task"), ("wf_ams_sr_04_2", "s03_human_task"),
+    # #2465: SR-04.2 is no longer a person step — it inactivates through aegis after an AMS card
+    # (test_ams_2465_sr042.py); SR-04.1 stays a person step.
+    for wf_id, sid in (("wf_ams_sr_04_1", "s03_human_task"),
                        ("wf_ams_sr_19_1", "s02_human_task"), ("wf_ams_sr_14_1", "s02_human_task")):
         step = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}[sid]
         assert step["type"] == "approval" and step["guard"] == "True", (wf_id, sid)
         assert step["approver_role"] in held
-    for wf_id in ("wf_ams_sr_04_1", "wf_ams_sr_04_2"):
+    for wf_id in ("wf_ams_sr_04_1",):
         steps = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}
         assert steps["s02_approval"]["guard"] == "True"
         assert steps["s03_human_task"]["depends_on"] == ["s02_approval"]
@@ -195,13 +198,19 @@ def test_installs_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
 
     install_libraries(("library-rsa", "library-jira-confluence", "library-ptt-notify",
-                       "library-reconcile", "library-workflow"))
+                       "library-reconcile", "library-workflow",
+                       # #2465 SR-04.2: jira read, family reads/write (aegis), evidence image
+                       "library-atlassian-aegis", "library-lc", "library-table", "library-report"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0
     set_header_names(pg_conn, TENANT, [s["server_key"] for s in _pack()["mcp_servers"]])
-    published = [w for w in _ids() if w != HELD]
+    # #2465: SR-04.2 needs no owner credential (aegis family servers on the Monitor's own SSO
+    # token, the Jira read optional) ⇒ the seed publishes it, like W2's USER_TOKEN_ONLY.
+    user_token_only = {"wf_ams_sr_04_2"}
+    published = [w for w in _ids() if w != HELD and w not in user_token_only]
     for wf_id in _ids():
-        assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
+        assert workflow_row(pg_conn, wf_id)["status"] == (
+            "published" if wf_id in user_token_only else "tested"), wf_id
         assert workflow_row(pg_conn, wf_id)["tenant_id"] == TENANT
     for wf_id in published:
         with pytest.raises(PublishRefused) as exc:
