@@ -253,20 +253,41 @@ def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     assert verdict["total"] == 1  # the rule table ran on the extracted row
 
 
+def _w1_03_ticket(n: int) -> dict:
+    """A seeded record (``MockMcp(records=…)``) of one silent VADS ticket: the search row and
+    its own ``jira_get_issue`` answer, whose last comment (the reporter tagging the assignee)
+    is three days older than :data:`RUN_CLOCK`."""
+    row = {"key": f"VADS-{n}", "summary": "Ticket mẫu", "status": "2. In Progress",
+           "assignee": "Nhân viên Mẫu", "assignee_name": f"nv.mau{n}",
+           "reporter": "Trưởng nhóm Mẫu"}
+    issue = {**row, "reporter_name": "truongnhom.mau", "monitor": "Giám sát Mẫu",
+             "monitor_name": "giamsat.mau",
+             "comments": [{"author": "Trưởng nhóm Mẫu", "author_name": "truongnhom.mau",
+                           "created": "2026-10-23T09:00:00.000+0700",
+                           "body": f"[~nv.mau{n}] nhờ anh kiểm tra và cập nhật tiến độ xử lý"}]}
+    return {"key": row["key"], "project": "VADS",
+            "outputs": {"jira_search": row, "jira_get_issue": issue}}
+
+
 def test_w1_03_reminds_every_due_ticket_once_with_its_own_key(db, engine, tmp_path):
-    issues = [{"key": f"VADS-{n}", "summary": "Ticket mẫu", "status": "Open",
-               "priority": "Medium", "assignee": "Nhân viên Mẫu", "assignee_name": f"nv.mau{n}",
-               "assignee_email": f"nv.mau{n}@example.com", "reporter": "Trưởng nhóm Mẫu",
-               "updated": "2026-10-20T09:15:00.000+0700", "duedate": "2026-10-25"}
-              for n in (11, 12, 13)]
-    mcp = engine["use"](MockMcp(outputs={_tool_key("wf_ams_w1_03", "jira_search"):
-                                         {"issues": issues, "total": 3}}))
+    """W1-03 1.10.x = the stale-comment reminder (#1751, golden ``test_s1_w1_03_golden``):
+    every ticket silent > 24h on the run clock gets ONE reminder naming that ticket, with
+    its own idempotency key, after the approval."""
+    server = _tool_key("wf_ams_w1_03", "jira_search").split(".")[0]
+    assert server == _tool_key("wf_ams_w1_03", "get_issue").split(".")[0]
+    mcp = engine["use"](MockMcp(records={server: [_w1_03_ticket(n) for n in (11, 12, 13)]}))
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
     run, steps, _ = _run(db, tmp_path, f"wf_ams_w1_03.{TENANT}", {})
     assert run["status"] == "succeeded", run.get("error")
+    assert engine["approvals"]  # the reminders went out after the approval
+    reads = [c["arguments"]["issue_key"] for c in mcp.calls if c["tool"] == "jira_get_issue"]
+    assert reads == ["VADS-11", "VADS-12", "VADS-13"]  # each ticket read on its own
     comments = [c for c in mcp.calls if c["tool"] == "jira_add_comment"]
     assert [c["arguments"]["issue_key"] for c in comments] == ["VADS-11", "VADS-12", "VADS-13"]
-    assert all("đến hạn 2026-10-25" in c["arguments"]["comment_body"] for c in comments)
+    for n, c in zip((11, 12, 13), comments):  # branch 1: the assignee is tagged, own key
+        body = c["arguments"]["comment_body"]
+        assert body.startswith(f"[~nv.mau{n}] Ticket VADS-{n} đã hơn"), body
+        assert "chưa có trao đổi mới" in body
     assert len({c["key"] for c in comments}) == 3  # one idempotency key per item
     remind = _w1("wf_ams_w1_03", "jira_add_comment")
     assert {c["usage_id"] for c in comments} == {remind}  # credential usage
