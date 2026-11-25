@@ -347,3 +347,61 @@ def test_out_of_scope_today(code):
 
 def test_no_shell_tracing(code):
     assert not re.search(r"set\s+-[a-wyz]*x", code), "never `set -x` in a release pipeline"
+
+
+# ── B 2026-11-23: App Center target (ci channel) ─────────────────────────────
+def _when(body: str) -> str:
+    return _block_after(body, body.index("when"))
+
+
+def test_release_target_and_app_center_parameters(code):
+    assert re.search(r"choice\(name:\s*'COWORK_RELEASE_TARGET',\s*choices:\s*\['appcenter',\s*'s3-feed'\]", code), \
+        "appcenter is the default (first choice)"
+    for name, default in (("COWORK_APPCENTER_URL", ""), ("COWORK_APPCENTER_APP_ID", "3a2519c9-0ff2-5a27-3e5d-5dcce22dd304"), ("COWORK_APPCENTER_OS_ID", "3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f"),
+                          ("COWORK_RELEASE_NOTES", ""), ("COWORK_APPCENTER_FORCE", "0")):
+        assert re.search(r"string\(name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, default), code), name
+
+
+def test_app_center_stage_runs_the_script_with_no_credential(code, stages):
+    body = _stage(stages, "4 · App Center")
+    assert "withCredentials" not in body and "credentialsId" not in body
+    for word in SECRET_WORDS:
+        assert word not in body
+    assert re.search(r"expression\s*\{\s*return params\.COWORK_RELEASE_TARGET == 'appcenter'\s*\}", _when(body))
+    # dry-run = the plan (no network); a real run = the upload
+    dry = re.search(r"if \(params\.COWORK_RELEASE_DRY_RUN == '1'\)\s*\{\s*sh 'bash scripts/ci/cowork-appcenter\.sh --plan'\s*\}"
+                    r"\s*else\s*\{\s*sh 'bash scripts/ci/cowork-appcenter\.sh'\s*\}", body)
+    assert dry, "dry-run runs --plan, otherwise the real upload"
+    assert "assertReleaseBranch()" in body and "assertAppCenterMode()" in body
+    # only the validated params reach the script, by environment (never interpolated into a shell string)
+    assert "withEnv(appCenterEnv)" in body
+    assert not re.search(r'sh\s+"', body), "no Groovy-interpolated shell command in the App Center stage"
+    for var in ("COWORK_APPCENTER_URL", "COWORK_APPCENTER_APP_ID", "COWORK_APPCENTER_OS_ID",
+                "COWORK_RELEASE_NOTES", "COWORK_APPCENTER_FORCE"):
+        assert '"%s=${params.%s}"' % (var, var) in body
+    assert "appcenter-evidence.json" in body and "archiveArtifacts" in body
+    assert "out/*.zip" in _stage(stages, "3 · build macOS"), "the zip is archived with the build"
+
+
+def test_s3_feed_stages_are_gated_by_the_target(code, stages):
+    # Red if a feed stage (version gate, dry-run, publish, smoke) can run for the App Center target.
+    for prefix in ("2 · version gate", "4 · kiểm khô", "4 · ký updater", "5 · smoke"):
+        assert "params.COWORK_RELEASE_TARGET == 's3-feed'" in _when(_stage(stages, prefix)), prefix
+    for prefix in ("1 · checks", "3 · build macOS"):
+        assert "COWORK_RELEASE_TARGET" not in _when(_stage(stages, prefix)), "%s runs for both targets" % prefix
+
+
+def test_app_center_is_publish_mode_only(code, stages):
+    helper = code[code.index("def assertAppCenterMode()"):]
+    helper = helper[:helper.index("\n}\n") + 3]
+    assert "params.COWORK_RELEASE_TARGET == 'appcenter'" in helper and "params.COWORK_RELEASE_MODE != 'publish'" in helper
+    assert "appcenter_mode_unsupported" in helper and "error(" in helper
+    assert "assertAppCenterMode()" in _stage(stages, "1 · checks")
+    assert "assertAppCenterMode()" in _stage(stages, "4 · App Center"), "stage 1 is skipped in rollback mode"
+
+
+def test_app_center_stage_sits_between_the_build_and_the_feed_stages(stages):
+    names = list(stages)
+    build, ac, dry = (next(i for i, n in enumerate(names) if n.startswith(p))
+                      for p in ("3 · build macOS", "4 · App Center", "4 · kiểm khô"))
+    assert build < ac < dry

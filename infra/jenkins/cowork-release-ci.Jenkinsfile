@@ -13,6 +13,12 @@
 // Secrets: stage 3 (build) sees only the Apple notary key; the updater keys and the S3 credential
 // exist only inside withCredentials in stage 4 (publish), after the version gate. Stages 1-3 bind none.
 // Never `set -x` here; the scripts never echo a credential value.
+//
+// COWORK_RELEASE_TARGET (B 2026-11-23): `appcenter` (default) distributes the signed .app as a .zip through the
+// company App Center, like the mobile job oneclickv4-mobile-build: stages 1 and 3, then '4 · App Center'
+// (scripts/ci/cowork-appcenter.sh; no credential in that stage, the App Center URL and ids are job parameters).
+// `s3-feed` keeps the updater-feed path unchanged: stages 2, 4 (dry-run or sign + publish) and 5. This job is the
+// ci channel only; the other channel gets its own job.
 
 // The ONE list of files that make a commit a Cowork build (§Design 13). Each entry is read by the build
 // or its tests. Ant-style globs, as `changeset` expects.
@@ -38,6 +44,13 @@ def firstReleaseFlag() {
   return (params.COWORK_FIRST_RELEASE == '1' || params.COWORK_RELEASE_DRY_RUN == '1') ? '1' : '0'
 }
 
+// bridge / rollback re-point or re-sign the updater feed: they exist only for the s3-feed target.
+def assertAppCenterMode() {
+  if (params.COWORK_RELEASE_TARGET == 'appcenter' && params.COWORK_RELEASE_MODE != 'publish') {
+    error("appcenter_mode_unsupported: COWORK_RELEASE_MODE=${params.COWORK_RELEASE_MODE} needs COWORK_RELEASE_TARGET=s3-feed (App Center is publish only)")
+  }
+}
+
 def assertReleaseBranch() {
   def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
   if (b != 'ci') {
@@ -57,9 +70,21 @@ pipeline {
 
   parameters {
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
-           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no credential. Set 0 on purpose to publish.')
+           description: '1 (default until the first verified release) = stages 1–3 for real; stage 4 is only a plan (appcenter: cowork-appcenter.sh --plan; s3-feed: --verify-only + feed-upload --plan); nothing uploaded, no credential. Set 0 on purpose to publish.')
     string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
            description: '1 = the feed is EMPTY (no latest.json yet): publish its first release. A rehearsal (COWORK_RELEASE_DRY_RUN=1) treats a missing feed this way by itself because it writes nothing. Check the feed really is empty before a real run.')
+    choice(name: 'COWORK_RELEASE_TARGET', choices: ['appcenter', 's3-feed'],
+           description: 'appcenter (default) = zip of the signed .app to the company App Center (stages 1, 3, 4 App Center). s3-feed = updater feed (stages 2, 4, 5), the old path.')
+    string(name: 'COWORK_APPCENTER_URL', defaultValue: '',
+           description: 'appcenter: base URL of the App Center (http:// or https://), same as the mobile job. Not kept in the repo.')
+    string(name: 'COWORK_APPCENTER_APP_ID', defaultValue: '3a2519c9-0ff2-5a27-3e5d-5dcce22dd304',
+           description: 'appcenter: AppId of RAI Cowork in the App Center. Default = the ci AppId; another environment passes its own.')
+    string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f',
+           description: 'appcenter: OsId of macOS in the App Center (from the App Center admin).')
+    string(name: 'COWORK_RELEASE_NOTES', defaultValue: '',
+           description: 'appcenter: release notes. Empty = "RAI Cowork <version> (<commit>)".')
+    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '0',
+           description: 'appcenter: 1 = force update (IsForce, popup and header on); 0 = optional update.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
            description: 'publish = normal build. bridge = one-off key rotation (§Design 18). rollback = point latest.json back (§Design 12). bridge/rollback: by hand only.')
     string(name: 'COWORK_BRIDGE_FROM', defaultValue: '',
@@ -100,7 +125,10 @@ pipeline {
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
           steps {
-            script { assertReleaseBranch() }
+            script {
+              assertReleaseBranch()
+              assertAppCenterMode()
+            }
             // Same script as the GitLab MR job `cowork-tauri-checks` (#423): fmt, clippy, test matrix
             // from apps/cowork/release-channels/*.json, then `cowork-release.sh --check-version`.
             sh 'bash scripts/ci/cowork-tauri-checks.sh'
@@ -111,7 +139,7 @@ pipeline {
           // No secret is bound here: GET latest.json + HEAD releases/<v>.json on the public feed.
           // exit 0 = publish, exit 3 = version_already_published (build stays green, stages 4–5 skip).
           when {
-            expression { return params.COWORK_RELEASE_MODE != 'rollback' }
+            expression { return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_MODE != 'rollback' }
           }
           steps {
             script {
@@ -139,6 +167,11 @@ pipeline {
             // Preferred path: the identity IT installed in the agent user's keychain (OQ-17). Missing ⇒
             // cowork-macos-build.sh stops with developer_id_identity_missing before `tauri build`.
             APPLE_SIGNING_IDENTITY = 'Developer ID Application: FPT DIGITAL RETAIL JOINT STOCK COMPANY (44KB27KZ38)'
+            // Notary Key ID and Issuer ID are identifiers, not secrets (B 2026-11-25): set here for this stage only, so
+            // no other job on the shared agent sees them. The key itself is the Secret file cowork-apple-notary-api.
+            // cowork-macos-build.sh --unnotarized removes both again.
+            APPLE_API_KEY = 'DOVRL3UZSEBW'
+            APPLE_API_ISSUER = 'e7575943-04c9-4aa7-9d5c-cfb419a76990'
           }
           steps {
             script {
@@ -166,7 +199,7 @@ pipeline {
                 runBuild()
               }
             }
-            archiveArtifacts artifacts: 'out/*.app.tar.gz, out/*.dmg, out/*.manifest.json', fingerprint: true
+            archiveArtifacts artifacts: 'out/*.app.tar.gz, out/*.dmg, out/*.zip, out/*.manifest.json', fingerprint: true
           }
           post {
             always {
@@ -175,10 +208,40 @@ pipeline {
           }
         }
 
+        stage('4 · App Center') {
+          // The zip of the signed .app (stage 3) goes to the company App Center. NO credential here: the base URL,
+          // AppId and OsId are job parameters; the upload link is pre-signed by the App Center itself.
+          // Dry-run = the plan only (no network).
+          when {
+            expression { return params.COWORK_RELEASE_TARGET == 'appcenter' }
+          }
+          steps {
+            script {
+              assertReleaseBranch()
+              assertAppCenterMode()
+              def appCenterEnv = [
+                "COWORK_APPCENTER_URL=${params.COWORK_APPCENTER_URL}",
+                "COWORK_APPCENTER_APP_ID=${params.COWORK_APPCENTER_APP_ID}",
+                "COWORK_APPCENTER_OS_ID=${params.COWORK_APPCENTER_OS_ID}",
+                "COWORK_RELEASE_NOTES=${params.COWORK_RELEASE_NOTES}",
+                "COWORK_APPCENTER_FORCE=${params.COWORK_APPCENTER_FORCE}",
+              ]
+              withEnv(appCenterEnv) {
+                if (params.COWORK_RELEASE_DRY_RUN == '1') {
+                  sh 'bash scripts/ci/cowork-appcenter.sh --plan'
+                } else {
+                  sh 'bash scripts/ci/cowork-appcenter.sh'
+                }
+              }
+            }
+            archiveArtifacts artifacts: 'out/appcenter-evidence.json', allowEmptyArchive: true
+          }
+        }
+
         stage('4 · kiểm khô (dry-run)') {
           // Dry-run: same checks as stage 4 with --verify-only + feed-upload.sh --plan. No credential, no upload.
           when {
-            expression { return params.COWORK_RELEASE_DRY_RUN == '1' }
+            expression { return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN == '1' }
           }
           steps {
             script { assertReleaseBranch() }
@@ -194,7 +257,7 @@ pipeline {
         stage('4 · ký updater + publish') {
           when {
             expression {
-              return params.COWORK_RELEASE_DRY_RUN != '1' &&
+              return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN != '1' &&
                      (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
             }
           }
@@ -257,7 +320,7 @@ pipeline {
           // machines trust, PUT refused. Bridge smokes both feeds.
           when {
             expression {
-              return params.COWORK_RELEASE_DRY_RUN != '1' &&
+              return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN != '1' &&
                      (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
             }
           }

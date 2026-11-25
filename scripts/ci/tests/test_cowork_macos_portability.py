@@ -16,6 +16,7 @@ SCRIPTS = [
     "scripts/ci/cowork-tools.sh",
     "scripts/ci/cowork-macos-build.sh",
     "scripts/ci/cowork-publish.sh",
+    "scripts/ci/cowork-appcenter.sh",
     "scripts/ci/cowork-tauri-checks.sh",
     "scripts/cowork/feed-upload.sh",
     "scripts/cowork-release.sh",
