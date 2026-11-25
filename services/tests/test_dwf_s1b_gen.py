@@ -200,9 +200,10 @@ def test_pilot_workflows_need_no_new_definition_and_have_no_partial_step():
 
 def test_pilot_notify_and_split_rows_are_platform_steps_in_order():
     by_code = dict(_pilot())
-    notify = [s for s in by_code["INC-13.1"] if s["type"] == "activity"]
+    # #2293 (1ffc7c86): INC-13.1 left the pilot; WF-W1-03 row 2.2 is its remaining notify row
+    notify = [s for s in by_code["WF-W1-03"] if s["type"] == "activity"]
     assert [(s["id"], s["activity"], s["config"]) for s in notify] == [
-        ("s02_notify", "notify_send", NOTIFY_CONFIG)]
+        ("s04_notify", "notify_send", NOTIFY_CONFIG)]
     for code, steps in by_code.items():
         ids = [s["id"] for s in steps]
         for prev, step in zip(steps, steps[1:]):

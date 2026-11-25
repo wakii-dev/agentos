@@ -196,7 +196,10 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
 
     install_libraries(("library-rsa", "library-pos", "library-reconcile", "library-rules",
                        "library-workflow", "library-table", "library-cms", "library-omni",
-                       "library-promotion", "library-fptshop-web", "library-facebook"))
+                       "library-promotion", "library-fptshop-web", "library-facebook",
+                       # INC-02.x via aegis (#2053 / #2321 / #2389) + their text / report parts
+                       "library-atlassian-aegis", "library-ict-pim-portal", "library-ict-product",
+                       "library-ict-sales", "library-report", "library-text"))
     pack = _pack()
     owner = pack["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path

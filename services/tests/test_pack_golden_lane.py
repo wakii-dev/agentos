@@ -32,7 +32,8 @@ def test_inc08_plan_derives_instance_handoff_target_and_company_sso_servers():
     plan = LANE.plan_row(INC08)
     assert plan.instance == "wf_ams_inc_08_1.fptshop"
     assert plan.needed == {
-        "wf_ams_inc_08_1.fptshop": ("ams-w2-order-payment-investigation", "1.2.0"),
+        # 1.10.1: #2367 (ba177e15) code-prefixed name; 1.10.0: #2361
+        "wf_ams_inc_08_1.fptshop": ("ams-w2-order-payment-investigation", "1.10.1"),
         "wf_ams_w1_02.fptshop": ("ams-w1-ticket-coordination",
                                    plan.needed["wf_ams_w1_02.fptshop"][1])}
     assert plan.company_sso_servers == ["ict-order-read"]

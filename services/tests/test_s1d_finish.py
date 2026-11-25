@@ -113,7 +113,16 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     for w in shipped["workflows"]:  # minus the generated notice approvals (TD-2035)
         # and minus an included block (ib_*, not generated; #2302 W3 INC-12.1 ams_ticket_fields)
         w["definition"]["steps"] = without_block_steps(without_notice_gates(w["definition"]["steps"]))
-    draft, done = shape(_load(cli.DRAFT_DIR / f"{stem}.json")), shape(shipped)
+    draft = _load(cli.DRAFT_DIR / f"{stem}.json")
+    # #2143 (ffecaa24): ``skill_ref`` is an authored step value (a version pin) — the draft
+    # shape carries the overlay's pin, as the finisher merges it
+    authored = _load(cli.AUTHORING_DIR / f"{stem}.json").get("workflows") or {}
+    for w in draft["workflows"]:
+        for s in w["definition"]["steps"]:
+            ref = ((authored.get(w["id"]) or {}).get("steps") or {}).get(s["id"], {})
+            if "skill_ref" in ref:
+                s["skill_ref"] = ref["skill_ref"]
+    draft, done = shape(draft), shape(shipped)
     omit = omitted_steps(stem)  # the steps the owner dropped ("omit": true)
     draft = {wf: [s for s in steps if s[0] not in omit.get(wf, set())]
              for wf, steps in draft.items()}
@@ -124,8 +133,9 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     (lambda o: o["pack"].update(schema=3), "not an authored value"),
     (lambda o: o["pack"].update(worker={"worker_id": "x"}), "not an authored value"),
     (lambda o: o["workflows"]["wf_ams_w1_04"].update(definition={}), "not an authored value"),
+    # #2143 (ffecaa24) made ``skill_ref`` an authored step value; a step's edges still are not
     (lambda o: o["workflows"]["wf_ams_w1_04"]["steps"]["s01_jira_get_issue"].update(
-        skill_ref={"skill_id": "x", "version": "1.0.0"}), "not an authored value"),
+        depends_on=["s99_x"]), "not an authored value"),
     (lambda o: o["workflows"]["wf_ams_w1_04"]["steps"].update(s99_new={"params": {}}),
      "not a step of the draft"),
     (lambda o: o["workflows"].update(wf_nope={}), "not in the draft"),
@@ -245,7 +255,8 @@ def test_an_overlay_authors_how_a_generated_server_is_reached(library):
              "no deployed step calls"),
             (lambda o: o["pack"]["mcp_servers"]["jira"].update(allow_tools=["x"]),
              "not an authored value"),
-            (lambda o: o["workflows"]["wf_ams_sr_10_1"]["steps"]["s03_approval"][
+            # #2167 (a85afb45): the access approval card moved to wf_ams_access_grant
+            (lambda o: o["workflows"]["wf_ams_access_grant"]["steps"]["s03_approval"][
                 "editable_inputs"].append({"name": "doc_group", "x-agentos-options-from": {
                     "server": "iam2", "tool": "t", "items": "/x", "value": ".",
                     "label": "."}}),
@@ -272,12 +283,18 @@ def test_deploy_false_drops_the_workflow_its_label_its_tools_and_narrows_tenants
     assert pack["intent_labels"] == ["workflow:wf_ams_sr_07_1", "workflow:wf_ams_sr_08_1"]
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["long_chau"]}
     draft = _load(cli.DRAFT_DIR / "ams-w3-finance-reconciliation.json")
-    assert {"ar", "pim", "rsa-ecom"} <= {s["server_key"] for s in draft["mcp_servers"]}
+    # #2302 (03b998a8): INC-12.1 reads through aegis (ict-*-read) and is the only user of these
+    # servers; the draft no longer declares ar / pim / rsa-ecom at all
+    only_inc_12_1 = {"ict-log-read", "ict-order-read", "ict-pis-read", "jira-files"}
+    assert only_inc_12_1 <= {s["server_key"] for s in draft["mcp_servers"]}
     w3_overlay = copy.deepcopy(_load(cli.AUTHORING_DIR / "ams-w3-finance-reconciliation.json"))
-    # INC-12.1 is the only user of pim / rsa-ecom; ar has no user since INC-19.1 left for W2 (#2219)
     w3_overlay["workflows"]["wf_ams_inc_12_1"] = {"deploy": False}
+    with pytest.raises(fin.FinishError, match="no deployed step calls"):  # its authored wire
+        _finish("ams-w3-finance-reconciliation", copy.deepcopy(w3_overlay), library)
+    for key in only_inc_12_1:  # ... goes with it
+        w3_overlay["pack"]["mcp_servers"].pop(key, None)
     w3 = _finish("ams-w3-finance-reconciliation", w3_overlay, library)
-    assert not {"ar", "pim", "rsa-ecom"} & {s["server_key"] for s in w3["mcp_servers"]}
+    assert not only_inc_12_1 & {s["server_key"] for s in w3["mcp_servers"]}
 
 
 def test_a_pack_whose_draft_workflows_are_all_held_finishes_with_its_fragments(library,

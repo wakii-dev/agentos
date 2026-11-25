@@ -71,6 +71,7 @@ def test_the_inc_20_1_chat_examples_now_propose_inc_03_1():
     assert len(intent["examples"]) == len(set(intent["examples"]))
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert overlay[INC031]["intent"] == intent
-    assert old["version"] == "1.2.8"  # #2259: s06b_handoff single_card (ci 1.2.7 = #2253)
+    # 1.2.9: #2367 (ba177e15) code-prefixed name; 1.2.8: #2259 s06b_handoff single_card
+    assert old["version"] == "1.2.9"
     assert old["status"] == overlay["wf_ams_inc_20_1"]["status"] == "tested"
     assert "tested" in DECLARED_STATUSES
