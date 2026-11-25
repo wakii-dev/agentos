@@ -75,11 +75,11 @@ def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusi
         assert set(config["mock_servers"]) == {"ict-product-read", "ict-product-search",
                                                "jira-requester-read"}
     cases = _cases()
-    assert len(cases) == 17 and len(_lines(f"{WF}_broken.jsonl")) == 2
+    assert len(cases) == 18 and len(_lines(f"{WF}_broken.jsonl")) == 2
     seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
             for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
     assert seen == CONCLUSIONS
-    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "read_error"}
+    assert {c["kind"] for c in cases.values()} == CONCLUSIONS | {"no_media", "no_monitor", "read_error"}
 
 
 def test_every_case_seeds_a_ticket_of_its_own_with_or_without_media():
@@ -227,10 +227,11 @@ def test_the_guard_chain():
     assert s["s01a_get_products_by_skus"]["guard"] == (
         f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.need_lookup")
     assert s["s01c_get_product_images"]["guard"] == s["s02a_get_product_description"]["guard"] == (
-        "s01b_get_product_variant.code and s01b_get_product_variant.slug")
+        "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug")
     assert s["s02b_facts"]["guard"] == HAS_MEDIA
     # s03a also waits for a readable page: a refused company sign-in must not read as "product not found"
-    assert s["s03a_detect"]["guard"] == f"{HAS_MEDIA} and not s02b_facts.rows_derived.0.lookup_blocked"
+    assert s["s03a_detect"]["guard"] == (f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.has_monitor "
+                                         "and not s02b_facts.rows_derived.0.lookup_blocked")
     # a skipped s03a has no check_id: nothing after it may run without a real conclusion
     assert s["s03b_conclusion"]["guard"] == "s03a_detect.decisions.0.check_id"
     # ...and a conclusion with no row in the table (other project, deleted row) must not hand over a blank reply
@@ -287,6 +288,10 @@ def _blocked_flag_off(steps):
     _expr(steps, "s02b_facts", "lookup_blocked")["expr"] = "False"
 
 
+def _lookup_ignores_the_monitor(steps):
+    _expr(steps, "s00c_product_ref", "has_monitor")["expr"] = "1"
+
+
 def _no_conclusion_guard(steps):
     steps["s03b_conclusion"].pop("guard")
 
@@ -310,6 +315,7 @@ def _unresolved_goes_on(steps):
     (_unresolved_goes_on, {"inc023_unresolved_unknown_sku", "inc023_unresolved_name_only"}),
     (_link_host_not_anchored, {"inc023_unresolved_foreign_host"}),
     (_no_conclusion_guard, set(NO_MEDIA)),
+    (_lookup_ignores_the_monitor, {"inc023_no_monitor_reads_nothing"}),
     (_no_lookup_guard, {"inc023_data_ok_link", "inc023_data_ok_link_with_sku_and_slash"}),
 ])
 def test_the_golden_is_red_when_a_piece_is_reverted(tmp_path, mutate, red):
@@ -345,7 +351,7 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
         for key in ("requester_reply_result", "requester_reply_cause"):
             text = row[key]
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
-        assert row["pl"] == "" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
+        assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
     ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
     assert "không thấy lỗi" in ok["requester_reply_result"] and "ảnh trong ticket" in ok["requester_reply_cause"]
 
@@ -363,19 +369,29 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
     assert "có thể nằm" in cause and "không phải dữ liệu sản phẩm" not in cause
 
 
-def test_the_product_reads_use_the_runners_identity_not_a_monitor_lookup():
-    """#2437: the sheet (4.1 Web/App, 4.3 CMS read-only) asks for no person's session and the product data is public
-    (spec AD-9). item_actor_sso (copied from INC-08.1, where RSA needs it) made a chat run stop whenever the
-    ticket's Monitor had no aegis session (FADS-52513 run_c0d27ce7175e46db, reason=auth). The reads are plain steps
-    again: no for_each, no actor_from, no strategy override, no Monitor lookup."""
-    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)["definition"]
-    assert "mcp_server_strategies" not in wf
-    for step in wf["steps"]:
-        assert "for_each" not in step, step["id"]
-    derived = {d["as"] for d in next(s for s in wf["steps"] if s["id"] == "s00c_product_ref")["params"]["derivations"]}
-    assert not {"lookup", "has_monitor", "monitor_email_text"} & derived
-    servers = {s["server_key"]: s for s in load_pack(PACK_ID)["mcp_servers"]}
-    assert {servers[k]["token_strategy"] for k in ("ict-product-read", "ict-product-search")} == {"user"}
+def test_the_reads_run_like_inc_02_1_and_02_2_monitor_sso_for_aegis_and_owner_secret_for_jira():
+    """#2460: the siblings of this pack (INC-02.1, INC-02.2 on ci) read the SAME aegis servers as the ticket's Monitor
+    (item_actor_sso, one-item lookup + for_each) and the ticket with the workflow owner's credential
+    (skill_owner_secret). 1.7.x left the Jira read on runner_pat: an automatic hand-over runs as the system account
+    whose session expired and parked `awaiting_login` at s00a (FADS-52555 run_38d1ce75f5cf42dc, nothing happened)."""
+    pack = load_pack(PACK_ID)
+    wf = next(w for w in pack["workflows"] if w["id"] == WF)["definition"]
+    mine = wf["mcp_server_strategies"]
+    assert mine == {"ict-product-read": "item_actor_sso", "ict-product-search": "item_actor_sso",
+                    "jira-requester-read": "skill_owner_secret"}
+    for sibling in ("wf_ams_inc_02_1", "wf_ams_inc_02_2"):
+        theirs = next(w for w in pack["workflows"] if w["id"] == sibling)["definition"]["mcp_server_strategies"]
+        assert {k: theirs[k] for k in mine} == mine, sibling
+    steps = {s["id"]: s for s in wf["steps"]}
+    for sid in ("s01a_get_products_by_skus", "s01b_get_product_variant", "s01c_get_product_images",
+                "s02a_get_product_description"):
+        fe = steps[sid]["for_each"]
+        assert fe["over"] == "${s00c_product_ref.rows_derived.0.lookup}", sid
+        assert fe["actor_from"] == "${" + fe["as"] + ".monitor_email}", sid
+        # fail (not continue): a failed read must stop the run, never leave an empty item read as "not found"
+        assert fe["max_items"] == 1 and fe["on_item_error"] == "fail", sid
+    case = steps["s03a_detect"]["degrade_when_skipped"]["cases"][0]
+    assert "chưa có Monitor" in case["reason"] and "not s00c_product_ref.rows_derived.0.has_monitor" in case["when"]
 
 
 def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product_was_found(tmp_path):
@@ -391,8 +407,8 @@ def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product
     assert files["inc023_data_ok_link"] == ["web", "cms"]
     assert files["inc023_web_image_missing"] == ["web", "cms"]
     assert files["inc023_unresolved_unknown_sku"] == ["web"]
-    # no media and a read error (degraded, nothing concluded) produce no evidence image
-    assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c}
+    # no media, no Monitor and a read error (degraded, nothing concluded) produce no evidence image
+    assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c and "no_monitor" not in c}
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
@@ -424,7 +440,7 @@ def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unres
     assert "đăng nhập lại" in run["error"] and case["trigger"]["inputs"]["product_ref"] in run["error"]
     assert " · " not in run["error"]  # ONE reason
     assert done["s01b_get_product_variant"] in ("succeeded", "degraded")  # the read degraded, the run did not fail
-    for skipped in ("s01c_get_product_images", "s02a_get_product_description", "s03a_detect", "s03b_conclusion",
+    for skipped in ("s03a_detect", "s03b_conclusion",
                     "s03c_ticket_text", "s03d_evidence_web", "s03d_evidence_cms", "s03d_evidence_files", "s03e_handoff"):
         assert done[skipped] == "skipped", skipped
     assert run["approvals"] == []
@@ -441,8 +457,8 @@ def test_every_read_error_of_the_variant_read_blocks_the_conclusion_http_include
     assert "lookup_blocked" in detect["guard"]
     assert detect["degrade_when_skipped"]["unless"] == "not " + HAS_MEDIA
     # the read runs as the person who runs the workflow (or the system account of a scanner run): say that
-    for text in (detect["degrade_when_skipped"]["reason"], detect["degrade_when_skipped"]["cases"][0]["reason"]):
-        assert "người chạy lượt này" in text and "Monitor" not in text
+    for text in (detect["degrade_when_skipped"]["reason"], detect["degrade_when_skipped"]["cases"][1]["reason"]):
+        assert "Monitor" in text and "người chạy lượt này" not in text
 
 
 @pytest.mark.parametrize(("server", "tool", "reason"), [
@@ -636,7 +652,7 @@ def _s00c(ref: str, desc: str) -> dict:
     from services.runtime.specs.expr_engine import ExprEngine
 
     step = _steps(load_pack(PACK_ID))["s00c_product_ref"]
-    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([{"ref": ref, "desc": desc}]),
+    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([{"ref": ref, "desc": desc, "monitor_email": "monitor.mau023@mock.example"}]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
 
