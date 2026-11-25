@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from services.api import _kb_chat_viewer, config_flags, routes_approvals, routes_runs
+from services.api import _approval_cross_tenant, _kb_chat_viewer, config_flags, routes_approvals
+from services.api import routes_runs
 from services.api import routes_runs_views
 from services.api.auth import Principal
 from services.runtime.ai import chat_card_schema, chat_cards, kb_run_message
@@ -38,11 +39,15 @@ def store(monkeypatch):
     double.approvals[0]["approver_role"] = "finance.approver"
     for module in (routes_runs, routes_runs_views, routes_approvals):
         monkeypatch.setattr(module, "_get_store", lambda: double)
-    monkeypatch.setattr(membership, "may_decide", lambda s, p, *, run_id="", worker_id=None:
+    monkeypatch.setattr(membership, "may_decide", lambda s, p, *, run_id="", worker_id=None, assigned_sub=None:
                         membership.Decision(True, "legacy_no_approvers"))
     # the per-tenant flag reads the app's DB; its default is what these tests are about
     monkeypatch.setattr(config_flags, "rbac_parameterized_enabled", lambda tenant_id=None: False)
     monkeypatch.setattr(routes_runs_views, "_workflow_owner_of_unattended_run", lambda run: "")
+    # decide's cross-tenant gate (#1973/#1984) reads the DB: the viewers here work only in
+    # their home tenant and no worker names them by user (as membership above says).
+    monkeypatch.setattr(_approval_cross_tenant, "_work_tenants", lambda s, sub: [])
+    monkeypatch.setattr(_approval_cross_tenant, "named_approver_run_ids", lambda s, p, ids: set())
     return double
 
 
@@ -86,7 +91,7 @@ def test_the_person_chatting_may_decide_a_handoff_child(store):
 
 
 def test_an_assigned_approver_elsewhere_makes_it_read_only(store, monkeypatch):
-    monkeypatch.setattr(membership, "may_decide", lambda s, p, *, run_id="", worker_id=None:
+    monkeypatch.setattr(membership, "may_decide", lambda s, p, *, run_id="", worker_id=None, assigned_sub=None:
                         membership.Decision(False, "approver_not_assigned",
                                             "phiếu này thuộc người duyệt được giao của nhân viên số"))
     card = _one(store, _who())

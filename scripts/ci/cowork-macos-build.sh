@@ -50,7 +50,7 @@ if [ "$MODE" = cleanup ]; then
   [ -z "$left" ] || die "secret_file_left: $left"
   # The .p12 fallback path lets Tauri add a temp keychain to the user's list; it must be gone.
   if command -v security >/dev/null; then
-    if security list-keychains -d user 2>/dev/null | grep -qiE 'tauri|cowork-build'; then
+    if security list-keychains -d user 2>/dev/null | grep -iE 'tauri|cowork-build' >/dev/null; then
       die "keychain_not_cleaned: a temporary build keychain is still in the user's keychain list"
     fi
   fi

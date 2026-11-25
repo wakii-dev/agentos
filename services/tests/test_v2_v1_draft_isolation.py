@@ -65,7 +65,8 @@ def test_v2_draft_projects_schedule_fields_without_changing_v1_response(monkeypa
         "v2_setup": {"scheduleFreq": "monthly", "scheduleTime": "07:00"},
     })
 
-    out = asyncio.run(v2.v2_get_draft("s1", SimpleNamespace(username="user")))
+    # 9ab079a7 (#1716): the read policy asks the principal whether it is an admin.
+    out = asyncio.run(v2.v2_get_draft("s1", SimpleNamespace(username="user", is_admin=False)))
 
     assert out["data"]["form_draft"]["scheduleFreq"] == "monthly"
     assert classic["data"]["form_draft"] == {"schedule": "mỗi tháng lúc 07:00"}
