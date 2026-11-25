@@ -67,6 +67,16 @@ class BaseDerivationTests(unittest.TestCase):
         cls.head = _git("rev-parse", "HEAD")
         cls.previous = _git("rev-parse", "HEAD~1")
         cls.branch = _default_branch_present()
+        # A pipeline ON the default branch has HEAD == origin/<default>: the merge-base is HEAD
+        # itself, so a DERIVED range is empty and the gate rightly refuses it. Those cases only
+        # make sense on a feature branch; say so instead of failing the default branch (#2445).
+        cls.on_default_branch = bool(cls.branch) and (
+            _git("rev-parse", f"refs/remotes/origin/{cls.branch}") == cls.head
+        )
+
+    def skip_if_on_default_branch(self) -> None:
+        if self.on_default_branch:
+            self.skipTest("HEAD is the default branch tip: a derived range is empty by design")
 
     def resolve(self, **overrides: object) -> dict[str, str]:
         kwargs: dict[str, object] = {
@@ -85,6 +95,7 @@ class BaseDerivationTests(unittest.TestCase):
     def test_manual_run_without_a_base_derives_one_and_records_it(self) -> None:
         if not self.branch:
             self.skipTest("no origin default branch in this checkout")
+        self.skip_if_on_default_branch()
         result = self.resolve()
         self.assertTrue(result["base_source"].startswith("merge-base("))
         self.assertIn(self.branch, result["base_source"])
@@ -95,6 +106,7 @@ class BaseDerivationTests(unittest.TestCase):
     def test_first_push_all_zero_before_sha_derives_instead_of_aborting(self) -> None:
         if not self.branch:
             self.skipTest("no origin default branch in this checkout")
+        self.skip_if_on_default_branch()
         result = self.resolve(pipeline_source="push", push_base=ZERO_SHA)
         self.assertTrue(result["base_source"].startswith("merge-base("))
         self.assertEqual(len(result["base_sha"]), 40)
@@ -139,6 +151,7 @@ class BaseDerivationTests(unittest.TestCase):
     def test_derived_base_is_an_ancestor_of_head(self) -> None:
         if not self.branch:
             self.skipTest("no origin default branch in this checkout")
+        self.skip_if_on_default_branch()
         base = self.resolve()["base_sha"]
         ancestry = subprocess.run(
             ["git", "merge-base", "--is-ancestor", base, self.head],
@@ -150,6 +163,7 @@ class BaseDerivationTests(unittest.TestCase):
     def test_a_derived_range_is_not_empty(self) -> None:
         if not self.branch:
             self.skipTest("no origin default branch in this checkout")
+        self.skip_if_on_default_branch()
         result = self.resolve()
         self.assertNotEqual(result["base_sha"], result["head_sha"])
 
