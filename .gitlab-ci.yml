@@ -406,7 +406,7 @@ be-checks:
   script:
     - ruff check services/ scripts/                                 # mandatory: runtime and repository tooling share one lint gate
     - bash scripts/lint-guardrails.sh                               # mandatory: size ratchet + code-health rules
-    - pytest services/tests -k "not integration" --maxfail=5 -q --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"   # BLOCKING fast DB-free subset (was `|| true`); full pg-backed pytest still gated by phase4-postgres-contract. Tests needing absent services importorskip themselves. --reruns is SCOPED to timeout errors only (--only-rerun) so flaky Temporal-workflow timeouts under xdist parallel load self-heal, while a real AssertionError/ImportError still fails immediately (never masked).
+    - pytest services/tests -k "not integration" --maxfail=5 -q -n 4 --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"   # BLOCKING fast DB-free subset (was `|| true`); full pg-backed pytest still gated by phase4-postgres-contract. Tests needing absent services importorskip themselves. --reruns is SCOPED to timeout errors only (--only-rerun) so flaky Temporal-workflow timeouts under xdist parallel load self-heal, while a real AssertionError/ImportError still fails immediately (never masked).
     - node scripts/check-be-auth.mjs                                # mandatory: NEW unauth endpoints fail; allowlist + ADR required
     - node scripts/check-be-pagination.mjs                          # mandatory: forbidden ?page/?offset/?per_page fail; cursor-based only
 
