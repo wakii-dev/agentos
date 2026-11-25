@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from services.tests._pack_hand_edits import assert_still_hand_edited
 from services.tests._pack_step_params import effective_step, effective_steps
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,8 +78,7 @@ def test_the_pack_keeps_the_generator_structure():
     def shape(p):
         return [(w["id"], [(s["id"], s["type"], s.get("skill_ref"), s.get("depends_on"))
                            for s in w["definition"]["steps"]]) for w in p["workflows"]]
-
-    assert shape(_pack()) == shape(draft)
+    assert_still_hand_edited(PACK_PATH.stem, shape(draft), shape(_pack()))  # #2480: W1-01..04 hand-edited
 
 
 def _table(pack: dict, name: str) -> list[dict]:

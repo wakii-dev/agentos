@@ -160,8 +160,10 @@ def test_a_failed_read_still_concludes_the_other_orders_but_holds_the_handoff_wi
     held_first, held_second = held_inputs["ticket_note"].split("\n")   # redacted, same lines
     # the held text is the REDACTED one (G6): the redactor masks names / codes («NAME_1»), so only
     # what follows the masked code is compared — the same line structure as the note
-    assert held_first.startswith("Chưa tra được đơn ")
-    assert "(RSA ICT) — kết luận: Chưa thu" in held_second
+    # (wording of 5e22e2e7 #2335 R-6: 'Đơn <code> — …', asserted on the note above)
+    assert held_first.startswith("Đơn ") and held_second.startswith("Đơn ")
+    assert held_first.split(" — ", 1)[1] == first.split(" — ", 1)[1]
+    assert held_second.split(" — ", 1)[1] == second.split(" — ", 1)[1]
 
 
 def test_one_image_holds_every_order_with_its_code_first():

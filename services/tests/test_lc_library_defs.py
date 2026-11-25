@@ -246,7 +246,12 @@ def _field_names(node):
 
 
 def _canned(tool: dict) -> list[dict]:
-    return [*tool["fixtures"].values(), *tool["fixture_overrides"].values()]
+    """The DATA answers; a canned tool error (``{"$tool_error": …}``, e.g. getPaymentHistory's
+    since 2a07c32a #2231) is not a record — the mock's own contract check skips it alike."""
+    from tools.mcp_mock.contract import tool_error_text
+
+    return [a for a in (*tool["fixtures"].values(), *tool["fixture_overrides"].values())
+            if tool_error_text(a) is None]
 
 
 def _history_tool() -> dict:
@@ -307,8 +312,11 @@ def test_every_canned_history_answer_carries_the_four_new_keys():
     """The hub refuses an answer outside the contract; a record without the keys would hide
     the field from the contract trial and from a consumer's golden."""
     tool = _history_tool()
-    assert all(set(HISTORY_NEW_KEYS) <= set(answer) for answer in _canned(tool))
-    for answer in _canned(tool):
+    # 9524e858 (#2091): INC-11.1's "not on the gateway" case answers ``{}`` — no record at all
+    assert [k for k, a in tool["fixture_overrides"].items() if a == {}] == ["PC-MOCK-1111"]
+    records = [answer for answer in _canned(tool) if answer != {}]
+    assert all(set(HISTORY_NEW_KEYS) <= set(answer) for answer in records)
+    for answer in records:
         assert isinstance(answer["qr"], list)
         assert isinstance(answer["eWallets"], list) and isinstance(answer["eWalletsOnline"], list)
         assert answer["payoo"] is None or isinstance(answer["payoo"], dict)
