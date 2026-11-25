@@ -346,6 +346,8 @@ def person_identity(policy: Any, *, principal_token: str | None, principal_sub: 
         raise McpCallError("Không có kết nối dữ liệu/vault để đọc mã truy cập cá nhân.",
                            reason="auth")
     person, approval_id, auto = _acting(conn, policy, principal_sub=principal_sub, usage=usage)
+    from .mcp_person_pat_unattended import refuse_personal_only, unattended_runner  # #2473
+    unattended = unattended_runner(conn, policy, usage)
     system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
     cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
                              server_key=policy.server_key, system=system)
@@ -354,24 +356,22 @@ def person_identity(policy: Any, *, principal_token: str | None, principal_sub: 
         label = system_label(conn, tenant_id=policy.tenant_id, system=system)
         raise PersonPatMissing(missing_message(person, label),
                                person=person, system=system, label=label)
+    if unattended:  # R-2: never a personal-only PAT on a run nobody signed in for
+        refuse_personal_only(conn, policy, person=person, system=system, cred=cred)
+        auto = True
     _secret, headers = _read_person_pat(policy, vault, worker_id, conn=conn, person=person,
                                         cred=cred, system=system, grant=grant, usage=usage)
     bearer = principal_token
-    if policy.token_strategy == APPROVER_PAT:
-        if auto:
-            # Auto-approve (R-A5): no human signed in, so no approver bearer was vaulted.
-            # The person's PAT above already scopes the write as the enabler (R-A6: never
-            # another person's credential); the gateway hop just needs a LIVE platform
-            # identity, so present the runtime service JWT instead of the absent approver
-            # bearer. Without this the step wrongly waited forever on a login that an
-            # auto-approved run never gets (run_62a46ca…/run_dd2a75…, 2026-11-03).
-            from .mcp_gateway_identity import service_bearer
-            bearer = service_bearer(policy.tenant_id)
-        else:
-            from .mcp_user_token import load_approver_token
-            bearer = load_approver_token(vault, tenant_id=policy.tenant_id,
-                                         run_id=str(usage.get("run_id") or ""),
-                                         approval_id=approval_id or "", worker_id=worker_id)
+    if auto:
+        # Nobody signed in (auto-approved gate R-A5, or a trigger/handoff/schedule run #2473):
+        # the person's own PAT scopes the call; the gateway hop carries the service JWT.
+        from .mcp_gateway_identity import service_bearer
+        bearer = service_bearer(policy.tenant_id)
+    elif policy.token_strategy == APPROVER_PAT:
+        from .mcp_user_token import load_approver_token
+        bearer = load_approver_token(vault, tenant_id=policy.tenant_id,
+                                     run_id=str(usage.get("run_id") or ""),
+                                     approval_id=approval_id or "", worker_id=worker_id)
     if _needs_bearer(policy) and not auto:
         from .mcp_person_pat_home import guard_session  # R-6: another tenant's bearer ⇒ grant
         guard_session(conn, policy, person=person, bearer=bearer, usage=usage,
