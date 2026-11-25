@@ -195,6 +195,9 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # policy of every approval step, cross-tenant — the admin is accountable (AD-5).
     Permission("auto_approval.admin", _ADMIN_ONLY, "Quản trị tự duyệt bước duyệt",
                admin_floor=True),
+    # routes_admin_notify_bots.py (spec hr-07b R-23): a tenant's named FPT Chat bot tokens.
+    Permission("notify.bot.admin", _ADMIN_ONLY, "Quản trị bot FChat của tenant",
+               admin_floor=True),
     # routes_builder.py
     Permission("builder.publish", _BUILDER_GROUP, "Publish / dry-run workflow draft"),
     # routes_builder_v3.py

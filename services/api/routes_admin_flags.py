@@ -70,6 +70,11 @@ router.include_router(_pack_tables_router)
 from .routes_admin_auto_approval import router as _auto_approval_router  # noqa: E402
 
 router.include_router(_auto_approval_router)
+
+# Named FPT Chat bots per tenant (spec hr-07b R-23) — own permission ``notify.bot.admin``.
+from .routes_admin_notify_bots import router as _notify_bots_router  # noqa: E402
+
+router.include_router(_notify_bots_router)
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

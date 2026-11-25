@@ -101,6 +101,7 @@ def test_digest_configs(sid, lan):
     assert d["per_item"] is True and d["run_link"] is False and d["max_recipients"] == 200
     assert d["once_key"] == "{envelope_id}:{email_gui}:" + lan  # R-20: recipient in the key
     assert d["recipient_field"] == "email_gui" and d["report_field"] == "envelope_id"
+    assert cfg["bot"] == "flc_ban_nhan_su"  # R-23: BU's bot FLC.BanNhanSu, not the default
 
 
 @pytest.mark.parametrize("sid,lan,han", [("s08a_gui_lan1", "lan1", "{han_lan1}"),

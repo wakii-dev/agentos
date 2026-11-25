@@ -152,8 +152,11 @@ def send_text(
     tenant_id: str | None = None,
     trace_id: str = "",
     channel: str = "fptchat",
+    bot_token: str | None = None,
 ) -> NotificationResult:
     """Send an already-composed ``text`` to ``recipients`` (emails) — never raises.
+    ``bot_token`` = a named bot's token (``notifications.bots``, R-23); ``None`` = the
+    platform's default bot.
 
     The path of the ``notify_send`` activity (spec teach-recorded-workflow-e2e D-12):
     the caller composes the message (deterministic summary + Portal link), so no
@@ -184,7 +187,7 @@ def send_text(
                                       error="empty_text")
         from services.integrations.fptchat import FPTChatClient
 
-        response = FPTChatClient().send_message(user_emails=emails, text=text)
+        response = FPTChatClient(bot_token=bot_token).send_message(user_emails=emails, text=text)
         outcome = "sent" if response.success else "failed"
         count_send(channel, outcome)
         logger.info("notification_text_%s", outcome,

@@ -252,7 +252,7 @@ def _owner_email(store: Any, run: dict, *, workflow_id: str, step_id: str) -> st
 
 
 async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel: str,
-                     items: Any, on_failure: str = "fail") -> dict:
+                     items: Any, on_failure: str = "fail", bot_token: str | None = None) -> dict:
     """The digest send (called by ``notify_send`` after the trial / channel checks)."""
     from services.integrations.fptchat.client import _MAX_MESSAGE_LEN
     from services.notifications.service import channel_enabled, count_send, send_text
@@ -419,7 +419,7 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
                 dup += 1
             continue
         result = send_text([unit.email], unit.text, tenant_id=tenant_id, channel=channel,
-                           trace_id=f"{run_id}:{unit.lkey}")
+                           trace_id=f"{run_id}:{unit.lkey}", bot_token=bot_token)
         status = ns._STATUS_BY_OUTCOME.get(result.outcome, "failed")
         row_status = "sending" if status == "ambiguous" else status
         error = None if status == "sent" else (result.error or result.outcome)

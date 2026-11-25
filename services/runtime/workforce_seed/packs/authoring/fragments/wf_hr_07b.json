@@ -680,6 +680,7 @@
           },
           "config": {
             "channel": "fptchat",
+            "bot": "flc_ban_nhan_su",
             "on_failure": "report",
             "digest": {
               "recipient_field": "email_gui",
@@ -707,6 +708,7 @@
           },
           "config": {
             "channel": "fptchat",
+            "bot": "flc_ban_nhan_su",
             "on_failure": "report",
             "digest": {
               "recipient_field": "email_gui",
