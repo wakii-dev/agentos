@@ -118,12 +118,12 @@ def test_route_row_and_version():
 def test_fields_row_is_the_sr_22_3_row_and_version():
     fields = _table("ams_use_case_fields")
     row = {"project": "TADS", "use_case": UC, "pl": "", "epic": "", "assignee": "",
-           "monitor_only": True, "monitor_ams_required": False}  # the column #2218 added (ci)
+           "monitor_only": True, "monitor_ams_required": True}  # #2469: Monitor do người chạy chọn (khuôn #2218)
     assert row in fields["rows"]
     sr223 = next(r for r in fields["rows"] if r["project"] == "TADS" and r["use_case"] == "SR-22.3")
-    assert {k: v for k, v in sr223.items() if k != "use_case"} == \
-        {k: v for k, v in row.items() if k != "use_case"}
-    assert _ver(fields["version"]) >= (1, 15, 0)
+    skip = {"use_case", "monitor_ams_required"}  # SR-22.3 still reads the ticket's Monitor; SR-24.01 takes the chosen one
+    assert {k: v for k, v in sr223.items() if k not in skip} == {k: v for k, v in row.items() if k not in skip}
+    assert _ver(fields["version"]) >= (1, 26, 0)
 
 
 def test_keyword_rows_are_scoped_to_tads_and_specific():
