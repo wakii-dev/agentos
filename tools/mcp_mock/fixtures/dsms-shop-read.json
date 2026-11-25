@@ -4,7 +4,7 @@
   "_comment": [
     "aegis dsms-shop-read (spec ams-dsms-aegis R-1 / R-2 / R-5, T-1; aegis MR !106): three read tools of lc-master-data-be (kong-routes/apis/lc-master-data-be). findDsmsShop and findDsmsWarehouse = GET /api/TemplateValue/template-value-list with TemplateId (Shop / Warehouse), TenantId, PageIndex=1, PageSize=10 fixed and SearchText as the argument; getDsmsShop = GET /api/Shop/shop-detail/{shopId}. aegis MR not delivered: no tools/list probe; verified_against null.",
     "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). SearchText matches PART of the code or the name, so the caller must take the row whose code EQUALS the shop code (AD-2); the fixtures include a partial match (89904 -> 189904) and two matches (89905) for that guard. Empty items = no such shop / warehouse (not an error). Shape read from CI on 2026-11-08.",
-    "getDsmsShop answers an allowlist (response.select over templateComponents[propertyName].value): reference fields hold the referenced record's CODE. pwDQG, accDQG, cashAccount, codeDQG and contact fields are never in the output (R-5). Data is SYNTHETIC: shops 89901 (has a warehouse) and 89902 (none), province codes 901 / 903; 89906 has an empty province (a shop whose province is not set)."
+    "getDsmsShop answers an allowlist (response.select over templateComponents[propertyName].value): reference fields hold the referenced record's CODE. pwDQG, accDQG, cashAccount, codeDQG and contact fields are never in the output (R-5). Data is SYNTHETIC: shops 89901 (has a warehouse) and 89902 (none), province codes 901 / 903; 89906 has an empty province (a shop whose province is not set). getDsmsShop of 5e0a…c0c1 (the id createDsmsShop's mock answers) reads the shop 89903 back, so the SR-05.1 read-after-write evidence (spec ams-sr-05-1-go-live R-4) sees the shop it just created."
   ],
   "tools": [
     {
@@ -521,6 +521,40 @@
       "fixture_by_argument": "shopId",
       "fixture_overrides": {
         "NO-SUCH-SHOP": {},
+        "5e0a0000-0000-4000-8000-00000000c0c1": {
+          "code": "89903",
+          "name": "SHOP MOCK 89903",
+          "status": true,
+          "shopType": [
+            "LC"
+          ],
+          "legalEntity": "090800",
+          "region": "00901",
+          "area": "01901",
+          "province": "901",
+          "district": "901",
+          "ward": "90101",
+          "address": "1 Đường Mock",
+          "shortAddress": null,
+          "nameOnBill": "NHATHUOCLONGCHAU",
+          "shortName": null,
+          "shopScope": "1",
+          "wareHouseHO": "80001",
+          "wareHouseHOMRP": "80001",
+          "regionInsurance": "3",
+          "provinceInside": "01911",
+          "regionInside": null,
+          "regulatedProvince": "911",
+          "regulatedWard": "90101",
+          "regulatedAddress": "1 Đường Mock",
+          "regulatedShortAddress": null,
+          "openingDate": null,
+          "grandOpeningDate": null,
+          "closingDate": null,
+          "shopFeatures": [],
+          "isGDP": false,
+          "isSameHubAddress": false
+        },
         "5e0a0000-0000-4000-8000-bbbba1c89901": {
           "code": "89901",
           "name": "SHOP MOCK 89901",

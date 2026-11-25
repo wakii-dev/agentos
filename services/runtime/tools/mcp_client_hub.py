@@ -182,25 +182,15 @@ async def _resolve_token(
         from .mcp_external_call import vendor_identity
         return await vendor_identity(policy, vault=vault, worker_id=worker_id, conn=conn,
                                      usage=usage or {})
-    if policy.token_strategy == "user":
-        if not principal_token:
-            raise McpCallError(
-                "Thiếu thông tin đăng nhập của người dùng để gọi công cụ "
-                f"{policy.server_key}.{policy.tool_name}. Anh chị đăng nhập lại bằng tài "
-                "khoản công ty rồi thử lại.", reason="auth")
-        from .mcp_requester_identity import (
-            REASON_SSO_REQUIRED, requires_company_identity, server_display_names,
-            sso_required_message, token_signed_in_via_sso,
-        )
-        if (requires_company_identity(token_strategy="user", transport=policy.transport,
-                                      zone=policy.zone)
-                and not token_signed_in_via_sso(principal_token)):
-            # A password sign-in has no company identity: the company system can only
-            # refuse it — say so, and which button to sign in with (one rule, both doors).
-            names = server_display_names(conn, tenant_id=policy.tenant_id,
-                                         server_keys=[policy.server_key])
-            raise McpCallError(sso_required_message(conn, names), reason=REASON_SSO_REQUIRED)
-        return CallIdentity(kind="user", sub=principal_sub, token=principal_token)
+    if policy.token_strategy == "user":  # one rule with approver_sso's pre-approval read
+        from .mcp_requester_identity import requester_identity
+        return requester_identity(policy, principal_token=principal_token,
+                                  principal_sub=principal_sub, conn=conn)
+    if policy.token_strategy == "approver_sso":  # the approver's own SSO (ADR-0111)
+        from .mcp_approver_sso import approver_sso_identity
+        return approver_sso_identity(policy, principal_token=principal_token, vault=vault,
+                                     principal_sub=principal_sub, conn=conn, usage=usage or {},
+                                     worker_id=worker_id)
     if policy.token_strategy == "client_credentials":
         from .service_grants import ServiceGrantDenied, assert_service_identity_allowed
 
@@ -435,14 +425,17 @@ async def call_tool(
                 extra_headers={**(identity.headers or {}), TENANT_HEADER: policy.tenant_id,
                                **({RUN_HEADER: str(run_id)} if run_id else {})})
         except McpCallError as exc:  # R-12: an echoed credential is masked
+            from .mcp_approver_sso import refused_for_approver_sso
             from .mcp_credentials_call import scrub_secrets
             from .mcp_item_actor_sso import refused_for_item_actor
             from .mcp_person_pat import refused_by_system
             from .mcp_requester_identity import stale_sign_in_refusal
             unechoed = mask_content_echo(exc, wire_arguments, arguments)
+            used = {"run_id": run_id, "usage_id": usage_id}
             masked = refused_by_system(scrub_secrets(unechoed, identity), conn, policy, identity,
-                                       {"run_id": run_id, "usage_id": usage_id})
+                                       used)
             masked = refused_for_item_actor(masked, conn, policy, identity)
+            masked = refused_for_approver_sso(masked, conn, policy, identity, used)
             masked = stale_sign_in_refusal(masked, conn, policy)
             if masked is exc:
                 raise

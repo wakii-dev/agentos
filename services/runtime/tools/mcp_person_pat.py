@@ -460,7 +460,7 @@ def gates_approver_step(conn, *, run_id: str, approval_id: str) -> dict | None:
     definition, _ = run_definition(conn, run_id)
     steps = list(definition.get("steps") or [])
     for usage in definition_usages(definition):
-        if strategies.get(usage["server_key"]) != APPROVER_PAT:
+        if strategies.get(usage["server_key"]) not in (APPROVER_PAT, "approver_sso"):  # 0111
             continue
         if str(run["step_id"]) in {str(a.get("id"))
                                    for a in _gating_approvals(steps, usage["usage_id"])}:

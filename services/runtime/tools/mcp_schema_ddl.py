@@ -74,7 +74,7 @@ TABLE_MANAGER_OVERRIDE = "user_manager_override"
 #: SSO bearer (their per-run vault slot), L0 reads only (``tools/mcp_item_actor_sso``).
 TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials", "skill_owner_secret",
                                      "runner_pat", "approver_pat", "item_actor_pat",
-                                     "item_actor_sso")
+                                     "item_actor_sso", "approver_sso")
 
 #: ``mcp_servers.credential_system`` (R-12): servers that name the same system share ONE
 #: personal connection (a slug, e.g. ``jira``). NULL = the credential serves its own server.
