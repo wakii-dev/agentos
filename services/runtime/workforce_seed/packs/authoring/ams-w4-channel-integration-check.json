@@ -2851,7 +2851,7 @@
           "title": "Lệch / chưa đối chiếu được → WF-W1-02 (Bước 5: gán PL, đính ảnh bằng chứng, ghi chú)"
         }
       },
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
