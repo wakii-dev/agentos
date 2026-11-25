@@ -163,6 +163,13 @@ def test_w1_01_sends_an_outside_monitor_to_w1_02_not_to_inc_15_1(status):
                   ams_team=TEAM, status=status)
     assert (row["monitor"], row["monitor_reassign"], row["monitor_prev"]) == ("", True, OUTSIDER)
     vars_ = _w1_01_vars(row)
+    # #2451: #2380 (9a4b335b) — s07e hands monitor via s07g_chat_decided (scan run: no card)
+    from services.tests.test_ams_w1_monitor_reassign import _derive
+
+    decided = steps["s07g_chat_decided"]
+    vars_["s07g_chat_decided"] = {"rows_derived": [
+        _derive(decided, _resolve(decided["inputs"]["rows"][0], {**vars_, "table": {
+            "ams_monitors": TEAM}}))]}
     assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is True   # AMS picks first
     assert _guard(steps["s07c_action"]["guard"], vars_) is False
     assert _resolve(steps["s07e_fields_handoff"]["params"]["handoff_inputs"]["monitor"],

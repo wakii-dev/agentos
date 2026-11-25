@@ -237,7 +237,7 @@ def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(system, granted, resu
     item_key, so two systems' conclusions are never deduped into one."""
     from services.runtime.triggers.targets import check_declared_inputs
 
-    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("1.26.1", "1.0.0")
+    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("1.26.2", "1.0.0")
     assert not any("wf_ams_w1_04" in json.dumps(s.get("params") or {})
                    for s in _steps(W6, SR10).values())
     child = _steps(W6, GRANT)
@@ -324,7 +324,11 @@ def test_w1_02_transition_only_shows_only_the_confirm_card():
     assert card["approver_role"] == steps["s05_approval"]["approver_role"]
     assert card["payload"]["title"] == ("Kéo ticket ${issue_key} sang 1. Confirm "
                                         "(đã có xác nhận của TBP)")
-    assert card["payload"]["ticket_view"] == steps["s05_approval"]["payload"]["ticket_view"]
+    # #2451: s05_approval's view gained the Monitor (#2144, d5d456ac); the confirm card is
+    # the same view without it
+    view = dict(steps["s05_approval"]["payload"]["ticket_view"])
+    assert view.pop("monitor") == "${s02a_jira_get_issue.monitor_name?}"
+    assert card["payload"]["ticket_view"] == view
     assert rules.step_refusal(wf["definition"], "s05t_confirm_approval") is None
     assert rules.step_refusal(wf["definition"], "s05_approval") == rules.EDITABLE_INPUTS
     cards = ("s05_approval", "s05t_confirm_approval")
@@ -371,7 +375,13 @@ def test_w1_02_normal_run_keeps_its_card_and_branch():
     from services.runtime.specs.run_terminal import degrade_causes
 
     steps = _steps(W1, W1_02)
-    normal = _w1_02_vars()
+    # #2451: #2393 (5ef43309) — a hand-off with no PL/team/assignee/labels is uc_unassigned and
+    # keeps the ticket status; a normal run carries a PL
+    bare = _w1_02_vars()
+    assert bare["s00_run_inputs"]["rows_derived"][0]["uc_unassigned"] is True
+    assert _verdicts(bare, OLD_BRANCH) == dict.fromkeys(OLD_BRANCH, False)
+    normal = _w1_02_vars(pl="PL3. Bán hàng")
+    assert normal["s00_run_inputs"]["rows_derived"][0]["uc_unassigned"] is False
     assert _verdicts(normal, OLD_BRANCH) == dict.fromkeys(OLD_BRANCH, True)
     assert _verdicts(normal, NEW_BRANCH) == dict.fromkeys(NEW_BRANCH, False)
     # the new branch skipping on a normal run is expected (no degrade)

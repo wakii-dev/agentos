@@ -156,11 +156,14 @@ ROWS = _conclusion_rows()
 
 
 def test_all_three_conclusion_tables_are_enumerated():
+    # #2451: + INC-02.3's own table (#2422, 9965fa3c)
     assert {n for n, _, _ in ROWS} == {"ams_w2_conclusions", "ams_w3_conclusions",
-                                       "ams_w4_conclusions"}
+                                       "ams_w4_conclusions", "ams_w4_inc_02_3_conclusions"}
     unassigned = [(r["use_case"], r.get("conclusion")) for _, _, r in ROWS
                   if not (r.get("pl") or r.get("team") or r.get("assignee") or r.get("labels"))]
-    assert {u for u, _ in unassigned} >= {"INC-21.1", "INC-06.1", "SR-24.01", "INC-13.1"}
+    # #2451: INC-13.1 rows all carry label PayNT since #2433 (d189b5e3) ⇒ none is unassigned
+    assert {u for u, _ in unassigned} >= {"INC-21.1", "INC-06.1", "SR-24.01"}
+    assert "INC-13.1" not in {u for u, _ in unassigned}
 
 
 @pytest.mark.parametrize("name,i,row", ROWS,

@@ -157,9 +157,11 @@ def test_pl_comes_from_the_conclusion_table_and_the_person_from_w1_02_mapping():
     w1 = _load(W1)
     mapping = next(t for t in w1["tables"] if t["name"] == "ams_assignee_by_pl")
     assert [r["assignee"] for r in mapping["rows"]
-            if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["TrungTM7"]  # the long_chau admin edit 1.2.1, carried by 1.3.0 (#2120)
+            if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == [
+        "DungDV18", "TrungTM7", "KhiemHT"]  # #2451: one row per module SM (#2138 127f93f2, #2139 34b8179c)
     w1_02 = _wf(w1, "wf_ams_w1_02")
-    assert "s01_mapping.rows_mapped.0.assignee" in json.dumps(w1_02["definition"]["steps"])
+    # #2451: #2139 (34b8179c) — W1-02 reads every PL row and assigns only a single owner
+    assert "${s01_mapping.rows_mapped?}" in json.dumps(w1_02["definition"]["steps"])
     hand = _steps()["s03e_handoff"]
     declared = {i["name"] for i in w1_02["definition"]["inputs"]}
     assert set(hand["params"]["handoff_inputs"]) <= declared

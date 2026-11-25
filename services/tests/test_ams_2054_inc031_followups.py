@@ -104,7 +104,8 @@ def test_a_monitor_only_ticket_hands_w1_02_no_pl_and_no_assignee():
     assert got["pl_source"].startswith("chỉ gắn Monitor lúc quét")
     hand = _steps(W1, "wf_ams_w1_01")["s07e_fields_handoff"]["params"]["handoff_inputs"]
     assert hand["monitor_only"] == "${s07d_fields.rows_derived.0.monitor_only}"
-    assert hand["pl"] == "${s07d_fields.rows_derived.0.pl || ''}"
+    # #2451: #2380 (9a4b335b) — PL hand-off goes through s07g_chat_decided.pl_hand
+    assert hand["pl"] == "${s07g_chat_decided.rows_derived.0.pl_hand}"
 
 
 def test_a_row_without_the_flag_keeps_pl_and_assignee_as_before():

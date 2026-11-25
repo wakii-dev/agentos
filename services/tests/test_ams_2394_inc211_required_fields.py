@@ -62,7 +62,7 @@ def test_the_table_carries_both_rows_for_inc_21_1_and_bumped():
     assert pt["ask"] == "Anh/chị ghi rõ giúp em loại in bom đang lỗi trên ticket"
     assert all(len(r["pattern"]) <= 200 for r in mine)  # regex_match bound
     pack = _pack()
-    assert next(t for t in pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.1.5"
+    assert next(t for t in pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.1.6"
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.61.0"  # #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420; #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375 bump on top
 
 

@@ -210,7 +210,9 @@ def test_unusable_sign_in_parks_for_that_person():
     out = refused_for_item_actor(_gateway_403("token exchange failed"), None, POLICY, WHO)
     assert isinstance(out, PersonSessionExpired) and out.person == MONITOR
     assert out.source == f"mcp-session:actor:{MONITOR}" and not getattr(out, "final", False)
-    assert "đăng xuất" in str(out) and SYSTEM in str(out) and "không có quyền" not in str(out)
+    # #2451: #2207 (cd6780d3) — no sign-out asked; a fresh company sign-in at /login
+    assert "đăng nhập lại" in str(out) and "đăng xuất" not in str(out)
+    assert SYSTEM in str(out) and "không có quyền" not in str(out)
 
 
 def test_unusable_sign_in_is_read_whole_ignoring_case_and_space():

@@ -166,9 +166,10 @@ def test_the_table_rows_are_the_template_s_and_the_ticket_pl_follows_the_rank():
     assert none["handoff_pl"] is None and none["ticket_note"].endswith("bị lỗi hoàn tất.")
 
 
+# #2451: #2436 (941dd06d) renamed O -> ORG_ID but missed these uses (NameError)
 def _ops_case(**over) -> dict:
     """TADS-67496 (vận hành 23/11): 2 đơn treo, 1 đã dùng, 1 không còn voucher, 3 đơn vướng."""
-    codes = [f"{O}{n}" for n in (601, 602, 603, 604)]
+    codes = [f"{ORG_ID}{n}" for n in (601, 602, 603, 604)]
     ids = ["pl_pl2_2", "pl_pl2_2", "pl_pl1", "no_active_exchange"]
     pls = ["PL2.2", "PL2.2", "PL1", ""]
     vouchers = ["LCP_A đang treo (Unused)", "LCP_B đang treo (Unused)", "LCP_C đã dùng (Used)", ""]
@@ -197,9 +198,9 @@ def test_the_comment_is_one_line_per_result_and_one_ask():
     lines = _ops_case()["ticket_note"].split("\n")
     assert lines == [
         "Kiểm 4 đơn:",
-        f"- Voucher đổi điểm đang treo: {O}601 (LCP_A), {O}602 (LCP_B).",
-        f"- Voucher đổi điểm đã dùng: {O}603 (LCP_C).",
-        f"- Không còn voucher đổi điểm: {O}604.",
+        f"- Voucher đổi điểm đang treo: {ORG_ID}601 (LCP_A), {ORG_ID}602 (LCP_B).",
+        f"- Voucher đổi điểm đã dùng: {ORG_ID}603 (LCP_C).",
+        f"- Không còn voucher đổi điểm: {ORG_ID}604.",
         "Chuyển PL2.2 — team Loyalty: nhờ clear voucher + hoàn điểm cho đơn có voucher đang treo."]
     assert "Bước 5" not in "\n".join(lines)
     assert "báo HOT" not in "\n".join(lines)  # #2433: vận hành bỏ câu nghi sự cố khỏi comment
