@@ -283,6 +283,41 @@ def get_approval_ticket_domains() -> tuple[str, ...]:
     return tuple(d for d in (p.strip().lower() for p in raw.split(",")) if d)
 
 
+#: Placeholders an approval title template may use (spec ams-workflow-name-prefix R-9, D-12).
+APPROVAL_TITLE_PLACEHOLDERS: tuple[str, ...] = ("ticket_key", "workflow_name")
+_APPROVAL_TITLE_DEFAULT = {"ams": "[{ticket_key}] - {workflow_name}"}
+
+
+def get_approval_title_templates() -> dict[str, str]:
+    """Approval-card title template per workflow ``definition.domain``
+    (``AGENTOS_APPROVAL_TITLE_TEMPLATES``, a JSON object ``{domain: template}``, default AMS
+    ``[{ticket_key}] - {workflow_name}``; spec ams-workflow-name-prefix R-9, D-12). A domain
+    without a template keeps the R-8 title. Bad JSON, a non-object, a non-string template or a
+    placeholder outside :data:`APPROVAL_TITLE_PLACEHOLDERS` raises ``ValueError``."""
+    import json
+    import re
+
+    raw = os.environ.get("AGENTOS_APPROVAL_TITLE_TEMPLATES", "").strip()
+    if not raw:
+        return dict(_APPROVAL_TITLE_DEFAULT)
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError("AGENTOS_APPROVAL_TITLE_TEMPLATES is not valid JSON") from exc
+    if not isinstance(data, dict):
+        raise ValueError("AGENTOS_APPROVAL_TITLE_TEMPLATES must be a JSON object")
+    out: dict[str, str] = {}
+    for domain, template in data.items():
+        if not isinstance(template, str) or not template.strip():
+            raise ValueError(f"AGENTOS_APPROVAL_TITLE_TEMPLATES[{domain!r}] must be a string")
+        unknown = set(re.findall(r"\{([^{}]*)\}", template)) - set(APPROVAL_TITLE_PLACEHOLDERS)
+        if unknown:
+            raise ValueError(f"AGENTOS_APPROVAL_TITLE_TEMPLATES[{domain!r}] has unknown "
+                             f"placeholder(s) {sorted(unknown)}")
+        out[str(domain).strip().lower()] = template
+    return out
+
+
 def get_approval_ticket_read_enabled() -> bool:
     """Kill-switch for the fresh Jira read behind an approval card
     (``AGENTOS_APPROVAL_TICKET_READ``, default on; ``0``/``false``/``off``/``no`` = off).

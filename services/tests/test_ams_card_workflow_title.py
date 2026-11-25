@@ -1,6 +1,10 @@
 """#2367 T-9 — an AMS approval card's title is the workflow's name with its run-mode tag
 (spec ams-workflow-name-prefix R-8, D-11). Both engines go through ``approval_ticket.enrich_card``
-(Temporal activity and in-process handler), so the rule is tested there. No database."""
+(Temporal activity and in-process handler), so the rule is tested there. No database.
+
+#2461 (R-9): AMS now has a title template by default; these R-8 cases run with NO template
+(``AGENTOS_APPROVAL_TITLE_TEMPLATES={}``), the path every domain without one keeps. R-9 is in
+``test_approval_title_template.py``."""
 from __future__ import annotations
 
 import asyncio
@@ -8,6 +12,11 @@ import asyncio
 import pytest
 
 from services.runtime import approval_ticket as at
+
+@pytest.fixture(autouse=True)
+def _no_title_template(monkeypatch):
+    monkeypatch.setenv("AGENTOS_APPROVAL_TITLE_TEMPLATES", "{}")
+
 
 NAME = "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)"
 
