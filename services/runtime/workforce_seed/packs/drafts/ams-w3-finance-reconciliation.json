@@ -81,7 +81,7 @@
         "getTransactionStatusByOrderCode"
       ],
       "delegation_level": "L0",
-      "display_name": "FPTShop — trạng thái giao dịch PIS (thẻ nạp, thu hộ, SIM, key)",
+      "display_name": "FPTShop — trạng thái giao dịch PIS",
       "server_key": "ict-pis-read",
       "token_strategy": "skill_owner_secret"
     },

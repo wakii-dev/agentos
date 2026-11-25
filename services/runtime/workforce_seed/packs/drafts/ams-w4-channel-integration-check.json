@@ -78,7 +78,7 @@
         "getUpcByUpc"
       ],
       "delegation_level": "L0",
-      "display_name": "FPTShop — PIM portal: chi tiết SKU / UPC, danh sách SKU, khung thông số",
+      "display_name": "FPTShop — PIM portal: SKU, UPC, khung thông số",
       "server_key": "ict-pim-portal-read",
       "token_strategy": "skill_owner_secret"
     },

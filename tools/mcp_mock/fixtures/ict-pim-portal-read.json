@@ -1,6 +1,6 @@
 {
   "server_key": "ict-pim-portal-read",
-  "display_name": "FPTShop — PIM portal: chi tiết SKU / UPC, danh sách SKU, khung thông số (aegis ict-pim-portal-read)",
+  "display_name": "FPTShop — PIM portal: SKU, UPC, khung thông số (aegis ict-pim-portal-read)",
   "_comment": [
     "aegis ict-pim-portal-read (spec ams-inc-02-2-aegis R-4, AD-15, AD-18..AD-21, #2389; aegis MR not delivered yet): FOUR GET tools over the PIM portal gateway (dx-ict-projects/ict-pim/pim-portal): getSkuBySku = GET /api/product/sku/get-by-sku?sku=, getUpcByUpc = GET /api/product/upc/get-by-upc/{upc}, getSkusByProductId = GET /api/product/sku/filter?productId= (aegis fixes skipCount=0, maxResultCount=50), getSpecTemplate = GET /api/attribute/template?type=&stepId=&categoryUniqueId=&subCategoryUniqueId=&upc=. Auth lc-sso-user: the call carries the runner's own SSO token (the workflow acts as the ticket's Monitor). No write route is opened.",
     "Contract = the aegis response.select (handoff BOUNDARY CONTRACT): creationBy / lastModificationBy (employee accounts), every timestamp, option.*, taxonomies, measures, oldAttributeValues, rootCategories and reason are CUT. getSpecTemplate answers a top-level JSON ARRAY (as the portal and aegis do): the hub reads it as {items: […]} (mcp_wire.hub_view), so its output_schema is that view. Every field optional and nullable.",
