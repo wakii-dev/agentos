@@ -274,7 +274,8 @@ pipeline {
             sh 'bash scripts/ci/cowork-tools.sh'
             script {
               if (params.COWORK_RELEASE_MODE != 'rollback') {
-                sh 'cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
+                // This stage starts a fresh shell; restore the job-owned toolchain PATH before npm ci.
+                sh '. scripts/ci/cowork-env.sh && cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
               }
               // Who started the build (R-13): the person or service account for a Build with Parameters run; a build with no
               // UserIdCause (a trigger added later) has none, and cowork-publish.sh then records the author of the commit.
