@@ -5,10 +5,29 @@ from __future__ import annotations
 import pytest
 
 from services.tests._golden_fake_engine import (
-    PACKS, bind_owner_credentials, install_libraries, publish, seed_cli, set_header_names,
-    workflow_row,
+    PACKS, bind_owner_credentials, compiled_definition, install_libraries, publish, seed_cli,
+    set_header_names, workflow_row,
 )
-from services.tests.test_s3_w2_pack import LIBRARIES, PACK_ID, USER_TOKEN_ONLY, W1_PACK, _pack
+from services.tests.test_s3_w2_pack import INC08, LIBRARIES, PACK_ID, SR021, W1_PACK, _pack
+
+#: Published W2 workflows with NO owner-credential (``skill_owner_secret``) usage: nothing to
+#: bind (R-4), so the install's own publish door passes and they install ``published`` (as
+#: W4 INC-02.3 does on the PG lane). INC-03.1 / INC-03.2 / INC-11.1 are NOT here: since #2054
+#: (b3f2dcd8), 909d8219 and #2091 (9524e858) their ``mcp_server_strategies`` read Jira
+#: (jira-requester-read / jira-files) with the workflow owner's credential.
+USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
+
+
+def owner_servers(pack: dict, wf_id: str) -> set[str]:
+    """The servers ``wf_id``'s compiled MCP steps reach with the OWNER's credential, as the
+    pack declares it (AD-S5-1): ``mcp_servers[].token_strategy`` (default ``user``),
+    overridden per workflow by ``definition.mcp_server_strategies``."""
+    declared = {s["server_key"]: s.get("token_strategy") or "user" for s in pack["mcp_servers"]}
+    wf = next(w for w in pack["workflows"] if w["id"] == wf_id)
+    declared.update(wf["definition"].get("mcp_server_strategies") or {})
+    return {s["inputs"]["server"] for s in compiled_definition(pack, wf_id)["steps"]
+            if s.get("activity") == "mcp_call"
+            and declared.get(s["inputs"]["server"]) == "skill_owner_secret"}
 
 
 @pytest.fixture
@@ -47,17 +66,19 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
     for tenant in pack["deployment"]["tenants"]:
         set_header_names(pg_conn, tenant, servers)
     published = 0
+    assert {w["id"] for w in pack["workflows"] if w["status"] == "published"
+            and not owner_servers(pack, w["id"])} == USER_TOKEN_ONLY
     for wf in pack["workflows"]:
         for tenant in pack_v2.workflow_scope(pack, wf["id"]):
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
-            assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             if wf["status"] != "published":
+                assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
                 continue
-            if wf["id"] in USER_TOKEN_ONLY:  # the requester's token: nothing to bind (R-4)
-                publish(pg_conn, wf_id, tenant, owner)
+            if wf["id"] in USER_TOKEN_ONLY:  # the requester's / Monitor's token: nothing to bind
                 assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
                 published += 1
                 continue
+            assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)
             pg_conn.rollback()
@@ -82,4 +103,6 @@ def test_w2_w3_w4_install_side_by_side_in_the_same_tenants(db, pg_conn):
                            "WHERE name LIKE %s ORDER BY name", ("%conclusions",)).fetchall()
     assert [(r["name"], r["pack_id"]) for r in rows] == [("ams_w2_conclusions", PACK_ID),
             ("ams_w3_conclusions", "ams-w3-finance-reconciliation"),
-            ("ams_w4_conclusions", "ams-w4-channel-integration-check")]
+            ("ams_w4_conclusions", "ams-w4-channel-integration-check"),
+            # INC-02.3's own table (#2422-#2424, 9965fa3c)
+            ("ams_w4_inc_02_3_conclusions", "ams-w4-channel-integration-check")]

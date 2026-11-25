@@ -206,10 +206,18 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
     for tenant in pack["deployment"]["tenants"]:
         set_header_names(pg_conn, tenant, [s["server_key"] for s in pack["mcp_servers"]])
     from services.runtime.workforce_seed import pack_v2
+    from services.tests.test_s3_w2_pack_install import owner_servers
 
+    assert {w["id"] for w in pack["workflows"] if w["status"] == "published"
+            and not owner_servers(pack, w["id"])} == {"wf_ams_inc_02_3"}
     for wf in pack["workflows"]:
         for tenant in pack_v2.workflow_scope(pack, wf["id"]):
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
+            if wf["status"] == "published" and not owner_servers(pack, wf["id"]):
+                # INC-02.3 since #2422-#2424 (9965fa3c): Monitor SSO + the requester's PAT, no
+                # owner credential ⇒ nothing to bind, the install's publish door passes
+                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+                continue
             assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             if wf["status"] != "published":
                 continue

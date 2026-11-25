@@ -144,10 +144,12 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     1.1.3 = the ticket envelope's ``issue_key`` carries its pattern (#1825);
     1.1.4 = the envelope derives issue_key / project_key / issue_type (#1832 R-21);
     1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9);
-    1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939)."""
+    1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939);
+    1.1.7 = the code-prefixed name (#2367, ba177e15); 1.1.8 = W1-01's handoff_only
+    ``shop_value`` joins the widened contract (#2480, e7645ea5)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.6"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.8"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 
@@ -338,22 +340,35 @@ def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
                        "library-epayment", "library-uservices", "library-dsms",
                        "library-doc-library", "library-outside", "library-mrp",
                        "library-atlassian-aegis", "library-table"))
-    owner = _pack()["worker"]["owner_sub"]
+    from services.runtime.tools.mcp_credentials_resolve import PAT_STRATEGIES
+    from services.tests.test_s3_w2_pack_install import owner_servers
+
+    pack = _pack()
+    owner = pack["worker"]["owner_sub"]
+    # Only a usage on a server taking a PAT is bound (``bind_owner_credentials``): the DSMS
+    # aegis servers of SR-05.1 / SR-17.1 run on the runner's token (``user``, #1935 429f27bb)
+    pat = {s["server_key"] for s in pack["mcp_servers"] if s.get("token_strategy") in PAT_STRATEGIES}
+    # SR-10.1 only splits the request since #2167 (a85afb45): no MCP step, nothing to bind
+    assert {wf for wf in TENANTS if not owner_servers(pack, wf)} == {"wf_ams_sr_10_1"}
     assert seed_cli(["--pack", PACK_ID]) == 0
     for tenant in ("fptshop", "long_chau"):
         set_header_names(pg_conn, tenant, SERVERS)
     for wf, tenants in TENANTS.items():
         for tenant in tenants:
             wf_id = f"{wf}.{tenant}"
-            assert workflow_row(pg_conn, wf_id)["status"] == "tested"
+            if not owner_servers(pack, wf):  # the install's own publish door passes
+                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+                continue
+            assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)
             pg_conn.rollback()
             assert exc.value.reason == "mcp_credential"
             assert bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
-                                          owner=owner) == len(_mcp_steps(wf))
+                                          owner=owner) == len(
+                [s for s, (server, _tool) in _mcp_steps(wf).items() if server in pat])
             publish(pg_conn, wf_id, tenant, owner)
-            assert workflow_row(pg_conn, wf_id)["status"] == "published"
+            assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
         for other in {"fptshop", "long_chau"} - set(tenants):
             with pytest.raises(Exception):  # out of the template scope: never installed
                 workflow_row(pg_conn, f"{wf}.{other}")["status"]

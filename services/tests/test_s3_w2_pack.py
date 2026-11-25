@@ -83,8 +83,6 @@ INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS, SR231, SR232, SR233, SR222, SR131 = "wf_ams_sr_02_1", ("getOrderCheckSnapshot",), "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "wf_ams_sr_22_2", "wf_ams_sr_13_1"  # SR131: #2172, a fragment replacing its draft
-#: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
-USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1", "wf_ams_inc_03_1", "wf_ams_inc_03_2", "wf_ams_inc_11_1"}  # + INC-03.x / INC-11.1: no skill_owner_secret server
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
 INC15, INC031, INC21 = "wf_ams_inc_15_1", "wf_ams_inc_03_1", "wf_ams_inc_21_1"
 INC15_SERVERS = {"lc-rsa-order-read": "getOrderHistory", "lc-voucher-read": "getVoucherBySeriesCode",
