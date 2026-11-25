@@ -7,8 +7,8 @@
 * The new rows do not take a ticket away from a neighbour (INC-02.1 / INC-02.3 / INC-04.x / SR-23.x).
 
 Routing runs the pack's own ``s07a_project_key`` derivations (``_w1_01_route``), not a re-implementation.
-The status of ``wf_ams_inc_02_2`` (``tested`` → ``published``) is the owner's call after the live CI read
-(T-2); a hand-over to a non-published target is refused at run time (activities/handoff.py step 4).
+``wf_ams_inc_02_2`` is ``published`` from 1.2.2 (owner 2026-11-25, spec AD-24) — a hand-over to a
+non-published target is refused at run time (activities/handoff.py step 4); the pin is in test_s3_w4_pack.
 Titles are synthetic, shaped like the anonymised AD-16 sample (no ticket key, no person). Offline, no DB.
 """
 from __future__ import annotations
@@ -103,4 +103,4 @@ def test_the_dispatcher_may_hand_over_to_inc022_and_its_contract_holds():
     extra = [i for i in me["definition"]["inputs"] if i["name"] not in ("issue_key", "project_key",
                                                                          "issue_type", "product_ref", "sku", "pl")]
     assert extra and all(i.get("handoff_only") and not i["required"] and i.get("advanced") for i in extra)
-    assert me["version"] == "1.2.1"
+    assert me["version"] == "1.2.2"  # 1.2.2 = published (AD-24); inputs as 1.2.1
