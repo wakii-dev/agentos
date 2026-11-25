@@ -3305,7 +3305,8 @@
               "project_key": "${project_key}",
               "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
-              "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
+              "confirmed": "${s03b_conclusion.rows_mapped.0.confirmed}"
             }
           },
           "degrade_when_skipped": {
@@ -3404,7 +3405,7 @@
           }
         }
       },
-      "version": "1.8.1"
+      "version": "1.8.2"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [
