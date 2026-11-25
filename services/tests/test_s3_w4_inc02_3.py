@@ -369,19 +369,20 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
     assert "có thể nằm" in cause and "không phải dữ liệu sản phẩm" not in cause
 
 
-def test_the_reads_run_like_inc_02_1_and_02_2_monitor_sso_for_aegis_and_owner_secret_for_jira():
-    """#2460: the siblings of this pack (INC-02.1, INC-02.2 on ci) read the SAME aegis servers as the ticket's Monitor
-    (item_actor_sso, one-item lookup + for_each) and the ticket with the workflow owner's credential
-    (skill_owner_secret). 1.7.x left the Jira read on runner_pat: an automatic hand-over runs as the system account
-    whose session expired and parked `awaiting_login` at s00a (FADS-52555 run_38d1ce75f5cf42dc, nothing happened)."""
+def test_the_reads_run_like_inc_08_1_monitor_sso_for_aegis_and_runner_pat_for_jira():
+    """The reads follow INC-08.1 (the one finished use case): the aegis servers as the ticket's Monitor
+    (item_actor_sso, one-item lookup + for_each) and the ticket read as `runner_pat`. 1.8.0 took
+    skill_owner_secret from INC-02.1/02.2 (both still `tested`): no owner PAT is registered, so publish was
+    refused by hook mcp_credential and every hand-over failed TargetNotReady (FADS-52577)."""
     pack = load_pack(PACK_ID)
     wf = next(w for w in pack["workflows"] if w["id"] == WF)["definition"]
     mine = wf["mcp_server_strategies"]
     assert mine == {"ict-product-read": "item_actor_sso", "ict-product-search": "item_actor_sso",
-                    "jira-requester-read": "skill_owner_secret"}
-    for sibling in ("wf_ams_inc_02_1", "wf_ams_inc_02_2"):
-        theirs = next(w for w in pack["workflows"] if w["id"] == sibling)["definition"]["mcp_server_strategies"]
-        assert {k: theirs[k] for k in mine} == mine, sibling
+                    "jira-requester-read": "runner_pat"}
+    # INC-08.1 lists no jira-requester-read entry (the pack default applies); here it is explicit and equal to it.
+    default = next(m for m in pack["mcp_servers"] if m.get("id") == "jira-requester-read" or m.get("server_key") == "jira-requester-read" or m.get("name") == "jira-requester-read")["token_strategy"]
+    assert mine["jira-requester-read"] == default == "runner_pat"
+    assert "skill_owner_secret" not in mine.values()
     steps = {s["id"]: s for s in wf["steps"]}
     for sid in ("s01a_get_products_by_skus", "s01b_get_product_variant", "s01c_get_product_images",
                 "s02a_get_product_description"):
