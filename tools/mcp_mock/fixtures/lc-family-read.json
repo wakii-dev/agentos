@@ -1,0 +1,261 @@
+{
+  "server_key": "lc-family-read",
+  "display_name": "Long Châu — tài khoản gia đình theo SĐT (aegis lc-family-read)",
+  "_comment": [
+    "aegis lc-family-read (spec ams-sr-04-2 R-5): findFamilyCustomer(customerPhone) → GET /api/v1/family-package/search?q, getFamilyByCustomer(customerId) → GET /api/v1/family-package/detail, getFamilyById(familyId) → GET /api/v1/family-package/{familyId}/detail (the re-read after the write: it reflects lc-family-write.inactivateFamily of the same run — status set to Inactive). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the acting person's own token. output_schema = the platform contract = the aegis response.select (kong-routes/apis/lc-be-helpdesk-service/tools.yaml, agentos #2465); every field optional and nullable; the real shape is NOT SEEN yet (swagger 1.0.1 types no response) ⇒ verified_against null until the first real CI answer (spec ams-sr-04-2 OQ-3). SYNTHETIC: masked phones, made-up ids.",
+    "Phones never sit in this file: findFamilyCustomer answers per golden case from records seeded by phone (records.py, by_argument customerPhone); unseeded ⇒ the default CUS-MOCK-420. getFamilyByCustomer by customerId: CUS-MOCK-421 = Active FAM-MOCK-421 (3 members), CUS-MOCK-423 = no family, CUS-MOCK-424 = FAM-MOCK-424 already Inactive; any other = the default Active FAM-MOCK-420."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-family-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "findFamilyCustomer",
+      "description": "Tìm khách Long Châu theo số điện thoại để tra tài khoản gia đình: trả customerId (rỗng ⇒ không có khách). Không trả SĐT, CCCD, tên. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "customerPhone"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "customerPhone": {
+            "type": "string",
+            "description": "Số điện thoại của khách: 10 chữ số bắt đầu bằng 0"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "customerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã khách hàng (customerId) của Helpdesk"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "customerId": "CUS-MOCK-420"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "records": {
+        "by_argument": "customerPhone",
+        "field": "phone"
+      }
+    },
+    {
+      "name": "getFamilyByCustomer",
+      "description": "Xem tài khoản gia đình mà một khách đang thuộc: familyId, tên gói, trạng thái, số thành viên, ngày tạo; không thuộc gia đình nào ⇒ familyId vắng. Không trả SĐT, tên thành viên. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "customerId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "description": "customerId lấy từ findFamilyCustomer"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "familyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã tài khoản gia đình"
+          },
+          "familyName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên gói / tên gia đình"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trạng thái: Active / Inactive"
+          },
+          "memberCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Số thành viên"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ngày tạo"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "familyId": "FAM-MOCK-420",
+          "familyName": "Gia đình mẫu",
+          "status": "Active",
+          "memberCount": 2,
+          "createdAt": "2026-06-01T02:00:00Z"
+        }
+      },
+      "fixture_by_argument": "customerId",
+      "fixture_overrides": {
+        "CUS-MOCK-421": {
+          "familyId": "FAM-MOCK-421",
+          "familyName": "Gia đình mẫu 421",
+          "status": "Active",
+          "memberCount": 3,
+          "createdAt": "2026-05-10T02:00:00Z"
+        },
+        "CUS-MOCK-423": {},
+        "CUS-MOCK-424": {
+          "familyId": "FAM-MOCK-424",
+          "familyName": "Gia đình mẫu 424",
+          "status": "Inactive",
+          "memberCount": 2,
+          "createdAt": "2026-04-02T02:00:00Z"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getFamilyById",
+      "description": "Xem một tài khoản gia đình theo mã (familyId): tên gói, trạng thái, số thành viên, ngày tạo — dùng để đọc lại sau khi huỷ. Không trả SĐT, tên thành viên. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "familyId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "familyId": {
+            "type": "string",
+            "description": "familyId lấy từ getFamilyByCustomer"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "familyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã tài khoản gia đình"
+          },
+          "familyName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên gói / tên gia đình"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trạng thái: Active / Inactive"
+          },
+          "memberCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Số thành viên"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ngày tạo"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "familyId": "FAM-MOCK-420",
+          "familyName": "Gia đình mẫu",
+          "status": "Active",
+          "memberCount": 2,
+          "createdAt": "2026-06-01T02:00:00Z"
+        }
+      },
+      "fixture_by_argument": "familyId",
+      "fixture_overrides": {
+        "FAM-MOCK-421": {
+          "familyId": "FAM-MOCK-421",
+          "familyName": "Gia đình mẫu 421",
+          "status": "Active",
+          "memberCount": 3,
+          "createdAt": "2026-05-10T02:00:00Z"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "reflects": [
+        {
+          "write": "lc-family-write.inactivateFamily",
+          "match": {
+            "familyId": "id"
+          },
+          "set": {
+            "status": "Inactive"
+          }
+        }
+      ]
+    }
+  ]
+}
