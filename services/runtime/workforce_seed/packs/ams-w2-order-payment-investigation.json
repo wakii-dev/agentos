@@ -39213,6 +39213,20 @@
             "x-agentos-pattern-reason": "Mã shop gồm 5 chữ số (ví dụ 80938)."
           },
           {
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu tồn kho và giao dịch book trên RSA của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu RSA của lượt và thay Monitor cũ trên ticket."
+          },
+          {
             "advanced": true,
             "handoff_only": true,
             "label": "Mã voucher",
@@ -39307,15 +39321,6 @@
             "handoff_only": true,
             "label": "Phạm vi cấp quyền",
             "name": "scope",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Monitor (AMS)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -39647,6 +39652,23 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00m_monitor_email",
+            "params": {
+              "username": "${monitor}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu RSA, #2218 / #2469)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00m_monitor_email"
+            ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
@@ -39655,7 +39677,7 @@
                   "created": "${s00a_jira_get_issue.created?}",
                   "created_iso": "${s00a_jira_get_issue.created?}",
                   "description": "${s00a_jira_get_issue.description?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "monitor_email": "${s00m_monitor_email.email?}",
                   "shop_input": "${shop_code?}",
                   "sku_input": "${sku_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
@@ -39842,11 +39864,11 @@
                   "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
                 },
                 {
-                  "reason": "Ticket chưa có Monitor — SR-24.01 tra tồn kho và giao dịch book trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "reason": "Chưa đọc được email tài khoản Jira của Monitor đã chọn — SR-24.01 tra tồn kho và giao dịch book trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra, chưa kết luận. Chọn Monitor khác trong danh sách hoặc kiểm tài khoản Jira của Monitor rồi chạy lại.",
                   "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
                 }
               ],
-              "reason": "Ticket chưa có Monitor — chưa tra, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+              "reason": "Chưa đọc được tài khoản Monitor đã chọn — chưa tra, chưa kết luận; chọn Monitor khác hoặc kiểm tài khoản Jira rồi chạy lại."
             },
             "depends_on": [
               "s01a_get_inventory",
@@ -40027,7 +40049,7 @@
               "filename": "book-grid-${run_id}.png",
               "header": "${job.header}",
               "rows": "${job.rows}",
-              "source_note": "Đọc từ hệ thống Long Châu bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình.",
+              "source_note": "Đọc từ hệ thống Long Châu bằng phiên đăng nhập của Monitor đã chọn; không phải ảnh chụp màn hình.",
               "title": "Giao dịch book MSP ${job.sku} tại shop ${job.shop}"
             },
             "params": {
@@ -40468,7 +40490,7 @@
                 "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor": "${monitor}",
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
@@ -40549,7 +40571,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.3.0"
     },
     {
       "data_classes": [
