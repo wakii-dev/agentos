@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = ["no_book", "orphan_book", "book_has_transactions"]
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
-PINS = {"ams_required_fields": "1.1.6", "wf_ams_w1_01": "1.62.0", "ams_w2_conclusions": "1.34.0", WF: "1.2.0"}
+PINS = {"ams_required_fields": "1.1.6", "wf_ams_w1_01": "1.62.0", "ams_w2_conclusions": "1.34.0", WF: "1.2.1"}
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
 def lib():
@@ -203,6 +203,22 @@ def test_qty_status_offline_has_the_five_states():
     assert _qty(5, [_txn(1, "2")]) == "mismatch"
     assert _qty(200, [_txn(n) for n in range(200)]) == "partial"
     assert _qty(5, [_txn(1, None)]) == "missing_data"
+@pytest.mark.parametrize(("n", "rows", "tail"), [(1, 1, None), (20, 20, None), (21, 21, "Còn 1 giao dịch khác"),
+                                                (200, 21, "Còn 180 giao dịch khác")])
+def test_the_evidence_image_shows_at_most_20_transactions_and_the_verdict_still_reads_them_all(n, rows, tail):
+    """#2466 (run_ba1f4ffa6a734db4, TADS-67560): one image row per transaction (up to 200) made the image too big for the
+    attachment gateway (413). The image keeps the 20 newest + one «Còn N giao dịch khác» row; the count and the quantity
+    check still read every transaction (INC-15.1: the image is a window, the decision reads the full data)."""
+    items = [{"whsCode": "W1", "whsName": "Kho 1", "quantityOrder": n}]
+    d = _s02b(inv_items=items, bk_items=[_txn(i) for i in range(n)], page_size=200, images_ok=1)
+    ev = d["evidence_job"][0]["rows"]
+    assert (d["evidence_max_rows"], d["txn_count"], len(ev)) == (20, n, rows)
+    assert [r["code"] for r in ev[:min(n, 20)]] == [f"N{i}" for i in range(min(n, 20))]  # newest first, as read
+    if tail is None:
+        assert not ev[-1]["kind"].startswith("Còn ")
+    else:
+        assert ev[-1]["kind"] == tail + ", xem đủ ở trang lượt chạy" and ev[-1]["code"] == ""
+    assert d["qty_status"] == ("partial" if n >= 200 else "match")  # the reconciliation counted all n, not the 20 shown
 @pytest.mark.parametrize(("case", "shop", "status"), [
     ("c_no_book_typed_inputs_win", "99242", "n/a"), ("d_book_has_transactions", "99243", "mismatch"),
     ("t_qty_matches_the_warehouse_total", "99244", "match"), ("v_qty_partial_when_the_page_is_full", "99246", "partial"),

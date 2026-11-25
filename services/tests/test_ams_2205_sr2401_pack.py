@@ -56,7 +56,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.2.0", "published")  # #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
+    assert (_wf()["version"], _wf()["status"]) == ("1.2.1", "published")  # #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
 def test_read_only_no_approval_no_write_and_only_the_monitor_reads_rsa():
