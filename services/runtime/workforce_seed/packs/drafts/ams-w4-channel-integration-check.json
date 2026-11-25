@@ -294,9 +294,9 @@
           "assignee": "",
           "conclusion": "data_ok",
           "epic": "",
-          "in_masterdata": false,
+          "in_masterdata": true,
           "labels": [],
-          "pl": "",
+          "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
           "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
@@ -308,9 +308,9 @@
           "assignee": "",
           "conclusion": "cms_not_published",
           "epic": "",
-          "in_masterdata": false,
+          "in_masterdata": true,
           "labels": [],
-          "pl": "",
+          "pl": "ICT2.1",
           "priority": 2,
           "project": "FADS",
           "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
@@ -322,9 +322,9 @@
           "assignee": "",
           "conclusion": "web_image_missing",
           "epic": "",
-          "in_masterdata": false,
+          "in_masterdata": true,
           "labels": [],
-          "pl": "",
+          "pl": "ICT2.1",
           "priority": 2,
           "project": "FADS",
           "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
@@ -336,9 +336,9 @@
           "assignee": "",
           "conclusion": "product_unresolved",
           "epic": "",
-          "in_masterdata": false,
+          "in_masterdata": true,
           "labels": [],
-          "pl": "",
+          "pl": "ICT2.1",
           "priority": 1,
           "project": "FADS",
           "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
@@ -347,7 +347,7 @@
           "use_case": "INC-02.3"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ],
   "worker": {

@@ -345,7 +345,7 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
         for key in ("requester_reply_result", "requester_reply_cause"):
             text = row[key]
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
-        assert row["pl"] == "" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
+        assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
     ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
     assert "không thấy lỗi" in ok["requester_reply_result"] and "ảnh trong ticket" in ok["requester_reply_cause"]
 
