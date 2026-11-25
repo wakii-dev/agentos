@@ -200,7 +200,8 @@ def test_no_recipient_input_sends_one_message_per_default_recipient(golden):
 def test_test_mode_without_recipient_sends_nothing(golden):
     _code, _scores, engine, rec = golden
     run_id = rec["h7b_test_mode_no_recipient"]["run_id"]
-    assert not [n for n in engine.notified if n["run_id"] == run_id]
+    assert not [n for n in engine.notified if n["run_id"] == run_id
+                and n["step_id"] in ("s08a_gui_lan1", "s08b_gui_lan2")]
 
 
 def test_the_detail_api_is_read_only_for_envelopes_to_remind(golden):
@@ -211,3 +212,18 @@ def test_the_detail_api_is_read_only_for_envelopes_to_remind(golden):
     assert {r["envelope_id"] for r in detail} == {
         "ENV-MOCK-01", "ENV-MOCK-02", "ENV-MOCK-03", "ENV-MOCK-08", "ENV-MOCK-10",
         "ENV-MOCK-11"}
+
+
+def test_the_runner_is_told_the_run_result_on_fpt_chat(golden):
+    """AD-27: after the result tables, the person who ran it (pressed run, or armed the
+    schedule — ``_on_behalf_of``) gets the run summary (counts per table + link), every run."""
+    step = _steps()["s10_bao_nguoi_chay"]
+    assert step["activity"] == "notify_send" and "digest" not in step["config"]
+    assert set(step["depends_on"]) == set(RESULTS)
+    assert step["config"]["recipients"] == ["initiator", "input:_on_behalf_of"]
+    assert step["config"]["bot"] == "flc_ban_nhan_su" and step["config"]["on_failure"] == "report"
+    _code, _scores, engine, rec = golden
+    for case in ("h7b_rules_real", "h7b_nothing_due"):
+        run_id = rec[case]["run_id"]
+        assert [n for n in engine.notified if n["run_id"] == run_id
+                and n["step_id"] == "s10_bao_nguoi_chay"], case

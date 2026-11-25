@@ -5,11 +5,11 @@
   ],
   "workflow": {
     "id": "wf_hr_07b",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
-    "description": "Mỗi ngày đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR chạy (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu, nhắc người ký bên nhân viên qua FPT Chat theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4, từ D+5 chỉ báo HR (bảng Quá hạn). Mỗi hồ sơ một tin, mỗi mốc gửi một lần; ngày ký HĐLĐ lấy từ trường mẫu Ngày ký của hồ sơ. Một bước duyệt (Tự duyệt được) trước khi gửi. Không bước LLM.",
+    "description": "Đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu và nhắc người ký bên nhân viên qua FPT Chat (bot FLC.BanNhanSu) theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4; từ D+5 chỉ báo HR (bảng Quá hạn). Chạy theo lịch 12h00 do HR đặt, hoặc HR bấm \"Chạy quy trình\" (không cần nhập gì; ngày chạy là hôm nay). Giai đoạn thử: mọi tin gửi tới danh sách người nhận thử, chưa gửi nhân viên. Mỗi hồ sơ mỗi mốc chỉ gửi một lần. Xong mỗi lượt, người chạy nhận tin tóm tắt số hồ sơ đã nhắc, quá hạn, lỗi kèm link xem danh sách. Không bước LLM.",
     "source_ref": "docs/specs/hr-07b-econtract-signing-reminder.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_07b.jsonl",
     "data_classes": [
@@ -989,6 +989,30 @@
               }
             ]
           }
+        },
+        {
+          "id": "s10_bao_nguoi_chay",
+          "title": "Báo kết quả cho người chạy qua FChat",
+          "type": "activity",
+          "activity": "notify_send",
+          "depends_on": [
+            "s09a_da_nhac_lan1",
+            "s09b_da_nhac_lan2",
+            "s09c_qua_han",
+            "s09e_loi_du_lieu",
+            "s09f_loi_gui_lan1",
+            "s09g_loi_gui_lan2",
+            "s09h_cho_xu_ly"
+          ],
+          "config": {
+            "channel": "fptchat",
+            "bot": "flc_ban_nhan_su",
+            "recipients": [
+              "initiator",
+              "input:_on_behalf_of"
+            ],
+            "on_failure": "report"
+          }
         }
       ],
       "result_steps": [
@@ -1094,6 +1118,7 @@
           }
         }
       ],
+      "summary_from_results": true,
       "form": {
         "columns": 2
       }
