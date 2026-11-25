@@ -2397,13 +2397,36 @@
   "SR-05.1#1": {
    "skill": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã",
    "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ],
     "jira-confluence": [
-     "jira_get_issue",
      "jira_get_attachment"
+    ],
+    "dsms-shop-read": [
+     "findDsmsShop",
+     "getDsmsShop"
     ]
    },
    "verdict_pass1": "wrong_tool",
-   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại"
+   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại. spec ams-sr-05-1-go-live R-2 / R-6: đọc ticket bằng jira-requester-read (có email Monitor, như INC-08.1), dựng danh sách tra một dòng {mã, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso); tra shop tham chiếu (cùng khu vực) theo mã, khớp ĐÚNG mã, rồi dựng giá trị shop đã mã hoá (trường chung chép từ shop tham chiếu, trường riêng từ thông tin KSNH; Typeshop theo R-5).",
+   "verdict_pass2": "fixed",
+   "after": {
+    "jira-confluence.jira_get_attachment": [
+     {
+      "definition": "column_derive",
+      "suffix": "lookup",
+      "title": "Danh sách tra DSMS: mã shop, mã shop mẫu và Monitor của ticket (người đứng tên mọi lệnh đọc)"
+     }
+    ],
+    "dsms-shop-read.getDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "shop_value",
+      "title": "Dựng giá trị shop đã mã hoá: trường riêng từ KSNH, trường chung chép từ shop tham chiếu, Typeshop theo lựa chọn của AMS"
+     }
+    ]
+   }
   },
   "SR-05.1#2": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
@@ -2431,8 +2454,17 @@
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ.",
-   "verdict_pass2": "fixed"
+   "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ. spec ams-sr-05-1-go-live (AD-14 của ams-dsms-aegis): giá trị cập nhật = bản đọc hiện tại của shop + giá trị mới, để PUT gửi cả bản ghi không xoá trường đọc được mà không sửa.",
+   "verdict_pass2": "fixed",
+   "after": {
+    "dsms-shop-read.getDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "update_value",
+      "title": "Giá trị cập nhật: giữ mọi trường hiện có của shop, thay bằng giá trị đã duyệt"
+     }
+    ]
+   }
   },
   "SR-05.1#5": {
    "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
@@ -2470,11 +2502,33 @@
   },
   "SR-05.1#7": {
    "skill": "Thực hiện: Ảnh shop đã tạo",
-   "tools": {},
+   "tools": {
+    "dsms-shop-read": [
+     "getDsmsShop"
+    ]
+   },
    "verdict_pass1": "missing_tool",
-   "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
+   "note": "spec ams-sr-05-1-go-live R-4: đọc lại shop vừa ghi trên DSMS, dựng ảnh bằng chứng từ dữ liệu đọc được (không phải ảnh chụp màn hình) và danh sách tệp cho WF-W1-04 đính kèm ticket.",
    "verdict_pass2": "fixed",
-   "no_step": true
+   "after": {
+    "dsms-shop-read.getDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "evidence_rows",
+      "title": "Dòng bằng chứng: shop và kho đọc lại sau khi ghi"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Sinh ảnh bằng chứng shop và kho đã ghi"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Kết quả, nguyên nhân và danh sách ảnh bằng chứng gửi WF-W1-04"
+     }
+    ]
+   }
   },
   "SR-05.1#8": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",

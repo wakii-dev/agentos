@@ -215,15 +215,12 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
         assert enforced_approval_upstream(list(steps.values()), steps[sid]), sid
 
 
-#: The 19 required Shop-template fields besides ``code`` (DSMS template Shop; spec ams-dsms-aegis AD-14),
-#: written out here independently of the generator: ``shopType`` is an array, ``status`` a boolean.
-_SHOP_STRING_FIELDS = ("name", "nameOnBill", "shopScope", "legalEntity", "address", "province", "district",
-                       "ward", "region", "area", "regionInsurance", "provinceInside", "regulatedProvince",
-                       "regulatedWard", "regulatedAddress", "wareHouseHO", "wareHouseHOMRP")
-_SHOP_VALUE_TERMS = (
-    ["shop_value.name != None and shop_value.name != ''", "shop_value.status != None",
-     "shop_value.shopType.0 != None"]
-    + [f"shop_value.{k} != None and shop_value.{k} != ''" for k in _SHOP_STRING_FIELDS[1:]])
+#: SR-05.1 1.3.0 (spec ams-sr-05-1-go-live R-6): every DSMS write reads the ONE value s01f_shop_value
+#: built (given shop_value, or reference shop + shop_fields) and runs only when that value is complete
+#: (``ready``: all 20 required Shop fields, checked by the step itself — test_dsms_aegis_w6_guards) and
+#: is for THIS shop.
+_VALUE_OK = ("s01f_shop_value.rows_derived.0.ready == 1 and "
+             "s01f_shop_value.rows_derived.0.value.code == shop_code")
 
 
 def test_declared_degrade_branches():
@@ -234,17 +231,27 @@ def test_declared_degrade_branches():
         "approval_group_mail in s01_list_user_groups.group_mails")
     assert "HR" in s172["s03_create_fim_ticket"]["degrade_when_skipped"]["reason"]
     s05 = _steps(_pack(), "wf_ams_sr_05_1")
-    exact = ("s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code")
-    # update XOR create (spec ams-dsms-aegis AD-2/AD-3/AD-14): the row's code EQUALS the shop code, shop_value
+    # 1.3.0 (spec ams-sr-05-1-go-live R-2): the reads are for_each steps (one item, as the Monitor), so
+    # their answer sits at <step>.items.0
+    exact = ("s04a_find_dsms_shop.items.0.total == 1 and "
+             "s04a_find_dsms_shop.items.0.items.0.code == shop_code")
+    # update XOR create (spec ams-dsms-aegis AD-2/AD-3/AD-14): the row's code EQUALS the shop code, the value
     # is for THIS shop and carries all 20 required Shop-template fields; a partial match (total 1, another
-    # code) or two rows writes nothing; the warehouse needs the same complete, matching shop_value
-    value_ok = " and ".join(["shop_value.code == shop_code", *_SHOP_VALUE_TERMS])
-    assert s05["s04c_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
-    assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.total == 0 and {value_ok}"
+    # code) or two rows writes nothing; the warehouse needs the same complete, matching value
+    value_ok = _VALUE_OK
+    assert s05["s05_create_dsms_shop"]["params"]["value"] == "${s01f_shop_value.rows_derived.0.value}"
+    assert s05["s04c_update_value"]["inputs"]["rows"][0]["value"] == "${s01f_shop_value.rows_derived.0.value}"
+    assert s05["s04d_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
+    assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.items.0.total == 0 and {value_ok}"
     assert s05["s06a_find_dsms_warehouse"]["guard"] == (
         f"({exact}) or s05_create_dsms_shop.id")
     assert s05["s06b_create_dsms_warehouse"]["guard"] == (
-        f"s06a_find_dsms_warehouse.total == 0 and (({exact}) or s05_create_dsms_shop.id) and {value_ok}")
+        f"s06a_find_dsms_warehouse.items.0.total == 0 and (({exact}) or s05_create_dsms_shop.id) and {value_ok}"
+        " and s01c_lookup.rows_derived.0.connector")
+    # owner 2026-11-25: the connector code is derived from the shop code (sheet 4.2.3) unless typed
+    assert s05["s06b_create_dsms_warehouse"]["params"]["value"]["name"] == "${s01c_lookup.rows_derived.0.connector}"
+    # AD-14 of ams-dsms-aegis: the update sends the current record + the approved value
+    assert s05["s04d_update_dsms_shop"]["params"]["value"] == "${s04c_update_value.rows_derived.0.value}"
     assert s05["s06b_create_dsms_warehouse"]["params"]["value"]["warehouseSubtype"] == [
         "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
 
