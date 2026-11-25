@@ -4452,7 +4452,7 @@
               "bot": "flc_ban_nhan_su",
               "channel": "fptchat",
               "digest": {
-                "line": "\nBan Nhân sự đã gửi đến Anh/Chị Hợp đồng lao động có hiệu lực kể từ ngày {ngay_ky_text} dưới dạng ký kết điện tử thông qua tin nhắn SMS từ đầu số [CTY FRT] hoặc qua email [FPT.eContract]. Tuy nhiên đến hiện tại Anh/Chị vẫn chưa hoàn tất việc ký kết Hợp đồng lao động.\nBằng thông báo này, Ban Nhân sự nhắc nhở Anh/Chị vui lòng hoàn tất việc ký kết Hợp đồng lao động trước 18h00 ngày {han_lan1} để Ban Nhân sự có cơ sở về việc chi trả lương, thưởng, chế độ….\n\nLưu ý: Hợp đồng lao động là tài sản cá nhân, vì vậy sau khi hoàn tất việc ký kết, Anh/Chị lưu ý tải Hợp đồng lao động điện tử để lưu trữ cho các trường hợp ThAnh/Chị/Kiểm tra hoặc sử dụng cho mục đích cá nhân.",
+                "line": "\nBan Nhân sự đã gửi đến Anh/Chị Hợp đồng lao động có hiệu lực kể từ ngày {ngay_ky_text} dưới dạng ký kết điện tử thông qua tin nhắn SMS từ đầu số [CTY FRT] hoặc qua email [FPT.eContract]. Tuy nhiên đến hiện tại Anh/Chị vẫn chưa hoàn tất việc ký kết Hợp đồng lao động.\nBằng thông báo này, Ban Nhân sự nhắc nhở Anh/Chị vui lòng hoàn tất việc ký kết Hợp đồng lao động trước 18h00 ngày {han_lan1} để Ban Nhân sự có cơ sở về việc chi trả lương, thưởng, chế độ….\n\nLưu ý: Hợp đồng lao động là tài sản cá nhân, vì vậy sau khi hoàn tất việc ký kết, Anh/Chị lưu ý tải Hợp đồng lao động điện tử để lưu trữ cho các trường hợp thanh tra/kiểm tra hoặc sử dụng cho mục đích cá nhân.",
                 "max_recipients": 200,
                 "once_key": "{envelope_id}:{email_gui}:lan1",
                 "per_item": true,
@@ -4480,7 +4480,7 @@
               "bot": "flc_ban_nhan_su",
               "channel": "fptchat",
               "digest": {
-                "line": "\nCăn cứ theo Thông báo nhắc nhở ký Hợp đồng lao động đã được gửi ngày {ngay_ky_text}. Tuy nhiên đến hiện tại Anh/Chị vẫn chưa hoàn tất việc ký kết Hợp đồng lao động.\n\nBằng thông báo này, Ban Nhân sự nhắc nhở lần 2 đến Anh/Chị vui lòng hoàn tất việc ký kết Hợp đồng lao động trước 18h00 ngày {han_lan2} để Ban Nhân sự có cơ sở về việc chi trả lương, thưởng, chế độ….\nSau lần thông báo này nếu Anh/Chị vẫn chưa ký kết Hợp đồng lao động, Ban Nhân sự được hiểu Anh/Chị từ chối hợp tác và sẽ tiến hành chấm dứt hợp tác theo đúng Quy định của Luật lao động.\n\nLưu ý: Hợp đồng lao động là tài sản cá nhân, vì vậy sau khi hoàn tất việc ký kết, Anh/Chị lưu ý tải Hợp đồng lao động điện tử để lưu trữ cho các trường hợp ThAnh/Chị/Kiểm tra hoặc sử dụng cho mục đích cá nhân.",
+                "line": "\nCăn cứ theo Thông báo nhắc nhở ký Hợp đồng lao động đã được gửi ngày {ngay_ky_text}. Tuy nhiên đến hiện tại Anh/Chị vẫn chưa hoàn tất việc ký kết Hợp đồng lao động.\n\nBằng thông báo này, Ban Nhân sự nhắc nhở lần 2 đến Anh/Chị vui lòng hoàn tất việc ký kết Hợp đồng lao động trước 18h00 ngày {han_lan2} để Ban Nhân sự có cơ sở về việc chi trả lương, thưởng, chế độ….\nSau lần thông báo này nếu Anh/Chị vẫn chưa ký kết Hợp đồng lao động, Ban Nhân sự được hiểu Anh/Chị từ chối hợp tác và sẽ tiến hành chấm dứt hợp tác theo đúng Quy định của Luật lao động.\n\nLưu ý: Hợp đồng lao động là tài sản cá nhân, vì vậy sau khi hoàn tất việc ký kết, Anh/Chị lưu ý tải Hợp đồng lao động điện tử để lưu trữ cho các trường hợp thanh tra/kiểm tra hoặc sử dụng cho mục đích cá nhân.",
                 "max_recipients": 200,
                 "once_key": "{envelope_id}:{email_gui}:lan2",
                 "per_item": true,
@@ -4793,7 +4793,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

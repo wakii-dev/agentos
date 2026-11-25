@@ -324,3 +324,66 @@ def get_approval_ticket_read_enabled() -> bool:
     Sources 1-3 and 5 of ``approval_ticket.enrich_card`` keep working when off."""
     raw = os.environ.get("AGENTOS_APPROVAL_TICKET_READ", "1").strip().lower()
     return raw not in {"0", "false", "off", "no"}
+
+
+# ── M365 (Outlook mail + calendar) connector (spec m365-connector R-9) ───────
+# The connector (services/runtime/m365_connector/) reads these through its factory; no
+# runtime module reads os.environ for them (code-health: no scattered config).
+
+#: Per-request timeout for a Microsoft Graph call.
+M365_TIMEOUT_S_DEFAULT = 30
+#: Attempts per READ request (writes that are unsafe to repeat are never retried).
+M365_RETRY_ATTEMPTS_DEFAULT = 3
+#: Byte cap for one Graph response (a page of messages / events).
+M365_MAX_RESPONSE_BYTES_DEFAULT = 4 * 1024 * 1024
+
+
+def m365_live(*, tenant_id: str | None = None) -> bool:
+    """Whether the M365 connector factory returns the REAL Microsoft Graph adapter
+    (``AGENTOS_M365_LIVE``) instead of the deterministic MOCK. DEFAULT OFF — fail-closed.
+
+    While OFF every mail/calendar call hits a sandbox mailbox (no network, no token).
+    Turning it ON also requires a ``TokenProvider``; the factory raises a configuration
+    error rather than silently falling back to the mock.
+
+    Resolution order (same as ``social_publish_live``): per-tenant ``tenant_config``
+    override (``m365.live``) → env ``AGENTOS_M365_LIVE`` → default ``False``. Any DB /
+    import error in the tenant lookup falls through to env/default — a live-action flag
+    must never flip ON because the config table is briefly unreachable."""
+    from .config_flag_overrides import _tenant_flag_override
+
+    if tenant_id:
+        override = _tenant_flag_override("m365.live", tenant_id)
+        if override is not None:
+            return override
+    env = os.environ.get("AGENTOS_M365_LIVE")
+    if env is not None:
+        return env.lower() == "true"
+    return False
+
+
+def m365_live_source() -> str:
+    """``"env"`` when ``AGENTOS_M365_LIVE`` is set, else ``"default"`` (FE source badge)."""
+    return "env" if os.environ.get("AGENTOS_M365_LIVE") is not None else "default"
+
+
+def _m365_positive_int(name: str, default: int, *, minimum: int = 1) -> int:
+    from .config_flags_extra import _positive_int
+
+    return _positive_int(name, default, minimum=minimum)
+
+
+def m365_timeout_s() -> int:
+    """Graph request timeout in seconds (``AGENTOS_M365_TIMEOUT_S``, default 30, min 1)."""
+    return _m365_positive_int("AGENTOS_M365_TIMEOUT_S", M365_TIMEOUT_S_DEFAULT)
+
+
+def m365_retry_attempts() -> int:
+    """Attempts per read request (``AGENTOS_M365_RETRY_ATTEMPTS``, default 3, min 1)."""
+    return _m365_positive_int("AGENTOS_M365_RETRY_ATTEMPTS", M365_RETRY_ATTEMPTS_DEFAULT)
+
+
+def m365_max_response_bytes() -> int:
+    """Byte cap for one Graph response (``AGENTOS_M365_MAX_RESPONSE_BYTES``)."""
+    return _m365_positive_int("AGENTOS_M365_MAX_RESPONSE_BYTES",
+                              M365_MAX_RESPONSE_BYTES_DEFAULT, minimum=1024)
