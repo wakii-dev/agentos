@@ -6400,7 +6400,7 @@
                 },
                 {
                   "as": "actor_name",
-                  "expr": "cell_text(col['monitor']) if cell_text(col['monitor']) != '' else cell_text(col['monitor_name'])"
+                  "expr": "(cell_text(col['monitor_name']) + ' - ' + cell_text(col['monitor'])) if cell_text(col['monitor']) != '' and cell_text(col['monitor']) != cell_text(col['monitor_name']) else cell_text(col['monitor_name'])"
                 },
                 {
                   "as": "who",
@@ -6863,7 +6863,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     }
   ]
 }
