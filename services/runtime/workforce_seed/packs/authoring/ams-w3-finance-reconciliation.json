@@ -590,7 +590,7 @@
           }
         }
       },
-      "version": "1.2.7",
+      "version": "1.2.8",
       "status": "published"
     },
     "wf_ams_inc_05_1": {
@@ -748,7 +748,7 @@
           }
         }
       },
-      "version": "1.2.7",
+      "version": "1.2.8",
       "status": "published"
     },
     "wf_ams_inc_12_1": {
@@ -2464,7 +2464,7 @@
           }
         }
       },
-      "version": "1.2.7",
+      "version": "1.2.8",
       "status": "published"
     },
     "wf_ams_inc_16_2": {
@@ -2626,7 +2626,7 @@
           }
         }
       },
-      "version": "1.2.7",
+      "version": "1.2.8",
       "status": "published"
     }
   }

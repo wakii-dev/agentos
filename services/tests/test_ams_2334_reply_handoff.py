@@ -230,7 +230,7 @@ JARGON = ("isPayment", "OMS", "cổng thanh toán", "bảng đối chiếu", "RS
 def _inc08() -> dict[str, dict]:
     pack = json.loads(W2.read_text("utf-8"))
     wf = next(w for w in pack["workflows"] if w["id"] == INC08)
-    assert wf["version"] == "1.10.1"  # #2334/#2335: 1.8.1 patch bump (ams_w2_conclusions 1.25.0, #2066); #2349: 1.9.0 Monitor SSO
+    assert wf["version"] == "1.10.2"  # #2334/#2335: 1.8.1 patch bump (ams_w2_conclusions 1.25.0, #2066); #2349: 1.9.0 Monitor SSO
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
