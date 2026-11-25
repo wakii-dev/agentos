@@ -153,11 +153,12 @@ def test_facts_take_the_typed_phone_first_and_never_put_it_in_the_reason():
         "ticket_error": ""})
     assert (got["phone"], got["phone_ok"], got["actor"]) == ("0100000421", 1, "monitor.mau42")
     assert got["note_text"] == "TADS-9427: Xóa TKGĐ - SĐT 0100000424"
+    assert got["actor_name"] == "monitor.mau42 - Monitor Mẫu 42"  # «<mã NV> - <tên>» like Helpdesk
     assert got["lookup"] == [{"phone": "0100000421", "monitor_email": "m@mock.example"}]
 
 
-@pytest.mark.parametrize("status,want", [("Active", "active"), ("Inactive", "already_inactive"),
-                                         ("INACTIVE", "already_inactive")])
+@pytest.mark.parametrize("status,want", [("ACTIVE", "active"), ("INACTIVE", "already_inactive"),
+                                         ("Inactive", "already_inactive"), ("PENDING_VERIFY", "active")])
 def test_only_an_active_family_reaches_the_card(status, want):
     got = _derive(W5, WF, "s01c_family_state", {
         "ticket_unread": 0, "phone_ok": 1, "has_monitor": 1, "customer_id": "C1", "find_status": "",
@@ -183,10 +184,10 @@ def test_the_family_re_read_reflects_the_inactivate_of_the_same_run():
                                       .read_text("utf-8"))["tools"] if t["name"] == "getFamilyById")
     check_reflects(tool, "lc-family-read.getFamilyById")
     write = {"tool": "lc-family-write.inactivateFamily", "arguments": {"id": "F1"}}
-    assert apply_reflects(tool, {"familyId": "F1"}, {"status": "Active"}, [write])["status"] == \
-        "Inactive"
-    assert apply_reflects(tool, {"familyId": "F2"}, {"status": "Active"}, [write])["status"] == \
-        "Active"
+    assert apply_reflects(tool, {"familyId": "F1"}, {"status": "ACTIVE"}, [write])["status"] == \
+        "INACTIVE"
+    assert apply_reflects(tool, {"familyId": "F2"}, {"status": "ACTIVE"}, [write])["status"] == \
+        "ACTIVE"
     bad = {**tool, "reflects": [{"write": "lc-family-write.inactivateFamily",
                                  "match": {"familyId": "id"}, "set": {"nope": "x"}}]}
     with pytest.raises(FixtureContractError):

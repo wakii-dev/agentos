@@ -11011,7 +11011,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
 <h5>Input</h5>
 <table><tr><th>Trường</th><th>Kiểu</th><th>Bắt buộc</th><th>Ý nghĩa</th><th>Giá trị / định dạng</th><th>Ví dụ</th></tr><tr data-input="customerId"><td><code>customerId</code></td><td>string</td><td><b>có</b></td><td>customerId lấy từ findFamilyCustomer</td><td>—</td><td><code>&quot;SAMPLE-CUSTOMERID&quot;</code></td></tr></table>
 <h5>Output</h5>
-<table><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa / ràng buộc</th><th>AgentOS dùng?</th></tr><tr data-field="createdAt" data-used="0"><td><code>createdAt</code></td><td>string | null</td><td>Ngày tạo</td><td>không bắt buộc</td></tr><tr data-field="familyId" data-used="0"><td><code>familyId</code></td><td>string | null</td><td>Mã tài khoản gia đình</td><td>không bắt buộc</td></tr><tr data-field="familyName" data-used="0"><td><code>familyName</code></td><td>string | null</td><td>Tên gói / tên gia đình</td><td>không bắt buộc</td></tr><tr data-field="memberCount" data-used="0"><td><code>memberCount</code></td><td>integer | null</td><td>Số thành viên</td><td>không bắt buộc</td></tr><tr data-field="status" data-used="0"><td><code>status</code></td><td>string | null</td><td>Trạng thái: Active / Inactive</td><td>không bắt buộc</td></tr></table>
+<table><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa / ràng buộc</th><th>AgentOS dùng?</th></tr><tr data-field="createdAt" data-used="0"><td><code>createdAt</code></td><td>string | null</td><td>Ngày tạo</td><td>không bắt buộc</td></tr><tr data-field="familyId" data-used="0"><td><code>familyId</code></td><td>string | null</td><td>Mã tài khoản gia đình</td><td>không bắt buộc</td></tr><tr data-field="familyName" data-used="0"><td><code>familyName</code></td><td>string | null</td><td>Tên gói / tên gia đình</td><td>không bắt buộc</td></tr><tr data-field="memberCount" data-used="0"><td><code>memberCount</code></td><td>integer | null</td><td>Số thành viên</td><td>không bắt buộc</td></tr><tr data-field="status" data-used="0"><td><code>status</code></td><td>string | null</td><td>Trạng thái: ACTIVE / INACTIVE / CREATE / PENDING_VERIFY</td><td>không bắt buộc</td></tr></table>
 <h5>Ví dụ request (JSON-RPC <code>tools/call</code>)</h5><pre>{
   &quot;id&quot;: 1,
   &quot;jsonrpc&quot;: &quot;2.0&quot;,
@@ -11038,7 +11038,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
       &quot;familyId&quot;: &quot;FAM-MOCK-420&quot;,
       &quot;familyName&quot;: &quot;Gia đình mẫu&quot;,
       &quot;memberCount&quot;: 2,
-      &quot;status&quot;: &quot;Active&quot;
+      &quot;status&quot;: &quot;ACTIVE&quot;
     }
   }
 }</pre>
@@ -11077,7 +11077,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
 <h5>Input</h5>
 <table><tr><th>Trường</th><th>Kiểu</th><th>Bắt buộc</th><th>Ý nghĩa</th><th>Giá trị / định dạng</th><th>Ví dụ</th></tr><tr data-input="familyId"><td><code>familyId</code></td><td>string</td><td><b>có</b></td><td>familyId lấy từ getFamilyByCustomer</td><td>—</td><td><code>&quot;SAMPLE-FAMILYID&quot;</code></td></tr></table>
 <h5>Output</h5>
-<table><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa / ràng buộc</th><th>AgentOS dùng?</th></tr><tr data-field="createdAt" data-used="0"><td><code>createdAt</code></td><td>string | null</td><td>Ngày tạo</td><td>không bắt buộc</td></tr><tr data-field="familyId" data-used="0"><td><code>familyId</code></td><td>string | null</td><td>Mã tài khoản gia đình</td><td>không bắt buộc</td></tr><tr data-field="familyName" data-used="0"><td><code>familyName</code></td><td>string | null</td><td>Tên gói / tên gia đình</td><td>không bắt buộc</td></tr><tr data-field="memberCount" data-used="0"><td><code>memberCount</code></td><td>integer | null</td><td>Số thành viên</td><td>không bắt buộc</td></tr><tr data-field="status" data-used="0"><td><code>status</code></td><td>string | null</td><td>Trạng thái: Active / Inactive</td><td>không bắt buộc</td></tr></table>
+<table><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa / ràng buộc</th><th>AgentOS dùng?</th></tr><tr data-field="createdAt" data-used="0"><td><code>createdAt</code></td><td>string | null</td><td>Ngày tạo</td><td>không bắt buộc</td></tr><tr data-field="familyId" data-used="0"><td><code>familyId</code></td><td>string | null</td><td>Mã tài khoản gia đình</td><td>không bắt buộc</td></tr><tr data-field="familyName" data-used="0"><td><code>familyName</code></td><td>string | null</td><td>Tên gói / tên gia đình</td><td>không bắt buộc</td></tr><tr data-field="memberCount" data-used="0"><td><code>memberCount</code></td><td>integer | null</td><td>Số thành viên</td><td>không bắt buộc</td></tr><tr data-field="status" data-used="0"><td><code>status</code></td><td>string | null</td><td>Trạng thái: ACTIVE / INACTIVE / CREATE / PENDING_VERIFY</td><td>không bắt buộc</td></tr></table>
 <h5>Ví dụ request (JSON-RPC <code>tools/call</code>)</h5><pre>{
   &quot;id&quot;: 1,
   &quot;jsonrpc&quot;: &quot;2.0&quot;,
@@ -11104,7 +11104,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
       &quot;familyId&quot;: &quot;FAM-MOCK-420&quot;,
       &quot;familyName&quot;: &quot;Gia đình mẫu&quot;,
       &quot;memberCount&quot;: 2,
-      &quot;status&quot;: &quot;Active&quot;
+      &quot;status&quot;: &quot;ACTIVE&quot;
     }
   }
 }</pre>
@@ -11175,7 +11175,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
     ],
     &quot;structuredContent&quot;: {
       &quot;familyId&quot;: &quot;FAM-MOCK-421&quot;,
-      &quot;status&quot;: &quot;Inactive&quot;
+      &quot;status&quot;: &quot;INACTIVE&quot;
     }
   }
 }</pre>

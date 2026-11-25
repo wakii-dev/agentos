@@ -1,11 +1,12 @@
 {
   "_comment": [
     "SR-04.2 «Hỗ trợ cập nhật SĐT Khiếu nại KH — Xóa tài khoản gia đình», Long Châu / TADS (spec ams-sr-04-2, #2465; sheet UC_SR402, 3 bước). Hand-written workflow, cùng khuôn wf_ams_sr_24_1: W1-01 đã kiểm đủ SĐT khách, khách đồng ý mất quyền lợi và confirm Trưởng bộ phận CSKH (ams_required_fields + ams_confirmers) trước khi giao. Ở đây: tra Family theo SĐT qua aegis (lc-family-read) bằng phiên SSO của Monitor ticket → thẻ duyệt AMS (bắt buộc, không tự duyệt) → huỷ Family (lc-family-write, L3) với lý do «<mã ticket>: <tiêu đề>» → đọc lại, chỉ báo xong khi trạng thái Inactive → ảnh bằng chứng → WF-W1-02 (đính ảnh, ghi chú) → WF-W1-04 (phản hồi requester, 3. Testing).",
-    "Thay 1.2.7 (drafts/authoring W5: thông báo → xin duyệt confirm → người thực hiện làm tay trên Tool 87333). Thiếu thông tin / không đọc được hệ thống / huỷ xong mà đọc lại chưa Inactive ⇒ WF-W1-04 giữ trạng thái (keep_status), không báo xong. Thẻ duyệt bị từ chối ⇒ lượt dừng ở thẻ, không gọi huỷ (hành vi chung của bước approval). SĐT khách chỉ là đầu vào tra cứu: không ghi vào ghi chú, ảnh hay bình luận."
+    "Thay 1.2.7 (drafts/authoring W5: thông báo → xin duyệt confirm → người thực hiện làm tay trên Tool 87333). Thiếu thông tin / không đọc được hệ thống / huỷ xong mà đọc lại chưa Inactive ⇒ WF-W1-04 giữ trạng thái (keep_status), không báo xong. Thẻ duyệt bị từ chối ⇒ lượt dừng ở thẻ, không gọi huỷ (hành vi chung của bước approval). SĐT khách chỉ là đầu vào tra cứu: không ghi vào ghi chú, ảnh hay bình luận.",
+    "2.0.1 (#2465 follow-up, aegis!412): modified_by_name = «<mã NV> - <tên>» như web Helpdesk (modifiedBy = mã NV = username Jira của Monitor); trạng thái thật ACTIVE / INACTIVE (so không phân biệt hoa thường — fold_text)."
   ],
   "workflow": {
     "id": "wf_ams_sr_04_2",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-04.2 - Hỗ trợ xoá tài khoản gia đình theo khiếu nại khách hàng",
@@ -189,7 +190,7 @@
               },
               {
                 "as": "actor_name",
-                "expr": "cell_text(col['monitor']) if cell_text(col['monitor']) != '' else cell_text(col['monitor_name'])"
+                "expr": "(cell_text(col['monitor_name']) + ' - ' + cell_text(col['monitor'])) if cell_text(col['monitor']) != '' and cell_text(col['monitor']) != cell_text(col['monitor_name']) else cell_text(col['monitor_name'])"
               },
               {
                 "as": "who",
