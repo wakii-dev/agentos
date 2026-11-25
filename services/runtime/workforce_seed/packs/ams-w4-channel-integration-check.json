@@ -4230,7 +4230,7 @@
         "mcp_server_strategies": {
           "ict-product-read": "item_actor_sso",
           "ict-product-search": "item_actor_sso",
-          "jira-requester-read": "skill_owner_secret"
+          "jira-requester-read": "runner_pat"
         },
         "name": "INC-02.3 - Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
         "steps": [
@@ -4925,7 +4925,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [
