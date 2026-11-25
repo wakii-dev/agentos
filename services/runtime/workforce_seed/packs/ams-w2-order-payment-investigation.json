@@ -39990,8 +39990,12 @@
                   "expr": "'' if col['qty_status'] == 'n/a' else ('Số lượng giao dịch khớp số đã đặt (book) ở mọi kho.' if col['qty_status'] == 'match' else (('Lệch số lượng: ' + join_text(col['qty_diff'], '; ') + '.') if col['qty_status'] == 'mismatch' else (('Chưa đối soát được số lượng: chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất, có thể còn nhiều hơn.') if col['qty_status'] == 'partial' else ('Chưa đối soát được số lượng: thiếu ' + join_text(col['qty_missing'], ', ') + '.'))))"
                 },
                 {
+                  "as": "evidence_max_rows",
+                  "expr": "20"
+                },
+                {
                   "as": "evidence_rows",
-                  "expr": "[{'kind': cell_text(map_value('transName', t, '')), 'code': cell_text(map_value('transNum', t, '')), 'whs': cell_text(map_value('whsCode', t, '')), 'qty': cell_text(map_value('quantity', t, '')), 'qty_trans': cell_text(map_value('quantityTrans', t, '')) + ((' ' + cell_text(map_value('unitName', t, ''))) if cell_text(map_value('unitName', t, '')) != '' else ''), 'creator': cell_text(map_value('createdBy', t, '')) if cell_text(map_value('createdBy', t, '')) != '' else 'chưa có', 'time': cell_text(map_value('createdDate', t, ''))} for t in col['txn_rows']] if col['txn_count'] > 0 else [{'kind': 'Không có giao dịch book trong khoảng ngày quét', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}]"
+                  "expr": "[{'kind': cell_text(map_value('transName', t, '')), 'code': cell_text(map_value('transNum', t, '')), 'whs': cell_text(map_value('whsCode', t, '')), 'qty': cell_text(map_value('quantity', t, '')), 'qty_trans': cell_text(map_value('quantityTrans', t, '')) + ((' ' + cell_text(map_value('unitName', t, ''))) if cell_text(map_value('unitName', t, '')) != '' else ''), 'creator': cell_text(map_value('createdBy', t, '')) if cell_text(map_value('createdBy', t, '')) != '' else 'chưa có', 'time': cell_text(map_value('createdDate', t, ''))} for t in col['txn_rows'][:col['evidence_max_rows']]] + ([{'kind': 'Còn ' + str(col['txn_count'] - col['evidence_max_rows']) + ' giao dịch khác, xem đủ ở trang lượt chạy', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}] if col['txn_count'] > col['evidence_max_rows'] else []) if col['txn_count'] > 0 else [{'kind': 'Không có giao dịch book trong khoảng ngày quét', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}]"
                 },
                 {
                   "as": "evidence_job",
@@ -40545,7 +40549,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [
