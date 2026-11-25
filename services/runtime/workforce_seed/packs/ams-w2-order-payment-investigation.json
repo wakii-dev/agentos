@@ -86,7 +86,8 @@
     "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0.",
     "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
     "#2426 (2026-11-23, spec ams-inc-03-overlay-detail-partial R-1..R-4, ticket TADS-67497 run_f6e5aad61480481d): INC-03.1 2.14.0 + INC-03.2 2.13.0 (on top of #2420's 2.13.0 / 2.12.0) — (R-1) bước mới s02d3_detail_candidates (column_derive) chọn ảnh cần đọc lại số đơn: ảnh đã đọc được (không chỉ «Trống…»), doc_type không phải transfer / order_detail, hoặc order_detail chưa có số đơn (dữ liệu lẫn read_value trống), và CHỈ khi còn mã đơn của ticket chưa có ảnh chi tiết (detail_codes / missing_codes, cùng luật số cuối suffix_min…suffix_max); bước mới s02d4_detail_reread (document_image_extract@1.1.0, for_each detail_items, on_item_error continue, như s02d2) đọc lại ba trường doc_type + order_number (số đơn góc trên bên trái, kể cả khi nền bị popup / hộp thoại làm tối) + amount (AD-3: ảnh chi tiết chỉ được xác nhận khi có cả số đơn và số tiền; số tiền vẫn chỉ được xác nhận bằng luật hệ thống có sẵn của s04i — khớp tổng tiền đơn hoặc một giao dịch RSA). (R-2) s02e detail_reread / fields_dr: chỉ khi lần đọc lại ra doc_type order_detail VÀ số đơn (bỏ code_strip, 6–9 chữ số) TRÙNG ĐÚNG số cuối một mã đơn của ticket VÀ có số tiền (của lần đọc lại, hoặc của lượt đọc đầu) thì ảnh thành order_detail (evidence source reread_detail; trường OCR không xác nhận ⇒ unverified ⇒ pending ⇒ s04i sys_ok / sys_confirmed như #2360 — không có luật nhận thứ hai); số đơn đúng nhưng không có số tiền ⇒ ảnh giữ nguyên, dòng others nêu dr_no_amount_why thay cho other_why; khác / trống ⇒ ảnh giữ nguyên (others với dòng lý do #2415 R-9); lỗi gọi ⇒ ảnh giữ nguyên + dr_failed_why trong dòng others / missing. (R-3) s06b n_concluded / partial / conclusion_key; s06c luật mới partial (có đơn kết luận được + có đơn cần Requester; INC-03.2 thêm n_no_voucher == 0) trước needs_requester (needs_requester thêm partial == 0, mọi luật vẫn loại trừ nhau); s06d tra ams_w2_conclusions theo conclusion_key (= kết luận paid / not_paid / mixed … của các đơn kết luận được; bảng không đổi); s06d / s06g / s06i (guard + degrade_when_skipped) / s06j nhận partial; s06f concluded_ids (dữ liệu) ⇒ W1-02 chỉ mang đơn kết luận được (ticket_note w102_lines, ảnh bằng chứng w102_rows + w102_phrase, team_comment w102_codes_text), W1-04 chỉ đơn còn thiếu (reply_cause / reply_action vốn chỉ có đơn có lỗi), keep_status giữ nguyên. (R-4, AD-4) s06f reply_result của partial, theo thứ tự: «Đã xác nhận thanh toán của đơn A.» (paid_codes) → «Đơn C khớp ảnh nhưng RSA chưa ghi nhận thanh toán.» (unpaid_codes, unpaid_ids dữ liệu) → «Chưa xác nhận được thanh toán của đơn B.» (ask_codes), câu không có đơn thì bỏ; needs_requester như cũ. (AD-5) INC-03.2 đơn no_voucher + đơn thiếu giữ needs_requester; ghi chú W1-02 của partial chỉ phần đơn đã kết luận. Bước s02d3 / s02d4 thêm tay vào draft (khung) + overlay (giá trị) + finished pack như #2415. pack_version stays 0.7.0.",
-    "#2132 tiếp (SR-22.1 1.1.0, chuẩn INC-08.1): ams_w2_conclusions 1.34.0 (sau ci 1.33.0 SR-13.1 #2172 + SR-24.01 #2377) — SR-22.1 TADS có dòng cho mọi kết luận (order_read PL1.1; order_not_found, info_incomplete, missing_info không PL) kèm requester_reply_result / requester_reply_cause (chữ nháp, chờ AMS duyệt Q-SR221-03); wf_ams_sr_22_1 1.1.0 đọc qua s03b."
+    "#2132 tiếp (SR-22.1 1.1.0, chuẩn INC-08.1): ams_w2_conclusions 1.34.0 (sau ci 1.33.0 SR-13.1 #2172 + SR-24.01 #2377) — SR-22.1 TADS có dòng cho mọi kết luận (order_read PL1.1; order_not_found, info_incomplete, missing_info không PL) kèm requester_reply_result / requester_reply_cause (chữ nháp, chờ AMS duyệt Q-SR221-03); wf_ams_sr_22_1 1.1.0 đọc qua s03b.",
+    "#2472 (2026-11-25, comment FADS-52585 của run_f5790183ca8a4f0f → run_c5e24d9e526f44ad nêu kết luận 8c năm lần): INC-21.1 1.6.7 — ticket_note mỗi SKU MỘT dòng: câu theo nhánh ([8c] …) nếu có, không thì dòng «chưa tra được» (s05d ticket_line); bỏ khối «Phản hồi / ghi chú đề xuất» lặp lại và dòng liệt kê mọi mục đã kiểm (vẫn có trong ảnh bằng chứng + bảng kết quả của lượt); «Kết luận của ticket» chỉ khi có từ hai dòng SKU; câu «Chuyển PL …» đứng riêng và không còn bị rớt khi kết luận có PL mà không có đội (handoff_team rỗng làm cả câu thành rỗng — nhánh Data)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -23577,6 +23578,10 @@
                   "expr": "('[' + col['branch'] + '] ' + col['reply']) if col['reply'] != '' and col['check_id'] != 'lookup_failed' else ''"
                 },
                 {
+                  "as": "ticket_line",
+                  "expr": "col['reply_line'] if col['reply_line'] != '' else col['note_line']"
+                },
+                {
                   "as": "reply_result_line",
                   "expr": "('SKU ' + cell_text(col['sku']) + ': ' + cell_text(map_value('requester_reply_result', col, ''))) if col['check_id'] != 'lookup_failed' and cell_text(map_value('requester_reply_result', col, '')) != '' else ''"
                 },
@@ -23719,16 +23724,15 @@
                   "evidence_filename": "boom-evidence-${run_id}.png",
                   "evidence_ref": "${s05e_evidence.report.ref?}",
                   "issue_key": "${issue_key}",
-                  "note_lines": "${s05d_sku_lines.rows_derived.*.note_line?}",
                   "pl_in": "${pl?}",
                   "pl_row": "${s05c_conclusion_order.rows_sorted.0.pl?}",
                   "reason_top": "${s05c_conclusion_order.rows_sorted.0.reason}",
                   "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}",
-                  "reply_lines": "${s05d_sku_lines.rows_derived.*.reply_line?}",
                   "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
                   "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
                   "source": "${s00c_ticket_fields.rows_derived.0.source}",
-                  "team_row": "${s05c_conclusion_order.rows_sorted.0.team?}"
+                  "team_row": "${s05c_conclusion_order.rows_sorted.0.team?}",
+                  "ticket_lines": "${s05d_sku_lines.rows_derived.*.ticket_line?}"
                 }
               ]
             },
@@ -23737,15 +23741,11 @@
               "derivations": [
                 {
                   "as": "header",
-                  "expr": "'Ticket ' + cell_text(col['issue_key']) + ': kiểm boom giá / hotsale / cấu hình trên RSA ICT, PIM, tồn kho ICT (đọc qua API lúc chạy, không phải ảnh chụp màn hình); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
+                  "expr": "'Đã kiểm trên RSA ICT, PIM, tồn kho ICT (đọc qua API lúc chạy); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
                 },
                 {
                   "as": "fact_lines",
-                  "expr": "[cell_text(x) for x in (col['note_lines'] or []) if cell_text(x) != '']"
-                },
-                {
-                  "as": "replies",
-                  "expr": "[cell_text(x) for x in (col['reply_lines'] or []) if cell_text(x) != '']"
+                  "expr": "[cell_text(x) for x in (col['ticket_lines'] or []) if cell_text(x) != '']"
                 },
                 {
                   "as": "has_pl",
@@ -23761,11 +23761,11 @@
                 },
                 {
                   "as": "conclusion_sentence",
-                  "expr": "'Kết luận của ticket: ' + cell_text(col['reason_top']) + ((' — chuyển PL ' + col['handoff_pl'] + ((', đội ' + col['handoff_team']) if col['handoff_team'] else '') + '.') if col['has_pl'] == 1 else '.')"
+                  "expr": "(('Kết luận của ticket: ' + cell_text(col['reason_top']) + '.') if len(col['fact_lines']) > 1 else '') + ((' ' if len(col['fact_lines']) > 1 else '') + ('Chuyển PL ' + cell_text(map_value('handoff_pl', col, '')) + ((', đội ' + cell_text(map_value('handoff_team', col, ''))) if cell_text(map_value('handoff_team', col, '')) != '' else '') + '.') if col['has_pl'] == 1 else '')"
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([col['header']] + col['fact_lines'] + [col['conclusion_sentence']] + (['Phản hồi / ghi chú đề xuất:'] + col['replies'] if len(col['replies']) > 0 else []), '\\n')"
+                  "expr": "join_text([col['header']] + col['fact_lines'] + ([col['conclusion_sentence']] if col['conclusion_sentence'] != '' else []), '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -23916,7 +23916,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.6"
+      "version": "1.6.7"
     },
     {
       "data_classes": [
