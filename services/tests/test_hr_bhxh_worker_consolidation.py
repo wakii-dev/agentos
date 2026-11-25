@@ -184,7 +184,9 @@ def test_one_pass_consolidates_the_old_state(before):
         store, "SELECT w.id, v.version FROM workflows w JOIN workflow_versions v "
                "ON v.id = w.current_version_id WHERE w.id = ANY(%s)",
         ([f"{WF_A}.long_chau", f"{WF_B}.long_chau"],))}
-    assert versions == {f"{WF_A}.long_chau": "2.4.0", f"{WF_B}.long_chau": "1.1.0"}
+    # The shipped pack's versions: 12a 2.4.0 → 2.5.0 / 12b → 1.2.0 (ac9db2f1, #1981),
+    # 12b → 1.3.0 (d559d5e9, #2003).
+    assert versions == {f"{WF_A}.long_chau": "2.5.0", f"{WF_B}.long_chau": "1.3.0"}
 
     [template] = _fetch(store, "SELECT workflow_id, status FROM workflow_stored_templates "
                                "WHERE template_id = %s", (TEMPLATE_ID,))

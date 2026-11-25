@@ -401,7 +401,9 @@ be-checks:
     # `@pytest.mark.asyncio`. Without them the subset cannot run (xdist) or silently
     # no-ops async tests. requirements.txt carries the rest of the test deps.
     - pip install --no-cache-dir ruff==0.16.0 pytest pytest-rerunfailures pytest-asyncio pytest-xdist pydantic pydantic-settings
-    - apt-get update && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
+    # media-types = /etc/mime.types: the runtime images ship it (2b56c558); without it
+    # Python cannot type .xlsx/.docx (test_image_mime_types, test_download_token_auth).
+    - apt-get update && apt-get install -y --no-install-recommends nodejs media-types && rm -rf /var/lib/apt/lists/*
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     - ruff check services/ scripts/                                 # mandatory: runtime and repository tooling share one lint gate
