@@ -9,7 +9,8 @@
     "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it.",
     "INC-02.2 (spec ams-inc-02-2-aegis, #2389): wf_ams_inc_02_2 1.1.0 no longer calls the planned mocks fptshop-web / cms (removed from the pack: no other W4 workflow called them, AD-12). It reads the ticket with the owner's Jira credential, then — as the ticket's Monitor (for_each.actor_from, item_actor_sso) — the product page spec table (ict-product-read.getProductAttributes) and the PIM portal (new server ict-pim-portal-read, 4 GET), the App channel through the requester's pictures (jira-files + OCR); a deterministic spec comparison and a ticket-level rule table, exactly one hand-off (W1-02 / W1-04). Kept 'tested' until aegis delivers the tools on CI.",
     "#2389 (2026-11-25): wf_ams_inc_02_2 1.2.1 — joins the W1-01 allowlist, so widen_contracts adds the dispatcher's hand-over keys as handoff_only inputs (advanced, optional); its own steps are unchanged.",
-    "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged."
+    "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged.",
+    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3404,7 +3405,7 @@
                 },
                 {
                   "as": "sku_props",
-                  "expr": "[p for k, p in enumerate([x['p'] for x in col['sku_rows']]) if p not in [x['p'] for x in col['sku_rows']][:k]]"
+                  "expr": "[x['p'] for x in dedupe_rows(col['sku_rows'], ['p'])]"
                 },
                 {
                   "as": "upc_rows",
@@ -3420,7 +3421,7 @@
                 },
                 {
                   "as": "fe_props",
-                  "expr": "[p for k, p in enumerate([x['p'] for x in col['fe_list']]) if p not in [x['p'] for x in col['fe_list']][:k]]"
+                  "expr": "[x['p'] for x in dedupe_rows(col['fe_list'], ['p'])]"
                 },
                 {
                   "as": "all_ids",
@@ -3431,16 +3432,72 @@
                   "expr": "[p for k, p in enumerate(col['all_ids']) if p not in col['all_ids'][:k]]"
                 },
                 {
+                  "as": "lab_rows",
+                  "expr": "[r for r in [{'p': x['p'], 'f': text_replace(text_replace(fold_text(x['n']), '\\n', ' '), '\\t', ' ')} for x in [{'p': x['p'], 'n': x['label']} for x in col['tpl_leaves']] + [{'p': x['p'], 'n': x['display']} for x in col['fe_list'] + col['pim_rows'] + col['sku_rows'] + col['upc_rows']] if x['n'] != ''] if r['f'] != '']"
+                },
+                {
+                  "as": "lab_idx",
+                  "expr": "{r['p']: [int(k) for k in r['run_ids']] for r in collapse_runs(sort_rows([{'p': x['p'], 'k': k} for k, x in enumerate(col['lab_rows'])], 'p'), ['p'], 'p', 'k')}"
+                },
+                {
+                  "as": "tpl_by",
+                  "expr": "{x['p']: x for x in dedupe_rows(col['tpl_leaves'], ['p'])}"
+                },
+                {
+                  "as": "fe_by",
+                  "expr": "{x['p']: x for x in dedupe_rows(col['fe_list'], ['p'])}"
+                },
+                {
+                  "as": "pm_by",
+                  "expr": "{x['p']: x for x in dedupe_rows(col['pim_rows'] + col['sku_rows'] + col['upc_rows'], ['p'])}"
+                },
+                {
                   "as": "names",
-                  "expr": "[{'p': p, 'name': (tp[0]['label'] if len(tp) > 0 and tp[0]['label'] != '' else '') or (fe[0]['display'] if len(fe) > 0 else '') or (pm[0]['display'] if len(pm) > 0 else '') or p, 'group': (tp[0]['group'] if len(tp) > 0 else '') or (fe[0]['group'] if len(fe) > 0 else ''), 'fs': [fold_text(n) for n in [x['label'] for x in tp] + [x['display'] for x in fe] + [x['display'] for x in pm] if n != '']} for p in col['all_props'] for fe in [[x for x in col['fe_list'] if x['p'] == p]] for tp in [[x for x in col['tpl_leaves'] if x['p'] == p]] for pm in [[x for x in col['pim_rows'] + col['sku_rows'] + col['upc_rows'] if x['p'] == p]]]"
+                  "expr": "[{'p': p, 'name': map_value('label', map_value(p, col['tpl_by'], {}), '') or map_value('display', map_value(p, col['fe_by'], {}), '') or map_value('display', map_value(p, col['pm_by'], {}), '') or p, 'group': map_value('group', map_value(p, col['tpl_by'], {}), '') or map_value('group', map_value(p, col['fe_by'], {}), ''), 'fs': [col['lab_rows'][k]['f'] for k in map_value(p, col['lab_idx'], [])]} for p in col['all_props']]"
+                },
+                {
+                  "as": "named_rx",
+                  "expr": "'(^|[^a-z0-9])(' + join_text(col['named_terms'] or [], '|') + ')([^a-z0-9]|$)'"
                 },
                 {
                   "as": "named_props",
-                  "expr": "[x['p'] for x in col['names'] if any([regex_match(f, '(^|[^a-z0-9])' + t + '([^a-z0-9]|$)') for f in x['fs'] for t in (col['named_terms'] or [])])]"
+                  "expr": "[x['p'] for x in col['names'] if any([regex_match(f, col['named_rx']) for f in x['fs']])] if len(col['named_terms'] or []) > 0 else []"
+                },
+                {
+                  "as": "img_fls",
+                  "expr": "[text_replace(text_replace(cell_text(pr['fl']), '\\n', ' '), '\\t', ' ') for pr in (col['img_pairs'] or [])] if col['app'] else []"
+                },
+                {
+                  "as": "img_gf",
+                  "expr": "(join_text(['X' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(str(k), '0', 'A'), '1', 'B'), '2', 'C'), '3', 'D'), '4', 'E'), '5', 'F'), '6', 'G'), '7', 'H'), '8', 'I'), '9', 'J') + 'Y' + r['f'] for k, r in enumerate(col['lab_rows'])], '') + 'X') if col['app'] else ''"
+                },
+                {
+                  "as": "lab_at",
+                  "expr": "{text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(str(k), '0', 'A'), '1', 'B'), '2', 'C'), '3', 'D'), '4', 'E'), '5', 'F'), '6', 'G'), '7', 'H'), '8', 'I'), '9', 'J'): k for k in range(len(col['lab_rows']))} if col['app'] else {}"
+                },
+                {
+                  "as": "img_pj",
+                  "expr": "join_text(['X' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(str(k), '0', 'A'), '1', 'B'), '2', 'C'), '3', 'D'), '4', 'E'), '5', 'F'), '6', 'G'), '7', 'H'), '8', 'I'), '9', 'J') + 'Y' + fl for k, fl in enumerate(col['img_fls'])], '') + 'X'"
+                },
+                {
+                  "as": "img_at",
+                  "expr": "{text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(str(k), '0', 'A'), '1', 'B'), '2', 'C'), '3', 'D'), '4', 'E'), '5', 'F'), '6', 'G'), '7', 'H'), '8', 'I'), '9', 'J'): k for k in range(len(col['img_fls']))}"
+                },
+                {
+                  "as": "img_in",
+                  "expr": "[[k, map_value(split_text(split_text(pc, 'X')[-1], 'Y')[0], col['lab_at'], -1)] for k, fl in enumerate(col['img_fls']) if len(fl) >= 3 and fl in col['img_gf'] for pcs in [split_text(col['img_gf'], fl)] for pc in pcs[:-1] if 'X' in pc]"
+                },
+                {
+                  "as": "img_of",
+                  "expr": "[[k, i] for i, r in enumerate(col['lab_rows']) if r['f'] in col['img_pj'] for pcs in [split_text(col['img_pj'], r['f'])] for pc in pcs[:-1] if 'X' in pc for k in [map_value(split_text(split_text(pc, 'X')[-1], 'Y')[0], col['img_at'], -1)] if len(col['img_fls'][k]) >= 3 or col['img_fls'][k] == r['f']]"
+                },
+                {
+                  "as": "img_by",
+                  "expr": "{r['p']: [col['img_pairs'][int(k)] for k in r['run_ids']] for r in collapse_runs(sort_rows(sort_rows(dedupe_rows([{'p': col['lab_rows'][h[1]]['p'], 'k': h[0], 'kk': ('00000' + str(h[0]))[-6:]} for h in col['img_in'] + col['img_of']], ['p', 'k']), 'kk'), 'p'), ['p'], 'p', 'k')}"
                 },
                 {
                   "as": "img_matches",
-                  "expr": "[{'p': x['p'], 'pairs': [pr for pr in (col['img_pairs'] or []) if any([pr['fl'] == f or (len(pr['fl']) >= 3 and (pr['fl'] in f or f in pr['fl'])) for f in x['fs']])]} for x in col['names']] if col['app'] else []"
+                  "expr": "[{'p': x['p'], 'pairs': map_value(x['p'], col['img_by'], [])} for x in col['names']] if col['app'] else []"
                 },
                 {
                   "as": "img_props",
@@ -3455,8 +3512,48 @@
                   "expr": "[p for k, p in enumerate(col['compare_ids']) if p not in col['compare_ids'][:k]]"
                 },
                 {
+                  "as": "names_by",
+                  "expr": "{x['p']: x for x in col['names']}"
+                },
+                {
+                  "as": "pim_idx",
+                  "expr": "{r['p']: [int(k) for k in r['run_ids']] for r in collapse_runs(sort_rows([{'p': x['p'], 'k': k} for k, x in enumerate(col['pim_rows'])], 'p'), ['p'], 'p', 'k')}"
+                },
+                {
+                  "as": "fe_idx",
+                  "expr": "{r['p']: [int(k) for k in r['run_ids']] for r in collapse_runs(sort_rows([{'p': x['p'], 'k': k} for k, x in enumerate(col['fe_list'])], 'p'), ['p'], 'p', 'k')}"
+                },
+                {
+                  "as": "pv_by",
+                  "expr": "{p: [col['pim_rows'][k]['v'] for k in col['pim_idx'][p]] for p in col['pim_idx']}"
+                },
+                {
+                  "as": "fv_by",
+                  "expr": "{p: [v for k in col['fe_idx'][p] for v in col['fe_list'][k]['values']] for p in col['fe_idx']}"
+                },
+                {
+                  "as": "fd_by",
+                  "expr": "{p: [v for k in col['fe_idx'][p] for v in col['fe_list'][k]['disp']] for p in col['fe_idx']}"
+                },
+                {
+                  "as": "ps_by",
+                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in col['pv_by'][p]] for p in col['pv_by']}"
+                },
+                {
+                  "as": "fs_by",
+                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in col['fv_by'][p]] for p in col['fv_by']}"
+                },
+                {
+                  "as": "ds_by",
+                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in col['fd_by'][p]] for p in col['fd_by']}"
+                },
+                {
+                  "as": "ip_by",
+                  "expr": "{m['p']: m['pairs'] for m in col['img_matches']}"
+                },
+                {
                   "as": "spec_rows",
-                  "expr": "[r for r in [{'p': p, 'name': nm['name'], 'group': nm['group'], 'pim': join_text(pv, ', ') or '—', 'fe': (join_text(fv, ', ') or '—') if col['fe_read'] else 'chưa đọc', 'img': (join_text([pr['value'] if pr['readable'] else 'mờ, không đọc chắc' for pr in ip], '; ') or '—') if col['app'] else '', 'named': p in col['named_props'], 'state': ('unchecked' if not col['pim_found'] else ('skip' if len(pv) == 0 and len(fv) == 0 and len(ip) == 0 and p not in col['named_props'] else ('be_missing' if len(pv) == 0 else ('fe_missing' if col['fe_read'] and len(fv) == 0 else ('value_mismatch' if col['fe_read'] and ps != fs and ps != ds else ('image_mismatch' if col['app'] and len(irs) > 0 and iv != ps else ('image_missing' if col['app'] and len(ip) == 0 and p in col['named_props'] else ('unchecked' if col['app'] and len(ip) > 0 and len(irs) == 0 else ('unchecked' if not col['fe_read'] and not col['app'] else 'ok')))))))))} for p in col['compare_props'] for nm in [([x for x in col['names'] if x['p'] == p] + [{'name': p, 'group': ''}])[0]] for pv in [[x['v'] for x in col['pim_rows'] if x['p'] == p]] for fe in [[x for x in col['fe_list'] if x['p'] == p]] for fv in [[v for x in fe for v in x['values']]] for fdv in [[v for x in fe for v in x['disp']]] for ip in [[pr for m in col['img_matches'] if m['p'] == p for pr in m['pairs']]] for irs in [[pr for pr in ip if pr['readable']]] for ps in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in pv])] for fs in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in fv])] for ds in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in fdv])] for iv in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for pr in irs for v in split_text(text_replace(pr['value'], ';', ', '), ', ')])]] if r['state'] != 'skip']"
+                  "expr": "[r for r in [{'p': p, 'name': nm['name'], 'group': nm['group'], 'pim': join_text(pv, ', ') or '—', 'fe': (join_text(fv, ', ') or '—') if col['fe_read'] else 'chưa đọc', 'img': (join_text([pr['value'] if pr['readable'] else 'mờ, không đọc chắc' for pr in ip], '; ') or '—') if col['app'] else '', 'named': p in col['named_props'], 'state': ('unchecked' if not col['pim_found'] else ('skip' if len(pv) == 0 and len(fv) == 0 and len(ip) == 0 and p not in col['named_props'] else ('be_missing' if len(pv) == 0 else ('fe_missing' if col['fe_read'] and len(fv) == 0 else ('value_mismatch' if col['fe_read'] and ps != fs and ps != ds else ('image_mismatch' if col['app'] and len(irs) > 0 and iv != ps else ('image_missing' if col['app'] and len(ip) == 0 and p in col['named_props'] else ('unchecked' if col['app'] and len(ip) > 0 and len(irs) == 0 else ('unchecked' if not col['fe_read'] and not col['app'] else 'ok')))))))))} for p in col['compare_props'] for nm in [map_value(p, col['names_by'], {'name': p, 'group': ''})] for pv in [map_value(p, col['pv_by'], [])] for fv in [map_value(p, col['fv_by'], [])] for ip in [map_value(p, col['ip_by'], [])] for irs in [[pr for pr in ip if pr['readable']]] for ps in [set(map_value(p, col['ps_by'], []))] for fs in [set(map_value(p, col['fs_by'], []))] for ds in [set(map_value(p, col['ds_by'], []))] for iv in [set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for pr in irs for v in split_text(text_replace(pr['value'], ';', ', '), ', ')])]] if r['state'] != 'skip']"
                 },
                 {
                   "as": "state_labels",
@@ -4128,7 +4225,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.2"
+      "version": "1.2.3"
     },
     {
       "data_classes": [
