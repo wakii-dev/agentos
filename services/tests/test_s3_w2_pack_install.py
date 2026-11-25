@@ -54,6 +54,7 @@ def vault():
 
 @pytest.mark.usefixtures("self_hosted_llm")
 def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
+    from services.runtime.tools.mcp_credential_gate import _as_definition, missing_for
     from services.runtime.workflow_versions import PublishRefused
     from services.runtime.workforce_seed import pack_v2
 
@@ -74,11 +75,16 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             if wf["status"] != "published":
                 assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
                 continue
-            if wf["id"] in USER_TOKEN_ONLY:  # the requester's / Monitor's token: nothing to bind
-                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+            row = workflow_row(pg_conn, wf_id)
+            # the PRODUCTION gate decides, on the installed rows (a pack-level guess missed
+            # INC-14.1.long_chau, published at install): nothing missing ⇒ already published
+            missing = missing_for(pg_conn, tenant_id=tenant, workflow_id=wf_id,
+                                  definition=_as_definition(row["version_def"] or row["definition_json"]))
+            if wf["id"] in USER_TOKEN_ONLY or not missing:  # nothing to bind
+                assert not missing and row["status"] == "published", wf_id
                 published += 1
                 continue
-            assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
+            assert row["status"] == "tested", wf_id
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)
             pg_conn.rollback()
