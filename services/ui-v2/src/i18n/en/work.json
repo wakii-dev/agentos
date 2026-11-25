@@ -89,6 +89,8 @@
   "work.approvals.ticket-view.description": "Description",
   "work.approvals.ticket-view.description-more": "Show more",
   "work.approvals.ticket-view.description-less": "Show less",
+  "work.approvals.ticket-view.description-image": "[Attached image: {name}]",
+  "work.approvals.ticket-view.open-jira": "Open ticket {key} in Jira (new tab)",
   "work.approvals.ticket-view.captured": "Ticket data recorded at {time}",
   "work.approvals.ticket-view.captured-hint": "Snapshot taken when the approval was created; it may have changed in Jira since",
   "work.approvals.ticket-set.summary": "{count, plural, one {# ticket} other {# tickets}}: {keys}",
