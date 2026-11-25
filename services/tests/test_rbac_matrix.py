@@ -102,6 +102,8 @@ _EXPECTED_DEFAULTS = {
     "mcp.credential.admin": _ADMIN_ONLY,
     # spec approval-policy-admin R-1: auto-approval policy (platform admin only).
     "auto_approval.admin": _ADMIN_ONLY,
+    # spec hr-07b-econtract-signing-reminder R-23: a tenant's named FPT Chat bot tokens.
+    "notify.bot.admin": _ADMIN_ONLY,
     "builder.publish": _BUILDER,
     "builder_v3.assist": _BUILDER,
     "skill_type.propose": _AUTHORING,
@@ -272,7 +274,9 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # spec platform-feedback R-13: AI-team triage of feedback reports.
                 "feedback.triage",
                 # spec approval-policy-admin R-1: auto-approval policy of approval steps.
-                "auto_approval.admin"}
+                "auto_approval.admin",
+                # spec hr-07b-econtract-signing-reminder R-23: named FPT Chat bot tokens.
+                "notify.bot.admin"}
 
 
 class TestCatalogCompleteness:

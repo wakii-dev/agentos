@@ -2951,7 +2951,8 @@
             "rows": [
               {
                 "desc": "${s00a_jira_get_issue.output.description || ''}",
-                "ref": "${product_ref || ''}"
+                "ref": "${product_ref || ''}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
               }
             ]
           },
@@ -2989,6 +2990,18 @@
               {
                 "as": "resolvable",
                 "expr": "col['link_slug'] != '' or col['sku'] != ''"
+              },
+              {
+                "as": "monitor_email_text",
+                "expr": "cell_text(col['monitor_email'])"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if col['monitor_email_text'] != '' else 0"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'monitor_email': col['monitor_email_text']}] if col['has_monitor'] == 1 else []"
               }
             ]
           }
@@ -2997,24 +3010,52 @@
           "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.need_lookup",
           "params": {
             "sku": "${s00c_product_ref.rows_derived.0.sku}"
+          },
+          "for_each": {
+            "over": "${s00c_product_ref.rows_derived.0.lookup}",
+            "as": "mon",
+            "actor_from": "${mon.monitor_email}",
+            "max_items": 1,
+            "on_item_error": "fail"
           }
         },
         "s01b_get_product_variant": {
-          "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.slug)",
+          "guard": "s00b_media_check.rows_derived.0.has_media and (s00c_product_ref.rows_derived.0.slug or s01a_get_products_by_skus.items.0.items.0.slug)",
           "params": {
-            "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.slug}"
+            "slug": "${s00c_product_ref.rows_derived.0.slug || s01a_get_products_by_skus.items.0.items.0.slug}"
+          },
+          "for_each": {
+            "over": "${s00c_product_ref.rows_derived.0.lookup}",
+            "as": "mon",
+            "actor_from": "${mon.monitor_email}",
+            "max_items": 1,
+            "on_item_error": "fail"
           }
         },
         "s01c_get_product_images": {
-          "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug",
+          "guard": "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug",
           "params": {
-            "slug": "${s01b_get_product_variant.slug}"
+            "slug": "${s01b_get_product_variant.items.0.slug}"
+          },
+          "for_each": {
+            "over": "${s00c_product_ref.rows_derived.0.lookup}",
+            "as": "mon",
+            "actor_from": "${mon.monitor_email}",
+            "max_items": 1,
+            "on_item_error": "fail"
           }
         },
         "s02a_get_product_description": {
-          "guard": "s01b_get_product_variant.code and s01b_get_product_variant.slug",
+          "guard": "s01b_get_product_variant.items.0.code and s01b_get_product_variant.items.0.slug",
           "params": {
-            "slug": "${s01b_get_product_variant.slug}"
+            "slug": "${s01b_get_product_variant.items.0.slug}"
+          },
+          "for_each": {
+            "over": "${s00c_product_ref.rows_derived.0.lookup}",
+            "as": "mon",
+            "actor_from": "${mon.monitor_email}",
+            "max_items": 1,
+            "on_item_error": "fail"
           }
         },
         "s02b_facts": {
@@ -3031,13 +3072,13 @@
           "inputs": {
             "rows": [
               {
-                "attrs": "${s01c_get_product_images.variant.variantAttributes?}",
-                "multi": "${s01c_get_product_images.variants?}",
-                "primary": "${s01c_get_product_images.primaryImage?}",
-                "published": "${s02a_get_product_description.isPublished?}",
-                "variant_code": "${s01b_get_product_variant.code?}",
-                "variant_error": "${s01b_get_product_variant.tool_error?}",
-                "variant_slug": "${s01b_get_product_variant.slug?}"
+                "attrs": "${s01c_get_product_images.items.0.variant.variantAttributes?}",
+                "multi": "${s01c_get_product_images.items.0.variants?}",
+                "primary": "${s01c_get_product_images.items.0.primaryImage?}",
+                "published": "${s02a_get_product_description.items.0.isPublished?}",
+                "variant_code": "${s01b_get_product_variant.items.0.code?}",
+                "variant_error": "${s01b_get_product_variant.items.0.tool_error?}",
+                "variant_slug": "${s01b_get_product_variant.items.0.slug?}"
               }
             ]
           },
@@ -3079,16 +3120,20 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "Chưa đọc được trang sản phẩm ${product_ref} (phiên đăng nhập SSO của người chạy lượt này hết hạn, hệ thống đọc báo lỗi, hoặc link không đúng với sản phẩm nào), nên chưa kết luận — không phải chắc chắn sản phẩm không có trên web. AMS kiểm tra link, đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại lượt này trong chat; nếu vẫn lỗi, báo quản trị hệ thống.",
+                "reason": "Ticket chưa có Monitor — chưa tra Web/App FPTShop và CMS (các lần tra dùng phiên đăng nhập của Monitor). AMS gắn Monitor ở phiếu WF-W1-02 rồi chạy lại.",
+                "when": "s00b_media_check.rows_derived.0.has_media and not s00c_product_ref.rows_derived.0.has_monitor"
+              },
+              {
+                "reason": "Chưa đọc được trang sản phẩm ${product_ref} bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, chưa đăng nhập, hệ thống đọc báo lỗi, hoặc link không đúng với sản phẩm nào), nên chưa kết luận — không phải chắc chắn sản phẩm không có trên web. Monitor kiểm tra link, đăng xuất rồi đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) và chạy lại; nếu vẫn lỗi, báo quản trị hệ thống.",
                 "recheck": true,
                 "when": "s02b_facts.rows_derived.0.lookup_blocked"
               }
             ],
-            "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop (phiên đăng nhập SSO của người chạy lượt này hết hạn, hệ thống đọc báo lỗi, hoặc link không đúng) nên chưa kết luận. AMS kiểm tra link, đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) rồi chạy lại lượt này trong chat.",
+            "reason": "Chưa đọc được trang sản phẩm trên Web/App FPTShop bằng phiên đăng nhập SSO của Monitor ticket (phiên hết hạn, hệ thống đọc báo lỗi, hoặc link không đúng) nên chưa kết luận. Monitor kiểm tra link, đăng nhập lại bằng tài khoản công ty (Đăng nhập FPTShop) rồi chạy lại.",
             "recheck": true,
             "unless": "not s00b_media_check.rows_derived.0.has_media"
           },
-          "guard": "s00b_media_check.rows_derived.0.has_media and not s02b_facts.rows_derived.0.lookup_blocked",
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_product_ref.rows_derived.0.has_monitor and not s02b_facts.rows_derived.0.lookup_blocked",
           "inputs": {
             "facts": [
               {
@@ -3359,7 +3404,7 @@
           }
         }
       },
-      "version": "1.7.1"
+      "version": "1.8.1"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [

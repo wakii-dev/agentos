@@ -5,7 +5,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07b",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
@@ -680,6 +680,7 @@
           },
           "config": {
             "channel": "fptchat",
+            "bot": "flc_ban_nhan_su",
             "on_failure": "report",
             "digest": {
               "recipient_field": "email_gui",
@@ -707,6 +708,7 @@
           },
           "config": {
             "channel": "fptchat",
+            "bot": "flc_ban_nhan_su",
             "on_failure": "report",
             "digest": {
               "recipient_field": "email_gui",
