@@ -34,6 +34,9 @@ ingress:
 endpoints:
   apiBase: ""
   wsBase: ""
+  # Gốc Jira cho link "Mở ticket trên Jira" trên phiếu duyệt (spec ams-approval-card-ticket-info
+  # R-11). Trống ⇒ không có link. Phải là https://.
+  jiraBrowseBase: ""
 resources:
   requests:
     cpu: 25m

@@ -120,7 +120,9 @@ def test_inc_08_1_without_a_fields_row_and_without_a_monitor_goes_to_w1_02_first
 
 def test_the_fixture_covers_the_reproduced_gap():
     """Guard against a vacuous parametrisation: 38 of 56 routes had no fields row (2026-11-19)."""
-    assert len(_routes()) >= 56 and len(_without_fields_row()) >= 38
+    # #2451: since then INC-02.1 (#2321), INC-12.1/12.3 (#2302), INC-06.1 (#2414), INC-02.2
+    # (#2389) got their own fields row ⇒ 57 routes, 34 without one (still non-vacuous)
+    assert len(_routes()) >= 57 and len(_without_fields_row()) >= 34
 
 
 @pytest.mark.parametrize("use_case", _without_fields_row())
@@ -163,4 +165,4 @@ def test_every_usage_pins_the_current_definition():
     assert pins == [{"skill_id": SKILL, "version": "1.3.0"},
                     {"skill_id": SKILL, "version": "1.1.0"},
                     {"skill_id": SKILL, "version": "1.1.0"}]   # W1-01 @1.3.0 (#2412); W2 + block @1.1.0
-    assert (w1["version"], inc151["version"]) == ("1.60.3", "1.11.5")  # #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert (w1["version"], inc151["version"]) == ("1.61.0", "1.11.5")  # #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)

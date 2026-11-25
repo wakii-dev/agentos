@@ -9,7 +9,9 @@
     "#2383 phần B (2026-11-20): W1-02 1.41.0 — s04e_comment_text tag người phụ trách vào team_comment: chỗ giữ «{assignee}» ⇒ [~username đã ghi] (username = s02f_assignee_line.assignee_written), không có username ⇒ bỏ chỗ giữ cùng khoảng trắng đứng trước. Bước s04e chỉ có ở pack thành phẩm (như #2360); overlay chỉ nâng version.",
     "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify): W1-02 1.42.0 — nhãn tracking chỉ ở lượt có kết luận (s02e_transform: fields_only_run, labels_final), W1-01 1.58.0 ghim ams_use_case_route@1.1.0 / ams_ticket_fields_plan@1.3.0 và bảng ams_use_case_keywords 1.15.0 (cột none_of) — chỉ sửa ở finished pack (overlay không có các bước / bảng đó, như #2378); overlay chỉ nâng version W1-02 (version W1-01 ở overlay không theo finished pack từ #2154).",
     "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-10 / AD-6): W1-04 1.12.0 — một dòng trống trước phần requester_action của comment (s01b_reply_check.reply_text, chỉ ở finished pack như #2266); overlay chỉ nâng version.",
-    "#2413 R-11 (2026-11-23, spec ams-w1-monitor-label-uc-classify): W1-01 1.59.0 — s01t_tracking đảo luật Oshin: chỉ ticket có nhãn tracking VÀ đang Re-Open mới bị chặn tự chạy (mọi trạng thái khác chạy như ticket không nhãn); lý do skip ở s07c_action nói «đang Re-Open». Chỉ sửa ở finished pack (overlay không có s01t_tracking); overlay chỉ nâng version W1-01 lên 1.59.0."
+    "#2413 R-11 (2026-11-23, spec ams-w1-monitor-label-uc-classify): W1-01 1.59.0 — s01t_tracking đảo luật Oshin: chỉ ticket có nhãn tracking VÀ đang Re-Open mới bị chặn tự chạy (mọi trạng thái khác chạy như ticket không nhãn); lý do skip ở s07c_action nói «đang Re-Open». Chỉ sửa ở finished pack (overlay không có s01t_tracking); overlay chỉ nâng version W1-01 lên 1.59.0.",
+    "#2454 (2026-11-25): W1-02 1.43.2 — input reply_greeting khai lại ở finished pack (như #2450); overlay chỉ đổi version.",
+    "#2450 (2026-11-24, B duyệt): W1-01 1.61.0 — s01t_tracking.skip = 0 (sửa ở finished pack như #2413): nhãn Oshin chỉ để theo dõi, không chặn ticket Re-Open nữa."
   ],
   "pack": {
     "_comment": [
@@ -2028,7 +2030,7 @@
         }
       },
       "status": "published",
-      "version": "1.43.1"
+      "version": "1.43.2"
     },
     "wf_ams_w1_03": {
       "data_classes": [

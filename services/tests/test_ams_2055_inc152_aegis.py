@@ -103,7 +103,7 @@ def test_servers_strategies_and_calls_are_the_monitor_s_on_five_servers():
     from services.tests._golden_fake_engine import compiled_definition
 
     pack, wf = _pack(), _wf()
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"] and wf["version"] == "2.2.0"
+    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"] and wf["version"] == "2.2.8"  # #2451: bumped by b179bf5c (INC-15.1/15.2 comment)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     new = servers[NEW]
     assert (new["transport"], new["token_strategy"], new["delegation_level"]) == \
@@ -209,11 +209,13 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_fact_row():
 
 def test_the_conclusion_row_and_the_hand_off_to_w1_02():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0 added this row; 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.34.0"  # 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0 added this row; 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert [r for r in table["rows"] if r["use_case"] == "INC-15.2"] == [{
         "use_case": "INC-15.2", "project": "TADS", "conclusion": "points_booked", "pl": "PL2.2",
-        "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
+        "in_masterdata": True, "labels": [], "team": "loyalty", "priority": None, "assignee": "",
         "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]  # #2334 columns
+    # #2451: team "loyalty" since #2138 (127f93f2); assignee_team #2297 (be614c3e),
+    # team_comment b179bf5c
     hand = _steps()["s04e_handoff"]
     assert hand["params"]["target_workflow"] == "wf_ams_w1_02"
     assert hand["params"]["handoff_inputs"] == {
@@ -223,6 +225,8 @@ def test_the_conclusion_row_and_the_hand_off_to_w1_02():
         "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
         "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
         "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
+        "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
+        "team_comment": "${s04d_ticket_text.rows_derived.0.ticket_note}",
         "monitor": "${s00a_jira_get_issue.monitor_name?}"}  # the code, not the name (#2067)
 
 

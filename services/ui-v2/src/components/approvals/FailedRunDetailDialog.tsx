@@ -55,7 +55,7 @@ function FaultsTable({ detail }: { detail: FailedRunDetail }) {
   return (
     <section>
       {heading}
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-sm">
           <caption className="sr-only">{t(FAILED_MSG.faultsHeading)}</caption>
           <thead className="bg-card-2 text-xs text-muted">

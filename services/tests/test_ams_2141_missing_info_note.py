@@ -40,5 +40,8 @@ def test_w1_02_the_ticket_note_reaches_the_card_through_the_comment_row():
     đơn twice); the note stays on the comment, which the card shows as its planned write."""
     steps = _steps("wf_ams_w1_02")
     assert "ticket_note_block" not in steps["s05_approval"]["payload"]["summary"]
-    assert "s02e_transform.rows_derived.0.ticket_note_block" in \
-        steps["s06b_jira_add_comment"]["params"]["comment_body"]
+    # #2451: #2360 (85959f95) — the comment body comes from s04e_comment_text.old_body
+    assert steps["s06b_jira_add_comment"]["params"]["comment_body"] == (
+        "${s04e_comment_text.rows_derived.0.comment_body}")
+    assert "s02e_transform.rows_derived.0.ticket_note_block" in (
+        steps["s04e_comment_text"]["inputs"]["rows"][0]["old_body"])

@@ -54,7 +54,7 @@ def _row(monitor, text="Shop 99901 boom giá SKU 99000101 99000102", **kw) -> di
 
 
 def test_every_rsa_ict_read_runs_as_the_monitor_and_only_in_inc_21_1():
-    assert _wf()["version"] == "1.6.5"
+    assert _wf()["version"] == "1.6.6"
     strat = {"ict-boom-read": "item_actor_sso"}
     assert _wf()["definition"]["mcp_server_strategies"] == strat
     drafts = _pack(sub="drafts")
@@ -275,7 +275,7 @@ def _rows() -> list[dict]:
 def test_every_non_pl_branch_has_requester_replies_and_pl_rows_are_untouched():
     rows = {r["conclusion"]: r for r in _rows()}
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.33.0"  # 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
+    assert table["version"] == "1.34.0"  # 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
     for cid in NON_PL:
         r = rows[cid]
         assert r["requester_reply_result"] and r["requester_reply_cause"], cid

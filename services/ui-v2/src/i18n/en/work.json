@@ -89,6 +89,8 @@
   "work.approvals.ticket-view.description": "Description",
   "work.approvals.ticket-view.description-more": "Show more",
   "work.approvals.ticket-view.description-less": "Show less",
+  "work.approvals.ticket-view.description-image": "[Attached image: {name}]",
+  "work.approvals.ticket-view.open-jira": "Open ticket {key} in Jira (new tab)",
   "work.approvals.ticket-view.captured": "Ticket data recorded at {time}",
   "work.approvals.ticket-view.captured-hint": "Snapshot taken when the approval was created; it may have changed in Jira since",
   "work.approvals.ticket-set.summary": "{count, plural, one {# ticket} other {# tickets}}: {keys}",
@@ -1284,5 +1286,12 @@
   "work.workflows.run.derive-failed": "Could not fill this field automatically — enter it yourself and try again.",
   "work.workflows.run.derive-from-slot": "Leave blank to take it from {source}.",
   "work.workflows.run.derive-generic": "Leave blank and the system fills it in when the shift starts.",
-  "work.workflows.run.derive-lookup": "Leave blank to look it up by {source} in the source system."
+  "work.workflows.run.derive-lookup": "Leave blank to look it up by {source} in the source system.",
+  "work.approvals.expiry.cancel-expired": "Approval expired (over 7 days)",
+  "work.approvals.expiry.cancel-run-ended": "The shift has ended",
+  "work.approvals.expiry.expiring": "{hours, plural, =0 {Expiring soon, the approval will be cancelled when it expires} one {# hour left, the approval will be cancelled when it expires} other {# hours left, the approval will be cancelled when it expires}}",
+  "work.approvals.page.count-more": "Showing {count} approvals — click Show more to see more",
+  "work.approvals.page.more": "Show more",
+  "work.approvals.page.more-loading": "Loading more…",
+  "work.approvals.state-filter.group": "Filter by status"
 }

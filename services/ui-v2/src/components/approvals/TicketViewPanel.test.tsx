@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setLocale } from "@/lib/i18n";
@@ -120,11 +120,11 @@ describe("TicketViewPanel — mô tả và dòng ghi nhận (R-9)", () => {
     expect(screen.getByTestId("ticket-view").textContent).toContain("Mô tả");
     expect(screen.queryByRole("button")).toBeNull();
   });
-  it("HTML/wiki markup hiện nguyên chữ", () => {
+  it("HTML và markup ngoài phạm vi R-10 hiện nguyên chữ; *đậm* bỏ dấu (R-10.3 thay R-9.4)", () => {
     render(<TicketViewPanel approval={withDesc("<b>x</b>\nh1. Tiêu đề\n*đậm*")} />);
     const d = screen.getByTestId("ticket-description");
     expect(d.querySelector("b")).toBeNull();
-    expect(d.textContent).toBe("<b>x</b>\nh1. Tiêu đề\n*đậm*");
+    expect(d.textContent).toBe("<b>x</b>\nh1. Tiêu đề\nđậm");
   });
   it.each([
     ["hơn 5 dòng", "a\nb\nc\nd\ne\nf"],
@@ -169,5 +169,88 @@ describe("TicketViewPanel — mô tả và dòng ghi nhận (R-9)", () => {
     expect(screen.queryByTestId("ticket-captured")).toBeNull();
     expect(screen.queryByTestId("ticket-description")).toBeNull();
     expect(ticketViewOf(approvalWith({ ticket_view: { captured_at: "2026-11-19T07:05:12+00:00" } }))).toBeNull();
+  });
+});
+
+describe("TicketViewPanel — mô tả dạng bảng Jira (R-10)", () => {
+  const FORM = "|_+Nền tảng/thiết bị có lỗi:+_ |RSA Ecom|\n|_+Các bước (Steps)+_|MĐH: 1\nĐơn chưa đẩy|\n|_+Kết quả+_|<b>x</b>|";
+  it("bảng ⇒ table đúng số hàng, cột nhãn là th, không còn ký hiệu wiki, ô không thành thẻ", () => {
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, description: FORM } })} />);
+    const d = screen.getByTestId("ticket-description");
+    const table = d.querySelector("table");
+    expect(table).not.toBeNull();
+    expect(table!.querySelectorAll("tr")).toHaveLength(3);
+    expect(table!.querySelectorAll("th")).toHaveLength(3);
+    expect(table!.querySelector("th")!.textContent).toBe("Nền tảng/thiết bị có lỗi:");
+    expect(d.textContent).not.toMatch(/\|_\+|\+_\|/);
+    expect(d.querySelector("b")).toBeNull();
+    expect(d.textContent).toContain("<b>x</b>");
+  });
+  it("bảng dài ⇒ thu gọn theo chiều cao (không line-clamp), Xem thêm mở ra", async () => {
+    const user = userEvent.setup();
+    const long = Array.from({ length: 8 }, (_, i) => `|n${i}|v${i}|`).join("\n");
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, description: long } })} />);
+    const d = screen.getByTestId("ticket-description");
+    expect(d.className).toContain("max-h-40");
+    expect(d.className).not.toContain("line-clamp-5");
+    await user.click(screen.getByRole("button", { name: "Xem thêm" }));
+    expect(d.className).not.toContain("max-h-40");
+  });
+  it("hàng tiêu đề || ⇒ th scope=col; cột nhãn ⇒ th scope=row", () => {
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, description: "||A||B||\n|1|2|" } })} />);
+    const ths = screen.getByTestId("ticket-description").querySelectorAll("th");
+    expect([...ths].map((th) => th.getAttribute("scope"))).toEqual(["col", "col"]);
+    const { container } = render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, description: FORM } })} />);
+    expect(container.querySelector("th")!.getAttribute("scope")).toBe("row");
+  });
+  it("ảnh nhúng ⇒ nhãn chữ i18n", () => {
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, description: "xem !loi.png|thumbnail!" } })} />);
+    expect(screen.getByTestId("ticket-description").textContent).toBe("xem [Ảnh đính kèm: loi.png]");
+  });
+});
+
+describe("TicketViewPanel — link Mở trên Jira (R-11)", () => {
+  type W = { __APP_CONFIG__?: Record<string, string> };
+  const setBase = (jiraBrowseBase?: string) => {
+    (window as unknown as W).__APP_CONFIG__ = jiraBrowseBase === undefined ? {} : { jiraBrowseBase };
+  };
+  afterEach(() => { delete (window as unknown as W).__APP_CONFIG__; });
+  const link = () => screen.getByTestId("ticket-view").querySelector("a");
+
+  it("có gốc https + mã đúng dạng ⇒ link tab mới, rel an toàn, nhãn a11y", () => {
+    setBase("https://reqs.frt.vn/");
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: VIEW })} />);
+    const a = link()!;
+    expect(a.getAttribute("href")).toBe("https://reqs.frt.vn/browse/TADS-1001");
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(a.getAttribute("aria-label")).toBe("Mở ticket TADS-1001 trên Jira (tab mới)");
+    expect(a.textContent).toBe("TADS-1001");
+  });
+  it.each([undefined, "", "http://reqs.frt.vn", "javascript:alert(1)", "không phải url"])(
+    "gốc %j ⇒ không có link, mã vẫn hiện chữ", (base) => {
+      setBase(base);
+      render(<TicketViewPanel approval={approvalWith({ ticket_view: VIEW })} />);
+      expect(link()).toBeNull();
+      expect(screen.getByTestId("ticket-view").textContent).toContain("TADS-1001");
+    });
+  it.each(["tads-1", "TADS-1 x", "TADS-"])("mã sai dạng %j ⇒ không có link", (key) => {
+    setBase("https://reqs.frt.vn");
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, issue_key: key } })} />);
+    expect(link()).toBeNull();
+  });
+  it("không có __APP_CONFIG__ ⇒ dùng VITE_JIRA_BROWSE_BASE lúc build", () => {
+    vi.stubEnv("VITE_JIRA_BROWSE_BASE", "https://jira.example.test");
+    try {
+      render(<TicketViewPanel approval={approvalWith({ ticket_view: VIEW })} />);
+      expect(link()!.getAttribute("href")).toBe("https://jira.example.test/browse/TADS-1001");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("phiếu gom nhiều ticket ⇒ không có link", () => {
+    setBase("https://reqs.frt.vn");
+    render(<TicketViewPanel approval={approvalWith({ ticket_view: { issue_keys: ["A-1", "B-2"] } })} />);
+    expect(link()).toBeNull();
   });
 });

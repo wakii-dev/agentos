@@ -209,14 +209,15 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     filled = {r["conclusion"] for r in table["rows"] if r[REQUESTER[0]] and r[REQUESTER[1]]}
     assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid",
                       "need_info", "boom_shown", "no_stock", "no_hotsale_promotion",
-                      "no_masterdata"}  # + INC-21.1 (#2395)
-    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1")
-               for r in table["rows"] if r[REQUESTER[0]])  # + SR-13.1 need_info (#2172)
+                      "no_masterdata",
+                      "order_read", "order_not_found", "info_incomplete", "missing_info"}  # + INC-21.1 (#2395), SR-22.1 (#2132)
+    assert all(r["use_case"] in ("INC-08.1", "INC-21.1", "SR-13.1", "SR-22.1")
+               for r in table["rows"] if r[REQUESTER[0]])  # + SR-13.1 need_info (#2172), SR-22.1 (#2132)
     overlay = json.loads((PACKS / "authoring" / W2.name).read_text("utf-8"))
     extension = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     for name in ("epic", *REQUESTER):
         assert {"name": name, "type": "string", "default": ""} in extension["columns"], name
-    assert extension["version"] == table["version"] == "1.33.0"  # 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
+    assert extension["version"] == table["version"] == "1.34.0"  # 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)  # #2383: INC-03.x epic TADS-18205
 
 
 # ── INC-08.1 hands W1-02 the requester's reply, never the AMS reason ─────────
@@ -229,7 +230,7 @@ JARGON = ("isPayment", "OMS", "cổng thanh toán", "bảng đối chiếu", "RS
 def _inc08() -> dict[str, dict]:
     pack = json.loads(W2.read_text("utf-8"))
     wf = next(w for w in pack["workflows"] if w["id"] == INC08)
-    assert wf["version"] == "1.10.0"  # #2334/#2335: 1.8.1 patch bump (ams_w2_conclusions 1.25.0, #2066); #2349: 1.9.0 Monitor SSO
+    assert wf["version"] == "1.10.1"  # #2334/#2335: 1.8.1 patch bump (ams_w2_conclusions 1.25.0, #2066); #2349: 1.9.0 Monitor SSO
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 

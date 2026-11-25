@@ -887,6 +887,10 @@
     "defaultMessage": "Gửi tệp sang hệ thống ngoài",
     "description": "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài"
   },
+  "admin.audit.event.notify-bot-set": {
+    "defaultMessage": "Đổi cấu hình bot thông báo",
+    "description": "Nhãn loại sự kiện nhật ký `notify.bot.set`"
+  },
   "admin.audit.event.notify-recipient-added": {
     "defaultMessage": "Thêm người nhận thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.recipient.added`"
@@ -21819,6 +21823,18 @@
     "defaultMessage": "(đã rút gọn) — nội dung dài, chỉ hiện phần đầu.",
     "description": "Tham số đã bị rút gọn vì quá dài"
   },
+  "work.approvals.expiry.cancel-expired": {
+    "defaultMessage": "Hết hạn duyệt (quá 7 ngày)",
+    "description": "Lý do phiếu Đã huỷ: không ai duyệt trước hạn"
+  },
+  "work.approvals.expiry.cancel-run-ended": {
+    "defaultMessage": "Ca làm đã kết thúc",
+    "description": "Lý do phiếu Đã huỷ: ca làm của phiếu đã kết thúc trước khi có quyết định"
+  },
+  "work.approvals.expiry.expiring": {
+    "defaultMessage": "{hours, plural, =0 {Sắp hết hạn, quá hạn phiếu sẽ tự huỷ} other {Còn # giờ, quá hạn phiếu sẽ tự huỷ}}",
+    "description": "Phiếu chờ sắp hết hạn duyệt; {hours} = số giờ còn lại"
+  },
   "work.approvals.failed.cancel": {
     "defaultMessage": "Huỷ",
     "description": "Nút huỷ trong các hộp của tab Chạy lỗi và hộp Cho quét lại"
@@ -22343,6 +22359,10 @@
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"
   },
+  "work.approvals.page.count-more": {
+    "defaultMessage": "Đang hiện {count} phiếu — bấm Xem thêm để xem tiếp",
+    "description": "Dòng đếm khi còn trang sau; {count} = số phiếu đang hiện"
+  },
   "work.approvals.page.desc": {
     "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
@@ -22378,6 +22398,14 @@
   "work.approvals.page.loading": {
     "defaultMessage": "Đang tải phiếu duyệt…",
     "description": "Spinner khi tải danh sách phiếu"
+  },
+  "work.approvals.page.more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút nạp thêm 10 phiếu (tab lịch sử)"
+  },
+  "work.approvals.page.more-loading": {
+    "defaultMessage": "Đang tải thêm…",
+    "description": "Nút Xem thêm khi đang tải"
   },
   "work.approvals.page.no-decide": {
     "defaultMessage": "Bạn chưa được cấp quyền quyết định phiếu duyệt (approvals.decide). Bạn vẫn xem được danh sách, nhưng thao tác duyệt/từ chối sẽ bị từ chối.",
@@ -22547,6 +22575,10 @@
     "defaultMessage": "Cho quét lại ticket {key}",
     "description": "Tiêu đề hộp Cho quét lại và aria-label nút; {key} = mã ticket"
   },
+  "work.approvals.state-filter.group": {
+    "defaultMessage": "Lọc theo trạng thái",
+    "description": "aria-label nhóm nút lọc trạng thái trong tab Tất cả"
+  },
   "work.approvals.ticket-set.summary": {
     "defaultMessage": "{count, plural, other {{count} ticket}}: {keys}",
     "description": "Tóm tắt tập ticket của phiếu gom nhiều ticket (≤3 mã); {count} = số ticket, {keys} = các mã cách nhau dấu phẩy"
@@ -22566,6 +22598,10 @@
   "work.approvals.ticket-view.description": {
     "defaultMessage": "Mô tả",
     "description": "Nhãn mô tả ticket Jira (bản chụp lúc tạo phiếu)"
+  },
+  "work.approvals.ticket-view.description-image": {
+    "defaultMessage": "[Ảnh đính kèm: {name}]",
+    "description": "Thay cho ảnh/file nhúng trong mô tả Jira (ảnh không được tải); {name} = tên file"
   },
   "work.approvals.ticket-view.description-less": {
     "defaultMessage": "Thu gọn",
@@ -22590,6 +22626,10 @@
   "work.approvals.ticket-view.monitor": {
     "defaultMessage": "Monitor",
     "description": "Nhãn tài khoản Monitor đã gắn cho ticket"
+  },
+  "work.approvals.ticket-view.open-jira": {
+    "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",
+    "description": "Nhãn đọc màn hình của link mở ticket trên Jira; {key} = mã ticket"
   },
   "work.approvals.ticket-view.priority": {
     "defaultMessage": "Mức ưu tiên",

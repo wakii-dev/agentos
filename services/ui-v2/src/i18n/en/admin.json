@@ -1246,6 +1246,7 @@
   "admin.audit.event.mcp-credential-vendor-refreshed": "Vendor connection refreshed",
   "admin.audit.event.mcp-file-ingested": "File imported from an external system",
   "admin.audit.event.mcp-file-outbound": "File sent to an external system",
+  "admin.audit.event.notify-bot-set": "Change notification bot configuration",
   "admin.audit.event.notify-run-failed-alert": "Shift owner alerted that a scheduled shift failed",
   "admin.audit.event.pack-catalog-reseed": "Pack tool declaration updated from the platform contract",
   "admin.audit.event.schedule-skipped": "Scheduled shift skipped",

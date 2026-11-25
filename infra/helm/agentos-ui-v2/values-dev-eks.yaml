@@ -19,3 +19,6 @@ tolerations:
     operator: Equal
     value: agentos
     effect: NoSchedule
+# Link "Mở ticket trên Jira" trên phiếu duyệt (spec ams-approval-card-ticket-info R-11, OQ-10).
+endpoints:
+  jiraBrowseBase: "https://reqs.frt.vn"

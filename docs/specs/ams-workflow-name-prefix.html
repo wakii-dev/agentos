@@ -89,6 +89,7 @@
       <tr><td>2026-11-20</td><td>Initial draft (soạn ở <code>tmp/specs/</code>, chỉ đọc code trên <code>origin/ci</code> <code>85118346</code>). B đã chốt OQ-1…OQ-5 trong lúc soạn (xem §Open Questions). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
           <tr><td>2026-11-20</td><td>Thêm R-8 (B chốt OQ-6): tiêu đề phiếu duyệt AMS = nhãn chế độ + tên quy trình (có mã usecase), không dùng tên bước. Sửa D-1, D-11 (mới), T-9 (mới), Verification, OQ-6.</td></tr>
       <tr><td>2026-11-20</td><td><span class="lock">Approved</span> (B: <code>approve spec ams-workflow-name-prefix</code>, sau khi #2310 merge). Nhận việc #2367, nhánh <code>feat/2367-ams-workflow-name-prefix</code> từ <code>origin/ci</code> <code>93616fd8</code>. Đo lại trên <code>93616fd8</code>: 63 workflow AMS (thêm <code>wf_ams_sr_24_1</code>, đã có mã <code>SR-24.01</code>), 8 đã có mã, vẫn <b>53</b> đổi tên; fragment cần ghi version là 4 (<code>inc_06_1, inc_13_1, inc_19_1, sr_13_1</code>). #2361 (spec <code>ams-use-case-contract</code> R-12) đã đổi tiêu đề W1-02 thành <code>"&lt;KEY&gt; · …"</code>; R-8 thay quy tắc đó. Chi tiết R-8 và quyết định khi code ở D-11, AD-3…AD-6.</td></tr>
+      <tr><td>2026-11-25</td><td>Thêm R-9 (#2461, B chốt OQ-7): tiêu đề phiếu duyệt theo <b>mẫu tên khai theo domain</b>; AMS = <code>[&lt;mã ticket&gt;] - &lt;tên quy trình&gt;</code>, không mã ticket thì chỉ tên quy trình, <b>bỏ nhãn chế độ</b>. R-9 thay R-8 ở phần nhãn và mã ticket; AD-7 (phiếu câu hỏi) giữ nguyên. Thêm D-12, T-10, Verification R-9, OQ-7. <span class="gate">CHỜ APPROVE</span></td></tr>
     </table>
   </section>
 
@@ -149,6 +150,8 @@
         <td>(a) <code>near_duplicate(a, b) == near_duplicate(bỏ_mã(a), bỏ_mã(b))</code> cho mọi cặp trong 62 tên mới; câu "chạy INC-03.1 cho ticket TADS-1" vẫn chọn <code>wf_ams_inc_03_1</code> (<code>named_workflow</code>). (b) <code>CODE_RE</code> nhận <code>WF-W1-01</code>; 60/60 tên có mã sinh câu mẫu theo mã; <code>INC-15.1</code>, <code>SR-22.3</code> cho kết quả như trước. Test đỏ khi hoàn lại từng sửa.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td>Tiêu đề phiếu duyệt AMS là tên quy trình sinh phiếu, giữ nhãn chế độ.</td>
         <td>Phiếu duyệt của workflow AMS có <code>payload.title</code> = <code>&lt;nhãn&gt; &lt;tên quy trình&gt;</code> khi bước có nhãn (<code>[AUTO ASSIGN]</code>, <code>[MANUAL ASSIGN]</code>, <code>[MANUAL]</code>, <code>[AUTO REMIND]</code>), không nhãn thì chỉ tên quy trình. Ví dụ: <code>[AUTO ASSIGN] INC-08.1 - Đơn hoàn tất…</code>. Không chứa mã ticket, tên ticket hay tên bước. Mã ticket vẫn hiện ở dòng ticket bên dưới (#2310). Phiếu đã tạo không đổi. Áp cả khi bước có <code>payload.title</code> do tác giả khai (vd W1-02 <code>"&lt;KEY&gt; · Gắn …"</code> của #2361): chữ tác giả chỉ còn được đọc để lấy nhãn (AD-3). Phiếu HR/Marketing không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Tiêu đề phiếu duyệt dựng từ mẫu tên khai theo domain (thay R-8 ở phần nhãn và mã ticket).</td>
+        <td>Domain có mẫu ⇒ <code>payload.title</code> = mẫu điền giá trị. AMS: <code>[{ticket_key}] - {workflow_name}</code>, vd <code>[TADS-123] - WF-W1-01 - Tiếp nhận &amp; phân loại ticket (bước 1–3)</code>; run không có mã ticket ⇒ <code>WF-W1-01 - Tiếp nhận …</code> (bỏ cả đoạn <code>[…] - </code>). Không còn nhãn <code>[AUTO ASSIGN]</code>/<code>[MANUAL ASSIGN]</code>/<code>[MANUAL]</code>/<code>[AUTO REMIND]</code>. Không chứa tên ticket (luật #2310 giữ). Phiếu tự kết thúc bằng <code>?</code> giữ nguyên (AD-7). Domain chưa có mẫu ⇒ hành vi trước R-9. Phiếu đã tạo không đổi.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -258,6 +261,15 @@
       <li>Test #2310 về tiêu đề (quét pack, <code>test_ams_approval_title_rules.py</code>, <code>test_ams_w1_02_card_title.py</code>, vitest <code>ApprovalList</code> nếu đụng) sửa theo tiêu đề mới.</li>
     </ul>
 
+    <h3>D-12. Mẫu tên phiếu theo domain (R-9, OQ-7)</h3>
+    <ul>
+      <li>Mẫu là cấu hình, không viết cứng: hàm mới <code>get_approval_title_templates()</code> trong <code>services/api/config_integrations.py</code> (module config đã có <code>get_approval_ticket_domains</code>), đọc env <code>AGENTOS_APPROVAL_TITLE_TEMPLATES</code> (JSON object <code>{domain: mẫu}</code>), mặc định <code>{"ams": "[{ticket_key}] - {workflow_name}"}</code>. JSON hỏng / không phải object / mẫu có placeholder lạ ⇒ raise (fail-loud, G0 inv. 4). Phòng khác thêm mẫu bằng env, không sửa code.</li>
+      <li>Placeholder đóng: <code>{ticket_key}</code>, <code>{workflow_name}</code>. Đoạn bọc placeholder rỗng bị bỏ theo quy tắc chung: một <em>đoạn</em> là phần mẫu từ đầu (hoặc sau đoạn trước) tới hết ký tự nối <code> - </code> theo sau placeholder; placeholder rỗng ⇒ bỏ cả đoạn đó. Không có nhánh riêng cho AMS.</li>
+      <li>Điểm dựng vẫn là chỗ duy nhất <code>services/runtime/approval_ticket.py::_enrich</code> (cả hai engine đi qua <code>enrich_card</code>). <code>workflow_title</code> nhận thêm mẫu + mã ticket; <code>ticket_key</code> lấy từ <code>ticket_key_of(run inputs)</code> đã có. Domain không có mẫu ⇒ giữ nhánh R-8 cũ (có nhãn) để không đổi hành vi domain khác.</li>
+      <li>AD-7 giữ: kiểm câu hỏi chạy trước mẫu.</li>
+      <li>Test #2310/#2367 kỳ vọng nhãn (<code>test_approval_ticket.py</code>, <code>test_ams_w1_02_card_title.py</code>, <code>test_ams_approval_title_rules.py</code>) sửa theo tiêu đề mới; luật không chứa tên ticket giữ nguyên.</li>
+    </ul>
+
     <h3>Data model / API changes</h3>
     <p>Không đổi schema DB, API hay hợp đồng <code>contracts/</code>. Chỉ đổi dữ liệu pack (tên, version) và một khoá overlay mới <code>name_code_prefix</code> (chỉ ở <code>packs/authoring/</code>, không vào pack thành phẩm).</p>
 
@@ -314,6 +326,7 @@
       <tr><td>T-6</td><td><b>Test ghim, fixture, golden</b> (R-6, D-7): cập nhật version/tên; thêm lượt golden intent AMS nói theo mã. File: <code>services/tests/test_ams_2054_inc031_followups.py</code> và test khác lộ ra, <code>services/tests/fixtures/intent_golden/{factory_scenario.json,factory.jsonl}</code>, <code>services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl</code></td><td>M</td><td>T-5</td><td>✅ ghim version ở 13 file test; <code>factory_scenario.json</code> sinh lại (sửa <code>factory_scenario_from_packs</code>: pack thành phẩm thắng draft); <code>test_s1_w3_pack</code>, <code>test_s1d_finish</code> theo luật tên; chưa thêm lượt golden intent theo mã</td></tr>
       <tr><td>T-7</td><td><b>Demo + tài liệu</b> (R-6, D-7). File: <code>apps/living-enterprise/src/demo/{platformSnapshot,workers}.ts</code>, <code>apps/living-enterprise/src/ui/profile/profile.test.tsx</code>, <code>docs/guide/digital-worker-team-test-guide.html</code>, <code>docs/integrations/mcp-tool-contracts.html</code> (sinh lại)</td><td>M</td><td>T-5</td><td>✅ hướng dẫn + <code>mcp-tool-contracts.html</code> sinh lại; demo/profile không sửa (AD-5)</td></tr>
       <tr><td>T-9</td><td><b>Tiêu đề phiếu duyệt</b> (R-8, D-11): đổi <code>default_title</code> thành nhãn + tên quy trình; sửa test tiêu đề của #2310. File: <code>services/runtime/approval_ticket.py</code>, <code>services/tests/test_ams_approval_title_rules.py</code>, <code>services/tests/test_ams_w1_02_card_title.py</code>, <code>services/tests/test_approval_ticket.py</code> (và nơi gọi nếu cần)</td><td>M</td><td>T-5, #2310</td><td>✅ <code>workflow_title</code> trong <code>enrich_card</code> (cả hai engine); 13 test</td></tr>
+      <tr><td>T-10</td><td><b>Mẫu tên phiếu theo domain</b> (R-9, D-12, #2461). File: <code>services/api/config_integrations.py</code>, <code>services/runtime/approval_ticket.py</code>, <code>services/tests/test_approval_ticket.py</code>, <code>services/tests/test_ams_w1_02_card_title.py</code>, <code>services/tests/test_ams_approval_title_rules.py</code>, <code>services/tests/test_approval_title_template.py</code> (mới); thực tế không cần sửa <code>test_approval_ticket.py</code>, <code>test_ams_w1_02_card_title.py</code>, <code>test_ams_approval_title_rules.py</code>; sửa <code>test_ams_card_workflow_title.py</code> (chạy R-8 với mẫu rỗng)</td><td>M</td><td>T-9</td><td>✅ <code>render_title_template</code> + <code>get_approval_title_templates</code>; pytest EKS 12 file liên quan 266 passed; chưa E2E</td></tr>
       <tr><td>T-8</td><td><b>Kiểm cuối</b>: pytest trên EKS, so danh sách test đỏ với baseline sạch; deploy dev EKS; E2E (ô tìm <code>INC-03.1</code> ra đúng một quy trình; chat "chạy WF-W1-01" có câu mẫu theo mã); senior review; secret scan. File: <code>docs/_handoff/ams-workflow-name-prefix-stage-4-done.md</code></td><td>M</td><td>T-6, T-7, T-9</td><td>🔄 pytest EKS các file liên quan (B: chỉ chạy file liên quan); deploy/E2E/review chưa làm</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
@@ -340,6 +353,7 @@
       <li><b>R-6.</b> <code>test_mcp_tool_contracts_doc.py</code> xanh; <code>git grep -F</code> 53 tên cũ trong các file D-7 rỗng.</li>
       <li><b>R-7.</b> <code>test_intent_code_prefix.py</code>: (a) mọi cặp trong 62 tên mới, <code>near_duplicate</code> có và không có mã cho cùng kết quả; hai tên khác việc cùng tiền tố <code>SR-xx.1</code> không gần trùng; <code>named_workflow("chạy INC-03.1 cho ticket TADS-1", names)</code> trả <code>wf_ams_inc_03_1</code>. (b) <code>CODE_RE</code> khớp <code>WF-W1-01</code>, <code>INC-15.1</code>, <code>SR-22.3</code>; <code>workflow_example_texts</code> cho tên W1 có câu "chạy quy trình wf-w1-01". Đỏ khi hoàn lại từng sửa.</li>
       <li><b>R-8.</b> Test đơn vị <code>default_title</code>: bước có nhãn cho <code>[AUTO ASSIGN] &lt;tên quy trình&gt;</code>, không nhãn cho tên quy trình, không còn tên bước/mã ticket; tác giả khai <code>payload.title</code> thì giữ. Test cả hai đường tạo phiếu. Đỏ khi hoàn lại. E2E: phiếu W1-02 mới hiện đúng tiêu đề.</li>
+      <li><b>R-9.</b> <code>test_approval_title_template.py</code>: AMS có mã ticket ⇒ <code>[TADS-1] - &lt;tên&gt;</code>; không mã ⇒ <code>&lt;tên&gt;</code>; bước có nhãn <code>[AUTO ASSIGN]</code> ⇒ nhãn không còn; tiêu đề câu hỏi giữ nguyên; domain không mẫu ⇒ như trước; env JSON hỏng / placeholder lạ ⇒ raise. Cả hai đường tạo phiếu. Đỏ khi hoàn lại. Pytest EKS so danh sách đỏ với merge-base. E2E: phiếu W1-02 mới trên <code>ci-agentos.frt.vn/approvals</code> hiện <code>[&lt;KEY&gt;] - WF-W1-02 - …</code>.</li>
       <li><b>Đo kết quả.</b> Số workflow AMS có mã ở đầu tên: 7 → 60. Số cặp gần trùng do mã gây ra: 13 → 0. Số tên có câu mẫu theo mã: 56 → 60 (tính trên tên mới).</li>
     </ul>
     <p class="muted">Không phải port, nên không có bảng "So với bản gốc".</p>
@@ -358,6 +372,7 @@
       <tr><td>OQ-4</td><td>Mã trong tên làm grounding coi thêm cặp là gần trùng, và <code>CODE_RE</code> không nhận <code>WF-W1-01</code>. Sửa trong spec này?</td><td>B: sửa, kèm test (R-7, D-5).</td><td>2026-11-20</td></tr>
       <tr><td>OQ-5</td><td>Pack không sinh lại được. Đổi tên ở đâu?</td><td>B chọn A: script một lần sửa tên + version trong pack thành phẩm, ghi version và cờ vào nguồn, giữ quy tắc trong <code>finish()</code> (D-4). Không dọn chỗ lệch có sẵn.</td><td>2026-11-20</td></tr>
       <tr><td>OQ-6</td><td>Tiêu đề phiếu duyệt hiện mã ticket (ảnh <code>FADS-52385 · …</code>), mà dòng ticket bên dưới đã có mã. Tiêu đề nên là gì?</td><td>B: tiêu đề là tên quy trình sinh phiếu; vẫn giữ nhãn <code>[AUTO ASSIGN]</code>/<code>[MANUAL]</code>. Thay #2310 R-4/AD-19 ở phần tiêu đề (R-8, D-11).</td><td>2026-11-20</td></tr>
+      <tr><td>OQ-7</td><td>Tiêu đề phiếu AMS nên có mã ticket để dễ nhận biết, và làm generic cho phòng khác?</td><td>B (2026-11-25): <code>[mã ticket nếu có] - tên quy trình</code>; bỏ nhãn chế độ; giữ phiếu câu hỏi; mẫu theo domain (R-9, D-12). Không thêm mã workflow riêng (tên đã có mã).</td><td>2026-11-25</td></tr>
     </table>
   </section>
 
@@ -383,6 +398,10 @@
   <section class="card">
     <h3>Pass 1 — 2026-11-20</h3>
     <p>Bản nháp, chưa có reviewer. Số liệu đo trên <code>origin/ci</code> <code>85118346</code> bằng python (đọc pack, chạy <code>near_duplicate</code> trên 62 tên trước/sau), <code>git grep -F</code> tên cũ, <code>git log</code> sửa pack, chạy <code>test_s1d_finish.py --noconftest</code> tại máy (4 fail, 55 pass; 3 fail có trong baseline EKS). Chưa kiểm: notify/email, <code>services/bff</code>, golden intent theo mã.</p>
+    <h3>Pass 2 — 2026-11-25</h3>
+    <p>Thêm R-9/D-12/T-10 (#2461). Đã đọc trên <code>origin/ci</code>: <code>approval_ticket.py</code> (<code>workflow_title</code>, <code>_enrich</code>, <code>ticket_key_of</code>), <code>approval_card_enrich.py</code>, <code>executor_governance.py</code>, <code>config_integrations.get_approval_ticket_domains</code>, <code>test_ams_approval_title_rules.py</code>. Chưa code.</p>
+    <h3>Pass 3 — 2026-11-25</h3>
+    <p>Code T-10 (Claude viết thay Kiro: Kiro hết hạn mức tháng). Test cũ R-8 giữ, chạy với <code>AGENTOS_APPROVAL_TITLE_TEMPLATES={}</code>. Mẫu cấu hình sai ⇒ <code>ValueError</code>, bị <code>enrich_card</code> bắt (fail-soft có sẵn, đếm <code>reason=error</code>): phiếu vẫn tạo, giữ tiêu đề tác giả. pytest EKS: 266 passed. Chưa deploy/E2E.</p>
   </section>
 
 </div>

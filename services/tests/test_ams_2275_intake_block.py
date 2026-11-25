@@ -281,7 +281,11 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
                 if s["id"] == "s07e_fields_handoff")["params"]
     assert hand["item_key"] == "${issue_key}" and ".updated" in hand["item_version"]
     assert hand["single_card"] is True and hand["business_keys"] == s07e["business_keys"]
-    assert set(s07e["handoff_inputs"]) == set(hand["handoff_inputs"])
+    # #2456: chat_decided (#2380) = AMS approved W1-01's OWN chat card (s06_chat_confirm /
+    # s06m_chat_confirm_monitor → s07g_chat_decided); the block has no such card (only
+    # ib_use_case_approval on a mismatch), so it never sends it — every other key is shared
+    assert set(s07e["handoff_inputs"]) - {"chat_decided"} == set(hand["handoff_inputs"])
+    assert "chat_decided" in s07e["handoff_inputs"]
     conclusion = next(s for s in _wf(_w2(), WF)["definition"]["steps"]
                       if s["id"] == "s04e_handoff")["params"]["item_key"]
     assert conclusion != hand["item_key"]
@@ -374,7 +378,7 @@ def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
 def test_the_table_carries_source_and_the_inc151_rows():
     table = _table(_w1(), TABLE)
     # #2333: 1.7.0 — + column ask (W1-01 s03b_ask_reasons; the skill does not read it)
-    assert table["version"] == "1.1.0" and "#2275" in table["description"]  # #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
+    assert table["version"] == "1.1.6" and "#2275" in table["description"]  # #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
     assert [c["name"] for c in table["columns"]] == ["use_case", "field", "label", "pattern",
                                                      "source", "ask"]
     mine = [r for r in table["rows"] if r["use_case"] == USE_CASE]

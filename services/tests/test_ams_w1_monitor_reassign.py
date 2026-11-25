@@ -118,7 +118,9 @@ def _w1_01(status: str, monitor: str, *, use_case: str = "SR-10.1", ticket_pl=No
              "s08c_confirm_facts": {"skipped": True, "guard": "x"},
              "s03_evaluator": {"verdict": {"blocked": blocked, "reasons_text": ""}},
              "s05a_ask_text": {"rows_derived": [{"posted_before": 0, "monitor_email": ""}]}}
-    for sid in ("s07d_fields", "s08k_confirm_gate"):
+    # #2451: s07e reads s08m_confirm_data (#2371) and s07g_chat_decided (#2380, 9a4b335b)
+    for sid in ("s07d_fields", "s08k_confirm_gate", "s08m_confirm_data",
+                "s07g_chat_decided"):
         step = _steps(W1_01)[sid]
         vars_[sid] = {"rows_derived": [_derive(step, _resolve(step["inputs"]["rows"][0],
                                                                vars_))]}

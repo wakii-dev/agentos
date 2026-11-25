@@ -31,7 +31,7 @@ from .config import (
     get_require_temporal,
     get_signal_reconciler_interval_seconds,
 )
-from ..runtime import run_failure_alert
+from ._approval_expiry_sweep import run_backstops
 from ..runtime.store_boot import boot_step
 
 logger = logging.getLogger("agentos.api")
@@ -319,13 +319,9 @@ async def signal_reconciler_loop() -> None:
     while True:
         try:
             await asyncio.sleep(interval)
-            # Backstop reaper (pure DB op, any Temporal mode; an error never kills the loop):
-            # fail orphaned NON-terminal runs; their G-8 failure alerts go to a background thread.
-            try:
-                run_failure_alert.alert_reaped(
-                    _app_mod._store.reap_stale_runs(stale_seconds=_STALE_RUN_REAP_SECONDS))
-            except Exception as exc:  # noqa: BLE001 — reaper is a backstop, never fatal
-                logger.warning("stale-run reaper failed: %s", exc)
+            # Backstops (any Temporal mode; an error never kills the loop): the stale-run
+            # reaper, then the approval-expiry sweep (approvals-pagination-expiry R-2).
+            await run_backstops(_app_mod, stale_seconds=_STALE_RUN_REAP_SECONDS)
             # Gate on prod-durable mode: in dev (no required Temporal) the
             # in-process bus already delivered, so there is nothing durable to
             # reconcile. Re-read each sweep so a runtime config flip is honoured.

@@ -57,12 +57,15 @@ def _forbidden_in(text: str) -> list[str]:
 
 
 def test_w1_02_is_republished():
-    assert _wf()["version"] == "1.43.1"  # #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.43.2"  # #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
 
 
 @pytest.mark.parametrize("sid", COMMENTS)
 def test_the_comment_is_the_summary_and_the_check_note_only(sid):
-    body = _steps()[sid]["params"]["comment_body"]
+    # #2451: #2360 (85959f95) — the comment row is built once in s04e_comment_text (old_body)
+    assert _steps()[sid]["params"]["comment_body"] == (
+        "${s04e_comment_text.rows_derived.0.comment_body}")
+    body = _steps()["s04e_comment_text"]["inputs"]["rows"][0]["old_body"]
     assert body == COMMENT
     for word in ("PL:", "Chuỗi", "Hạn xử lý", "Epic", "s02f_assignee_line"):
         assert word not in body, word

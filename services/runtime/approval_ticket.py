@@ -18,7 +18,8 @@ attachments or links). Source order (D-2), the first that has content wins:
 
 ``captured_at`` is the SERVER's UTC time on every branch that has a ticket_view (AD-12). Also sets
 the card title: the workflow's name with its run-mode tag (:func:`workflow_title`, spec
-ams-workflow-name-prefix R-8); without a name, the step's own title when the payload has none (R-4). Fail-soft: enrichment never raises out
+ams-workflow-name-prefix R-8), or the domain's title template when it has one
+(:func:`render_title_template`, R-9); without a name, the step's own title when the payload has none (R-4). Fail-soft: enrichment never raises out
 of :func:`enrich_card` (an approval must not fail to exist). Nothing of a ticket's content is ever
 logged or used as a metric label (R-8). Top-level imports are stdlib only (config and the
 definition loader are imported lazily).
@@ -129,6 +130,39 @@ def workflow_title(workflow_name: Any, *tag_sources: Any) -> str | None:
     tag = next((m.group(1) for src in tag_sources
                 if isinstance(src, str) and (m := _MODE_TAG_RE.match(src))), None)
     return (f"[{tag}] {name}" if tag else name)[:TITLE_MAX].rstrip()
+
+
+_PLACEHOLDER_RE = re.compile(r"\{([a-z_]+)\}")
+_JOIN = " - "
+
+
+def render_title_template(template: Any, **values: Any) -> str | None:
+    """R-9 (D-12): fill a title template. A segment = text up to and including the first
+    ``" - "`` after a placeholder; a placeholder with no value drops its whole segment.
+    ``None`` when ``workflow_name`` is blank or templated (caller falls back)."""
+    name = values.get("workflow_name")
+    if not isinstance(template, str) or not isinstance(name, str):
+        return None
+    name = re.sub(r"\s+", " ", name).strip()
+    if not name or "${" in name:
+        return None
+    values = {**values, "workflow_name": name}
+    parts = _PLACEHOLDER_RE.split(template)  # literal, placeholder, literal, ...
+    out, seg, keep = [], parts[0], True
+    for i in range(1, len(parts), 2):
+        val = values.get(parts[i])
+        val = str(val).strip() if val is not None else ""
+        seg, keep = seg + val, bool(val)
+        lit = parts[i + 1]
+        cut = lit.find(_JOIN)
+        head, rest = (lit, "") if cut < 0 else (lit[:cut + len(_JOIN)], lit[cut + len(_JOIN):])
+        if keep:
+            out.append(seg + head)
+        seg = rest
+    text = re.sub(r"\s+", " ", "".join(out) + seg).strip()
+    if text.endswith(_JOIN.strip()):
+        text = text[:-1].rstrip()
+    return text[:TITLE_MAX].rstrip() or None
 
 
 def ticket_key_of(inputs: Mapping[str, Any] | None) -> str | None:
@@ -333,7 +367,14 @@ async def _enrich(store, run_id, base, step, step_id, reader, definition) -> dic
                      if isinstance(s, Mapping) and str(s.get("id")) == str(step_id)), {})
     # R-8 (ams-workflow-name-prefix): the card title is the workflow's name, keeping a run-mode
     # tag; it replaces the author's text too (no ticket key, no step wording in the title).
-    if title := workflow_title(definition.get("name"), base.get("title"), step.get("title")):
+    template = None
+    if not _is_question(base.get("title")):  # AD-7 first: a question keeps its words
+        from services.api.config_integrations import get_approval_title_templates
+        template = get_approval_title_templates().get(domain)
+    if template and (title := render_title_template(
+            template, ticket_key=key, workflow_name=definition.get("name"))):
+        base["title"] = title  # R-9: the domain's template (AMS: "[KEY] - name"), no tag
+    elif title := workflow_title(definition.get("name"), base.get("title"), step.get("title")):
         base["title"] = title
     elif not str(base.get("title") or "").strip() and (title := default_title(step)):
         base["title"] = title  # R-4 fallback: a definition without a name
@@ -366,5 +407,6 @@ async def _enrich(store, run_id, base, step, step_id, reader, definition) -> dic
 
 
 __all__ = ["ISSUE_KEY_RE", "TICKET_KEY_INPUTS", "DESCRIPTION_MAX", "Reader", "TicketReadFailed",
-           "MODE_TAGS", "clip_description", "default_title", "enrich_card", "ticket_key_of",
+           "MODE_TAGS", "clip_description", "default_title", "enrich_card", "render_title_template",
+           "ticket_key_of",
            "view_from_issue", "workflow_title"]
