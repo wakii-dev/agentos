@@ -209,9 +209,8 @@ def test_assigned_subject_passes_the_role_gate_like_an_assigned_approver():
 def _seed_run(store, run_id):
     ts = store._now()
     with store._conn() as c:
-        store._exec(c, "INSERT INTO runs (run_id, tenant_id, status, initiator, "
-                       "started_at) VALUES (?, ?, 'running', ?, ?)",
-                    (run_id, TENANT, "requester", ts))
+        store._exec(c, "INSERT INTO workflows (id, tenant_id, name, status) VALUES (?, ?, ?, 'published') ON CONFLICT (id) DO NOTHING", ("wf_as", TENANT, "Assigned sub"))
+        store._exec(c, "INSERT INTO runs (run_id, tenant_id, workflow_id, status, initiator, started_at) VALUES (?, ?, 'wf_as', 'running', ?, ?)", (run_id, TENANT, "requester", ts))
 
 
 def test_create_approval_stamps_assigned_sub(pg_store):

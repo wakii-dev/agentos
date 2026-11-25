@@ -38424,6 +38424,15 @@
                 "system_sent": "Hệ thống có gửi tin"
               }
             }
+          },
+          {
+            "step": "s00r_required",
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            }
           }
         ],
         "steps": [
@@ -39138,7 +39147,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.2"
     },
     {
       "data_classes": [
