@@ -257,8 +257,10 @@ def check_workflow(workflow_inputs: list, steps: list[dict], *,
         sid = str(step.get("id"))
         out += config_problems(step)
         if step.get("activity") == "notify_send":
+            from services.notifications.bots import config_problems as bot_problems
+
             from ..activities.notify_digest import digest_config_problems
-            out += digest_config_problems(step)
+            out += digest_config_problems(step) + bot_problems(step)
         if step.get(FOR_EACH_KEY):
             cfg = step[FOR_EACH_KEY]
             as_var = item_var(step)

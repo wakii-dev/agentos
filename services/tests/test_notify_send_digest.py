@@ -4,6 +4,7 @@ FPT Chat client with a stub HTTP transport (fixture reused from the T-5 tests)."
 from __future__ import annotations
 
 import asyncio
+import sys
 
 import pytest
 
@@ -144,6 +145,36 @@ def test_empty_frame_envelope_is_skipped(pg_store, fptchat, domains):
     empty = {"__kind__": FRAME_ENVELOPE_KIND, "columns": ["key", "assignee_email"],
              "records": []}
     assert _run(pg_store, run_id, empty)["status"] == "skipped"
+    assert sent == []
+
+
+def _bot_config(monkeypatch, token: str | None):
+    """``DIGEST`` with ``config.bot`` and a vault double holding ``token`` (None = absent)."""
+    from services.tests.test_notify_bots import _Vault
+    from services.notifications import bots
+
+    vault = _Vault()
+    if token:
+        bots.put_token(vault, tenant_id=TENANT, name="flc_ban_nhan_su", token=token, actor="a")
+    monkeypatch.setattr("services.runtime.session_vault.SessionVault", lambda *a, **k: vault)
+    monkeypatch.setattr(sys.modules[__name__], "DIGEST", {**DIGEST, "bot": "flc_ban_nhan_su"})
+
+
+def test_digest_speaks_with_the_steps_named_bot(pg_store, fptchat, domains, monkeypatch):
+    """R-23: the step's ``config.bot`` token is the one in the bot-API URL."""
+    sent, _ = fptchat
+    _bot_config(monkeypatch, "flc-tok")
+    run_id = _seed(pg_store, approval=True)
+    assert _run(pg_store, run_id, ITEMS)["status"] == "sent"
+    assert sent and all("/bot/flc-tok/send-message" in s["path"] for s in sent)
+
+
+def test_digest_with_an_unconfigured_bot_sends_nothing(pg_store, fptchat, domains, monkeypatch):
+    sent, _ = fptchat
+    _bot_config(monkeypatch, None)
+    run_id = _seed(pg_store, approval=True)
+    with pytest.raises(ValueError, match="NOTIFY_BOT_NOT_CONFIGURED"):
+        _run(pg_store, run_id, ITEMS)
     assert sent == []
 
 
