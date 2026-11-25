@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services/runtime/workforce_seed/packs"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, UC = "wf_ams_sr_24_1", "SR-24.01"
-STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_inventory", "s02a_get_booking", "s02b_check",
+STEPS = ["s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts", "s01a_get_inventory", "s02a_get_booking", "s02b_check",
          "s02c_evidence", "s03a_detect", "s03b_conclusion", "s03c_ticket_text", "s03d_handoff", "s03e_handoff_w104"]
 CONCLUSIONS = ["missing_info", "read_failed", "no_book", "orphan_book", "book_has_transactions"]
 DEV_ASSIGNEE = "105671"  # Jira username of the RSA developer (checked on TADS-67005: «assignee = 105671» matches)
@@ -56,15 +56,30 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.2.1", "published")  # #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
+    assert (_wf()["version"], _wf()["status"]) == ("1.3.0", "published")  # #2469: ô monitor (khuôn #2218); #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
+def test_the_runner_chooses_the_monitor_like_2218_and_it_both_reads_rsa_and_goes_to_w1_02():
+    """#2469 (run_fefbf7eb71e4425e, TADS-67602): the chat card had no Monitor field, so a ticket with no Monitor stopped
+    before reading RSA. Khuôn #2218 (SR-22.2 / INC-13.1): a required ``monitor`` from ``ams_monitors``; its Jira e-mail
+    (s00m) is the SSO of every RSA read, and the same username goes to W1-02. W1-01 passes it (monitor_ams_required)."""
+    mon = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "monitor")
+    assert mon["required"] is True and mon["x-agentos-options-from"] == {"label": "label", "table": "ams_monitors", "value": "username"}
+    steps = _steps(WF)
+    assert steps["s00m_monitor_email"]["params"] == {"username": "${monitor}"}
+    assert steps["s00m_monitor_email"]["skill_ref"]["skill_id"] == "mcp_jira_jira_get_user_access"
+    assert steps["s00b_ticket_facts"]["inputs"]["rows"][0]["monitor_email"] == "${s00m_monitor_email.email?}"
+    assert "s00m_monitor_email" in steps["s00b_ticket_facts"]["depends_on"]
+    assert steps["s03d_handoff"]["params"]["handoff_inputs"]["monitor"] == "${monitor}"
+    w1 = _load(PACKS / "ams-w1-ticket-coordination.json")
+    row = next(r for t in w1["tables"] if t["name"] == "ams_use_case_fields" for r in t["rows"] if r["use_case"] == UC)
+    assert row["monitor_ams_required"] is True
 def test_read_only_no_approval_no_write_and_only_the_monitor_reads_rsa():
     steps = _steps(WF)
     assert not [s for s in steps.values() if s["type"] == "approval"]
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
     assert {s for s in skills if s.startswith("mcp_")} == {
-        "mcp_jira_jira_get_issue", "mcp_lc_inventory_read_get_inventory_items_shops",
+        "mcp_jira_jira_get_issue", "mcp_jira_jira_get_user_access", "mcp_lc_inventory_read_get_inventory_items_shops",
         "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code"}  # no mcp_jira_write_*, no RSA write
     assert _wf()["definition"]["mcp_server_strategies"] == {"lc-inventory-read": "item_actor_sso",
                                                             "lc-booking-read": "item_actor_sso"}
@@ -156,7 +171,7 @@ def test_the_booking_window_is_the_sheets_90_days_back_from_the_ticket_creation_
     assert _value("b_orphan_book_real_ticket_shape", facts + "to_date") == "2026-12-31T23:59:59.000Z"
     assert _value("i_jira_unreadable_degrades", facts + "from_date") == ""
 def test_no_monitor_and_an_unreadable_ticket_degrade_with_their_reason_and_hand_nothing_over():
-    for cid, text in (("h_no_monitor_degrades", "Ticket chưa có Monitor"), ("i_jira_unreadable_degrades", "Chưa đọc được ticket Jira")):
+    for cid, text in (("h_no_monitor_degrades", "Chưa đọc được email tài khoản Jira của Monitor đã chọn"), ("i_jira_unreadable_degrades", "Chưa đọc được ticket Jira")):
         assert _value(cid, "run.status") == "degraded" and text in _value(cid, "run.error")
         assert _value(cid, "outputs.s03d_handoff.target_workflow") is None
         assert _value(cid, "outputs.s03e_handoff_w104.target_workflow") is None

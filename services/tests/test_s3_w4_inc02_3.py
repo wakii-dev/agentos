@@ -673,3 +673,18 @@ def test_the_workflow_reads_the_ref_from_its_own_ticket_read_when_the_hand_over_
     blank = _s00c("", "||*Mô tả*|lệch padding")  # the ticket names no product: still unresolved, loudly
     assert blank["ref_text"] == "" and blank["resolvable"] is False
 
+
+
+def test_the_ticket_stays_open_for_data_ok_and_product_unresolved_and_moves_on_for_the_two_data_faults():
+    """B 2026-11-25: the table column `confirmed` is handed to WF-W1-02's own handoff-only input `confirmed`
+    (a PATH in handoff_inputs, never an expression): false => WF-W1-02 does not move the ticket to «1. Confirm»
+    (data_ok, product_unresolved), true => it does (cms_not_published, web_image_missing). WF-W1-02 is untouched."""
+    pack = load_pack(PACK_ID)
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
+    assert {r["conclusion"]: r["confirmed"] for r in table["rows"]} == {
+        "data_ok": False, "product_unresolved": False, "cms_not_published": True, "web_image_missing": True}
+    sent = _steps(pack)["s03e_handoff"]["params"]["handoff_inputs"]
+    assert sent["confirmed"] == "${s03b_conclusion.rows_mapped.0.confirmed}"
+    w1_02 = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"] if w["id"] == "wf_ams_w1_02")
+    confirmed = next(i for i in w1_02["definition"]["inputs"] if i["name"] == "confirmed")
+    assert confirmed["handoff_only"] is True and confirmed["type"] == "boolean"

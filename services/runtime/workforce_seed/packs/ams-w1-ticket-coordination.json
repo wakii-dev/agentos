@@ -3539,7 +3539,7 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": true
         },
         {
           "project": "FADS",
@@ -3560,7 +3560,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.25.0"
+      "version": "1.26.0"
     },
     {
       "columns": [
@@ -5900,7 +5900,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.62.0"
+      "version": "1.62.1"
     },
     {
       "data_classes": [
