@@ -11,6 +11,8 @@
 export interface AppConfig {
   apiBase?: string;
   wsBase?: string;
+  /** Gốc Jira để mở ticket, vd "https://reqs.frt.vn" (spec ams-approval-card-ticket-info R-11). */
+  jiraBrowseBase?: string;
 }
 
 function appConfig(): AppConfig {
@@ -33,6 +35,29 @@ export function getApiBase(): string {
 /** WebSocket base — mặc định theo apiBase khi không cấu hình riêng. */
 export function getWsBase(): string {
   return firstNonEmpty(appConfig().wsBase, import.meta.env.VITE_WS_BASE, getApiBase());
+}
+
+/** Gốc Jira theo môi trường; trống ⇒ portal không dựng link Jira (R-11). */
+export function getJiraBrowseBase(): string {
+  return firstNonEmpty(appConfig().jiraBrowseBase, import.meta.env.VITE_JIRA_BROWSE_BASE, "");
+}
+
+const JIRA_ISSUE_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
+
+/**
+ * URL mở ticket trên Jira, hoặc `null` khi không dựng an toàn được: gốc trống / không phải
+ * `https://` (chặn `http:`, `javascript:`…) / mã sai dạng. Fail-safe: không link còn hơn link sai.
+ */
+export function jiraIssueUrl(key: string | null | undefined, base: string = getJiraBrowseBase()): string | null {
+  if (!key || !JIRA_ISSUE_KEY.test(key)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || !parsed.host) return null;
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}/browse/${key}`;
 }
 
 /**

@@ -22595,6 +22595,10 @@
     "defaultMessage": "Mô tả",
     "description": "Nhãn mô tả ticket Jira (bản chụp lúc tạo phiếu)"
   },
+  "work.approvals.ticket-view.description-image": {
+    "defaultMessage": "[Ảnh đính kèm: {name}]",
+    "description": "Thay cho ảnh/file nhúng trong mô tả Jira (ảnh không được tải); {name} = tên file"
+  },
   "work.approvals.ticket-view.description-less": {
     "defaultMessage": "Thu gọn",
     "description": "Nút thu gọn mô tả ticket đang mở rộng"
@@ -22618,6 +22622,10 @@
   "work.approvals.ticket-view.monitor": {
     "defaultMessage": "Monitor",
     "description": "Nhãn tài khoản Monitor đã gắn cho ticket"
+  },
+  "work.approvals.ticket-view.open-jira": {
+    "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",
+    "description": "Nhãn đọc màn hình của link mở ticket trên Jira; {key} = mã ticket"
   },
   "work.approvals.ticket-view.priority": {
     "defaultMessage": "Mức ưu tiên",

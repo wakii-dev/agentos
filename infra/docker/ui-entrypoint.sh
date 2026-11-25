@@ -18,6 +18,9 @@ set -eu
 _sanitize() { printf '%s' "$1" | tr -d '"\\<\r\n'; }
 API_BASE=$(_sanitize "${AGENTOS_API_BASE:-}")
 WS_BASE=$(_sanitize "${AGENTOS_WS_BASE:-}")
+# Jira root for the approval card's "open in Jira" link (spec ams-approval-card-ticket-info
+# R-11). Same sanitising; the FE also refuses anything that is not https://.
+JIRA_BROWSE_BASE=$(_sanitize "${AGENTOS_JIRA_BROWSE_BASE:-}")
 
 # The web root is read-only (#2327 H-1): the file lives under /tmp and nginx serves it at
 # /config.js by alias (ui-v2-nginx.conf).
@@ -26,9 +29,10 @@ mkdir -p "$CONFIG_DIR"
 cat > "$CONFIG_DIR/config.js" <<EOF
 window.__APP_CONFIG__ = {
   apiBase: "${API_BASE}",
-  wsBase: "${WS_BASE}"
+  wsBase: "${WS_BASE}",
+  jiraBrowseBase: "${JIRA_BROWSE_BASE}"
 };
 EOF
 
-echo "ui-entrypoint: wrote /config.js (apiBase='${API_BASE}' wsBase='${WS_BASE}')"
+echo "ui-entrypoint: wrote /config.js (apiBase='${API_BASE}' wsBase='${WS_BASE}' jiraBrowseBase='${JIRA_BROWSE_BASE}')"
 exec nginx -g 'daemon off;'
