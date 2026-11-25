@@ -346,3 +346,48 @@ def test_install_check_refuses_columns_only_without_columns_and_accepts_valid():
     with pytest.raises(ValueError, match="columns_only needs the item's columns"):
         check_result_steps(_definition({"step": "s1", "columns_only": True}))
     check_result_steps(_definition({"step": "s1", "columns": ["key"], "columns_only": True}))
+
+
+# ── hr-07b AD-27: the run summary counts the declared result tables ─────────
+
+
+def test_result_counts_are_the_rows_of_each_table_by_title_never_a_guess():
+    from services.runtime.run_result_tables import result_counts
+
+    ref = {"__kind__": TABLE_REF_KIND, "uri": "s3://b/k", "rows": 40, "columns": ["key"]}
+    env = {"__kind__": FRAME_ENVELOPE_KIND, "columns": ["key"], "records": ROWS}
+    steps = [_row("s1", outputs={"table": ref}), _row("s4", "skipped"),
+             _row("s2", outputs={"zz_decisions": env}), _row("s3", "failed")]
+    counts = result_counts(steps, _definition("s1", "s4", "s2", "s3"))
+    # spilled: its own count, no read · skipped: truly 0 · failed: left out, not 0
+    assert counts == {"Bảng một": 40, "Bỏ qua": 0, "Kết luận": 2}
+
+
+def test_run_summary_counts_result_tables_when_there_is_no_reconcile_or_report():
+    from services.runtime import run_summary
+
+    steps = [_row("s1", outputs={"table": ROWS}), _row("s4", "skipped")]
+    numbers = run_summary.compute_numbers(steps, _definition("s1", "s4",
+                                                             summary_from_results=True))
+    assert numbers["counts"] == {"Bảng một": 2, "Bỏ qua": 0}
+    text = run_summary.summary_text({"numbers": numbers}, workflow_name="WF", run_id="r1",
+                                    link="https://x/runs/r1")
+    assert "• Bảng một: 2" in text and "• Bỏ qua: 0" in text
+
+
+def test_a_report_count_still_wins_over_result_tables():
+    from services.runtime import run_summary
+
+    report = {"report": {"row_count": 7, "format": "xlsx"}}
+    steps = [_row("s1", outputs={"table": ROWS}), _row("s2", outputs=report)]
+    assert run_summary.compute_numbers(steps, _definition("s1"))["counts"] == {"result_rows": 7}
+
+
+def test_a_workflow_that_does_not_opt_in_keeps_its_summary_as_before():
+    """No ``summary_from_results`` ⇒ no counts from the result tables (other flows untouched)."""
+    from services.runtime import run_summary
+
+    steps = [_row("s1", outputs={"table": ROWS}), _row("s4", "skipped")]
+    assert run_summary.compute_numbers(steps, _definition("s1", "s4"))["counts"] == {}
+    assert run_summary.compute_numbers(
+        steps, _definition("s1", "s4", summary_from_results="yes"))["counts"] == {}

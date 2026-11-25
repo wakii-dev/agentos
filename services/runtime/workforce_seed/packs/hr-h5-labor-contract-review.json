@@ -4785,12 +4785,37 @@
             },
             "title": "Chờ xử lý của HR",
             "type": "ai_generated"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "bot": "flc_ban_nhan_su",
+              "channel": "fptchat",
+              "on_failure": "report",
+              "recipients": [
+                "initiator",
+                "input:_on_behalf_of"
+              ]
+            },
+            "depends_on": [
+              "s09a_da_nhac_lan1",
+              "s09b_da_nhac_lan2",
+              "s09c_qua_han",
+              "s09e_loi_du_lieu",
+              "s09f_loi_gui_lan1",
+              "s09g_loi_gui_lan2",
+              "s09h_cho_xu_ly"
+            ],
+            "id": "s10_bao_nguoi_chay",
+            "title": "Báo kết quả cho người chạy qua FChat",
+            "type": "activity"
           }
         ],
+        "summary_from_results": true,
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_07b"
       },
-      "description": "Mỗi ngày đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR chạy (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu, nhắc người ký bên nhân viên qua FPT Chat theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4, từ D+5 chỉ báo HR (bảng Quá hạn). Mỗi hồ sơ một tin, mỗi mốc gửi một lần; ngày ký HĐLĐ lấy từ trường mẫu Ngày ký của hồ sơ. Một bước duyệt (Tự duyệt được) trước khi gửi. Không bước LLM.",
+      "description": "Đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu và nhắc người ký bên nhân viên qua FPT Chat (bot FLC.BanNhanSu) theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4; từ D+5 chỉ báo HR (bảng Quá hạn). Chạy theo lịch 12h00 do HR đặt, hoặc HR bấm \"Chạy quy trình\" (không cần nhập gì; ngày chạy là hôm nay). Giai đoạn thử: mọi tin gửi tới danh sách người nhận thử, chưa gửi nhân viên. Mỗi hồ sơ mỗi mốc chỉ gửi một lần. Xong mỗi lượt, người chạy nhận tin tóm tắt số hồ sơ đã nhắc, quá hạn, lỗi kèm link xem danh sách. Không bước LLM.",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_07b.jsonl",
       "id": "wf_hr_07b",
@@ -4819,7 +4844,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.3.1"
     }
   ]
 }
