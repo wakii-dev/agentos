@@ -281,7 +281,11 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
                 if s["id"] == "s07e_fields_handoff")["params"]
     assert hand["item_key"] == "${issue_key}" and ".updated" in hand["item_version"]
     assert hand["single_card"] is True and hand["business_keys"] == s07e["business_keys"]
-    assert set(s07e["handoff_inputs"]) == set(hand["handoff_inputs"])
+    # #2456: chat_decided (#2380) = AMS approved W1-01's OWN chat card (s06_chat_confirm /
+    # s06m_chat_confirm_monitor → s07g_chat_decided); the block has no such card (only
+    # ib_use_case_approval on a mismatch), so it never sends it — every other key is shared
+    assert set(s07e["handoff_inputs"]) - {"chat_decided"} == set(hand["handoff_inputs"])
+    assert "chat_decided" in s07e["handoff_inputs"]
     conclusion = next(s for s in _wf(_w2(), WF)["definition"]["steps"]
                       if s["id"] == "s04e_handoff")["params"]["item_key"]
     assert conclusion != hand["item_key"]

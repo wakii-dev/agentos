@@ -262,8 +262,11 @@ class GoldenEngine:
     def __init__(self, workflows: dict[str, Compiled], mocks: GoldenMocks, *,
                  tenant: str | None = None, bindings: Bindings | None = None,
                  model: Model | None = None, write_before_approval: str | None = None,
-                 extra: dict | None = None, notify: Notify | None = None):
+                 extra: dict | None = None, notify: Notify | None = None,
+                 clock: dict | None = None):
         self.workflows, self.mocks, self.tenant = workflows, mocks, tenant
+        #: #2457: the frozen run clock (``{at, tz}``, a golden's ``golden_config.clock``)
+        self.clock = clock
         #: interpreter ``extra`` a worker test supplies as DATA (e.g. ``template_files``)
         self.extra = {"tenant_id": tenant, **(extra or {})} if tenant else dict(extra or {})
         self.bindings, self.model, self.notify = bindings or {}, model, notify
@@ -360,11 +363,29 @@ class GoldenEngine:
                "status": "running", "error": None, "outputs": {}, "steps": [],
                "approvals": []}
         self.runs[run_id] = run
-        self._state[run_id] = {"compiled": compiled, "vars": vars_, "cursor": 0}
+        self._state[run_id] = {"compiled": compiled, "vars": vars_, "cursor": 0,
+                               "extra": self._run_extra()}
         if self.write_before_approval:
             self.mocks.rogue_write(self.write_before_approval, run_id)
         self._advance(run)
         return httpx.Response(200, json={"run_id": run_id, "workflow_version_id": "wv_1"})
+
+    def _run_extra(self) -> dict:
+        """#2457: the interpreter ``extra`` of one run — like the real engine
+        (``workflow.py``: ``run_inputs[PARAM_CLOCK_KEY] = param_clock(now_local)``, threaded
+        as ``run_inputs`` by ``run_skill_spec_exec``) every run carries a frozen clock: the
+        caller's ``extra.run_inputs`` wins, else the golden's ``clock``, else now."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from services.runtime.run_param_check import (
+            DEFAULT_SCHEDULE_TZ, PARAM_CLOCK_KEY, param_clock,
+        )
+        run_inputs = dict(self.extra.get("run_inputs") or {})
+        if PARAM_CLOCK_KEY not in run_inputs:
+            run_inputs[PARAM_CLOCK_KEY] = dict(self.clock) if self.clock else param_clock(
+                datetime.now(ZoneInfo(DEFAULT_SCHEDULE_TZ)))
+        return {**self.extra, "run_inputs": run_inputs}
 
     def _decide(self, approval_id: str, body: dict, user: str) -> httpx.Response:
         run = next(r for r in self.runs.values()
@@ -608,7 +629,7 @@ class GoldenEngine:
         wiring = self.bindings.get(state["compiled"].canonical, {}).get(step["id"])
         if wiring is not None:
             return _interpret(spec, {n: src(vars_) for n, src in wiring.items()},
-                              run["run_id"], step["id"], self.extra)
+                              run["run_id"], step["id"], state["extra"])
         kinds = {op.get("kind") for op in spec.get("operations") or []}
         if live_portal_ops(spec):  # the REAL portal_session_api over the golden's pages
             return self.mocks.state(PORTAL_STORE).run_step(self, run, step, spec, vars_)
@@ -621,7 +642,7 @@ class GoldenEngine:
             # a live fetch op (``prior_run_table``) reads the engine's own run history
             fetched = fetch_data(self, run, state["compiled"].definition, step["id"], spec,
                                  data)
-            extra = {**self.extra, "fetch_data": fetched} if fetched else self.extra
+            extra = {**state["extra"], "fetch_data": fetched} if fetched else state["extra"]
             if "requester_version" in kinds:   # #2375: content mode reads AgentOS's own ledger
                 from services.tests._golden_fake_agent_comments import LEDGER_STORE
 
@@ -704,8 +725,10 @@ def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
     from services.runtime.ai.eval import workflow_golden_score as scorer
     from services.runtime.ai.eval.workflow_golden_data import load_golden
 
-    mocks = GoldenMocks(load_golden(golden).config["mock_servers"])
-    engine = GoldenEngine(workflows, mocks, tenant=tenant, **engine_kw)
+    config = load_golden(golden).config
+    mocks = GoldenMocks(config["mock_servers"])
+    engine = GoldenEngine(workflows, mocks, tenant=tenant,
+                          **{"clock": config.get("clock"), **engine_kw})
     http = engine.client()
     argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo"]
     try:

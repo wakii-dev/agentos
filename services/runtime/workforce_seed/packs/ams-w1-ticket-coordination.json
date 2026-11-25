@@ -78,6 +78,7 @@
     "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-10 / AD-6): W1-04 1.12.0 — s01b_reply_check.reply_text để đúng MỘT dòng trống trước phần việc requester cần làm (requester_action): «…Nguyên nhân: …\\n\\nNhờ anh/chị …» theo mẫu comment AMS; không có requester_action ⇒ như cũ. Chỉ W1-04 đổi; sửa ở pack thành phẩm như #2266 / #2158; overlay chỉ nâng version.",
     "#2411 / #2412 / #2413 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-1…R-7; trace TADS-67441): (1) #2411 — W1-02 1.42.0: s02e_transform nhận thêm fields_only_run (= s00_run_inputs.fields_only_run, gồm fields_only / transition_only / assign_only) và labels_final chỉ cộng tracking_labels khi lượt KHÔNG phải monitor_only / fields_only / transition_only / assign_only (nhãn đang có trên ticket + labels_in giữ nguyên) ⇒ lượt chỉ gắn Monitor không ghi «Oshin» nữa, nên luật dừng của s01t_tracking (#2375) không chặn lượt W1-01 chuyển tiếp; lượt có kết luận vẫn ghi như #2378. (2) #2412 — W1-01 1.58.0: s07d_fields ghim ams_ticket_fields_plan@1.3.0 — ticket không route (s07b_route không có workflow_id) cũng có assignee_from_monitor = true ⇒ W1-02 gắn Assignee = Monitor của phiếu (Monitor AMS chọn / sửa trên s05_approval chạy lại s00_run_inputs → s02e_transform, nên Assignee theo Monitor cuối cùng ghi lên ticket); ticket có route: như 1.2.0; W1-02 không đổi biểu thức cho phần này (chỉ ghi chú input assignee_from_monitor). (3) #2413 — W1-01 s07a_project_key ghim ams_use_case_route@1.1.0 (none_of, so khớp không dấu cho ticket viết không dấu, chuẩn hoá mã INC3.1 → INC-03.1); ams_use_case_keywords 1.15.0: cột none_of (mọi dòng, [] = như cũ), INC-03.1 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + (chưa | không) (đẩy | về) (đơn | shop) 2 điểm none_of voucher, các dòng riêng của 03.1 (thanh toán online, chuyển khoản, ghi nhận tiền, thanh toán + chưa đẩy) none_of voucher; INC-03.2 + dòng (TTOL | thanh toán online | chuyển khoản | CK) + voucher 3 điểm; INC-05.1 «không đẩy» thành «không đẩy» + (phiếu thu | phiếu chi | Bravo | quỹ) (AD-1). Golden phân loại: services/tests/test_ams_2411_2413_w1_label_assignee_classify.py. Khối W2 ams_ticket_intake giữ route@1.0.0 / fields_plan@1.1.0 (bỏ qua none_of). Sửa ở pack thành phẩm như #2378; overlay chỉ nâng version W1-02. Rebase lên ci có #2367 (mã use case đầu tên): W1-01 1.58.0 / W1-02 1.42.0 / W1-04 1.12.0 nằm trên 1.57.3 / 1.41.1 / 1.11.1 của ci.",
     "#2413 R-11 (2026-11-23, spec ams-w1-monitor-label-uc-classify; B: «trạng thái reopen mới chặn còn các trạng thái khác phải chạy», chọn «Đảo ngược»): W1-01 1.59.0 — s01t_tracking.skip đảo luật Oshin của #2375: skip = 1 khi ticket có nhãn của ams_ticket_tracking_labels VÀ đang ở trạng thái của ams_reopen_statuses (Re-Open) VÀ lượt không phải chat; mọi trường hợp khác = 0 (ticket có nhãn ở 0. OPEN / trạng thái khác chạy như ticket không nhãn: luật phiên bản nội dung + 10 lần/ngày). Lý do skip ở s07c_action.degrade_when_skipped nói rõ «đang Re-Open … chạy tay từ chat». Luật phiên bản nội dung (s03v_requester_version, Re-Open ⇒ <băm>@<updated>) KHÔNG đổi; mọi guard khác chỉ đọc skip nên không đổi. Thay R-7 / OQ-6 của spec ams-ticket-content-version. Overlay chỉ nâng version W1-01 (s01t_tracking chỉ có ở pack thành phẩm).",
+    "#2454 (2026-11-25): W1-02 1.43.2 — khai lại input reply_greeting (string, advanced, handoff_only, không bắt buộc; cùng khuôn reply_result / reply_cause / reply_action) mà 4f2711b7 (#2357) làm rơi trong khi s08_reply_handoff / s08k_reply_handoff vẫn đọc ${reply_greeting?}. Sửa ở finished pack như #2450.",
     "#2450 (2026-11-24, B duyệt): W1-01 1.61.0 — s01t_tracking.skip = 0: nhãn Oshin (ams_ticket_tracking_labels) chỉ để theo dõi, không còn chặn lượt quét tự động của ticket đang Re-Open (đảo #2413 R-11); các guard đọc skip giữ nguyên nên chạy như ticket không nhãn; lý do dừng «đang Re-Open» của s07c giữ nhưng không còn bắn. Bảng ams_reopen_statuses giữ (s03v_requester_version còn dùng).",
     "#2389 (2026-11-23, spec ams-inc-02-2-aegis R-12 / AD-9 / AD-10): ams_use_case_fields 1.25.0 + FADS · INC-02.2 (pl / epic / assignee rỗng, monitor_only true: lúc quét chỉ gắn Monitor, PL do AMS chọn trên phiếu W1-02 sau kết luận — #2386); W1-01 1.59.1 (bảng đổi), ghép ci #2420 (1.60.0) ⇒ 1.60.1. Từ khoá ams_use_case_keywords (AD-16) + wf_ams_inc_02_2 trong s07c_action.allowed_targets CHƯA thêm: handoff chỉ tới đích published, INC-02.2 còn 'tested' — làm cùng lúc publish khi aegis deliver getProductAttributes + ict-pim-portal-read.",
     "#2420 (owner, 2026-11-23; aegis#311 MR !316): W1-01 1.60.0 — s08d_confirm_image_fetch (ảnh xác nhận của ticket xin cấp quyền, OCR) ghim mcp_jira_files_jira_get_attachment@1.1.0 và truyền max_bytes / max_px = s08a image_max_bytes / image_max_px = int của tenant.<name> từ deployment.tenant_params (fptshop, long_chau: image_max_bytes 300000, image_max_px 1600; cùng khoá với W2 / W3) — aegis trả ảnh đã thu nhỏ (JPEG) nên ảnh chụp lớn không còn bị cổng cắt. s01c (đọc tệp văn bản) giữ @1.0.0. Một ảnh aegis từ chối (422 image_*) hay bận (503) vẫn là một mục lỗi của for_each (on_item_error continue) ⇒ ảnh không có chữ (images_unread) như trước. Sửa ở pack thành phẩm (s08a / s08d chỉ có ở đây); overlay nâng version + tenant_params.",
@@ -6080,6 +6081,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Phản hồi requester — Lời chào",
+            "name": "reply_greeting",
+            "required": false,
+            "type": "string",
+            "note": "#2454: đầu vào greeting của WF-W1-04 (s08_reply_handoff / s08k_reply_handoff đọc ${reply_greeting?}); trống ⇒ WF-W1-04 dùng lời chào mặc định."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung comment cho team dự án",
             "name": "team_comment",
             "required": false,
@@ -8772,7 +8782,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.43.1"
+      "version": "1.43.2"
     },
     {
       "data_classes": [
