@@ -19285,7 +19285,7 @@
               "rows": [
                 {
                   "assignees": "${s04d_order_text.rows_derived.*.action_assignee?}",
-                  "blocks": "${s04d_order_text.rows_derived.*.block}",
+                  "blocks": "${s04d_order_text.rows_derived.*.block?}",
                   "checks": "${s04d_order_text.rows_derived.*.check_id}",
                   "codes_text": "${s00n_order_codes.rows_derived.0.codes_text}",
                   "issue_key": "${issue_key}",
@@ -19472,7 +19472,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.5"
+      "version": "1.11.6"
     },
     {
       "data_classes": [

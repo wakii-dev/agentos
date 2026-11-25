@@ -6,10 +6,7 @@
     "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
     "#2422 #2423 #2424 (2026-11-21, spec ams-inc-02-3-aegis AD-23, khuôn INC-08.1): wf_ams_inc_02_3 1.6.0 — (1) every aegis read (ict-product-search / ict-product-read) runs as the ticket's Monitor (definition.mcp_server_strategies = item_actor_sso): s00c derives a one-item `lookup` from the ticket's monitor_email and the four reads are for_each over it with actor_from; no Monitor => empty lookup, zero reads, the run is degraded with the reason. The hand-over used to run as the system account => sso_required (CI run_c0b35d73780f439b). (2) ONE conclusion path: s03b_conclusion looks the check_id up in the new table ams_w4_inc_02_3_conclusions (PL / team / Epic blank: AMS chooses at the W1-02 card, AD-3; requester reply texts as data), s03c builds the ticket note and reply, s03d renders the evidence image, s03e hands EVERY conclusion (data_ok too) to WF-W1-02 with reply_result / reply_cause; s03b_handoff / s03c_handoff (raw check_id as PL; fixed W1-04 texts) are gone. Edited in the draft + overlay; the finished pack is regenerated.",
     "#2437 #2438 (2026-11-24, spec ams-inc-02-3-aegis AD-24, sheet INC-02.3 4.1-4.4): wf_ams_inc_02_3 1.7.0 — (1) the product reads are back on the pack default `user` (the runner's SSO) with no Monitor lookup / for_each / item_actor_sso: the sheet asks for no person's session and the product data is public (AD-9); item_actor_sso was copied from INC-08.1, where it is needed for RSA. A scanner (system) run has no SSO session and stops with the sign-in reason until aegis issues a service credential for the two product servers. (2) two evidence images as the sheet says: s03d_evidence_web (4.2: what the web page shows for the product) and s03d_evidence_cms (4.4: the CMS image config; only when the product was found), handed to WF-W1-02 as evidence_files.",
-    "#2447 (2026-11-24, FADS-52532 run_93ea13ba9a03455a): wf_ams_inc_02_3 1.7.1 — s02b_facts.lookup_blocked is now `variant_error != ''`: the hub reports a 404, a 5xx AND an expired session of the runner alike as tool_error `http` (gateway_reason empty), so excluding `http` made an unreadable page a conclusion `product_unresolved` that was commented to the requester. A read error now ends the run `degraded` with the reason; product_unresolved only when the read SUCCEEDED and found nothing (a SKU the search does not know, a name only, a foreign host, an empty answer).",
-    "#2053 (2026-11-25, FADS-52554 / FADS-52555, spec ams-inc-02-3-aegis AD-28/AD-29): wf_ams_inc_02_3 1.8.0 — (1) aligned with INC-02.1 / INC-02.2 of this pack: ict-product-read / ict-product-search = item_actor_sso (every aegis read runs as the ticket's Monitor, a one-item lookup + for_each, on_item_error fail) and jira-requester-read = skill_owner_secret (the automatic hand-over runs as the system account whose Jira session expired: run_38d1ce75f5cf42dc parked awaiting_login at s00a, FADS-52555). 1.7.x had dropped the Monitor reads and left the Jira read on runner_pat. (2) the conclusions table 1.1.0 sets PL = ICT2.1 on every conclusion (spec AD-29); the ticket status is kept for every conclusion (playbook: W1-04 keeps the status).",
-    "#2053 (2026-11-25, spec ams-inc-02-3-aegis AD-30): wf_ams_inc_02_3 1.8.1 — jira-requester-read back to runner_pat, like INC-08.1 (wf_ams_inc_08_1 on ci). 1.8.0 set skill_owner_secret (as INC-02.1/02.2, which are themselves still `tested`): publish was refused by hook mcp_credential because no owner PAT is registered for the workflow, so the workflow dropped to `tested` and every hand-over failed TargetNotReady (FADS-52577 run_781cca2d812f48fa). The ICT reads keep item_actor_sso.",
-    "#2053 (2026-11-25, spec ams-inc-02-3-aegis AD-31): wf_ams_inc_02_3 1.8.2 — the conclusions table 1.2.0 gains `confirmed`; s03e_handoff passes it to WF-W1-02 (its existing handoff-only input `confirmed`): data_ok and product_unresolved send false (the ticket stays Open), cms_not_published and web_image_missing send true («1. Confirm»)."
+    "#2447 (2026-11-24, FADS-52532 run_93ea13ba9a03455a): wf_ams_inc_02_3 1.7.1 — s02b_facts.lookup_blocked is now `variant_error != ''`: the hub reports a 404, a 5xx AND an expired session of the runner alike as tool_error `http` (gateway_reason empty), so excluding `http` made an unreadable page a conclusion `product_unresolved` that was commented to the requester. A read error now ends the run `degraded` with the reason; product_unresolved only when the read SUCCEEDED and found nothing (a SKU the search does not know, a name only, a foreign host, an empty answer)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -288,77 +285,69 @@
         {
           "name": "requester_reply_cause",
           "type": "string"
-        },
-        {
-          "name": "confirmed",
-          "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25).",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL, đội, Epic để trống: sheet AMS ghi «PL chưa nêu», AMS chọn ở phiếu WF-W1-02 (spec AD-3); khi AMS nêu PL thì thêm vào bảng, không sửa code.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
           "assignee": "",
           "conclusion": "data_ok",
           "epic": "",
-          "in_masterdata": true,
+          "in_masterdata": false,
           "labels": [],
-          "pl": "ICT2.1",
+          "pl": "",
           "priority": 4,
           "project": "FADS",
           "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
           "requester_reply_result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": false
+          "use_case": "INC-02.3"
         },
         {
           "assignee": "",
           "conclusion": "cms_not_published",
           "epic": "",
-          "in_masterdata": true,
+          "in_masterdata": false,
           "labels": [],
-          "pl": "ICT2.1",
+          "pl": "",
           "priority": 2,
           "project": "FADS",
           "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
           "requester_reply_result": "Sản phẩm và ảnh có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": true
+          "use_case": "INC-02.3"
         },
         {
           "assignee": "",
           "conclusion": "web_image_missing",
           "epic": "",
-          "in_masterdata": true,
+          "in_masterdata": false,
           "labels": [],
-          "pl": "ICT2.1",
+          "pl": "",
           "priority": 2,
           "project": "FADS",
           "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
           "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": true
+          "use_case": "INC-02.3"
         },
         {
           "assignee": "",
           "conclusion": "product_unresolved",
           "epic": "",
-          "in_masterdata": true,
+          "in_masterdata": false,
           "labels": [],
-          "pl": "ICT2.1",
+          "pl": "",
           "priority": 1,
           "project": "FADS",
           "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
           "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": false
+          "use_case": "INC-02.3"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -687,7 +676,16 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "ticket_note"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
@@ -1217,7 +1215,16 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "ticket_note"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
@@ -1568,12 +1575,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_02_3",
-        "mcp_server_strategies": {
-          "ict-product-read": "item_actor_sso",
-          "ict-product-search": "item_actor_sso",
-          "jira-requester-read": "runner_pat"
-        }
+        "workflow_id": "wf_ams_inc_02_3"
       },
       "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",
